@@ -106,6 +106,10 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(types).toContainText('2 notes');
     // Two notes are too few to be sure, so mLearn asks instead of guessing.
     await expect(types.getByTestId('anki-note-type-state')).toHaveText('Check this');
+    // Without a language there is nothing to confirm, and the reason stands beside the button.
+    await expect(types.getByRole('combobox', { name: /^Language of/ })).toHaveText('Choose a language');
+    await expect(types.getByRole('button', { name: /is right$/ })).toBeDisabled();
+    await expect(types.getByText('Choose a language first.', { exact: true })).toBeVisible();
     // What stays behind is one collapsed line; opened, it names each kind once.
     await preview.getByRole('button', { name: /^Not imported \(\d+\)$/ }).click();
     await expect(preview.getByText('Missing files: missing.png', { exact: true })).toBeVisible();

@@ -145,6 +145,12 @@ struct Read {
     own: f32,
 }
 
+impl Read {
+    fn explains(self) -> bool {
+        self.words + self.texts >= EXPLAINS
+    }
+}
+
 /// A field, by its place, and how often it held true.
 type Part = Option<(usize, f32)>;
 
@@ -397,7 +403,7 @@ pub(crate) type Found = (AnkiSetup, Vec<AnkiFinding>);
 fn has_unexplained(columns: &[Column], proven: &[usize], reads: &[&[Read]]) -> bool {
     let is_read = |at: usize| {
         let mut all = reads.iter().map(|read| read[at]);
-        all.any(|read| read.words + read.texts >= EXPLAINS)
+        all.any(Read::explains)
     };
     let mut open = columns.iter().enumerate();
     open.any(|(at, column)| column.says_something() && !proven.contains(&at) && !is_read(at))
@@ -415,6 +421,23 @@ impl Guess {
         ];
         parts.into_iter().flatten().collect()
     }
+}
+
+/// Whether a doubtful guess is too far from the notes to be offered: its language does not read what
+/// the cards ask, or most of the fields say something that nobody reads. One careless tap would
+/// confirm it.
+fn is_far_off(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> bool {
+    let is_ours = |at: usize| guess.read[at].explains() || guess.read[at].sounds >= EXPLAINS;
+    let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
+    let mut front = says().filter(|at| columns[*at].is_front).peekable();
+    if front.peek().is_some() && !front.any(is_ours) {
+        return true;
+    }
+    let proven = guess.proven(rivals);
+    let is_read = |at: usize| {
+        is_ours(at) || proven.contains(&at) || rivals.iter().any(|rival| rival.read[at].explains())
+    };
+    says().filter(|at| !is_read(*at)).count() * 2 > says().count()
 }
 
 /// Whether the notes are certainly about the language of this reading, or why not.
@@ -471,7 +494,8 @@ fn sound(group: &Group, columns: &[Column]) -> (Option<String>, AnkiFinding) {
     (first, finding(AnkiPart::Sound, sure, reason))
 }
 
-/// What can be said if no package reads the notes: the front of the first card shows the word.
+/// What can be said if no package reads the notes, or none well enough to be offered: the front of the
+/// first card shows the word.
 fn unread(
     group: &Group,
     columns: &[Column],
@@ -669,6 +693,9 @@ impl Readers {
         let doubt = doubt(guess, &others, &columns, group.rows.len());
         let reason = doubt.unwrap_or(AnkiReason::Read);
         let sure = finding(AnkiPart::Language, doubt.is_none(), reason);
+        if doubt.is_some() && is_far_off(guess, &others, &columns) {
+            return Ok(unread(group, &columns, (None, sure)));
+        }
         Ok(told(group, &columns, guess, &others, (language, sure)))
     }
 

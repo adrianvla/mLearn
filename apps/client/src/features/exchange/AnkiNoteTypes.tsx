@@ -16,6 +16,7 @@ import { exchangeFailure, tallyText, type PackageOption } from './copy';
 import { doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, notes, partOptions, withPart } from './layouts';
 
 const OTHER = 'other';
+const chooseFirst = 'Choose a language first.';
 const LEFT_CHECK_MS = 2_000;
 
 function Doubt({ why }: { readonly why: string }) {
@@ -71,7 +72,7 @@ function NoteType({ layout, packages, installable, busy, onChange }: {
             <TextField label="Name of the language" value={name} maxLength={64} onChangeText={setName} onSubmitEditing={saveName} />
             <Button label="Use this language" variant="secondary" disabled={busy || !name.trim()} onPress={saveName} />
           </View> : undefined}>
-          <Select label={`Language of ${title}`} value={naming ? OTHER : current?.value ?? ''} placeholder="Choose language"
+          <Select label={`Language of ${title}`} value={naming ? OTHER : current?.value ?? ''} placeholder="Choose a language"
             options={languages} disabled={busy} onValueChange={chooseLanguage} />
         </SettingRow>
         {layout.fieldNames.map((field, index) => {
@@ -88,10 +89,11 @@ function NoteType({ layout, packages, installable, busy, onChange }: {
         })}
       </>}
       <SettingActions>
-        {needsCheck && setup.language ? <Button label="This is right" accessibilityLabel={`${title} is right`} variant="secondary"
-          disabled={busy} onPress={() => onChange(setup)} /> : null}
+        {needsCheck ? <Button label="This is right" accessibilityLabel={`${title} is right`} variant="secondary"
+          disabled={busy || !setup.language} accessibilityHint={setup.language ? undefined : chooseFirst} onPress={() => onChange(setup)} /> : null}
         <Button label={setup.leftOut ? 'Include' : 'Leave out'} accessibilityLabel={`${setup.leftOut ? 'Include' : 'Leave out'} ${title}`}
           variant="secondary" disabled={busy} onPress={() => onChange({ ...setup, leftOut: !setup.leftOut })} />
+        {needsCheck && !setup.language ? <Text variant="detail" muted>{chooseFirst}</Text> : null}
       </SettingActions>
     </View> : null}
   </View>;

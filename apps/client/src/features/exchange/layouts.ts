@@ -58,7 +58,8 @@ function why(reason: AnkiReason): string | null {
 
 /**
  * Why a part is unsure, or nothing if it is sure. A field that is not used is unsure if it may be the
- * part that is missing. Notes whose language has no package yet cannot be read, so nothing is asked.
+ * part that is missing, once there is a language that could tell. Notes whose language has no package yet
+ * cannot be read, so nothing is asked.
  */
 export function doubtOf(layout: AnkiLayout, part: AnkiPart | null, field?: string): string | null {
   if (layout.state === 'waiting' || layout.state === 'left_out') return null;
@@ -66,7 +67,7 @@ export function doubtOf(layout: AnkiLayout, part: AnkiPart | null, field?: strin
     const finding = layout.findings.find(one => one.part === part);
     return finding && !finding.sure ? why(finding.reason) : null;
   }
-  const isFilled = field !== undefined && layout.examples.some(values => !!values[layout.fieldNames.indexOf(field)]);
+  const isFilled = layout.setup.language && field !== undefined && layout.examples.some(values => !!values[layout.fieldNames.indexOf(field)]);
   const missing = layout.findings.find(one => !one.sure && one.part !== 'language' && layout.setup.fields[one.part] === null);
   return isFilled && missing ? why(missing.reason) : null;
 }

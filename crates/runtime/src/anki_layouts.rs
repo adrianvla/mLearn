@@ -408,7 +408,7 @@ fn set(setup: &mut AnkiSetup, part: AnkiPart, value: Option<String>) {
 }
 
 /// What the learner says about a layout. What they change is chosen from then on, and so is what
-/// was unsure if they change nothing. A new language is read anew, except where they chose.
+/// was unsure if they change nothing, but not before there is a language. A new language is read anew, except where they chose.
 pub(crate) fn choose(
     readers: &Readers,
     group: &Group,
@@ -449,7 +449,7 @@ pub(crate) fn choose(
     let was_chosen = before.findings.iter();
     let was_chosen = was_chosen.filter(|one| one.reason == AnkiReason::Chosen);
     let is_other = wanted.language != before.setup.language;
-    if wanted == before.setup {
+    if wanted == before.setup && wanted.language.is_some() {
         let unsure = before.findings.iter().filter(|one| !one.sure);
         chosen.extend(unsure.map(|one| one.part));
     }

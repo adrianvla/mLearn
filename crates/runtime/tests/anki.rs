@@ -475,6 +475,36 @@ fn a_second_import_and_the_same_setup_again_add_nothing() {
     assert_eq!(states_before, states(profile.path()));
 }
 
+/// The glosses are English, but what the cards ask is not. A tap must not make English words of them.
+#[test]
+fn a_language_that_does_not_read_the_front_is_not_offered() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &few("characters"));
+    let found = layouts(&runtime, &source).remove(0);
+    assert_eq!(found["setup"]["language"], Value::Null, "{found}");
+    assert_eq!(found["setup"]["fields"]["word"], "Simplified");
+    let same = set_up(&runtime, &source, &found, &found["setup"]).remove(0);
+    assert_eq!(same, found, "there is nothing to confirm yet");
+    assert_eq!(import(&runtime, &source)["created"], 0);
+
+    let mut setup = found["setup"].clone();
+    setup["language"] = json!({"packageId": null, "name": "Chinese"});
+    let chosen = set_up(&runtime, &source, &found, &setup).remove(0);
+    assert_eq!(chosen["state"], "waiting", "{chosen}");
+    assert_eq!(chosen["setup"]["fields"]["word"], "Simplified");
+
+    // Only the explanations cannot be read here, so the language that reads the front is offered.
+    let source = stage(&runtime, &few("named"));
+    let found = layouts(&runtime, &source);
+    let explained = found
+        .iter()
+        .find(|one| one["noteTypeName"] == "일본어 단어");
+    let explained = explained.unwrap();
+    assert_eq!(explained["setup"]["language"]["packageId"], JAPANESE);
+    assert_eq!(explained["state"], "unsure");
+}
+
 /// Two notes are too few to be sure about, so only what mLearn knows about its own notes can answer.
 #[test]
 fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {

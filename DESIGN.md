@@ -817,7 +817,8 @@ clears that selection before another durable save.
   notes and one `Select`: Word, Reading, Meaning, Sound, Sentence or Not used. The learner judges
   their own notes, not terms. Every change is saved at once.
 - A doubt stands at the row it is about, with one short reason. "This is right" accepts the row as
-  it is. There is no dialog and no step by step guide.
+  it is. A language that cannot read what the cards ask is not proposed: the choice stands empty, and
+  "This is right" waits for it. There is no dialog and no step by step guide.
 - A language is an installed one, one the catalog offers, or a typed name. The last two wait.
 - "Import 259 notes" counts what is taken in now; what still has to be checked is named beside it.
 
