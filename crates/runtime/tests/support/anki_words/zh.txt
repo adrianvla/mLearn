@@ -1,0 +1,200 @@
+学生|學生|xuéshēng|student
+老师|老師|lǎoshī|teacher
+学校|學校|xuéxiào|school
+朋友|朋友|péngyou|friend
+妈妈|媽媽|māma|mother
+爸爸|爸爸|bàba|father
+哥哥|哥哥|gēge|older brother
+姐姐|姐姐|jiějie|older sister
+孩子|孩子|háizi|child
+医生|醫生|yīshēng|doctor
+医院|醫院|yīyuàn|hospital
+饭店|飯店|fàndiàn|restaurant, hotel
+米饭|米飯|mǐfàn|cooked rice
+面条|麵條|miàntiáo|noodles
+鸡蛋|雞蛋|jīdàn|egg
+牛奶|牛奶|niúnǎi|milk
+苹果|蘋果|píngguǒ|apple
+香蕉|香蕉|xiāngjiāo|banana
+西瓜|西瓜|xīguā|watermelon
+蔬菜|蔬菜|shūcài|vegetable
+咖啡|咖啡|kāfēi|coffee
+啤酒|啤酒|píjiǔ|beer
+茶叶|茶葉|cháyè|tea leaves
+杯子|杯子|bēizi|cup
+盘子|盤子|pánzi|plate
+筷子|筷子|kuàizi|chopsticks
+桌子|桌子|zhuōzi|table
+椅子|椅子|yǐzi|chair
+房间|房間|fángjiān|room
+厨房|廚房|chúfáng|kitchen
+窗户|窗戶|chuānghu|window
+钥匙|鑰匙|yàoshi|key
+手机|手機|shǒujī|mobile phone
+电脑|電腦|diànnǎo|computer
+电视|電視|diànshì|television
+电影|電影|diànyǐng|movie
+音乐|音樂|yīnyuè|music
+报纸|報紙|bàozhǐ|newspaper
+词典|詞典|cídiǎn|dictionary
+铅笔|鉛筆|qiānbǐ|pencil
+眼镜|眼鏡|yǎnjìng|glasses
+手表|手錶|shǒubiǎo|watch
+衣服|衣服|yīfu|clothes
+裤子|褲子|kùzi|trousers
+裙子|裙子|qúnzi|skirt
+帽子|帽子|màozi|hat
+鞋子|鞋子|xiézi|shoes
+雨伞|雨傘|yǔsǎn|umbrella
+火车|火車|huǒchē|train
+飞机|飛機|fēijī|airplane
+汽车|汽車|qìchē|car
+地铁|地鐵|dìtiě|underground
+机场|機場|jīchǎng|airport
+公园|公園|gōngyuán|park
+银行|銀行|yínháng|bank
+邮局|郵局|yóujú|post office
+商店|商店|shāngdiàn|shop
+超市|超市|chāoshì|supermarket
+图书馆|圖書館|túshūguǎn|library
+动物|動物|dòngwù|animal
+熊猫|熊貓|xióngmāo|panda
+老虎|老虎|lǎohǔ|tiger
+兔子|兔子|tùzi|rabbit
+天气|天氣|tiānqì|weather
+太阳|太陽|tàiyáng|sun
+月亮|月亮|yuèliang|moon
+星星|星星|xīngxing|star
+春天|春天|chūntiān|spring
+夏天|夏天|xiàtiān|summer
+秋天|秋天|qiūtiān|autumn
+冬天|冬天|dōngtiān|winter
+今天|今天|jīntiān|today
+明天|明天|míngtiān|tomorrow
+昨天|昨天|zuótiān|yesterday
+早上|早上|zǎoshang|morning
+晚上|晚上|wǎnshang|evening
+时间|時間|shíjiān|time
+星期|星期|xīngqī|week
+生日|生日|shēngrì|birthday
+名字|名字|míngzi|name
+问题|問題|wèntí|question
+工作|工作|gōngzuò|work
+公司|公司|gōngsī|company
+经理|經理|jīnglǐ|manager
+护士|護士|hùshi|nurse
+司机|司機|sījī|driver
+警察|警察|jǐngchá|police officer
+国家|國家|guójiā|country
+城市|城市|chéngshì|city
+世界|世界|shìjiè|world
+中国|中國|Zhōngguó|China
+汉字|漢字|hànzì|Chinese character
+历史|歷史|lìshǐ|history
+文化|文化|wénhuà|culture
+练习|練習|liànxí|to practise
+学习|學習|xuéxí|to study
+认识|認識|rènshi|to know somebody
+知道|知道|zhīdào|to know
+喜欢|喜歡|xǐhuan|to like
+觉得|覺得|juéde|to feel, to think
+听说|聽說|tīngshuō|to hear that
+睡觉|睡覺|shuìjiào|to sleep
+起床|起床|qǐchuáng|to get up
+吃饭|吃飯|chīfàn|to eat a meal
+喝水|喝水|hēshuǐ|to drink water
+买东西|買東西|mǎi dōngxi|to go shopping
+开车|開車|kāichē|to drive
+跑步|跑步|pǎobù|to run
+游泳|游泳|yóuyǒng|to swim
+唱歌|唱歌|chànggē|to sing
+跳舞|跳舞|tiàowǔ|to dance
+旅游|旅遊|lǚyóu|to travel
+帮助|幫助|bāngzhù|to help
+开始|開始|kāishǐ|to begin
+结束|結束|jiéshù|to end
+准备|準備|zhǔnbèi|to prepare
+打扫|打掃|dǎsǎo|to clean
+洗澡|洗澡|xǐzǎo|to take a bath
+休息|休息|xiūxi|to rest
+高兴|高興|gāoxìng|happy
+难过|難過|nánguò|sad
+漂亮|漂亮|piàoliang|pretty
+聪明|聰明|cōngming|clever
+便宜|便宜|piányi|cheap
+容易|容易|róngyì|easy
+重要|重要|zhòngyào|important
+干净|乾淨|gānjìng|clean
+安静|安靜|ānjìng|quiet
+健康|健康|jiànkāng|healthy
+有名|有名|yǒumíng|famous
+新鲜|新鮮|xīnxiān|fresh
+危险|危險|wēixiǎn|dangerous
+方便|方便|fāngbiàn|convenient
+奇怪|奇怪|qíguài|strange
+非常|非常|fēicháng|very
+一起|一起|yìqǐ|together
+已经|已經|yǐjīng|already
+因为|因為|yīnwèi|because
+所以|所以|suǒyǐ|therefore
+但是|但是|dànshì|but
+如果|如果|rúguǒ|if
+可能|可能|kěnéng|maybe
+突然|突然|tūrán|suddenly
+附近|附近|fùjìn|nearby
+左边|左邊|zuǒbian|left side
+右边|右邊|yòubian|right side
+里面|裡面|lǐmiàn|inside
+外面|外面|wàimiàn|outside
+颜色|顏色|yánsè|colour
+红色|紅色|hóngsè|red
+绿色|綠色|lǜsè|green
+蓝色|藍色|lánsè|blue
+黑色|黑色|hēisè|black
+眼睛|眼睛|yǎnjing|eye
+耳朵|耳朵|ěrduo|ear
+鼻子|鼻子|bízi|nose
+头发|頭髮|tóufa|hair
+身体|身體|shēntǐ|body
+感冒|感冒|gǎnmào|to have a cold
+比赛|比賽|bǐsài|match, contest
+足球|足球|zúqiú|football
+篮球|籃球|lánqiú|basketball
+照片|照片|zhàopiàn|photograph
+礼物|禮物|lǐwù|present
+节日|節日|jiérì|festival
+故事|故事|gùshi|story
+梦想|夢想|mèngxiǎng|dream
+机会|機會|jīhuì|chance
+关系|關係|guānxi|relationship
+习惯|習慣|xíguàn|habit
+环境|環境|huánjìng|environment
+经济|經濟|jīngjì|economy
+办法|辦法|bànfǎ|way of doing something
+决定|決定|juédìng|to decide
+发现|發現|fāxiàn|to discover
+解决|解決|jiějué|to solve
+变化|變化|biànhuà|change
+影响|影響|yǐngxiǎng|influence
+声音|聲音|shēngyīn|sound
+护照|護照|hùzhào|passport
+行李|行李|xínglǐ|luggage
+宾馆|賓館|bīnguǎn|hotel
+地图|地圖|dìtú|map
+邻居|鄰居|línjū|neighbour
+客人|客人|kèrén|guest
+叔叔|叔叔|shūshu|uncle
+阿姨|阿姨|āyí|aunt
+丈夫|丈夫|zhàngfu|husband
+妻子|妻子|qīzi|wife
+儿子|兒子|érzi|son
+女儿|女兒|nǚ'ér|daughter
+校长|校長|xiàozhǎng|headmaster
+年级|年級|niánjí|school year
+考试|考試|kǎoshì|exam
+成绩|成績|chéngjì|grades
+作业|作業|zuòyè|homework
+黑板|黑板|hēibǎn|blackboard
+空调|空調|kōngtiáo|air conditioner
+冰箱|冰箱|bīngxiāng|fridge
+洗衣机|洗衣機|xǐyījī|washing machine

@@ -1,0 +1,259 @@
+橋|はし|bridge|n|다리
+箸|はし|chopsticks|n|젓가락
+端|はし|edge, end of something|n|끝
+人気|にんき|popularity|n|인기
+生物|せいぶつ|living thing|n|생물
+生物|なまもの|raw food|n|날것
+市場|いちば|street market|n|시장
+市場|しじょう|the market (economy)|n|시장 (경제)
+角|かど|corner (of a street)|n|모퉁이
+角|つの|horn (of an animal)|n|뿔
+辛い|からい|spicy, hot|a|맵다
+辛い|つらい|painful, hard to bear|a|괴롭다
+開く|あく|to open (a door opens)|v|열리다
+開く|ひらく|to open (a book, a shop)|v|펴다
+今日|きょう|today|n|오늘
+明日|あした|tomorrow|n|내일
+上手|じょうず|good at something|na|잘하는
+大人|おとな|adult|n|어른
+額|ひたい|forehead|n|이마
+額|がく|amount of money|n|금액
+駅|えき|train station|n|역
+電車|でんしゃ|electric train|n|전철
+会社|かいしゃ|company|n|회사
+学校|がっこう|school|n|학교
+先生|せんせい|teacher|n|선생님
+学生|がくせい|student|n|학생
+友達|ともだち|friend|n|친구
+家族|かぞく|family|n|가족
+病院|びょういん|hospital|n|병원
+銀行|ぎんこう|bank|n|은행
+郵便局|ゆうびんきょく|post office|n|우체국
+図書館|としょかん|library|n|도서관
+映画|えいが|movie|n|영화
+音楽|おんがく|music|n|음악
+写真|しゃしん|photograph|n|사진
+新聞|しんぶん|newspaper|n|신문
+雑誌|ざっし|magazine|n|잡지
+手紙|てがみ|letter (mail)|n|편지
+電話|でんわ|telephone|n|전화
+時計|とけい|clock, watch|n|시계
+眼鏡|めがね|glasses|n|안경
+鞄|かばん|bag|n|가방
+傘|かさ|umbrella|n|우산
+靴|くつ|shoes|n|신발
+帽子|ぼうし|hat|n|모자
+洋服|ようふく|Western clothes|n|옷
+財布|さいふ|wallet|n|지갑
+鍵|かぎ|key|n|열쇠
+机|つくえ|desk|n|책상
+椅子|いす|chair|n|의자
+部屋|へや|room|n|방
+台所|だいどころ|kitchen|n|부엌
+玄関|げんかん|front door, entrance hall|n|현관
+窓|まど|window|n|창문
+庭|にわ|garden|n|정원
+公園|こうえん|park|n|공원
+道|みち|road, way|n|길
+信号|しんごう|traffic light, signal|n|신호
+空港|くうこう|airport|n|공항
+飛行機|ひこうき|airplane|n|비행기
+自転車|じてんしゃ|bicycle|n|자전거
+自動車|じどうしゃ|car|n|자동차
+船|ふね|ship, boat|n|배
+海|うみ|sea|n|바다
+山|やま|mountain|n|산
+川|かわ|river|n|강
+島|しま|island|n|섬
+森|もり|forest|n|숲
+空|そら|sky|n|하늘
+雨|あめ|rain|n|비
+雪|ゆき|snow|n|눈
+風|かぜ|wind|n|바람
+雲|くも|cloud|n|구름
+星|ほし|star|n|별
+月|つき|moon|n|달
+太陽|たいよう|sun|n|태양
+春|はる|spring (season)|n|봄
+夏|なつ|summer|n|여름
+秋|あき|autumn|n|가을
+冬|ふゆ|winter|n|겨울
+朝|あさ|morning|n|아침
+昼|ひる|noon, daytime|n|낮
+夜|よる|night|n|밤
+昨日|きのう|yesterday|n|어제
+来年|らいねん|next year|n|내년
+去年|きょねん|last year|n|작년
+今週|こんしゅう|this week|n|이번 주
+時間|じかん|time|n|시간
+魚|さかな|fish|n|생선
+肉|にく|meat|n|고기
+野菜|やさい|vegetable|n|채소
+果物|くだもの|fruit|n|과일
+卵|たまご|egg|n|달걀
+牛乳|ぎゅうにゅう|milk|n|우유
+お茶|おちゃ|tea|n|차
+水|みず|water|n|물
+塩|しお|salt|n|소금
+砂糖|さとう|sugar|n|설탕
+料理|りょうり|cooking, a dish|n|요리
+朝食|ちょうしょく|breakfast|n|아침 식사
+夕食|ゆうしょく|dinner|n|저녁 식사
+食堂|しょくどう|dining hall|n|식당
+犬|いぬ|dog|n|개
+猫|ねこ|cat|n|고양이
+鳥|とり|bird|n|새
+馬|うま|horse|n|말
+虫|むし|insect|n|벌레
+花|はな|flower|n|꽃
+木|き|tree|n|나무
+草|くさ|grass|n|풀
+頭|あたま|head|n|머리
+目|め|eye|n|눈 (신체)
+耳|みみ|ear|n|귀
+口|くち|mouth|n|입
+手|て|hand|n|손
+足|あし|foot, leg|n|발
+心|こころ|heart, mind|n|마음
+体|からだ|body|n|몸
+薬|くすり|medicine|n|약
+病気|びょうき|illness|n|병
+医者|いしゃ|doctor|n|의사
+警察|けいさつ|police|n|
+弁護士|べんごし|lawyer|n|
+歌手|かしゅ|singer|n|
+作家|さっか|writer, author|n|
+社長|しゃちょう|president of a company|n|
+店員|てんいん|shop assistant|n|
+隣|となり|next door, neighbouring|n|
+世界|せかい|world|n|
+国|くに|country|n|
+町|まち|town|n|
+村|むら|village|n|
+言葉|ことば|word, language|n|
+意味|いみ|meaning|n|
+文化|ぶんか|culture|n|
+歴史|れきし|history|n|
+経済|けいざい|economy|n|
+政治|せいじ|politics|n|
+科学|かがく|science|n|
+数学|すうがく|mathematics|n|
+宿題|しゅくだい|homework|n|
+試験|しけん|examination|n|
+問題|もんだい|problem, question|n|
+答え|こたえ|answer|n|
+辞書|じしょ|dictionary|n|
+教室|きょうしつ|classroom|n|
+約束|やくそく|promise|n|
+予定|よてい|plan, schedule|n|
+計画|けいかく|plan, project|n|
+仕事|しごと|work, job|n|
+会議|かいぎ|meeting|n|
+給料|きゅうりょう|salary|n|
+値段|ねだん|price|n|
+切符|きっぷ|ticket|n|
+旅行|りょこう|travel, trip|n|
+荷物|にもつ|luggage|n|
+地図|ちず|map|n|
+地震|じしん|earthquake|n|
+火事|かじ|fire (of a house)|n|
+事故|じこ|accident|n|
+天気|てんき|weather|n|
+季節|きせつ|season|n|
+誕生日|たんじょうび|birthday|n|
+結婚|けっこん|marriage|n|
+趣味|しゅみ|hobby|n|
+夢|ゆめ|dream|n|
+嘘|うそ|lie|n|
+理由|りゆう|reason|n|
+経験|けいけん|experience|n|
+練習|れんしゅう|practice|n|
+食べる|たべる|to eat|v|
+飲む|のむ|to drink|v|
+見る|みる|to see, to look at|v|
+聞く|きく|to hear, to listen|v|
+話す|はなす|to speak|v|
+読む|よむ|to read|v|
+書く|かく|to write|v|
+行く|いく|to go|v|
+来る|くる|to come|v|
+帰る|かえる|to go home|v|
+走る|はしる|to run|v|
+歩く|あるく|to walk|v|
+泳ぐ|およぐ|to swim|v|
+飛ぶ|とぶ|to fly|v|
+座る|すわる|to sit down|v|
+立つ|たつ|to stand up|v|
+寝る|ねる|to sleep, to go to bed|v|
+起きる|おきる|to get up|v|
+働く|はたらく|to work|v|
+休む|やすむ|to rest|v|
+遊ぶ|あそぶ|to play|v|
+買う|かう|to buy|v|
+売る|うる|to sell|v|
+払う|はらう|to pay|v|
+貸す|かす|to lend|v|
+借りる|かりる|to borrow|v|
+返す|かえす|to give back|v|
+待つ|まつ|to wait|v|
+持つ|もつ|to hold, to have|v|
+使う|つかう|to use|v|
+作る|つくる|to make|v|
+洗う|あらう|to wash|v|
+切る|きる|to cut|v|
+着る|きる|to wear|v|
+脱ぐ|ぬぐ|to take off clothes|v|
+閉める|しめる|to close something|v|
+始める|はじめる|to begin something|v|
+終わる|おわる|to end|v|
+覚える|おぼえる|to memorize|v|
+忘れる|わすれる|to forget|v|
+考える|かんがえる|to think about|v|
+教える|おしえる|to teach|v|
+習う|ならう|to take lessons in|v|
+笑う|わらう|to laugh|v|
+泣く|なく|to cry|v|
+怒る|おこる|to get angry|v|
+死ぬ|しぬ|to die|v|
+生まれる|うまれる|to be born|v|
+住む|すむ|to live somewhere|v|
+探す|さがす|to look for|v|
+助ける|たすける|to help, to rescue|v|
+呼ぶ|よぶ|to call|v|
+選ぶ|えらぶ|to choose|v|
+集める|あつめる|to collect|v|
+大きい|おおきい|big|a|
+小さい|ちいさい|small|a|
+新しい|あたらしい|new|a|
+古い|ふるい|old (of things)|a|
+高い|たかい|high, expensive|a|
+安い|やすい|cheap|a|
+暑い|あつい|hot (weather)|a|
+寒い|さむい|cold (weather)|a|
+熱い|あつい|hot to the touch|a|
+冷たい|つめたい|cold to the touch|a|
+長い|ながい|long|a|
+短い|みじかい|short|a|
+重い|おもい|heavy|a|
+軽い|かるい|light (weight)|a|
+早い|はやい|early|a|
+遅い|おそい|slow, late|a|
+美しい|うつくしい|beautiful|a|
+楽しい|たのしい|fun, enjoyable|a|
+悲しい|かなしい|sad|a|
+難しい|むずかしい|difficult|a|
+易しい|やさしい|easy|a|
+静か|しずか|quiet|na|
+便利|べんり|convenient|na|
+元気|げんき|healthy, lively|na|
+有名|ゆうめい|famous|na|
+親切|しんせつ|kind|na|
+必要|ひつよう|necessary|na|
+すぐ|すぐ|immediately|adv|
+まだ|まだ|not yet, still|adv|
+もっと|もっと|more|adv|
+たぶん|たぶん|probably|adv|
+コーヒー|コーヒー|coffee|n|
+ケーキ|ケーキ|cake|n|
+バス|バス|bus|n|
+テレビ|テレビ|television|n|
