@@ -302,7 +302,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
         await writeFile(path.join(directory, relative), bytes);
         return { path: relative, sha256, byteLength: bytes.length };
       };
-      standIns.push({ id: language.package, displayName: language.label, writing: language.writing, version: '1', abiVersion: 1,
+      standIns.push({ id: language.package, displayName: language.label, writing: language.writing,
+        letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join(''), version: '1', abiVersion: 1,
         capabilities: ['describe', 'links', 'read', 'ask', 'check'],
         code: await artifact(await readFile('target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm'), 'modules', 'wasm'),
         assets: { 'language.json': await artifact(Buffer.from(JSON.stringify(language)), 'data', 'json') } });

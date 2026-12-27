@@ -30,8 +30,8 @@ pub struct Manifest {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
-    /// The writing its name quotes. A list shows the name before the package was ever started. What
-    /// the package describes must agree.
+    /// The writing of its texts and its name. A list shows the name before the package was ever
+    /// started. The package has to describe the same one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writing: Option<mlearn_core::history::WritingTag>,
     /// A few letters of that writing. A system has a font for it only if the font has all of them.
@@ -66,9 +66,11 @@ impl Manifest {
         }) {
             return Err("Invalid package display name".into());
         }
+        if self.writing.is_some() != self.letters.is_some() {
+            return Err("A writing and its sample letters belong together".into());
+        }
         if self.letters.as_ref().is_some_and(|letters| {
-            self.writing.is_none()
-                || !(1..=64).contains(&letters.chars().count())
+            !(1..=64).contains(&letters.chars().count())
                 || letters.chars().any(|letter| letter.is_control() || letter.is_whitespace())
         }) {
             return Err("Invalid sample letters".into());

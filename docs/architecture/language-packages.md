@@ -14,6 +14,8 @@ A language package is a WebAssembly module plus declared data that implements ev
 |---|---|
 | `id` | 1–128 chars, ASCII letters, digits, `.`, `_`, `-`; stable across releases (it keys learner data). |
 | `displayName` | Optional, 1–256 chars, no control characters. Shown to learners. |
+| `writing` | The writing of its texts and of `displayName`, as a language tag of at most 35 bytes in its usual capitals (`ja`, `zh-Hant`). The app draws them in the letter shapes of that writing and saves in which shapes a text was shown. `describe` must name the same one. A package without written texts names none in either place. |
+| `letters` | 1–64 sample letters of that writing, no spaces. Required with `writing`, refused without it. Desktop systems count as having a font only if it has all of them, so choose letters that fonts of related languages lack or draw differently. |
 | `version` | 1–128 chars. Learners see the part before `-`/`+`; build metadata after it is not shown. |
 | `abiVersion` | Must be `1`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
@@ -47,6 +49,7 @@ What a package has to keep to:
 - **A question explains its links.** `links` gives each link it asks about in the words of the package, also when the card shows the learner's own. The app keeps them with the answer and never erases them, so for the learner's own card they hold only its name (`without_text`).
 - **A word may be gone in the next release.** A saved card about it is then asked as the learner's own.
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
+- **A text says whether it is in the language.** `Shown.writing` names the writing of a cue, an option or the end of a link. In the Rust SDK, `written` builds such a text and `shown` builds one that claims nothing, such as a meaning in English. A text of the language built with `shown` still looks right on most screens, but the history does not know in which shapes it was shown. Nothing warns about this.
 - Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
 - Unknown namespaced fields are preserved through storage and export but carry no authority.
 - A package that cannot provide something returns an error for that call. It never invents a result.

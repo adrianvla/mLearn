@@ -31,6 +31,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
     });
     if let Some(named) = named {
         manifest["writing"] = json!(named);
+        manifest["letters"] = json!("直骨");
     }
     BundledPlugin {
         manifest: serde_json::from_value(manifest).unwrap(),
@@ -41,7 +42,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
 
 fn open(root: &Path) -> RuntimeExecutor {
     let both = vec![
-        package(NORTH, Some("zh-Hans"), None),
+        package(NORTH, Some("zh-Hans"), Some("zh-Hans")),
         package(SOUTH, Some("zh-Hant"), Some("zh-Hant")),
     ];
     let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, both);
@@ -142,6 +143,9 @@ fn a_host_learns_which_letters_the_font_of_a_writing_must_have() {
         north.manifest.letters = Some(bad.to_owned());
         assert!(north.manifest.validate().is_err(), "{bad:?}");
     }
+    // One without the other leaves the look for a font without its check.
+    north.manifest.letters = None;
+    assert!(north.manifest.validate().is_err());
     north.manifest.letters = Some("直骨".into());
     let mut nameless = north.manifest.clone();
     nameless.writing = None;
@@ -206,5 +210,11 @@ fn a_writing_that_is_not_well_formed_goes_nowhere() {
     assert_eq!((&silent["type"], &silent["description"]["writing"]), (&json!("language"), &Value::Null));
     assert_eq!(describe(package(NORTH, Some("ZH-hans"), None))["type"], "error");
     // The name in a list and the texts would be drawn differently.
-    assert_eq!(describe(package(NORTH, Some("zh-Hans"), Some("zh-Hant")))["type"], "error");
+    for (described, named) in [
+        (Some("zh-Hans"), Some("zh-Hant")),
+        (Some("zh-Hans"), None),
+        (None, Some("zh-Hans")),
+    ] {
+        assert_eq!(describe(package(NORTH, described, named))["type"], "error", "{described:?} {named:?}");
+    }
 }

@@ -27,10 +27,9 @@ impl LanguageWork {
     pub(super) fn describe(&self) -> Result<Description, Failure> {
         let language: Description = self.call("describe", ())?;
         language.check().map_err(|refused| broken(&refused))?;
-        let named = &self.package.manifest.writing;
-        if named.is_some() && *named != language.writing {
+        if self.package.manifest.writing != language.writing {
             return Err(Failure::Operation(
-                "The language package names two writings for its texts".into(),
+                "The manifest of the language package and its description name different writings".into(),
             ));
         }
         let package = &self.package.manifest.id;
