@@ -1,10 +1,11 @@
 //! Words glued together that no dictionary has: the parts, each a word of the dictionary. The last
 //! part decides the class; a linking letter (*Arbeit·s·zimmer*) may stand before it.
 use crate::{
-    analyses::{self, Class, Reading},
-    lexicon::Lexicon,
+    analyses::{self, Class, How, Reading},
+    lexicon::{Lexicon, Line, fold},
     words::Token,
 };
+use std::rc::Rc;
 
 /// A part of a compound, with its place in bytes.
 #[derive(Clone, Debug)]
@@ -18,6 +19,14 @@ const LINKS: [&str; 7] = ["s", "es", "n", "en", "er", "e", "ens"];
 const SHORTEST: usize = 3;
 /// A last part of so many letters is sure even when nothing is known before it: *Donau·schifffahrt*.
 const SURE: usize = 8;
+/// In so many compounds of the dictionary a first part of three letters must stand: *Bus*, but not *Kon*.
+const FEW: u32 = 5;
+/// The least weight of a last part of three letters: *Tag*, but not *Gun*.
+const USUAL: u32 = 300;
+/// Prefixes that make new words freely: *Ein·wahl*, *mit·steigern*. They are a closed class.
+const PREFIXES: [&str; 12] = [
+    "auf", "aus", "bei", "ein", "her", "hin", "los", "mit", "nach", "vor", "weg", "weiter",
+];
 /// How many endings one word may try, so that a long unknown word stays cheap.
 const TRIES: usize = 48;
 
@@ -54,7 +63,7 @@ fn split(lexicon: &Lexicon<'_>, word: &str) -> Result<Option<Vec<Found>>, String
             }
             let found = match whole {
                 Some(readings) => Some(vec![(0, piece.len(), readings)]),
-                None => split_at(lexicon, piece, noun, 0, &mut tries)?,
+                None => divide(lexicon, piece, noun, &mut tries)?,
             };
             // *US-Qualität*: a name before the last part is left out, not the whole word.
             last_known = found.is_some();
@@ -64,7 +73,7 @@ fn split(lexicon: &Lexicon<'_>, word: &str) -> Result<Option<Vec<Found>>, String
         }
         return Ok(last_known.then_some(parts));
     }
-    split_at(lexicon, word, noun, 0, &mut tries)
+    divide(lexicon, word, noun, &mut tries)
 }
 
 /// What the last part with a capital can be: a noun, else a verb used as one or an abbreviation.
@@ -93,17 +102,115 @@ fn known(lexicon: &Lexicon<'_>, text: &str) -> Result<Option<Vec<Reading>>, Stri
     Ok((!readings.is_empty()).then_some(readings))
 }
 
+/// The stems that a part before another one can have, the whole text first: *Klassen*, *Klasse·n*.
+fn stems(text: &str) -> impl Iterator<Item = &str> {
+    let linked = LINKS.iter().filter_map(|link| text.strip_suffix(link));
+    std::iter::once(text)
+        .chain(linked)
+        .filter(|stem| stem.chars().count() >= SHORTEST)
+}
+
+/// What `text` means before another part, and how long it is without its linking letter. The dictionary says it by
+/// its own compounds: *Straf·* is *Strafe* and not *strafen*. A text that begins none of them must be a word
+/// that can stand there, and not a form such as *sprach* or *ham*.
+fn before_another(
+    lexicon: &Lexicon<'_>,
+    text: &str,
+) -> Result<Option<(usize, Vec<Reading>)>, String> {
+    let mut best: Option<(u32, usize, Vec<Reading>)> = None;
+    for stem in stems(text) {
+        let known = lexicon.known(&fold(stem))?;
+        let Some(first) = known.firsts.first() else {
+            continue;
+        };
+        let least = if stem.chars().count() == SHORTEST {
+            FEW
+        } else {
+            1
+        };
+        if first.weight < least
+            || best
+                .as_ref()
+                .is_some_and(|(most, ..)| *most >= first.weight)
+        {
+            continue;
+        }
+        let readings = known.firsts.iter().map(|line| Reading {
+            line: line.clone(),
+            how: How::Exact,
+        });
+        best = Some((first.weight, stem.len(), readings.collect()));
+    }
+    if let Some((_, length, readings)) = best {
+        return Ok(Some((length, readings)));
+    }
+    for stem in stems(text).filter(|stem| stem.chars().count() > SHORTEST) {
+        let Some(mut readings) = known(lexicon, stem)? else {
+            continue;
+        };
+        readings.retain(|r| match r.line.kind {
+            Class::Verb => r.forms().iter().any(|f| f.infinitive || f.imperative),
+            Class::Article | Class::Pronoun => false,
+            _ => !matches!(r.class(), "interjection" | "contraction" | "conjunction"),
+        });
+        analyses::keep(&mut readings, |r| r.is(Class::Noun));
+        if !readings.is_empty() {
+            return Ok(Some((stem.len(), readings)));
+        }
+    }
+    Ok(None)
+}
+
+/// Everything before the last part: one part, or several, each longest first.
+fn lead(
+    lexicon: &Lexicon<'_>,
+    left: &str,
+    depth: usize,
+    tries: &mut usize,
+) -> Result<Option<Vec<Found>>, String> {
+    if let Some((length, readings)) = before_another(lexicon, left)? {
+        return Ok(Some(vec![(0, length, readings)]));
+    }
+    if PREFIXES.contains(&&*fold(left)) {
+        // *ein* is no article here, and then nothing is said about it.
+        let mut readings = analyses::find(lexicon, left)?;
+        readings.retain(|r| r.is(Class::Preposition) || r.is(Class::Other));
+        let shown = (!readings.is_empty()).then_some((0, left.len(), readings));
+        return Ok(Some(shown.into_iter().collect()));
+    }
+    let bounds: Vec<usize> = left.char_indices().map(|(at, _)| at).collect();
+    if bounds.len() < 2 * SHORTEST || depth > 1 {
+        return Ok(None);
+    }
+    for &at in &bounds[SHORTEST..=bounds.len() - SHORTEST] {
+        if *tries >= TRIES {
+            break;
+        }
+        *tries += 1;
+        if needs_s(&left[..at]) {
+            continue;
+        }
+        let Some((length, readings)) = before_another(lexicon, &left[at..])? else {
+            continue;
+        };
+        if let Some(mut parts) = lead(lexicon, &left[..at], depth + 1, tries)? {
+            parts.push((at, at + length, readings));
+            return Ok(Some(parts));
+        }
+    }
+    Ok(None)
+}
+
 /// The longest last part first, then the parts before it.
-fn split_at(
+fn divide(
     lexicon: &Lexicon<'_>,
     word: &str,
     noun: bool,
-    depth: usize,
     tries: &mut usize,
 ) -> Result<Option<Vec<Found>>, String> {
     let bounds: Vec<usize> = word.char_indices().map(|(at, _)| at).collect();
     let count = bounds.len();
-    if count < 2 * SHORTEST || depth > 2 {
+    if count < 2 * SHORTEST {
         return Ok(None);
     }
     let mut only_last = None;
@@ -115,38 +222,39 @@ fn split_at(
         let Some(mut head) = known(lexicon, &word[at..])? else {
             continue;
         };
-        if noun {
-            if !head.iter().any(|reading| reading.is(Class::Noun)) {
-                continue;
-            }
-            head.retain(|reading| reading.is(Class::Noun));
-        }
-        let left = &word[..at];
-        if needs_s(left) {
+        // *begleitende* does not end in *Ende* or *enden*: a verb has only a prefix or an adjective before it, as in
+        // *hochsetzen*.
+        let left = fold(&word[..at]);
+        let before = lexicon.known(&left)?;
+        // The dictionary has the longer ones as adverbs and prepositions: *heraus·springen*, *entgegen·hob*.
+        let small = |line: &Rc<Line>| line.kind == Class::Preposition || line.class() == "adverb";
+        let prefix = PREFIXES.contains(&&*left)
+            || left.chars().count() > SHORTEST && before.words.first().is_some_and(small);
+        let adjective = before
+            .firsts
+            .first()
+            .is_some_and(|line| line.kind == Class::Adjective);
+        head.retain(|reading| match reading.line.kind {
+            Class::Noun => noun,
+            _ if noun => false,
+            Class::Verb => reading
+                .forms()
+                .iter()
+                .any(|form| prefix || form.participle || adjective && form.infinitive),
+            Class::Article | Class::Pronoun | Class::Preposition => false,
+            _ => true,
+        });
+        let short = word[at..].chars().count() == SHORTEST;
+        let usual = head.iter().map(|r| r.line.weight).max();
+        if usual.is_none_or(|usual| short && usual < USUAL) || needs_s(&word[..at]) {
             continue;
         }
-        if let Some(readings) = known(lexicon, left)? {
-            return Ok(Some(vec![(0, at, readings), (at, word.len(), head)]));
-        }
-        for link in LINKS {
-            let Some(stem) = left.strip_suffix(link) else {
-                continue;
-            };
-            if stem.chars().count() < SHORTEST {
-                continue;
-            }
-            if let Some(readings) = known(lexicon, stem)? {
-                return Ok(Some(vec![
-                    (0, stem.len(), readings),
-                    (at, word.len(), head),
-                ]));
-            }
-        }
-        if let Some(mut parts) = split_at(lexicon, left, false, depth + 1, tries)? {
+        if let Some(mut parts) = lead(lexicon, &word[..at], 0, tries)? {
+            // A last part that the dictionary has stays whole: its own entry says what it is made of.
             parts.push((at, word.len(), head));
             return Ok(Some(parts));
         }
-        if depth == 0 && noun && only_last.is_none() && word[at..].chars().count() >= SURE {
+        if noun && only_last.is_none() && word[at..].chars().count() >= SURE {
             only_last = Some(vec![(at, word.len(), head)]);
         }
     }
@@ -156,7 +264,7 @@ fn split_at(
 /// The last part of a word, known or not: *satz* of *Nebensatz*.
 pub fn head(lexicon: &Lexicon<'_>, word: &str) -> Result<Option<String>, String> {
     let mut tries = 0;
-    let parts = split_at(lexicon, word, true, 0, &mut tries)?;
+    let parts = divide(lexicon, word, true, &mut tries)?;
     Ok(parts.and_then(|parts| parts.last().map(|(from, _, _)| word[*from..].to_owned())))
 }
 

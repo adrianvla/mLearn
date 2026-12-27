@@ -66,6 +66,23 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
 - **A separable verb** without a meaning says what it is made of (*mit + gehen*).
 - What is borrowed has the word it comes from as its heading, and no link: it is known under the name of that word.
 
+## Names of people and places
+
+*Berlin*, *Lukas* and *Frau Klein* are found as `de:name/<name>/<sort>`; the sort is `person`, `place` or `other`. Such an item says that it is a
+name and of what. It has no link and no entry, so nobody is asked about it, it is in no list and it counts for nothing.
+
+Where a name is also a word, the sentence decides (`src/proper.rs`):
+
+- After a title or a first name it is only the name: *Herr Koch*, *Paul Koch*. After *Herr* an office stays beside it: *Herr Richter*.
+  With an article before the title, a noun stays beside the name (*die Frau Koch*) or alone, if it is hardly ever a name (*meine Familie Zeit*).
+- After an article, an adjective or a number it is only the word: *der Koch*, *5 Mark*. A place that has an article of its own is the exception: *die Elbe*.
+- After *in, nach, aus, bei*, after *heißen*, and beside the verb of one person (*Rose hat …*) both are named, the name first.
+- Elsewhere the name comes first only if it is the more usual one; otherwise the word stands alone. So a surname that is also a word is
+  missed without its title: *Koch sagte*.
+
+Which is more usual comes from the treebank and from the number of translations, never from a list. Lists by hand are only the titles, the
+offices and the words for amounts (*Millionen*).
+
 ## Names
 
 **A word** is `de:word/<lemma>/<class>[/<mark>]`. The mark is what tells two words of one spelling apart: the gender
@@ -138,6 +155,9 @@ word, a source or the name of a pack and must stay in the text.
 | `class.determiner` | Determiner |
 | `class.expression` | Fixed expression |
 | `class.interjection` | Interjection |
+| `class.name-other` | Name |
+| `class.name-person` | Name of a person |
+| `class.name-place` | Name of a place |
 | `class.noun` | Noun |
 | `class.numeral` | Numeral |
 | `class.own-word` | Added word |
@@ -331,6 +351,14 @@ usual. The codes are separated by blanks:
   twice. Only verbs that others are built on, such as *kucken* in *wegkucken*, keep their own.
 - pronoun, article: person or gender, case, number, such as `3ms-dat`, `f-ns`; other words: `-`
 
+Two kinds of lines are about no word of the text by themselves and stand after the others:
+
+- **A name**, `<name>/name/<sort>`, with weight 0. A name of several words stands under its last one, once for each form: `Schwarze Meer` under
+  `form/meer`. Codes: `first` and `family` for a person, `article` for a place with *der* or *die*, `known` for a place that is better known than the
+  person of that name. Beside a word of the same spelling: `mostly`, `alone`, `there`, `one` (`beside_a_word` in `prepare/proper.py`), and `starts`
+  beside a word in small letters.
+- **A first part of a compound**, code `first`, with the number of compounds in the dictionary as its weight: `Strafe/noun/die`, `straf`, `first`, `40`.
+
 **An entry**, fields left out when empty:
 
 ```json
@@ -347,6 +375,7 @@ Verbs have `prefix`, `separable`, `base` (id of the verb without prefix), `past`
 `region` (`AT`, `CH`, `DE-S`, ...), `variantOf` (id) with `variant` (`old`, `spoken`, `swiss`, `other`),
 `hasMeaning` (English or German Wiktionary gives it a meaning, or it is a word of the closed list), `anchors` (the names of
 its numbered meanings), and `splitFrom` (`{"<anchor>":["<older anchor>"]}`) for a meaning that came out of an older one.
+`parts` follows German Wiktionary first, which says whether a first part is a verb (*Kühlschrank*: *kühlen*).
 A word that has left the sources keeps its entry, with only what its name says, and one line in `form/` with weight 0.
 `genderFrom` and `pluralFrom` are an id or an ending such as `-ung`. A `contraction` has `contracts`, the
 words it is made of: a list of alternatives, each a list of `{"id":...,"text":...,"codes":...}`. The class `abbreviation` is for *z. B.*
@@ -354,6 +383,12 @@ and *ca.*
 
 **A value of `expression/`** is a list of `{"name":...,"words":[{"id":...,"lemma":...,"text":...}]}`, with
 `"greeting":true` for a greeting, written without blanks: the reader takes other layouts too, but they cost it more.
+They come from the pages of both dictionaries. What German Wiktionary only lists on the page of a word is taken if it has a verb, a noun and no
+article: *Pech haben* hardly ever means what it says, but *den Kopf waschen* does at the hairdresser. A false expression is worse than a missing one.
+
+**A compound in no dictionary** (`src/compounds.rs`) is divided where its first part begins a compound of the dictionary, or is a word that can
+stand there. A first part of three letters needs five such compounds. Prefixes such as *ein* and *mit* stand in a list by hand, because they are a
+closed class: *Einwahl*, *mitsteigern*. Otherwise only a last part of eight letters or more is named, or nothing.
 
 ## The list of names
 

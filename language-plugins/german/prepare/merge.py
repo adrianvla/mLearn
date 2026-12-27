@@ -82,7 +82,10 @@ def pair_english(german: list[dict], english: list[dict], cls: str) -> tuple[dic
 
 def combine(german: dict | None, english: list[dict], stats: Stats) -> dict:
     base = dict(german) if german else dict(english[0])
-    base["partCandidates"] = [e["parts"] for e in english if e.get("parts")] + ([german["parts"]] if german and german.get("parts") else [])
+    # German Wiktionary says of a compound whether its first part is a verb: Kühlschrank is kühlen, not kühl.
+    ours = [german["parts"]] if german and german.get("parts") else []
+    theirs = [e["parts"] for e in english if e.get("parts")]
+    base["partCandidates"] = ours + theirs if german and german.get("compound") else theirs + ours
     base["compound"] = any(e.get("compound") for e in english) or bool(german and german.get("compound"))
     english_senses = [s for e in english for s in e.get("senses", [])]
     if english_senses:

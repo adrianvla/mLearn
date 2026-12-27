@@ -6,13 +6,14 @@ use crate::{
     compounds::{self, Part},
     expressions, forms,
     lexicon::{Lexicon, Line, TOO_MUCH, fold, work},
-    links, verbs,
+    links, proper, verbs,
     words::{self, Kind, Token},
 };
 use mlearn_core::{
     history::Dot,
     package::{Found, FoundItem, ReadPage, ReadRequest},
 };
+use std::rc::Rc;
 
 const MAX_PIECES: usize = 16;
 /// Ordinary prose of this size passes, so a caller can cut a text by it. A text that needs more work than
@@ -30,6 +31,11 @@ pub struct Word {
     pub token: Token,
     pub readings: Vec<Reading>,
     pub places: Vec<(usize, usize)>,
+    /// The names of people and places that it can be; in the end at most one, which is likelier than the
+    /// readings.
+    pub names: Vec<Rc<Line>>,
+    /// After a title: *Frau Klein*.
+    pub titled: bool,
     /// A compound in no dictionary: its parts.
     pub parts: Vec<Part>,
     /// Joined into another word, such as the prefix of a verb in two pieces.
@@ -40,6 +46,8 @@ pub struct Word {
     pub goes_on: bool,
     /// A number in digits comes next.
     pub number_next: bool,
+    /// A number in digits comes right before.
+    pub after_number: bool,
     /// The text of the word in small letters, with ß as ss.
     pub folded: String,
     pub shouted: bool,
@@ -71,11 +79,14 @@ impl Word {
             token_at,
             token,
             readings: Vec::new(),
+            names: Vec::new(),
+            titled: false,
             parts: Vec::new(),
             hidden: false,
             sentence,
             goes_on: true,
             number_next: false,
+            after_number: false,
             folded: String::new(),
             shouted: false,
             upper: false,
@@ -158,6 +169,7 @@ pub fn read(request: &ReadRequest, lexicon: &Lexicon<'_>) -> Result<ReadPage, St
 
 fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec<Found>, String> {
     let mut words: Vec<Word> = Vec::new();
+    let mut names: Vec<proper::Whole> = Vec::new();
     let mut sentence = 0;
     let mut ended = false;
     for (at, token) in tokens.iter().enumerate() {
@@ -168,7 +180,10 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
                 }
                 ended = false;
                 let found = look_up(text, at, token, sentence, lexicon)?;
+                let start = words.len();
                 words.extend(found.into_iter().map(Word::with_letters));
+                let before = at.checked_sub(1).map(|at| tokens[at].kind);
+                words[start].after_number = before == Some(Kind::Number);
                 let next = tokens.get(at + 1).map(|token| token.kind);
                 if let Some(word) = words.last_mut() {
                     word.number_next = next == Some(Kind::Number);
@@ -185,16 +200,23 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
         }
     }
     complete_cut_words(&mut words, lexicon)?;
+    for at in 1..words.len() {
+        names.extend(proper::whole(&mut words, at, lexicon)?);
+    }
+    proper::introduced(&mut words);
     for word in &mut words {
         // *Betatest* is no form of *betun*: a verb with a capital can still be a compound.
         let finite_only =
             |r: &Reading| r.is(Class::Verb) && !r.forms().iter().any(|form| form.infinitive);
         let no_word =
             word.readings.is_empty() || word.capital() && word.readings.iter().all(finite_only);
-        if no_word && !word.token.abbreviation && !word.token.cut {
+        // *Börsenaufsicht* is the name of an office, and still a word with parts to learn.
+        let named = word.hidden || word.readings.is_empty() && word.names.iter().any(proper::known);
+        if no_word && !named && !word.token.abbreviation && !word.token.cut {
             word.parts = compounds::parts(lexicon, text, &word.token)?;
             if !word.parts.is_empty() {
                 word.readings.clear();
+                word.names.clear();
             }
         }
     }
@@ -204,9 +226,10 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
     let mut extras = choose::choose(&mut words, &clauses, lexicon)?;
     extras.extend(verbs::rules(&mut words, &clauses, lexicon)?);
     choose::rare_twins(&mut words);
+    proper::choose(&mut words, &clauses);
     forms::narrow(&mut words, &clauses, &extras);
     extras.extend(expressions::find(&words, &clauses, lexicon)?);
-    build(&words, extras)
+    build(&words, &names, extras)
 }
 
 fn apostrophe_len(text: &str, at: usize) -> usize {
@@ -223,6 +246,10 @@ fn look_up(
 ) -> Result<Vec<Word>, String> {
     let mut word = Word::new(at, token.clone(), sentence);
     word.readings = analyses::find(lexicon, &token.text)?;
+    word.names = proper::find(lexicon, &token.text)?;
+    if word.readings.is_empty() && !word.names.is_empty() {
+        return Ok(vec![word]);
+    }
     if word.readings.is_empty() && token.abbreviation {
         // *ca.* may stand in the dictionary as *ca*; a single letter would be another word.
         let bare = token.text.trim_end_matches('.');
@@ -537,17 +564,33 @@ fn place(at: (usize, usize)) -> Result<(u32, u32), String> {
     Ok((number(at.0)?, number(at.1)?))
 }
 
-fn build(words: &[Word], extras: Vec<Extra>) -> Result<Vec<Found>, String> {
-    let mut out: Vec<Found> = Vec::with_capacity(words.len() + extras.len());
+fn named(line: &Line) -> Result<FoundItem, String> {
+    let names = line.names()?;
+    Ok(FoundItem {
+        item: names.item.clone(),
+        dots: names.dots.clone(),
+        hints: Vec::new(),
+    })
+}
+
+fn build(
+    words: &[Word],
+    names: &[proper::Whole],
+    extras: Vec<Extra>,
+) -> Result<Vec<Found>, String> {
+    let mut out: Vec<Found> = Vec::with_capacity(words.len() + names.len() + extras.len());
     for word in words.iter().filter(|word| !word.hidden) {
         let places = word
             .places
             .iter()
             .map(|&at| place(at))
             .collect::<Result<Vec<_>, _>>()?;
-        if !word.readings.is_empty() {
+        if !word.readings.is_empty() || !word.names.is_empty() {
+            let name = word.names.iter().map(|line| named(line));
+            let mut can_be = name.collect::<Result<Vec<_>, _>>()?;
+            can_be.extend(items(&word.readings, Some(word.allowed))?);
             out.push(Found {
-                items: items(&word.readings, Some(word.allowed))?,
+                items: can_be,
                 places,
                 of: Vec::new(),
                 clean: word.clean.clone(),
@@ -576,6 +619,16 @@ fn build(words: &[Word], extras: Vec<Extra>) -> Result<Vec<Found>, String> {
             places,
             of,
             clean: word.clean.clone(),
+            content: false,
+            presentation: None,
+        });
+    }
+    for name in names {
+        out.push(Found {
+            items: vec![named(&name.line)?],
+            places: vec![place(name.place)?],
+            of: Vec::new(),
+            clean: None,
             content: false,
             presentation: None,
         });

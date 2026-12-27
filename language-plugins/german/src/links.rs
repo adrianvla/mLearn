@@ -138,6 +138,12 @@ pub fn word_dot(id: &str) -> Result<Dot, String> {
     plain(":word/", id)
 }
 
+/// The name of a person or a place. `id` is that of a word, with *name* as its class.
+pub fn name_dot(id: &str) -> Result<Dot, String> {
+    let (name, sort) = id.split_once("/name/").unwrap_or((id, "other"));
+    dot(&["name", name, sort])
+}
+
 fn plain(kind: &str, name: &str) -> Result<Dot, String> {
     Dot::parse(&[NAME, kind, name].concat()).map_err(|error| error.to_string())
 }
@@ -1163,6 +1169,38 @@ fn expression_item(
     plain.item(item, told, met, lexicon)
 }
 
+/// A name says that it is one, and of what. It has no link, so nobody is asked about it and no list has it.
+fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item, String> {
+    let texts = &lexicon.packs.texts;
+    let known = |name: &str, sort: &str| -> Result<bool, String> {
+        let last = name.rsplit(' ').next().unwrap_or(name);
+        let known = lexicon.known(&fold(last))?;
+        let mut names = known.names.iter();
+        Ok(names.any(|line| line.lemma() == name && line.mark() == Some(sort)))
+    };
+    let [name, sort] = parts else {
+        return Err(NO_NAME.into());
+    };
+    if !known(name, sort)? {
+        return Err(NO_NAME.into());
+    }
+    Ok(Item {
+        item: item.clone(),
+        label: texts.say(&["class.name-", sort].concat()),
+        shown: shown(TEXT, name),
+        listed: None,
+        main: BTreeMap::new(),
+        links: Vec::new(),
+        more: false,
+        senses: Vec::new(),
+        presentation: None,
+        facts: Vec::new(),
+        attribution: texts.say("source.wiktionary"),
+    })
+}
+
+const NO_NAME: &str = "This dictionary has no such name";
+
 const ADDED: &str = "pack:";
 
 /// A word that only a pack has, such as one a school added.
@@ -1288,6 +1326,9 @@ pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, 
     }
     if parts("word").is_some() {
         return word_item(item, met, false, lexicon);
+    }
+    if let Some(parts) = parts("name") {
+        return name_item(item, &parts, lexicon);
     }
     if let Some(parts) = parts("rule") {
         return rule_item(item, &parts.join("/"), met, &lexicon.packs.texts);

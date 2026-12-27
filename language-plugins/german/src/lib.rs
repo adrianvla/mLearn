@@ -14,6 +14,7 @@ mod links;
 mod memory;
 mod names;
 mod packs;
+mod proper;
 mod read;
 mod texts;
 mod verbs;

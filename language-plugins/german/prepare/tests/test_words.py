@@ -196,6 +196,18 @@ class Parts(unittest.TestCase):
         self.assertEqual(derive.clean_links("Arbeitszimmer", links), ["Arbeit", "-s-", "Zimmer"])
 
 
+    def test_a_vowel_may_change_before_a_linking_letter(self):
+        self.assertEqual([p["text"] for p in derive.align("Wörterbuch", ["Wort", "Buch"])], ["Wört", "er", "buch"])
+        self.assertEqual([p["text"] for p in derive.align("Wortart", ["Wort", "Art"])], ["Wort", "art"])
+
+    def test_the_compounds_of_the_dictionary_say_what_a_first_part_is(self):
+        found = {"straf": Counter({"Strafe/noun/die": 40, "strafen/verb": 3}), "miet": Counter({"Miete/noun/die": 16, "mieten/verb": 12}),
+                 "wart": Counter({"Warte/noun/die": 1})}
+        lines = {text: derive.first_lines(text, names) for text, names in found.items()}
+        self.assertEqual(lines, {"straf": ["Strafe/noun/die\tstraf\tfirst\t40"], "wart": [],
+                                 "miet": ["Miete/noun/die\tmiet\tfirst\t16", "mieten/verb\tmiet\tfirst\t12"]})
+
+
 class GenderAndPlural(unittest.TestCase):
     def test_an_ending_is_a_rule_only_at_98_percent_of_50_nouns(self):
         nouns = [(f"Wort{i}ung", "die", f"Wort{i}ungen") for i in range(48)] + [("Sprung", "der", "Sprünge")] * 2
@@ -545,6 +557,26 @@ class Lines(unittest.TestCase):
                   "senses": [{"glosses": ["you"]}]}
         found = form_lines([], [polite], "dich 100\ndu 100\n")
         self.assertEqual({name for key in ("du", "dich") for name, *_ in found[key]}, {"du/pronoun"})
+
+    def test_a_listed_expression_that_its_verb_explains_is_kept(self):
+        look = verb("wegsehen", [("wegsehen", ["infinitive"])], expressions=[{"word": "über etwas wegsehen"}, {"word": "von allem wegsehen"}])
+        senses = [("wegsehen", {"glosses": ["to overlook"], "asks": [{"preposition": "über", "case": "acc"}]})]
+        found = form_lines([look], then=lambda build: build.expression_values(senses))
+        self.assertIn("über etwas wegsehen", [one["name"] for some in found.values() for one in some])
+        self.assertNotIn("von allem wegsehen", [one["name"] for some in found.values() for one in some])
+
+    def test_a_plural_that_only_the_english_source_calls_a_word_does_not_take_the_form(self):
+        dream = noun("Traum", "masculine", "Träume", "dream")
+        plural = {"word": "Träume", "pos": "noun", "pos_title": "Deklinierte Form", "lang_code": "de", "tags": ["form-of"],
+                  "senses": [{"glosses": ["Nominativ Plural"], "tags": ["form-of", "nominative", "plural"], "form_of": [{"word": "Traum"}]}]}
+        dreams = {"word": "Träume", "pos": "noun", "lang_code": "de", "senses": [{"glosses": ["dreams"]}],
+                  "forms": [{"form": "Träume", "tags": ["nominative", "singular"]}, {"form": "Träumen", "tags": ["dative", "plural"]}]}
+
+        def weights_of(build):
+            return dict(build.query("SELECT name, weight FROM wline WHERE spelling='Träume'"))
+        found = form_lines([dream, plural], [dreams], subtitles="träume 4600\n", then=weights_of)
+        self.assertEqual(sorted(found), ["Traum/noun/der", "Träume/noun"])
+        self.assertLess(found["Träume/noun"] * 100, found["Traum/noun/der"])
 
     def test_the_usual_gender_and_plural_stand_first(self):
         def treebank(form, gender):

@@ -10,6 +10,7 @@ use mlearn_language_sdk::{
 use std::{cell::Cell, collections::BTreeMap};
 
 mod packs;
+mod proper;
 
 type Values = BTreeMap<String, Vec<u8>>;
 
@@ -1605,4 +1606,163 @@ fn only_the_forms_that_the_sentence_allows_are_noted() {
         .flat_map(|i| &i.hints);
     let mut verb = hints.filter(|hint| hint.starts_with("seen/ausmachen/"));
     assert_eq!(verb.next().unwrap(), "seen/ausmachen/verb/sep/imp-s");
+}
+
+#[test]
+fn right_before_the_finite_verb_an_infinitive_is_a_noun() {
+    let words = [
+        (
+            "form/reden",
+            "Rede/noun/die\tReden\tnp gp dp ap\t492\nreden/verb\treden\tinf pi1p pi3p\t389\nReden/noun/das\tReden\tns ds as\t123",
+        ),
+        (
+            "form/packen",
+            "packen/verb\tpacken\tinf pi1p pi3p\t203\nPacken/noun/der\tPacken\tns ds as\t4\nPacken/noun/das\tPacken\tns ds as\t3",
+        ),
+        (
+            "form/wissen",
+            "wissen/verb\twissen\tinf pi1p pi3p\t1556\nWissen/noun/das\tWissen\tns ds as\t364",
+        ),
+        (
+            "form/fragen",
+            "Frage/noun/die\tFragen\tnp gp dp ap\t46496\nfragen/verb\tfragen\tinf pi1p pi3p\t11643\nFragen/noun/das\tFragen\tns ds as\t9",
+        ),
+        (
+            "form/ihr",
+            "sie/pronoun/3s\tihr\t3fs-dat\t900\nihr/pronoun\tihr\t2p-nom\t900",
+        ),
+        (
+            "form/laufen",
+            "laufen/verb\tlaufen\tinf pi1p pi3p\t14680\nLaufen/noun/das\tLaufen\tns ds as\t5",
+        ),
+        ("form/hilft", "helfen/verb\thilft\tpi3s\t90"),
+        ("form/sind", "sein/verb\tsind\tpi1p pi3p\t900"),
+        ("form/kann", "können/verb\tkann\tpi1s pi3s\t900"),
+        ("form/kaufen", "kaufen/verb\tkaufen\tinf pi1p pi3p\t90"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    let (noun, verb) = ("de:word/Wissen/noun/das", "de:word/wissen/verb");
+    for (text, first) in [
+        ("Reden hilft.", "de:word/Reden/noun/das"),
+        ("Reden sind gut.", "de:word/Rede/noun/die"),
+        ("Laufen hilft.", "de:word/Laufen/noun/das"),
+        ("Laufen wir?", "de:word/laufen/verb"),
+        ("Packen hilft.", "de:word/Packen/noun/das"),
+        ("Fragen hilft er.", "de:word/Frage/noun/die"),
+        ("Fragen hilft ihr.", "de:word/Fragen/noun/das"),
+        ("Wissen kann er kaufen.", noun),
+        ("Wissen kann er das.", verb),
+        ("Wissen wir das?", verb),
+        ("Reden wir!", "de:word/reden/verb"),
+    ] {
+        let found = read_with(&fixture, text);
+        let piece = text.split(' ').next().unwrap();
+        assert_eq!(
+            words_at(&found, &[place(text, piece, 0)])[0],
+            first,
+            "{text}"
+        );
+    }
+}
+
+/// The parts of a word that no dictionary has.
+fn division(fixture: &Fixture, word: &str) -> Vec<String> {
+    let found = read_with(fixture, word);
+    let whole = found.iter().find(|one| one.items.is_empty()).unwrap();
+    let parts = whole.of.iter().map(|&at| names(&found[at as usize])[0]);
+    parts.map(String::from).collect()
+}
+
+#[test]
+fn the_compounds_of_the_dictionary_say_what_a_first_part_is() {
+    let words = [
+        (
+            "form/straf",
+            "strafen/verb\tstraf\timp-s pi1s\t22\nStrafe/noun/die\tStraf\tfirst\t40",
+        ),
+        ("form/rabatt", "Rabatt/noun/der\tRabatt\tns ds as\t90"),
+        (
+            "form/kon",
+            "Kon/noun/der\tKon\tns\t44\nKon/noun/der\tKon\tfirst\t2",
+        ),
+        ("form/troll", "Troll/noun/der\tTroll\tns ds as\t264"),
+        ("form/recht", "Recht/noun/das\tRecht\tns ds as\t9000"),
+        (
+            "form/verspätung",
+            "Verspätung/noun/die\tVerspätung\tns gs ds as\t90\nVerspätung/noun/die\tVerspätung\tfirst\t2",
+        ),
+        (
+            "form/bus",
+            "Bus/noun/der\tBus\tns ds as\t900\nBus/noun/der\tBus\tfirst\t30",
+        ),
+        ("form/ausrede", "Ausrede/noun/die\tAusrede\tns gs ds as\t90"),
+        (
+            "form/lese",
+            "Lese/noun/die\tLese\tns\t9\nlesen/verb\tLese\tfirst\t15",
+        ),
+        (
+            "form/brillenetui",
+            "Brillenetui/noun/das\tBrillenetui\tns ds as\t0",
+        ),
+        (
+            "form/brille",
+            "Brille/noun/die\tBrille\tns gs ds as\t90\nBrille/noun/die\tBrille\tfirst\t9",
+        ),
+        ("form/etui", "Etui/noun/das\tEtui\tns ds as\t9"),
+        ("form/begleit", "begleiten/verb/insep\tbegleit\tfirst\t9"),
+        (
+            "form/ende",
+            "Ende/noun/das\tEnde\tns ds as\t900\nenden/verb\tende\tpi1s imp-s\t9",
+        ),
+        (
+            "form/hoch",
+            "hoch/adjective\thoch\tpos-\t900\nhoch/adjective\thoch\tfirst\t90",
+        ),
+        ("form/setzen", "setzen/verb\tsetzen\tinf pi1p pi3p\t900"),
+        ("form/burg", "Burg/noun/die\tBurg\tns gs ds as\t90"),
+        ("form/ham", "haben/verb\tham\tpi1p pi3p\t90"),
+        ("form/entgegen", "entgegen/preposition\tentgegen\t-\t90"),
+        ("form/hob", "heben/verb\thob\tti1s ti3s\t900"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (word, parts) in [
+        ("Strafrabatt", vec!["Strafe/noun/die", "Rabatt/noun/der"]),
+        (
+            "Busverspätungsausrede",
+            vec!["Bus/noun/der", "Verspätung/noun/die", "Ausrede/noun/die"],
+        ),
+        (
+            "Lesebrillenetui",
+            vec!["lesen/verb", "Brillenetui/noun/das"],
+        ),
+        ("Kontrollrecht", vec![]),
+        ("Hamburg", vec![]),
+        ("entgegenhob", vec!["entgegen/preposition", "heben/verb"]),
+        ("begleitende", vec![]),
+        ("begleitden", vec![]),
+        ("hochsetzen", vec!["hoch/adjective", "setzen/verb"]),
+        ("Sprachrabatt", vec![]),
+    ] {
+        let parts: Vec<String> = parts.iter().map(|id| format!("de:word/{id}")).collect();
+        assert_eq!(division(&fixture, word), parts, "{word}");
+    }
+}
+
+#[test]
+fn a_relative_clause_after_its_noun_shows_that_somebody_really_has_it() {
+    let pattern = r#"[{"name":"einen Baum haben","words":[{"id":"ein/article","lemma":"ein","text":"einen"},{"id":"Baum/noun/der","lemma":"Baum","text":"Baum"},{"id":"haben/verb","lemma":"haben","text":"haben"}]}]"#;
+    let words = [
+        ("expression/baum", pattern),
+        ("form/einen", "ein/article\teinen\tm-as\t900"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (text, there) in [
+        ("Er hat einen Baum.", true),
+        ("Er hat einen Baum, der alt ist.", false),
+    ] {
+        let found = read_with(&fixture, text);
+        let mut named = rules(&found).into_iter();
+        let named = named.any(|(name, _)| name == "de:expression/einen Baum haben");
+        assert_eq!(named, there, "{text}");
+    }
 }

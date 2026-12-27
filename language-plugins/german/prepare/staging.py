@@ -13,10 +13,11 @@ CREATE TABLE sform(src TEXT, seq INTEGER, spelling TEXT, code TEXT, odd INTEGER)
 CREATE TABLE formof(spelling TEXT, lemma TEXT, cls TEXT, code TEXT, src TEXT, odd INTEGER);
 CREATE TABLE alt(spelling TEXT, target TEXT, kind TEXT, regions TEXT, src TEXT);
 CREATE TABLE contraction(word TEXT, parts TEXT, src TEXT);
-CREATE TABLE expr(name TEXT, glosses TEXT);
+CREATE TABLE expr(name TEXT, glosses TEXT, listed INTEGER);
 CREATE TABLE phrase(name TEXT, meant TEXT);
 CREATE TABLE proper(name TEXT);
 CREATE TABLE lead(name TEXT, target TEXT);
+CREATE TABLE name(name TEXT, kind TEXT, article TEXT, translations INTEGER, forms TEXT);
 """
 MAX_LINE = 64 * 1024 * 1024
 
@@ -46,9 +47,12 @@ def store(db: sqlite3.Connection, src: str, seq: int, records: list[tuple]) -> N
         elif kind == "contraction":
             db.execute("INSERT INTO contraction VALUES(?,?,?)", (record[1], json.dumps(record[2], ensure_ascii=False), src))
         elif kind == "expression":
-            db.execute("INSERT INTO expr VALUES(?,?)", (record[1]["name"], json.dumps(record[1]["glosses"], ensure_ascii=False)))
+            db.execute("INSERT INTO expr VALUES(?,?,?)", (record[1]["name"], json.dumps(record[1]["glosses"], ensure_ascii=False),
+                                                         record[1].get("listed", False)))
         elif kind == "proper":
             db.execute("INSERT INTO proper VALUES(?)", (record[1],))
+        elif kind == "name":
+            db.execute("INSERT INTO name VALUES(?,?,?,?,?)", (*record[1:5], json.dumps(record[5], ensure_ascii=False)))
         elif kind == "lead":
             db.execute("INSERT INTO lead VALUES(?,?)", record[1:])
         elif kind == "phrase":

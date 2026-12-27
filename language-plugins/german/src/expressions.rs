@@ -5,7 +5,7 @@ use crate::{
     analyses::{ACC, Class, DAT, GEN, NOM, PLUR, SING},
     choose::{governs, holds_article},
     clauses::{Clause, finite_verb, text_of},
-    lexicon::{Lexicon, Pattern, Piece, work},
+    lexicon::{Lexicon, Pattern, Piece, fold, work},
     links,
     read::{Extra, Word, places_of},
     verbs::object_cases,
@@ -317,6 +317,18 @@ impl<'a> View<'a> {
         true
     }
 
+    /// *Sie hat einen Vogel, der sprechen kann*: a relative clause tells about a thing that somebody has.
+    fn described(&self, place: usize) -> bool {
+        let at = self.clause.words[place];
+        let relative = |word: &Word| {
+            let mut readings = word.readings.iter();
+            readings.any(|r| r.is(Class::Pronoun) && r.line.mark() == Some("rel"))
+        };
+        let next = self.words.get(at + 1);
+        !self.words[at].goes_on
+            && next.is_some_and(|next| next.sentence == self.words[at].sentence && relative(next))
+    }
+
     /// Whether something else in the clause fills an open place of the expression.
     fn filled(&self, case: u8, person: bool, used: &[usize]) -> bool {
         let others = || (0..self.len()).filter(|place| !used.contains(place));
@@ -343,7 +355,7 @@ impl<'a> View<'a> {
 
     /// The words of the expression around its verb at `verb`, each phrase whole, the phrases in any
     /// order.
-    fn around(&self, phrases: &[&[Piece]], verb: usize) -> Option<Vec<usize>> {
+    fn around(&self, phrases: &[&[Piece]], verb: usize, has: bool) -> Option<Vec<usize>> {
         let mut used = vec![verb];
         let open = |phrase: &&&[Piece]| matches!(phrase, [Piece::Open { .. }]);
         for phrase in phrases.iter().filter(|phrase| !open(phrase)) {
@@ -352,7 +364,10 @@ impl<'a> View<'a> {
             let found = (0..self.len()).find_map(|start| {
                 let run = self.run(phrase, start)?;
                 let apart = !run.iter().any(|place| used.contains(place));
-                (apart && (!object || self.stands_free(run[0], bare))).then_some(run)
+                let a_thing = has
+                    && matches!(phrase[0], Piece::Article { definite: false })
+                    && self.described(run[run.len() - 1]);
+                (apart && !a_thing && (!object || self.stands_free(run[0], bare))).then_some(run)
             });
             used.extend(found?);
         }
@@ -427,7 +442,7 @@ impl<'a> View<'a> {
         let phrases = pattern.phrases(at);
         let mut verbs = (0..self.len()).rev().filter(|&place| is_verb(place));
         verbs.by_ref().take(MOST_VERBS).find_map(|verb| {
-            let used = self.around(&phrases, verb)?;
+            let used = self.around(&phrases, verb, lemma == "haben")?;
             if helper && self.helps(verb, &used) {
                 return None;
             }
@@ -465,6 +480,8 @@ impl<'a> View<'a> {
 /// An expression in a clause, with the places of its words.
 struct Match {
     used: Vec<usize>,
+    /// How many of its words stand in the text as they do in its name, and how few others the name has.
+    exact: (usize, std::cmp::Reverse<usize>),
     extra: Extra,
 }
 
@@ -505,11 +522,18 @@ pub fn find(
                         hints: vec![links::expression_hint(&pattern.name, lemma)],
                         places: places_of(words, &places),
                     };
-                    found.push(Match { used, extra });
+                    let said = |word: &str| {
+                        let word = fold(word);
+                        used.iter().any(|&place| text_of(view.word(place)) == word)
+                    };
+                    let same = pattern.name.split(' ').filter(|word| said(word)).count();
+                    let exact = (same, std::cmp::Reverse(pattern.pieces.len()));
+                    found.push(Match { used, exact, extra });
                 }
             }
         }
-        // *sich an etwas erinnern* is there, and so *an etwas erinnern* is not.
+        // *sich an etwas erinnern* is there, and so *an etwas erinnern* is not. Of *über den Berg sein* and *über dem
+        // Berg sein* it is the one that is said, and of *in Frage stellen* and *etwas in Frage stellen* the short one.
         let inside =
             |one: &Match, other: &Match| one.used.iter().all(|place| other.used.contains(place));
         let kept: Vec<bool> = found
@@ -517,8 +541,8 @@ pub fn find(
             .enumerate()
             .map(|(n, one)| {
                 !found.iter().enumerate().any(|(m, other)| {
-                    let longer = other.used.len() > one.used.len();
-                    m != n && inside(one, other) && (longer || m < n)
+                    let better = (other.used.len(), other.exact).cmp(&(one.used.len(), one.exact));
+                    m != n && inside(one, other) && better.then(n.cmp(&m)).is_gt()
                 })
             })
             .collect();

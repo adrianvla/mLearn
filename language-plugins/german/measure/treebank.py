@@ -16,6 +16,7 @@ from pathlib import Path
 import json
 import sqlite3
 import sys
+import urllib.parse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
@@ -85,8 +86,14 @@ def sentence(text: str, rows: list[list[str]]) -> Sentence:
     return Sentence(text, words, pairs)
 
 
+def is_name(entry: host.Found) -> bool:
+    return bool(entry.names) and entry.names[0].startswith("de:name/")
+
+
 def basic_form(found: list[host.Found], entry: host.Found, text: bytes) -> str | None:
-    """The basic form it was given. A compound in no dictionary ends in that of its last part."""
+    """The basic form it was given, also as a name. A compound in no dictionary ends in that of its last part."""
+    if is_name(entry):
+        return urllib.parse.unquote(entry.names[0].split("/")[1])
     words = entry.words()
     if words:
         return words[0][0]
@@ -151,7 +158,7 @@ def main(path: Path, limit: int | None) -> None:
     for one, entries in zip(every, found):
         entries = entries or []
         text = one.text.encode()
-        words = [entry for entry in entries if entry.words() or entry.parts]
+        words = [entry for entry in entries if entry.words() or entry.parts or is_name(entry)]
         inside = {at for entry in entries if not entry.names for at in entry.parts}
         whole = [e for at, e in enumerate(entries) if e in words and at not in inside]
         for word in one.words.values():

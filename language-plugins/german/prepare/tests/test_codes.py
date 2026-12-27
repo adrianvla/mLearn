@@ -167,6 +167,25 @@ class Labels(unittest.TestCase):
                 if expressions.is_free_use(name)]
         self.assertEqual(free, ["in etwas kommen", "zu etwas kommen", "bei jemandem sein"])
 
+    def test_german_wiktionary_gives_pages_of_expressions_and_lists_without_an_article(self):
+        page = {"word": "jemandem die Daumen drücken", "pos_title": "Redewendung"}
+        self.assertEqual(expressions.from_german(page, ["to cross one's fingers"]),
+                         [("jemandem die Daumen drücken", ["to cross one's fingers"], False)])
+        self.assertEqual(expressions.from_german({"word": "schräger Vogel", "pos_title": "Wortverbindung", "tags": ["noun"]}, []), [])
+        listed = [{"word": name} for name in ("Pech haben", "jemandem den Kopf waschen", "zum Kopf steigen", "Kopf hoch!", "Kopf")]
+        self.assertEqual(expressions.from_german({"word": "Pech", "expressions": listed}, []), [("Pech haben", [], True)])
+
+    def test_a_listed_expression_is_a_verb_with_a_bare_noun(self):
+        known = {"Pech": ("Pech/noun/das", "Pech"), "haben": ("haben/verb", "haben"), "blaues": ("blau/adjective", "blau"),
+                 "Auge": ("Auge/noun/das", "Auge"), "wieder": ("wieder/adverb", "wieder")}
+        said = [name for name in ("Pech haben", "blaues Auge", "wieder haben") if expressions.is_said_so(expressions.words_of(name, known.get))]
+        self.assertEqual(said, ["Pech haben"])
+
+    def test_sein_at_the_end_is_the_verb_and_a_hyphen_is_no_letter(self):
+        words = expressions.words_of("über den Berg sein", {"sein": ("sein/determiner", "sein")}.get)
+        self.assertEqual(words[-1]["id"], "sein/verb")
+        self.assertEqual(expressions.words_of("Hals- und Beinbruch", {}.get)[0]["text"], "Hals")
+
     def test_what_a_verb_asks_for_in_german_labels(self):
         self.assertEqual(asks_from_label("sich auf etwas freuen", "freuen"), [{"preposition": "auf", "reflexive": True}])
         self.assertEqual(asks_from_label("warten auf das Ereignis (Akkusativ)", "warten"), [{"preposition": "auf", "case": "acc"}])

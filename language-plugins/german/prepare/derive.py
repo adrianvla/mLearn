@@ -1,5 +1,6 @@
 """What is worked out instead of stored: compound parts, gender and plural from a last part or an ending,
 and the verb forms a prefixed verb takes from its base."""
+import re
 from collections import Counter
 
 import verbs
@@ -8,7 +9,10 @@ LINKS = ("s", "es", "n", "en", "e", "er", "ns", "ens")
 ENDINGS = ("ung", "heit", "keit", "schaft", "ion", "tion", "tät", "ität", "chen", "lein", "ismus", "ist", "ment",
            "um", "ling", "ei", "erei", "ik", "ur", "enz", "anz", "nis", "tum", "sal", "eur", "ie", "age", "ade",
            "ette", "in", "or", "er", "el", "e", "ant", "ent", "at", "ent", "eit")
+UMLAUT = re.compile(r"^(.*)(au|[aou])([^aeiouäöüy]*(?:e[lnr]?)?)$")
+VOWELS = {"a": "ä", "o": "ö", "u": "ü", "au": "äu"}
 MIN_NOUNS = 50
+MIN_COMPOUNDS = 2
 MIN_SHARE = 0.98
 
 
@@ -18,7 +22,9 @@ def candidates(part: str) -> list[str]:
     for cut in ("en", "n", "e"):
         if p.endswith(cut) and len(p) > len(cut) + 2:
             out.append(p[:-len(cut)])
-    return sorted(dict.fromkeys(out), key=len, reverse=True)
+    out = sorted(dict.fromkeys(out), key=len, reverse=True)
+    # Wort in Wörterbuch: the vowel changes as in the plural, and only where nothing else fits.
+    return out + [changed for text in out if (changed := UMLAUT.sub(lambda m: m[1] + VOWELS[m[2]] + m[3], text, count=1)) != text]
 
 
 def clean_links(word: str, links: list[str]) -> list[str]:
@@ -70,6 +76,15 @@ def align(word: str, parts: list[str]) -> list[dict] | None:
         position += len(candidate)
     words = [p for p in out if p.get("kind") == "word"]
     return out if position == len(lowered) and words and len(out) >= 2 else None
+
+
+def first_lines(text: str, found: Counter) -> list[str]:
+    """What a text means as the first part of a compound, as the dictionary divides its own: Straf- is Strafe 40 times and
+    strafen 3 times. One compound alone proves nothing, and a word much rarer than the first is left out."""
+    most = max(found.values())
+    usual = sorted(((count, name) for name, count in found.items() if count >= MIN_COMPOUNDS and count * 2 >= most),
+                   key=lambda one: (-one[0], one[1]))
+    return [f"{name}\t{text}\tfirst\t{count}" for count, name in usual]
 
 
 def plural_rule(lemma: str, plural: str) -> tuple[str, str]:

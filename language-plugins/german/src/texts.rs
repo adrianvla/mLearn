@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 /// In the order of the names, because a text is looked up by halving.
-pub const ENGLISH: [(&str, &str); 191] = [
+pub const ENGLISH: [(&str, &str); 194] = [
     ("ability.asks", "What it asks for"),
     ("ability.auxiliary", "Auxiliary"),
     ("ability.gender", "Gender"),
@@ -37,6 +37,9 @@ pub const ENGLISH: [(&str, &str); 191] = [
     ("class.determiner", "Determiner"),
     ("class.expression", "Fixed expression"),
     ("class.interjection", "Interjection"),
+    ("class.name-other", "Name"),
+    ("class.name-person", "Name of a person"),
+    ("class.name-place", "Name of a place"),
     ("class.noun", "Noun"),
     ("class.numeral", "Numeral"),
     ("class.own-word", "Added word"),

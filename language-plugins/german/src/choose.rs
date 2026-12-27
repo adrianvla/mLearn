@@ -10,6 +10,7 @@ use crate::{
     lexicon::Lexicon,
     links,
     read::{Extra, InPhrase, Word, places_of},
+    verbs::MODALS,
 };
 
 /// A reading this many times rarer than the most usual one is no real doubt.
@@ -106,9 +107,13 @@ pub fn prepare(words: &mut [Word]) {
             .any(|word| word.shouted);
         capitals(&mut words[at], loud);
         let word = &mut words[at];
-        // The first word can be a verb in a form that is rare elsewhere: *Halt das mal fest!*
+        // The first word can be a verb in a form that is rare elsewhere: *Halt das mal fest!* So can a noun made
+        // of a verb: *Laufen ist gesund.*
         let starts = word.token.first;
-        rare(&mut word.readings, |r| starts && r.finite());
+        let done = starts && word.readings.iter().any(infinitive);
+        rare(&mut word.readings, |r| {
+            starts && r.finite() || done && r.is(Class::Noun)
+        });
     }
     for at in 0..words.len() {
         // *meine Mutter*: before a noun, what can be an article is no verb.
@@ -176,9 +181,12 @@ pub fn rare_twins(words: &mut [Word]) {
         let parts = word.parts.iter_mut().map(|part| &mut part.readings);
         for readings in std::iter::once(&mut word.readings).chain(parts) {
             let all: Vec<_> = readings.iter().map(|r| r.line.clone()).collect();
+            // What a rule has put first stays: *Rasen ist gefährlich*.
+            let first = readings.first().map(|r| r.line.id.clone());
             readings.retain(|r| {
                 r.is(Class::Article)
                     || r.is(Class::Pronoun)
+                    || Some(&r.line.id) == first.as_ref()
                     || !all.iter().any(|other| {
                         other.lemma() == r.line.lemma()
                             && other.class() == r.class()
@@ -235,8 +243,16 @@ pub fn choose(
         written_together(words, clause);
         let verb = finite_verb(words, clause);
         one_finite_verb(words, clause, verb);
-        for &at in clause.words.iter().filter(|&&at| Some(at) != verb) {
+        for &at in clause.words.iter().skip(1).filter(|&&at| Some(at) != verb) {
             rare(&mut words[at].readings, |_| false);
+        }
+        let made = infinitive_at_start(words, clause, verb);
+        if let Some(&first) = clause
+            .words
+            .first()
+            .filter(|&&at| !made && Some(at) != verb)
+        {
+            rare(&mut words[first].readings, |_| false);
         }
         small_words(words, clause);
         noun_at_start(words, clause, verb);
@@ -374,6 +390,64 @@ fn zu_later(words: &[Word], clause: &Clause) -> bool {
         .words
         .iter()
         .any(|&at| text_of(&words[at]) == "zu" || words[at].zu())
+}
+
+fn infinitive(reading: &Reading) -> bool {
+    reading.forms().iter().any(|f| f.infinitive && !f.zu)
+}
+
+/// *Reden hilft*, *Wissen kann man nicht kaufen*: right before the finite verb stands one part of the clause, and an
+/// infinitive that is one is a noun. Only a modal verb can have its own infinitive there: *Schwimmen kann ich*.
+/// Says whether the first word is one.
+fn infinitive_at_start(words: &mut [Word], clause: &Clause, verb: Option<usize>) -> bool {
+    let (Some(verb), Some(&first)) = (verb, clause.words.first()) else {
+        return false;
+    };
+    let word = &words[first];
+    if !word.token.free
+        || !word.has(Class::Noun)
+        || !word.readings.iter().any(infinitive)
+        || next_in(words, clause, 0) != Some(verb)
+    {
+        return false;
+    }
+    let mut lemmas = words[verb].readings.iter().map(|r| r.line.lemma());
+    let takes_one = lemmas.any(|lemma| MODALS.contains(&lemma) || lemma == "werden");
+    let other = clause.words[2..].iter().any(|&at| {
+        let word = &words[at];
+        !word.capital() && word.readings.iter().any(infinitive)
+    });
+    if takes_one && !other {
+        return false;
+    }
+    // *Reden hilft*: where nobody else can do it, the noun does and has the number of the verb. In *Fragen stellt
+    // sie* and *Fliegen macht ihr Angst* it may, and in *Fragen hat er* it does not.
+    let forms = verb_forms(&words[verb]);
+    let (mut may, mut must) = (false, false);
+    for &at in &clause.words[2..] {
+        let own = words[at].readings.iter().filter(|r| r.is(Class::Pronoun));
+        let own: Vec<&Form> = own.flat_map(|r| r.forms()).collect();
+        let does = own
+            .iter()
+            .any(|f| f.case != analyses::ANY_CASE && fits_verb(f, &forms));
+        may |= does || !words[at].names.is_empty();
+        must |= does && own.iter().all(|f| f.case == NOM);
+    }
+    let fits = |r: &Reading| r.forms().iter().any(|f| fits_verb(f, &forms));
+    let word = &mut words[first];
+    word.readings.retain(|r| r.is(Class::Noun));
+    if !may {
+        keep(&mut word.readings, fits);
+    }
+    // *Packen dauert lange*: what is done comes before another noun of this spelling, *der Packen*.
+    let own = |r: &Reading| analyses::same(&word.token.text, r.line.lemma()).is_some();
+    let done = |r: &Reading| own(r) && r.line.mark() == Some("das");
+    if !must && word.readings.iter().any(|r| done(r) && fits(r))
+        || word.readings.first().is_some_and(own)
+    {
+        word.readings.sort_by_key(|r| !done(r));
+    }
+    true
 }
 
 /// *Morgen kommt sie*, *Spiele sind toll*: at the start a capital marks no noun. It is one only as the

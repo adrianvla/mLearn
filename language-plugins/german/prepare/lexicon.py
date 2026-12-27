@@ -14,6 +14,7 @@ from pathlib import Path
 import derive
 import expressions
 import merge
+import proper
 import report
 import smallwords
 import staging
@@ -503,6 +504,8 @@ class Build:
                 same_spelling[(entry["lemma"], entry["class"])].append((name, entry))
             if entry["class"] == "verb" and entry.get("prefix"):
                 self.prefixes[name] = (entry["prefix"], bool(entry.get("separable")))
+        for name in self.only_forms():
+            prior[name] = weights.ONLY_A_FORM
         genders = weights.gender_counts(SOURCES / TREEBANK)
         usage = {}
         for entries in same_spelling.values():
@@ -556,11 +559,24 @@ class Build:
         if group:
             flush()
         db.execute("CREATE INDEX wline_key ON wline(key, weight)")
+        db.execute("CREATE INDEX wline_name ON wline(name)")
         # A form that is also another word: that word keeps its weight and stands first.
         db.execute("""UPDATE wline SET weight=min(weight, 1, (SELECT min(o.weight) FROM wline o WHERE o.key=wline.key AND NOT o.apart))
                       WHERE apart AND EXISTS (SELECT 1 FROM wline o WHERE o.key=wline.key AND NOT o.apart)""")
         self.keep_words_that_left()
         db.commit()
+
+    def only_forms(self) -> list[str]:
+        """Nouns without a gender or another mark that only English Wiktionary has as words of their own (Träume, "dreams"), where the German
+        one knows them as a form of another. They keep their names and leave the form to the word it belongs to."""
+        forms = {spelling for (spelling,) in self.query(
+            "SELECT DISTINCT spelling FROM formof WHERE cls='noun' AND src='de' AND lemma!=spelling")}
+        german = {name for (name,) in self.query("SELECT DISTINCT name FROM owner WHERE src='de'")}
+        found = self.query("SELECT name, lemma, data FROM entry WHERE cls='noun' ORDER BY name")
+        names = [name for name, lemma, data in found
+                 if lemma in forms and name not in german and name == f"{lemma}/noun" and not json.loads(data).get("gender")]
+        self.counts["nounsThatAreOnlyForms"] = len(names)
+        return names
 
     def keep_words_that_left(self) -> None:
         """A word that no source has now is still found, with what its name says about it."""
@@ -571,6 +587,22 @@ class Build:
             self.db.execute("INSERT INTO entry VALUES(?,?,?,?)", (name, lemma, cls, dumps(entry)))
             self.db.execute("INSERT INTO wline VALUES(?,?,?,?,0,0)", (fold(lemma), name, lemma, BASE_CODE.get(cls, "-")))
             self.counts["wordsThatLeftTheSource"] += 1
+
+    def name_lines(self) -> dict[str, list[str]]:
+        """The lines of the names of people and places, by the key they stand under."""
+        use = proper.seen(SOURCES / TREEBANK)
+
+        def word_of(spelling: str) -> dict | None:
+            found = list(self.query("SELECT name, weight FROM wline WHERE key=? AND spelling=?", (fold(spelling), spelling)))
+            nouns = [name for name, _ in found if class_of(name) == "noun"]
+            entries = [json.loads(self.db.execute("SELECT data FROM entry WHERE name=?", (name,)).fetchone()[0]) for name in nouns]
+            forms = {form for name in nouns for (form,) in self.query("SELECT spelling FROM wline WHERE name=?", (name,))}
+            return {"counted": any(entry["lemma"] == spelling and entry.get("plural") for entry in entries),
+                    "translations": max((entry.get("translations", 0) for entry in entries), default=0),
+                    "after": sum(use[form]["word", "after"] for form in forms if form in use),
+                    "weight": max(weight for _, weight in found)} if found else None
+        rows = ((*row, json.loads(forms)) for *row, forms in self.query("SELECT * FROM name ORDER BY rowid"))
+        return proper.lines(rows, use, word_of)
 
     def subtitle_count(self, word: str) -> int:
         row = self.db.execute("SELECT count FROM sub WHERE low=?", (word.lower(),)).fetchone()
@@ -682,7 +714,9 @@ class Build:
 
     def parts(self, entry: dict) -> list[dict] | None:
         for candidates in entry.get("partCandidates", []):
-            for attempt in (candidates, derive.clean_links(entry["lemma"], candidates)):
+            cleaned = derive.clean_links(entry["lemma"], candidates)
+            # "Arbeit und Blatt sowie dem Fugenelement -s" names the linking letter last.
+            for attempt in (candidates, cleaned, [part for part in cleaned if not part.startswith("-")]):
                 aligned = derive.align(entry["lemma"], attempt)
                 if aligned:
                     out = []
@@ -707,6 +741,9 @@ class Build:
                 if parts:
                     entry["parts"] = parts
                     self.counts["withParts"] += 1
+                    for part in [part for part in parts if not part.get("link")][:-1] if cls == "noun" else ():
+                        if class_of(part.get("id", "/")) not in ("", "prefix", "suffix"):
+                            self.first_parts[part["text"].lower()][part["id"]] += 1
         if cls == "noun" and not entry.get("variantOf"):
             words = [p for p in entry.get("parts", []) if not p.get("link")]
             last = words[-1] if len(words) >= 2 and words[-1].get("id") and class_of(words[-1]["id"]) == "noun" else None
@@ -752,12 +789,16 @@ class Build:
             entry["lemma"].lower(), weights.SAME_CLASS.get(entry["class"], entry["class"])) in self.in_treebank
 
     def expression_values(self, verb_senses) -> dict[str, list]:
-        collected = {}
-        for name, glosses in self.query("SELECT name, glosses FROM expr ORDER BY name, rowid"):
+        collected, explained = {}, set()
+        for name, glosses, listed in self.query("SELECT name, glosses, listed FROM expr ORDER BY name, rowid"):
             collected.setdefault(name, {"glosses": [], "source": "en"})["glosses"] += json.loads(glosses)
+            if not listed:
+                explained.add(name)
         for lemma, sense in verb_senses:
             for phrase, glosses in expressions.from_asks(lemma, sense):
                 collected.setdefault(phrase, {"glosses": [], "source": "en"})["glosses"] += glosses
+                explained.add(phrase)
+        only_listed = collected.keys() - explained
         folded = {fold(name) for name in collected}
         for phrase, gloss in expressions.HAND:
             if fold(phrase) not in folded:
@@ -769,6 +810,9 @@ class Build:
                 self.counts["expressionsOfFreeUseDropped"] += 1
                 continue
             words = expressions.words_of(phrase, lambda w: (found := self.best(w)) and found[:2])
+            if phrase in only_listed and not expressions.is_said_so(words):
+                self.counts["listedExpressionsLeftOut"] += 1
+                continue
             key = expressions.key_word(words, lambda n: self.entry_weight.get(n, 0) if n else -1)
             if key is None or len(("expression/" + key).encode()) > MAX_KEY:
                 self.counts["expressionsWithoutKey"] += 1
@@ -796,6 +840,7 @@ class Build:
         summary = {"classes": Counter(), "samples": defaultdict(list), "forms": 0, "joins": 0, "expressions": 0,
                    "largestValue": 0, "expressionKeys": 0}
         self.joins = defaultdict(set)
+        self.first_parts = defaultdict(Counter)
         verb_senses = []
         entries = 0
 
@@ -822,18 +867,25 @@ class Build:
             summary["classes"][entry["class"]] += 1
             if entry["lemma"] in sample_words:
                 summary["samples"][entry["lemma"]].append((name, entry))
+        beside = self.name_lines()
+        self.counts["nameLines"] = sum(map(len, beside.values()))
+        for text, found in sorted(self.first_parts.items()):
+            beside.setdefault(fold(text), []).extend(derive.first_lines(text, found))
         current, lines = None, []
         for key, name, spelling, codes, weight in self.query(
                 "SELECT key, name, spelling, codes, weight FROM wline ORDER BY key, weight DESC, apart, name, spelling"):
             if key != current:
                 if lines:
-                    put("form/" + current, "\n".join(lines).encode())
+                    put("form/" + current, "\n".join(lines + beside.pop(current, [])).encode())
                     summary["forms"] += 1
                 current, lines = key, []
             lines.append(f"{name}\t{spelling}\t{codes}\t{weight}")
         if lines:
-            put("form/" + current, "\n".join(lines).encode())
+            put("form/" + current, "\n".join(lines + beside.pop(current, [])).encode())
             summary["forms"] += 1
+        for key, others in sorted(beside.items()):
+            if others:
+                put("form/" + key, "\n".join(others).encode())
         for lemma in sorted(self.joins):
             put("joins/" + lemma, "\n".join(f"{p}\t{n}" for p, n in sorted(self.joins[lemma])).encode())
             summary["joins"] += 1

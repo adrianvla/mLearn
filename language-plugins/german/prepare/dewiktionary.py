@@ -2,6 +2,8 @@
 import re
 from collections import defaultdict
 
+import expressions
+import proper
 import tagcodes
 from labels import ODD_FORM, asks_from_label, regions_of, sense_tags
 from names import plain
@@ -303,10 +305,13 @@ def parse(row: dict) -> list[tuple]:
     extra = [("phrase", word, numbered(row))] if " " in word and "form-of" not in tags and row.get("translations") else []
     if row.get("pos") == "name" or cls == "noun" and {"name", "proper-noun"} & tags:
         extra.append(("proper", word))
+    extra += proper.german(row)
+    glosses = [gloss for sense in senses_from_translations(row) for gloss in sense["glosses"]] if " " in word else []
+    extra += [("expression", {"name": name, "glosses": list(dict.fromkeys(said))[:4], "listed": listed})
+              for name, said, listed in expressions.from_german(row, glosses)]
     if cls is None:
         return extra
     if cls == "verb" and " " in word:
-        glosses = [gloss for sense in senses_from_translations(row) for gloss in sense["glosses"]]
         return extra + ([("expression", {"name": word, "glosses": list(dict.fromkeys(glosses))[:4]})] if glosses else [])
     senses = row.get("senses", [])
     if "form-of" in tags or any(page in str(row.get("pos_title", "")) for page in FORM_PAGES):

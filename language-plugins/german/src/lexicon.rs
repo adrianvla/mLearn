@@ -159,7 +159,11 @@ impl Line {
         {
             dots.push(links::gender_dot(gender)?);
         }
-        let item = links::word_dot(&self.id)?;
+        let item = if self.kind == Class::Name {
+            links::name_dot(&self.id)?
+        } else {
+            links::word_dot(&self.id)?
+        };
         Ok(self.names.get_or_init(|| Names { item, dots }))
     }
 
@@ -612,11 +616,25 @@ pub struct Older {
 
 const OLDER: &str = "older/";
 
+type Lines = Rc<[Rc<Line>]>;
+
+/// What `form/` has for a spelling.
+pub struct Known {
+    pub words: Lines,
+    /// The names of people and places that this is the last word of.
+    pub names: Vec<Rc<Line>>,
+    /// What this is as the first part of a compound, with the number of compounds as the weight.
+    pub firsts: Vec<Rc<Line>>,
+}
+
+/// The code of a line that is only about the first part of a compound: *Straf-*.
+const FIRST: &str = "first";
+
 pub struct Lexicon<'a> {
     source: &'a dyn Source,
     pub packs: &'a Packs,
     values: RefCell<BTreeMap<String, Option<Rc<[u8]>>>>,
-    lines: RefCell<BTreeMap<String, Rc<[Rc<Line>]>>>,
+    lines: RefCell<BTreeMap<String, Rc<Known>>>,
     entries: RefCell<BTreeMap<String, Option<Rc<Entry>>>>,
     patterns: RefCell<BTreeMap<String, Rc<[Pattern]>>>,
     used: Cell<usize>,
@@ -692,27 +710,39 @@ impl<'a> Lexicon<'a> {
     }
 
     /// Every word this spelling can be, the most usual first. `folded` is already folded.
-    pub fn lines(&self, folded: &str) -> Result<Rc<[Rc<Line>]>, String> {
-        if let Some(lines) = self.lines.borrow().get(folded) {
-            return Ok(lines.clone());
+    pub fn lines(&self, folded: &str) -> Result<Lines, String> {
+        Ok(self.known(folded)?.words.clone())
+    }
+
+    pub fn known(&self, folded: &str) -> Result<Rc<Known>, String> {
+        if let Some(known) = self.lines.borrow().get(folded) {
+            return Ok(known.clone());
         }
         let value = self.fetch(&["form/", folded].concat())?.unwrap_or_default();
         if !value.is_empty() {
             self.work(work::LINES * blocks(value.len()))?;
         }
         let text = std::str::from_utf8(&value).map_err(|_| DAMAGED)?;
-        let parsed = text.split('\n').filter(|line| !line.is_empty());
-        let parsed: Option<Vec<Line>> = parsed.map(Line::parse).collect();
         // An infinitive with *zu* is one word only when written together: *aufzustehen*, never *zu*.
         let alone = |line: &Line| folded == "zu" && line.forms.iter().any(|form| form.zu);
-        let lines: Rc<[Rc<Line>]> = parsed
-            .ok_or(DAMAGED)?
-            .into_iter()
-            .filter(|line| !alone(line))
-            .map(Rc::new)
-            .collect();
-        self.lines.borrow_mut().insert(folded.into(), lines.clone());
-        Ok(lines)
+        let (mut words, mut names, mut firsts) = (Vec::new(), Vec::new(), Vec::new());
+        for line in text.split('\n').filter(|line| !line.is_empty()) {
+            let line = Line::parse(line).ok_or(DAMAGED)?;
+            if line.kind == Class::Name {
+                names.push(Rc::new(line));
+            } else if line.codes == FIRST {
+                firsts.push(Rc::new(line));
+            } else if !alone(&line) {
+                words.push(Rc::new(line));
+            }
+        }
+        let known = Rc::new(Known {
+            words: words.into(),
+            names,
+            firsts,
+        });
+        self.lines.borrow_mut().insert(folded.into(), known.clone());
+        Ok(known)
     }
 
     /// The JSON text of a value, unpacked if it is packed. A damaged value is an empty text, which is

@@ -76,14 +76,18 @@ pub enum Class {
     Article,
     Pronoun,
     Preposition,
+    /// Of a person or a place. It is no word to learn, so no reading of a word has this class.
+    Name,
     Other,
 }
 
 /// The classes in the names of the dictionary, read by their start.
 pub fn class_of(class: &str) -> Class {
     let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| class.starts_with(prefix));
-    if starts(&["noun", "name", "proper"]) {
+    if starts(&["noun"]) {
         Class::Noun
+    } else if starts(&["name"]) {
+        Class::Name
     } else if starts(&["verb", "aux"]) {
         Class::Verb
     } else if starts(&["adj"]) {
@@ -305,7 +309,7 @@ pub fn shouted(text: &str) -> bool {
 }
 
 /// *Strasse* for *Straße* is the same spelling; *Masse* and *Maße* are not, when both exist.
-fn same(text: &str, spelling: &str) -> Option<How> {
+pub fn same(text: &str, spelling: &str) -> Option<How> {
     if text == spelling {
         return Some(How::Exact);
     }

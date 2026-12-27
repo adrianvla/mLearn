@@ -8,6 +8,7 @@ treebanks and the hidden sentences: run it once, at the end, and never tune on w
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import hashlib
+import os
 import subprocess
 import sys
 
@@ -15,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 SOURCES = ROOT / ".mlearn/german-sources"
 TEXTS = ROOT / ".mlearn/german-texts"
-OUTPUT = ROOT / ".mlearn/german-output"
+OUTPUT = Path(os.environ.get("MLEARN_GERMAN_OUTPUT", ROOT / ".mlearn/german-output"))
 
 
 def runs(stage: str, proof: Path) -> dict[str, list[str]]:

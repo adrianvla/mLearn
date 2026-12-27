@@ -2,6 +2,7 @@
 plus ("expression", dict) and ("contraction", word, [[part, ...], ...])."""
 import re
 
+import proper
 from dewiktionary import FADED, every_sense, form_codes, ipa_list
 from labels import AGED, ODD_FORM, english_asks, regions_of, sense_tags
 
@@ -100,6 +101,8 @@ def parse(row: dict) -> list[tuple]:
     if not word or row.get("lang_code") != "de":
         return []
     pos = row.get("pos")
+    if pos == "name":
+        return proper.english(row)
     if pos in PHRASES or (" " in word and pos in ("verb", "noun", "adv", "adj", "conj", "intj")):
         senses = [short(s["glosses"][-1]) for s in row.get("senses", [])
                   if s.get("glosses") and not s.get("form_of") and not s.get("alt_of")]
