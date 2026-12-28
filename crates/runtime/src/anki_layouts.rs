@@ -73,6 +73,18 @@ impl Layout {
         })
     }
 
+    /// Its package failed on the notes, so the learner is asked about them again.
+    pub fn doubted(&self) -> Self {
+        let mut layout = self.0.clone();
+        for one in &mut layout.findings {
+            if one.part == AnkiPart::Language {
+                (one.sure, one.reason) = (false, AnkiReason::Unread);
+            }
+        }
+        layout.alone = true;
+        Self(layout)
+    }
+
     /// Whether the notes of another deck are read like these: nothing that is sure about them says
     /// something else, and the same is asked. If they are only too few to be sure, what the learner
     /// said about the language of this type counts for them too.

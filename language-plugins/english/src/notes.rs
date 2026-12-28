@@ -1,7 +1,8 @@
 //! Somebody else's notes: what a field of them could be, and which word one is about.
 use super::{
+    calls::{Record, parsed},
     links::{self, Meaning},
-    morphology::{candidates, is_function_word},
+    morphology::{any_class, bases, is_function_word, is_meant},
 };
 use mlearn_core::{
     history::Dot,
@@ -18,6 +19,9 @@ use unicode_segmentation::UnicodeSegmentation;
 const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
 /// So many words of a value show whether it is English. More would use up what a call may cost.
 const LOOKED_AT: usize = 5;
+/// So many meanings of a word are compared with a note, the most frequent first. What a note says about a
+/// word is hardly ever a rarer one.
+const COMPARED: usize = 12;
 /// So many words of a sentence are taken back to their basic form, for the same reason.
 const LOOKS: usize = 12;
 
@@ -25,16 +29,40 @@ fn key(form: &str) -> String {
     format!("lemma/{}", form.trim().to_lowercase().replace(' ', "_"))
 }
 
-fn has_word(
-    form: &str,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<bool, String> {
+type Records<'a> = &'a dyn Fn(&str) -> Result<Option<Record>, String>;
+
+/// The senses of a form as they are listed: plain names between quotes. Reading them as text costs a
+/// tenth of what a parsed list does, and the most common words have dozens.
+fn senses_in(list: &Record) -> impl Iterator<Item = &str> {
+    let list = std::str::from_utf8(list).unwrap_or_default();
+    list.split('"').skip(1).step_by(2)
+}
+
+fn has_word(form: &str, records: Records<'_>) -> Result<bool, String> {
     let is_plain = |letter: char| letter.is_ascii_alphabetic() || " '-.".contains(letter);
     let form = form.trim();
     if form.is_empty() || !form.chars().all(is_plain) || is_function_word(&form.to_lowercase()) {
         return Ok(false);
     }
-    Ok(lookup(&key(form))?.is_some())
+    Ok(records(&key(form))?.is_some())
+}
+
+/// Whether the dictionary has a lowercase word, as it stands or in a form it comes from.
+fn is_known(word: &str, records: Records<'_>) -> Result<bool, String> {
+    let has = |form: &str, tags: &BTreeSet<&str>| {
+        let list = records(&format!("lemma/{form}"))?;
+        let mut senses = list.iter().flat_map(senses_in);
+        Ok::<_, String>(senses.any(|sense| is_meant(sense, tags, true)))
+    };
+    if has(word, &any_class())? {
+        return Ok(true);
+    }
+    for (form, tags) in bases(word, &parsed(&records))? {
+        if has(&form, &tags)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether a word is spelled as the languages that share many words with English do not spell.
@@ -49,10 +77,7 @@ fn is_own(word: &str) -> bool {
             .any(|own| word.contains(own))
 }
 
-pub(super) fn sample(
-    request: &SampleRequest,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<SamplePage, String> {
+pub(super) fn sample(request: &SampleRequest, records: Records<'_>) -> Result<SamplePage, String> {
     request.check().map_err(|error| error.to_string())?;
     let mut page = SamplePage {
         words: 0,
@@ -62,7 +87,7 @@ pub(super) fn sample(
     };
     let mut known = BTreeMap::<String, bool>::new();
     for value in &request.values {
-        if has_word(value, lookup)? {
+        if has_word(value, records)? {
             page.words += 1;
             page.own += u32::from(is_own(value));
             continue;
@@ -73,10 +98,7 @@ pub(super) fn sample(
             let word = word.to_lowercase();
             let is_known = match known.get(&word) {
                 Some(is_known) => *is_known,
-                None => {
-                    is_function_word(&word)
-                        || word.is_ascii() && !candidates(&word, lookup)?.is_empty()
-                }
+                None => is_function_word(&word) || word.is_ascii() && is_known(&word, records)?,
             };
             known.insert(word, is_known);
             found += usize::from(is_known);
@@ -88,7 +110,7 @@ pub(super) fn sample(
     Ok(page)
 }
 
-/// The words of a definition that say something.
+/// The words of a note that say something, without a plural ending.
 fn content(text: &str) -> BTreeSet<String> {
     let words = text.unicode_words().map(str::to_lowercase);
     let words = words.filter(|word| word.len() > 2 && !is_function_word(word));
@@ -97,35 +119,50 @@ fn content(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The meaning whose definition shares the most words with the note, if that is clear.
-fn explained<'a>(note: &str, meanings: &'a [Meaning]) -> Option<&'a Meaning> {
-    let note = content(note);
-    let shared = |meaning: &Meaning| content(meaning.plain()).intersection(&note).count();
-    let mut order: Vec<_> = meanings
-        .iter()
-        .map(|meaning| (shared(meaning), meaning))
-        .collect();
-    order.sort_by_key(|(shared, _)| std::cmp::Reverse(*shared));
-    let (most, best) = *order.first()?;
-    let next = order.get(1).map_or(0, |(shared, _)| *shared);
-    (most >= 2 && most > next && most * 5 >= note.len() * 2).then_some(best)
+/// Which of these words a definition has too.
+fn shared<'a>(definition: &str, note: &'a BTreeSet<String>) -> BTreeSet<&'a str> {
+    let is_between = |letter: char| !letter.is_alphanumeric() && letter != '\'';
+    let words = definition.split(is_between);
+    let words = words
+        .map(|word| word.trim_matches('\''))
+        .filter(|word| word.len() > 2);
+    let known = words.filter_map(|word| {
+        let word = word.trim_end_matches('s');
+        if word.bytes().any(|letter| letter.is_ascii_uppercase()) {
+            note.get(&word.to_lowercase())
+        } else {
+            note.get(word)
+        }
+    });
+    known.map(String::as_str).collect()
 }
 
-/// Whether a note explains one of the meanings in words of its own. They share few words with the
-/// dictionary, so this says only that both speak of the same thing, not which meaning it is. The word
-/// itself explains nothing: every sentence with it has it, and many definitions do.
-fn is_about(form: &str, note: &str, meanings: &[Meaning]) -> bool {
-    let note: BTreeSet<_> = content(note).difference(&content(form)).cloned().collect();
-    let mut all = meanings.iter();
-    all.any(|meaning| !content(meaning.plain()).is_disjoint(&note))
+/// The meaning whose definition shares the most words with the note, if that is clear, and whether
+/// the note explains any of them in words of its own. Notes share few words with the dictionary, so
+/// the second says only that both speak of the same thing. The word itself explains nothing: every
+/// sentence with it has it, and many definitions do.
+fn explained<'a>(form: &str, note: &str, meanings: &'a [Meaning]) -> (Option<&'a Meaning>, bool) {
+    let (form, note) = (content(form), content(note));
+    if note.is_empty() {
+        return (None, false);
+    }
+    let (mut best, mut most, mut next) = (None, 0, 0);
+    let mut is_about = false;
+    for meaning in meanings {
+        let shared = shared(meaning.plain(), &note);
+        is_about |= shared.iter().any(|word| !form.contains(*word));
+        if shared.len() > most {
+            (best, next, most) = (Some(meaning), most, shared.len());
+        } else {
+            next = next.max(shared.len());
+        }
+    }
+    let is_clear = most >= 2 && most > next && most * 5 >= note.len() * 2;
+    (best.filter(|_| is_clear), is_about)
 }
 
 /// Whether a text has the word in it, in any form that English gives it, and says more than that.
-fn is_held(
-    form: &str,
-    text: &str,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<bool, String> {
+fn is_held(form: &str, text: &str, records: Records<'_>) -> Result<bool, String> {
     let words =
         |text: &str| -> Vec<String> { text.unicode_words().map(str::to_lowercase).collect() };
     let (wanted, words) = (words(form), words(text));
@@ -139,9 +176,11 @@ fn is_held(
             is_same = word == wanted;
             if !is_same && looks > 0 && !is_function_word(word) {
                 looks -= 1;
-                let found = candidates(word, lookup)?;
-                let mut lemmas = found.iter().filter_map(|sense| sense.splitn(4, ':').nth(3));
-                is_same = lemmas.any(|lemma| lemma.to_lowercase() == *wanted);
+                if let Some(tags) = bases(word, &parsed(&records))?.get(wanted) {
+                    let list = records(&format!("lemma/{wanted}"))?;
+                    let mut senses = list.iter().flat_map(senses_in);
+                    is_same = senses.any(|sense| is_meant(sense, tags, true));
+                }
             }
             if !is_same {
                 break;
@@ -154,13 +193,22 @@ fn is_held(
     Ok(false)
 }
 
-/// The meanings of a word that a note's meaning fits, or the only one it has, and whether any fits.
+/// Only something written with these letters can be compared with the dictionary.
+fn is_comparable(meaning: &str) -> bool {
+    meaning.chars().any(|letter| letter.is_ascii_alphabetic())
+}
+
+/// The meanings of a word that a note's meaning fits, or the only one it has, and whether any fits. Only
+/// the first `most` are compared.
 pub(super) fn senses(
     item: &Dot,
     meaning: &str,
+    most: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<(Vec<Dot>, bool), String> {
-    let (all, _) = links::meanings(item, &[], &[], links::MEANINGS, lookup)?;
+    // Where nothing can fit, only a word with a single meaning needs one to be read.
+    let most = if is_comparable(meaning) { most } else { 1 };
+    let (all, is_more) = links::meanings(item, &[], &[], most, lookup)?;
     let form = item.as_str().split_once(':').map_or("", |(_, form)| form);
     let form = &form.replace('_', " ");
     let note = pieces(meaning, &IDLE);
@@ -168,11 +216,13 @@ pub(super) fn senses(
         .iter()
         .filter(|meaning| fits(&note, &[meaning.plain().to_owned()], &IDLE))
         .collect();
-    if fitting.is_empty() {
-        fitting.extend(explained(meaning, &all));
+    let mut is_fitting = !fitting.is_empty();
+    if !is_fitting {
+        let (explained, is_about) = explained(form, meaning, &all);
+        fitting.extend(explained);
+        is_fitting = is_about;
     }
-    let is_fitting = !fitting.is_empty() || is_about(form, meaning, &all);
-    if let (true, [only]) = (fitting.is_empty(), all.as_slice()) {
+    if let (true, false, [only]) = (fitting.is_empty(), is_more, all.as_slice()) {
         fitting.push(only);
     }
     let senses = fitting
@@ -182,11 +232,8 @@ pub(super) fn senses(
     Ok((senses, is_fitting))
 }
 
-fn note(
-    note: &NoteText,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<NoteMatch, String> {
-    let form = has_word(&note.form, lookup)?;
+fn note(note: &NoteText, records: Records<'_>) -> Result<NoteMatch, String> {
+    let form = has_word(&note.form, records)?;
     let mut out = NoteMatch {
         item: None,
         senses: Vec::new(),
@@ -197,30 +244,23 @@ fn note(
         held: None,
     };
     if !note.text.trim().is_empty() {
-        out.held = Some(is_held(&note.form, &note.text, lookup)?);
+        out.held = Some(is_held(&note.form, &note.text, records)?);
     }
     if !form {
         return Ok(out);
     }
     let item = key(&note.form).replacen("lemma/", "wordnet:", 1);
     let item = Dot::parse(&item).map_err(|error| error.to_string())?;
-    let (senses, is_fitting) = senses(&item, &note.meaning, lookup)?;
-    let is_comparable = note
-        .meaning
-        .chars()
-        .any(|letter| letter.is_ascii_alphabetic());
-    out.meaning = is_comparable.then_some(is_fitting);
+    let (senses, is_fitting) = senses(&item, &note.meaning, COMPARED, &parsed(&records))?;
+    out.meaning = is_comparable(&note.meaning).then_some(is_fitting);
     out.senses = senses;
     out.item = Some(item);
     Ok(out)
 }
 
-pub(super) fn matched(
-    request: &MatchRequest,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<MatchPage, String> {
+pub(super) fn matched(request: &MatchRequest, records: Records<'_>) -> Result<MatchPage, String> {
     request.check().map_err(|error| error.to_string())?;
-    let notes = request.notes.iter().map(|one| note(one, lookup));
+    let notes = request.notes.iter().map(|one| note(one, records));
     Ok(MatchPage {
         notes: notes.collect::<Result<_, _>>()?,
     })
@@ -231,7 +271,11 @@ mod tests {
     use super::*;
     use mlearn_language_sdk::serde_json::json;
 
-    fn lookup(key: &str) -> Result<Option<Value>, String> {
+    fn stored(value: Value) -> Record {
+        Record::new(value.to_string().into_bytes())
+    }
+
+    fn records(key: &str) -> Result<Option<Record>, String> {
         let sense =
             |definition: &str| json!({"pos": "noun", "definition": definition, "words": []});
         Ok(match key {
@@ -246,7 +290,8 @@ mod tests {
             )),
             "sense/n:3" => Some(sense("a lightweight handheld collapsible canopy")),
             _ => None,
-        })
+        }
+        .map(stored))
     }
 
     fn told(form: &str, meaning: &str) -> (bool, Vec<String>, Option<bool>) {
@@ -256,23 +301,24 @@ mod tests {
             meaning: meaning.into(),
             text: String::new(),
         };
-        let found = note(&text, &lookup).unwrap();
+        let found = note(&text, &records).unwrap();
         let senses = found.senses.iter().map(ToString::to_string).collect();
         (found.item.is_some(), senses, found.meaning)
     }
 
     #[test]
     fn a_text_holds_a_word_in_every_form_and_never_a_part_of_another_word() {
-        let lookup = |key: &str| {
+        let records = |key: &str| {
             Ok(match key {
                 "lemma/eat" => Some(json!(["wn30:v:1:eat"])),
                 "lemma/give" => Some(json!(["wn30:v:2:give"])),
                 "exception/verb/ate" => Some(json!(["eat"])),
                 "exception/verb/gave" => Some(json!(["give"])),
                 _ => None,
-            })
+            }
+            .map(stored))
         };
-        let held = |form: &str, text: &str| is_held(form, text, &lookup).unwrap();
+        let held = |form: &str, text: &str| is_held(form, text, &records).unwrap();
         assert!(held("eat", "I eat fish."));
         assert!(held("eat", "She eats fish."));
         assert!(held("eat", "We ate it."));

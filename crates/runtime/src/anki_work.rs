@@ -26,7 +26,7 @@ use mlearn_storage::{
 use serde_json::{Map, Value};
 use std::{
     cell::OnceCell,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread::JoinHandle,
 };
@@ -39,6 +39,9 @@ const STEP: u32 = 32;
 /// The answers of so many notes are saved at once. Each time the disk is waited for, and meanwhile
 /// everybody else waits for the profile.
 const SAVED: usize = 16;
+/// So often the background tries a deck that it cannot work out, before it leaves it until something
+/// about the deck changes.
+const TRIES: u32 = 3;
 /// Marks a card whose recordings and pictures were out of reach when it was made.
 const WITHOUT_FILES: &str = "-";
 
@@ -132,6 +135,13 @@ pub(crate) fn reviews(
     all
 }
 
+/// What became of some notes of one layout.
+pub(crate) enum Worked {
+    Done(ExchangeTally),
+    /// The package failed on them. They stay as they are.
+    Unread,
+}
+
 pub(crate) struct Worker<'a> {
     pub runtime: &'a Mutex<Runtime>,
     pub readers: &'a Readers,
@@ -166,15 +176,16 @@ impl<'a> Worker<'a> {
         Ok(written.item(note).cloned())
     }
 
-    /// Which word each note is about. Only a note with a word is matched.
+    /// Which word each note is about, or nothing if the package failed on them. Only a note with a
+    /// word is matched.
     fn matched(
         &self,
         reader: &Reader,
         layout: &Layout,
         all: &[Said],
-    ) -> Result<Vec<Option<NoteMatch>>, Failure> {
+    ) -> Result<Option<Vec<Option<NoteMatch>>>, Failure> {
         if layout.setup.fields.word.is_none() {
-            return Ok(all.iter().map(|_| None).collect());
+            return Ok(Some(all.iter().map(|_| None).collect()));
         }
         let short = |text: &str| cut(text, MAX_NOTE_BYTES).to_owned();
         let notes = all.iter().map(|said| NoteText {
@@ -183,8 +194,22 @@ impl<'a> Worker<'a> {
             meaning: short(said.text.meaning.as_deref().unwrap_or_default()),
             text: String::new(),
         });
-        let found = self.readers.matched(reader, notes.collect())?;
-        Ok(found.into_iter().map(Some).collect())
+        match self.readers.matched(reader, notes.collect()) {
+            Ok(found) => Ok(Some(found.into_iter().map(Some).collect())),
+            Err(error @ (Failure::Busy | Failure::Cancelled)) => Err(error),
+            Err(error) => {
+                eprintln!("{} did not match notes from Anki: {error}", reader.id);
+                Ok(None)
+            }
+        }
+    }
+
+    /// Asks the learner about these notes again.
+    pub fn doubt(&self, key: LayoutKey, layout: &Layout) -> Result<Layout, Failure> {
+        let doubted = layout.doubted();
+        let layouts = Layouts::from([(key, doubted.clone())]);
+        lock(self.runtime)?.save_anki_layouts(&layouts, &BTreeSet::new())?;
+        Ok(doubted)
     }
 
     /// Makes these notes of one layout what the layout says they are.
@@ -195,7 +220,7 @@ impl<'a> Worker<'a> {
         notes: &[SourceNote],
         mut files: Option<&mut Files<'_>>,
         issues: &mut Issues,
-    ) -> Result<ExchangeTally, Failure> {
+    ) -> Result<Worked, Failure> {
         let mut tally = ExchangeTally::default();
         let mark = layout.mark(kind, self.readers)?;
         let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
@@ -211,14 +236,16 @@ impl<'a> Worker<'a> {
                 .store
                 .anki_worked(&ids, &mark)
                 .map_err(stored)?;
-            return Ok(tally);
+            return Ok(Worked::Done(tally));
         }
         let language = layout.setup.language.as_ref();
         let reader = language.and_then(|one| self.readers.get(one.package_id.as_deref()?));
         let Some(reader) = reader.filter(|_| layout.is_importable(self.readers)) else {
-            return Ok(tally);
+            return Ok(Worked::Done(tally));
         };
-        let found = self.matched(reader, layout, &all)?;
+        let Some(found) = self.matched(reader, layout, &all)? else {
+            return Ok(Worked::Unread);
+        };
         let mut readings = Vec::new();
         for ((note, said), found) in notes.iter().zip(all).zip(found) {
             if said.text.phrase.is_empty() {
@@ -260,7 +287,7 @@ impl<'a> Worker<'a> {
             .store
             .anki_worked(&ids, &mark)
             .map_err(stored)?;
-        Ok(tally)
+        Ok(Worked::Done(tally))
     }
 
     /// Saves the copied answers of some notes, each with what the note is called, and says how many
@@ -504,8 +531,13 @@ struct Signal {
     is_closed: bool,
 }
 
+/// A deck with the way it is to be worked out.
+type Task = (LayoutKey, String);
+
 struct Shared {
     signal: Mutex<Signal>,
+    /// How often each of these could not be worked out.
+    failed: Mutex<BTreeMap<Task, u32>>,
     changed: Condvar,
     /// Only one import or one step of the background works at a time.
     working: Mutex<()>,
@@ -526,6 +558,7 @@ impl Default for Background {
         Self {
             shared: Arc::new(Shared {
                 signal: Mutex::default(),
+                failed: Mutex::default(),
                 changed: Condvar::new(),
                 working: Mutex::default(),
             }),
@@ -565,6 +598,23 @@ impl Background {
         }
     }
 
+    /// How many notes are still to be worked out.
+    pub fn left(
+        &self,
+        worker: &Worker<'_>,
+        layouts: &Layouts,
+        kinds: &Kinds,
+    ) -> Result<u32, Failure> {
+        let mut all = 0;
+        for (key, mark) in self.shared.tasks(worker, layouts, kinds)? {
+            all += lock(worker.runtime)?
+                .store
+                .anki_left(key, &mark)
+                .map_err(stored)?;
+        }
+        Ok(all)
+    }
+
     /// Nothing else changes cards from Anki meanwhile.
     pub fn alone(&self) -> MutexGuard<'_, ()> {
         held(&self.shared.working)
@@ -600,7 +650,7 @@ fn follow(shared: &Shared, runtime: &Weak<Mutex<Runtime>>) {
                 return;
             };
             let _alone = held(&shared.working);
-            match step(&runtime) {
+            match shared.step(&runtime) {
                 Ok(true) => {}
                 Ok(false) => break,
                 Err(error) => {
@@ -616,45 +666,82 @@ fn follow(shared: &Shared, runtime: &Weak<Mutex<Runtime>>) {
     }
 }
 
-/// Works out the next few notes and says whether there may be more.
-fn step(runtime: &Arc<Mutex<Runtime>>) -> Result<bool, Failure> {
-    let (installed, gate) = {
-        let runtime = lock(runtime)?;
-        if runtime.anki_layouts()?.is_empty() {
-            return Ok(false);
+impl Shared {
+    /// Works out the next few notes and says whether there may be more. A deck that fails is tried a few
+    /// times, and then the next one has its turn.
+    fn step(&self, runtime: &Arc<Mutex<Runtime>>) -> Result<bool, Failure> {
+        let (installed, gate) = {
+            let runtime = lock(runtime)?;
+            if runtime.anki_layouts()?.is_empty() {
+                return Ok(false);
+            }
+            (runtime.installed.clone(), Arc::clone(&runtime.guest))
+        };
+        let readers = Readers::new(&installed, &gate)?;
+        let layouts = current(runtime, &readers)?;
+        let source = lock(runtime)?.store.anki_names().map_err(stored)?;
+        let worker = Worker::new(runtime, &readers);
+        for task in self.tasks(&worker, &layouts, &source.kinds)? {
+            let (key, mark) = &task;
+            let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+            match work_some(&worker, *key, mark, &layouts[key], &kind) {
+                Ok(false) => {}
+                Ok(true) => {
+                    lock(runtime)?.learner.learner.wake(None);
+                    return Ok(true);
+                }
+                Err(error) => {
+                    eprintln!("Notes of a deck from Anki wait: {error}");
+                    *held(&self.failed).entry(task).or_default() += 1;
+                    return Ok(true);
+                }
+            }
         }
-        (runtime.installed.clone(), Arc::clone(&runtime.guest))
-    };
-    let readers = Readers::new(&installed, &gate)?;
-    let layouts = current(runtime, &readers)?;
-    let source = lock(runtime)?.store.anki_names().map_err(stored)?;
-    let worker = Worker::new(runtime, &readers);
-    let Some((key, mark)) = next(&worker, &layouts, &source.kinds)? else {
-        return Ok(false);
-    };
+        Ok(false)
+    }
+
+    /// The layouts whose notes can be worked out, without those that failed too often.
+    fn tasks(
+        &self,
+        worker: &Worker<'_>,
+        layouts: &Layouts,
+        kinds: &Kinds,
+    ) -> Result<Vec<Task>, Failure> {
+        let mut tasks = marks(worker, layouts, kinds)?;
+        let failed = held(&self.failed);
+        tasks.retain(|task| failed.get(task).is_none_or(|times| *times < TRIES));
+        Ok(tasks)
+    }
+}
+
+/// Works out the next few notes of one layout and says whether there were any.
+fn work_some(
+    worker: &Worker<'_>,
+    key: LayoutKey,
+    mark: &str,
+    layout: &Layout,
+    kind: &AnkiKind,
+) -> Result<bool, Failure> {
     let notes = {
-        let runtime = lock(runtime)?;
-        let ids = runtime
-            .store
-            .anki_pending(key, &mark, STEP)
-            .map_err(stored)?;
-        runtime.store.anki_notes(&ids).map_err(stored)?
+        let runtime = lock(worker.runtime)?;
+        let ids = runtime.store.anki_pending(key, mark, STEP);
+        let notes = runtime.store.anki_notes(&ids.map_err(stored)?);
+        notes.map_err(stored)?
     };
-    let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+    if notes.is_empty() {
+        return Ok(false);
+    }
     let mut issues = Issues::default();
-    worker.work_out(&layouts[&key], &kind, &notes, None, &mut issues)?;
-    lock(runtime)?.learner.learner.wake(None);
+    if let Worked::Unread = worker.work_out(layout, kind, &notes, None, &mut issues)? {
+        worker.doubt(key, layout)?;
+    }
     Ok(true)
 }
 
-type Kinds = std::collections::BTreeMap<i64, AnkiKind>;
+type Kinds = BTreeMap<i64, AnkiKind>;
 
 /// The marks of the layouts whose notes can be worked out.
-fn marks(
-    worker: &Worker<'_>,
-    layouts: &Layouts,
-    kinds: &Kinds,
-) -> Result<Vec<(LayoutKey, String)>, Failure> {
+fn marks(worker: &Worker<'_>, layouts: &Layouts, kinds: &Kinds) -> Result<Vec<Task>, Failure> {
     let is_settled =
         |layout: &Layout| layout.setup.left_out || layout.is_importable(worker.readers);
     let settled = layouts.iter().filter(|(_, layout)| is_settled(layout));
@@ -663,30 +750,4 @@ fn marks(
         Ok((*key, layout.mark(&kind, worker.readers)?))
     });
     marks.collect()
-}
-
-fn next(
-    worker: &Worker<'_>,
-    layouts: &Layouts,
-    kinds: &Kinds,
-) -> Result<Option<(LayoutKey, String)>, Failure> {
-    for (key, mark) in marks(worker, layouts, kinds)? {
-        let left = lock(worker.runtime)?.store.anki_pending(key, &mark, 1);
-        if !left.map_err(stored)?.is_empty() {
-            return Ok(Some((key, mark)));
-        }
-    }
-    Ok(None)
-}
-
-/// How many notes are still to be worked out.
-pub(crate) fn left(worker: &Worker<'_>, layouts: &Layouts, kinds: &Kinds) -> Result<u32, Failure> {
-    let mut all = 0;
-    for (key, mark) in marks(worker, layouts, kinds)? {
-        all += lock(worker.runtime)?
-            .store
-            .anki_left(key, &mark)
-            .map_err(stored)?;
-    }
-    Ok(all)
 }

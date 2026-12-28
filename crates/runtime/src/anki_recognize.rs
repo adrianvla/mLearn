@@ -10,8 +10,8 @@ use crate::{
 use mlearn_core::{
     AnkiFields, AnkiFinding, AnkiLanguage, AnkiPart, AnkiReason, AnkiSetup,
     package::{
-        MAX_NOTE_BYTES, MAX_NOTES, MAX_SAMPLE, MAX_SAMPLE_BYTES, MatchRequest, NoteMatch, NoteText,
-        SampleRequest,
+        MAX_NOTE_BYTES, MAX_NOTES, MAX_SAMPLE, MAX_SAMPLE_BYTES, MatchPage, MatchRequest,
+        NoteMatch, NoteText, SamplePage, SampleRequest,
     },
 };
 use mlearn_storage::anki_text;
@@ -104,11 +104,46 @@ impl Readers {
     ) -> Result<Vec<NoteMatch>, Failure> {
         let mut found = Vec::with_capacity(notes.len());
         for notes in notes.chunks(MAX_NOTES) {
-            let notes = notes.to_vec();
-            let _slot = self.turn()?;
-            found.extend(reader.work.matched(&MatchRequest { notes })?.notes);
+            let pages = in_halves(notes, &mut |notes| {
+                let notes = notes.to_vec();
+                let _slot = self.turn()?;
+                reader.work.matched(&MatchRequest { notes })
+            })?;
+            found.extend(pages.into_iter().flat_map(|page| match page {
+                Some(MatchPage { notes }) => notes,
+                None => vec![UNREAD],
+            }));
         }
         Ok(found)
+    }
+}
+
+/// What is said about a note that nobody could read.
+const UNREAD: NoteMatch = NoteMatch {
+    item: None,
+    senses: Vec::new(),
+    form: false,
+    sound: None,
+    meaning: None,
+    held: None,
+};
+
+/// Asks about some values together. A call that costs more than it may is asked again in halves, so
+/// that only a value that is too much by itself has no answer. Every other failure stays one.
+fn in_halves<T, R>(
+    values: &[T],
+    ask: &mut impl FnMut(&[T]) -> Result<R, Failure>,
+) -> Result<Vec<Option<R>>, Failure> {
+    match ask(values) {
+        Ok(answer) => Ok(vec![Some(answer)]),
+        Err(Failure::Exhausted) if values.len() > 1 => {
+            let (some, others) = values.split_at(values.len() / 2);
+            let mut answers = in_halves(some, ask)?;
+            answers.extend(in_halves(others, ask)?);
+            Ok(answers)
+        }
+        Err(Failure::Exhausted) => Ok(vec![None]),
+        Err(error) => Err(error),
     }
 }
 
@@ -170,6 +205,14 @@ struct Guess {
     sentence: Part,
     score: f32,
     read: Vec<Read>,
+}
+
+/// What each package makes of the notes, in the order of the packages.
+#[derive(Default)]
+struct Guesses {
+    each: Vec<Option<Guess>>,
+    /// One of them could not look at the notes, so nobody can rule its language out.
+    has_failed: bool,
 }
 
 fn holds(part: Part, least: f32) -> bool {
@@ -268,13 +311,20 @@ impl Readers {
         let values = values.take(MAX_SAMPLE);
         let values: Vec<_> = values.map(|value| cut(value, each).to_owned()).collect();
         let all = values.len();
-        let _slot = self.turn()?;
-        let page = reader.work.sample(&SampleRequest { values })?;
+        let pages = in_halves(&values, &mut |values| {
+            let values = values.to_vec();
+            let _slot = self.turn()?;
+            reader.work.sample(&SampleRequest { values })
+        })?;
+        let of = |count: fn(&SamplePage) -> u32| {
+            let counts = pages.iter().flatten().map(count);
+            rate(counts.sum::<u32>() as usize, all)
+        };
         Ok(Read {
-            words: rate(page.words as usize, all),
-            sounds: rate(page.sounds as usize, all),
-            texts: rate(page.texts as usize, all),
-            own: rate(page.own as usize, all),
+            words: of(|page| page.words),
+            sounds: of(|page| page.sounds),
+            texts: of(|page| page.texts),
+            own: of(|page| page.own),
         })
     }
 
@@ -680,10 +730,20 @@ impl Readers {
         chosen: Option<&AnkiLanguage>,
     ) -> Result<Vec<Found>, Failure> {
         let columns: Vec<_> = groups.iter().map(columns).collect();
-        let mut guesses: Vec<_> = groups.iter().map(|_| Vec::new()).collect();
+        let mut guesses: Vec<_> = groups.iter().map(|_| Guesses::default()).collect();
         for reader in &self.list {
             for (columns, guesses) in columns.iter().zip(&mut guesses) {
-                guesses.push(self.guess(reader, columns)?);
+                // What a package cannot read of one deck says nothing about the others.
+                let guess = match self.guess(reader, columns) {
+                    Ok(guess) => guess,
+                    Err(error @ (Failure::Busy | Failure::Cancelled)) => return Err(error),
+                    Err(error) => {
+                        eprintln!("{} did not read a deck from Anki: {error}", reader.id);
+                        guesses.has_failed = true;
+                        None
+                    }
+                };
+                guesses.each.push(guess);
             }
         }
         let each = groups.iter().zip(&columns).zip(&guesses);
@@ -697,9 +757,13 @@ impl Readers {
         &self,
         group: &Group,
         columns: &[Column],
-        guesses: &[Option<Guess>],
+        guesses: &Guesses,
         chosen: Option<&AnkiLanguage>,
     ) -> Found {
+        let Guesses {
+            each: guesses,
+            has_failed,
+        } = guesses;
         let all: Vec<_> = guesses.iter().flatten().collect();
         let others = |at: usize| -> Vec<&Guess> {
             let others = guesses.iter().enumerate();
@@ -733,6 +797,10 @@ impl Readers {
             }
             return found;
         }
+        if *has_failed {
+            let none = finding(AnkiPart::Language, false, AnkiReason::Unread);
+            return unread(group, columns, &all, (None, none));
+        }
         let mut best: Option<(usize, &Guess)> = None;
         for (at, guess) in guesses.iter().enumerate() {
             let order = |guess: &Guess| (guess.proof(), guess.score);
@@ -764,5 +832,36 @@ impl Readers {
             return unread(group, columns, &all, (None, sure));
         }
         told(group, columns, guess, &others, (language, sure))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_costs_too_much_is_asked_in_halves_and_only_its_own_value_stays_unread() {
+        let mut asked = Vec::new();
+        let mut ask = |values: &[u32]| {
+            asked.push(values.len());
+            match values.iter().sum() {
+                0..=32 => Ok(values.to_vec()),
+                _ => Err(Failure::Exhausted),
+            }
+        };
+        let answers = in_halves(&[7, 8, 9, 7, 1, 40, 2, 3], &mut ask).unwrap();
+        let answers: Vec<_> = answers.into_iter().collect();
+        assert_eq!(
+            answers,
+            [
+                Some(vec![7, 8, 9, 7]),
+                Some(vec![1]),
+                None,
+                Some(vec![2, 3])
+            ]
+        );
+        assert_eq!(asked, [8, 4, 4, 2, 1, 1, 2]);
+        let mut fails = |_: &[u32]| Err::<(), _>(Failure::Operation("broken".into()));
+        assert!(in_halves(&[1, 2], &mut fails).is_err());
     }
 }

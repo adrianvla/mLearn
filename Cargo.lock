@@ -3525,6 +3525,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "wat",
  "webm-iterable",
  "zip",
  "zstd",

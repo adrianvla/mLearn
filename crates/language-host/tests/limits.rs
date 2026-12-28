@@ -19,6 +19,18 @@ fn runaway_guest_is_stopped_by_fuel() {
     assert!(error.contains("fuel"), "Unexpected failure: {error}");
 }
 
+/// Whoever asks for less can go on after the first, and nothing helps after the second.
+#[test]
+fn a_call_that_used_up_its_allowance_is_no_other_failure() {
+    let is_exhausted = |body: &str| {
+        let plugin = CompiledPlugin::new(&fixture(body), AssetMap::new()).unwrap();
+        let failed = plugin.invoke_cancellable_with_operation("test::call", Value::Null, Default::default(), 0, None);
+        failed.unwrap_err().is_exhausted()
+    };
+    assert!(is_exhausted("(loop $forever br $forever) i64.const 0"));
+    assert!(!is_exhausted("unreachable"));
+}
+
 #[test]
 fn invalid_guest_pointer_is_an_error_not_a_native_memory_access() {
     let code = fixture("i64.const -4294967295");

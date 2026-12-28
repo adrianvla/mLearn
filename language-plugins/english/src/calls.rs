@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
+    rc::Rc,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -44,6 +45,19 @@ const MAX_WORDS: usize = 128;
 
 fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+/// One record of the dictionary, as it is stored.
+pub(super) type Record = Rc<Vec<u8>>;
+
+pub(super) fn parsed(
+    records: &impl Fn(&str) -> Result<Option<Record>, String>,
+) -> impl Fn(&str) -> Result<Option<Value>, String> {
+    move |key| {
+        let parse = |record: Record| serde_json::from_slice(&record);
+        let record = records(key)?.map(parse).transpose();
+        record.map_err(|error| error.to_string())
+    }
 }
 
 pub(super) fn describe() -> Result<Description, String> {
@@ -82,16 +96,17 @@ pub(super) fn describe() -> Result<Description, String> {
 pub(super) fn handle(
     call: &str,
     value: Value,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+    records: &impl Fn(&str) -> Result<Option<Record>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<Output, String> {
+    let lookup = &parsed(records);
     match call {
         "describe" => describe().and_then(|answer| output(&answer)),
         "links" => find(input(value)?, lookup, keys).and_then(|answer| output(&answer)),
         "read" => read(&input(value)?, lookup).and_then(|answer| output(&answer)),
         "ask" => ask(&input(value)?, lookup).and_then(|answer| output(&answer)),
-        "sample" => notes::sample(&input(value)?, lookup).and_then(|answer| output(&answer)),
-        "match" => notes::matched(&input(value)?, lookup).and_then(|answer| output(&answer)),
+        "sample" => notes::sample(&input(value)?, records).and_then(|answer| output(&answer)),
+        "match" => notes::matched(&input(value)?, records).and_then(|answer| output(&answer)),
         "check" => {
             let request = input(value)?;
             let grammar = grammar::check(&request);
@@ -387,7 +402,8 @@ fn ask(
             // The card says which of its meanings it is about.
             let mut met: Vec<_> = seen.iter().cloned().collect();
             if let Some(own) = own.filter(|own| !own.meaning.trim().is_empty()) {
-                if let (senses, true) = notes::senses(item, &own.meaning, lookup)? {
+                let found = notes::senses(item, &own.meaning, links::MEANINGS, lookup)?;
+                if let (senses, true) = found {
                     met.extend(senses.into_iter().next());
                 }
             }

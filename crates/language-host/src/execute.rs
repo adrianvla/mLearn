@@ -29,10 +29,13 @@ pub type Resources = BTreeMap<String, Resource>;
 #[derive(Debug)]
 pub enum InvocationError {
     Busy,
+    /// The call used up its allowance. One that asks for less may not.
+    Exhausted,
     Operation(String),
 }
 impl InvocationError {
     pub fn is_busy(&self) -> bool { matches!(self, Self::Busy) }
+    pub fn is_exhausted(&self) -> bool { matches!(self, Self::Exhausted) }
 }
 impl From<String> for InvocationError {
     fn from(message: String) -> Self { Self::Operation(message) }
@@ -41,11 +44,13 @@ impl std::fmt::Display for InvocationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Busy => f.write_str("Native language execution is busy; retry the action"),
+            Self::Exhausted => f.write_str(EXHAUSTED),
             Self::Operation(message) => f.write_str(message),
         }
     }
 }
 impl std::error::Error for InvocationError {}
+const EXHAUSTED: &str = "Plugin exhausted its fuel allowance";
 const HOST_READ_BUDGET: usize = 8 * 1024 * 1024;
 const CALL_FUEL: u64 = 32_000_000;
 const FUEL_SLICE: u64 = 1_000_000;
@@ -100,6 +105,7 @@ struct State {
     operation: Option<Arc<AtomicBool>>,
     fuel_remaining: u64,
     fuel_granted: u64,
+    is_exhausted: bool,
 }
 impl State {
     fn check(&self) -> Result<(), String> {
@@ -272,6 +278,7 @@ impl CompiledPlugin {
                 operation,
                 fuel_remaining: 0,
                 fuel_granted: CALL_FUEL,
+                is_exhausted: false,
             },
         );
         store.limiter(|s| &mut s.limits);
@@ -779,6 +786,8 @@ impl CompiledPlugin {
             active.store.data().check()?;
             Ok(output)
         })();
+        let is_exhausted = result.is_err()
+            && slot.as_ref().is_some_and(|active| active.store.data().is_exhausted);
         if result.is_err() || self.policy == ExecutionPolicy::Fresh {
             let cause = if slot
                 .as_ref()
@@ -797,7 +806,9 @@ impl CompiledPlugin {
             // token; the source lifetime and compiled owner remain unchanged.
             active.store.data_mut().operation = None;
         }
-        result.map_err(InvocationError::Operation)
+        result.map_err(|message| {
+            if is_exhausted { InvocationError::Exhausted } else { InvocationError::Operation(message) }
+        })
     }
 }
 fn reset(store: &mut Store<State>, fuel: u64, read_limit: usize) -> Result<(), String> {
@@ -810,6 +821,7 @@ fn reset(store: &mut Store<State>, fuel: u64, read_limit: usize) -> Result<(), S
     state.read_limit = read_limit;
     state.fuel_remaining = fuel;
     state.fuel_granted = 0;
+    state.is_exhausted = false;
     store.set_fuel(0).map_err(|e| e.to_string())
 }
 fn replenish(store: &mut Store<State>, required: u64) -> Result<(), String> {
@@ -819,7 +831,8 @@ fn replenish(store: &mut Store<State>, required: u64) -> Result<(), String> {
         .max(required.saturating_sub(current))
         .min(store.data().fuel_remaining);
     if grant == 0 || current + grant < required {
-        return Err("Plugin exhausted its fuel allowance".into());
+        store.data_mut().is_exhausted = true;
+        return Err(EXHAUSTED.into());
     }
     store.data_mut().fuel_remaining -= grant;
     store.data_mut().fuel_granted += grant;

@@ -6,7 +6,7 @@ use mlearn_core::{
     package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
 };
 use mlearn_language_sdk::{
-    notes::{fits, pieces},
+    notes::{can_fit, fits, pieces},
     serde_json::Value,
 };
 use serde::Deserialize;
@@ -21,6 +21,19 @@ const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
 const PARTS: usize = 6;
 /// More entries than this share no form and sound that anybody could tell apart.
 const SAME: usize = 16;
+
+/// So much of a value shows whether it is Japanese, and so much of a text whether it has a word. A
+/// call holds many of them, and reading a text costs far more than anything else here.
+const VALUE_BYTES: usize = 120;
+const TEXT_BYTES: usize = 180;
+
+fn cut(text: &str, from: usize, most: usize) -> &str {
+    let at = |wanted: usize| {
+        let mut places = (0..=wanted.min(text.len())).rev();
+        places.find(|at| text.is_char_boundary(*at)).unwrap_or(0)
+    };
+    &text[at(from)..at(from + most)]
+}
 
 fn is_kana(letter: char) -> bool {
     matches!(letter, '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | 'ー')
@@ -87,7 +100,7 @@ pub(super) fn sample(
         {
             continue;
         }
-        let tokens = analyze(value)?;
+        let tokens = analyze(cut(value, 0, VALUE_BYTES))?;
         let is_word = |token: &&Token| {
             token
                 .pos
@@ -121,17 +134,20 @@ pub(super) fn senses(
     };
     let entry = validate_entry(item.as_str(), &entry)?;
     let note = pieces(meaning, &IDLE);
-    let all = links::senses_of(&entry, form)?;
+    let all = links::senses_of(&entry, form);
     let fitting = all
         .iter()
-        .filter(|(_, glosses)| fits(&note, glosses, &IDLE));
-    let fitting: Vec<_> = fitting.map(|(dot, _)| dot.clone()).collect();
+        .filter(|sense| fits(&note, &sense.glosses, &IDLE));
+    let fitting: Vec<_> = fitting.copied().collect();
     let is_fitting = !fitting.is_empty();
     let senses = match (is_fitting, all.as_slice()) {
-        (false, [(only, _)]) => vec![only.clone()],
+        (false, [_]) => all,
         _ => fitting,
     };
-    Ok((senses, is_fitting))
+    let dots = senses
+        .into_iter()
+        .map(|sense| links::sense_dot(&entry, sense));
+    Ok((dots.collect::<Result<_, _>>()?, is_fitting))
 }
 
 /// Whether a text has the word in it, in any form, and says more than that. The end of a word
@@ -145,7 +161,18 @@ fn is_held(
     if form.is_empty() || form == text {
         return Ok(false);
     }
-    let tokens = analyze(text)?;
+    // Only the end of a word changes, so a long text is read around the place where it may begin.
+    let begin = form.chars().next();
+    let place = text
+        .find(form)
+        .or_else(|| text.find(begin?))
+        .unwrap_or_default();
+    let from = if text.len() > TEXT_BYTES {
+        place.saturating_sub(TEXT_BYTES / 3)
+    } else {
+        0
+    };
+    let tokens = analyze(cut(text, from, TEXT_BYTES))?;
     for start in 0..tokens.len() {
         let mut before = String::new();
         for token in tokens[start..].iter().take(PARTS) {
@@ -169,6 +196,7 @@ fn note(
     note: &NoteText,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
 ) -> Result<NoteMatch, String> {
     let form = note.form.trim();
     let found = entries(form, lookup)?;
@@ -200,18 +228,31 @@ fn note(
     if same.is_empty() || same.len() > SAME {
         return Ok(out);
     }
-    let mut fitting = BTreeMap::new();
-    for id in &same {
-        let item = Dot::parse(id).map_err(|error| error.to_string())?;
-        fitting.insert(*id, senses(&item, form, &note.meaning, lookup)?);
-    }
-    // The dictionary explains in English, so a meaning in another script cannot be compared.
+    // The dictionary explains in English, so a meaning in another script cannot be compared, and tells
+    // no two entries apart.
     let is_comparable = note
         .meaning
         .chars()
         .any(|letter| letter.is_ascii_alphabetic());
+    if !is_comparable && same.len() > 1 {
+        return Ok(out);
+    }
+    // A short word in kana can be a dozen entries, and most of them are ruled out as they are stored.
+    let meant = pieces(&note.meaning, &IDLE);
+    let is_open = |id: &str| {
+        let record = records(&format!("entry/{}", id.trim_start_matches("jmdict:")))?;
+        Ok::<_, String>(record.is_some_and(|record| can_fit(&meant, &record)))
+    };
+    let mut fitting = BTreeMap::new();
+    for id in &same {
+        if same.len() > 1 && !is_open(id)? {
+            continue;
+        }
+        let item = Dot::parse(id).map_err(|error| error.to_string())?;
+        fitting.insert(*id, senses(&item, form, &note.meaning, lookup)?);
+    }
     out.meaning = is_comparable.then(|| fitting.values().any(|(_, fits)| *fits));
-    if fitting.len() > 1 {
+    if same.len() > 1 {
         fitting.retain(|_, (_, fits)| *fits);
     }
     if fitting.len() == 1 {
@@ -227,9 +268,11 @@ pub(super) fn matched(
     request: &MatchRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
 ) -> Result<MatchPage, String> {
     request.check().map_err(|error| error.to_string())?;
-    let notes = request.notes.iter().map(|one| note(one, analyze, lookup));
+    let notes = request.notes.iter();
+    let notes = notes.map(|one| note(one, analyze, lookup, records));
     Ok(MatchPage {
         notes: notes.collect::<Result<_, _>>()?,
     })
@@ -275,7 +318,8 @@ mod tests {
             meaning: meaning.into(),
             text: String::new(),
         };
-        let found = note(&text, &mut |_| Ok(Vec::new()), &lookup).unwrap();
+        let records = |key: &str| Ok(lookup(key)?.map(|value| Rc::new(value.to_string())));
+        let found = note(&text, &mut |_| Ok(Vec::new()), &lookup, &records).unwrap();
         (
             found.item.map(|item| item.to_string()),
             found.senses.len(),
@@ -353,6 +397,20 @@ mod tests {
         assert!(!held("日", "日本"));
         assert!(!held("日本", "日本"));
         assert!(!held("飲む", "魚を食べました"));
+    }
+
+    #[test]
+    fn a_long_text_is_read_around_the_word_and_no_further() {
+        let mut read = Vec::new();
+        let mut analyze = |text: &str| {
+            read.push(text.to_owned());
+            Ok(Vec::new())
+        };
+        let long = format!("{}魚を食べました{}", "あ".repeat(90), "い".repeat(90));
+        is_held("食べる", &long, &mut analyze).unwrap();
+        is_held("魚", "魚を食べました", &mut analyze).unwrap();
+        assert!(read[0].contains("魚を食べました") && read[0].len() <= TEXT_BYTES);
+        assert_eq!(read[1], "魚を食べました");
     }
 
     #[test]

@@ -59,7 +59,16 @@ fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, 
 fn call(name: &str, value: Value) -> Value {
     let mut analyze = |_: &str| Ok(Vec::new());
     let has_word = |_: &str, _: &[&str]| Ok(false);
-    let answer = handle(name, value, &mut analyze, &has_word, &lookup, &keys);
+    let records = |key: &str| Ok(lookup(key)?.map(|value| Rc::new(value.to_string())));
+    let answer = handle(
+        name,
+        value,
+        &mut analyze,
+        &has_word,
+        &lookup,
+        &records,
+        &keys,
+    );
     let answer = answer.expect("an answer");
     serde_json::from_str(answer.get()).unwrap()
 }

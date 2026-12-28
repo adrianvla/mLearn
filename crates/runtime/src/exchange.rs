@@ -5,7 +5,7 @@ use crate::{
     anki_connect::{Peer, PeerError, Pulling},
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::Readers,
-    anki_work::{Background, Worker, current, left},
+    anki_work::{Background, Worked, Worker, current},
     exchange_anki::{self, StagedAnki},
     exchange_archive,
     exchange_export::Written,
@@ -486,7 +486,7 @@ impl ExchangeOwner {
             source,
             read: total as u32,
             total: total as u32,
-            left: left(&worker, &layouts, &names.kinds)?,
+            left: self.background.left(&worker, &layouts, &names.kinds)?,
             layouts: anki_layouts::view(&readers, &names, &samples, &layouts)?,
         })
     }
@@ -584,6 +584,12 @@ impl ExchangeOwner {
             let new = lock(runtime)?.store.anki_notes(&new).map_err(stored)?;
             let mut files = |name: &str| anki.file(name);
             let part = worker.work_out(layout, &kind, &new, Some(&mut files), &mut issues)?;
+            let Worked::Done(part) = part else {
+                issues.add(ExchangeIssueReason::Invalid, &kind.name);
+                let doubted = worker.doubt(key, layout)?;
+                anki.layouts.get_or_insert_default().insert(key, doubted);
+                continue;
+            };
             tally.created += part.created;
             tally.updated += part.updated;
             tally.reused += part.reused;

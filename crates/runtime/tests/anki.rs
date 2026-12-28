@@ -33,14 +33,14 @@ fn few(name: &str) -> Collection {
     made
 }
 
-fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
+fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPlugin> + 'a {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
     let wanted = manifests
         .into_iter()
         .filter(|manifest| packages.contains(&manifest.id.as_str()));
-    let bundled = wanted.map(|manifest| {
+    wanted.map(move |manifest| {
         let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
         let assets = manifest.assets.iter();
         BundledPlugin {
@@ -50,8 +50,15 @@ fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
                 .collect(),
             manifest,
         }
-    });
-    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, bundled.collect());
+    })
+}
+
+fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
+    open_with(root, bundled(packages).collect())
+}
+
+fn open_with(root: &Path, plugins: Vec<BundledPlugin>) -> RuntimeExecutor {
+    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
     RuntimeExecutor::new(runtime.unwrap())
 }
 
@@ -1520,6 +1527,220 @@ fn decks_that_are_read_alike_are_one_row_until_one_of_them_differs() {
     assert_eq!(of_deck(&found, "Home")["state"], "ready");
     assert_eq!(import(&runtime, &source)["created"], 40);
     settled(&runtime);
+}
+
+/// Several collections as one file. Each keeps a note type and a deck of its own, under this name.
+fn together(parts: Vec<(&'static str, Collection)>) -> Collection {
+    let mut parts = parts.into_iter().zip(0..).map(|((name, mut part), at)| {
+        part.kinds[0].id += at;
+        part.kinds[0].name = name;
+        part.decks = vec![(at + 1, name)];
+        for note in &mut part.notes {
+            note.id += at * 500_000;
+            note.kind = part.kinds[0].id;
+            note.cards[0].id += at * 500_000;
+            note.cards[0].deck = at + 1;
+        }
+        part
+    });
+    let mut all = parts.next().unwrap();
+    for part in parts {
+        all.kinds.extend(part.kinds);
+        all.decks.extend(part.decks);
+        all.notes.extend(part.notes);
+    }
+    all
+}
+
+/// The first Japanese words with their readings and meanings, which is surely read.
+fn sure(count: usize) -> Collection {
+    let words = anki_collections::japanese();
+    let rows = words.iter().take(count);
+    let rows = rows.map(|row| row[..3].iter().map(ToString::to_string).collect());
+    deck(vec!["Word", "Reading", "Meaning"], rows.collect())
+}
+
+const COMMON: &str = "run set take make go get break play hold pass work carry see strike light support \
+    check keep turn fall right order heavy give catch cut clear draw head line";
+
+/// The most common words have by far the most meanings. They cost no other deck anything, and come in.
+#[test]
+fn common_words_are_read_like_all_others() {
+    let words = anki_collections::japanese();
+    let common = COMMON.split_whitespace().zip(&words);
+    let common: Vec<_> = common
+        .map(|(word, row)| vec![word.to_owned(), row[0].to_owned()])
+        .collect();
+    let made = together(vec![
+        ("Verbs", deck(vec!["Front", "Back"], common)),
+        ("Japanese", sure(40)),
+    ]);
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(of_deck(&found, "Japanese")["state"], "ready");
+    for _ in 0..2 {
+        confirm(&runtime, &source, |_| {
+            json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
+                "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
+        });
+    }
+    assert_eq!(import(&runtime, &source)["created"], made.notes.len());
+    settled(&runtime);
+    let words = words_of(profile.path(), "wordnet:");
+    assert_eq!(words, COMMON.split_whitespace().count(), "each is found");
+
+    // The words that cost each package the most fit in one call too.
+    let english = ["break", "take", "get", "hold", "make", "go", "run", "pass"];
+    let japanese = [
+        "そうそう", "たつ", "と", "あがる", "とる", "さす", "に", "かける",
+    ];
+    let sentence = "Working, playing, carrying, seeing, striking, lighting, supporting, checking, keeping \
+        and turning it, they were falling.";
+    let long = "それはそうとあがるときにとるものをさすとつくのでかけるにおうきゅうなひとがたつ。";
+    let note = |form: &str, text: &str| {
+        json!({"form": form, "sound": "", "meaning": "something nobody ever wrote about it", "text": text})
+    };
+    let sentences = |words: &[&str]| -> Vec<String> {
+        let line = |at: usize| (0..5).map(|step| format!("{}s ", words[(at + step) % 8])).collect();
+        (0..24).map(line).collect()
+    };
+    for (package, call, input) in [
+        (ENGLISH, "match", json!({"notes": english.map(|word| note(word, sentence))})),
+        (ENGLISH, "sample", json!({"values": sentences(&english)})),
+        (JAPANESE, "match", json!({"notes": japanese.map(|word| note(word, ""))})),
+        (JAPANESE, "sample", json!({"values": vec![long.repeat(2); 24]})),
+    ] {
+        let request = json!({"type": "invoke_plugin", "pluginId": package, "capability": call, "input": input});
+        let found = reply(&runtime, &request);
+        assert_eq!(found["type"], "plugin_result", "{package} {call}: {found}");
+    }
+}
+
+/// How many notes became a word of the dictionary with this prefix.
+fn words_of(profile: &Path, prefix: &str) -> usize {
+    let words = words(profile).into_values().flatten();
+    words.filter(|word| word.starts_with(prefix)).count()
+}
+
+const STUB: &str = "example.stub";
+
+/// A package that reads nothing, refuses every sample with a "#" in it, and every match.
+fn stub(described: &Value) -> BundledPlugin {
+    let mut described = described.clone();
+    described["label"] = json!("Stub");
+    let described = described.to_string().replace(ENGLISH, STUB);
+    let replies = [
+        format!(r#"{{"ok":true,"value":{described}}}"#),
+        r#"{"ok":true,"value":{"words":0,"sounds":0,"texts":0,"own":0}}"#.to_owned(),
+        r#"{"ok":false,"error":"The stub reads nothing"}"#.to_owned(),
+    ];
+    let mut start = 1024;
+    let (mut data, mut spans) = (String::new(), Vec::new());
+    for reply in &replies {
+        let bytes: String = reply.bytes().map(|byte| format!("\\{byte:02x}")).collect();
+        data += &format!("(data (i32.const {start}) \"{bytes}\")\n");
+        spans.push((start as u64) << 32 | reply.len() as u64);
+        start += reply.len().next_multiple_of(8);
+    }
+    let [describe, sample, refuse] = spans[..] else {
+        unreachable!()
+    };
+    // The name of the call begins at byte 15 of what it is given.
+    let code = wat::parse_str(format!(
+        r#"(module (memory (export "memory") 32) {data}
+        (func (export "mlearn_abi_version") (result i32) i32.const 1)
+        (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
+        (func (export "mlearn_dealloc") (param i32 i32))
+        (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
+            (local.set $call (i32.load8_u offset=15 (local.get $at)))
+            (if (i32.eq (local.get $call) (i32.const {})) (then (return (i64.const {describe}))))
+            (if (i32.ne (local.get $call) (i32.const {})) (then (return (i64.const {refuse}))))
+            (loop $next
+                (if (i32.eq (i32.load8_u (local.get $at)) (i32.const {}))
+                    (then (return (i64.const {refuse}))))
+                (local.set $at (i32.add (local.get $at) (i32.const 1)))
+                (br_if $next (local.tee $length (i32.sub (local.get $length) (i32.const 1)))))
+            i64.const {sample}))"#,
+        b'd', b's', b'#',
+    ));
+    let code = code.unwrap();
+    let hash = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(&code))
+    };
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 1,
+        "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
+        "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
+    BundledPlugin {
+        manifest: serde_json::from_value(manifest).unwrap(),
+        assets: BTreeMap::new(),
+        code,
+    }
+}
+
+/// One deck cannot be read at all and one cannot be worked out. Both are rows like any other, and
+/// neither the list, nor the import, nor the background leaves the third one out because of them.
+#[test]
+fn a_deck_that_a_package_fails_on_stops_no_other_deck() {
+    let profile = tempfile::tempdir().unwrap();
+    let described = {
+        let runtime = open(profile.path(), &[ENGLISH]);
+        let request = json!({"type": "invoke_plugin", "pluginId": ENGLISH, "capability": "describe", "input": null});
+        reply(&runtime, &request)["output"].clone()
+    };
+    let profile = tempfile::tempdir().unwrap();
+    let plugins = bundled(&BOTH).chain([stub(&described)]).collect();
+    let runtime = open_with(profile.path(), plugins);
+    let rows = |sign: &str| -> Vec<Vec<String>> {
+        let rows = (0..6).map(|at| vec![format!("{sign}zuv{at}"), format!("qaxu{at}")]);
+        rows.collect()
+    };
+    let two = || vec!["Front", "Back"];
+    let made = together(vec![
+        ("Refused", deck(two(), rows("#"))),
+        ("Unmatched", deck(two(), rows(""))),
+        ("Japanese", sure(12)),
+    ]);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(of_deck(&found, "Japanese")["state"], "ready");
+    let refused = of_deck(&found, "Refused");
+    assert_eq!(refused["state"], "unsure", "{refused}");
+    let mut setup = refused["setup"].clone();
+    setup["leftOut"] = json!(true);
+    let found = set_up(&runtime, &source, refused, &setup);
+    assert_eq!(of_deck(&found, "Refused")["state"], "left_out");
+
+    let setup = json!({"leftOut": false, "language": {"packageId": STUB, "name": "Stub"},
+        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+    let chosen = |source: &Value, mut found: Vec<Value>| {
+        for _ in 0..2 {
+            found = set_up(&runtime, source, of_deck(&found, "Unmatched"), &setup);
+        }
+        found
+    };
+    let found = chosen(&source, found);
+    assert_eq!(of_deck(&found, "Unmatched")["importable"], true);
+    assert_eq!(import(&runtime, &source)["created"], 12);
+    let kept = settled(&runtime);
+    assert_eq!(of_deck(&kept, "Unmatched")["state"], "unsure", "it is asked about again");
+
+    // The same in the background, where the deck that fails comes first.
+    chosen(&Value::Null, kept.clone());
+    let japanese = of_deck(&kept, "Japanese");
+    let mut setup = japanese["setup"].clone();
+    setup["leftOut"] = json!(true);
+    set_up(&runtime, &Value::Null, japanese, &setup);
+    let kept = settled(&runtime);
+    assert_eq!(of_deck(&kept, "Unmatched")["state"], "unsure");
+    let sql = "SELECT count(*) FROM materials WHERE excluded=1";
+    let out: i64 = database(profile.path())
+        .query_row(sql, [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(out, 12, "the Japanese deck was worked out");
 }
 
 /// What the learner said about a note type counts for a few new notes of it in another deck, unless

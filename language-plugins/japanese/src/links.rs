@@ -307,26 +307,21 @@ pub(super) fn show_form(links: &mut [ItemLink], text: &str) -> Result<(), String
     Ok(())
 }
 
-/// The meanings an entry has in one of its spellings, with what the dictionary says about each.
-pub(super) fn senses_of(
-    entry: &DictionaryEntry,
-    form: &str,
-) -> Result<Vec<(Dot, Vec<String>)>, String> {
+/// The meanings an entry has in one of its spellings.
+pub(super) fn senses_of<'a>(entry: &'a DictionaryEntry, form: &str) -> Vec<&'a DictionarySense> {
     let is_sound = entry
         .variants
         .iter()
         .any(|variant| variant.reading == form);
-    let owner = entry.target_id.trim_start_matches("jmdict:");
-    let written = entry
-        .senses
-        .iter()
-        .filter(|sense| written_with(sense, form, is_sound));
-    written
-        .map(|sense| {
-            let id = meaning_id(&sense.pos, &sense.glosses);
-            Ok((dot(&["sense", owner, &id])?, sense.glosses.clone()))
-        })
+    let senses = entry.senses.iter();
+    senses
+        .filter(|sense| written_with(sense, form, is_sound))
         .collect()
+}
+
+pub(super) fn sense_dot(entry: &DictionaryEntry, sense: &DictionarySense) -> Result<Dot, String> {
+    let owner = entry.target_id.trim_start_matches("jmdict:");
+    dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])
 }
 
 /// "esp. 遭う when in kanji": this meaning is not written with the other spellings.
