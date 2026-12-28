@@ -119,8 +119,9 @@ on both. Only a review from another program has an order before that: its later 
    needed. If nothing is left, nothing is proved. If one link is left, it gets the result.
    If several are left, the result belongs to them together and to none of them alone.
 4. **Clear evidence** about a link is a right or wrong answer without help. "Only just" and
-   "partly" are near misses. A right answer that was worked out or lucky is not clear. If
-   the package and the learner judged the same answer, the package counts.
+   "partly" are near misses. An answer that does not say whether there was help is not clear
+   either, and neither is a right answer that was worked out or lucky. If the package and the
+   learner judged the same answer, the package counts.
 5. **The newest clear evidence wins**, for that link only. Every answer shows the solution, so
    within an hour of an answer about the same link only a miss is evidence. A right answer that
    soon counts as helped: it neither sets nor renews a state. "How long ago" is told by the own

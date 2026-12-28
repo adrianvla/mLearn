@@ -394,9 +394,10 @@ fn result(results: &[Outcome]) -> Told {
         let mine = results.iter().filter(|result| result.judge == judge);
         mine.filter(only).min_by_key(|result| result.got)
     };
+    // Where nobody recorded whether there was help, there may have been.
     let unaided = |result: &&Outcome| {
         let recalled = !matches!(result.way, Some(Way::Worked | Way::Lucky));
-        !matches!(result.help, Some(Some(_))) && (recalled || result.got == Got::Wrong)
+        result.help.is_none() && (recalled || result.got == Got::Wrong)
     };
     Told::Result {
         outcomes: judges

@@ -2111,6 +2111,8 @@ fn a_hint_on_the_front_leaves_the_help_open() {
     for answer in answers.values() {
         assert!(answer.get("aid").is_none(), "{answer}");
     }
+    // So they set no state, however many of them were right.
+    assert_eq!(states(profile.path()), BTreeMap::new());
 }
 
 /// Five notes are the fewest that can be sure, and only if the dictionary confirms them.
