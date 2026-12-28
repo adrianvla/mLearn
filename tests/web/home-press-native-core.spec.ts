@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page, Route } from '@playwright/test';
+import { builtInThemes } from '@mlearn/theme';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
@@ -29,6 +30,26 @@ async function holdAnswers(page: Page, native: Pick<NativeCore, 'url'>, kinds: K
   };
   await page.route(`${native.url}/invoke`, hold);
   return { waiting, release, stop: () => page.unroute(`${native.url}/invoke`, hold) };
+}
+
+/** Letters as narrow and as wide as the fonts of other systems, and the largest text. */
+const texts = [
+  { name: 'the letters of this system', letterSpacing: 0, textScale: 1 },
+  { name: 'narrow letters', letterSpacing: -1, textScale: 1 },
+  { name: 'wide letters', letterSpacing: 3, textScale: 1 },
+  { name: 'the largest text', letterSpacing: 0, textScale: 2 },
+  { name: 'the largest text in wide letters', letterSpacing: 3, textScale: 2 },
+];
+/** From the next page on, every text is drawn like this from its first frame. */
+async function drawTexts(page: Page, native: NativeCore, { letterSpacing, textScale }: typeof texts[number]) {
+  const client = createRuntimeBrowserClient(native), theme = { ...builtInThemes[0], textScale };
+  await client.saveTheme(theme, (await client.snapshot()).revision);
+  await page.addInitScript(({ value, spacing }) => {
+    Object.defineProperty(window, '__MLEARN_INITIAL_THEME__', { value, configurable: true });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`* { letter-spacing: ${spacing}px !important; }`);
+    document.adoptedStyleSheets = [sheet];
+  }, { value: theme, spacing: letterSpacing });
 }
 
 const controls = ['home-open-read', 'home-open-watch', 'home-open-conversation', 'home-open-review', 'home-open-sync'];
@@ -146,9 +167,11 @@ for (const [device, use, widths] of [
   });
 
   test(`Settings on ${device} stays where it is while the languages are read @settings`, async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
     const theme = page.getByRole('combobox', { name: /^Select theme/ });
     const press = async (drawn: () => Promise<void>) => {
-      for (const width of widths) {
+      for (const text of texts) for (const width of widths) {
+        await drawTexts(page, nativeCore, text);
         await page.setViewportSize({ width, height: 844 });
         const held = await holdAnswers(page, nativeCore, first);
         await page.goto('/settings');
@@ -157,7 +180,7 @@ for (const [device, use, widths] of [
         const before = await theme.boundingBox();
         held.release();
         await drawn();
-        expect(await theme.boundingBox()).toEqual(before);
+        expect.soft(await theme.boundingBox(), `${text.name} at ${width}`).toEqual(before);
         await held.stop();
       }
     };

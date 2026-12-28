@@ -92,7 +92,7 @@ export function SettingsScreen() {
   const [editing, setEditing] = useState(false);
   const [themeJson, setThemeJson] = useState(JSON.stringify(initialTheme, null, 2));
   const [search, setSearch] = useState('');
-  const [previewTheme, setPreviewTheme] = useState(initialTheme);
+  const [previewTheme, setPreviewTheme] = useState((host.available ? host.initialTheme : undefined) ?? initialTheme);
   const packageInstall = usePackageInstall(host.available ? host.client : null,
     section === 'plugins' && snapshot?.codePolicy === 'desktop-downloaded', refresh);
 
@@ -214,8 +214,8 @@ export function SettingsScreen() {
         </SettingRow>
         <SettingRow label="Learning Language" description={<Text variant="detail" muted>
           {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
-          <View style={styles.learning}>
-            {snapshot && !learning ? <Button label="Get a language" variant="secondary"
+          <View style={styles.learningPlace(compact)}><View style={styles.learning}>
+            {snapshot && !learning ? <Button label="Get a language" variant="select" icon="chevronRight" iconPosition="trailing"
               onPress={() => router.setParams({ section: 'plugins' })} />
               : <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
                 placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
@@ -223,14 +223,14 @@ export function SettingsScreen() {
                 onValueChange={choose} />}
             {/* It has its place before the languages are known, so the settings below stay under a finger. */}
             <View style={styles.installed}>
-              {learningReady ? <Text variant="detail" tone="success" selectable={false}>Language data installed</Text> : null}
+              {learningReady ? <Text variant="detail" tone="success" selectable={false} numberOfLines={1}>Language data installed</Text> : null}
             </View>
-          </View>
+          </View></View>
         </SettingRow>
       </Section> : null}
       {section === 'general' ? <Section title="Appearance">
         <SettingRow label="Theme" description={<Text variant="detail" muted>
-          {snapshot ? 'Select the visual theme for the application' : !host.available ? 'Preview only. Changes are not saved.' : loadError ? 'Not saved until settings load.' : 'Loading…'}</Text>}>
+          {!host.available ? 'Preview only. Changes are not saved.' : loadError && !snapshot ? 'Not saved until settings load.' : 'Select the visual theme for the application'}</Text>}>
           <Select label="Select theme" value={selectedPreset?.id ?? 'custom'}
             options={themeOptions}
             disabled={busy} onValueChange={id => {
@@ -357,7 +357,9 @@ const styles = StyleSheet.create(theme => ({
   compactRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   compactItem: { flex: 1, minWidth: 0 },
   content: { minWidth: 0, gap: theme.spacing.large, paddingTop: theme.spacing.compact },
-  learning: { gap: theme.spacing.small, maxWidth: '100%' },
+  // As wide whatever stands in it, so its text never decides whether the row wraps.
+  learningPlace: (compact: boolean) => ({ width: 220 * theme.textScale, maxWidth: '100%', alignItems: compact ? 'flex-start' : 'flex-end' }),
+  learning: { maxWidth: '100%', gap: theme.spacing.small },
   installed: { minHeight: theme.typography.detail.lineHeight },
   subtitle: { paddingLeft: 20 + theme.spacing.compact },
   runtimeExample: { gap: theme.spacing.medium },
