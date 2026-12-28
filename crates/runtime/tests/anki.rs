@@ -822,6 +822,88 @@ fn each_side_of_a_card_counts_for_what_it_shows() {
     );
 }
 
+/// The dictionary has several readings of these words. The note says which one its card plays, so no
+/// other one gets a state, neither as what was asked nor as help.
+#[test]
+fn the_reading_of_the_note_decides_what_was_heard() {
+    let words = [
+        ["魚", "さかな", "fish"],
+        ["日本", "にほん", "Japan"],
+        ["一日", "いちにち", "one day"],
+        ["海岸", "かいがん", "coast"],
+        ["花火", "はなび", "fireworks"],
+        ["牛乳", "ぎゅうにゅう", "milk"],
+    ];
+    let rows = words.iter().map(|[word, reading, meaning]| {
+        let sound = format!("[sound:{reading}.mp3]");
+        vec![(*word).into(), (*reading).into(), (*meaning).into(), sound]
+    });
+    let mut made = deck(vec!["Word", "Kana", "Meaning", "Sound"], rows.collect());
+    made.kinds[0].cards = vec![
+        ("Listen", "{{Sound}}", "{{Meaning}}"),
+        ("Read", "{{Word}}<br>{{Kana}}", "{{Meaning}}"),
+    ];
+    let review = one("basic").notes.iter().find_map(|note| {
+        let mut all = note.cards.iter().flat_map(|card| &card.reviews);
+        all.find(|review| review.ease == 3).cloned()
+    });
+    let review = review.unwrap();
+    for (at, note) in made.notes.iter_mut().enumerate() {
+        let at = at as i64 * 10;
+        note.cards.push(note.cards[0].clone());
+        for (ord, card) in note.cards.iter_mut().enumerate() {
+            (card.id, card.ord) = (9_000 + at + ord as i64, ord);
+            let mut review = review.clone();
+            review.id += at * 86_400_000 + ord as i64 * 7_200_000;
+            card.reviews = vec![review];
+        }
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    import(&runtime, &source);
+    settled(&runtime);
+    let answers = copied(profile.path());
+    assert_eq!(answers.len(), 12);
+    let states = states(profile.path());
+    let mut named = BTreeSet::new();
+    for answer in answers.values() {
+        let card = answer["parts"][0]["raw"]["card"].as_i64().unwrap();
+        let [word, reading, _] = words[(card - 9_000) as usize / 10];
+        let mut links = Vec::new();
+        match &answer["parts"][0]["need"] {
+            Value::String(link) => links.push(link.clone()),
+            need => links.extend(
+                need["any"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|link| link.as_str().unwrap().to_owned()),
+            ),
+        }
+        for aid in answer["aid"].as_array().unwrap() {
+            links.extend(aid["gives"].as_object().unwrap().keys().cloned());
+        }
+        for link in links {
+            if link.contains("heard/") || link.contains("reading/") {
+                assert!(link.contains(&format!("/{reading}")), "{word}: {link}");
+                named.insert((card % 10, word));
+            }
+        }
+    }
+    assert_eq!(named.len(), 12, "each card names the reading: {named:?}");
+    let is_heard = |reading: &str| {
+        let mut heard = states.keys().filter(|link| link.contains("heard/"));
+        heard.any(|link| link.contains(&format!("/{reading}")))
+    };
+    for [_, reading, _] in words {
+        assert!(is_heard(reading), "{reading}: {states:?}");
+    }
+    for reading in ["うお", "にっぽん", "いちじつ"] {
+        assert!(!is_heard(reading), "{reading}: {states:?}");
+    }
+}
+
 #[test]
 fn another_field_works_out_the_same_history_anew_and_replaces_what_was_wrong() {
     let profile = tempfile::tempdir().unwrap();

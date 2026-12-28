@@ -25,7 +25,7 @@ fn is_kana(letter: char) -> bool {
 }
 
 /// The sound a note writes, also as 食[た]べる. Nothing if it is not written in kana.
-fn sound(text: &str) -> Option<String> {
+pub(super) fn sound(text: &str) -> Option<String> {
     let mut out = String::new();
     let mut rest = text.trim();
     while let Some(start) = rest.find(['[', '［']) {
@@ -44,7 +44,7 @@ fn sound(text: &str) -> Option<String> {
     (!kana.is_empty() && kana.chars().all(is_kana)).then(|| hiragana(&kana))
 }
 
-fn entries(
+pub(super) fn entries(
     form: &str,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Vec<Candidate>, String> {
