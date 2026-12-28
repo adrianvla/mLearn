@@ -2,7 +2,60 @@
 use super::is_fresh;
 use crate::{exchange_write::now_ms, execution::Failure, review::storage_failure};
 use mlearn_core::history::{Change, Event, Record, Releases};
-use mlearn_storage::ProfileStore;
+use mlearn_storage::{OwnHistory, ProfileStore};
+
+/// The next events for a brain that is in use. One that has `room` for so many takes everything if it
+/// is no more than that. Otherwise it gets what the learner did here, and the rest is only counted.
+pub(super) fn next(store: &ProfileStore, from: i64, room: usize) -> Result<OwnHistory, Failure> {
+    if room > 0 {
+        let most = u32::try_from(room).unwrap_or(u32::MAX);
+        let (end, records) = store.history_after(from, most).map_err(storage_failure)?;
+        let (last, _) = store.history_after(end, 1).map_err(storage_failure)?;
+        if last == end {
+            return Ok(OwnHistory {
+                end,
+                records: records.into_iter().filter_map(needed).collect(),
+                ..OwnHistory::default()
+            });
+        }
+    }
+    let mut all = OwnHistory {
+        end: from,
+        ..OwnHistory::default()
+    };
+    loop {
+        let more = store
+            .own_history_after(all.end, 4_096)
+            .map_err(storage_failure)?;
+        if more.end == all.end {
+            return Ok(all);
+        }
+        all.end = more.end;
+        all.records
+            .extend(more.records.into_iter().filter_map(needed));
+        all.definitions += more.definitions;
+        all.others += more.others;
+    }
+}
+
+/// What links mean, out of a part of the history.
+pub(super) fn definitions(
+    store: &ProfileStore,
+    mut from: i64,
+    until: i64,
+) -> Result<Vec<Record>, Failure> {
+    let mut all = Vec::new();
+    while from < until {
+        let (to, records) = store.history_after(from, 4_096).map_err(storage_failure)?;
+        if to == from {
+            break;
+        }
+        from = to;
+        let is_definition = |record: &Record| matches!(record.event, Event::Def(_));
+        all.extend(records.into_iter().filter(is_definition));
+    }
+    Ok(all)
+}
 
 /// The next events in the order they were saved, up to the newest.
 pub(super) fn read(store: &ProfileStore, mut from: i64) -> Result<(i64, Vec<Record>), Failure> {

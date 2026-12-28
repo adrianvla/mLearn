@@ -19,7 +19,7 @@ pub const EXCHANGE_CHUNK: u32 = 100;
 pub enum ExchangeFormat {
     /// A versioned v3 Material archive.
     MlearnArchive,
-    /// Anki: a legacy-layout (schema 11) deck or collection package, or a live peer.
+    /// Anki: a deck or collection package of either format, or a running Anki.
     Anki,
 }
 
@@ -46,7 +46,7 @@ pub enum ExchangeIssueReason {
     Conflict,
     /// The peer refused the item (for example a duplicate in the destination).
     Rejected,
-    /// The item has no field the mapping names as its phrase; it is not imported.
+    /// The note says nothing in the fields its setup names; it is not imported.
     MissingField,
 }
 
@@ -105,6 +105,8 @@ pub struct ExchangeProgress {
     pub total: u32,
     /// The offset to continue from; None once the group is complete.
     pub next: Option<u32>,
+    /// Names the staged notes once all of them were read.
+    pub source: Option<String>,
     pub tally: ExchangeTally,
 }
 
@@ -160,11 +162,152 @@ pub struct AnkiSettings {
     pub revision: u32,
     /// Empty until the learner connects a peer.
     pub endpoint: String,
+    /// Where new notes go. Both are empty until the learner chooses them.
     pub deck: String,
     pub note_type: String,
-    pub phrase_field: String,
-    pub sound_field: String,
-    pub meaning_field: String,
+}
+
+/// Which field of a note type holds what. Any of them can be missing.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiFields {
+    pub word: Option<String>,
+    pub reading: Option<String>,
+    pub meaning: Option<String>,
+    pub sound: Option<String>,
+    pub sentence: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiLanguage {
+    /// Its package. Missing: nobody made one yet, and the notes wait under the name.
+    pub package_id: Option<String>,
+    pub name: String,
+}
+
+/// How the notes of a type are read, from a file and from a running Anki alike.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiSetup {
+    pub language: Option<AnkiLanguage>,
+    pub fields: AnkiFields,
+    pub left_out: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum AnkiPart {
+    Language,
+    Word,
+    Reading,
+    Meaning,
+    Sound,
+    Sentence,
+}
+
+/// What a part of a setup rests on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum AnkiReason {
+    /// The learner said so.
+    Chosen,
+    /// mLearn wrote these notes itself, and they are all here.
+    Own,
+    /// The package reads nearly all of it.
+    Read,
+    /// The dictionary says the same about the word.
+    Agrees,
+    /// It is text that has the word in it.
+    HoldsWord,
+    /// It holds nothing but sounds.
+    Recordings,
+    /// No field is left that could be it.
+    NothingLeft,
+    /// Nobody can read it, and no other field is left.
+    OnlyOneLeft,
+    /// Another field, or another language, fits nearly as well.
+    Close,
+    /// Only some of it can be read.
+    Partly,
+    /// No installed package can read it.
+    Unread,
+    /// Another field says something that nothing explains, so the notes may be about a language that
+    /// no installed package reads.
+    Unexplained,
+    /// There are too few notes to tell.
+    Few,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiFinding {
+    pub part: AnkiPart,
+    pub sure: bool,
+    pub reason: AnkiReason,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum AnkiLayoutState {
+    /// Something is unsure. Without a sure language and a sure word its notes stay where they are.
+    Unsure,
+    Ready,
+    /// Its language has no installed package. The notes are kept, and become cards once it arrives.
+    Waiting,
+    LeftOut,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiDeck {
+    /// The number Anki gives it, as text.
+    pub id: String,
+    pub name: String,
+}
+
+/// The decks of a note type that are surely read alike, or one deck.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiLayout {
+    /// The number Anki gives it, as text.
+    pub note_type: String,
+    pub note_type_name: String,
+    pub decks: Vec<AnkiDeck>,
+    pub field_names: Vec<String>,
+    pub notes: u32,
+    pub setup: AnkiSetup,
+    /// One for each part, in the order of the parts.
+    pub findings: Vec<AnkiFinding>,
+    pub state: AnkiLayoutState,
+    /// Whether its notes are taken in as it is now.
+    pub importable: bool,
+    /// The fields of a few of its notes as plain text, in the order of the names.
+    pub examples: Vec<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiLayouts {
+    /// The staged notes they are about. Missing: the notes that are already here.
+    pub source: Option<String>,
+    /// Empty until all of them are read. Asking again goes on.
+    pub layouts: Vec<AnkiLayout>,
+    /// How many note types are read, of how many there are.
+    pub read: u32,
+    pub total: u32,
+    /// Notes that are here and still wait to be worked out in the background.
+    pub left: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -240,14 +383,32 @@ pub enum ExchangeCommand {
         endpoint: String,
         deck: String,
         note_type: String,
-        phrase_field: String,
-        sound_field: String,
-        meaning_field: String,
     },
     CheckAnki,
-    /// Import the configured deck from the peer, one bounded chunk per call.
+    /// Read the notes of the running Anki, one bounded chunk per call. The last one stages them.
     PullAnki {
-        package_id: String,
+        offset: u32,
+    },
+    /// How the staged notes are read, or those that are already here.
+    AnkiLayouts {
+        source: Option<String>,
+    },
+    /// Read these decks of a note type in this way.
+    SetUpAnki {
+        source: Option<String>,
+        note_type: String,
+        decks: Vec<String>,
+        setup: AnkiSetup,
+    },
+    /// Show each of these decks of a note type by itself from now on.
+    SplitAnki {
+        source: Option<String>,
+        note_type: String,
+        decks: Vec<String>,
+    },
+    /// Take in the staged notes whose setup is sure, from `offset`, one bounded chunk per call.
+    ImportAnki {
+        source: String,
         offset: u32,
     },
     /// Add Material not yet linked with the peer, one bounded chunk per call after `after`.
@@ -282,6 +443,9 @@ pub enum ExchangeResult {
     },
     AnkiStatus {
         status: AnkiStatus,
+    },
+    AnkiLayouts {
+        layouts: AnkiLayouts,
     },
     AnkiSent {
         sent: AnkiSent,

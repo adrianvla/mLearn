@@ -59,6 +59,7 @@ async function mount(contents: string) {
             export const Progress = () => null;
             export const Section = ({ title, children }) => <section aria-label={title}><h2>{title}</h2>{children}</section>;
             export const SettingRow = ({ label, description, notice, children }) => <div data-row={label}><span>{label}</span>{description}{children}{notice}</div>;
+            export const Badge = ({ label }) => <span>{label}</span>;
             export const Row = ({ children }) => <div>{children}</div>;
             export const SettingActions = Row;
             export const Stack = ({ children }) => <div>{children}</div>;
@@ -195,6 +196,7 @@ test('anki: why the connection failed and what stays usable is visible without h
     const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
+      ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
@@ -282,7 +284,8 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
-        checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
+        ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },
   ];
@@ -315,5 +318,41 @@ test('devices: with an address and a PIN entered, pairing with them is the one p
     await expect(page.getByRole('button', { name: 'Pair and sync', exact: true })).toHaveAttribute('data-variant', 'primary');
     await expect(show).toHaveAttribute('data-variant', 'secondary');
     assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('an import can start with languages that arrive after the file was read', async () => {
+  const { page, close } = await mount(`
+    import { ExchangeImport } from './apps/client/src/features/exchange/ExchangeImport';
+    const tally = { created: 1, reused: 0, updated: 0, reviews: 0, issues: [] };
+    const client = {
+      inspectExchange: async () => ({ source: 'one', format: 'mlearn_archive', title: 'Words', media: 0, reviews: 0, issues: [],
+        groups: [{ language: null, packageId: 'org.example.tide', items: 1, imported: 0 }] }),
+      importExchange: async (source, language, packageId) => { window.imported = packageId; return { processed: 1, total: 1, next: null, source: null, tally }; },
+      releaseExchange: async () => {},
+    };
+    const host = { pickSource: async () => ({ path: '/words.zip', release: async () => {} }) };
+    function App() {
+      const [packages, setPackages] = React.useState(null);
+      window.arrive = found => setPackages(found);
+      return <ExchangeImport client={client} host={host} packages={packages} />;
+    }
+    createRoot(document.getElementById('root')).render(<App />);
+  `);
+  try {
+    await page.getByRole('button', { name: 'Choose file to import' }).click();
+    const start = page.getByRole('button', { name: /^Import (Items|A language|Tide)/ });
+    await expect(start).toBeDisabled();
+    const missing = page.getByText('Install this language in Settings › Languages to import these items.');
+    await expect(page.getByText('Loading languages…')).toBeVisible();
+    await expect(missing).toHaveCount(0);
+    const arrive = (found: { value: string; label: string }[]) =>
+      page.evaluate(found => (window as unknown as { arrive: (found: unknown) => void }).arrive(found), found);
+    await arrive([]);
+    await expect(missing).toBeVisible();
+    await arrive([{ value: 'org.example.tide', label: 'Tide' }]);
+    await expect(start).toBeEnabled({ timeout: 2_000 });
+    await start.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { imported?: string }).imported)).toBe('org.example.tide');
   } finally { await close(); }
 });

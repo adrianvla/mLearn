@@ -1,7 +1,7 @@
-//! The five calls of the package contract.
+//! The seven calls of the package contract.
 use super::{
-    ask, catalog, characters, level_scales, links, read, text_coloring, validate_lexicon_metadata,
-    Candidate, ATTRIBUTION,
+    ask, catalog, characters, level_scales, links, notes, read, text_coloring,
+    validate_lexicon_metadata, Candidate, ATTRIBUTION,
 };
 use crate::Token;
 use mlearn_core::{
@@ -75,7 +75,9 @@ pub(super) fn describe() -> Result<Description, String> {
     })
 }
 
-pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"];
+pub(super) const NAMES: [&str; 7] = [
+    "describe", "links", "read", "ask", "check", "sample", "match",
+];
 
 pub(super) fn handle(
     call: &str,
@@ -98,6 +100,12 @@ pub(super) fn handle(
             .and_then(|answer| output(&answer)),
         "check" => input(value)
             .and_then(|request| shared::check(&request))
+            .and_then(|answer| output(&answer)),
+        "sample" => input(value)
+            .and_then(|request| notes::sample(&request, analyze, lookup))
+            .and_then(|answer| output(&answer)),
+        "match" => input(value)
+            .and_then(|request| notes::matched(&request, analyze, lookup))
             .and_then(|answer| output(&answer)),
         _ => Err("Not a call of this package".into()),
     }

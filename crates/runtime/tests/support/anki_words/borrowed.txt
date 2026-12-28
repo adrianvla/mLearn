@@ -1,0 +1,24 @@
+nation|国
+table|食卓; テーブル
+train|電車
+village|村
+question|質問
+fruit|果物
+page|ページ
+cousin|いとこ
+orange|オレンジ
+animal|動物
+image|絵
+long|長い
+machine|機械
+message|伝言
+minute|分
+moment|瞬間
+orchestra|楽団
+piano|ピアノ
+place|場所
+restaurant|料理店
+route|道
+service|奉仕
+surprise|驚き
+visage|顔

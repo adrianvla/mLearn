@@ -26,8 +26,73 @@ fn skip_block(lower: &str, from: usize, tag: &str) -> usize {
         .unwrap_or(lower.len())
 }
 
-/// Visible text of a field: tags, scripts, comments and `[sound:...]` removed, entities decoded,
-/// line breaks kept and other whitespace collapsed.
+/// Where the reading that begins here ends. HTML lets its closing tag be left out.
+fn skip_reading(lower: &str, from: usize) -> usize {
+    let ends = ["</rt", "</rp", "<rt", "<rp", "<rb", "</ruby"];
+    let ends = ends.iter().filter_map(|end| lower[from..].find(end));
+    let Some(end) = ends.min().map(|end| from + end) else {
+        return lower.len();
+    };
+    if lower[end..].starts_with("</r") && !lower[end..].starts_with("</ruby") {
+        lower[end..]
+            .find('>')
+            .map_or(lower.len(), |close| end + close + 1)
+    } else {
+        end
+    }
+}
+
+/// What Anki makes of a field that a card shows with one of its furigana filters: `海岸[かいがん]`
+/// says how the signs before the bracket sound, back to a space.
+#[must_use]
+pub fn furigana(field: &str) -> String {
+    let field = field.replace("&nbsp;", " ");
+    let mut out = String::with_capacity(field.len());
+    let mut rest = field.as_str();
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find(']').map(|close| open + close) else {
+            break;
+        };
+        let (before, reading) = (&rest[..open], &rest[open + 1..close]);
+        let start = before.rfind([' ', '>']).map_or(0, |at| at + 1);
+        let base = &before[start..];
+        if base.is_empty() || reading.is_empty() || reading.starts_with("sound:") {
+            out.push_str(&rest[..=close]);
+        } else {
+            out.push_str(before[..start].strip_suffix(' ').unwrap_or(&before[..start]));
+            out.push_str(&format!("<ruby>{base}<rt>{reading}</rt></ruby>"));
+        }
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How a field with readings above its signs sounds: each reading in the place of its signs.
+#[must_use]
+pub fn sounded(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len());
+    let (mut from, mut has_any) = (0, false);
+    while let Some(start) = lower[from..].find("<ruby").map(|start| from + start) {
+        let end = lower[start..].find("</ruby").map_or(lower.len(), |end| start + end);
+        out.push_str(&html[from..start]);
+        let mut at = start;
+        while let Some(open) = lower[at..end].find("<rt").map(|open| at + open) {
+            let begin = lower[open..end].find('>').map_or(end, |close| open + close + 1);
+            let close = lower[begin..end].find(['<']).map_or(end, |close| begin + close);
+            has_any |= !html[begin..close].trim().is_empty();
+            out.push_str(&html[begin..close]);
+            at = close;
+        }
+        from = lower[end..].find('>').map_or(lower.len(), |close| end + close + 1);
+    }
+    out.push_str(&html[from..]);
+    has_any.then(|| plain(&out))
+}
+
+/// Visible text of a field: tags, scripts, comments, readings above other signs and `[sound:...]`
+/// removed, entities decoded, line breaks kept and other whitespace collapsed.
 pub fn plain(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len());
@@ -46,6 +111,7 @@ pub fn plain(html: &str) -> String {
                 .to_owned();
             index = match tag.as_str() {
                 "script" | "style" | "svg" => skip_block(&lower, index, &tag),
+                "rt" | "rp" if !rest.starts_with("</") => skip_reading(&lower, index + close),
                 _ => index + close,
             };
             if matches!(tag.as_str(), "br" | "div" | "p" | "li") {
@@ -122,5 +188,18 @@ mod tests {
         assert_eq!(media(field), vec!["gehen.mp3", "walk.jpg"]);
         assert_eq!(plain("a<br>b &#x41;&lt;"), "a\nb A<");
         assert_eq!(media("<img src='a.png'>[sound:b.wav]<img src=a.png>"), vec!["a.png", "b.wav"]);
+    }
+
+    #[test]
+    fn a_reading_above_a_word_is_no_part_of_it_and_says_how_it_sounds() {
+        let both = |html: &str| (plain(html), sounded(html));
+        let told = |word: &str, sound: &str| (word.to_owned(), Some(sound.to_owned()));
+        assert_eq!(both(&furigana("海岸[かいがん]")), told("海岸", "かいがん"));
+        assert_eq!(both(&furigana("お 茶[ちゃ]を 飲[の]む")), told("お茶を飲む", "おちゃをのむ"));
+        assert_eq!(both("<ruby>海<rt>かい</rt>岸<rt>がん</rt></ruby>"), told("海岸", "かいがん"));
+        assert_eq!(both("<ruby>海岸<rp>(</rp><rt>かいがん</rt><rp>)</rp></ruby>です"), told("海岸です", "かいがんです"));
+        assert_eq!(both("<ruby>海<rt>かい<rb>岸<rt>がん</ruby>"), told("海岸", "かいがん"));
+        assert_eq!(both(&furigana("海[sound:a.mp3] [x]")), ("海 [x]".to_owned(), None));
+        assert_eq!(both("a[1]"), ("a[1]".to_owned(), None));
     }
 }

@@ -10,10 +10,11 @@ export const formatLabel: Record<ExchangeFormat, string> = {
 
 const codeMessage: Record<string, string> = {
   exchange_rejected: 'This file can’t be imported. It isn’t a supported export, or it is damaged or too large.',
-  exchange_newer_anki: 'This package uses a newer Anki format. In Anki, export it again with “Support older Anki versions” selected.',
+  exchange_newer_anki: 'This file was made by a newer Anki than mLearn can read.',
   exchange_package: 'Install this language before importing into it.',
   exchange_stale: 'The file changed since it was checked. Choose it again.',
   anki_unconfigured: 'Choose a deck and note type first.',
+  anki_no_setup: 'Get notes of this type from Anki first, so mLearn knows its fields.',
 };
 
 export const peerMessage: Record<string, string> = {
@@ -39,7 +40,7 @@ function reasonLabel(reason: ExchangeIssue['reason']): string {
     case 'invalid': return 'Couldn’t be read';
     case 'conflict': return 'Changed in both places, yours kept';
     case 'rejected': return 'Refused';
-    case 'missing_field': return 'No phrase field';
+    case 'missing_field': return 'Notes without a word';
   }
 }
 

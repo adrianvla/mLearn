@@ -1,18 +1,15 @@
 use crate::{
+    Runtime,
     exchange_source::{Issues, StagedItem},
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork},
     media_import::fitting,
-    Runtime,
 };
 use mlearn_core::{
-    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ExternalStorageRef, ImportedReview,
-    MaterialContent, MaterialId, MaterialMediaImport,
+    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ImportedReview, MaterialContent,
+    MaterialId, MaterialMediaImport,
 };
-use mlearn_storage::{ExchangeOutcome, ExchangeRecord};
-
-pub(crate) const ANKI_PROVIDER: &str = "anki";
-pub(crate) const ANKI_LABEL: &str = "Anki";
+use mlearn_storage::{ExchangeOutcome, ExchangeRecord, ExchangeText};
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -20,34 +17,32 @@ pub(crate) fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-pub(crate) fn record(
-    item: &StagedItem,
-    format: ExchangeFormat,
-    package_id: &str,
-    linked_peer: bool,
-) -> ExchangeRecord {
-    let content = match &item.full {
-        Some(full) => full.clone(),
-        None => MaterialContent {
-            package_id: package_id.to_owned(),
-            target_id: None,
-            package_revision: None,
-            sense: None,
-            phrase: item.text.phrase.clone(),
-            sound: item.text.sound.clone().unwrap_or_default(),
-            meaning: item.text.meaning.clone().unwrap_or_default(),
-            context: item.text.context.clone().unwrap_or_default(),
-            notes: item.text.notes.clone().unwrap_or_default(),
-            examples: item.text.examples.clone().unwrap_or_default(),
-            source: None,
-            attachments: Vec::new(),
-        },
-    };
+/// A card that says this and nothing else.
+pub(crate) fn card_of(text: &ExchangeText, package_id: String) -> MaterialContent {
+    let given = |part: &Option<String>| part.clone().unwrap_or_default();
+    MaterialContent {
+        package_id,
+        target_id: None,
+        package_revision: None,
+        sense: None,
+        phrase: text.phrase.clone(),
+        sound: given(&text.sound),
+        meaning: given(&text.meaning),
+        context: given(&text.context),
+        notes: given(&text.notes),
+        examples: text.examples.clone().unwrap_or_default(),
+        source: None,
+        attachments: Vec::new(),
+    }
+}
+
+/// An item of an mLearn archive.
+pub(crate) fn record(item: &StagedItem) -> ExchangeRecord {
     ExchangeRecord {
         origin: item.origin.clone(),
-        format,
-        material_id: item.material_id.clone().map(mlearn_core::MaterialId),
-        content,
+        format: ExchangeFormat::MlearnArchive,
+        material_id: item.material_id.clone().map(MaterialId),
+        content: item.content.clone(),
         text: item.text.clone(),
         media_imports: item
             .media
@@ -61,22 +56,11 @@ pub(crate) fn record(
             })
             .collect(),
         payload: item.payload.clone(),
-        peer_modified: item.peer_modified,
+        peer_modified: None,
+        read_by: String::new(),
         linked: item.linked.clone(),
-        membership: linked_peer.then(|| {
-            let remote = item
-                .origin
-                .strip_prefix("anki:note:")
-                .unwrap_or(&item.origin)
-                .to_owned();
-            (
-                ExternalStorageRef {
-                    provider_id: ANKI_PROVIDER.into(),
-                    label: ANKI_LABEL.into(),
-                },
-                remote,
-            )
-        }),
+        membership: None,
+        excluded: false,
         now_ms: now_ms(),
     }
 }
@@ -84,7 +68,7 @@ pub(crate) fn record(
 impl Runtime {
     /// Commits one record; media is copied only when the record will actually be written. Returns
     /// the names of files too large for the item beside what happened to it.
-    fn import_exchange_item(
+    pub(crate) fn import_exchange_item(
         &mut self,
         mut record: ExchangeRecord,
     ) -> Result<(ExchangeOutcome, MaterialId, Vec<String>), Failure> {
@@ -93,11 +77,11 @@ impl Runtime {
             .exchange_link(&record.origin)
             .map_err(|e| Failure::Operation(e.to_string()))?;
         let writes_content = link.as_ref().is_none_or(|link| {
-            link.current
-                && record
-                    .peer_modified
-                    .zip(link.peer_modified)
-                    .is_some_and(|(incoming, known)| incoming > known)
+            let is_newer = record
+                .peer_modified
+                .zip(link.peer_modified)
+                .is_some_and(|(incoming, known)| incoming > known);
+            link.current && (is_newer || link.read.1 != record.read_by)
         });
         if !writes_content {
             record.media_imports.clear();
@@ -144,13 +128,13 @@ fn copy_reviews(
     if reviews.is_empty() {
         return Ok((0, 0));
     }
-    let (material, package) = {
+    let (material, package, gate) = {
         let runtime = lock()?;
         let Ok(material) = runtime.store.material(id) else {
             return Ok((0, 0));
         };
         let package = runtime.installed.get(&material.content.package_id).cloned();
-        (material, package)
+        (material, package, std::sync::Arc::clone(&runtime.guest))
     };
     let package =
         package.ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
@@ -159,9 +143,16 @@ fn copy_reviews(
         cancellation: Cancellation::durable(),
         action: LanguageAction::Describe,
     };
-    let (answers, meant) = work.copied_answers(&material, reviews)?;
+    let _slot = gate.lock_behind()?;
+    let (answers, meant) = work.copied_answers(&material, reviews, None, false)?;
     let left = reviews.len() - answers.len();
-    Ok((lock()?.store.import_answers(answers, &meant).map_err(stored)?, left))
+    Ok((
+        lock()?
+            .store
+            .import_answers(answers, &meant)
+            .map_err(stored)?,
+        left,
+    ))
 }
 
 /// Imports `items` one by one; a failed item is reported and does not stop the rest.

@@ -1,5 +1,5 @@
 //! Questions about Japanese links.
-use super::{found_entries, hiragana, links};
+use super::{found_entries, hiragana, links, notes};
 use crate::Token;
 use mlearn_core::{
     history::{Dot, LinkEnd},
@@ -43,6 +43,39 @@ fn dictionary_form(
         .transpose()
 }
 
+/// The sounds a card says its word has, as one can compare them. Several can stand side by side.
+fn spoken(text: &str) -> BTreeSet<String> {
+    let each = text.split(['、', ',', '，', ';', '；', '/', '／', '\n']);
+    each.chain([text]).filter_map(notes::sound).collect()
+}
+
+/// The links a card can be about: all but those of a sound that it does not have. `is_other_form`:
+/// the card has the word in another form than the dictionary, so only its beginning sounds the same.
+fn of_card(links: &[ItemLink], said: &str, is_other_form: bool) -> Result<Vec<ItemLink>, String> {
+    let sound = shared::end("sound")?;
+    let read = |link: &ItemLink| {
+        let end = link.ends.get(&sound)?;
+        Some(hiragana(&end.shown.first()?.v))
+    };
+    let (known, spoken): (BTreeSet<_>, _) = (links.iter().filter_map(read).collect(), spoken(said));
+    let is_said = |reading: &String| {
+        let start = reading.strip_suffix(|_: char| true).unwrap_or_default();
+        match (spoken.is_empty(), is_other_form) {
+            // Nobody can tell which one is meant, unless there is only one.
+            (true, _) => known.len() == 1,
+            (false, true) => {
+                known.len() == 1
+                    || !start.is_empty() && spoken.iter().any(|sound| sound.starts_with(start))
+            }
+            (false, false) => spoken.contains(reading),
+        }
+    };
+    let own = links
+        .iter()
+        .filter(|link| read(link).is_none_or(|reading| is_said(&reading)));
+    Ok(own.cloned().collect())
+}
+
 struct Material {
     /// With the learner's own words where they wrote some.
     links: Vec<ItemLink>,
@@ -77,8 +110,30 @@ fn material(
     let seen = own
         .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;
-    let mut item = links::inspect(target, seen.as_slice(), &[], lookup)?;
+    // The card says which of the word's meanings it is about.
+    let mut met = Vec::new();
+    if let Some(own) = own.filter(|own| !own.meaning.trim().is_empty()) {
+        if let (senses, true) = notes::senses(target, own.form.trim(), &own.meaning, lookup)? {
+            met.extend(senses.into_iter().next());
+        }
+    }
+    // The reading the card has, also where the dictionary finds it rare.
+    let mut heard = Vec::new();
+    if let Some(own) = own {
+        let said = spoken(&own.sound);
+        for found in notes::entries(own.form.trim(), lookup)? {
+            if found.id == target.as_str() && said.contains(&hiragana(&found.reading)) {
+                heard.push(links::sound_dot(&found.reading)?);
+            }
+        }
+    }
+    let with = |form: Option<Dot>| {
+        let seen = form.into_iter().chain(met.clone());
+        seen.chain(heard.clone()).collect::<Vec<_>>()
+    };
+    let mut item = links::inspect(target, &with(seen.clone()), &[], lookup)?;
     let mut meant = item.links.clone();
+    let mut is_other_form = false;
     if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
         if !item.links.iter().any(known) && !target.as_str().starts_with("kanjidic:") {
@@ -87,10 +142,16 @@ fn material(
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
                 return only_own();
             };
-            item = links::inspect(target, &[form], &[], lookup)?;
+            item = links::inspect(target, &with(Some(form)), &[], lookup)?;
             meant.clone_from(&item.links);
             links::show_form(&mut item.links, phrase)?;
+            is_other_form = true;
         }
+    }
+    if let Some(own) = own.filter(|own| !own.sound.trim().is_empty()) {
+        item.links = of_card(&item.links, &own.sound, is_other_form)?;
+        let main = shared::main_links(&item.links, &links::abilities()?);
+        item.main = main.into_iter().collect();
     }
     let Item {
         mut links,

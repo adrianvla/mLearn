@@ -1,8 +1,8 @@
 use mlearn_core::ImportedReview;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
-use mlearn_storage::anki_collection::{AnkiDeckExport, AnkiNote, write_anki_collection};
-use serde_json::{Value, json};
+use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_storage::anki_collection::{write_anki_collection, AnkiDeckExport, AnkiNote};
+use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
 use zip::write::SimpleFileOptions;
 
@@ -52,13 +52,55 @@ fn refused(runtime: &RuntimeExecutor, command: Value) -> Value {
     reply
 }
 
+fn deck_ids(layout: &Value) -> Vec<&Value> {
+    let decks = layout["decks"].as_array().unwrap().iter();
+    decks.map(|deck| &deck["id"]).collect()
+}
+
+/// Says which field is what, for the types of these tests and for the one mLearn writes itself.
+fn set_up(runtime: &RuntimeExecutor, source: &Value, package: &str) {
+    let found = loop {
+        let found = exchange(runtime, json!({"action":"anki_layouts","source":source}));
+        if found["layouts"]["read"] == found["layouts"]["total"] {
+            break found;
+        }
+    };
+    for layout in found["layouts"]["layouts"].as_array().unwrap() {
+        let is_own = layout["fieldNames"][0] == "Phrase";
+        let fields = if is_own {
+            json!({"word":"Phrase","reading":"Reading","meaning":"Meaning","sound":null,"sentence":"Examples"})
+        } else {
+            json!({"word":"Front","reading":null,"meaning":"Back","sound":null,"sentence":null})
+        };
+        let setup = json!({"language":{"packageId":package,"name":"English"},"fields":fields,"leftOut":false});
+        let command = json!({"action":"set_up_anki","source":source,"noteType":layout["noteType"],"decks":deck_ids(layout),"setup":setup});
+        let after = exchange(runtime, command.clone());
+        let after = after["layouts"]["layouts"].as_array().unwrap().clone();
+        let mine = after
+            .iter()
+            .find(|one| one["noteType"] == layout["noteType"] && one["decks"] == layout["decks"]);
+        if mine.unwrap()["state"] == "unsure" {
+            exchange(runtime, command);
+        }
+    }
+}
+
 fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, package: &str) -> Value {
+    let is_anki = preview["format"] == "anki";
+    if is_anki {
+        set_up(runtime, &preview["source"], package);
+    }
     let (mut offset, mut totals) = (
         0,
         json!({"created":0,"reused":0,"updated":0,"reviews":0,"issues":[]}),
     );
     loop {
-        let progress = exchange(runtime, json!({"action":"import","source":preview["source"],"language":language,"packageId":package,"offset":offset}))["progress"].clone();
+        let command = if is_anki {
+            json!({"action":"import_anki","source":preview["source"],"offset":offset})
+        } else {
+            json!({"action":"import","source":preview["source"],"language":language,"packageId":package,"offset":offset})
+        };
+        let progress = exchange(runtime, command)["progress"].clone();
         for key in ["created", "reused", "updated", "reviews"] {
             totals[key] =
                 json!(totals[key].as_u64().unwrap() + progress["tally"][key].as_u64().unwrap());
@@ -212,7 +254,8 @@ fn after_one_review(front: &str, rating: u8) -> [String; 2] {
         guid: "Gx4".into(),
         note_type: "Basic".into(),
         fields: vec![
-            ("Front".into(), "brook".into()),
+            // No word of the dictionary, so its links are those of its own card.
+            ("Front".into(), "the small brook".into()),
             ("Back".into(), "a small stream".into()),
             ("Hint".into(), "[sound:brook.mp3]".into()),
         ],
@@ -228,7 +271,7 @@ fn after_one_review(front: &str, rating: u8) -> [String; 2] {
     let again = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
     let again = import_all(&runtime, &again, Value::Null, ENGLISH);
     assert_eq!(again["reviews"], 0, "{front}: {again}");
-    let card = materials(&runtime, "brook")[0]["id"].clone();
+    let card = materials(&runtime, "the small brook")[0]["id"].clone();
     let origins = json!({"action": "origins", "materialId": card});
     let kept = &exchange(&runtime, origins)["origins"][0]["reviews"][0];
     assert_eq!(kept["rating"], rating);
@@ -260,7 +303,8 @@ fn a_copied_review_counts_for_what_the_front_of_its_card_really_showed() {
         ("{{cloze:Front}}", 3, [open, open]),
         // The word stood in a sentence, so nobody knows whether it was read or heard.
         ("They crossed the {{Front}}. {{Hint}}", 3, [open, open]),
-        ("Listen: {{Hint}}", 3, [open, open]),
+        // What the template writes on every card is no part of the note.
+        ("Listen: {{Hint}}", 3, [open, known]),
     ] {
         assert_eq!(
             after_one_review(front, rating),
@@ -338,13 +382,11 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
         (Some(0), Some(1), Some(0)),
         "{changes}"
     );
-    assert!(
-        changes["issues"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|i| i["reason"] == "conflict" && i["subject"] == "bank")
-    );
+    assert!(changes["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["reason"] == "conflict" && i["subject"] == "bank"));
     assert_eq!(
         materials(&runtime, "stream")[0]["content"]["meaning"],
         "a narrow river"
@@ -378,7 +420,8 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     );
     let moved = materials(&other, "stream")[0].clone();
     assert_eq!(
-        exchange(&other, json!({"action":"origins","materialId":moved["id"]}))["origins"][0]["originId"],
+        exchange(&other, json!({"action":"origins","materialId":moved["id"]}))["origins"][0]
+            ["originId"],
         "anki:note:1700000000001"
     );
     let restored = exchange(&other, json!({"action":"inspect","path":archive}))["preview"].clone();
@@ -444,14 +487,13 @@ fn an_anki_note_with_an_unsupported_file_is_kept_and_the_file_is_reported() {
     let runtime = open(profile.path());
 
     let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-    assert_eq!(
-        issue_pairs(&preview["issues"]),
-        UNSUPPORTED.map(|(name, _)| ("missing_media".into(), name.into()))
-    );
+    // What a file holds is known once it is unpacked, which waits until its note is taken in.
+    assert_eq!(preview["issues"], json!([]));
     let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    assert_eq!(tally["created"], 4);
     assert_eq!(
-        (&tally["created"], &tally["issues"]),
-        (&json!(4), &json!([]))
+        issue_pairs(&tally["issues"]),
+        UNSUPPORTED.map(|(name, _)| ("missing_media".into(), name.into()))
     );
     for id in 1..=4 {
         let note = materials(&runtime, &format!("phrase {id}"))[0].clone();
@@ -572,6 +614,7 @@ fn hostile_or_unsupported_archives_are_rejected_before_any_write() {
     let newer = write(
         "new.apkg",
         &[
+            ("meta", vec![8, 9]),
             ("collection.anki2", vec![0; 16]),
             ("collection.anki21b", vec![0; 16]),
         ],
@@ -626,7 +669,6 @@ fn more_notes_than_one_chunk_are_all_imported_once() {
         );
         let preview =
             exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-        assert_eq!(preview["groups"][0]["imported"], count);
         let again = import_all(&runtime, &preview, Value::Null, ENGLISH);
         assert_eq!(
             (&again["created"], &again["reused"]),

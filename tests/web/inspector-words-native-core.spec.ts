@@ -203,7 +203,13 @@ test('a saved word shows its card, and the store that holds it, from the footer 
 
     // Once the card was answered over there and its review came back, the panel says what that review tells.
     anki.answerSent(149);
-    await client.pullAnki(english, 0);
+    const pulled = await client.pullAnki(0);
+    if (!pulled.source) throw new Error('The notes of the running Anki were not read');
+    const basic = (await client.ankiLayouts(pulled.source)).layouts.find(layout => layout.noteTypeName === 'Basic');
+    if (!basic) throw new Error('The note type is missing');
+    await client.setUpAnki(pulled.source, basic, { language: { packageId: english, name: 'English' }, leftOut: false,
+      fields: { word: 'Front', reading: null, meaning: 'Back', sound: null, sentence: null } });
+    await client.importAnki(pulled.source, 0);
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');

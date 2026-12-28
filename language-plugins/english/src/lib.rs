@@ -10,6 +10,7 @@ mod catalog;
 mod grammar;
 mod links;
 mod morphology;
+mod notes;
 mod ocr;
 const PACKAGE: &str = "org.mlearn.english";
 const ATTRIBUTION: &str =

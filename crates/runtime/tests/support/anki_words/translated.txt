@@ -1,0 +1,24 @@
+house|maison|The house is very old.
+tree|arbre|A tall tree stands in the garden.
+dog|chien|The dog sleeps by the door.
+bread|pain|She buys fresh bread every morning.
+window|fenêtre|Please close the window.
+river|fleuve|The river is deep here.
+friend|ami|My friend lives in the city.
+letter|lettre|He wrote a long letter.
+summer|été|We travel every summer.
+kitchen|cuisine|The kitchen smells good.
+horse|cheval|The horse runs across the field.
+church|église|The old church is open.
+milk|lait|There is no milk left.
+bird|oiseau|A small bird sings outside.
+winter|hiver|The winter was cold.
+bridge|pont|They crossed the bridge at night.
+shirt|chemise|He wears a white shirt.
+key|clé|I lost my key yesterday.
+rain|pluie|The rain stopped at noon.
+village|village|The village is quiet.
+spoon|cuillère|The spoon is on the table.
+doctor|médecin|The doctor came quickly.
+cheese|fromage|This cheese is too strong.
+street|rue|The street is empty.

@@ -1,0 +1,111 @@
+river|n|a large stream of water that flows to the sea|川
+bridge|n|something built over water or a road so that people can cross|橋
+promise|n|telling somebody that you will surely do something|約束
+umbrella|n|a thing you hold over your head when it rains|傘
+kitchen|n|the room where food is cooked|台所
+neighbor|n|a person who lives next to you|隣人
+hospital|n|a place where sick people are treated|病院
+library|n|a building where you can borrow books|図書館
+garden|n|a piece of land by a house where plants grow|庭
+mountain|n|very high land with steep sides|山
+island|n|land with water on every side|島
+forest|n|a large area full of trees|森
+weather|n|how hot, cold, wet or windy it is outside|天気
+season|n|one of the four parts of the year|季節
+journey|n|going from one place to another far away|旅
+luggage|n|the bags you take when you travel|荷物
+ticket|n|a piece of paper that lets you ride or enter|切符
+airport|n|a place where planes land and take off|空港
+station|n|a place where trains stop|駅
+bicycle|n|a vehicle with two wheels and pedals|自転車
+engine|n|the machine that makes a car move|エンジン
+wheel|n|a round thing that turns under a car|車輪
+mirror|n|glass in which you see yourself|鏡
+blanket|n|a warm cover for a bed|毛布
+pillow|n|a soft thing under your head in bed|枕
+candle|n|a stick of wax that burns and gives light|ろうそく
+knife|n|a tool with a blade for cutting|ナイフ
+spoon|n|a tool for eating soup|スプーン
+bottle|n|a glass container for drinks|瓶
+basket|n|a container made of woven strips|かご
+hammer|n|a tool for hitting nails|金づち
+ladder|n|two poles with steps between them for climbing|はしご
+needle|n|a thin pointed piece of metal used for sewing|針
+button|n|a small round thing that closes a shirt|ボタン
+pocket|n|a small bag sewn into clothes|ポケット
+sleeve|n|the part of a shirt that covers the arm|袖
+glove|n|something you wear on your hand in winter|手袋
+scarf|n|a long cloth worn around the neck|マフラー
+stomach|n|the part of the body where food goes|胃
+shoulder|n|the part of the body between neck and arm|肩
+elbow|n|the joint in the middle of the arm|肘
+knee|n|the joint in the middle of the leg|膝
+finger|n|one of the five long parts of the hand|指
+tongue|n|the soft thing in your mouth that tastes|舌
+throat|n|the inside of the neck|喉
+fever|n|a body temperature that is too high|熱
+cough|n|a sudden loud push of air from the throat|咳
+medicine|n|something you take to get well|薬
+nurse|n|a person who looks after sick people|看護師
+lawyer|n|a person whose job is to give advice about the law|弁護士
+farmer|n|a person who grows crops or keeps animals|農家
+soldier|n|a member of an army|兵士
+writer|n|a person who writes books|作家
+teacher|n|a person who teaches at a school|先生
+student|n|a person who studies at a school|学生
+customer|n|a person who buys something in a shop|客
+enemy|n|a person who hates you or fights you|敵
+guest|n|a person you invite to your home|来客
+wedding|n|the ceremony where two people marry|結婚式
+funeral|n|the ceremony after a death|葬式
+birthday|n|the day of the year on which you were born|誕生日
+holiday|n|a day when you do not have to work|休日
+history|n|everything that happened in the past|歴史
+language|n|the words people use to speak and write|言語
+sentence|n|a group of words with a full meaning|文
+dictionary|n|a book that explains words|辞書
+question|n|something you ask|質問
+answer|n|what you say when somebody asks|答え
+mistake|n|something that is not right|間違い
+advice|n|what you tell somebody to help them decide|助言
+reason|n|why something happens|理由
+secret|n|something only a few people know|秘密
+dream|n|what you see while you sleep|夢
+noise|n|a loud or unpleasant sound|騒音
+silence|n|when there is no sound at all|沈黙
+shadow|n|the dark shape behind something in the light|影
+smoke|n|the grey cloud that comes from a fire|煙
+thunder|n|the loud sound in a storm|雷
+lightning|n|the bright flash in a storm|稲妻
+earthquake|n|when the ground shakes|地震
+butterfly|n|an insect with large colored wings|蝶
+squirrel|n|a small animal with a bushy tail that eats nuts|りす
+turtle|n|a slow animal with a hard shell|亀
+rabbit|n|a small animal with long ears|うさぎ
+sheep|n|a farm animal that gives wool|羊
+onion|n|a round vegetable that makes you cry|玉ねぎ
+garlic|n|a small white plant with a strong taste|にんにく
+butter|n|yellow fat made from cream|バター
+borrow|v|to take something and give it back later|借りる
+forget|v|to not remember any more|忘れる
+arrive|v|to get to a place|着く
+decide|v|to choose after thinking|決める
+explain|v|to make something clear with words|説明する
+repair|v|to make something broken work again|直す
+swallow|v|to let food go down your throat|飲み込む
+whisper|v|to speak very quietly|ささやく
+belong|v|to be the property of somebody|属する
+complain|v|to say that you are not happy with something|文句を言う
+apologize|v|to say that you are sorry|謝る
+celebrate|v|to do something special for a happy event|祝う
+stubborn|a|not wanting to change your mind|頑固な
+quiet|a|making little noise|静かな
+empty|a|with nothing inside|空の
+narrow|a|not wide|狭い
+shallow|a|not deep|浅い
+hungry|a|wanting to eat|空腹の
+thirsty|a|wanting to drink|喉が渇いた
+polite|a|having good manners|礼儀正しい
+lazy|a|not wanting to work|怠け者の
+brave|a|not afraid of danger|勇敢な
+honest|a|always telling the truth|正直な

@@ -38,6 +38,8 @@ pub enum EntryKind {
     MaterialRemove,
     /// Where an imported item came from, sent from the imports themselves.
     ExchangeOrigin,
+    /// How the learner wants the notes of a type in a deck to be read.
+    AnkiLayout,
 }
 
 /// How far a peer has received one kind of change over one route.
@@ -69,7 +71,7 @@ impl EntryKind {
     fn conflict(self) -> DeviceConflictKind {
         match self {
             Self::Event => DeviceConflictKind::Knowledge,
-            Self::MaterialPut | Self::MaterialRemove | Self::ExchangeOrigin => {
+            Self::MaterialPut | Self::MaterialRemove | Self::ExchangeOrigin | Self::AnkiLayout => {
                 DeviceConflictKind::Material
             }
         }
@@ -659,6 +661,7 @@ impl ProfileStore {
                 serde_json::from_value::<SentOrigin>(entry.payload.clone())?
                     .receive(&self.connection)
             }
+            EntryKind::AnkiLayout => self.receive_layout(entry, peer),
         }
     }
 
@@ -671,7 +674,11 @@ impl ProfileStore {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        events::insert(&tx, &self.names, &id, text, Some(peer))?;
+        if events::insert(&tx, &self.names, &id, text, Some(peer))?
+            && let Some((review, read)) = events::read_from(text)
+        {
+            crate::anki_mirror::read_elsewhere(&tx, &review, &read)?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -790,7 +797,7 @@ impl ProfileStore {
                     }
                 }
             }
-            EntryKind::Event | EntryKind::ExchangeOrigin => {
+            EntryKind::Event | EntryKind::ExchangeOrigin | EntryKind::AnkiLayout => {
                 return Err(StorageError::Invalid("Not a Material entry".into()));
             }
         }

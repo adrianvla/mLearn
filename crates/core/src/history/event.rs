@@ -70,6 +70,19 @@ record!(
     Import {
         key: String,
         t: i64,
+        /// How the record was understood. It can be understood anew, and the later reading counts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        read: Option<Understood>,
+    }
+);
+
+record!(
+    /// Which reading of a record this is. Two devices can read it anew at the same time; the name
+    /// of the reading then decides for all of its answers alike.
+    #[derive(Eq, PartialOrd, Ord)]
+    Understood {
+        n: u32,
+        by: String,
     }
 );
 

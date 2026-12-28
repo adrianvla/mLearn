@@ -118,7 +118,7 @@ pub(crate) fn read(
         for (position, file) in item.media.into_iter().enumerate() {
             let path = directory.join(format!("{index}-{position}"));
             let present = safe_file(&file.file)
-                && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
+                && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES, false)?;
             let name = file.name.chars().take(256).collect();
             match if present {
                 StagedMedia::supported(path, file.kind, name)?
@@ -161,12 +161,11 @@ pub(crate) fn read(
                 notes: Some(full.notes.clone()),
                 examples: Some(full.examples.clone()),
             },
-            full: Some(full),
+            content: full,
             media,
             reviews,
             payload: serde_json::json!({}),
             linked,
-            peer_modified: None,
         });
     }
     Ok(items)

@@ -154,7 +154,7 @@ impl RuntimeExecutor {
 
     pub fn new(runtime: Runtime) -> Self {
         let cancellation = runtime.cancellation_handle();
-        Self {
+        let executor = Self {
             learner: runtime.learner.learner.clone(),
             guest: Arc::clone(&runtime.guest),
             runtime: Arc::new(Mutex::new(runtime)),
@@ -169,7 +169,9 @@ impl RuntimeExecutor {
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
             cancellation,
-        }
+        };
+        executor.exchange.wake(&executor.runtime);
+        executor
     }
     pub fn cancellation_handle(&self) -> Arc<AtomicU64> {
         self.cancellation.clone()
@@ -342,7 +344,11 @@ impl RuntimeExecutor {
             Ok(permit) => permit,
             Err(error) => return encode(Err(error)),
         };
-        let response = encode(request.and_then(|request| self.execute_request(request)));
+        let result = request.and_then(|request| self.execute_request(request));
+        if matches!(result, Ok(Response::PackageRemoved { .. })) {
+            self.exchange.wake(&self.runtime);
+        }
+        let response = encode(result);
         self.learner.wake(None);
         response
     }
@@ -375,7 +381,12 @@ impl RuntimeExecutor {
             Request::Speech { command } => {
                 return self.speech.execute(&self.runtime, command);
             }
-            Request::Devices { command } => return self.devices.execute(&self.runtime, command),
+            Request::Devices { command } => {
+                let result = self.devices.execute(&self.runtime, command);
+                // A setup or an answer from another device may have arrived.
+                self.exchange.wake(&self.runtime);
+                return result;
+            }
             Request::WatchTogether { command } => {
                 return self.together.execute(command, &|id| {
                     self.runtime
@@ -388,7 +399,9 @@ impl RuntimeExecutor {
             }
             Request::Backup { command } => return self.backup.execute(&self.runtime, command),
             Request::Exchange { command } => {
-                return self.exchange.execute(&self.runtime, command);
+                let result = self.exchange.execute(&self.runtime, &self.guest, command);
+                self.exchange.wake(&self.runtime);
+                return result;
             }
             Request::Conversation { command } => match command {
                 command @ (mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
@@ -517,6 +530,9 @@ impl RuntimeExecutor {
                     .lock()
                     .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
                     .and_then(|mut runtime| runtime.finish_work(&work, result));
+                if matches!(work, GuestWork::Install { .. }) {
+                    self.exchange.wake(&self.runtime);
+                }
                 if let Some(completion_started) = completion_started {
                     // Includes authoritative Knowledge projection and durable completion.
                     eprintln!(
@@ -556,10 +572,9 @@ fn guest_bearing(request: &Request) -> bool {
             mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
                 | mlearn_core::ConversationCommand::AnalyzeMessageSource { .. }
         ),
-        Request::Review { command } => matches!(
-            command,
-            mlearn_core::ReviewCommand::CaptureResponse { .. }
-        ),
+        Request::Review { command } => {
+            matches!(command, mlearn_core::ReviewCommand::CaptureResponse { .. })
+        }
         Request::OpenSource { .. }
         | Request::ImportImageCollection { .. }
         | Request::AnalyzeOcr { .. }

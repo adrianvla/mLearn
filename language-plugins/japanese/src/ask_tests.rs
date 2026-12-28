@@ -29,6 +29,12 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "variants":[{"written":"ネコ","reading":"ねこ"},{"written":"ネコ","reading":"ねご"}],
             "senses":[{"pos":["noun"],"glosses":["cat"]}]})),
         "entry/8" => Some(word("jmdict:8", "食べる", "たべる", "to eat")),
+        "entry/10" => Some(json!({"targetId":"jmdict:10","headword":"魚",
+            "variants":[{"written":"魚","reading":"うお"},{"written":"魚","reading":"さかな"}],
+            "senses":[{"pos":["noun"],"glosses":["fish"]}]})),
+        "form/魚" => Some(json!([
+            {"id": "jmdict:10", "reading": "うお", "classes": ["名詞"]},
+            {"id": "jmdict:10", "reading": "さかな", "classes": ["名詞"]}])),
         "form/食べる" => {
             Some(json!([{"id": "jmdict:8", "reading": "たべる", "classes": ["動詞"]}]))
         }
@@ -136,6 +142,39 @@ fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
     );
     let phrase = card("食べた人");
     assert_eq!(parts(&phrase.questions[0]), ["ja:own/m1/written>sense"]);
+}
+
+/// 魚 is read さかな and うお. Only the card says which of them it is about.
+#[test]
+fn a_card_asks_about_its_own_reading_and_about_no_other() {
+    let sounds = |sound: &str| {
+        let own =
+            json!({"id": "m1", "form": "魚", "sound": sound, "meaning": "fish", "audio": "clip"});
+        let page = asked(json!({"item": "jmdict:10", "own": own, "links": []}));
+        let named = page.questions.iter().flat_map(|question| {
+            let given = question.gives.keys().map(ToString::to_string);
+            parts(question).into_iter().chain(given)
+        });
+        let named = named.filter(|link| link.contains("reading/") || link.contains("heard/"));
+        named.collect::<BTreeSet<_>>()
+    };
+    for (sound, is_read) in [("さかな", "さかな"), ("サカナ", "さかな"), ("うお", "うお")]
+    {
+        let named = sounds(sound);
+        assert!(
+            named.iter().any(|link| link.contains("heard/")),
+            "{named:?}"
+        );
+        assert!(
+            named.iter().any(|link| link.contains("reading/")),
+            "{named:?}"
+        );
+        assert!(named.iter().all(|link| link.contains(is_read)), "{named:?}");
+    }
+    // The dictionary has no such reading of it, or nobody can tell which one is meant.
+    for sound in ["ぎょ", "sakana"] {
+        assert_eq!(sounds(sound), BTreeSet::new(), "{sound}");
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! The one check every event passes, whether made here, imported or received.
 use super::{
     Act, Aid, Answer, Change, Choice, Def, END_OF_TIME, Edit, Event, MAX_EVENT_BYTES, Met, Origin,
-    Pick, Refused, Response, Said, Say, Shown, Stamp,
+    Pick, Refused, Response, Said, Say, Shown, Stamp, Understood,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -128,6 +128,11 @@ impl Answer {
             Origin::Import(import) => {
                 want(!import.key.is_empty(), "an import names its record")?;
                 want((0..END_OF_TIME).contains(&import.t), "no such date")?;
+                let is_named = |read: &Understood| (1..=64).contains(&read.by.len());
+                want(
+                    import.read.as_ref().is_none_or(is_named),
+                    "a reading has a short name",
+                )?;
             }
         }
         want(!self.at.is_empty(), "an answer says where it happened")?;

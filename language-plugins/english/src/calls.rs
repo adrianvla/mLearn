@@ -1,5 +1,5 @@
-//! The five calls of the package contract.
-use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates};
+//! The seven calls of the package contract.
+use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates, notes};
 use mlearn_core::{
     Capability, CollectionDescription,
     history::Dot,
@@ -21,7 +21,9 @@ use std::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"];
+pub(super) const NAMES: [&str; 7] = [
+    "describe", "links", "read", "ask", "check", "sample", "match",
+];
 /// One call names this many words, or fewer once they carry this many links together. That
 /// keeps it inside the host's budget.
 const PAGE: usize = 8;
@@ -89,6 +91,8 @@ pub(super) fn handle(
         "links" => find(input(value)?, lookup, keys).and_then(|answer| output(&answer)),
         "read" => read(&input(value)?, lookup).and_then(|answer| output(&answer)),
         "ask" => ask(&input(value)?, lookup).and_then(|answer| output(&answer)),
+        "sample" => notes::sample(&input(value)?, lookup).and_then(|answer| output(&answer)),
+        "match" => notes::matched(&input(value)?, lookup).and_then(|answer| output(&answer)),
         "check" => {
             let request = input(value)?;
             let grammar = grammar::check(&request);
@@ -381,7 +385,14 @@ fn ask(
         Some(item) => {
             let phrase = own.map(|own| own.form.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
-            let mut item = links::inspect(item, seen.as_slice(), &[], links::MEANINGS, lookup)?;
+            // The card says which of its meanings it is about.
+            let mut met: Vec<_> = seen.iter().cloned().collect();
+            if let Some(own) = own.filter(|own| !own.meaning.trim().is_empty()) {
+                if let (senses, true) = notes::senses(item, &own.meaning, lookup)? {
+                    met.extend(senses.into_iter().next());
+                }
+            }
+            let mut item = links::inspect(item, &met, &[], links::MEANINGS, lookup)?;
             let known = |link: &mlearn_core::package::ItemLink| {
                 let mut ends = link.ends.values();
                 seen.as_ref()

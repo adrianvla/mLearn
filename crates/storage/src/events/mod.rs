@@ -14,15 +14,15 @@ mod tests;
 
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
-    Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Meetings,
-    Place, Record, Stamp, meetings,
+    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd,
+    Meetings, Origin, Place, Record, Stamp, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 2;
+const RULES: u32 = 3;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -173,10 +173,12 @@ pub(crate) fn insert(
     let previous = stored(db, id)?;
     let replaced = previous.is_some();
     if let Some((n, old)) = previous {
-        if old == raw || Sha256::digest(&old) < Sha256::digest(raw) {
+        let before = Event::parse(&old).ok();
+        let (here, new) = (understood(before.as_ref()), understood(event.as_ref()));
+        if old == raw || here > new || here == new && Sha256::digest(&old) < Sha256::digest(raw) {
             return Ok(false);
         }
-        if let Ok(old) = Event::parse(&old) {
+        if let Some(old) = before {
             links = views::touched(db, names, id, &old)?;
             views::unindex(db, n, &old)?;
         }
@@ -220,6 +222,28 @@ pub(crate) fn insert(
         views::refresh(db, names, link)?;
     }
     Ok(true)
+}
+
+/// Which reading of another program's record an answer is.
+pub(crate) fn understood(event: Option<&Event>) -> Option<&Understood> {
+    match event {
+        Some(Event::Answer(answer)) => match &answer.origin {
+            Origin::Import(import) => import.read.as_ref(),
+            Origin::Device(_) => None,
+        },
+        _ => None,
+    }
+}
+
+/// The name of a copied review and which reading of it this text is.
+pub(crate) fn read_from(raw: &str) -> Option<(String, Understood)> {
+    let Ok(Event::Answer(answer)) = Event::parse(raw) else {
+        return None;
+    };
+    match answer.origin {
+        Origin::Import(import) => Some((import.key, import.read?)),
+        Origin::Device(_) => None,
+    }
 }
 
 /// The latest moment anything counts for a place, under all of its names.
@@ -322,6 +346,16 @@ impl HistoryMark {
     }
 }
 
+/// What the learner did here after a position in the history, and what else there is.
+#[derive(Debug, Default)]
+pub struct OwnHistory {
+    /// The last position that was looked at.
+    pub end: i64,
+    pub records: Vec<Record>,
+    pub definitions: usize,
+    pub others: usize,
+}
+
 impl ProfileStore {
     /// Names of links that mean the same, each with the first one.
     #[must_use]
@@ -368,6 +402,51 @@ impl ProfileStore {
             }
         }
         Ok((end, records))
+    }
+
+    /// The same, but only what the learner did here. Of everything else it says how many events there
+    /// are: definitions, and what was copied or came from another device.
+    pub fn own_history_after(&self, position: i64, limit: u32) -> Result<OwnHistory, StorageError> {
+        // The text is only read where it is needed. There can be very many others.
+        let mut statement = self.connection.prepare_cached(
+            "SELECT n,id,CASE
+                WHEN substr(body,1,13)='{\"k\":\"def/1\",' THEN 1
+                WHEN came IS NOT NULL OR EXISTS(SELECT 1 FROM copied WHERE copied.id=event.id) THEN 2
+                ELSE body END
+             FROM event WHERE n>?1 ORDER BY n LIMIT ?2",
+        )?;
+        let mut rows = statement.query(params![position, limit])?;
+        let mut found = OwnHistory {
+            end: position,
+            ..OwnHistory::default()
+        };
+        while let Some(row) = rows.next()? {
+            found.end = row.get(0)?;
+            let body = match row.get_ref(2)? {
+                rusqlite::types::ValueRef::Integer(1) => {
+                    found.definitions += 1;
+                    continue;
+                }
+                rusqlite::types::ValueRef::Integer(_) => {
+                    found.others += 1;
+                    continue;
+                }
+                body => body.as_str().map_err(rusqlite::Error::from)?,
+            };
+            match Event::reread(body) {
+                Ok(Event::Answer(Answer {
+                    origin: Origin::Import(_),
+                    ..
+                })) => found.others += 1,
+                Ok(event) => {
+                    let id = EventId::parse(&row.get::<_, String>(1)?)?;
+                    found.records.push(Record { id, event });
+                }
+                // An event of a newer version is passed over.
+                Err(_) => {}
+            }
+        }
+        Ok(found)
     }
 
     /// Saves something that just happened here, with its effect on what is shown.

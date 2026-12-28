@@ -51,6 +51,12 @@ impl ProfileStore {
             .collect()
     }
 
+    pub fn material_ids(&self) -> Result<Vec<MaterialId>, StorageError> {
+        let mut statement = self.connection.prepare_cached("SELECT id FROM materials")?;
+        let ids = statement.query_map([], |row| Ok(MaterialId(row.get(0)?)))?;
+        Ok(ids.collect::<Result<_, _>>()?)
+    }
+
     pub fn exchange_export_page(
         &self,
         after: Option<&str>,

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Closed-class words: WordNet lists no sense for their grammatical role, only homographs
 /// ("at" = astatine, "a" = angstrom, "can" = container), so they get no lexical target and are
 /// neither glossed nor captured. Auxiliaries (be, have, do) are not here: "is" resolves to "be".
-fn is_function_word(normalized: &str) -> bool {
+pub(super) fn is_function_word(normalized: &str) -> bool {
     matches!(
         normalized,
         // articles and determiners

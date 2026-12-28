@@ -9,10 +9,15 @@ use crate::{
     execution::Failure,
     material_media::asset_path,
 };
-use mlearn_core::{ExchangeExportFormat, ExchangeExported, ExchangeFormat, MaterialMediaKind};
+use mlearn_core::{
+    ExchangeExportFormat, ExchangeExported, ExchangeFormat, MaterialId, MaterialMediaKind,
+};
 use mlearn_storage::{
     ExchangeEntry,
-    anki_collection::{AnkiDeckExport, AnkiNote, write_anki_collection},
+    anki_collection::{
+        AnkiDeckExport, AnkiNote, OWN_FIELDS, OWN_TYPE, own_kind, write_anki_collection,
+    },
+    anki_source::SourceNote,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -146,11 +151,66 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
     Ok(counts)
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('\n', "<br>")
+}
+
+/// The number and the mark of the note that an item becomes. They follow from the item alone, so an
+/// import knows it again on every device that has the item.
+fn own_note(item: &str) -> (i64, String) {
+    let digest = Sha256::digest(item.as_bytes());
+    let number = i64::from_be_bytes(digest[..8].try_into().unwrap_or_default());
+    let mark = format!("{digest:x}")[..10].to_owned();
+    (
+        1_000_000_000_000 + number.rem_euclid(1_000_000_000_000),
+        mark,
+    )
+}
+
+/// The items here by the notes that they become in an export.
+pub(crate) struct Written {
+    numbers: BTreeMap<i64, MaterialId>,
+    marks: BTreeMap<String, MaterialId>,
+}
+
+impl Written {
+    pub fn read(runtime: &Mutex<Runtime>) -> Result<Self, Failure> {
+        let items = {
+            let runtime = runtime
+                .lock()
+                .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?;
+            runtime.store.material_ids()
+        };
+        let items = items.map_err(|error| Failure::Operation(error.to_string()))?;
+        let (mut numbers, mut marks) = (BTreeMap::new(), BTreeMap::new());
+        for item in items {
+            let (number, mark) = own_note(&item.0);
+            numbers.insert(number, item.clone());
+            marks.insert(mark, item);
+        }
+        Ok(Self { numbers, marks })
+    }
+
+    /// Whether a note looks like one of these. Most do not, and then no item has to be looked at.
+    pub fn is_possible(note: &SourceNote) -> bool {
+        let is_sign = |sign: u8| sign.is_ascii_digit() || (b'a'..=b'f').contains(&sign);
+        note.kind == own_kind() || note.guid.len() == 10 && note.guid.bytes().all(is_sign)
+    }
+
+    /// The item that a note was written from. A running Anki does not tell the mark, so there the
+    /// number counts, and only for the note type of mLearn: other notes could have it by chance.
+    pub fn item(&self, note: &SourceNote) -> Option<&MaterialId> {
+        if note.guid.is_empty() {
+            self.numbers
+                .get(&note.id)
+                .filter(|_| note.kind == own_kind())
+        } else {
+            self.marks.get(&note.guid)
+        }
+    }
 }
 
 fn anki_note(
@@ -163,17 +223,14 @@ fn anki_note(
         .origins
         .iter()
         .find(|(_, format, _)| *format == ExchangeFormat::Anki);
-    let digest = Sha256::digest(entry.material.id.0.as_bytes());
+    let (own_id, own_guid) = own_note(&entry.material.id.0);
     let id = anki
         .and_then(|(origin, _, _)| origin.strip_prefix("anki:note:")?.parse().ok())
-        .unwrap_or_else(|| {
-            1_000_000_000_000
-                + i64::from_be_bytes(digest[..8].try_into().unwrap_or_default())
-                    .rem_euclid(1_000_000_000_000)
-        });
+        .unwrap_or(own_id);
     let guid = anki
         .and_then(|(_, _, payload)| payload["guid"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| format!("{digest:x}")[..10].to_owned());
+        .filter(|guid| !guid.is_empty())
+        .unwrap_or(own_guid);
     let tags = anki
         .and_then(|(_, _, payload)| {
             payload["tags"].as_array().map(|tags| {
@@ -210,7 +267,7 @@ fn anki_note(
     Ok(AnkiNote {
         id,
         guid,
-        note_type: "mLearn".into(),
+        note_type: OWN_TYPE.into(),
         fields: vec![
             ("Phrase".into(), escape(&content.phrase)),
             ("Reading".into(), escape(&content.sound)),
@@ -249,12 +306,8 @@ fn anki(
     let collection = directory.path().join("collection.anki2");
     let deck = AnkiDeckExport {
         deck: "mLearn".into(),
-        note_type: "mLearn".into(),
-        field_names: [
-            "Phrase", "Reading", "Meaning", "Context", "Notes", "Examples", "Media",
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        note_type: OWN_TYPE.into(),
+        field_names: OWN_FIELDS.map(str::to_owned).to_vec(),
         notes,
     };
     write_anki_collection(&collection, &deck, now)

@@ -4,15 +4,15 @@ pub mod chat;
 #[path = "support/review.rs"]
 pub mod support;
 use mlearn_core::history::{
-    Change, Correction, Edit, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, LinkUse, Need,
-    Releases, Said, Say,
+    Answer, Change, Correction, Edit, Event, EventId, Got, Import, Judge, KnowledgeState, LinkEnd,
+    LinkUse, Need, Origin, Part, Releases, Said, Say, Understood,
 };
 use mlearn_core::*;
 use mlearn_storage::*;
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use support::*;
 use tempfile::TempDir;
 
@@ -110,21 +110,17 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
             said: said(on),
         })
     };
-    assert!(
-        store
-            .record_event(&id, Clock { t, z: 0 }, &[], make)
-            .unwrap()
-    );
+    assert!(store
+        .record_event(&id, Clock { t, z: 0 }, &[], make)
+        .unwrap());
 }
 fn change(store: &mut ProfileStore, id: &str, of: &EventId, t: i64, change: Change) {
     let id = EventId::of("command", &[id]);
     let of = of.clone();
     let make = |stamp| Event::Edit(Edit { stamp, of, change });
-    assert!(
-        store
-            .record_event(&id, Clock { t, z: 0 }, &[], make)
-            .unwrap()
-    );
+    assert!(store
+        .record_event(&id, Clock { t, z: 0 }, &[], make)
+        .unwrap());
 }
 /// Every part of a card answered again.
 fn replaced(entry: &str, got: Got) -> Change {
@@ -291,6 +287,8 @@ fn import_for(
             peer_modified: Some(modified),
             linked: vec![],
             membership: None,
+            read_by: String::new(),
+            excluded: false,
             now_ms: 2000,
         },
         &[],
@@ -950,15 +948,18 @@ fn a_learner_edit_that_won_is_not_overwritten_by_the_next_deck() {
 }
 
 #[test]
-fn a_removed_item_with_two_notes_stays_removed_when_the_deck_is_imported_on_the_other_device() {
+fn two_removed_notes_that_say_the_same_stay_removed_when_the_deck_is_imported_on_the_other_device()
+{
     let (dir, mut a, mut b, peer) = two();
     let (_, id) = import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
-    assert_eq!(
-        import(&mut a, "anki:note:2", "river", "x", 100).unwrap().1,
-        id
+    let (_, other) = import(&mut a, "anki:note:2", "river", "x", 100).unwrap();
+    assert_ne!(
+        id, other,
+        "another setup can find another word in each note"
     );
     both(&mut a, &mut b, &peer);
     remove(&mut a, &id, "gone");
+    remove(&mut a, &other, "gone too");
     both(&mut a, &mut b, &peer);
     for note in ["anki:note:1", "anki:note:2"] {
         import(&mut a, note, "river", "x", 100).unwrap();
@@ -983,21 +984,17 @@ fn a_removed_item_with_two_notes_stays_removed_when_the_deck_is_imported_on_the_
 }
 
 #[test]
-fn the_second_note_of_one_item_updates_it_on_the_other_device_too() {
-    let (dir, mut a, mut b, peer) = two();
-    import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
-    import(&mut a, "anki:note:2", "river", "x", 100).unwrap();
+fn a_correction_of_one_of_two_equal_notes_reaches_the_other_device() {
+    let (_dir, mut a, mut b, peer) = two();
+    let (_, first) = import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
+    let (_, second) = import(&mut a, "anki:note:2", "river", "x", 100).unwrap();
     both(&mut a, &mut b, &peer);
     import(&mut b, "anki:note:2", "river", "corrected", 200).unwrap();
     both(&mut a, &mut b, &peer);
-    assert_eq!(
-        (
-            count(&dir, "a", "SELECT count(*) FROM materials"),
-            count(&dir, "b", "SELECT count(*) FROM materials")
-        ),
-        (1, 1),
-        "(A, B)"
-    );
+    for store in [&a, &b] {
+        assert_eq!(meaning(store, &first).as_deref(), Some("x"));
+        assert_eq!(meaning(store, &second).as_deref(), Some("corrected"));
+    }
 }
 
 #[test]
@@ -1580,4 +1577,84 @@ fn an_edit_of_an_item_that_was_sent_to_anki_outlives_the_next_change_there() {
     both(&mut a, &mut b, &peer);
     let mine = Some("my own words".to_owned());
     assert_eq!([meaning(&a, &id), meaning(&b, &id)], [mine.clone(), mine]);
+}
+
+/// Answers copied from another program, as the `n`th reading named `by` understands them.
+fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
+    let answer = |at: i64| Answer {
+        origin: Origin::Import(Import {
+            key: format!("anki:review:{at}"),
+            t: at * YEAR,
+            read: Some(Understood { n, by: by.into() }),
+        }),
+        at: "anki".into(),
+        rel: releases(),
+        task: Some("meaning".into()),
+        session: None,
+        cue: vec![],
+        aid: Some(vec![]),
+        resp: None,
+        ms: None,
+        away: None,
+        parts: vec![Part {
+            need: Need::Link(LinkUse {
+                of: link(entry),
+                number: None,
+            }),
+            got,
+            judge: Judge::Outside,
+            how: None,
+            free: false,
+            raw: Some(json!({"rating": 3})),
+            ms: None,
+            resp: None,
+        }],
+        item: None,
+        pick: None,
+    };
+    (1..=3).map(answer).collect()
+}
+
+/// Both devices read the reviews of one note anew before they meet. One of the readings counts, on
+/// both, for every review alike, and an older one that arrives later changes nothing.
+#[test]
+fn copied_answers_read_anew_on_two_devices_end_as_one_reading() {
+    let (dir, mut a, mut b, peer) = two();
+    let first = copied(1, "first", "x:wrong", Got::Right);
+    assert_eq!(a.import_answers(first.clone(), &[]).unwrap(), 3);
+    let old = take(&a, &peer, true);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(history(&dir, "a"), history(&dir, "b"));
+    let on_a = copied(2, "one", "x:left", Got::Right);
+    let on_b = copied(2, "two", "x:right", Got::Right);
+    assert_eq!(a.import_answers(on_a, &[]).unwrap(), 0, "no answer is new");
+    b.import_answers(on_b, &[]).unwrap();
+    both(&mut a, &mut b, &peer);
+    give(&mut b, &peer, &old);
+    a.import_answers(first, &[]).unwrap();
+    assert_eq!(history(&dir, "a"), history(&dir, "b"));
+    assert_eq!(count(&dir, "a", "SELECT count(*) FROM event"), 3);
+    for store in [&a, &b] {
+        assert_eq!(state(store, "x:right"), KnowledgeState::InferredKnown);
+        assert_eq!(state(store, "x:wrong"), KnowledgeState::Untracked);
+        assert_eq!(state(store, "x:left"), KnowledgeState::Untracked);
+    }
+}
+
+/// What the learner undid or corrected stays that way when the review behind it is read anew.
+#[test]
+fn an_undone_copied_answer_stays_undone_after_a_new_reading() {
+    let (dir, mut a, mut b, peer) = two();
+    a.import_answers(copied(1, "first", "x:word", Got::Right), &[])
+        .unwrap();
+    for at in 1..=3 {
+        let id = EventId::of("import", &[&format!("anki:review:{at}")]);
+        change(&mut a, &format!("undo {at}"), &id, 9 * YEAR, Change::Undo);
+    }
+    assert_eq!(state(&a, "x:word"), KnowledgeState::Untracked);
+    a.import_answers(copied(2, "second", "x:word", Got::Right), &[])
+        .unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(history(&dir, "a"), history(&dir, "b"));
+    assert_eq!(state(&b, "x:word"), KnowledgeState::Untracked);
 }

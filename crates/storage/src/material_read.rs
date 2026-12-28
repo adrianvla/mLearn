@@ -59,13 +59,7 @@ pub(crate) fn eligibility(
             |r| r.get(0),
         )
         .optional()?;
-    let external_storage = match &existing {
-        Some(id) => crate::exchange::memberships(db, id)?
-            .into_iter()
-            .map(|(provider, _)| provider)
-            .collect(),
-        None => Vec::new(),
-    };
+    let external_storage = crate::exchange::stores_of(db, &target.package_id, &target.target_id)?;
     let availability = match existing {
         Some(id) => CaptureAvailability::Existing {
             material_id: MaterialId(id),

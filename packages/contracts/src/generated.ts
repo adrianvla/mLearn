@@ -186,7 +186,11 @@ export type ExchangeProgress = { processed: number, total: number,
 /**
  * The offset to continue from; None once the group is complete.
  */
-next: number | null, tally: ExchangeTally, };
+next: number | null,
+/**
+ * Names the staged notes once all of them were read.
+ */
+source: string | null, tally: ExchangeTally, };
 
 export type ExchangeExported = { items: number, media: number, reviews: number, };
 
@@ -218,7 +222,11 @@ export type AnkiSettings = { revision: number,
 /**
  * Empty until the learner connects a peer.
  */
-endpoint: string, deck: string, noteType: string, phraseField: string, soundField: string, meaningField: string, };
+endpoint: string,
+/**
+ * Where new notes go. Both are empty until the learner chooses them.
+ */
+deck: string, noteType: string, };
 
 export type AnkiPeer = { "state": "not_configured" } | { "state": "unavailable", reason: string, } | { "state": "connected", decks: Array<string>, noteTypes: Array<string>, };
 
@@ -230,9 +238,69 @@ linked: number, };
 
 export type AnkiSent = { sent: number, issues: Array<ExchangeIssue>, };
 
-export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, phraseField: string, soundField: string, meaningField: string, } | { "action": "check_anki" } | { "action": "pull_anki", packageId: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
+export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, decks: Array<string>, setup: AnkiSetup, } | { "action": "split_anki", source: string | null, noteType: string, decks: Array<string>, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
 
-export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
+export type AnkiFields = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
+
+export type AnkiLanguage = {
+/**
+ * Its package. Missing: nobody made one yet, and the notes wait under the name.
+ */
+packageId: string | null, name: string, };
+
+export type AnkiSetup = { language: AnkiLanguage | null, fields: AnkiFields, leftOut: boolean, };
+
+export type AnkiPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence";
+
+export type AnkiReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
+
+export type AnkiFinding = { part: AnkiPart, sure: boolean, reason: AnkiReason, };
+
+export type AnkiLayoutState = "unsure" | "ready" | "waiting" | "left_out";
+
+export type AnkiDeck = {
+/**
+ * The number Anki gives it, as text.
+ */
+id: string, name: string, };
+
+export type AnkiLayout = {
+/**
+ * The number Anki gives it, as text.
+ */
+noteType: string, noteTypeName: string, decks: Array<AnkiDeck>, fieldNames: Array<string>, notes: number, setup: AnkiSetup,
+/**
+ * One for each part, in the order of the parts.
+ */
+findings: Array<AnkiFinding>, state: AnkiLayoutState,
+/**
+ * Whether its notes are taken in as it is now.
+ */
+importable: boolean,
+/**
+ * The fields of a few of its notes as plain text, in the order of the names.
+ */
+examples: Array<Array<string>>, };
+
+export type AnkiLayouts = {
+/**
+ * The staged notes they are about. Missing: the notes that are already here.
+ */
+source: string | null,
+/**
+ * Empty until all of them are read. Asking again goes on.
+ */
+layouts: Array<AnkiLayout>,
+/**
+ * How many note types are read, of how many there are.
+ */
+read: number, total: number,
+/**
+ * Notes that are here and still wait to be worked out in the background.
+ */
+left: number, };
+
+export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "anki_layouts", layouts: AnkiLayouts, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 
 export type BackupCommand = { "kind": "status" } | { "kind": "create", path: string, } | { "kind": "check", path: string, } | { "kind": "restore", path: string | null, };
 

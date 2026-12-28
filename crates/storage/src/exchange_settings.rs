@@ -15,8 +15,8 @@ fn read(db: &Connection) -> Result<AnkiSettings, StorageError> {
 }
 
 fn field(value: &str) -> Result<(), StorageError> {
-    if value.len() > 128 || value.chars().any(char::is_control) {
-        return Err(invalid("Anki names are at most 128 characters"));
+    if value.len() > 512 || value.chars().any(char::is_control) {
+        return Err(invalid("Anki names are too long"));
     }
     Ok(())
 }
@@ -36,9 +36,6 @@ impl ProfileStore {
             endpoint: base,
             deck,
             note_type,
-            phrase_field,
-            sound_field,
-            meaning_field,
         } = command
         else {
             return Err(invalid("Expected Anki settings"));
@@ -49,11 +46,8 @@ impl ProfileStore {
         if !base.is_empty() {
             endpoint(base)?;
         }
-        for value in [deck, note_type, phrase_field, sound_field, meaning_field] {
+        for value in [deck, note_type] {
             field(value)?;
-        }
-        if phrase_field.is_empty() {
-            return Err(invalid("Choose the field that holds the phrase"));
         }
         let digest = Sha256::digest(serde_json::to_vec(command)?).to_vec();
         let tx = self
@@ -80,9 +74,6 @@ impl ProfileStore {
             endpoint: base.clone(),
             deck: deck.clone(),
             note_type: note_type.clone(),
-            phrase_field: phrase_field.clone(),
-            sound_field: sound_field.clone(),
-            meaning_field: meaning_field.clone(),
         };
         tx.execute(
             "UPDATE anki_settings SET data=?1 WHERE id=1",

@@ -10,15 +10,20 @@ import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
+import { AnkiNoteTypes } from './AnkiNoteTypes';
 import { IssueList } from './IssueList';
 import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText, type PackageOption } from './copy';
 
-type GroupState = { packageId: string; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
+type GroupState = { chosen: string | null; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
 const key = (group: ExchangeGroup) => `${group.language ?? ''}\u0000${group.packageId ?? ''}`;
 
-export function ExchangeImport({ client, host, packages }: {
-  readonly client: RuntimeClient; readonly host: ExchangeHost; readonly packages: readonly PackageOption[];
+export function ExchangeImport({ client, host, packages: loaded, onImported }: {
+  readonly client: RuntimeClient; readonly host: ExchangeHost;
+  /** The installed languages. Missing while they are loading. */
+  readonly packages: readonly PackageOption[] | null;
+  readonly onImported?: () => void;
 }) {
+  const packages = loaded ?? [];
   const [preview, setPreview] = useState<ExchangePreview | null>(null);
   const [groups, setGroups] = useState<Record<string, GroupState>>({});
   const [busy, setBusy] = useState(false);
@@ -48,7 +53,7 @@ export function ExchangeImport({ client, host, packages }: {
       if (!alive.current) return;
       setPreview(value);
       setGroups(Object.fromEntries(value.groups.map(group => [key(group), {
-        packageId: defaultPackage(group, packages), processed: 0, total: group.items, tally: null, running: false, error: null,
+        chosen: null, processed: 0, total: group.items, tally: null, running: false, error: null,
       }])));
     } catch (cause) {
       if (alive.current) { setPreview(null); setError(exchangeFailure(cause, 'This file couldn’t be checked.')); }
@@ -61,7 +66,8 @@ export function ExchangeImport({ client, host, packages }: {
 
   async function importGroup(group: ExchangeGroup) {
     const state = groups[key(group)];
-    if (!preview || !state?.packageId || busy) return;
+    const packageId = state?.chosen ?? defaultPackage(group, packages);
+    if (!preview || !state || !packageId || busy) return;
     setBusy(true);
     update(group, value => ({ ...value, running: true, error: null }));
     let offset: number | null = state.tally && state.processed < state.total ? state.processed : 0;
@@ -70,7 +76,7 @@ export function ExchangeImport({ client, host, packages }: {
     };
     try {
       while (offset !== null) {
-        const progress = await client.importExchange(preview.source, group.language, state.packageId, offset);
+        const progress = await client.importExchange(preview.source, group.language, packageId, offset);
         total = { created: total.created + progress.tally.created, reused: total.reused + progress.tally.reused,
           updated: total.updated + progress.tally.updated, reviews: total.reviews + progress.tally.reviews,
           issues: [...total.issues, ...progress.tally.issues].slice(0, 200) };
@@ -101,7 +107,9 @@ export function ExchangeImport({ client, host, packages }: {
       {preview.groups.map(group => {
         const state = groups[key(group)];
         if (!state) return null;
-        const label = groupLabel(group, packages);
+        const label = loaded ? groupLabel(group, packages) : 'Items';
+        // Languages can arrive after the file was read, so the choice follows from what is there now.
+        const packageId = state.chosen ?? defaultPackage(group, packages);
         const done = state.tally !== null && state.processed >= state.total;
         return <SettingRow key={key(group)} label={label} description={<>
           <Text variant="detail" muted>{`${items(group.items)}${group.imported ? `, ${group.imported} items already imported` : ''}`}</Text>
@@ -109,16 +117,18 @@ export function ExchangeImport({ client, host, packages }: {
           {state.tally ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(state.tally)}</Text> : null}
           {state.tally ? <IssueList issues={state.tally.issues} /> : null}
           {state.error ? <FailureNotice message={state.error.message} detail={state.error.detail} /> : null}
-          {!packages.length ? <Text variant="detail" muted>Install a language in Settings › Languages to import these items.</Text> : null}
+          {packageId ? null : <Text variant="detail" muted>{!loaded ? 'Loading languages…'
+            : group.packageId || !packages.length ? 'Install this language in Settings › Languages to import these items.' : 'Choose a language first.'}</Text>}
         </>}>
-          {group.packageId ? null : <Select label={`Language for ${label}`} value={state.packageId}
+          {group.packageId ? null : <Select label={`Language for ${label}`} value={packageId}
             placeholder="Choose language" options={packages} disabled={busy}
-            onValueChange={packageId => update(group, value => ({ ...value, packageId }))} />}
+            onValueChange={chosen => update(group, value => ({ ...value, chosen }))} />}
           <Button label={state.error ? 'Retry import' : done ? 'Import again' : 'Import'}
-            accessibilityLabel={`Import ${label}`} busy={state.running} disabled={busy || !state.packageId}
+            accessibilityLabel={`Import ${label}`} busy={state.running} disabled={busy || !packageId}
             onPress={() => void importGroup(group)} />
         </SettingRow>;
       })}
+      {preview.format === 'anki' ? <AnkiNoteTypes key={preview.source} client={client} source={preview.source} packages={loaded} onImported={onImported} /> : null}
       <IssueList issues={preview.issues} title="Not imported" />
     </View> : null}
   </View>;
