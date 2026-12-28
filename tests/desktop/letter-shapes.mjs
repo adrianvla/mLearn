@@ -22,7 +22,9 @@ try {
       await delay(200);
     }
   }
-  await rpc('POST', `/session/${session}/execute/sync`, { script: "location.assign('/letter-shapes?fonts=noto&check=1')", args: [] });
+  // The driver answers this once the new page is loaded, so what follows never asks the page before it.
+  const start = await rpc('GET', `/session/${session}/url`);
+  await rpc('POST', `/session/${session}/url`, { url: new URL('/letter-shapes?fonts=noto&check=1', start).href });
   const states = await rpc('POST', `/session/${session}/execute/async`, { args: [], script: `
     const done = arguments[arguments.length - 1];
     const look = () => {
