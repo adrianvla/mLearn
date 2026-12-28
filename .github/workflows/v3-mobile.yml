@@ -71,15 +71,24 @@ jobs:
             test-results/ios-simulator-app.tar.gz
             verification/source.txt
       - uses: ./.github/actions/setup-maestro
-      - name: Exercise actual iOS UI and Rust persistence
-        # 20 minutes for the flow it always had, 4 for the letter shapes.
-        timeout-minutes: 24
+      - name: Start the iPhone simulator
+        # The first start of a new simulator takes most of eight minutes, which the tests need for themselves.
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
           runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and ".iOS-" in x["identifier"]]; assert r, "No installed iOS runtime"; print(sorted(r, key=lambda x:tuple(map(int,x["version"].split("."))))[-1]["identifier"])')
           device=$(xcrun simctl create "mLearn CI $GITHUB_RUN_ID" 'com.apple.CoreSimulator.SimDeviceType.iPhone-16' "$runtime")
           echo "$device $runtime" | tee test-results/mobile/device.txt
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+      - name: Exercise actual iOS UI and Rust persistence
+        # 20 minutes for the flow it always had, 4 for the letter shapes.
+        timeout-minutes: 24
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r device _ < test-results/mobile/device.txt
           cleanup() {
             xcrun simctl io "$device" screenshot test-results/mobile/final-state.png || true
             xcrun simctl spawn "$device" log show --last 10m --style compact --predicate 'process CONTAINS[c] "mlearn"' > test-results/mobile/native.log 2>&1 || true
@@ -87,8 +96,6 @@ jobs:
             xcrun simctl delete "$device" || true
           }
           trap cleanup EXIT
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
           app=$(find apps/client/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
           xcrun simctl install "$device" "$app"
