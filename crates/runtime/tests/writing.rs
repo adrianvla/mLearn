@@ -218,3 +218,88 @@ fn a_writing_that_is_not_well_formed_goes_nowhere() {
         assert_eq!(describe(package(NORTH, described, named))["type"], "error", "{described:?} {named:?}");
     }
 }
+
+/// A book with letters in its pictures: one in the page, one that names its language, one that is
+/// broken and one as a file.
+fn book_with_pictures(folder: &Path) -> std::path::PathBuf {
+    let svg = |rest: &str| format!("<svg xmlns=\"http://www.w3.org/2000/svg\"{rest}><text>{WORD}</text></svg>");
+    let chapter = format!(
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>{WORD}</p>{}{}<img src=\"broken.svg\"/><img src=\"drawn.svg\"/></body></html>",
+        svg(""),
+        svg(" lang=\"ja\""),
+    );
+    let package = "<package><manifest><item id=\"c\" href=\"c.xhtml\" media-type=\"application/xhtml+xml\"/>\
+        <item id=\"b\" href=\"broken.svg\" media-type=\"image/svg+xml\"/>\
+        <item id=\"d\" href=\"drawn.svg\" media-type=\"image/svg+xml\"/></manifest><spine><itemref idref=\"c\"/></spine></package>";
+    let path = folder.join("pictures.epub");
+    let mut book = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, text) in [
+        ("mimetype", "application/epub+zip"),
+        ("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+        ("book.opf", package),
+        ("c.xhtml", &chapter),
+        ("broken.svg", "<svg><text>"),
+        ("drawn.svg", &svg(" width=\"9\"")),
+    ] {
+        book.start_file(name, plain).unwrap();
+        std::io::Write::write_all(&mut book, text.as_bytes()).unwrap();
+    }
+    book.finish().unwrap();
+    path
+}
+
+/// Every picture of the open book as it is handed out: its place and its text.
+fn pictures(app: &RuntimeExecutor, book: &Value) -> Vec<(String, String)> {
+    let source = &book["window"]["source"]["id"];
+    let blocks = book["window"]["blocks"].as_array().unwrap().iter();
+    let images = blocks.filter_map(|block| block["image"]["resourceId"].as_str());
+    let hand_out = |image: &str| {
+        let request = json!({"type": "document_resource", "sourceId": source, "resourceId": image});
+        let location = call(app, &request)["location"].clone();
+        let path = location["path"].as_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(location["byteLength"], json!(text.len()), "a host reads exactly this much");
+        (path, text)
+    };
+    images.map(hand_out).collect()
+}
+
+#[test]
+fn the_letters_in_a_picture_of_a_book_are_in_the_writing_of_the_language_it_is_read_in() {
+    let folder = tempfile::tempdir().unwrap();
+    let profile = folder.path().join("profile");
+    let path = book_with_pictures(folder.path());
+    let app = open(&profile);
+    let read_in = |app: &RuntimeExecutor, package: &str| {
+        let book = call(app, &json!({"type": "open_document", "path": path, "packageId": package}));
+        pictures(app, &book)
+    };
+    let head = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
+    let rest = format!("<text>{WORD}</text></svg>");
+    let expected = |tag: &str| {
+        let named = format!("<svg xml:lang=\"{tag}\" xmlns=\"http://www.w3.org/2000/svg\"");
+        [
+            format!("{named}>{rest}"),
+            format!("{head} lang=\"ja\">{rest}"),
+            "<svg><text>".to_owned(),
+            format!("{named} width=\"9\">{rest}"),
+        ]
+    };
+    let texts = |all: &[(String, String)]| all.iter().map(|(_, text)| text.clone()).collect::<Vec<_>>();
+    let north = read_in(&app, NORTH);
+    assert_eq!(texts(&north), expected("zh-Hans"));
+    // The same book in the other language is the same book, and its pictures have another address.
+    let south = read_in(&app, SOUTH);
+    assert_eq!(texts(&south), expected("zh-Hant"));
+    assert_ne!(north[0].0, south[0].0);
+    assert_eq!(texts(&north), expected("zh-Hans"), "nobody writes over what is being read");
+    drop(app);
+    // What was made for a language is made again when it is asked for, and the book was never touched.
+    let app = open(&profile);
+    assert!(!Path::new(&south[0].0).exists());
+    assert_eq!(read_in(&app, SOUTH), south);
+    let silent = Runtime::open(&profile.with_file_name("silent"), CodePolicy::MobileBundled, None, vec![package(NORTH, None, None)]);
+    let silent = read_in(&RuntimeExecutor::new(silent.unwrap()), NORTH);
+    assert_eq!(silent[0].1, format!("{head}>{rest}"));
+}

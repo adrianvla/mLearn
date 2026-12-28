@@ -63,7 +63,9 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     }
     useEffect(() => {
         let live = true;
-        setImageState({ identity, items: imageIds.map(resourceId => ({ resourceId, uri: null, error: '' })) });
+        // Asked again for the same passage, a picture stays until its new address is there.
+        setImageState(previous => ({ identity, items: imageIds.map(resourceId => ({ resourceId, error: '',
+            uri: previous.identity === identity ? previous.items.find(item => item.resourceId === resourceId)?.uri ?? null : null })) }));
         if (!host.available) return;
         void (async () => {
             for (const resourceId of imageIds) {
@@ -82,7 +84,8 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             }
         })();
         return () => { live = false; };
-    }, [host, identity, imageKey, imageReload]);
+        // The letters in a picture are in the writing of the language too, and its address says which.
+    }, [host, identity, imageKey, imageReload, writing.lang]);
     const selection = returned?.locator.kind === 'document' ? {
         resource: returned.locator.resource, blockId: returned.locator.blockId,
         start: returned.locator.contextStart + returned.locator.selectionStart,

@@ -30,6 +30,12 @@ impl SourceReader {
     ) -> Result<Option<mlearn_core::DocumentResourceLocation>, StorageError> {
         crate::document_read::read_resource(&self.connection, id, resource_id)
     }
+    pub fn plugin_manifest(&self, id: &str) -> Result<Option<String>, StorageError> {
+        let mut found = self
+            .connection
+            .prepare_cached("SELECT manifest FROM plugins WHERE id=?1")?;
+        Ok(found.query_row([id], |row| row.get(0)).optional()?)
+    }
     pub fn authored_media(
         &self,
         id: &mlearn_core::AuthoredMediaId,

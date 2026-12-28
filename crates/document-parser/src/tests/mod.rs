@@ -111,3 +111,4 @@ mod native;
 mod pdf;
 mod projection;
 mod sandbox;
+mod svg;

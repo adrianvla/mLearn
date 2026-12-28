@@ -800,6 +800,8 @@ beside each title. Settings, which only shows the names of languages, does not s
 notes from Anki: there the examples that are open say it once, also if nobody said yet which language
 they are in. A page image
 keeps its own print, and nothing is said about it while the app draws nothing over it or beside it.
+The letters in a drawn picture of a book (SVG) are no print: they have the shapes of the language the book
+is read in, unless the picture names its own.
 
 ## What mLearn believes about the learner, 2026-12-26
 

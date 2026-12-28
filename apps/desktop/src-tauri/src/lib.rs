@@ -72,11 +72,15 @@ async fn document_image_uri(
         .await
         .map_err(|error| error.to_string())?
         .map_err(|_| "Document image is unavailable")?;
+    // The server does not read the name. It says the writing of the picture, so a web view that
+    // still has the one of another language asks again.
+    let name = std::path::Path::new(&location.path).file_name();
     Ok(format!(
-        "{}document/{}/{}",
+        "{}document/{}/{}?{}",
         state.media_base,
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(location.source_id),
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(location.resource_id)
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(location.resource_id),
+        name.unwrap_or_default().to_string_lossy()
     ))
 }
 

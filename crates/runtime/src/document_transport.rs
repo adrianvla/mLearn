@@ -1,7 +1,55 @@
 //! Execution-independent, read-only access to registered document images.
-use crate::Runtime;
-use mlearn_core::DocumentResourceLocation;
-use std::path::Path;
+use crate::{Runtime, catalog::Manifest};
+use mlearn_core::{DocumentResourceLocation, history::WritingTag};
+use mlearn_document_parser::svg_in_writing;
+use std::{io::Write, path::Path};
+
+const MAX_PICTURE_BYTES: u32 = 2 * 1024 * 1024;
+/// Pictures as they are handed out in the language of their book. The book keeps its own. They are
+/// made again when they are asked for, so they are dropped when the profile is opened.
+pub(crate) const WRITTEN: &str = "document-written";
+
+/// A picture as it is handed out. The system draws the letters of an SVG, and it only draws them in
+/// the shapes of a language that the picture names. The new name says the writing, so nobody shows
+/// the picture of another language.
+pub(crate) fn in_writing(
+    root: &Path,
+    mut location: DocumentResourceLocation,
+    writing: Option<&WritingTag>,
+) -> Result<DocumentResourceLocation, String> {
+    let Some(writing) = writing.filter(|_| location.mime_type == "image/svg+xml") else {
+        return Ok(location);
+    };
+    let bytes = std::fs::read(&location.path).map_err(|error| error.to_string())?;
+    let written = svg_in_writing(&bytes, writing.as_str());
+    let Some((bytes, length)) = written.and_then(|bytes| {
+        let length = u32::try_from(bytes.len()).ok()?;
+        (length <= MAX_PICTURE_BYTES).then_some((bytes, length))
+    }) else {
+        return Ok(location);
+    };
+    let name = Path::new(&location.path)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .ok_or("Invalid document image path")?;
+    let directory = root.join(WRITTEN);
+    let path = directory.join(format!("{name}.{}.svg", writing.as_str()));
+    let is_there = std::fs::symlink_metadata(&path)
+        .is_ok_and(|file| file.is_file() && file.len() == u64::from(length));
+    if !is_there {
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        let mut file =
+            tempfile::NamedTempFile::new_in(&directory).map_err(|error| error.to_string())?;
+        file.write_all(&bytes).map_err(|error| error.to_string())?;
+        file.persist(&path).map_err(|error| error.to_string())?;
+    }
+    location.path = path
+        .to_str()
+        .ok_or("Invalid document image path")?
+        .to_owned();
+    location.byte_length = length;
+    Ok(location)
+}
 
 impl Runtime {
     pub fn document_resource_reader(
@@ -30,7 +78,7 @@ impl Runtime {
                     "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/svg+xml"
                 )
                 || location.byte_length == 0
-                || location.byte_length > 2 * 1024 * 1024
+                || location.byte_length > MAX_PICTURE_BYTES
             {
                 return Err("Document resource is not a bounded registered image".into());
             }
@@ -82,7 +130,12 @@ impl Runtime {
                 .to_str()
                 .ok_or("Invalid document image path")?
                 .to_owned();
-            Ok(location)
+            let manifest = reader
+                .plugin_manifest(&source.package_id)
+                .map_err(|error| error.to_string())?;
+            let manifest = manifest.map(|stored| serde_json::from_str::<Manifest>(&stored));
+            let manifest = manifest.transpose().map_err(|error| error.to_string())?;
+            in_writing(&root, location, manifest.and_then(|own| own.writing).as_ref())
         })
     }
 }
@@ -93,6 +146,7 @@ mod tests {
     use mlearn_core::*;
     use mlearn_language_host::CodePolicy;
     use mlearn_storage::ProfileStore;
+    use serde_json::json;
     use sha2::{Digest, Sha256};
 
     #[test]
@@ -175,6 +229,18 @@ mod tests {
         // Then relocation succeeds and the registry rejects non-images and unknown IDs.
         assert_eq!(Path::new(&resolved.path), path);
         assert_eq!(resolved.mime_type, "image/svg+xml");
+        let artifact = json!({"path": "code.wasm", "sha256": "", "byteLength": 1});
+        let manifest = json!({"id": "package", "version": "1", "abiVersion": 1, "capabilities": [],
+            "writing": "zh-Hant", "letters": "骨", "code": artifact, "assets": {}});
+        ProfileStore::open(&root.path().join("profile.sqlite3"))
+            .unwrap()
+            .activate_plugin("package", &manifest.to_string())
+            .unwrap();
+        let written = reader(&record.id, "OPS/image.svg").unwrap();
+        let expected = String::from_utf8_lossy(bytes).replace("<svg", "<svg xml:lang=\"zh-Hant\"");
+        assert_eq!(std::fs::read_to_string(&written.path).unwrap(), expected);
+        assert_eq!(written.byte_length as usize, expected.len());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes, "the book keeps its picture");
         assert!(reader(&record.id, "chapter.xhtml").is_err());
         assert!(reader(&record.id, "unregistered.svg").is_err());
         assert!(reader("missing-source", "OPS/image.svg").is_err());

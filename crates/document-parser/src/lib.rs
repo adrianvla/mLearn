@@ -4,6 +4,7 @@ mod epub;
 mod inline;
 mod pdf;
 mod structure;
+mod svg;
 mod types;
 mod writing;
 mod xml;
@@ -19,6 +20,7 @@ use std::{
         Arc,
     },
 };
+pub use svg::svg_in_writing;
 pub use types::*;
 pub use writing::WritingMode;
 // Bumped whenever the canonical projection changes, so a re-import gets a new

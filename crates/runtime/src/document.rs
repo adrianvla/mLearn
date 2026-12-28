@@ -1,5 +1,6 @@
 use crate::{
     Runtime,
+    document_transport::in_writing,
     execution::{Cancellation, Failure},
     source_file,
 };
@@ -145,6 +146,9 @@ impl Runtime {
                     .join(name)
                     .to_string_lossy()
                     .into_owned();
+                let package = self.installed.get(&source.package_id);
+                let writing = package.and_then(|package| package.manifest.writing.as_ref());
+                let location = in_writing(&self.root, location, writing).map_err(Failure::Operation)?;
                 Ok(Response::DocumentResource { location })
             }
             _ => Err(Failure::Protocol(

@@ -1,4 +1,6 @@
-use crate::{Runtime, document_import::io_error, execution::Failure};
+use crate::{
+    Runtime, document_import::io_error, document_transport::WRITTEN, execution::Failure,
+};
 use mlearn_core::DocumentFormat;
 use std::{
     fs,
@@ -62,6 +64,12 @@ impl DocumentJournal {
 
 impl Runtime {
     pub(super) fn recover_document_files(&self) -> Result<(), Failure> {
+        match fs::remove_dir_all(self.root.join(WRITTEN)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(io_error(error));
+            }
+            _ => {}
+        }
         let entries = match fs::read_dir(self.root.join("document-staging")) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
