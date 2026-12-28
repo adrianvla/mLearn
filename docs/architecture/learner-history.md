@@ -82,6 +82,10 @@ a sentence around it in part. What a template writes on every card is no part of
 nobody knows what the front showed, the review is kept and claims no single link. A hint on the
 front may have been opened or not, so the help is missing there and not empty.
 
+Anki does not say when the look of a card changed. So each review keeps the front, with the help it gave,
+that its note type had when the review first came here. A new front counts for the reviews that come
+with it, and reading a review anew never gives it another one.
+
 A note that is certainly about a word of a package counts for the links of that word, and one that
 is not counts for its own card. If the word is certain and its meaning is not, the answer names the
 links of all its meanings together, so it proves none of them alone.
@@ -122,8 +126,9 @@ on both. Only a review from another program has an order before that: its later 
    needed. If nothing is left, nothing is proved. If one link is left, it gets the result.
    If several are left, the result belongs to them together and to none of them alone.
 4. **Clear evidence** about a link is a right or wrong answer without help. "Only just" and
-   "partly" are near misses. A right answer that was worked out or lucky is not clear. If
-   the package and the learner judged the same answer, the package counts.
+   "partly" are near misses. An answer that does not say whether there was help is not clear
+   either, and neither is a right answer that was worked out or lucky. If the package and the
+   learner judged the same answer, the package counts.
 5. **The newest clear evidence wins**, for that link only. Every answer shows the solution, so
    within an hour of an answer about the same link only a miss is evidence. A right answer that
    soon counts as helped: it neither sets nor renews a state. "How long ago" is told by the own

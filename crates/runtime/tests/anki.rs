@@ -13,6 +13,7 @@ use std::{
     fs,
     io::Read,
     path::Path,
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -33,25 +34,38 @@ fn few(name: &str) -> Collection {
     made
 }
 
-fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
+/// A file of the packages, read once for all tests. The dictionaries are large.
+fn artifact(path: &str) -> &'static [u8] {
+    static READ: Mutex<BTreeMap<String, &'static [u8]>> = Mutex::new(BTreeMap::new());
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
-    let manifests: Vec<Manifest> =
-        serde_json::from_slice(&fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
+    let read = || fs::read(artifacts.join(path)).unwrap().leak() as &[u8];
+    let mut all = READ.lock().unwrap();
+    all.entry(path.to_owned()).or_insert_with(read)
+}
+
+fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPlugin> + 'a {
+    let manifests: Vec<Manifest> = serde_json::from_slice(artifact("bundle.json")).unwrap();
     let wanted = manifests
         .into_iter()
         .filter(|manifest| packages.contains(&manifest.id.as_str()));
-    let bundled = wanted.map(|manifest| {
-        let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
+    wanted.map(|manifest| {
         let assets = manifest.assets.iter();
         BundledPlugin {
-            code: read(&manifest.code.path),
+            code: artifact(&manifest.code.path).to_vec(),
             assets: assets
-                .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))
+                .map(|(key, asset)| (key.clone(), artifact(&asset.path).into()))
                 .collect(),
             manifest,
         }
-    });
-    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, bundled.collect());
+    })
+}
+
+fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
+    open_with(root, bundled(packages).collect())
+}
+
+fn open_with(root: &Path, plugins: Vec<BundledPlugin>) -> RuntimeExecutor {
+    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
     RuntimeExecutor::new(runtime.unwrap())
 }
 
@@ -654,12 +668,7 @@ fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
     assert_eq!((&said["created"], &said["reviews"]), (&json!(0), &json!(1)));
 
     for reviews in [1, 0] {
-        let (mut offset, mut source) = (json!(0), Value::Null);
-        while !offset.is_null() {
-            let step = exchange(&runtime, json!({"action": "pull_anki", "offset": offset}));
-            offset = step["progress"]["next"].clone();
-            source = step["progress"]["source"].clone();
-        }
+        let source = pull(&runtime);
         for _ in 0..2 {
             confirm(&runtime, &source, |_| {
                 json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
@@ -1085,12 +1094,7 @@ fn a_file_and_a_running_anki_give_the_same_answers() {
     let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
         "endpoint": format!("http://0.0.0.0:{port}"), "deck": "", "noteType": ""});
     exchange(&runtime, command);
-    let (mut offset, mut source) = (json!(0), Value::Null);
-    while !offset.is_null() {
-        let step = exchange(&runtime, json!({"action": "pull_anki", "offset": offset}));
-        offset = step["progress"]["next"].clone();
-        source = step["progress"]["source"].clone();
-    }
+    let source = pull(&runtime);
     assert_eq!(from_file, layouts(&runtime, &source), "one form for both");
     confirm(&runtime, &source, right);
     import(&runtime, &source);
@@ -1390,18 +1394,25 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
     assert!(wrong.is_empty(), "sure and wrong: {wrong:?}");
 }
 
-/// A word stands in a sentence in another form, and only its language knows that it is the same one.
+/// Nothing is taken in here, so what one deck is does not depend on the one before.
 #[test]
-fn a_sentence_with_another_form_of_the_word_proves_it() {
-    let verbs = include_str!("support/anki_words/verbs.txt");
+fn a_deck_is_sure_with_a_proof_and_the_reason_is_true_without_one() {
     let profile = tempfile::tempdir().unwrap();
     let runtime = open(profile.path(), &BOTH);
+    a_sentence_with_another_form_of_the_word_proves_it(&runtime);
+    nothing_is_called_unread_that_an_installed_language_reads(&runtime);
+    five_notes_are_sure_only_if_the_dictionary_confirms_them(&runtime);
+}
+
+/// A word stands in a sentence in another form, and only its language knows that it is the same one.
+fn a_sentence_with_another_form_of_the_word_proves_it(runtime: &RuntimeExecutor) {
+    let verbs = include_str!("support/anki_words/verbs.txt");
     let made = deck(
         vec!["Word", "Meaning", "Sentence"],
         picked(verbs, &[1, 0, 2], 12),
     );
-    let source = stage(&runtime, &made);
-    let layout = layouts(&runtime, &source).remove(0);
+    let source = stage(runtime, &made);
+    let layout = layouts(runtime, &source).remove(0);
     assert_eq!(
         layout["setup"]["language"]["packageId"], JAPANESE,
         "{layout}"
@@ -1415,14 +1426,11 @@ fn a_sentence_with_another_form_of_the_word_proves_it() {
 }
 
 /// "No installed language could read this" is only said where it is true.
-#[test]
-fn nothing_is_called_unread_that_an_installed_language_reads() {
+fn nothing_is_called_unread_that_an_installed_language_reads(runtime: &RuntimeExecutor) {
     let verbs = include_str!("support/anki_words/verbs.txt");
     let names = vec!["English", "Japanese", "Sentence", "Translation"];
-    let profile = tempfile::tempdir().unwrap();
-    let runtime = open(profile.path(), &BOTH);
-    let source = stage(&runtime, &deck(names, picked(verbs, &[0, 1, 2, 3], 12)));
-    let layout = layouts(&runtime, &source).remove(0);
+    let source = stage(runtime, &deck(names, picked(verbs, &[0, 1, 2, 3], 12)));
+    let layout = layouts(runtime, &source).remove(0);
     let mut findings = layout["findings"].as_array().unwrap().iter();
     assert!(findings.all(|one| one["reason"] != "unread"), "{layout}");
 }
@@ -1522,43 +1530,446 @@ fn decks_that_are_read_alike_are_one_row_until_one_of_them_differs() {
     settled(&runtime);
 }
 
-/// What the learner said about a note type counts for a few new notes of it in another deck, unless
-/// something speaks against it.
+/// Several collections as one file. Each keeps a note type and a deck of its own, under this name.
+fn together(parts: Vec<(&'static str, Collection)>) -> Collection {
+    let mut parts = parts.into_iter().zip(0..).map(|((name, mut part), at)| {
+        part.kinds[0].id += at;
+        part.kinds[0].name = name;
+        part.decks = vec![(at + 1, name)];
+        for note in &mut part.notes {
+            note.id += at * 500_000;
+            note.kind = part.kinds[0].id;
+            note.cards[0].id += at * 500_000;
+            note.cards[0].deck = at + 1;
+        }
+        part
+    });
+    let mut all = parts.next().unwrap();
+    for part in parts {
+        all.kinds.extend(part.kinds);
+        all.decks.extend(part.decks);
+        all.notes.extend(part.notes);
+    }
+    all
+}
+
+/// The first Japanese words with their readings and meanings, which is surely read.
+fn sure(count: usize) -> Collection {
+    let words = anki_collections::japanese();
+    let rows = words.iter().take(count);
+    let rows = rows.map(|row| row[..3].iter().map(ToString::to_string).collect());
+    deck(vec!["Word", "Reading", "Meaning"], rows.collect())
+}
+
+const COMMON: &str = "run set take make go get break play hold pass work carry see strike light support \
+    check keep turn fall right order heavy give catch cut clear draw head line";
+
+/// The most common words have by far the most meanings. They cost no other deck anything, and come in.
 #[test]
-fn a_small_deck_of_a_type_that_was_set_up_is_only_asked_about_if_it_differs() {
+fn common_words_are_read_like_all_others() {
+    let words = anki_collections::japanese();
+    let common = COMMON.split_whitespace().zip(&words);
+    let common: Vec<_> = common
+        .map(|(word, row)| vec![word.to_owned(), row[0].to_owned()])
+        .collect();
+    let made = together(vec![
+        ("Verbs", deck(vec!["Front", "Back"], common)),
+        ("Japanese", sure(40)),
+    ]);
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(of_deck(&found, "Japanese")["state"], "ready");
+    for _ in 0..2 {
+        confirm(&runtime, &source, |_| {
+            json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
+                "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
+        });
+    }
+    assert_eq!(import(&runtime, &source)["created"], made.notes.len());
+    settled(&runtime);
+    let words = words_of(profile.path(), "wordnet:");
+    assert_eq!(words, COMMON.split_whitespace().count(), "each is found");
+
+    // The words that cost each package the most fit in one call too.
+    let english = ["break", "take", "get", "hold", "make", "go", "run", "pass"];
+    let japanese = [
+        "そうそう", "たつ", "と", "あがる", "とる", "さす", "に", "かける",
+    ];
+    let sentence = "Working, playing, carrying, seeing, striking, lighting, supporting, checking, keeping \
+        and turning it, they were falling.";
+    let long = "それはそうとあがるときにとるものをさすとつくのでかけるにおうきゅうなひとがたつ。";
+    let note = |form: &str, text: &str| {
+        json!({"form": form, "sound": "", "meaning": "something nobody ever wrote about it", "text": text})
+    };
+    let sentences = |words: &[&str]| -> Vec<String> {
+        let line = |at: usize| (0..5).map(|step| format!("{}s ", words[(at + step) % 8])).collect();
+        (0..24).map(line).collect()
+    };
+    for (package, call, input) in [
+        (ENGLISH, "match", json!({"notes": english.map(|word| note(word, sentence))})),
+        (ENGLISH, "sample", json!({"values": sentences(&english)})),
+        (JAPANESE, "match", json!({"notes": japanese.map(|word| note(word, ""))})),
+        (JAPANESE, "sample", json!({"values": vec![long.repeat(2); 24]})),
+    ] {
+        let request = json!({"type": "invoke_plugin", "pluginId": package, "capability": call, "input": input});
+        let found = reply(&runtime, &request);
+        assert_eq!(found["type"], "plugin_result", "{package} {call}: {found}");
+    }
+}
+
+/// How many notes became a word of the dictionary with this prefix.
+fn words_of(profile: &Path, prefix: &str) -> usize {
+    let words = words(profile).into_values().flatten();
+    words.filter(|word| word.starts_with(prefix)).count()
+}
+
+const STUB: &str = "example.stub";
+
+/// A package that reads nothing, refuses every sample with a "#" in it, and every match.
+fn stub(described: &Value) -> BundledPlugin {
+    let mut described = described.clone();
+    described["label"] = json!("Stub");
+    let described = described.to_string().replace(ENGLISH, STUB);
+    let replies = [
+        format!(r#"{{"ok":true,"value":{described}}}"#),
+        r#"{"ok":true,"value":{"words":0,"sounds":0,"texts":0,"own":0}}"#.to_owned(),
+        r#"{"ok":false,"error":"The stub reads nothing"}"#.to_owned(),
+    ];
+    let mut start = 1024;
+    let (mut data, mut spans) = (String::new(), Vec::new());
+    for reply in &replies {
+        let bytes: String = reply.bytes().map(|byte| format!("\\{byte:02x}")).collect();
+        data += &format!("(data (i32.const {start}) \"{bytes}\")\n");
+        spans.push((start as u64) << 32 | reply.len() as u64);
+        start += reply.len().next_multiple_of(8);
+    }
+    let [describe, sample, refuse] = spans[..] else {
+        unreachable!()
+    };
+    // The name of the call begins at byte 15 of what it is given.
+    let code = wat::parse_str(format!(
+        r#"(module (memory (export "memory") 32) {data}
+        (func (export "mlearn_abi_version") (result i32) i32.const 1)
+        (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
+        (func (export "mlearn_dealloc") (param i32 i32))
+        (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
+            (local.set $call (i32.load8_u offset=15 (local.get $at)))
+            (if (i32.eq (local.get $call) (i32.const {})) (then (return (i64.const {describe}))))
+            (if (i32.ne (local.get $call) (i32.const {})) (then (return (i64.const {refuse}))))
+            (loop $next
+                (if (i32.eq (i32.load8_u (local.get $at)) (i32.const {}))
+                    (then (return (i64.const {refuse}))))
+                (local.set $at (i32.add (local.get $at) (i32.const 1)))
+                (br_if $next (local.tee $length (i32.sub (local.get $length) (i32.const 1)))))
+            i64.const {sample}))"#,
+        b'd', b's', b'#',
+    ));
+    let code = code.unwrap();
+    let hash = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(&code))
+    };
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 1,
+        "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
+        "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
+    BundledPlugin {
+        manifest: serde_json::from_value(manifest).unwrap(),
+        assets: BTreeMap::new(),
+        code,
+    }
+}
+
+/// One deck cannot be read at all and one cannot be worked out. Both are rows like any other, and
+/// neither the list, nor the import, nor the background leaves the third one out because of them.
+#[test]
+fn a_deck_that_a_package_fails_on_stops_no_other_deck() {
+    let profile = tempfile::tempdir().unwrap();
+    let described = {
+        let runtime = open(profile.path(), &[ENGLISH]);
+        let request = json!({"type": "invoke_plugin", "pluginId": ENGLISH, "capability": "describe", "input": null});
+        reply(&runtime, &request)["output"].clone()
+    };
+    let profile = tempfile::tempdir().unwrap();
+    let plugins = bundled(&BOTH).chain([stub(&described)]).collect();
+    let runtime = open_with(profile.path(), plugins);
+    let rows = |sign: &str| -> Vec<Vec<String>> {
+        let rows = (0..6).map(|at| vec![format!("{sign}zuv{at}"), format!("qaxu{at}")]);
+        rows.collect()
+    };
+    let two = || vec!["Front", "Back"];
+    let made = together(vec![
+        ("Refused", deck(two(), rows("#"))),
+        ("Unmatched", deck(two(), rows(""))),
+        ("Japanese", sure(12)),
+    ]);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(of_deck(&found, "Japanese")["state"], "ready");
+    let refused = of_deck(&found, "Refused");
+    assert_eq!(refused["state"], "unsure", "{refused}");
+    let mut setup = refused["setup"].clone();
+    setup["leftOut"] = json!(true);
+    let found = set_up(&runtime, &source, refused, &setup);
+    assert_eq!(of_deck(&found, "Refused")["state"], "left_out");
+
+    let setup = json!({"leftOut": false, "language": {"packageId": STUB, "name": "Stub"},
+        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+    let chosen = |source: &Value, mut found: Vec<Value>| {
+        for _ in 0..2 {
+            found = set_up(&runtime, source, of_deck(&found, "Unmatched"), &setup);
+        }
+        found
+    };
+    let found = chosen(&source, found);
+    assert_eq!(of_deck(&found, "Unmatched")["importable"], true);
+    assert_eq!(import(&runtime, &source)["created"], 12);
+    let kept = settled(&runtime);
+    assert_eq!(of_deck(&kept, "Unmatched")["state"], "unsure", "it is asked about again");
+
+    // The same in the background, where the deck that fails comes first.
+    chosen(&Value::Null, kept.clone());
+    let japanese = of_deck(&kept, "Japanese");
+    let mut setup = japanese["setup"].clone();
+    setup["leftOut"] = json!(true);
+    set_up(&runtime, &Value::Null, japanese, &setup);
+    let kept = settled(&runtime);
+    assert_eq!(of_deck(&kept, "Unmatched")["state"], "unsure");
+    let sql = "SELECT count(*) FROM materials WHERE excluded=1";
+    let out: i64 = database(profile.path())
+        .query_row(sql, [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(out, 12, "the Japanese deck was worked out");
+}
+
+/// What the learner said about one deck is no proof for another one of its type. It is asked about with
+/// that setup filled in, under its own name, and one tap is enough.
+#[test]
+fn a_small_deck_of_a_type_that_was_set_up_is_asked_about_with_that_setup() {
     let profile = tempfile::tempdir().unwrap();
     let runtime = open(profile.path(), &BOTH);
     let two = || vec!["Front", "Back"];
     let english = anki_collections::english();
-    let rows = |from: usize, to: usize| -> Vec<Vec<String>> {
-        // Words that are spelled as hardly another language spells them.
-        let shows = |word: &str| {
-            ["th", "sh", "ee", "oo", "ea"]
-                .iter()
-                .any(|own| word.contains(own))
-        };
-        let rows = english.iter().filter(|row| shows(row[0]));
-        rows.skip(from)
-            .take(to - from)
-            .map(|row| vec![row[0].to_owned(), row[2].to_owned()])
-            .collect()
-    };
-    let source = stage(&runtime, &deck(two(), rows(0, 3)));
+    // Explained in Japanese, so nobody but the learner says which of the two is learned.
+    let rows = english.iter().take(35);
+    let rows = rows.map(|row| vec![row[0].to_owned(), row[3].to_owned()]);
+    let mut big = deck(two(), rows.collect());
+    big.decks = vec![(1, "English")];
+    for note in &mut big.notes {
+        note.cards[0].deck = 1;
+    }
+    let source = stage(&runtime, &big);
     let first = layouts(&runtime, &source).remove(0);
-    assert_eq!(first["state"], "unsure", "{first}");
-    let found = set_up(&runtime, &source, &first, &first["setup"]);
-    assert_eq!(found[0]["state"], "ready", "{found:?}");
-    import(&runtime, &source);
+    assert_eq!(first["importable"], false, "{first}");
+    let setup = json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
+        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+    for _ in 0..2 {
+        confirm(&runtime, &source, |_| setup.clone());
+    }
+    assert_eq!(import(&runtime, &source)["created"], 35);
+    settled(&runtime);
+
+    let shared = "Gift|something that kills you\nWinter|the cold season\n\
+        Hand|the part at the end of the arm\nWind|air that moves";
     let german = "Ufer|shore\nBrücke|bridge\nWald|forest";
-    let made = beside(
-        ["More", "Deutsch"],
-        deck(two(), rows(3, 6)),
-        deck(two(), picked(german, &[0, 1], 3)),
-    );
+    let mut made = together(vec![
+        ("English", big),
+        ("Deutsch", deck(two(), picked(shared, &[0, 1], 4))),
+        ("Andere", deck(two(), picked(german, &[0, 1], 3))),
+    ]);
+    let kind = made.kinds[0].id;
+    made.kinds.truncate(1);
+    for note in &mut made.notes {
+        note.kind = kind;
+    }
     let source = stage(&runtime, &made);
     let found = layouts(&runtime, &source);
-    assert_eq!(of_deck(&found, "More")["state"], "ready");
-    assert_eq!(of_deck(&found, "Deutsch")["state"], "unsure");
+    assert_eq!(of_deck(&found, "English")["state"], "ready");
+    for name in ["Deutsch", "Andere"] {
+        let small = of_deck(&found, name);
+        assert_eq!(small["state"], "unsure", "{small}");
+        assert_eq!(small["importable"], false, "{small}");
+        assert_eq!(small["setup"], setup, "{small}");
+        assert_eq!(small["findings"][0]["reason"], "few", "{small}");
+    }
+    let said = import(&runtime, &source);
+    assert_eq!(said["created"], 0, "nothing comes in before the answer");
+    settled(&runtime);
+
+    // One tap for one of them says nothing about the other.
+    let source = stage(&runtime, &made);
+    let small = of_deck(&found, "Deutsch");
+    let found = set_up(&runtime, &source, small, &small["setup"]);
+    assert_eq!(of_deck(&found, "Deutsch")["state"], "ready");
+    assert_eq!(of_deck(&found, "Andere")["state"], "unsure");
+}
+
+/// mLearn knows what it sent, so nothing is asked about it, whichever deck it was sent to.
+#[test]
+fn an_item_sent_to_another_deck_of_a_type_comes_back_without_a_question() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let rows = anki_collections::english().into_iter().take(40);
+    let rows = rows.map(|row| vec![row[0].to_owned(), row[2].to_owned()]);
+    let mut made = deck(vec!["Front", "Back"], rows.collect());
+    made.decks = vec![(1, "Words"), (2, "Mine")];
+    for note in &mut made.notes {
+        note.cards[0].deck = 1;
+    }
+    let source = stage(&runtime, &made);
+    assert_eq!(layouts(&runtime, &source)[0]["state"], "ready");
+    import(&runtime, &source);
+    settled(&runtime);
+    create(&runtime, "pebble", "a small round stone");
+
+    let kind = made.kinds[0].name;
+    let (address, live) = serve(made.live());
+    let port = address.rsplit(':').next().unwrap();
+    let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+        "endpoint": format!("http://0.0.0.0:{port}"), "deck": "Mine", "noteType": kind});
+    exchange(&runtime, command);
+    let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
+    assert_eq!(sent["sent"]["sent"], 1, "{sent}");
+    let source = pull(&runtime);
+    let found = layouts(&runtime, &source);
+    let mine = found.iter().find(|one| deck_names(one).contains(&"Mine"));
+    assert_eq!(mine.unwrap()["state"], "ready", "{found:?}");
+    assert_eq!(import(&runtime, &source)["created"], 0);
+
+    // Another note beside it is not from here, so now somebody has to say what the deck is.
+    settled(&runtime);
+    {
+        let mut live = live.lock().unwrap();
+        let id = 1_900_000_000_000_i64;
+        let mut note = live["notes"].as_array().unwrap().last().unwrap().clone();
+        (note["noteId"], note["cards"]) = (json!(id), json!([id]));
+        note["fields"]["Front"]["value"] = json!("Gift");
+        let mut card = live["cards"].as_array().unwrap().last().unwrap().clone();
+        (card["cardId"], card["note"]) = (json!(id), json!(id));
+        live["notes"].as_array_mut().unwrap().push(note);
+        live["cards"].as_array_mut().unwrap().push(card);
+    }
+    let source = pull(&runtime);
+    let found = layouts(&runtime, &source);
+    let mine = of_deck(&found, "Mine");
+    assert_eq!(mine["state"], "unsure", "{found:?}");
+    assert_eq!(mine["setup"]["language"]["packageId"], ENGLISH);
+}
+
+/// Gets every note of the running Anki and gives the name they are staged under.
+fn pull(runtime: &RuntimeExecutor) -> Value {
+    let (mut offset, mut source) = (json!(0), Value::Null);
+    while !offset.is_null() {
+        let step = exchange(runtime, json!({"action": "pull_anki", "offset": offset}));
+        offset = step["progress"]["next"].clone();
+        source = step["progress"]["source"].clone();
+    }
+    source
+}
+
+/// Nobody has to say when a card changed its front: a review keeps the one it was first read with, and
+/// the help that front gave. Only what comes with the new front counts for the new one.
+#[test]
+fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
+    const DAY: i64 = 86_400_000;
+    let shown = |mut made: Collection, front: &'static str, eases: &[i64]| {
+        made.kinds[0].cards[0].1 = front;
+        for (at, note) in made.notes.iter_mut().enumerate() {
+            let reviews = eases.iter().zip(1..).map(|(ease, day)| anki_collections::Review {
+                id: 1_700_000_000_000 + at as i64 + day * DAY,
+                ease: *ease,
+                interval: 1,
+                ms: 3_000,
+            });
+            note.cards[0].reviews = reviews.collect();
+        }
+        made
+    };
+    let with = |front, eases: &[i64]| shown(sure(12), front, eases);
+    let (word, meaning) = ("{{Word}}", "{{Meaning}}");
+    for is_live in [false, true] {
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path(), &BOTH);
+        let (address, live) = serve(with(word, &[]).live());
+        let port = address.rsplit(':').next().unwrap();
+        let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+            "endpoint": format!("http://0.0.0.0:{port}"), "deck": "", "noteType": ""});
+        exchange(&runtime, command);
+        let take = |made: &Collection| {
+            let source = if is_live {
+                *live.lock().unwrap() = made.live();
+                pull(&runtime)
+            } else {
+                stage(&runtime, made)
+            };
+            import(&runtime, &source);
+            settled(&runtime);
+            copied(profile.path())
+        };
+        let first = take(&with(word, &[3, 3]));
+        assert_eq!(first.len(), 24);
+        let all = take(&with(meaning, &[3, 3, 1, 1]));
+        assert_eq!(all.len(), 48);
+        let states_now = states(profile.path());
+        let (mut read, mut found) = (0, 0);
+        for (id, answer) in &all {
+            if let Some(before) = first.get(id) {
+                assert_eq!(meant(answer), meant(before));
+            }
+            // Where nobody can tell the meaning, no link has a state.
+            let Some(link) = answer["parts"][0]["need"].as_str() else {
+                continue;
+            };
+            let state = if first.contains_key(id) {
+                read += 1;
+                assert!(link.ends_with(">sense"), "{answer}");
+                "inferred_known"
+            } else {
+                found += 1;
+                assert!(link.ends_with(">form"), "{answer}");
+                "inferred_unknown"
+            };
+            assert_eq!(states_now.get(link).map(String::as_str), Some(state), "{link}");
+        }
+        assert!(read > 0 && found > 0);
+
+        // What Anki was like before says nothing new.
+        assert!(take(&with(word, &[3, 3])) == all);
+        assert_eq!(states(profile.path()), states_now);
+
+        // Another setup reads all of them anew, each with its own front.
+        let layout = settled(&runtime).remove(0);
+        let mut setup = layout["setup"].clone();
+        setup["fields"]["meaning"] = Value::Null;
+        let layout = set_up(&runtime, &Value::Null, &layout, &setup).remove(0);
+        settled(&runtime);
+        for (id, answer) in copied(profile.path()) {
+            assert_eq!(answer["cue"], all[&id]["cue"]);
+        }
+        setup["fields"]["meaning"] = json!("Meaning");
+        set_up(&runtime, &Value::Null, &layout, &setup);
+        settled(&runtime);
+        let again = copied(profile.path());
+        assert!(again.iter().all(|(id, answer)| meant(answer) == meant(&all[id])));
+
+        // The front of another type, with other words, held the answer. That it does not any more proves
+        // nothing about what was answered then.
+        let before = states(profile.path());
+        for front in ["{{Word}}<br>{{Meaning}}", word] {
+            let mut made = sure(24);
+            made.notes.drain(..12);
+            let mut made = shown(made, front, &[3, 3]);
+            made.kinds[0].id += 1;
+            for note in &mut made.notes {
+                (note.id, note.kind) = (note.id + 500_000, made.kinds[0].id);
+                note.cards[0].id += 500_000;
+            }
+            assert_eq!(take(&made).len(), 72);
+            assert_eq!(states(profile.path()), before, "{front}");
+        }
+    }
 }
 
 /// Both profiles give each other what the other one misses, as two paired devices do.
@@ -1716,11 +2127,12 @@ fn a_hint_on_the_front_leaves_the_help_open() {
     for answer in answers.values() {
         assert!(answer.get("aid").is_none(), "{answer}");
     }
+    // So they set no state, however many of them were right.
+    assert_eq!(states(profile.path()), BTreeMap::new());
 }
 
 /// Five notes are the fewest that can be sure, and only if the dictionary confirms them.
-#[test]
-fn five_notes_are_sure_only_if_the_dictionary_confirms_them() {
+fn five_notes_are_sure_only_if_the_dictionary_confirms_them(runtime: &RuntimeExecutor) {
     let words = anki_collections::japanese();
     let rows = |count: usize| {
         let rows = words.iter().take(count);
@@ -1728,10 +2140,8 @@ fn five_notes_are_sure_only_if_the_dictionary_confirms_them() {
             .collect::<Vec<_>>()
     };
     for (count, state) in [(4, "unsure"), (5, "ready")] {
-        let profile = tempfile::tempdir().unwrap();
-        let runtime = open(profile.path(), &BOTH);
-        let source = stage(&runtime, &deck(vec!["A", "B", "C"], rows(count)));
-        let layout = layouts(&runtime, &source).remove(0);
+        let source = stage(runtime, &deck(vec!["A", "B", "C"], rows(count)));
+        let layout = layouts(runtime, &source).remove(0);
         println!("{count}: {layout}");
         assert_eq!(layout["state"], state, "{count}");
     }

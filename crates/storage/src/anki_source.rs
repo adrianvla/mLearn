@@ -2,6 +2,7 @@
 //! either layout and a running Anki both become this, so everything after it is the same for both.
 use crate::StorageError;
 use rusqlite::{Connection, OpenFlags, Row};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -21,12 +22,46 @@ const NAME_CHARS: usize = 512;
 /// What separates the levels of a deck's name in newer collections. People see `::`.
 const LEVEL: char = '\u{1f}';
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct AnkiKind {
-    pub name: String,
+/// What the cards of a note type show at some time, and how its fields are called then.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AnkiLook {
     pub fields: Vec<String>,
     /// What each card shows first, by the number of the card.
     pub fronts: BTreeMap<i64, String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AnkiKind {
+    pub name: String,
+    /// As it came last.
+    pub look: AnkiLook,
+    /// Every look that a review here came with, by its number.
+    pub looks: BTreeMap<i64, AnkiLook>,
+}
+
+impl AnkiKind {
+    /// Every front that its cards are known to have had.
+    pub fn fronts(&self) -> impl Iterator<Item = &String> + Clone {
+        let looks = [&self.look].into_iter().chain(self.looks.values());
+        looks.flat_map(|look| look.fronts.values())
+    }
+}
+
+impl AnkiLook {
+    /// The values of a note under the names that its fields had then. A field that has another name
+    /// now is found by its place.
+    #[must_use]
+    pub fn named(&self, names: &[String], values: &[String]) -> Vec<(String, String)> {
+        let place = |at: usize, name: &String| {
+            let same = names.iter().position(|now| now == name);
+            let is_renamed = |now: &&String| !self.fields.contains(now);
+            same.or_else(|| names.get(at).filter(is_renamed).map(|_| at))
+        };
+        let fields = self.fields.iter().enumerate();
+        fields
+            .filter_map(|(at, name)| Some((name.clone(), values.get(place(at, name)?)?.clone())))
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,6 +71,8 @@ pub struct AnkiReview {
     pub ease: u8,
     pub interval_days: i64,
     pub duration_ms: u32,
+    /// The look of its note type that it was first read with. Missing: it was not kept yet.
+    pub look: Option<i64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -184,8 +221,11 @@ fn json_kinds(models: &str) -> Result<BTreeMap<i64, AnkiKind>, StorageError> {
             .collect();
         let kind = AnkiKind {
             name: anki_name(model["name"].as_str().unwrap_or_default()),
-            fields: fields.into_iter().map(|(_, name)| name).collect(),
-            fronts,
+            look: AnkiLook {
+                fields: fields.into_iter().map(|(_, name)| name).collect(),
+                fronts,
+            },
+            ..AnkiKind::default()
         };
         kinds.insert(id, kind);
     }
@@ -242,9 +282,9 @@ fn table_kinds(db: &Connection) -> Result<BTreeMap<i64, AnkiKind>, StorageError>
     let fields = "SELECT ntid,name FROM fields ORDER BY ntid,ord";
     all(db, fields, KINDS * PARTS, |row| {
         if let Some(kind) = kinds.get_mut(&row.get(0)?)
-            && kind.fields.len() < PARTS
+            && kind.look.fields.len() < PARTS
         {
-            kind.fields.push(anki_name(&row.get::<_, String>(1)?));
+            kind.look.fields.push(anki_name(&row.get::<_, String>(1)?));
         }
         Ok(())
     })?;
@@ -257,9 +297,9 @@ fn table_kinds(db: &Connection) -> Result<BTreeMap<i64, AnkiKind>, StorageError>
         let front = bytes_of(config, 1)?.unwrap_or_default();
         let front = std::str::from_utf8(front).map_err(|_| invalid("Malformed card layout"))?;
         if let Some(kind) = kinds.get_mut(&row.get(0)?)
-            && kind.fronts.len() < PARTS
+            && kind.look.fronts.len() < PARTS
         {
-            kind.fronts.insert(row.get(1)?, front.to_owned());
+            kind.look.fronts.insert(row.get(1)?, front.to_owned());
         }
         Ok(())
     })?;
@@ -364,6 +404,7 @@ pub fn read_anki_source(path: &Path, limit: usize) -> Result<AnkiSource, Storage
                 // Negative intervals are learning steps in seconds, not days.
                 interval_days: row.get::<_, i64>(3)?.max(0),
                 duration_ms: row.get::<_, i64>(4)?.clamp(0, i64::from(u32::MAX)) as u32,
+                look: None,
             });
         }
         Ok(())
@@ -393,6 +434,34 @@ mod tests {
         assert!(bytes_of(&[0x0a, 0xff, 0xff, 0xff, 0xff, 0x7f], 1).is_err());
         assert!(bytes_of(&[0x0b], 1).is_err());
         assert!(bytes_of(&[0xff; 12], 1).is_err());
+    }
+
+    #[test]
+    fn a_field_is_found_under_the_name_it_had_then() {
+        let texts =
+            |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
+        let look = AnkiLook {
+            fields: texts(&["Word", "Meaning", "Notes"]),
+            ..AnkiLook::default()
+        };
+        let named = |names: &[&str], values: &[&str]| {
+            let named = look.named(&texts(names), &texts(values)).into_iter();
+            named.map(|(_, value)| value).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            named(&["Word", "Meaning", "Notes"], &["a", "b", "c"]),
+            ["a", "b", "c"]
+        );
+        assert_eq!(
+            named(&["Meaning", "Word", "Notes"], &["b", "a", "c"]),
+            ["a", "b", "c"]
+        );
+        assert_eq!(
+            named(&["Expression", "Meaning", "Notes"], &["a", "b", "c"]),
+            ["a", "b", "c"]
+        );
+        // One that was taken out has no value any more, and no other field takes its place.
+        assert_eq!(named(&["Word", "Notes"], &["a", "c"]), ["a", "c"]);
     }
 
     #[test]

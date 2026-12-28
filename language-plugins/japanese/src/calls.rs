@@ -85,6 +85,7 @@ pub(super) fn handle(
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<Output, String> {
     match call {
@@ -105,7 +106,7 @@ pub(super) fn handle(
             .and_then(|request| notes::sample(&request, analyze, lookup))
             .and_then(|answer| output(&answer)),
         "match" => input(value)
-            .and_then(|request| notes::matched(&request, analyze, lookup))
+            .and_then(|request| notes::matched(&request, analyze, lookup, records))
             .and_then(|answer| output(&answer)),
         _ => Err("Not a call of this package".into()),
     }

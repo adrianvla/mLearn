@@ -29,11 +29,23 @@ pub fn pieces(meaning: &str, idle: &[&str]) -> Vec<String> {
     parts.filter(|part| !part.is_empty()).collect()
 }
 
+/// Whether anything a note says can be in a text, which may also be a whole record of a dictionary as
+/// it is stored. Hardly any has it, and this costs much less than taking the text apart.
+#[must_use]
+pub fn can_fit(note: &[String], text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    // These can be written in another way there.
+    let is_special = |word: &str| !word.is_ascii() || word.contains(['"', '\\']);
+    let has = |word: &str| is_special(word) || text.contains(word);
+    note.iter().any(|piece| piece.split_whitespace().all(has))
+}
+
 /// Whether one of the things a note says is one of the things the dictionary says.
 #[must_use]
 pub fn fits(note: &[String], glosses: &[String], idle: &[&str]) -> bool {
-    let mut glosses = glosses.iter().flat_map(|gloss| pieces(gloss, idle));
-    glosses.any(|gloss| note.contains(&gloss))
+    let glosses = glosses.iter().filter(|gloss| can_fit(note, gloss));
+    let mut pieces = glosses.flat_map(|gloss| pieces(gloss, idle));
+    pieces.any(|piece| note.contains(&piece))
 }
 
 #[cfg(test)]
@@ -53,5 +65,13 @@ mod tests {
         assert!(!fits(&note("capital"), &glosses, &idle));
         assert!(!fits(&note("weather"), &glosses, &idle));
         assert!(!fits(&[], &glosses, &idle));
+        assert!(fits(&note("Japan"), &["Japan; Nippon".to_owned()], &idle));
+        let record = r#"{"glosses":["the \"Real\" End"]}"#;
+        assert!(can_fit(&note("the end"), record) && can_fit(&note("\"real\""), record));
+        assert!(!can_fit(&note("the start"), record));
+        assert!(!can_fit(
+            &note("what nobody wrote about it"),
+            r#"{"glosses":["with"]}"#
+        ));
     }
 }

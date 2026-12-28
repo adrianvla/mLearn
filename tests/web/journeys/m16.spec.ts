@@ -166,7 +166,13 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     const live = page.getByTestId('anki-note-types').last();
     await expect(get).toBeEnabled();
     await get.click();
-    // The file's setup of the same note type is used for the running Anki too.
+    // The file was about another deck, so this one is asked about, with what was said there filled in.
+    const basic = live.getByTestId('anki-note-type').filter({ hasText: 'Basic' });
+    await expect(basic.getByTestId('anki-note-type-state')).toHaveText('Check this');
+    await expect(basic.getByRole('combobox', { name: /^Language of/ })).toHaveText('English');
+    await expect(basic.getByRole('combobox', { name: /^Front is/ })).toHaveText('Word');
+    await basic.getByRole('button', { name: /is right$/ }).click();
+    await expect(basic.getByTestId('anki-note-type-state')).toHaveText('Ready');
     const cloze = live.getByTestId('anki-note-type').filter({ hasText: 'Cloze' });
     await expect(cloze.getByTestId('anki-note-type-state')).toHaveText('Check this');
     await cloze.getByRole('button', { name: /^Leave out/ }).click();

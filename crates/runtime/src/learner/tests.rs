@@ -1440,6 +1440,37 @@ fn a_word_without_a_number_is_not_put_behind_rare_words() {
     assert!(value("common") > value("unknown"));
 }
 
+/// An import brings thousands of questions at once, all of them equally good. Whoever asks before they
+/// are compared must not choose among all: what was possible is saved with each choice.
+#[test]
+fn very_many_new_questions_wait_until_they_are_compared() {
+    let with = |count: usize, before: &Askable| {
+        let new = (before.subjects.len()..count).map(|at| subject(&at.to_string(), None));
+        let askable = Askable {
+            subjects: before.subjects.iter().cloned().chain(new).collect(),
+            ..Askable::default()
+        };
+        askable.complete(&[], before)
+    };
+    let possible = |askable: &Askable| {
+        let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
+        let first = askable.short.first.iter().copied();
+        let (probes, _) = askable.probes(first, &BTreeSet::new(), 0.1);
+        // "Nothing" is always possible too.
+        brain.next(&probes, &[], &review(), 0, 0).options.len() - 1
+    };
+    let few = with(10, &Askable::default());
+    assert_eq!(possible(&few), 10);
+    assert_eq!(
+        possible(&with(15, &few)),
+        15,
+        "a few new ones can win at once"
+    );
+    let many = with(9_000, &few);
+    assert_eq!(possible(&many), 10);
+    assert_eq!(many.short.spare.len(), 9_000, "none of them is lost");
+}
+
 /// A word a film just spoke: Review asks what it means, and its sound comes along. The answer
 /// says what was given away, in the words the chooser was told it.
 #[test]
@@ -1510,6 +1541,7 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
             let t = now_ms() - days_ago * DAY + at * 1_000;
             let answer = json!({"k": "answer/1", "at": "anki", "rel": {TIDE: "1"}, "cue": [], "aid": [],
                 "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
+                "item": {"item": format!("card-{}", at % 10), "question": "old"},
                 "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});
             match Event::parse(&answer.to_string()).unwrap() {
                 Event::Answer(answer) => answer,
@@ -1550,11 +1582,17 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
         "the own answer counts at once"
     );
     assert_eq!(answers(&asked, &boat), known, "what was copied waits");
+    assert_eq!(
+        asked.uncounted().unwrap(),
+        10,
+        "and nobody is told otherwise"
+    );
     drop((app, asked));
     let app = open(profile.path());
     let whole = learner(&app);
     let now = now_ms();
     assert!(answers(&whole, &boat) > known, "it counts in the end");
+    assert_eq!(whole.uncounted().unwrap(), 0);
     // Worked in behind a running app it comes to the same as read from the start.
     copy(&water, 640, 700, 400);
     let behind = numbers(&learner(&app), &[boat.clone(), water.clone()], now);

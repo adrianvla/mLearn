@@ -127,6 +127,14 @@ fn left_out(
 }
 
 impl ProfileStore {
+    /// How many items got copied reviews after a position in the history.
+    pub fn copied_after(&self, position: i64) -> Result<u32, StorageError> {
+        let sql =
+            "SELECT count(DISTINCT c.item) FROM event e JOIN copied c ON c.id=e.id WHERE e.n>?1";
+        let mut statement = self.connection.prepare_cached(sql)?;
+        Ok(statement.query_row([position], |row| row.get(0))?)
+    }
+
     /// The latest reading of any copied review of an item, or nothing if it has none here.
     pub fn copied_reading(&self, item: &MaterialId) -> Result<Option<Understood>, StorageError> {
         let mut statement = self.connection.prepare_cached(

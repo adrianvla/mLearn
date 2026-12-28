@@ -56,7 +56,7 @@ fn initialize() -> Result<(), String> {
     let engine =
         JapaneseEngine::from_verified_dictionary_bytes(bytes).map_err(|e| e.to_string())?;
     let metadata = read_record("metadata")?.ok_or("JMdict metadata missing")?;
-    validate_lexicon_metadata(&metadata)?;
+    validate_lexicon_metadata(&parse(&metadata)?)?;
     ENGINE.with(|owner| *owner.borrow_mut() = Some(engine));
     Ok(())
 }
@@ -85,24 +85,23 @@ fn capabilities() -> Vec<Capability> {
     })
     .collect()
 }
-fn read_record(key: &str) -> Result<Option<Value>, String> {
-    mlearn_language_sdk::resource_get("lexicon.sqlite", key)?
-        .map(|bytes| {
-            if key == "metadata" {
-                return serde_json::from_slice(&bytes).map_err(|e| e.to_string());
-            }
-            decode_record(&bytes)
-        })
-        .transpose()
+/// The text of a record. Only long records are packed. Packed data starts with an x, and no JSON value
+/// does.
+fn unpack(bytes: Vec<u8>) -> Result<String, String> {
+    let bytes = if bytes.first() == Some(&b'x') {
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes, 65536)
+            .map_err(|e| format!("Invalid compressed lexical record: {e:?}"))?
+    } else {
+        bytes
+    };
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }
-/// Only long records are packed. Packed data starts with an x, and no JSON value does.
-fn decode_record(bytes: &[u8]) -> Result<Value, String> {
-    if bytes.first() != Some(&b'x') {
-        return serde_json::from_slice(bytes).map_err(|e| e.to_string());
-    }
-    let decoded = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(bytes, 65536)
-        .map_err(|e| format!("Invalid compressed lexical record: {e:?}"))?;
-    serde_json::from_slice(&decoded).map_err(|e| e.to_string())
+fn read_record(key: &str) -> Result<Option<String>, String> {
+    let record = mlearn_language_sdk::resource_get("lexicon.sqlite", key)?;
+    record.map(unpack).transpose()
+}
+fn parse(record: &str) -> Result<Value, String> {
+    serde_json::from_str(record).map_err(|e| e.to_string())
 }
 fn hiragana(text: &str) -> String {
     text.chars()
@@ -338,14 +337,16 @@ fn text_coloring() -> Value {
         {"property":format!("property:{PACKAGE}:part-of-speech"),"weight":0.5}],"knownFade":0.82,"ink":0.4})
 }
 
-/// Looks every record up once during a call.
-fn remembering() -> impl Fn(&str) -> Result<Option<Rc<Value>>, String> {
-    let cache = RefCell::new(BTreeMap::<String, Option<Rc<Value>>>::new());
+/// Reads everything once during a call.
+fn remembering<T>(
+    read: impl Fn(&str) -> Result<Option<T>, String>,
+) -> impl Fn(&str) -> Result<Option<Rc<T>>, String> {
+    let cache = RefCell::new(BTreeMap::<String, Option<Rc<T>>>::new());
     move |key: &str| {
         if let Some(value) = cache.borrow().get(key) {
             return Ok(value.clone());
         }
-        let value = read_record(key)?.map(Rc::new);
+        let value = read(key)?.map(Rc::new);
         if cache.borrow().len() < 128 {
             cache.borrow_mut().insert(key.into(), value.clone());
         }
@@ -375,13 +376,18 @@ fn handle(call: Call) -> Result<Output, String> {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
         };
-        let (mut analyze, lookup) = (analyze, remembering());
+        let (mut analyze, records) = (analyze, remembering(read_record));
+        let lookup = remembering(|key| {
+            let record = records(key)?;
+            record.map(|record| parse(&record)).transpose()
+        });
         return calls::handle(
             &call.capability,
             call.input,
             &mut analyze,
             &has_word,
             &lookup,
+            &records,
             &keys,
         );
     }
@@ -466,6 +472,7 @@ mod tests {
     fn lexical_codec_round_trips_and_rejects_corruption_or_expansion_overflow() {
         let record = json!({"meaning":["one; complete gloss"],"reading":"ご",
             "org.example:future":{"schemaVersion":7,"data":{"opaque":["unfamiliar",{"relation":"A→B"}]}}});
+        let decode_record = |bytes: &[u8]| parse(&unpack(bytes.to_vec())?);
         let compressed =
             miniz_oxide::deflate::compress_to_vec_zlib(record.to_string().as_bytes(), 9);
         assert_eq!(decode_record(&compressed).unwrap(), record);

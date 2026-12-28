@@ -289,6 +289,29 @@ fn help_and_near_misses_never_set_a_state() {
     }
 }
 
+/// Another program did not say whether there was help. Then neither a right answer nor a miss is clear.
+#[test]
+fn an_answer_whose_help_is_unknown_sets_no_state() {
+    for got in ["right", "wrong"] {
+        let mut copied = answer(
+            &stamp("A", 1, 0),
+            &json!([]),
+            &json!([part(LINK, got, "outside")]),
+        );
+        copied["origin"] = json!({"key": "note/1", "t": DAY});
+        assert_ne!(
+            state(&[("copied", copied.clone())]),
+            KnowledgeState::Untracked
+        );
+        copied.as_object_mut().unwrap().remove("aid");
+        assert_eq!(
+            state(&[("copied", copied)]),
+            KnowledgeState::Untracked,
+            "{got}"
+        );
+    }
+}
+
 #[test]
 fn help_after_the_answer_was_given_does_not_count() {
     let aid = json!([{"what": "inspector", "ms": 5000, "gives": {LINK: "all"}}]);

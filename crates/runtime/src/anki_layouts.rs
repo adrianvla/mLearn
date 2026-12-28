@@ -2,7 +2,7 @@
 //! arrives. Staged notes and those that are already here go through the same functions.
 use crate::{
     Runtime,
-    anki_recognize::{Found, Group, Readers, SAMPLE, cut},
+    anki_recognize::{ENOUGH, Found, Group, Readers, SAMPLE, cut},
     execution::Failure,
 };
 use mlearn_core::{
@@ -73,30 +73,57 @@ impl Layout {
         })
     }
 
-    /// Whether the notes of another deck are read like these: nothing that is sure about them says
-    /// something else, and the same is asked. If they are only too few to be sure, what the learner
-    /// said about the language of this type counts for them too.
+    /// Its package failed on the notes, so the learner is asked about them again.
+    pub fn doubted(&self) -> Self {
+        let mut layout = self.0.clone();
+        for one in &mut layout.findings {
+            if one.part == AnkiPart::Language {
+                (one.sure, one.reason) = (false, AnkiReason::Unread);
+            }
+        }
+        layout.alone = true;
+        Self(layout)
+    }
+
+    /// Nobody decided anything about its deck. mLearn only knew every note in it.
+    pub fn is_own(&self) -> bool {
+        let mut all = self.findings.iter();
+        all.all(|one| one.reason == AnkiReason::Own)
+    }
+
+    fn package(&self) -> Option<&String> {
+        self.setup.language.as_ref()?.package_id.as_ref()
+    }
+
+    /// Whether the notes of another deck are surely read like these: nothing that is sure about them
+    /// says something else, and the same is asked.
     fn covers(&self, other: &Self) -> bool {
-        let package = |layout: &Self| {
-            let language = layout.setup.language.as_ref();
-            language.and_then(|language| language.package_id.clone())
-        };
         let agrees = |one: &AnkiFinding| {
             let (mine, theirs) = (field(&self.setup, one.part), field(&other.setup, one.part));
             let is_asked = one.part == AnkiPart::Word
                 || one.part == AnkiPart::Sentence && other.setup.fields.word.is_none();
             mine == theirs || !is_asked && (!one.sure || theirs == Some(&None))
         };
-        let says = |layout: &Self, reason| {
-            let mut all = layout.findings.iter();
-            all.any(|one| one.part == AnkiPart::Language && one.reason == reason)
-        };
-        let is_known = other.is_sure(AnkiPart::Language)
-            || says(self, AnkiReason::Chosen) && says(other, AnkiReason::Few);
         self.is_sure(AnkiPart::Language)
-            && is_known
-            && package(self) == package(other)
+            && other.is_sure(AnkiPart::Language)
+            && self.package() == other.package()
             && other.findings.iter().all(agrees)
+    }
+
+    /// The same notes, asked about with this setup filled in.
+    fn proposing(&self, setup: &AnkiSetup) -> Self {
+        let mut layout = self.0.clone();
+        layout.setup.clone_from(setup);
+        for one in &mut layout.findings {
+            one.sure = false;
+            one.reason = match field(setup, one.part) {
+                None => AnkiReason::Few,
+                Some(Some(_)) => AnkiReason::Read,
+                Some(None) => AnkiReason::NothingLeft,
+            };
+        }
+        layout.alone = true;
+        Self(layout)
     }
 
     fn is_sure(&self, part: AnkiPart) -> bool {
@@ -138,14 +165,19 @@ impl Layout {
     }
 
     /// Names everything that decides what becomes of a note: the setup first, then the package.
-    /// Another mark: it is worked out again.
+    /// Another mark: it is worked out again. What the cards show is no part of it, because each review
+    /// keeps the look it came with. Only a filter that says how to read a field changes the note.
     pub fn mark(&self, kind: &AnkiKind, readers: &Readers) -> Result<String, Failure> {
         let language = self.setup.language.as_ref();
         let reader = language.and_then(|one| readers.get(one.package_id.as_deref()?));
         let revision = reader
             .map(|reader| reader.work.package.revision())
             .transpose()?;
-        let setup = serde_json::to_vec(&(&self.setup, &kind.fields, &kind.fronts))
+        let names = kind.look.fields.iter();
+        let annotated: Vec<_> = names
+            .filter(|name| anki_front::is_annotated(kind.fronts(), name))
+            .collect();
+        let setup = serde_json::to_vec(&(&self.setup, &kind.look.fields, annotated))
             .map_err(|error| Failure::Operation(error.to_string()))?;
         let short = |bytes: &[u8]| {
             let mut name = format!("{:x}", Sha256::digest(bytes));
@@ -158,7 +190,7 @@ impl Layout {
 }
 
 pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
-    let mut names = kind.fields.clone();
+    let mut names = kind.look.fields.clone();
     names.extend((names.len()..width).map(|at| format!("Field {}", at + 1)));
     names
 }
@@ -166,13 +198,13 @@ pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
 pub(crate) fn group(kind: &AnkiKind, notes: &[SourceNote]) -> Group {
     let width = notes.iter().map(|note| note.values.len()).max();
     let names = field_names(kind, width.unwrap_or(0));
-    let front = kind.fronts.values().next();
+    let front = kind.look.fronts.values().next();
     let front = front.map_or_else(Vec::new, |front| anki_front::names(front));
     Group {
         front: front.into_iter().map(str::to_owned).collect(),
         rows: notes
             .iter()
-            .map(|note| anki_front::values(kind.fronts.values(), &names, &note.values))
+            .map(|note| anki_front::values(kind.fronts(), &names, &note.values))
             .collect(),
         names,
     }
@@ -270,7 +302,12 @@ pub(crate) fn find(
     let kinds: BTreeSet<_> = samples.0.keys().map(|(kind, _)| *kind).collect();
     let packages = readers.revisions()?;
     let mut layouts = known;
-    layouts.retain(|key, _| kinds.contains(&key.kind));
+    // That all notes of a deck were from here says nothing about the ones that came since.
+    let is_own = |layout: &Layout| {
+        let mut all = layout.findings.iter();
+        !layout.setup.left_out && all.all(|one| one.reason == AnkiReason::Own)
+    };
+    layouts.retain(|key, layout| kinds.contains(&key.kind) && !is_own(layout));
     let mut open = Vec::new();
     for id in kinds {
         let mine = layouts.iter().filter(|(key, _)| key.kind == id);
@@ -311,6 +348,54 @@ pub(crate) fn find(
     Ok(layouts)
 }
 
+/// What the learner said about one deck proves nothing for another one of its type. A deck with too few
+/// notes to be read by itself is asked about with that setup filled in, so that one tap is enough,
+/// unless its own notes speak for another language or the type is read in several ways.
+pub(crate) fn propose(readers: &Readers, samples: &Samples, layouts: &mut Layouts) {
+    let is_open = |layout: &Layout| {
+        let mut all = layout.findings.iter();
+        !layout.setup.left_out
+            && !layout.is_sure(AnkiPart::Language)
+            && all.all(|one| one.reason != AnkiReason::Chosen)
+    };
+    let is_small = |key: &LayoutKey| {
+        let notes = samples.0.get(&(key.kind, key.deck));
+        notes.is_some_and(|(count, _)| (*count as usize) < ENOUGH)
+    };
+    let open = layouts.iter().filter(|(_, layout)| is_open(layout));
+    let open: Vec<_> = open.map(|(key, _)| *key).filter(is_small).collect();
+    for key in open {
+        let mut others = layouts
+            .iter()
+            .filter(|(other, layout)| other.kind == key.kind && layout.is_importable(readers));
+        let Some((_, one)) = others.next() else {
+            continue;
+        };
+        let own = layouts[&key].package();
+        let is_same = others.all(|(_, other)| other.setup == one.setup);
+        if is_same && (own.is_none() || own == one.package()) {
+            let proposed = layouts[&key].proposing(&one.setup);
+            layouts.insert(key, proposed);
+        }
+    }
+}
+
+/// How notes of another type are read that are all items of this package here, if the type is read as
+/// this package anywhere.
+pub(crate) fn known(
+    readers: &Readers,
+    layouts: &Layouts,
+    kind: i64,
+    package: &str,
+) -> Result<Option<Layout>, Failure> {
+    let mut like = layouts.iter().filter(|(key, layout)| {
+        let is_here = layout.package().is_some_and(|own| own == package);
+        key.kind == kind && is_here && layout.is_importable(readers)
+    });
+    let like = like.next().map(|(_, layout)| layout.setup.clone());
+    like.map(|setup| certain(readers, setup)).transpose()
+}
+
 /// How the notes that mLearn wrote itself are read, where all of them are items of this package here.
 pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Failure> {
     let Some(reader) = readers.get(package) else {
@@ -331,6 +416,11 @@ pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Fa
             sentence,
         },
     };
+    certain(readers, setup).map(Some)
+}
+
+/// Nothing about notes that are items here already has to be asked.
+fn certain(readers: &Readers, setup: AnkiSetup) -> Result<Layout, Failure> {
     let parts = [
         AnkiPart::Language,
         AnkiPart::Word,
@@ -345,7 +435,7 @@ pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Fa
         reason: AnkiReason::Own,
     });
     let packages = readers.revisions()?;
-    Ok(Some(Layout::found((setup, findings.into()), &packages)))
+    Ok(Layout::found((setup, findings.into()), &packages))
 }
 
 /// The decks of each row: those that are surely read alike together, every other one by itself.
@@ -404,7 +494,7 @@ pub(crate) fn view(
                 text if text.is_empty() && value.contains("[sound:") => "♪".to_owned(),
                 text => text,
             };
-            let values = anki_front::values(kind.fronts.values(), &names, &note.values);
+            let values = anki_front::values(kind.fronts(), &names, &note.values);
             values.iter().map(recorded).collect()
         });
         let examples = examples.collect();
@@ -634,6 +724,7 @@ pub(crate) fn renew(
     for layout in renewed.values_mut() {
         layout.0.packages.clone_from(&packages);
     }
+    propose(readers, samples, &mut renewed);
     Ok(renewed)
 }
 

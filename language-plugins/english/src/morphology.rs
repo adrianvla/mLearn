@@ -26,21 +26,14 @@ pub(super) fn is_function_word(normalized: &str) -> bool {
             | "can" | "could" | "may" | "might" | "must" | "shall" | "should" | "will" | "would"
     )
 }
-pub(super) fn candidates(
-    word: &str,
+/// The forms a word can come from, each with WordNet's letters for what it can be there.
+pub(super) type Bases = BTreeMap<String, BTreeSet<&'static str>>;
+
+pub(super) fn bases(
+    normalized: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Vec<String>, String> {
-    let normalized = word.to_lowercase().replace('’', "'");
-    if is_function_word(&normalized) {
-        return Ok(Vec::new());
-    }
-    // A lowercase surface is not a proper noun or symbol: "may" is not "May", "us" is not "US".
-    let lowercase_surface = !word.chars().any(char::is_uppercase);
-    let mut forms: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-    forms.insert(
-        normalized.clone(),
-        BTreeSet::from(["n", "v", "a", "s", "r"]),
-    );
+) -> Result<Bases, String> {
+    let mut forms = Bases::new();
     // Morphy substitutions and POS constraints belong exclusively to this package.
     for (pos, tags, rules) in [
         (
@@ -97,6 +90,36 @@ pub(super) fn candidates(
             forms.entry(base).or_default().extend(tags.iter().copied());
         }
     }
+    Ok(forms)
+}
+
+/// Whether a listed sense is one of these classes. A lowercase surface is not a proper noun or
+/// symbol: "may" is not "May", "us" is not "US".
+pub(super) fn is_meant(sense: &str, tags: &BTreeSet<&str>, lowercase_surface: bool) -> bool {
+    let mut parts = sense.splitn(4, ':').skip(1);
+    parts.next().is_some_and(|tag| tags.contains(tag))
+        && !(lowercase_surface
+            && parts
+                .nth(1)
+                .is_some_and(|lemma| lemma.chars().any(char::is_uppercase)))
+}
+
+/// Everything a word can be as it stands.
+pub(super) fn any_class() -> BTreeSet<&'static str> {
+    BTreeSet::from(["n", "v", "a", "s", "r"])
+}
+
+pub(super) fn candidates(
+    word: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Vec<String>, String> {
+    let normalized = word.to_lowercase().replace('’', "'");
+    if is_function_word(&normalized) {
+        return Ok(Vec::new());
+    }
+    let lowercase_surface = !word.chars().any(char::is_uppercase);
+    let mut forms = bases(&normalized, lookup)?;
+    forms.insert(normalized.clone(), any_class());
     // The lexicon lists each lemma's targets most frequent sense first; the first target is the
     // nearby meaning, so keep that order and only drop repeats. The surface form leads its bases.
     let mut seen = BTreeSet::new();
@@ -106,11 +129,7 @@ pub(super) fn candidates(
         if let Some(Value::Array(values)) = lookup(&format!("lemma/{form}"))? {
             for value in values {
                 if let Some(id) = value.as_str() {
-                    let lemma = id.splitn(4, ':').nth(3).unwrap_or_default();
-                    if id.split(':').nth(1).is_some_and(|tag| tags.contains(tag))
-                        && !(lowercase_surface && lemma.chars().any(char::is_uppercase))
-                        && seen.insert(id.to_owned())
-                    {
+                    if is_meant(id, &tags, lowercase_surface) && seen.insert(id.to_owned()) {
                         targets.push(id.to_owned());
                     }
                 }

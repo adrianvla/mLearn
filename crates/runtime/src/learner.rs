@@ -460,6 +460,19 @@ impl Learner {
         is_done && self.mind().is_some()
     }
 
+    /// How many cards have copied answers that do not count yet.
+    pub fn uncounted(&self) -> Result<u32, Failure> {
+        if held(&self.0.work).problem.is_some() {
+            return Ok(0);
+        }
+        let whole = self.mind().as_ref().map_or(0, |mind| mind.whole);
+        let cards = self.store()?.copied_after(whole).map_err(storage_failure)?;
+        if cards > 0 {
+            self.wake(None);
+        }
+        Ok(cards)
+    }
+
     /// Lets the worker go one step further. Nothing: the time is up.
     fn wait_a_step(&self, until: Instant) -> Option<()> {
         self.wake(None);

@@ -13,7 +13,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { Failure } from '../failure';
 import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
 import { IssueList } from './IssueList';
-import { exchangeFailure, tallyText, type PackageOption } from './copy';
+import { canRetry, exchangeFailure, tallyText, type PackageOption } from './copy';
 import {
   doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, layoutSummary, layoutTitle, notes, partOptions, withPart,
 } from './layouts';
@@ -126,7 +126,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
   const [reading, setReading] = useState<{ read: number; total: number } | null>(null);
   const [installable, setInstallable] = useState<readonly PackageOption[]>([]);
   const [busy, setBusy] = useState<'load' | 'save' | 'import' | null>('load');
-  const [error, setError] = useState<{ at: 'load' | 'save' | 'import'; failure: Failure } | null>(null);
+  const [error, setError] = useState<{ at: 'load' | 'save' | 'import'; failure: Failure; canRetry: boolean } | null>(null);
   const [progress, setProgress] = useState<{ processed: number; total: number; next: number | null; tally: ExchangeTally } | null>(null);
   const alive = useRef(true);
 
@@ -136,7 +136,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
       const found = await client.ankiLayouts(source, signal, (read, total) => { if (alive.current && !signal?.aborted) setReading({ read, total }); });
       if (alive.current && !signal?.aborted) setValue(found);
     } catch (cause) {
-      if (alive.current && !signal?.aborted) setError({ at: 'load', failure: exchangeFailure(cause, 'The note types couldn’t be read.') });
+      if (alive.current && !signal?.aborted) setError({ at: 'load', failure: exchangeFailure(cause, 'The note types couldn’t be read.'), canRetry: canRetry(cause) });
     } finally { if (alive.current && !signal?.aborted) setBusy(null); }
   }
   // What the installed languages can read decides what is recognized, so another set of them is asked again.
@@ -172,7 +172,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
       const found = await change();
       if (alive.current) { setValue(found); setProgress(null); }
     } catch (cause) {
-      if (alive.current) setError({ at: 'save', failure: exchangeFailure(cause, 'This change wasn’t saved. Try again.') });
+      if (alive.current) setError({ at: 'save', failure: exchangeFailure(cause, 'This change wasn’t saved. Try again.'), canRetry: canRetry(cause) });
     } finally { if (alive.current) setBusy(null); }
   }
 
@@ -194,12 +194,12 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
       }
       onImported?.();
     } catch (cause) {
-      if (alive.current) setError({ at: 'import', failure: exchangeFailure(cause, 'The import stopped. Notes already added are kept; retry to continue.') });
+      if (alive.current) setError({ at: 'import', failure: exchangeFailure(cause, 'The import stopped. Notes already added are kept; retry to continue.'), canRetry: canRetry(cause) });
     } finally { if (alive.current) setBusy(null); }
   }
 
   if (error?.at === 'load' && !value) return <FailureNotice message={error.failure.message} detail={error.failure.detail}>
-    <Button label="Retry" accessibilityLabel="Retry reading note types" variant="secondary" onPress={() => void load()} />
+    {error.canRetry ? <Button label="Retry" accessibilityLabel="Retry reading note types" variant="secondary" onPress={() => void load()} /> : null}
   </FailureNotice>;
   if (!value) return <Text variant="detail" muted accessibilityLiveRegion="polite">{reading ? `Reading note types… ${reading.read} of ${reading.total}` : 'Reading note types…'}</Text>;
   if (!value.layouts.length) return source === null ? null : <Text variant="detail" muted>There are no notes in it.</Text>;
@@ -210,6 +210,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
   const open = count(waits);
   const startsOpen = value.layouts.filter(waits).length <= OPEN_AT_ONCE;
   const done = !!progress && progress.next === null;
+  const stopped = error?.at === 'import' ? error : null;
   return <View style={styles.root} testID="anki-note-types">
     {value.layouts.map(layout => <NoteType key={layoutKey(layout)} layout={layout} title={layoutTitle(layout, value.layouts)}
       startsOpen={startsOpen && waits(layout)} packages={packages} installable={installable} busy={busy !== null}
@@ -217,14 +218,14 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
     {error?.at === 'save' ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null}
     {source === null ? left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{`Updating ${notes(left)}…`}</Text> : null : <View style={styles.actions}>
       <Row>
-        <Button label={error?.at === 'import' ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} busy={busy === 'import'}
-          disabled={busy !== null || !ready} accessibilityHint={ready ? undefined : 'Check a note type first.'} onPress={() => void take()} />
+        <Button label={stopped?.canRetry ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} busy={busy === 'import'}
+          disabled={busy !== null || !ready || stopped?.canRetry === false} accessibilityHint={ready ? undefined : 'Check a note type first.'} onPress={() => void take()} />
         {open ? <Text variant="detail" muted>{`${notes(open)} wait until you check them.`}</Text> : null}
       </Row>
       {busy === 'import' && progress ? <Text variant="detail" accessibilityLiveRegion="polite">{`${progress.processed} of ${progress.total}…`}</Text> : null}
       {progress && busy !== 'import' ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(progress.tally)}</Text> : null}
       {progress ? <IssueList issues={progress.tally.issues} /> : null}
-      {error?.at === 'import' ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null}
+      {stopped ? <FailureNotice message={stopped.failure.message} detail={stopped.failure.detail} /> : null}
     </View>}
   </View>;
 }

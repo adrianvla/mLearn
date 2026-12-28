@@ -215,6 +215,25 @@ test('anki: why the connection failed and what stays usable is visible without h
   } finally { await close(); }
 });
 
+test('note types that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
+  for (const [code, message, retries] of [
+    ['operation_failed', 'The note types couldn’t be read.', 1],
+    ['exchange_stale', 'The file changed since it was checked. Choose it again.', 0],
+  ] as const) {
+    const { page, errors, close } = await mount(`
+      import { RuntimeError } from '@mlearn/runtime-client';
+      import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
+      const client = { ankiLayouts: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
+      createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source="file" packages={[]} />);
+    `);
+    try {
+      await expect(page.getByRole('alert')).toContainText(message);
+      await expect(page.getByRole('button', { name: 'Retry reading note types', exact: true })).toHaveCount(retries);
+      assert.deepEqual(errors, []);
+    } finally { await close(); }
+  }
+});
+
 test('a failed package install is reported once, in its package row, with one Retry and no second Install', { timeout: 30000 }, async () => {
   const { page, errors, close } = await mount(`
     import { LanguagePackageInstall } from './apps/client/src/features/settings/LanguagePackageInstall';

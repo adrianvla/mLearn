@@ -33,6 +33,10 @@ export function exchangeFailure(cause: unknown, fallback: string): Failure {
   return failure(cause, fallback);
 }
 
+/** Whether the same request can end better another time. It never does once the file has to be chosen again or is refused as it is. */
+export const canRetry = (cause: unknown) =>
+  !(cause instanceof RuntimeError && ['exchange_stale', 'invalid_exchange'].includes(cause.code));
+
 function reasonLabel(reason: ExchangeIssue['reason']): string {
   switch (reason) {
     case 'unmapped': return 'Kept, not used';

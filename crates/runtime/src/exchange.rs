@@ -5,7 +5,7 @@ use crate::{
     anki_connect::{Peer, PeerError, Pulling},
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::Readers,
-    anki_work::{Background, Worker, current, left},
+    anki_work::{Background, Worked, Worker, current},
     exchange_anki::{self, StagedAnki},
     exchange_archive,
     exchange_export::Written,
@@ -178,7 +178,7 @@ impl StagedAnki {
             None => {
                 let known = match self.begun.take() {
                     Some(begun) => begun,
-                    None => lock(runtime)?.anki_layouts()?,
+                    None => self.known(runtime)?,
                 };
                 let found = anki_layouts::find(readers, &self.source, &samples, known, until)?;
                 let (read, total) = samples.read(&found);
@@ -192,6 +192,7 @@ impl StagedAnki {
         // Another device may have decided meanwhile.
         for (key, known) in lock(runtime)?.anki_layouts()? {
             if !self.decided.contains(&key)
+                && !known.is_own()
                 && let Some(layout) = layouts.get_mut(&key)
             {
                 *layout = known;
@@ -202,7 +203,39 @@ impl StagedAnki {
         Ok(samples)
     }
 
-    /// Nothing has to be asked about notes that mLearn wrote and that are all here.
+    /// The setups that are here. One that only stood because every note of the deck was an item of ours
+    /// goes once there is another note.
+    fn known(&self, runtime: &Mutex<Runtime>) -> Result<Layouts, Failure> {
+        let mut layouts = lock(runtime)?.anki_layouts()?;
+        let own = layouts.iter().filter(|(_, layout)| layout.is_own());
+        let own: Vec<_> = own.map(|(key, _)| *key).collect();
+        if !own.is_empty() {
+            let written = Written::read(runtime)?;
+            for key in own {
+                if self.package_of(runtime, &written, key)?.is_none() {
+                    layouts.remove(&key);
+                }
+            }
+        }
+        Ok(layouts)
+    }
+
+    /// The package of the items that the notes of a deck are, if every one of them is here.
+    fn package_of(
+        &self,
+        runtime: &Mutex<Runtime>,
+        written: &Written,
+        key: LayoutKey,
+    ) -> Result<Option<String>, Failure> {
+        let mine = self.source.notes.iter();
+        let mine = mine.filter(|note| (note.kind, note.deck()) == (key.kind, key.deck));
+        let package = lock(runtime)?
+            .store
+            .anki_package(mine.map(|note| (note.id, written.item(note))));
+        package.map_err(stored)
+    }
+
+    /// Nothing has to be asked about notes that mLearn wrote or sent and that are all here.
     fn with_own(
         &self,
         runtime: &Mutex<Runtime>,
@@ -210,19 +243,20 @@ impl StagedAnki {
         mut layouts: Layouts,
     ) -> Result<Layouts, Failure> {
         let written = Written::read(runtime)?;
-        for (key, layout) in &mut layouts {
-            if key.kind != own_kind() || layout.setup.left_out || layout.is_importable(readers) {
+        let is_open = |layout: &Layout| !layout.setup.left_out && !layout.is_importable(readers);
+        let open = layouts.iter().filter(|(_, layout)| is_open(layout));
+        let open: Vec<_> = open.map(|(key, _)| *key).collect();
+        for key in open {
+            let Some(package) = self.package_of(runtime, &written, key)? else {
                 continue;
-            }
-            let mine = self.source.notes.iter();
-            let mine = mine.filter(|note| (note.kind, note.deck()) == (key.kind, key.deck));
-            let package = lock(runtime)?
-                .store
-                .anki_package(mine.map(|note| (note.id, written.item(note))));
-            if let Some(package) = package.map_err(stored)?
-                && let Some(own) = anki_layouts::own(readers, &package)?
-            {
-                *layout = own;
+            };
+            let own = if key.kind == own_kind() {
+                anki_layouts::own(readers, &package)?
+            } else {
+                anki_layouts::known(readers, &layouts, key.kind, &package)?
+            };
+            if let Some(own) = own {
+                layouts.insert(key, own);
             }
         }
         Ok(layouts)
@@ -482,11 +516,13 @@ impl ExchangeOwner {
         let samples = Samples::kept(runtime)?;
         let (_, total) = samples.read(&layouts);
         let worker = Worker::new(runtime, &readers);
+        let left = self.background.left(&worker, &layouts, &names.kinds)?;
+        let learner = lock(runtime)?.learner.learner.clone();
         Ok(AnkiLayouts {
             source,
             read: total as u32,
             total: total as u32,
-            left: left(&worker, &layouts, &names.kinds)?,
+            left: left.max(learner.uncounted()?),
             layouts: anki_layouts::view(&readers, &names, &samples, &layouts)?,
         })
     }
@@ -559,14 +595,10 @@ impl ExchangeOwner {
             }
         }
         let worker = Worker::new(runtime, &readers);
+        let kinds = lock(runtime)?.store.anki_names().map_err(stored)?.kinds;
         for (key, notes) in parts {
             let layout: &Layout = &layouts[&key];
-            let kind = anki
-                .source
-                .kinds
-                .get(&key.kind)
-                .cloned()
-                .unwrap_or_default();
+            let kind = kinds.get(&key.kind).cloned().unwrap_or_default();
             let mark = layout.mark(&kind, &readers)?;
             let (done, new): (Vec<_>, Vec<_>) = {
                 let runtime = lock(runtime)?;
@@ -584,6 +616,12 @@ impl ExchangeOwner {
             let new = lock(runtime)?.store.anki_notes(&new).map_err(stored)?;
             let mut files = |name: &str| anki.file(name);
             let part = worker.work_out(layout, &kind, &new, Some(&mut files), &mut issues)?;
+            let Worked::Done(part) = part else {
+                issues.add(ExchangeIssueReason::Invalid, &kind.name);
+                let doubted = worker.doubt(key, layout)?;
+                anki.layouts.get_or_insert_default().insert(key, doubted);
+                continue;
+            };
             tally.created += part.created;
             tally.updated += part.updated;
             tally.reused += part.reused;

@@ -1,10 +1,8 @@
 //! English package: UAX #29 spans, WordNet 3.0 exceptions and Morphy suffix rules.
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
 use mlearn_core::Capability;
-use mlearn_language_sdk::{
-    Call, Output, output,
-    serde_json::{self, Value},
-};
+use mlearn_language_sdk::{Call, Output, output};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod calls;
 mod catalog;
 mod grammar;
@@ -31,17 +29,24 @@ fn capabilities() -> Vec<Capability> {
         },
     ]
 }
-fn read(key: &str) -> Result<Option<Value>, String> {
-    mlearn_language_sdk::resource_get("lexicon.sqlite", key)?
-        .map(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
-        .transpose()
+/// Reads every record once during a call.
+fn remembering() -> impl Fn(&str) -> Result<Option<calls::Record>, String> {
+    let known = RefCell::new(BTreeMap::<String, Option<calls::Record>>::new());
+    move |key| {
+        if let Some(record) = known.borrow().get(key) {
+            return Ok(record.clone());
+        }
+        let record = mlearn_language_sdk::resource_get("lexicon.sqlite", key)?.map(Rc::new);
+        known.borrow_mut().insert(key.into(), record.clone());
+        Ok(record)
+    }
 }
 fn handle(call: Call) -> Result<Output, String> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
         };
-        return calls::handle(&call.capability, call.input, &read, &keys);
+        return calls::handle(&call.capability, call.input, &remembering(), &keys);
     }
     let answer = match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),
@@ -56,7 +61,7 @@ mlearn_language_sdk::export_plugin!(handle);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_language_sdk::serde_json::json;
+    use mlearn_language_sdk::serde_json::{Value, json};
     use morphology::candidates;
     use unicode_segmentation::UnicodeSegmentation;
     #[test]

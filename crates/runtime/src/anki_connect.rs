@@ -3,7 +3,7 @@
 use base64::Engine;
 use mlearn_core::{AnkiPeer, AnkiSettings, EXCHANGE_CHUNK, EXCHANGE_ITEMS};
 use mlearn_storage::anki_source::{
-    AnkiCard, AnkiKind, AnkiReview, AnkiSource, FIELD_BYTES, SourceNote, anki_name,
+    AnkiCard, AnkiKind, AnkiLook, AnkiReview, AnkiSource, FIELD_BYTES, SourceNote, anki_name,
 };
 use serde::{
     Deserialize, Deserializer,
@@ -335,11 +335,14 @@ impl Pulling {
             names.sort_unstable();
             place.insert(AnkiKind {
                 name: anki_name(name),
-                fields: names.into_iter().map(|(_, name)| anki_name(name)).collect(),
-                fronts: (0..)
-                    .zip(layouts.0)
-                    .map(|(ord, (_, card))| (ord, card.front))
-                    .collect(),
+                look: AnkiLook {
+                    fields: names.into_iter().map(|(_, name)| anki_name(name)).collect(),
+                    fronts: (0..)
+                        .zip(layouts.0)
+                        .map(|(ord, (_, card))| (ord, card.front))
+                        .collect(),
+                },
+                ..AnkiKind::default()
             });
         }
         Ok(Some(id))
@@ -377,6 +380,7 @@ impl Pulling {
                     ease: review.ease as u8,
                     interval_days: review.ivl.max(0),
                     duration_ms: review.time.clamp(0, i64::from(u32::MAX)) as u32,
+                    look: None,
                 });
                 let mut reviews: Vec<_> = reviews.collect();
                 reviews.sort_by_key(|review| review.id);

@@ -53,7 +53,7 @@ fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
             handle(
                 "check",
                 json!({"task":task,"response":response}),
-                &lookup,
+                &stored(lookup),
                 &keys
             )
             .is_err()

@@ -31,6 +31,13 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
     })
 }
 
+/// The same records as they are stored.
+fn stored(
+    lookup: impl Fn(&str) -> Result<Option<Value>, String>,
+) -> impl Fn(&str) -> Result<Option<Record>, String> {
+    move |key| Ok(lookup(key)?.map(|value| Rc::new(value.to_string().into_bytes())))
+}
+
 fn keys(_: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
     let (keys, next) = match after {
         None => (vec!["lemma/may", "lemma/stroll"], Some("lemma/stroll")),
@@ -44,7 +51,7 @@ fn keys(_: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, Strin
 }
 
 fn call<T: DeserializeOwned>(name: &str, value: Value) -> T {
-    serde_json::from_str(handle(name, value, &lookup, &keys).unwrap().get()).unwrap()
+    serde_json::from_str(handle(name, value, &stored(lookup), &keys).unwrap().get()).unwrap()
 }
 
 fn found(value: Value) -> LinksPage {
@@ -141,7 +148,7 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         handle(
             "links",
             json!({"of":"page","after":"other/1","limit":2}),
-            &lookup,
+            &stored(lookup),
             &keys
         )
         .is_err()
@@ -203,7 +210,15 @@ fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
         );
     }
     for item in ["wordnet:absent", "jmdict:1"] {
-        assert!(handle("ask", json!({"item":item,"links":[]}), &lookup, &keys).is_err());
+        assert!(
+            handle(
+                "ask",
+                json!({"item":item,"links":[]}),
+                &stored(lookup),
+                &keys
+            )
+            .is_err()
+        );
     }
 }
 
@@ -215,7 +230,7 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     };
     let spelling = "en:written/walk/n0002>form";
     let request = json!({"item":"wordnet:walk","links":[spelling]});
-    let page = handle("ask", request, &revealing, &keys).unwrap();
+    let page = handle("ask", request, &stored(revealing), &keys).unwrap();
     let page: AskPage = serde_json::from_str(page.get()).unwrap();
     assert!(page.questions.is_empty());
     assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);

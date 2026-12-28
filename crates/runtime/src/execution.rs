@@ -19,6 +19,9 @@ pub(super) enum Failure {
     Cancelled,
     #[error("Native language execution is busy; retry the action")]
     Busy,
+    /// The package was asked for more than one call may cost.
+    #[error("Plugin exhausted its fuel allowance")]
+    Exhausted,
     #[error("{1}")]
     Protocol(&'static str, String),
 }
@@ -90,6 +93,8 @@ impl Cancellation {
         output.map_err(|error| {
             if error.is_busy() {
                 Failure::Busy
+            } else if error.is_exhausted() {
+                Failure::Exhausted
             } else {
                 Failure::Operation(error.to_string())
             }
@@ -712,7 +717,7 @@ pub(super) fn encode(result: Result<Response, Failure>) -> String {
 }
 pub(super) fn error_response(error: &Failure) -> Response {
     let code = match &error {
-        Failure::Operation(_) => "operation_failed",
+        Failure::Operation(_) | Failure::Exhausted => "operation_failed",
         Failure::Cancelled => "cancelled",
         Failure::Busy => "busy",
         Failure::Protocol(code, _) => code,
