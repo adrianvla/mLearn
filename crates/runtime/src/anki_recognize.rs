@@ -458,12 +458,15 @@ fn is_far_off(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> bool {
     says().filter(|at| !is_read(*at)).count() * 2 > says().count()
 }
 
-/// Whether the notes are certainly about the language of this reading, or why not.
+/// Whether the notes are certainly about the language of this reading, or why not. That they are few
+/// is only said if nothing else speaks against it.
 fn doubt(guess: &Guess, rivals: &[&Guess], columns: &[Column], rows: usize) -> Option<AnkiReason> {
+    let few = (rows < ENOUGH).then_some(AnkiReason::Few);
+    doubt_in(guess, rivals, columns).or(few)
+}
+
+fn doubt_in(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> Option<AnkiReason> {
     let agrees = holds(guess.reading, MOST);
-    if rows < ENOUGH {
-        return Some(AnkiReason::Few);
-    }
     if guess.knows < if agrees { 0.7 } else { 0.9 } {
         return Some(AnkiReason::Partly);
     }
@@ -665,9 +668,38 @@ impl Readers {
         group: &Group,
         chosen: Option<&AnkiLanguage>,
     ) -> Result<Found, Failure> {
-        let columns = columns(group);
-        let guesses = self.list.iter().map(|reader| self.guess(reader, &columns));
-        let guesses = guesses.collect::<Result<Vec<_>, _>>()?;
+        let mut found = self.recognize_all(std::slice::from_ref(group), chosen)?;
+        Ok(found.remove(0))
+    }
+
+    /// The same for several groups. One package reads all of them before the next one does, because
+    /// only one is awake at a time and waking it takes longer than reading.
+    pub fn recognize_all(
+        &self,
+        groups: &[Group],
+        chosen: Option<&AnkiLanguage>,
+    ) -> Result<Vec<Found>, Failure> {
+        let columns: Vec<_> = groups.iter().map(columns).collect();
+        let mut guesses: Vec<_> = groups.iter().map(|_| Vec::new()).collect();
+        for reader in &self.list {
+            for (columns, guesses) in columns.iter().zip(&mut guesses) {
+                guesses.push(self.guess(reader, columns)?);
+            }
+        }
+        let each = groups.iter().zip(&columns).zip(&guesses);
+        let found =
+            each.map(|((group, columns), guesses)| self.judge(group, columns, guesses, chosen));
+        Ok(found.collect())
+    }
+
+    /// What the guesses of all packages, in their order, say together.
+    fn judge(
+        &self,
+        group: &Group,
+        columns: &[Column],
+        guesses: &[Option<Guess>],
+        chosen: Option<&AnkiLanguage>,
+    ) -> Found {
         let all: Vec<_> = guesses.iter().flatten().collect();
         let others = |at: usize| -> Vec<&Guess> {
             let others = guesses.iter().enumerate();
@@ -683,9 +715,9 @@ impl Readers {
                 .position(|reader| Some(&reader.id) == package);
             let guess = at.and_then(|at| Some((at, guesses[at].as_ref()?)));
             let Some((at, guess)) = guess else {
-                return Ok(unread(group, &columns, &all, (Some(chosen.clone()), sure)));
+                return unread(group, columns, &all, (Some(chosen.clone()), sure));
             };
-            let mut found = told(group, &columns, guess, &others(at), (chosen.clone(), sure));
+            let mut found = told(group, columns, guess, &others(at), (chosen.clone(), sure));
             // Only the language was said, so a word that the package hardly knows stays unsure.
             let doubt = match () {
                 () if group.rows.len() < ENOUGH => Some(AnkiReason::Few),
@@ -699,7 +731,7 @@ impl Readers {
                     (one.sure, one.reason) = (false, reason);
                 }
             }
-            return Ok(found);
+            return found;
         }
         let mut best: Option<(usize, &Guess)> = None;
         for (at, guess) in guesses.iter().enumerate() {
@@ -717,7 +749,7 @@ impl Readers {
                 .collect();
             let reason = open(&says, &all, AnkiReason::Partly);
             let none = finding(AnkiPart::Language, false, reason);
-            return Ok(unread(group, &columns, &all, (None, none)));
+            return unread(group, columns, &all, (None, none));
         };
         let reader = &self.list[at];
         let language = AnkiLanguage {
@@ -725,12 +757,12 @@ impl Readers {
             name: reader.label.clone(),
         };
         let others = others(at);
-        let doubt = doubt(guess, &others, &columns, group.rows.len());
+        let doubt = doubt(guess, &others, columns, group.rows.len());
         let reason = doubt.unwrap_or(AnkiReason::Read);
         let sure = finding(AnkiPart::Language, doubt.is_none(), reason);
-        if doubt.is_some() && is_far_off(guess, &others, &columns) {
-            return Ok(unread(group, &columns, &all, (None, sure)));
+        if doubt.is_some() && is_far_off(guess, &others, columns) {
+            return unread(group, columns, &all, (None, sure));
         }
-        Ok(told(group, &columns, guess, &others, (language, sure)))
+        told(group, columns, guess, &others, (language, sure))
     }
 }

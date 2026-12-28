@@ -18,7 +18,7 @@ map|a folder for papers
 pet|a cap for your head
 ramp|a disaster
 rang|a position in an order
-rok|a skirt
+kind|a boy or a girl
 rooster|a timetable at school
 slang|a snake
 slot|a lock on a door
@@ -33,7 +33,7 @@ wit|the colour white
 worst|a sausage
 vet|fat, or very cool
 monster|a sample of something
-fabriek|a factory
+arm|the part of the body between the shoulder and the hand
 glad|slippery
 last|a burden or load
 lever|the liver

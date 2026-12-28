@@ -303,7 +303,7 @@ pub struct AnkiLayouts {
     pub source: Option<String>,
     /// Empty until all of them are read. Asking again goes on.
     pub layouts: Vec<AnkiLayout>,
-    /// How many are read of how many there are: the notes of a type in a deck count as one.
+    /// How many note types are read, of how many there are.
     pub read: u32,
     pub total: u32,
     /// Notes that are here and still wait to be worked out in the background.

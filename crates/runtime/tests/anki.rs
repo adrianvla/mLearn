@@ -1522,6 +1522,45 @@ fn decks_that_are_read_alike_are_one_row_until_one_of_them_differs() {
     settled(&runtime);
 }
 
+/// What the learner said about a note type counts for a few new notes of it in another deck, unless
+/// something speaks against it.
+#[test]
+fn a_small_deck_of_a_type_that_was_set_up_is_only_asked_about_if_it_differs() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let two = || vec!["Front", "Back"];
+    let english = anki_collections::english();
+    let rows = |from: usize, to: usize| -> Vec<Vec<String>> {
+        // Words that are spelled as hardly another language spells them.
+        let shows = |word: &str| {
+            ["th", "sh", "ee", "oo", "ea"]
+                .iter()
+                .any(|own| word.contains(own))
+        };
+        let rows = english.iter().filter(|row| shows(row[0]));
+        rows.skip(from)
+            .take(to - from)
+            .map(|row| vec![row[0].to_owned(), row[2].to_owned()])
+            .collect()
+    };
+    let source = stage(&runtime, &deck(two(), rows(0, 3)));
+    let first = layouts(&runtime, &source).remove(0);
+    assert_eq!(first["state"], "unsure", "{first}");
+    let found = set_up(&runtime, &source, &first, &first["setup"]);
+    assert_eq!(found[0]["state"], "ready", "{found:?}");
+    import(&runtime, &source);
+    let german = "Ufer|shore\nBrücke|bridge\nWald|forest";
+    let made = beside(
+        ["More", "Deutsch"],
+        deck(two(), rows(3, 6)),
+        deck(two(), picked(german, &[0, 1], 3)),
+    );
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(of_deck(&found, "More")["state"], "ready");
+    assert_eq!(of_deck(&found, "Deutsch")["state"], "unsure");
+}
+
 /// Both profiles give each other what the other one misses, as two paired devices do.
 fn sync(one: &Path, other: &Path) {
     let key = [7u8; 32];

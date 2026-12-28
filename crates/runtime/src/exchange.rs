@@ -181,7 +181,8 @@ impl StagedAnki {
                     None => lock(runtime)?.anki_layouts()?,
                 };
                 let found = anki_layouts::find(readers, &self.source, &samples, known, until)?;
-                if samples.read(&found) < samples.0.len() {
+                let (read, total) = samples.read(&found);
+                if read < total {
                     self.begun = Some(found);
                     return Ok(samples);
                 }
@@ -465,13 +466,13 @@ impl ExchangeOwner {
             let anki = anki_of(&mut staged, id)?;
             let samples = anki.find(runtime, &readers, Some(Instant::now() + SHOWN))?;
             let found = anki.layouts.as_ref();
-            let read = samples.read(found.or(anki.begun.as_ref()).ok_or_else(stale)?);
+            let (read, total) = samples.read(found.or(anki.begun.as_ref()).ok_or_else(stale)?);
             let layouts =
                 found.map(|found| anki_layouts::view(&readers, &anki.source, &samples, found));
             return Ok(AnkiLayouts {
                 layouts: layouts.transpose()?.unwrap_or_default(),
                 read: read as u32,
-                total: samples.0.len() as u32,
+                total: total as u32,
                 source,
                 left: 0,
             });
@@ -479,11 +480,12 @@ impl ExchangeOwner {
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let layouts = current(runtime, &readers)?;
         let samples = Samples::kept(runtime)?;
+        let (_, total) = samples.read(&layouts);
         let worker = Worker::new(runtime, &readers);
         Ok(AnkiLayouts {
             source,
-            read: samples.0.len() as u32,
-            total: samples.0.len() as u32,
+            read: total as u32,
+            total: total as u32,
             left: left(&worker, &layouts, &names.kinds)?,
             layouts: anki_layouts::view(&readers, &names, &samples, &layouts)?,
         })

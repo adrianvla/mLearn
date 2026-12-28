@@ -30,6 +30,8 @@ const VIEW_BYTES: usize = 480 * 1024;
 /// More note types and decks than this are no learner's collection.
 const LAYOUTS: usize = 1_000;
 const NAME_CHARS: usize = 128;
+/// So many decks are read by one package before the next one wakes.
+const TOGETHER: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Layout(pub KeptLayout);
@@ -72,7 +74,8 @@ impl Layout {
     }
 
     /// Whether the notes of another deck are read like these: nothing that is sure about them says
-    /// something else, and the same is asked.
+    /// something else, and the same is asked. If they are only too few to be sure, what the learner
+    /// said about the language of this type counts for them too.
     fn covers(&self, other: &Self) -> bool {
         let package = |layout: &Self| {
             let language = layout.setup.language.as_ref();
@@ -84,8 +87,14 @@ impl Layout {
                 || one.part == AnkiPart::Sentence && other.setup.fields.word.is_none();
             mine == theirs || !is_asked && (!one.sure || theirs == Some(&None))
         };
-        let both = [self, other];
-        both.iter().all(|layout| layout.is_sure(AnkiPart::Language))
+        let says = |layout: &Self, reason| {
+            let mut all = layout.findings.iter();
+            all.any(|one| one.part == AnkiPart::Language && one.reason == reason)
+        };
+        let is_known = other.is_sure(AnkiPart::Language)
+            || says(self, AnkiReason::Chosen) && says(other, AnkiReason::Few);
+        self.is_sure(AnkiPart::Language)
+            && is_known
             && package(self) == package(other)
             && other.findings.iter().all(agrees)
     }
@@ -201,10 +210,20 @@ impl Samples {
         Ok(Self(samples.collect::<Result<_, Failure>>()?))
     }
 
-    /// How many of them have a layout.
-    pub fn read(&self, layouts: &Layouts) -> usize {
-        let all = layouts.keys().map(|key| (key.kind, key.deck));
-        all.filter(|key| self.0.contains_key(key)).count()
+    /// How many note types have a layout in each of their decks, and how many there are.
+    pub fn read(&self, layouts: &Layouts) -> (usize, usize) {
+        let kinds = |keys: &mut dyn Iterator<Item = (i64, i64)>| -> BTreeSet<_> {
+            keys.map(|(kind, _)| kind).collect()
+        };
+        let is_open = |(kind, deck): &(i64, i64)| {
+            !layouts.contains_key(&LayoutKey {
+                kind: *kind,
+                deck: *deck,
+            })
+        };
+        let all = kinds(&mut self.0.keys().copied()).len();
+        let open = kinds(&mut self.0.keys().copied().filter(is_open)).len();
+        (all - open, all)
     }
 
     fn of_kind(&self, kind: i64) -> Vec<(i64, u32, &[SourceNote])> {
@@ -252,40 +271,41 @@ pub(crate) fn find(
     let packages = readers.revisions()?;
     let mut layouts = known;
     layouts.retain(|key, _| kinds.contains(&key.kind));
+    let mut open = Vec::new();
     for id in kinds {
-        let kind = source.kinds.get(&id).cloned().unwrap_or_default();
+        let mine = layouts.iter().filter(|(key, _)| key.kind == id);
+        let mine: Vec<_> = mine.map(|(_, layout)| layout).collect();
+        // The whole type was left out, so nobody has to be asked about another deck of it.
+        let is_unwanted = |layout: &&Layout| layout.setup.left_out && !layout.alone;
+        let unwanted = mine.first().filter(|_| mine.iter().all(is_unwanted));
+        let unwanted = unwanted.map(|layout| (*layout).clone());
         for (deck, _, notes) in samples.of_kind(id) {
             let key = LayoutKey { kind: id, deck };
-            if layouts.contains_key(&key) {
-                continue;
+            match &unwanted {
+                _ if layouts.contains_key(&key) => {}
+                Some(layout) => drop(layouts.insert(key, layout.clone())),
+                None => open.push((key, notes)),
             }
-            let mine = layouts.iter().filter(|(key, _)| key.kind == id);
-            let mine: Vec<_> = mine.map(|(_, layout)| layout).collect();
-            let is_unwanted = |layout: &&Layout| layout.setup.left_out && !layout.alone;
-            // The whole type was left out, so nobody has to be asked about another deck of it.
-            let like = match mine.first() {
-                Some(first) if mine.iter().all(is_unwanted) => Some((*first).clone()),
-                _ => None,
-            };
-            let layout = match like {
-                Some(like) => like,
-                None => {
-                    let found = readers.recognize(&group(&kind, notes), None)?;
-                    let found = Layout::found(found, &packages);
-                    let like = mine
-                        .iter()
-                        .find(|layout| !layout.setup.left_out && layout.covers(&found));
-                    let like = like.map(|layout| KeptLayout {
-                        alone: false,
-                        ..(***layout).clone()
-                    });
-                    like.map_or(found, Layout)
-                }
-            };
-            layouts.insert(key, layout);
-            if until.is_some_and(|until| Instant::now() >= until) {
-                return Ok(layouts);
-            }
+        }
+    }
+    for some in open.chunks(TOGETHER) {
+        let groups = some.iter().map(|(key, notes)| {
+            let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+            group(&kind, notes)
+        });
+        let found = readers.recognize_all(&groups.collect::<Vec<_>>(), None)?;
+        for ((key, _), found) in some.iter().zip(found) {
+            let found = Layout::found(found, &packages);
+            let mut mine = layouts.iter().filter(|(known, _)| known.kind == key.kind);
+            let like = mine.find(|(_, layout)| !layout.setup.left_out && layout.covers(&found));
+            let like = like.map(|(_, layout)| KeptLayout {
+                alone: false,
+                ..layout.0.clone()
+            });
+            layouts.insert(*key, like.map_or(found, Layout));
+        }
+        if until.is_some_and(|until| Instant::now() >= until) {
+            break;
         }
     }
     Ok(layouts)

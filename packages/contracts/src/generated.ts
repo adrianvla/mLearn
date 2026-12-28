@@ -292,7 +292,7 @@ source: string | null,
  */
 layouts: Array<AnkiLayout>,
 /**
- * How many are read of how many there are: the notes of a type in a deck count as one.
+ * How many note types are read, of how many there are.
  */
 read: number, total: number,
 /**
