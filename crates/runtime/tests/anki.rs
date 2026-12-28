@@ -13,6 +13,7 @@ use std::{
     fs,
     io::Read,
     path::Path,
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -33,20 +34,26 @@ fn few(name: &str) -> Collection {
     made
 }
 
-fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPlugin> + 'a {
+/// A file of the packages, read once for all tests. The dictionaries are large.
+fn artifact(path: &str) -> &'static [u8] {
+    static READ: Mutex<BTreeMap<String, &'static [u8]>> = Mutex::new(BTreeMap::new());
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
-    let manifests: Vec<Manifest> =
-        serde_json::from_slice(&fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
+    let read = || fs::read(artifacts.join(path)).unwrap().leak() as &[u8];
+    let mut all = READ.lock().unwrap();
+    all.entry(path.to_owned()).or_insert_with(read)
+}
+
+fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPlugin> + 'a {
+    let manifests: Vec<Manifest> = serde_json::from_slice(artifact("bundle.json")).unwrap();
     let wanted = manifests
         .into_iter()
         .filter(|manifest| packages.contains(&manifest.id.as_str()));
-    wanted.map(move |manifest| {
-        let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
+    wanted.map(|manifest| {
         let assets = manifest.assets.iter();
         BundledPlugin {
-            code: read(&manifest.code.path),
+            code: artifact(&manifest.code.path).to_vec(),
             assets: assets
-                .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))
+                .map(|(key, asset)| (key.clone(), artifact(&asset.path).into()))
                 .collect(),
             manifest,
         }
@@ -1387,18 +1394,25 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
     assert!(wrong.is_empty(), "sure and wrong: {wrong:?}");
 }
 
-/// A word stands in a sentence in another form, and only its language knows that it is the same one.
+/// Nothing is taken in here, so what one deck is does not depend on the one before.
 #[test]
-fn a_sentence_with_another_form_of_the_word_proves_it() {
-    let verbs = include_str!("support/anki_words/verbs.txt");
+fn a_deck_is_sure_with_a_proof_and_the_reason_is_true_without_one() {
     let profile = tempfile::tempdir().unwrap();
     let runtime = open(profile.path(), &BOTH);
+    a_sentence_with_another_form_of_the_word_proves_it(&runtime);
+    nothing_is_called_unread_that_an_installed_language_reads(&runtime);
+    five_notes_are_sure_only_if_the_dictionary_confirms_them(&runtime);
+}
+
+/// A word stands in a sentence in another form, and only its language knows that it is the same one.
+fn a_sentence_with_another_form_of_the_word_proves_it(runtime: &RuntimeExecutor) {
+    let verbs = include_str!("support/anki_words/verbs.txt");
     let made = deck(
         vec!["Word", "Meaning", "Sentence"],
         picked(verbs, &[1, 0, 2], 12),
     );
-    let source = stage(&runtime, &made);
-    let layout = layouts(&runtime, &source).remove(0);
+    let source = stage(runtime, &made);
+    let layout = layouts(runtime, &source).remove(0);
     assert_eq!(
         layout["setup"]["language"]["packageId"], JAPANESE,
         "{layout}"
@@ -1412,14 +1426,11 @@ fn a_sentence_with_another_form_of_the_word_proves_it() {
 }
 
 /// "No installed language could read this" is only said where it is true.
-#[test]
-fn nothing_is_called_unread_that_an_installed_language_reads() {
+fn nothing_is_called_unread_that_an_installed_language_reads(runtime: &RuntimeExecutor) {
     let verbs = include_str!("support/anki_words/verbs.txt");
     let names = vec!["English", "Japanese", "Sentence", "Translation"];
-    let profile = tempfile::tempdir().unwrap();
-    let runtime = open(profile.path(), &BOTH);
-    let source = stage(&runtime, &deck(names, picked(verbs, &[0, 1, 2, 3], 12)));
-    let layout = layouts(&runtime, &source).remove(0);
+    let source = stage(runtime, &deck(names, picked(verbs, &[0, 1, 2, 3], 12)));
+    let layout = layouts(runtime, &source).remove(0);
     let mut findings = layout["findings"].as_array().unwrap().iter();
     assert!(findings.all(|one| one["reason"] != "unread"), "{layout}");
 }
@@ -1863,8 +1874,7 @@ fn pull(runtime: &RuntimeExecutor) -> Value {
 #[test]
 fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
     const DAY: i64 = 86_400_000;
-    let with = |front: &'static str, eases: &[i64]| {
-        let mut made = sure(12);
+    let shown = |mut made: Collection, front: &'static str, eases: &[i64]| {
         made.kinds[0].cards[0].1 = front;
         for (at, note) in made.notes.iter_mut().enumerate() {
             let reviews = eases.iter().zip(1..).map(|(ease, day)| anki_collections::Review {
@@ -1877,6 +1887,7 @@ fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
         }
         made
     };
+    let with = |front, eases: &[i64]| shown(sure(12), front, eases);
     let (word, meaning) = ("{{Word}}", "{{Meaning}}");
     for is_live in [false, true] {
         let profile = tempfile::tempdir().unwrap();
@@ -1942,17 +1953,22 @@ fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
         settled(&runtime);
         let again = copied(profile.path());
         assert!(again.iter().all(|(id, answer)| meant(answer) == meant(&all[id])));
-    }
 
-    // The front held the answer. That it does not any more proves nothing about what was answered then.
-    let profile = tempfile::tempdir().unwrap();
-    let runtime = open(profile.path(), &BOTH);
-    for front in ["{{Word}}<br>{{Meaning}}", word] {
-        let source = stage(&runtime, &with(front, &[3, 3]));
-        import(&runtime, &source);
-        settled(&runtime);
-        assert_eq!(copied(profile.path()).len(), 24);
-        assert_eq!(states(profile.path()), BTreeMap::new(), "{front}");
+        // The front of another type, with other words, held the answer. That it does not any more proves
+        // nothing about what was answered then.
+        let before = states(profile.path());
+        for front in ["{{Word}}<br>{{Meaning}}", word] {
+            let mut made = sure(24);
+            made.notes.drain(..12);
+            let mut made = shown(made, front, &[3, 3]);
+            made.kinds[0].id += 1;
+            for note in &mut made.notes {
+                (note.id, note.kind) = (note.id + 500_000, made.kinds[0].id);
+                note.cards[0].id += 500_000;
+            }
+            assert_eq!(take(&made).len(), 72);
+            assert_eq!(states(profile.path()), before, "{front}");
+        }
     }
 }
 
@@ -2116,8 +2132,7 @@ fn a_hint_on_the_front_leaves_the_help_open() {
 }
 
 /// Five notes are the fewest that can be sure, and only if the dictionary confirms them.
-#[test]
-fn five_notes_are_sure_only_if_the_dictionary_confirms_them() {
+fn five_notes_are_sure_only_if_the_dictionary_confirms_them(runtime: &RuntimeExecutor) {
     let words = anki_collections::japanese();
     let rows = |count: usize| {
         let rows = words.iter().take(count);
@@ -2125,10 +2140,8 @@ fn five_notes_are_sure_only_if_the_dictionary_confirms_them() {
             .collect::<Vec<_>>()
     };
     for (count, state) in [(4, "unsure"), (5, "ready")] {
-        let profile = tempfile::tempdir().unwrap();
-        let runtime = open(profile.path(), &BOTH);
-        let source = stage(&runtime, &deck(vec!["A", "B", "C"], rows(count)));
-        let layout = layouts(&runtime, &source).remove(0);
+        let source = stage(runtime, &deck(vec!["A", "B", "C"], rows(count)));
+        let layout = layouts(runtime, &source).remove(0);
         println!("{count}: {layout}");
         assert_eq!(layout["state"], state, "{count}");
     }
