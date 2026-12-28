@@ -1,5 +1,5 @@
 //! What can be asked, as the packages say it, in the words of the brain.
-use super::shortlist::Short;
+use super::shortlist::{MOST, Short};
 use crate::{
     Installed,
     execution::{Cancellation, Failure},
@@ -249,8 +249,9 @@ pub(super) fn releases(packages: &Packages) -> Result<BTreeMap<String, String>, 
 }
 
 impl Askable {
-    /// Adds what follows from the subjects and the plans. Until everything is compared again,
-    /// what could win before and everything new can win.
+    /// Adds what follows from the subjects and the plans. Until everything is compared again, what
+    /// could win before can win, and what is new. An import brings thousands at once, and nobody
+    /// chooses among so many: then the new ones wait among the spare ones.
     pub fn complete(mut self, planned: &[Planned], before: &Self) -> Self {
         let each = self.subjects.iter().flat_map(|subject| {
             let places = 0..subject.told.questions.len();
@@ -260,16 +261,18 @@ impl Askable {
         self.wishes = self.wishes(planned);
         let place = |(subject, at): &(Arc<Subject>, usize)| (Arc::as_ptr(subject), *at);
         let known: HashSet<_> = before.all.iter().map(place).collect();
-        let still = |before_them: &[usize]| {
+        let is_new = |one: &(_, usize)| !known.contains(one);
+        let has_few = self.all.iter().map(place).filter(is_new).count() <= MOST;
+        let still = |before_them: &[usize], takes_new: bool| {
             let could = before_them.iter().map(|&at| place(&before.all[at]));
             let could: HashSet<_> = could.collect();
             let each = self.all.iter().map(place).enumerate();
-            let each = each.filter(|(_, one)| could.contains(one) || !known.contains(one));
+            let each = each.filter(|(_, one)| could.contains(one) || takes_new && is_new(one));
             each.map(|(at, _)| at).collect()
         };
         self.short = Short {
-            first: still(&before.short.first),
-            spare: still(&before.short.spare),
+            first: still(&before.short.first, has_few),
+            spare: still(&before.short.spare, true),
         };
         self
     }

@@ -9,7 +9,7 @@ const BLOCK: usize = 64;
 /// So many are kept: what was answered waits, so each answer takes one off the list, and it has to
 /// last until the next one is made. These few blocks are compared after every answer. More equally
 /// good questions than this are represented by a draw.
-const MOST: usize = 4 * BLOCK;
+pub(super) const MOST: usize = 4 * BLOCK;
 
 /// The questions that can still be chosen, each in the old order.
 #[derive(Clone, Default)]
