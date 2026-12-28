@@ -1510,6 +1510,7 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
             let t = now_ms() - days_ago * DAY + at * 1_000;
             let answer = json!({"k": "answer/1", "at": "anki", "rel": {TIDE: "1"}, "cue": [], "aid": [],
                 "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
+                "item": {"item": format!("card-{}", at % 10), "question": "old"},
                 "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});
             match Event::parse(&answer.to_string()).unwrap() {
                 Event::Answer(answer) => answer,
@@ -1550,11 +1551,17 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
         "the own answer counts at once"
     );
     assert_eq!(answers(&asked, &boat), known, "what was copied waits");
+    assert_eq!(
+        asked.uncounted().unwrap(),
+        10,
+        "and nobody is told otherwise"
+    );
     drop((app, asked));
     let app = open(profile.path());
     let whole = learner(&app);
     let now = now_ms();
     assert!(answers(&whole, &boat) > known, "it counts in the end");
+    assert_eq!(whole.uncounted().unwrap(), 0);
     // Worked in behind a running app it comes to the same as read from the start.
     copy(&water, 640, 700, 400);
     let behind = numbers(&learner(&app), &[boat.clone(), water.clone()], now);

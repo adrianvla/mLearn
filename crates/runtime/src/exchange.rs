@@ -516,11 +516,13 @@ impl ExchangeOwner {
         let samples = Samples::kept(runtime)?;
         let (_, total) = samples.read(&layouts);
         let worker = Worker::new(runtime, &readers);
+        let left = self.background.left(&worker, &layouts, &names.kinds)?;
+        let learner = lock(runtime)?.learner.learner.clone();
         Ok(AnkiLayouts {
             source,
             read: total as u32,
             total: total as u32,
-            left: self.background.left(&worker, &layouts, &names.kinds)?,
+            left: left.max(learner.uncounted()?),
             layouts: anki_layouts::view(&readers, &names, &samples, &layouts)?,
         })
     }

@@ -306,7 +306,8 @@ pub struct AnkiLayouts {
     /// How many note types are read, of how many there are.
     pub read: u32,
     pub total: u32,
-    /// Notes that are here and still wait to be worked out in the background.
+    /// Notes that are here and still wait to be worked out in the background, or whose answers do not
+    /// count yet.
     pub left: u32,
 }
 

@@ -296,7 +296,8 @@ layouts: Array<AnkiLayout>,
  */
 read: number, total: number,
 /**
- * Notes that are here and still wait to be worked out in the background.
+ * Notes that are here and still wait to be worked out in the background, or whose answers do not
+ * count yet.
  */
 left: number, };
 
