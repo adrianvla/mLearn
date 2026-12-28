@@ -23,7 +23,7 @@ use std::{
 /// As many notes of a layout are looked at.
 pub(crate) const SAMPLE: usize = MAX_SAMPLE;
 /// Fewer notes tell nothing.
-const ENOUGH: usize = 5;
+pub(crate) const ENOUGH: usize = 5;
 /// How many fields are tried as the word, the best known first.
 const TRIED: usize = 3;
 /// Nearly all of a field.

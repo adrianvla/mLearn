@@ -178,7 +178,7 @@ impl StagedAnki {
             None => {
                 let known = match self.begun.take() {
                     Some(begun) => begun,
-                    None => lock(runtime)?.anki_layouts()?,
+                    None => self.known(runtime)?,
                 };
                 let found = anki_layouts::find(readers, &self.source, &samples, known, until)?;
                 let (read, total) = samples.read(&found);
@@ -192,6 +192,7 @@ impl StagedAnki {
         // Another device may have decided meanwhile.
         for (key, known) in lock(runtime)?.anki_layouts()? {
             if !self.decided.contains(&key)
+                && !known.is_own()
                 && let Some(layout) = layouts.get_mut(&key)
             {
                 *layout = known;
@@ -202,7 +203,39 @@ impl StagedAnki {
         Ok(samples)
     }
 
-    /// Nothing has to be asked about notes that mLearn wrote and that are all here.
+    /// The setups that are here. One that only stood because every note of the deck was an item of ours
+    /// goes once there is another note.
+    fn known(&self, runtime: &Mutex<Runtime>) -> Result<Layouts, Failure> {
+        let mut layouts = lock(runtime)?.anki_layouts()?;
+        let own = layouts.iter().filter(|(_, layout)| layout.is_own());
+        let own: Vec<_> = own.map(|(key, _)| *key).collect();
+        if !own.is_empty() {
+            let written = Written::read(runtime)?;
+            for key in own {
+                if self.package_of(runtime, &written, key)?.is_none() {
+                    layouts.remove(&key);
+                }
+            }
+        }
+        Ok(layouts)
+    }
+
+    /// The package of the items that the notes of a deck are, if every one of them is here.
+    fn package_of(
+        &self,
+        runtime: &Mutex<Runtime>,
+        written: &Written,
+        key: LayoutKey,
+    ) -> Result<Option<String>, Failure> {
+        let mine = self.source.notes.iter();
+        let mine = mine.filter(|note| (note.kind, note.deck()) == (key.kind, key.deck));
+        let package = lock(runtime)?
+            .store
+            .anki_package(mine.map(|note| (note.id, written.item(note))));
+        package.map_err(stored)
+    }
+
+    /// Nothing has to be asked about notes that mLearn wrote or sent and that are all here.
     fn with_own(
         &self,
         runtime: &Mutex<Runtime>,
@@ -210,19 +243,20 @@ impl StagedAnki {
         mut layouts: Layouts,
     ) -> Result<Layouts, Failure> {
         let written = Written::read(runtime)?;
-        for (key, layout) in &mut layouts {
-            if key.kind != own_kind() || layout.setup.left_out || layout.is_importable(readers) {
+        let is_open = |layout: &Layout| !layout.setup.left_out && !layout.is_importable(readers);
+        let open = layouts.iter().filter(|(_, layout)| is_open(layout));
+        let open: Vec<_> = open.map(|(key, _)| *key).collect();
+        for key in open {
+            let Some(package) = self.package_of(runtime, &written, key)? else {
                 continue;
-            }
-            let mine = self.source.notes.iter();
-            let mine = mine.filter(|note| (note.kind, note.deck()) == (key.kind, key.deck));
-            let package = lock(runtime)?
-                .store
-                .anki_package(mine.map(|note| (note.id, written.item(note))));
-            if let Some(package) = package.map_err(stored)?
-                && let Some(own) = anki_layouts::own(readers, &package)?
-            {
-                *layout = own;
+            };
+            let own = if key.kind == own_kind() {
+                anki_layouts::own(readers, &package)?
+            } else {
+                anki_layouts::known(readers, &layouts, key.kind, &package)?
+            };
+            if let Some(own) = own {
+                layouts.insert(key, own);
             }
         }
         Ok(layouts)

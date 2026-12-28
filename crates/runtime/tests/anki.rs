@@ -661,12 +661,7 @@ fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
     assert_eq!((&said["created"], &said["reviews"]), (&json!(0), &json!(1)));
 
     for reviews in [1, 0] {
-        let (mut offset, mut source) = (json!(0), Value::Null);
-        while !offset.is_null() {
-            let step = exchange(&runtime, json!({"action": "pull_anki", "offset": offset}));
-            offset = step["progress"]["next"].clone();
-            source = step["progress"]["source"].clone();
-        }
+        let source = pull(&runtime);
         for _ in 0..2 {
             confirm(&runtime, &source, |_| {
                 json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
@@ -1092,12 +1087,7 @@ fn a_file_and_a_running_anki_give_the_same_answers() {
     let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
         "endpoint": format!("http://0.0.0.0:{port}"), "deck": "", "noteType": ""});
     exchange(&runtime, command);
-    let (mut offset, mut source) = (json!(0), Value::Null);
-    while !offset.is_null() {
-        let step = exchange(&runtime, json!({"action": "pull_anki", "offset": offset}));
-        offset = step["progress"]["next"].clone();
-        source = step["progress"]["source"].clone();
-    }
+    let source = pull(&runtime);
     assert_eq!(from_file, layouts(&runtime, &source), "one form for both");
     confirm(&runtime, &source, right);
     import(&runtime, &source);
@@ -1743,43 +1733,129 @@ fn a_deck_that_a_package_fails_on_stops_no_other_deck() {
     assert_eq!(out, 12, "the Japanese deck was worked out");
 }
 
-/// What the learner said about a note type counts for a few new notes of it in another deck, unless
-/// something speaks against it.
+/// What the learner said about one deck is no proof for another one of its type. It is asked about with
+/// that setup filled in, under its own name, and one tap is enough.
 #[test]
-fn a_small_deck_of_a_type_that_was_set_up_is_only_asked_about_if_it_differs() {
+fn a_small_deck_of_a_type_that_was_set_up_is_asked_about_with_that_setup() {
     let profile = tempfile::tempdir().unwrap();
     let runtime = open(profile.path(), &BOTH);
     let two = || vec!["Front", "Back"];
     let english = anki_collections::english();
-    let rows = |from: usize, to: usize| -> Vec<Vec<String>> {
-        // Words that are spelled as hardly another language spells them.
-        let shows = |word: &str| {
-            ["th", "sh", "ee", "oo", "ea"]
-                .iter()
-                .any(|own| word.contains(own))
-        };
-        let rows = english.iter().filter(|row| shows(row[0]));
-        rows.skip(from)
-            .take(to - from)
-            .map(|row| vec![row[0].to_owned(), row[2].to_owned()])
-            .collect()
-    };
-    let source = stage(&runtime, &deck(two(), rows(0, 3)));
+    // Explained in Japanese, so nobody but the learner says which of the two is learned.
+    let rows = english.iter().take(35);
+    let rows = rows.map(|row| vec![row[0].to_owned(), row[3].to_owned()]);
+    let mut big = deck(two(), rows.collect());
+    big.decks = vec![(1, "English")];
+    for note in &mut big.notes {
+        note.cards[0].deck = 1;
+    }
+    let source = stage(&runtime, &big);
     let first = layouts(&runtime, &source).remove(0);
-    assert_eq!(first["state"], "unsure", "{first}");
-    let found = set_up(&runtime, &source, &first, &first["setup"]);
-    assert_eq!(found[0]["state"], "ready", "{found:?}");
-    import(&runtime, &source);
+    assert_eq!(first["importable"], false, "{first}");
+    let setup = json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
+        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+    for _ in 0..2 {
+        confirm(&runtime, &source, |_| setup.clone());
+    }
+    assert_eq!(import(&runtime, &source)["created"], 35);
+    settled(&runtime);
+
+    let shared = "Gift|something that kills you\nWinter|the cold season\n\
+        Hand|the part at the end of the arm\nWind|air that moves";
     let german = "Ufer|shore\nBrücke|bridge\nWald|forest";
-    let made = beside(
-        ["More", "Deutsch"],
-        deck(two(), rows(3, 6)),
-        deck(two(), picked(german, &[0, 1], 3)),
-    );
+    let mut made = together(vec![
+        ("English", big),
+        ("Deutsch", deck(two(), picked(shared, &[0, 1], 4))),
+        ("Andere", deck(two(), picked(german, &[0, 1], 3))),
+    ]);
+    let kind = made.kinds[0].id;
+    made.kinds.truncate(1);
+    for note in &mut made.notes {
+        note.kind = kind;
+    }
     let source = stage(&runtime, &made);
     let found = layouts(&runtime, &source);
-    assert_eq!(of_deck(&found, "More")["state"], "ready");
-    assert_eq!(of_deck(&found, "Deutsch")["state"], "unsure");
+    assert_eq!(of_deck(&found, "English")["state"], "ready");
+    for name in ["Deutsch", "Andere"] {
+        let small = of_deck(&found, name);
+        assert_eq!(small["state"], "unsure", "{small}");
+        assert_eq!(small["importable"], false, "{small}");
+        assert_eq!(small["setup"], setup, "{small}");
+        assert_eq!(small["findings"][0]["reason"], "few", "{small}");
+    }
+    let said = import(&runtime, &source);
+    assert_eq!(said["created"], 0, "nothing comes in before the answer");
+    settled(&runtime);
+
+    // One tap for one of them says nothing about the other.
+    let source = stage(&runtime, &made);
+    let small = of_deck(&found, "Deutsch");
+    let found = set_up(&runtime, &source, small, &small["setup"]);
+    assert_eq!(of_deck(&found, "Deutsch")["state"], "ready");
+    assert_eq!(of_deck(&found, "Andere")["state"], "unsure");
+}
+
+/// mLearn knows what it sent, so nothing is asked about it, whichever deck it was sent to.
+#[test]
+fn an_item_sent_to_another_deck_of_a_type_comes_back_without_a_question() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let rows = anki_collections::english().into_iter().take(40);
+    let rows = rows.map(|row| vec![row[0].to_owned(), row[2].to_owned()]);
+    let mut made = deck(vec!["Front", "Back"], rows.collect());
+    made.decks = vec![(1, "Words"), (2, "Mine")];
+    for note in &mut made.notes {
+        note.cards[0].deck = 1;
+    }
+    let source = stage(&runtime, &made);
+    assert_eq!(layouts(&runtime, &source)[0]["state"], "ready");
+    import(&runtime, &source);
+    settled(&runtime);
+    create(&runtime, "pebble", "a small round stone");
+
+    let kind = made.kinds[0].name;
+    let (address, live) = serve(made.live());
+    let port = address.rsplit(':').next().unwrap();
+    let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+        "endpoint": format!("http://0.0.0.0:{port}"), "deck": "Mine", "noteType": kind});
+    exchange(&runtime, command);
+    let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
+    assert_eq!(sent["sent"]["sent"], 1, "{sent}");
+    let source = pull(&runtime);
+    let found = layouts(&runtime, &source);
+    let mine = found.iter().find(|one| deck_names(one).contains(&"Mine"));
+    assert_eq!(mine.unwrap()["state"], "ready", "{found:?}");
+    assert_eq!(import(&runtime, &source)["created"], 0);
+
+    // Another note beside it is not from here, so now somebody has to say what the deck is.
+    settled(&runtime);
+    {
+        let mut live = live.lock().unwrap();
+        let id = 1_900_000_000_000_i64;
+        let mut note = live["notes"].as_array().unwrap().last().unwrap().clone();
+        (note["noteId"], note["cards"]) = (json!(id), json!([id]));
+        note["fields"]["Front"]["value"] = json!("Gift");
+        let mut card = live["cards"].as_array().unwrap().last().unwrap().clone();
+        (card["cardId"], card["note"]) = (json!(id), json!(id));
+        live["notes"].as_array_mut().unwrap().push(note);
+        live["cards"].as_array_mut().unwrap().push(card);
+    }
+    let source = pull(&runtime);
+    let found = layouts(&runtime, &source);
+    let mine = of_deck(&found, "Mine");
+    assert_eq!(mine["state"], "unsure", "{found:?}");
+    assert_eq!(mine["setup"]["language"]["packageId"], ENGLISH);
+}
+
+/// Gets every note of the running Anki and gives the name they are staged under.
+fn pull(runtime: &RuntimeExecutor) -> Value {
+    let (mut offset, mut source) = (json!(0), Value::Null);
+    while !offset.is_null() {
+        let step = exchange(runtime, json!({"action": "pull_anki", "offset": offset}));
+        offset = step["progress"]["next"].clone();
+        source = step["progress"]["source"].clone();
+    }
+    source
 }
 
 /// Both profiles give each other what the other one misses, as two paired devices do.

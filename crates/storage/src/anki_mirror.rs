@@ -4,6 +4,7 @@ use crate::{
     ANKI_NOTE, ProfileStore, StorageError,
     anki_collection::own_kind,
     anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
+    anki_storage,
     devices::{self, EntryKind, JournalEntry},
 };
 use mlearn_core::{AnkiFinding, AnkiSetup, MaterialId, history::Understood};
@@ -256,19 +257,22 @@ impl ProfileStore {
     }
 
     /// The package of the items that these notes are, if each of them is here and they agree. With
-    /// each note comes the item it was written from, if that is known.
+    /// each note comes the item it was written from, if that is known. One that was sent to a running
+    /// Anki is known by the number it got there.
     pub fn anki_package<'a>(
         &self,
         notes: impl IntoIterator<Item = (i64, Option<&'a MaterialId>)>,
     ) -> Result<Option<String>, StorageError> {
         let mut statement = self.connection.prepare_cached(
             "SELECT package_id FROM materials
-             WHERE id=coalesce((SELECT material_id FROM exchange_origins WHERE origin=?1),?2)",
+             WHERE id=coalesce((SELECT material_id FROM exchange_origins WHERE origin=?1),?2,
+                (SELECT material_id FROM external_memberships WHERE provider_id=?3 AND remote_id=?4))",
         )?;
+        let anki = anki_storage().provider_id;
         let mut one: Option<String> = None;
         for (note, item) in notes {
             let item = item.map(|item| item.0.as_str());
-            let known = params![format!("{ANKI_NOTE}{note}"), item];
+            let known = params![format!("{ANKI_NOTE}{note}"), item, anki, note.to_string()];
             let found = statement.query_row(known, |row| row.get(0));
             let found: Option<String> = found.optional()?;
             if found.is_none() || one.is_some() && one != found {
