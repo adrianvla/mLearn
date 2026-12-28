@@ -30,7 +30,11 @@ async function mount(contents: string) {
       name: 'presentation-stand-ins',
       setup(builder) {
         builder.onResolve({ filter: /^\.\.\/linguistic$/ }, () => ({ path: 'linguistic', namespace: 'linguistic' }));
-        builder.onLoad({ filter: /.*/, namespace: 'linguistic' }, () => ({ contents: 'export const forgetLanguages = () => {};' }));
+        builder.onLoad({ filter: /.*/, namespace: 'linguistic' }, () => ({ loader: 'tsx', resolveDir: resolve('.'), contents: `
+          export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
+          export const LanguageScope = ({ children }) => children;
+          export const WritingNotice = () => null;
+          export const forgetLanguages = () => {};` }));
         builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|@mlearn\/ui\/.*)$/ }, args => ({ path: args.path, namespace: 'presentation' }));
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
