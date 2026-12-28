@@ -1,5 +1,5 @@
 //! What the front of an Anki card showed: the template filled in. Which link a review tested depends on it.
-use crate::anki_text::{media, plain};
+use crate::anki_text::{furigana, media, plain, sounded};
 use mlearn_core::history::Shown;
 
 const LINES: usize = 16;
@@ -17,13 +17,45 @@ pub fn names(template: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The values of a note's fields. Where a front shows one with a furigana filter, a bracket in it
+/// says how the signs before it sound.
+#[must_use]
+pub fn values<'a>(
+    fronts: impl Iterator<Item = &'a String> + Clone,
+    names: &[String],
+    values: &[String],
+) -> Vec<String> {
+    let is_annotated = |name: &str| {
+        let mut tags = fronts.clone().flat_map(|front| front.split("{{").skip(1));
+        tags.any(|rest| {
+            let tag = rest.split_once("}}").map_or("", |(tag, _)| tag);
+            let mut parts = tag.rsplit(':').map(str::trim);
+            parts.next() == Some(name)
+                && parts.any(|filter| matches!(filter, "furigana" | "kanji" | "kana"))
+        })
+    };
+    let values = values.iter().enumerate();
+    let values = values.map(|(at, value)| match names.get(at) {
+        Some(name) if value.contains('[') && is_annotated(name) => furigana(value),
+        _ => value.clone(),
+    });
+    values.collect()
+}
+
+/// A front with its fields filled in.
+struct Front {
+    html: String,
+    /// The fields behind a hint. Nobody knows whether somebody opened it.
+    hints: Vec<String>,
+}
+
 /// Fills a front template in. Nothing for a template this cannot follow, such as a gap text.
-pub fn render(template: &str, fields: &[(String, String)]) -> Option<String> {
+fn render(template: &str, fields: &[(String, String)]) -> Option<Front> {
     let value = |name: &str| {
         let field = fields.iter().find(|(field, _)| field == name);
         field.map(|(_, value)| value.as_str())
     };
-    let mut out = String::new();
+    let (mut out, mut hints) = (String::new(), Vec::new());
     // Sections that are open, and whether each is shown.
     let mut sections: Vec<(String, bool)> = Vec::new();
     let mut rest = template;
@@ -51,9 +83,18 @@ pub fn render(template: &str, fields: &[(String, String)]) -> Option<String> {
             if parts.contains(&"cloze") {
                 return None;
             }
+            let value = value(name).unwrap_or_default();
             // A box to type into and a hint show nothing of the field.
-            if !parts.contains(&"type") && !parts.contains(&"hint") {
-                out.push_str(value(name).unwrap_or_default());
+            if parts.contains(&"hint") {
+                if !value.trim().is_empty() {
+                    hints.push(name.to_owned());
+                }
+            } else if parts.contains(&"kanji") {
+                out.push_str(&plain(value));
+            } else if parts.contains(&"kana") {
+                out.push_str(&sounded(value).unwrap_or_else(|| value.to_owned()));
+            } else if !parts.contains(&"type") {
+                out.push_str(value);
             }
         }
     }
@@ -61,18 +102,18 @@ pub fn render(template: &str, fields: &[(String, String)]) -> Option<String> {
         return None;
     }
     out.push_str(rest);
-    Some(out)
+    Some(Front { html: out, hints })
 }
 
 /// What a front shows of a note. What its template writes on every card is no part of the note.
 #[must_use]
 pub fn of_note(template: &str, fields: &[(String, String)]) -> Option<Vec<Shown>> {
-    let front = shown(&render(template, fields)?);
+    let front = render(template, fields)?.shown();
     let empty: Vec<_> = fields
         .iter()
         .map(|(name, _)| (name.clone(), String::new()))
         .collect();
-    let always = render(template, &empty).map(|bare| shown(&bare));
+    let always = render(template, &empty).map(|bare| bare.shown());
     let always = always.unwrap_or_default();
     Some(
         front
@@ -82,26 +123,29 @@ pub fn of_note(template: &str, fields: &[(String, String)]) -> Option<Vec<Shown>
     )
 }
 
-/// The lines and sounds of a finished front.
-pub fn shown(html: &str) -> Vec<Shown> {
-    let text = |value: &str| Shown {
-        ch: "text".into(),
-        v: value.chars().take(LINE_CHARS).collect(),
-        span: None,
-    };
-    let sound = |value: &str| Shown {
-        ch: "sound".into(),
-        ..text(value)
-    };
-    let sounds: Vec<Shown> = media(html)
-        .iter()
-        .filter(|name| html.contains(&format!("[sound:{name}]")))
-        .map(|name| sound(name))
-        .collect();
-    let lines = plain(html);
-    let mut all: Vec<_> = lines.lines().map(text).chain(sounds).collect();
-    all.truncate(LINES);
-    all
+impl Front {
+    /// Its lines, with the readings above them, its sounds and its hints.
+    fn shown(&self) -> Vec<Shown> {
+        let html = &self.html;
+        let shown = |ch: &str, value: &str| Shown {
+            ch: ch.into(),
+            v: value.chars().take(LINE_CHARS).collect(),
+            span: None,
+        };
+        let media = media(html).into_iter();
+        let sounds = media.filter(|name| html.contains(&format!("[sound:{name}]")));
+        let sounds: Vec<_> = sounds.map(|name| shown("sound", &name)).collect();
+        let lines = plain(html);
+        let mut readings = sounded(html).unwrap_or_default();
+        if readings == lines {
+            readings.clear();
+        }
+        // A hint decides what is known about the help, so a long text does not push it out.
+        let hints = self.hints.iter().map(|name| shown("hint", name));
+        let lines = lines.lines().chain(readings.lines());
+        let lines = lines.map(|line| shown("text", line));
+        hints.chain(lines).chain(sounds).take(LINES).collect()
+    }
 }
 
 #[cfg(test)]
@@ -115,9 +159,9 @@ mod tests {
             ("Empty", " "),
         ];
         let fields = fields.map(|(name, value)| (name.to_owned(), value.to_owned()));
-        let html = render(template, &fields)?;
         Some(
-            shown(&html)
+            render(template, &fields)?
+                .shown()
                 .into_iter()
                 .map(|shown| (shown.ch, shown.v))
                 .collect(),
@@ -138,9 +182,26 @@ mod tests {
             front("{{#Empty}}{{Word}}{{/Empty}}{{^Empty}}{{Sound}}{{/Empty}}"),
             Some(vec![sound])
         );
-        assert_eq!(front("{{hint:Word}}{{type:Word}}"), Some(vec![]));
+        assert_eq!(front("{{type:Word}}{{hint:Empty}}"), Some(vec![]));
+        let hint = ("hint".to_owned(), "Word".to_owned());
+        assert_eq!(front("{{hint:Word}}"), Some(vec![hint]));
         assert_eq!(front("{{cloze:Word}}"), None);
         assert_eq!(front("{{#Word}}open"), None);
+    }
+
+    #[test]
+    fn a_reading_above_the_word_is_shown_where_the_filter_shows_it() {
+        let lines = |template: &str| {
+            let (names, template) = ([String::from("Word")], template.to_owned());
+            let values = values([&template].into_iter(), &names, &["海岸[かいがん]".into()]);
+            let fields = names.into_iter().zip(values).collect::<Vec<_>>();
+            let shown = of_note(&template, &fields).unwrap().into_iter();
+            shown.map(|one| one.v).collect::<Vec<_>>()
+        };
+        assert_eq!(lines("{{furigana:Word}}"), ["海岸", "かいがん"]);
+        assert_eq!(lines("{{kanji:Word}}"), ["海岸"]);
+        assert_eq!(lines("{{kana:Word}}"), ["かいがん"]);
+        assert_eq!(lines("{{Word}}"), ["海岸[かいがん]"]);
     }
 
     #[test]

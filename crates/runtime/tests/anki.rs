@@ -1343,6 +1343,28 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
     assert!(wrong.is_empty(), "sure and wrong: {wrong:?}");
 }
 
+/// Nobody knows whether a hint on the front was opened, so the history does not say that there was
+/// no help.
+#[test]
+fn a_hint_on_the_front_leaves_the_help_open() {
+    let mut made = few("sides");
+    made.kinds[0].cards.truncate(1);
+    made.kinds[0].cards[0].1 = "{{Expression}}{{hint:Meaning}}";
+    for note in &mut made.notes {
+        note.cards.truncate(1);
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    import(&runtime, &source);
+    settled(&runtime);
+    let answers = copied(profile.path());
+    assert_eq!(answers.len(), made.reviews());
+    for answer in answers.values() {
+        assert!(answer.get("aid").is_none(), "{answer}");
+    }
+}
+
 /// Five notes are the fewest that can be sure, and only if the dictionary confirms them.
 #[test]
 fn five_notes_are_sure_only_if_the_dictionary_confirms_them() {

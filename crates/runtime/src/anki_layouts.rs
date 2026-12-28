@@ -132,7 +132,10 @@ pub(crate) fn group(kind: &AnkiKind, notes: &[SourceNote]) -> Group {
     let front = front.map_or_else(Vec::new, |front| anki_front::names(front));
     Group {
         front: front.into_iter().map(str::to_owned).collect(),
-        rows: notes.iter().map(|note| note.values.clone()).collect(),
+        rows: notes
+            .iter()
+            .map(|note| anki_front::values(kind.fronts.values(), &names, &note.values))
+            .collect(),
         names,
     }
 }
@@ -326,6 +329,7 @@ pub(crate) fn view(
             continue;
         }
         let width = some.iter().map(|note| note.values.len()).max();
+        let names = field_names(&kind, width.unwrap_or(0));
         let plain = |value: &String| cut(&anki_text::plain(value), EXAMPLE_BYTES).to_owned();
         // Notes with many filled fields say the most.
         let mut some: Vec<_> = some.iter().collect();
@@ -340,8 +344,10 @@ pub(crate) fn view(
                 text if text.is_empty() && value.contains("[sound:") => "♪".to_owned(),
                 text => text,
             };
-            note.values.iter().map(recorded).collect()
+            let values = anki_front::values(kind.fronts.values(), &names, &note.values);
+            values.iter().map(recorded).collect()
         });
+        let examples = examples.collect();
         views.push(AnkiLayout {
             note_type: key.kind.to_string(),
             deck: key.deck.map(|deck| deck.to_string()),
@@ -355,7 +361,7 @@ pub(crate) fn view(
             findings: layout.findings.clone(),
             state: layout.state(readers),
             importable: layout.is_importable(readers),
-            examples: examples.collect(),
+            examples,
         });
     }
     let order = |layout: &AnkiLayout| match layout.state {

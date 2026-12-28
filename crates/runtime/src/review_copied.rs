@@ -82,7 +82,8 @@ impl Questions<'_> {
             !text.is_empty() && lines.all(|line| texts.contains(&line))
         };
         let (has_phrase, has_meaning) = (shows(phrase), shows(meaning));
-        let has_sound = front.is_some_and(|front| front.iter().any(|shown| shown.ch == "sound"));
+        let has = |ch: &str| front.is_some_and(|front| front.iter().any(|shown| shown.ch == ch));
+        let has_sound = has("sound");
         // Any other text on the front, such as a sentence with the word in it, may have been read.
         let only = |text: &str| texts.iter().all(|line| says(text, line));
         let in_sentence = !phrase.is_empty() && texts.iter().any(|line| line.contains(phrase));
@@ -119,11 +120,13 @@ impl Questions<'_> {
             }
             help(gives)
         };
+        // Nobody knows whether a hint was opened, so nobody knows whether there was help.
+        let has_hint = has("hint");
         let known = |question, need, aid| {
             Some(Tested {
                 question,
                 need,
-                aid: Some(aid),
+                aid: (!has_hint).then_some(aid),
             })
         };
         match (has_phrase, has_meaning, has_sound) {

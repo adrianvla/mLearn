@@ -52,12 +52,14 @@ struct Said {
     unmapped: Map<String, Value>,
 }
 
-fn said(layout: &Layout, names: &[String], note: &SourceNote) -> Said {
+fn said(layout: &Layout, kind: &AnkiKind, names: &[String], note: &SourceNote) -> Said {
     let fields = &layout.setup.fields;
+    let values = anki_front::values(kind.fronts.values(), names, &note.values);
     let value = |name: &Option<String>| {
         let at = names.iter().position(|own| Some(own) == name.as_ref())?;
-        note.values.get(at).map(String::as_str)
+        values.get(at).map(String::as_str)
     };
+    let sounded = |name: &Option<String>| value(name).and_then(anki_text::sounded);
     let plain = |name: &Option<String>| value(name).map(anki_text::plain);
     let named = [
         &fields.word,
@@ -87,7 +89,10 @@ fn said(layout: &Layout, names: &[String], note: &SourceNote) -> Said {
         }),
         text: ExchangeText {
             phrase: phrase.unwrap_or_default(),
-            sound: plain(&fields.reading),
+            // The word itself can say how it sounds.
+            sound: sounded(&fields.reading)
+                .or_else(|| plain(&fields.reading))
+                .or_else(|| sounded(&fields.word)),
             meaning: plain(&fields.meaning),
             context: None,
             notes: None,
@@ -103,7 +108,8 @@ pub(crate) fn reviews(
     names: &[String],
     note: &SourceNote,
 ) -> Vec<(String, String, ImportedReview)> {
-    let fields: Vec<_> = names.iter().cloned().zip(note.values.clone()).collect();
+    let values = anki_front::values(kind.fronts.values(), names, &note.values);
+    let fields: Vec<_> = names.iter().cloned().zip(values).collect();
     let origin = format!("{ANKI_NOTE}{}", note.id);
     let mut all = Vec::new();
     for card in note.cards.iter().filter(|card| !card.reviews.is_empty()) {
@@ -193,7 +199,7 @@ impl<'a> Worker<'a> {
         let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
         let width = notes.iter().map(|note| note.values.len()).max();
         let names = anki_layouts::field_names(kind, width.unwrap_or(0));
-        let all = notes.iter().map(|note| said(layout, &names, note));
+        let all = notes.iter().map(|note| said(layout, kind, &names, note));
         let all: Vec<_> = all.collect();
         if layout.setup.left_out {
             for (note, said) in notes.iter().zip(all) {
