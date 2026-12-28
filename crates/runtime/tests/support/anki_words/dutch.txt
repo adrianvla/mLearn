@@ -8,7 +8,7 @@ mug|a small insect that bites
 angel|the sting of an insect
 brand|a big fire
 big|a young pig
-dame|a lady
+arm|the part of the body between the shoulder and the hand
 fee|a fairy in a story
 gave|a gift or talent
 hen|them, those people
@@ -20,9 +20,9 @@ ramp|a disaster
 rang|a position in an order
 kind|a boy or a girl
 rooster|a timetable at school
-slang|a snake
+slang|a long animal without legs
 slot|a lock on a door
-spin|a spider
+spin|an animal with eight legs
 stout|naughty
 teen|a toe on the foot
 toe|closed or shut
@@ -33,7 +33,7 @@ wit|the colour white
 worst|a sausage
 vet|fat, or very cool
 monster|a sample of something
-arm|the part of the body between the shoulder and the hand
+dame|a lady
 glad|slippery
 last|a burden or load
 lever|the liver
