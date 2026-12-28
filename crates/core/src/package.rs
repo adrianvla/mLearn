@@ -686,11 +686,14 @@ impl SamplePage {
 // match
 
 record!(
-    /// What a note says about a word. An empty sound or meaning: it says nothing about that.
+    /// What a note says about a word. An empty sound, meaning or text: it says nothing about that.
     NoteText {
         form: String,
         sound: String,
         meaning: String,
+        /// Something that may have the word in it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
     }
 );
 record!(MatchRequest {
@@ -714,6 +717,10 @@ record!(
         sound: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         meaning: Option<bool>,
+        /// Whether the text has the word in it, in any of its forms, and says more than that.
+        /// Missing: the note has no text.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        held: Option<bool>,
     }
 );
 record!(MatchPage {
@@ -723,7 +730,7 @@ record!(MatchPage {
 impl MatchRequest {
     pub fn check(&self) -> Result<(), Refused> {
         let is_short = |note: &NoteText| {
-            let parts = [&note.form, &note.sound, &note.meaning];
+            let parts = [&note.form, &note.sound, &note.meaning, &note.text];
             parts.iter().all(|part| part.len() <= MAX_NOTE_BYTES)
         };
         rule(

@@ -1318,6 +1318,32 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
         deck(vec!["Front", "Back"], picked(borrowed, &[0, 1], 10)),
     ));
     cases.push(("in a deck beside Japanese", mixed));
+    let dutch = include_str!("support/anki_words/dutch.txt");
+    let verbs = include_str!("support/anki_words/verbs.txt");
+    let german = "Ufer|shore\nBrücke|bridge\nWald|forest\nInsel|island\nTreppe|stairs\nLöffel|spoon\nKissen|pillow\nSchatten|shadow";
+    let two = || vec!["Front", "Back"];
+    cases.push((
+        "Dutch explained in English",
+        deck(two(), picked(dutch, &[0, 1], 39)),
+    ));
+    cases.push(("five of Dutch", deck(two(), picked(dutch, &[0, 1], 5))));
+    let capitals = picked(dutch, &[0, 1], 39).into_iter();
+    let capitals = capitals.map(|row| row.iter().map(|text| text.to_uppercase()).collect());
+    cases.push(("Dutch in capitals", deck(two(), capitals.collect())));
+    cases.push(("pinyin first", deck(two(), picked(shared, &[2, 3], 10))));
+    cases.push(("German", deck(two(), picked(german, &[0, 1], 8))));
+    cases.push(("French", deck(two(), picked(translated, &[1, 0], 10))));
+    let gaps = picked(translated, &[2], 10).into_iter();
+    let gaps = gaps.map(|row| vec![row[0].replacen("The ", "The {{c1::", 1) + "}}"]);
+    cases.push(("text with a gap", deck(vec!["Text"], gaps.collect())));
+    let mut halves = picked(dutch, &[0, 1], 12);
+    halves.extend(picked(german, &[0, 1], 8));
+    cases.push(("changed halfway", deck(two(), halves)));
+    let both = vec!["English", "Japanese", "Sentence", "Translation"];
+    cases.push((
+        "Japanese verbs with English first",
+        deck(both, picked(verbs, &[0, 1, 2, 3], 12)),
+    ));
     let mut wrong = Vec::new();
     for packages in [&BOTH[..], &[JAPANESE], &[ENGLISH]] {
         let profile = tempfile::tempdir().unwrap();
@@ -1333,7 +1359,7 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
                 let is_japanese = layout["deckName"] == "Everything"
                     && layout["notes"] == 10
                     && layout["setup"]["language"]["packageId"] == JAPANESE;
-                let is_sure = layout["findings"][0]["sure"] == true || layout["state"] == "ready";
+                let is_sure = layout["findings"][0]["sure"] == true || layout["importable"] == true;
                 if is_sure && !is_japanese {
                     wrong.push(format!("{name} with {packages:?}"));
                 }
@@ -1341,6 +1367,89 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
         }
     }
     assert!(wrong.is_empty(), "sure and wrong: {wrong:?}");
+}
+
+/// A word stands in a sentence in another form, and only its language knows that it is the same one.
+#[test]
+fn a_sentence_with_another_form_of_the_word_proves_it() {
+    let verbs = include_str!("support/anki_words/verbs.txt");
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let made = deck(
+        vec!["Word", "Meaning", "Sentence"],
+        picked(verbs, &[1, 0, 2], 12),
+    );
+    let source = stage(&runtime, &made);
+    let layout = layouts(&runtime, &source).remove(0);
+    assert_eq!(
+        layout["setup"]["language"]["packageId"], JAPANESE,
+        "{layout}"
+    );
+    assert_eq!(
+        layout["setup"]["fields"]["sentence"], "Sentence",
+        "{layout}"
+    );
+    assert_eq!(layout["findings"][5]["reason"], "holds_word", "{layout}");
+    assert_eq!(layout["state"], "ready", "{layout}");
+}
+
+/// "No installed language could read this" is only said where it is true.
+#[test]
+fn nothing_is_called_unread_that_an_installed_language_reads() {
+    let verbs = include_str!("support/anki_words/verbs.txt");
+    let names = vec!["English", "Japanese", "Sentence", "Translation"];
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &deck(names, picked(verbs, &[0, 1, 2, 3], 12)));
+    let layout = layouts(&runtime, &source).remove(0);
+    let mut findings = layout["findings"].as_array().unwrap().iter();
+    assert!(findings.all(|one| one["reason"] != "unread"), "{layout}");
+}
+
+/// Anki writes the reading into the word where its cards use the furigana filters, and as <ruby>.
+#[test]
+fn a_reading_inside_the_word_is_read_as_one() {
+    let words = anki_collections::japanese();
+    let words = words.iter().filter(|row| row[0] != row[1]).take(12);
+    let words: Vec<_> = words.collect();
+    let written = |ruby: bool| {
+        let rows = words.iter().map(|row| {
+            let word = if ruby {
+                format!(
+                    "<ruby>{}<rp>(</rp><rt>{}</rt><rp>)</rp></ruby>",
+                    row[0], row[1]
+                )
+            } else {
+                format!(" {}[{}]", row[0], row[1])
+            };
+            vec![word, row[2].to_owned()]
+        });
+        rows.collect::<Vec<_>>()
+    };
+    for (name, ruby, front) in [
+        ("furigana", false, "{{furigana:Word}}"),
+        ("only the word shows", false, "{{kanji:Word}}"),
+        ("ruby", true, "{{Word}}"),
+    ] {
+        let mut made = deck(vec!["Word", "Meaning"], written(ruby));
+        made.kinds[0].cards[0].1 = front;
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path(), &BOTH);
+        let source = stage(&runtime, &made);
+        let layout = layouts(&runtime, &source).remove(0);
+        assert_eq!(layout["state"], "ready", "{name}: {layout}");
+        import(&runtime, &source);
+        let db = database(profile.path());
+        let sql =
+            "SELECT count(*) FROM materials WHERE content->>'$.phrase'=?1 AND target_id IS NOT NULL
+            AND id IN (SELECT material_id FROM exchange_origins)";
+        for row in &words {
+            let found: i64 = db.query_row(sql, [row[0]], |row| row.get(0)).unwrap();
+            // One spelling can be two words.
+            let wanted = words.iter().filter(|other| other[0] == row[0]).count();
+            assert_eq!(found, wanted as i64, "{name}: {}", row[0]);
+        }
+    }
 }
 
 /// Nobody knows whether a hint on the front was opened, so the history does not say that there was

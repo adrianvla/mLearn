@@ -18,6 +18,8 @@ use unicode_segmentation::UnicodeSegmentation;
 const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
 /// So many words of a value show whether it is English. More would use up what a call may cost.
 const LOOKED_AT: usize = 5;
+/// So many words of a sentence are taken back to their basic form, for the same reason.
+const LOOKS: usize = 12;
 
 fn key(form: &str) -> String {
     format!("lemma/{}", form.trim().to_lowercase().replace(' ', "_"))
@@ -109,6 +111,49 @@ fn explained<'a>(note: &str, meanings: &'a [Meaning]) -> Option<&'a Meaning> {
     (most >= 2 && most > next && most * 5 >= note.len() * 2).then_some(best)
 }
 
+/// Whether a note explains one of the meanings in words of its own. They share few words with the
+/// dictionary, so this says only that both speak of the same thing, not which meaning it is. The word
+/// itself explains nothing: every sentence with it has it, and many definitions do.
+fn is_about(form: &str, note: &str, meanings: &[Meaning]) -> bool {
+    let note: BTreeSet<_> = content(note).difference(&content(form)).cloned().collect();
+    let mut all = meanings.iter();
+    all.any(|meaning| !content(meaning.plain()).is_disjoint(&note))
+}
+
+/// Whether a text has the word in it, in any form that English gives it, and says more than that.
+fn is_held(
+    form: &str,
+    text: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<bool, String> {
+    let words =
+        |text: &str| -> Vec<String> { text.unicode_words().map(str::to_lowercase).collect() };
+    let (wanted, words) = (words(form), words(text));
+    if wanted.is_empty() || words.len() <= wanted.len() {
+        return Ok(false);
+    }
+    let mut looks = LOOKS;
+    for run in words.windows(wanted.len()) {
+        let mut is_same = true;
+        for (word, wanted) in run.iter().zip(&wanted) {
+            is_same = word == wanted;
+            if !is_same && looks > 0 && !is_function_word(word) {
+                looks -= 1;
+                let found = candidates(word, lookup)?;
+                let mut lemmas = found.iter().filter_map(|sense| sense.splitn(4, ':').nth(3));
+                is_same = lemmas.any(|lemma| lemma.to_lowercase() == *wanted);
+            }
+            if !is_same {
+                break;
+            }
+        }
+        if is_same {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The meanings of a word that a note's meaning fits, or the only one it has, and whether any fits.
 pub(super) fn senses(
     item: &Dot,
@@ -116,6 +161,8 @@ pub(super) fn senses(
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<(Vec<Dot>, bool), String> {
     let (all, _) = links::meanings(item, &[], &[], links::MEANINGS, lookup)?;
+    let form = item.as_str().split_once(':').map_or("", |(_, form)| form);
+    let form = &form.replace('_', " ");
     let note = pieces(meaning, &IDLE);
     let mut fitting: Vec<_> = all
         .iter()
@@ -124,8 +171,8 @@ pub(super) fn senses(
     if fitting.is_empty() {
         fitting.extend(explained(meaning, &all));
     }
-    let is_fitting = !fitting.is_empty();
-    if let (false, [only]) = (is_fitting, all.as_slice()) {
+    let is_fitting = !fitting.is_empty() || is_about(form, meaning, &all);
+    if let (true, [only]) = (fitting.is_empty(), all.as_slice()) {
         fitting.push(only);
     }
     let senses = fitting
@@ -147,7 +194,11 @@ fn note(
         // The dictionary has no pronunciation to compare with.
         sound: None,
         meaning: None,
+        held: None,
     };
+    if !note.text.trim().is_empty() {
+        out.held = Some(is_held(&note.form, &note.text, lookup)?);
+    }
     if !form {
         return Ok(out);
     }
@@ -186,6 +237,9 @@ mod tests {
         Ok(match key {
             "lemma/bank" => Some(json!(["wn30:n:1:bank", "wn30:n:2:bank"])),
             "lemma/umbrella" => Some(json!(["wn30:n:3:umbrella"])),
+            "lemma/bridge" => Some(json!(["wn30:n:4:bridge", "wn30:n:5:bridge"])),
+            "sense/n:4" => Some(sense("a circuit that is wired as a bridge")),
+            "sense/n:5" => Some(sense("something shaped like a bridge")),
             "sense/n:1" => Some(sense("sloping land beside a body of water")),
             "sense/n:2" => Some(sense(
                 "a financial institution that accepts deposits of money; \"he cashed a check\"",
@@ -200,10 +254,32 @@ mod tests {
             form: form.into(),
             sound: String::new(),
             meaning: meaning.into(),
+            text: String::new(),
         };
         let found = note(&text, &lookup).unwrap();
         let senses = found.senses.iter().map(ToString::to_string).collect();
         (found.item.is_some(), senses, found.meaning)
+    }
+
+    #[test]
+    fn a_text_holds_a_word_in_every_form_and_never_a_part_of_another_word() {
+        let lookup = |key: &str| {
+            Ok(match key {
+                "lemma/eat" => Some(json!(["wn30:v:1:eat"])),
+                "lemma/give" => Some(json!(["wn30:v:2:give"])),
+                "exception/verb/ate" => Some(json!(["eat"])),
+                "exception/verb/gave" => Some(json!(["give"])),
+                _ => None,
+            })
+        };
+        let held = |form: &str, text: &str| is_held(form, text, &lookup).unwrap();
+        assert!(held("eat", "I eat fish."));
+        assert!(held("eat", "She eats fish."));
+        assert!(held("eat", "We ate it."));
+        assert!(held("give up", "He never gave up."));
+        assert!(!held("eat", "The weather is great."));
+        assert!(!held("eat", "Eat"));
+        assert!(!held("", "Something else"));
     }
 
     #[test]
@@ -219,6 +295,12 @@ mod tests {
         );
         assert_eq!(told("bank", "은행"), (true, vec![], None));
         assert_eq!(told("bank", "a row of things"), (true, vec![], Some(false)));
+        // One word in common says that the note is about it, and not about which of its meanings.
+        assert_eq!(told("bank", "money"), (true, vec![], Some(true)));
+        assert_eq!(
+            told("bridge", "We talked about the bridge."),
+            (true, vec![], Some(false))
+        );
         assert_eq!(told("umbrella", "傘"), (true, sense("n3"), None));
         assert_eq!(told("banks", "land"), (false, vec![], None));
         assert_eq!(told("the", "der"), (false, vec![], None));

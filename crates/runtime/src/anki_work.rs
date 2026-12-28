@@ -180,6 +180,7 @@ impl<'a> Worker<'a> {
             form: short(said.text.phrase.lines().next().unwrap_or_default()),
             sound: short(said.text.sound.as_deref().unwrap_or_default()),
             meaning: short(said.text.meaning.as_deref().unwrap_or_default()),
+            text: String::new(),
         });
         let found = self.readers.matched(reader, notes.collect())?;
         Ok(found.into_iter().map(Some).collect())

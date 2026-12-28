@@ -30,7 +30,7 @@ const TRIED: usize = 3;
 const MOST: f32 = 0.8;
 /// Glosses are worded in many ways, so not all of them have to be the same.
 const AGREES: f32 = 0.4;
-/// So much of a field is read if it is explained by its language alone.
+/// So much of a field is read if its language explains it.
 const EXPLAINS: f32 = 0.6;
 /// So many of the words are written as only their language writes them. Most words of a language are
 /// not, and among words that another language shares there is hardly one.
@@ -130,6 +130,8 @@ pub(crate) struct Group {
 
 struct Column {
     values: Vec<String>,
+    /// How each value sounds, where the field itself says it above its signs.
+    sounds: Vec<Option<String>>,
     filled: usize,
     is_recording: bool,
     is_numbers: bool,
@@ -148,6 +150,10 @@ struct Read {
 impl Read {
     fn explains(self) -> bool {
         self.words + self.texts >= EXPLAINS
+    }
+
+    fn reads(self) -> bool {
+        self.explains() || self.sounds >= EXPLAINS
     }
 }
 
@@ -171,8 +177,13 @@ fn holds(part: Part, least: f32) -> bool {
 }
 
 impl Guess {
-    fn is_proven(&self) -> bool {
-        holds(self.reading, MOST) || self.word.is_some() && holds(self.sentence, MOST)
+    /// How strong its proof is: a reading that agrees, a sentence that holds the word, or none.
+    fn proof(&self) -> u8 {
+        match () {
+            () if holds(self.reading, MOST) => 2,
+            () if self.word.is_some() && holds(self.sentence, MOST) => 1,
+            () => 0,
+        }
     }
 }
 
@@ -211,6 +222,7 @@ fn columns(group: &Group) -> Vec<Column> {
             is_recording: heard > 0 && heard >= filled * 4,
             is_numbers: filled > 0 && rate(numbers, filled) >= MOST,
             is_front: group.front.contains(&group.names[at]),
+            sounds: raw.iter().map(|value| anki_text::sounded(value)).collect(),
             values,
             filled,
         }
@@ -234,6 +246,11 @@ impl Column {
             held += usize::from(has && text.len() > word.len());
         }
         if all < 3 { 0.0 } else { rate(held, all) }
+    }
+
+    fn has_sounds(&self) -> bool {
+        let sounds = self.sounds.iter().flatten().count();
+        self.filled > 0 && rate(sounds, self.filled) >= 0.5
     }
 
     /// How often this field spells the text of another one in fewer signs: what both can write
@@ -274,19 +291,24 @@ impl Readers {
         })
     }
 
-    /// The rows matched with a field as the word and others as its sound and its meaning. Only the
-    /// rows that have all of them.
+    /// The rows matched with a field as the word, one as its sound and one that is its meaning, or a
+    /// text about it if `is_text`. Only the rows that have all of them.
     fn pair(
         &self,
         reader: &Reader,
         word: &Column,
         sound: Option<&Column>,
-        meaning: Option<&Column>,
+        other: Option<&Column>,
+        is_text: bool,
     ) -> Result<Vec<NoteMatch>, Failure> {
-        let named = [Some(word), sound, meaning];
+        let named = [Some(word), sound, other];
         let text = |column: Option<&Column>, row: usize| {
             let text = column.map_or("", |column| &column.values[row]);
             cut(text, MAX_NOTE_BYTES).to_owned()
+        };
+        let spoken = |row: usize| match sound.and_then(|column| column.sounds[row].as_deref()) {
+            Some(sound) => cut(sound, MAX_NOTE_BYTES).to_owned(),
+            None => text(sound, row),
         };
         let is_whole = |row: &usize| {
             let mut all = named.iter().flatten();
@@ -295,8 +317,9 @@ impl Readers {
         let rows = (0..word.values.len()).filter(is_whole);
         let notes = rows.map(|row| NoteText {
             form: text(Some(word), row),
-            sound: text(sound, row),
-            meaning: text(meaning, row),
+            sound: spoken(row),
+            meaning: text(other, row),
+            text: text(other.filter(|_| is_text), row),
         });
         self.matched(reader, notes.collect())
     }
@@ -358,21 +381,29 @@ impl Readers {
             rate(agree, all)
         };
         let others = || (0..columns.len()).filter(move |at| *at != word);
-        for at in others().filter(|at| read[*at].sounds >= 0.5) {
-            let rows = self.pair(reader, &columns[word], Some(&columns[at]), None)?;
+        // A field that is there for the reading goes before a reading above the word.
+        let sounding = others().filter(|at| read[*at].sounds >= 0.5 || columns[*at].has_sounds());
+        for at in sounding.chain(columns[word].has_sounds().then_some(word)) {
+            let rows = self.pair(reader, &columns[word], Some(&columns[at]), None, false)?;
             better(&mut reading, at, agree(&rows, |row| row.sound));
         }
         let sound = reading.filter(|(_, rate)| *rate >= MOST).map(|(at, _)| at);
+        let mut held = Vec::new();
         for at in others().filter(|at| Some(*at) != sound && columns[*at].says_something()) {
             let sound = sound.map(|at| &columns[at]);
-            let rows = self.pair(reader, &columns[word], sound, Some(&columns[at]))?;
+            let is_text = read[at].texts >= 0.5;
+            let rows = self.pair(reader, &columns[word], sound, Some(&columns[at]), is_text)?;
             better(&mut meaning, at, agree(&rows, |row| row.meaning));
+            let holding = rows.iter().filter(|row| row.held == Some(true)).count();
+            if rows.len() >= 3 && is_text {
+                held.push((at, rate(holding, rows.len())));
+            }
         }
         let agreed = meaning
             .filter(|(_, rate)| *rate >= AGREES)
             .map(|(at, _)| at);
-        for at in others().filter(|at| Some(*at) != agreed && read[*at].texts >= 0.5) {
-            better(&mut sentence, at, columns[at].holds(&columns[word]));
+        for (at, rate) in held.into_iter().filter(|(at, _)| Some(*at) != agreed) {
+            better(&mut sentence, at, rate);
         }
         let mut score = read[word].words;
         for (is_so, worth) in [
@@ -427,7 +458,7 @@ impl Guess {
 /// the cards ask, or most of the fields say something that nobody reads. One careless tap would
 /// confirm it.
 fn is_far_off(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> bool {
-    let is_ours = |at: usize| guess.read[at].explains() || guess.read[at].sounds >= EXPLAINS;
+    let is_ours = |at: usize| guess.read[at].reads();
     let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
     let mut front = says().filter(|at| columns[*at].is_front).peekable();
     if front.peek().is_some() && !front.any(is_ours) {
@@ -449,13 +480,13 @@ fn doubt(guess: &Guess, rivals: &[&Guess], columns: &[Column], rows: usize) -> O
     if guess.knows < if agrees { 0.7 } else { 0.9 } {
         return Some(AnkiReason::Partly);
     }
-    let is_only_ours = guess.is_proven();
     let reads = rivals.iter().map(|rival| rival.read.as_slice());
     let reads: Vec<_> = reads.chain([guess.read.as_slice()]).collect();
     if has_unexplained(columns, &guess.proven(rivals), &reads) {
         return Some(AnkiReason::Unexplained);
     }
-    let is_close = |rival: &&Guess| rival.knows >= MOST && (!is_only_ours || rival.is_proven());
+    // Another language that knows a field as well is only out if its proof is weaker.
+    let is_close = |rival: &&Guess| rival.knows >= MOST && rival.proof() >= guess.proof();
     if rivals.iter().any(is_close) {
         return Some(AnkiReason::Close);
     }
@@ -466,13 +497,7 @@ fn doubt(guess: &Guess, rivals: &[&Guess], columns: &[Column], rows: usize) -> O
     let Some(word) = guess.word else {
         return Some(AnkiReason::Close);
     };
-    let says_ours = |(at, column): (usize, &Column)| {
-        at == word || !column.says_something() || guess.read[at].texts >= 0.6
-    };
-    // Everything else is a text in the same language, and some of it explains the word.
-    let is_explained =
-        holds(guess.meaning, f32::EPSILON) && columns.iter().enumerate().all(says_ours);
-    let is_proven = is_only_ours || holds(guess.meaning, AGREES) || is_explained;
+    let is_proven = guess.proof() > 0 || holds(guess.meaning, AGREES);
     let is_own = guess.read[word].own >= OWN || holds(guess.sentence, MOST);
     let is_sure = columns[word].is_front && is_proven && is_own;
     (!is_sure).then_some(AnkiReason::Close)
@@ -494,18 +519,32 @@ fn sound(group: &Group, columns: &[Column]) -> (Option<String>, AnkiFinding) {
     (first, finding(AnkiPart::Sound, sure, reason))
 }
 
+/// Why a part is open: nobody reads the fields that could be it, or somebody does.
+fn open(could_be: &[usize], guesses: &[&Guess], otherwise: AnkiReason) -> AnkiReason {
+    let is_read = |at: &usize| guesses.iter().any(|guess| guess.read[*at].reads());
+    if could_be.iter().any(is_read) {
+        otherwise
+    } else {
+        AnkiReason::Unread
+    }
+}
+
 /// What can be said if no package reads the notes, or none well enough to be offered: the front of the
 /// first card shows the word.
 fn unread(
     group: &Group,
     columns: &[Column],
+    guesses: &[&Guess],
     language: (Option<AnkiLanguage>, AnkiFinding),
 ) -> Found {
     let (sound, heard) = sound(group, columns);
     let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
     let word = says().find(|at| columns[*at].is_front);
     let word = word.or_else(|| says().next());
-    let part = |part| finding(part, false, AnkiReason::Unread);
+    let left: Vec<_> = says().filter(|at| Some(*at) != word).collect();
+    let missing = open(&left, guesses, AnkiReason::Close);
+    let part = |part| finding(part, false, missing);
+    let word_is = open(word.as_slice(), guesses, AnkiReason::Close);
     let setup = AnkiSetup {
         language: language.0,
         fields: AnkiFields {
@@ -517,7 +556,7 @@ fn unread(
     };
     let findings = vec![
         language.1,
-        part(AnkiPart::Word),
+        finding(AnkiPart::Word, false, word_is),
         part(AnkiPart::Reading),
         part(AnkiPart::Meaning),
         heard,
@@ -586,10 +625,11 @@ fn told(
         }
         None => finding(AnkiPart::Word, is_sure, AnkiReason::NothingLeft),
     };
+    let all: Vec<_> = others.iter().copied().chain([guess]).collect();
     let read = match reading {
         Some((_, rate)) if rate >= MOST => (is_sure, AnkiReason::Agrees),
         Some(_) => (false, AnkiReason::Partly),
-        None if has_more => (false, AnkiReason::Unread),
+        None if has_more => (false, open(&left, &all, AnkiReason::Close)),
         None => (is_sure, AnkiReason::NothingLeft),
     };
     let meant = match (agreed, alone) {
@@ -610,7 +650,10 @@ fn told(
         language: Some(language.0),
         fields: AnkiFields {
             word: guess.word.map(name),
-            reading: reading.map(|(at, _)| name(at)),
+            // A reading above the word needs no field of its own.
+            reading: reading
+                .filter(|(at, _)| Some(*at) != guess.word)
+                .map(|(at, _)| name(at)),
             meaning: agreed.or(alone).map(name),
             sound,
             sentence: sentence.map(|(at, _)| name(at)),
@@ -638,6 +681,7 @@ impl Readers {
         let columns = columns(group);
         let guesses = self.list.iter().map(|reader| self.guess(reader, &columns));
         let guesses = guesses.collect::<Result<Vec<_>, _>>()?;
+        let all: Vec<_> = guesses.iter().flatten().collect();
         let others = |at: usize| -> Vec<&Guess> {
             let others = guesses.iter().enumerate();
             let others = others.filter(|(other, _)| *other != at);
@@ -652,7 +696,7 @@ impl Readers {
                 .position(|reader| Some(&reader.id) == package);
             let guess = at.and_then(|at| Some((at, guesses[at].as_ref()?)));
             let Some((at, guess)) = guess else {
-                return Ok(unread(group, &columns, (Some(chosen.clone()), sure)));
+                return Ok(unread(group, &columns, &all, (Some(chosen.clone()), sure)));
             };
             let mut found = told(group, &columns, guess, &others(at), (chosen.clone(), sure));
             // Only the language was said, so a word that the package hardly knows stays unsure.
@@ -672,17 +716,21 @@ impl Readers {
         }
         let mut best: Option<(usize, &Guess)> = None;
         for (at, guess) in guesses.iter().enumerate() {
-            let order = |guess: &Guess| (guess.is_proven(), guess.score);
+            let order = |guess: &Guess| (guess.proof(), guess.score);
             if let Some(guess) = guess
                 && best.is_none_or(|(_, best)| order(guess) > order(best))
             {
                 best = Some((at, guess));
             }
         }
-        let Some((at, guess)) = best.filter(|(_, guess)| guess.knows >= 0.75 || guess.is_proven())
+        let Some((at, guess)) = best.filter(|(_, guess)| guess.knows >= 0.75 || guess.proof() > 0)
         else {
-            let none = finding(AnkiPart::Language, false, AnkiReason::Unread);
-            return Ok(unread(group, &columns, (None, none)));
+            let says: Vec<_> = (0..columns.len())
+                .filter(|at| columns[*at].says_something())
+                .collect();
+            let reason = open(&says, &all, AnkiReason::Partly);
+            let none = finding(AnkiPart::Language, false, reason);
+            return Ok(unread(group, &columns, &all, (None, none)));
         };
         let reader = &self.list[at];
         let language = AnkiLanguage {
@@ -694,7 +742,7 @@ impl Readers {
         let reason = doubt.unwrap_or(AnkiReason::Read);
         let sure = finding(AnkiPart::Language, doubt.is_none(), reason);
         if doubt.is_some() && is_far_off(guess, &others, &columns) {
-            return Ok(unread(group, &columns, (None, sure)));
+            return Ok(unread(group, &columns, &all, (None, sure)));
         }
         Ok(told(group, &columns, guess, &others, (language, sure)))
     }
@@ -739,7 +787,7 @@ impl Readers {
         let sound = reading.map(|at| &columns[at]);
         let meant = meaning.map(|at| &columns[at]);
         let read = self.read(reader, &columns[word])?;
-        let rows = self.pair(reader, &columns[word], sound, meant)?;
+        let rows = self.pair(reader, &columns[word], sound, meant, false)?;
         let known: Vec<_> = rows.iter().filter(|row| row.form).collect();
         let agrees = |says: fn(&NoteMatch) -> Option<bool>| {
             let agree = known.iter().filter(|row| says(row) == Some(true));

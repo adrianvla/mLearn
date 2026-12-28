@@ -104,7 +104,7 @@ pub(super) fn handle(
             .and_then(|request| notes::sample(&request, analyze, lookup))
             .and_then(|answer| output(&answer)),
         "match" => input(value)
-            .and_then(|request| notes::matched(&request, lookup))
+            .and_then(|request| notes::matched(&request, analyze, lookup))
             .and_then(|answer| output(&answer)),
         _ => Err("Not a call of this package".into()),
     }

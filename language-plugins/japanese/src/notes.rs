@@ -17,6 +17,8 @@ use std::{
 
 /// Words that lead an English gloss and say nothing.
 const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
+/// A word is made of at most so many parts of the analyzer.
+const PARTS: usize = 6;
 /// More entries than this share no form and sound that anybody could tell apart.
 const SAME: usize = 16;
 
@@ -132,8 +134,40 @@ pub(super) fn senses(
     Ok((senses, is_fitting))
 }
 
+/// Whether a text has the word in it, in any form, and says more than that. The end of a word
+/// changes, so its last part is compared as the dictionary writes it too.
+fn is_held(
+    form: &str,
+    text: &str,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+) -> Result<bool, String> {
+    let (form, text) = (form.trim(), text.trim());
+    if form.is_empty() || form == text {
+        return Ok(false);
+    }
+    let tokens = analyze(text)?;
+    for start in 0..tokens.len() {
+        let mut before = String::new();
+        for token in tokens[start..].iter().take(PARTS) {
+            let ends = [&token.surface, &token.lemma, &token.normalized];
+            let mut ends = ends
+                .into_iter()
+                .filter_map(|end| form.strip_suffix(end.as_str()));
+            if ends.any(|rest| rest == before) {
+                return Ok(true);
+            }
+            before.push_str(&token.surface);
+            if !form.starts_with(&before) {
+                break;
+            }
+        }
+    }
+    Ok(false)
+}
+
 fn note(
     note: &NoteText,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<NoteMatch, String> {
     let form = note.form.trim();
@@ -144,7 +178,11 @@ fn note(
         form: !found.is_empty(),
         sound: None,
         meaning: None,
+        held: None,
     };
+    if !note.text.trim().is_empty() {
+        out.held = Some(is_held(form, &note.text, analyze)?);
+    }
     let spoken = sound(&note.sound);
     let has_sound = |found: &&Candidate| {
         spoken
@@ -187,10 +225,11 @@ fn note(
 
 pub(super) fn matched(
     request: &MatchRequest,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<MatchPage, String> {
     request.check().map_err(|error| error.to_string())?;
-    let notes = request.notes.iter().map(|one| note(one, lookup));
+    let notes = request.notes.iter().map(|one| note(one, analyze, lookup));
     Ok(MatchPage {
         notes: notes.collect::<Result<_, _>>()?,
     })
@@ -234,8 +273,9 @@ mod tests {
             form: form.into(),
             sound: sound.into(),
             meaning: meaning.into(),
+            text: String::new(),
         };
-        let found = note(&text, &lookup).unwrap();
+        let found = note(&text, &mut |_| Ok(Vec::new()), &lookup).unwrap();
         (
             found.item.map(|item| item.to_string()),
             found.senses.len(),
@@ -270,6 +310,49 @@ mod tests {
             (item(5), 1, Some(true), Some(true))
         );
         assert_eq!(told("谷", "たに", "valley"), (None, 0, None, None));
+    }
+
+    #[test]
+    fn a_text_holds_a_word_in_every_form_and_never_a_part_of_another_word() {
+        let mut analyze = |text: &str| {
+            let parts: &[(&str, &str)] = match text {
+                "魚を食べました" => &[
+                    ("魚", "魚"),
+                    ("を", "を"),
+                    ("食べ", "食べる"),
+                    ("まし", "ます"),
+                    ("た", "た"),
+                ],
+                "勉強しています" => &[
+                    ("勉強", "勉強"),
+                    ("し", "する"),
+                    ("て", "て"),
+                    ("い", "いる"),
+                    ("ます", "ます"),
+                ],
+                "日本" => &[("日本", "日本")],
+                _ => &[],
+            };
+            let token = |(surface, lemma): &(&str, &str)| Token {
+                start: 0,
+                end: surface.len(),
+                surface: (*surface).into(),
+                display_text: None,
+                lemma: (*lemma).into(),
+                normalized: (*lemma).into(),
+                reading: String::new(),
+                pos: Vec::new(),
+                oov: false,
+            };
+            Ok(parts.iter().map(token).collect())
+        };
+        let mut held = |form: &str, text: &str| is_held(form, text, &mut analyze).unwrap();
+        assert!(held("食べる", "魚を食べました"));
+        assert!(held("魚", "魚を食べました"));
+        assert!(held("勉強する", "勉強しています"));
+        assert!(!held("日", "日本"));
+        assert!(!held("日本", "日本"));
+        assert!(!held("飲む", "魚を食べました"));
     }
 
     #[test]

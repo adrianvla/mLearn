@@ -1,0 +1,12 @@
+eat|食べる|昨日、魚を食べました。|I eat fish every day.
+drink|飲む|毎朝コーヒーを飲みます。|We drink coffee in the morning.
+read|読む|電車で本を読んだ。|They read books on the train.
+write|書く|友達に手紙を書いています。|I write a letter to a friend.
+buy|買う|駅でパンを買った。|You can buy bread at the station.
+wait|待つ|駅の前で待っていた。|Please wait in front of the station.
+swim|泳ぐ|夏は海で泳ぎます。|In summer we swim in the sea.
+walk|歩く|公園を歩きました。|I walk through the park.
+sleep|寝る|昨日は早く寝ました。|Children sleep early.
+run|走る|弟は毎日走っています。|The dogs run every day.
+open|開ける|窓を開けてください。|Please open the window.
+forget|忘れる|傘を忘れました。|I forget my umbrella often.
