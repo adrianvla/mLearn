@@ -305,7 +305,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       standIns.push({ id: language.package, displayName: language.label, version: '1', abiVersion: 1,
         // A package names a writing and its sample letters together, or neither.
         ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
-        capabilities: ['describe', 'links', 'read', 'ask', 'check'],
+        capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match'],
         code: await artifact(await readFile('target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm'), 'modules', 'wasm'),
         assets: { 'language.json': await artifact(Buffer.from(JSON.stringify(language)), 'data', 'json') } });
     },

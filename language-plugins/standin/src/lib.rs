@@ -5,12 +5,14 @@ use mlearn_core::{
     history::Dot,
     package::{
         Ability, AskPage, AskRequest, Channel, Description, EndKind, Found, FoundItem, Item,
-        ItemLink, LinkKind, LinksPage, LinksRequest, Listed, ReadPage, ReadRequest, Situation, Unit,
+        ItemLink, LinkKind, LinksPage, LinksRequest, Listed, MatchPage, MatchRequest, NoteMatch,
+        NoteText, ReadPage, ReadRequest, SamplePage, SampleRequest, Situation, Unit,
     },
 };
 use mlearn_language_sdk::{
     Call,
     links::{self, Subject, TEXT},
+    notes::{fits, pieces},
     serde_json::{self, Value},
 };
 use serde::{Deserialize, de::DeserializeOwned};
@@ -230,6 +232,44 @@ impl Language {
         };
         links::ask(request, &subject, &|other| Ok(self.item(other)?.links))
     }
+
+    fn sample(&self, request: &SampleRequest) -> SamplePage {
+        let is_word = |value: &&String| self.words.iter().any(|(word, _)| word == *value);
+        let holds_word = |value: &&String| self.words.iter().any(|(word, _)| value.contains(word));
+        let count = |values: usize| u32::try_from(values).unwrap_or(u32::MAX);
+        let words = request.values.iter().filter(is_word).count();
+        let texts = request.values.iter().filter(holds_word).count() - words;
+        SamplePage {
+            words: count(words),
+            sounds: 0,
+            texts: count(texts),
+            own: count(words + texts),
+        }
+    }
+
+    fn note(&self, note: &NoteText) -> Result<NoteMatch, String> {
+        let known = self.words.iter().find(|(word, _)| *word == note.form);
+        let said = pieces(&note.meaning, &[]);
+        let meaning = known.map(|(_, meaning)| fits(&said, std::slice::from_ref(meaning), &[]));
+        let sense = known.filter(|_| meaning == Some(true));
+        let sense = sense.map(|(word, _)| links::dot(&self.name, &["sense", word]));
+        Ok(NoteMatch {
+            item: known.map(|(word, _)| self.dot(word)).transpose()?,
+            senses: sense.into_iter().collect::<Result<_, _>>()?,
+            form: known.is_some(),
+            sound: None,
+            meaning: meaning.filter(|_| !said.is_empty()),
+            held: (!note.text.is_empty())
+                .then(|| note.text != note.form && note.text.contains(&note.form)),
+        })
+    }
+
+    fn matched(&self, request: &MatchRequest) -> Result<MatchPage, String> {
+        let notes = request.notes.iter().map(|note| self.note(note));
+        Ok(MatchPage {
+            notes: notes.collect::<Result<_, _>>()?,
+        })
+    }
 }
 
 fn handle(call: Call) -> Result<Value, String> {
@@ -243,6 +283,8 @@ fn handle(call: Call) -> Result<Value, String> {
         "read" => serde_json::to_value(language.read(&input(call.input)?)?),
         "ask" => serde_json::to_value(language.ask(&input(call.input)?)?),
         "check" => serde_json::to_value(links::check(&input(call.input)?)?),
+        "sample" => serde_json::to_value(language.sample(&input(call.input)?)),
+        "match" => serde_json::to_value(language.matched(&input(call.input)?)?),
         _ => return Err("Not a call of a language package".into()),
     };
     answer.map_err(|error| error.to_string())
