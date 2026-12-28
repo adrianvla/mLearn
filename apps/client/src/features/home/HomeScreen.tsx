@@ -13,7 +13,8 @@ import { ActivityCard } from '@mlearn/ui/activity-card';
 import { logoSource } from '@mlearn/ui/brand';
 import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
-import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
+import type { DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { nativeTabBar } from '../../bootstrap/tabBar';
 import { useSourceImport } from '../source-entry';
@@ -21,6 +22,20 @@ import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
 import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
+
+const sourcesLost = 'Your recent sources couldn’t be loaded.';
+const conversationLost = 'Your latest conversation couldn’t be loaded.';
+
+async function readSources(client: RuntimeClient, signal?: AbortSignal) {
+  const snapshot = await client.snapshot(signal);
+  const sources = await client.recentSources(signal);
+  return { snapshot, sources, documents: await client.recentDocuments(signal) };
+}
+async function readConversation(client: RuntimeClient, signal?: AbortSignal) {
+  const page = await client.conversations('', null, signal);
+  const chat = page.items[0];
+  return chat ? { chat, preview: page.previews.find(item => item.conversationId === chat.id) } : null;
+}
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -36,61 +51,45 @@ export function HomeScreen() {
   const { languages, learning, choose } = useLearningLanguage(snapshot?.installedPlugins);
   const selected = learning?.id ?? '';
   const [error, setError] = useState<Failure | null>(null);
-  const [conversation, setConversation] = useState<{
-    readonly chat: Conversation;
-    readonly preview: ConversationPreview | undefined;
-  } | null>(null);
-  const [conversationPending, setConversationPending] = useState(true);
+  const [conversation, setConversation] = useState<Awaited<ReturnType<typeof readConversation>>>(null);
+  const [conversationPending, setConversationPending] = useState(false);
   const [conversationError, setConversationError] = useState<Failure | null>(null);
-  const [conversationReload, setConversationReload] = useState(0);
+  // The activities are drawn once, when every local answer about them is there or has failed: what can be pressed never
+  // moves away from a finger.
+  const [settled, setSettled] = useState(false);
   const sourceImport = useSourceImport(selected);
   const busy = sourceImport.busy;
 
-  async function refresh() {
+  function showSources(read: Awaited<ReturnType<typeof readSources>>) {
+    setSnapshot(read.snapshot);
+    setSources(read.sources);
+    setDocuments(read.documents);
+    setError(null);
+  }
+  function retrySources() {
+    if (host.available) void readSources(host.client).then(showSources, (cause: unknown) => setError(failure(cause, sourcesLost)));
+  }
+  function retryConversation() {
     if (!host.available) return;
-    const [value, recentSources, recentDocuments] = await Promise.all([
-      host.client.snapshot(), host.client.recentSources(), host.client.recentDocuments(),
-    ]);
-    setSnapshot(value);
-    setSources(recentSources);
-    setDocuments(recentDocuments);
+    setConversationPending(true);
+    setConversationError(null);
+    void readConversation(host.client).then(setConversation, (cause: unknown) => setConversationError(failure(cause, conversationLost)))
+      .finally(() => setConversationPending(false));
   }
   useFocusEffect(useCallback(() => {
+    if (!host.available) return;
     const left = new AbortController();
     const { signal } = left;
-    if (host.available) void (async () => {
-      const value = await host.client.snapshot(signal);
-      const recentSources = await host.client.recentSources(signal);
-      const recentDocuments = await host.client.recentDocuments(signal);
+    void Promise.allSettled([readSources(host.client, signal), readConversation(host.client, signal)]).then(([recent, latest]) => {
       if (signal.aborted) return;
-      setSnapshot(value);
-      setSources(recentSources);
-      setDocuments(recentDocuments);
-      setError(null);
-    })().catch((cause: unknown) => {
-      if (!signal.aborted) setError(failure(cause, 'Your recent sources couldn’t be loaded.'));
+      if (recent.status === 'fulfilled') showSources(recent.value);
+      else setError(failure(recent.reason, sourcesLost));
+      if (latest.status === 'fulfilled') { setConversation(latest.value); setConversationError(null); }
+      else setConversationError(failure(latest.reason, conversationLost));
+      setSettled(true);
     });
     return () => left.abort();
   }, [host]));
-
-  useFocusEffect(useCallback(() => {
-    const left = new AbortController();
-    const { signal } = left;
-    if (host.available) {
-      setConversationPending(true);
-      setConversationError(null);
-      void host.client.conversations('', null, signal).then(page => {
-        if (signal.aborted) return;
-        const chat = page.items[0];
-        setConversation(chat ? { chat, preview: page.previews.find(item => item.conversationId === chat.id) } : null);
-      }).catch((cause: unknown) => {
-        if (!signal.aborted) setConversationError(failure(cause, 'Your latest conversation couldn’t be loaded.'));
-      }).finally(() => {
-        if (!signal.aborted) setConversationPending(false);
-      });
-    }
-    return () => left.abort();
-  }, [host, conversationReload]));
 
   function resume(source: SourceRecord) {
     if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
@@ -131,7 +130,7 @@ export function HomeScreen() {
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
       options={languages.map(plugin => ({ ...languageOption(plugin), testID: `language-${plugin.id}` }))}
       onValueChange={choose} disabled={busy} placeholder="Source language" /></View> : null}
-    <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
+    <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size={needsPackages && columns > 1 ? 'default' : 'compact'} variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;
   const titled = [...[...documents, ...sources].map(({ packageId, title }) => ({ packageId, text: title })),
@@ -173,10 +172,9 @@ export function HomeScreen() {
     {sourceImport.error ? <FailureNotice message={sourceImport.error.message} detail={sourceImport.error.detail} /> : null}
     {error ? <View style={styles.feedback}><FailureNotice message={error.message} detail={error.detail}>
       <Button label="Retry sources" variant="secondary" disabled={busy}
-        onPress={() => void refresh().then(() => setError(null)).catch((cause: unknown) => setError(failure(cause, 'Your recent sources couldn’t be loaded.')))} />
+        onPress={retrySources} />
     </FailureNotice></View> : null}
-    <View style={styles.content(touch)}>
-      <WritingNotice of={titled} />
+    {settled || !host.available ? <View style={styles.content(touch)}>
       {host.available && selected ? <NextStep key={selected} client={host.client} packageId={selected} outcomeId={null} origin="home" /> : null}
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
@@ -211,7 +209,7 @@ export function HomeScreen() {
             {host.available && conversationPending ? <Text muted accessibilityLiveRegion="polite">Loading conversations…</Text> : null}
             {conversationError ? <FailureNotice message={conversationError.message} detail={conversationError.detail}>
               <Button label="Retry conversation preview" variant="quiet" disabled={conversationPending}
-                onPress={() => setConversationReload(value => value + 1)} />
+                onPress={retryConversation} />
             </FailureNotice> : null}
             {touch ? null : <Button testID="home-open-conversation" label="Conversation" icon="conversation"
               variant="secondary" size="compact" onPress={() => router.push('/messenger')} />}
@@ -241,7 +239,9 @@ export function HomeScreen() {
           <Text variant="groupTitle">Videos</Text>{sources.slice(1).map(videoRow)}
         </View> : null}
       </View> : null}
-    </View>
+      {/* It waits for the fonts of this device, so it stands where it moves nothing. */}
+      <WritingNotice of={titled} />
+    </View> : null}
   </AppShell></LanguageScope>;
 }
 

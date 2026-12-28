@@ -59,6 +59,8 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
 }
 
 const styles = StyleSheet.create(theme => ({
-  step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
-  what: { flexShrink: 1, minWidth: 0, gap: theme.spacing.tiny },
+  // As high while it waits as with an action and its source, because what lies below may be under a finger.
+  step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small,
+    minHeight: theme.typography.listTitle.lineHeight + theme.spacing.tiny + theme.typography.caption.lineHeight },
+  what: { flex: 1, alignSelf: 'flex-start', minWidth: 0, gap: theme.spacing.tiny },
 }));

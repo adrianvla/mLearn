@@ -214,15 +214,18 @@ export function SettingsScreen() {
         </SettingRow>
         <SettingRow label="Learning Language" description={<Text variant="detail" muted>
           {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
-          {snapshot && !learning ? <Button label="Get a language" variant="secondary"
-            onPress={() => router.setParams({ section: 'plugins' })} />
-            : <View style={styles.learning}>
-              <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
+          <View style={styles.learning}>
+            {snapshot && !learning ? <Button label="Get a language" variant="secondary"
+              onPress={() => router.setParams({ section: 'plugins' })} />
+              : <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
                 placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
                 options={languages.map(plugin => languageOption(plugin, 'Unnamed language'))}
-                onValueChange={choose} />
+                onValueChange={choose} />}
+            {/* It has its place before the languages are known, so the settings below stay under a finger. */}
+            <View style={styles.installed}>
               {learningReady ? <Text variant="detail" tone="success" selectable={false}>Language data installed</Text> : null}
-            </View>}
+            </View>
+          </View>
         </SettingRow>
       </Section> : null}
       {section === 'general' ? <Section title="Appearance">
@@ -355,6 +358,7 @@ const styles = StyleSheet.create(theme => ({
   compactItem: { flex: 1, minWidth: 0 },
   content: { minWidth: 0, gap: theme.spacing.large, paddingTop: theme.spacing.compact },
   learning: { gap: theme.spacing.small, maxWidth: '100%' },
+  installed: { minHeight: theme.typography.detail.lineHeight },
   subtitle: { paddingLeft: 20 + theme.spacing.compact },
   runtimeExample: { gap: theme.spacing.medium },
 }));
