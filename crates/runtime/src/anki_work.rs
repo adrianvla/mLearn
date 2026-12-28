@@ -26,6 +26,7 @@ use mlearn_storage::{
 use serde_json::{Map, Value};
 use std::{
     cell::OnceCell,
+    collections::BTreeSet,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread::JoinHandle,
 };
@@ -542,7 +543,7 @@ pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Lay
     let source = lock(runtime)?.store.anki_names().map_err(stored)?;
     let samples = Samples::kept(runtime)?;
     let renewed = anki_layouts::renew(readers, &source, &samples, &layouts)?;
-    lock(runtime)?.save_anki_layouts(&renewed)?;
+    lock(runtime)?.save_anki_layouts(&renewed, &BTreeSet::new())?;
     Ok(renewed)
 }
 

@@ -71,6 +71,7 @@ fn main() {
         AnkiReason::decl(),
         AnkiFinding::decl(),
         AnkiLayoutState::decl(),
+        AnkiDeck::decl(),
         AnkiLayout::decl(),
         AnkiLayouts::decl(),
         ExchangeResult::decl(),

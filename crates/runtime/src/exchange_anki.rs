@@ -9,10 +9,14 @@ use crate::{
 };
 use mlearn_core::{EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason};
 use mlearn_storage::{
+    LayoutKey,
     anki_source::{AnkiSource, media_list, package_version, read_anki_source},
     anki_text,
 };
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 use tempfile::TempDir;
 
 const COLLECTION_BYTES: u64 = 256 * 1024 * 1024;
@@ -35,6 +39,10 @@ pub(crate) struct StagedAnki {
     pub source: AnkiSource,
     /// Found the first time they are asked for.
     pub layouts: Option<Layouts>,
+    /// Those that are found while there are more to find.
+    pub begun: Option<Layouts>,
+    /// What the learner said about these notes since they were staged. It holds once they are taken in.
+    pub decided: BTreeSet<LayoutKey>,
     files: Files,
     /// Holds the files of the notes that are just taken in, and is removed with this.
     directory: TempDir,
@@ -128,6 +136,8 @@ impl StagedAnki {
         Ok(Self {
             source: anki,
             layouts: None,
+            begun: None,
+            decided: BTreeSet::new(),
             files: Files::Package {
                 source: Box::new(source),
                 names,
@@ -142,6 +152,8 @@ impl StagedAnki {
         Self {
             source,
             layouts: None,
+            begun: None,
+            decided: BTreeSet::new(),
             files: Files::Peer(peer),
             directory,
             counter: 0,

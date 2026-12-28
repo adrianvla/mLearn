@@ -6,21 +6,21 @@ use crate::{
     execution::Failure,
 };
 use mlearn_core::{
-    AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart, AnkiReason,
-    AnkiSetup,
+    AnkiDeck, AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart,
+    AnkiReason, AnkiSetup,
 };
 use mlearn_storage::{
-    LayoutKey, StorageError,
+    KeptLayout, LayoutKey, SETUP_CHARS, StorageError,
     anki_collection::OWN_FIELDS,
     anki_front,
     anki_source::{AnkiKind, AnkiSource, SourceNote},
     anki_text,
 };
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Mutex,
+    time::Instant,
 };
 
 const EXAMPLES: usize = 3;
@@ -31,12 +31,15 @@ const VIEW_BYTES: usize = 480 * 1024;
 const LAYOUTS: usize = 1_000;
 const NAME_CHARS: usize = 128;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Layout {
-    pub setup: AnkiSetup,
-    pub findings: Vec<AnkiFinding>,
-    /// The packages it was read with. Others may read the same notes differently.
-    packages: Vec<String>,
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Layout(pub KeptLayout);
+
+impl std::ops::Deref for Layout {
+    type Target = KeptLayout;
+
+    fn deref(&self) -> &KeptLayout {
+        &self.0
+    }
 }
 
 pub(crate) type Layouts = BTreeMap<LayoutKey, Layout>;
@@ -50,6 +53,43 @@ fn refused(message: &str) -> Failure {
 }
 
 impl Layout {
+    /// A deck whose language is unsure is shown by itself: nothing says that it is like another one.
+    fn found((setup, findings): Found, packages: &[String]) -> Self {
+        let is_sure = |one: &AnkiFinding| one.part == AnkiPart::Language && one.sure;
+        Self(KeptLayout {
+            alone: !findings.iter().any(is_sure),
+            setup,
+            findings,
+            packages: packages.to_vec(),
+        })
+    }
+
+    pub fn split(&self) -> Self {
+        Self(KeptLayout {
+            alone: true,
+            ..self.0.clone()
+        })
+    }
+
+    /// Whether the notes of another deck are read like these: nothing that is sure about them says
+    /// something else, and the same is asked.
+    fn covers(&self, other: &Self) -> bool {
+        let package = |layout: &Self| {
+            let language = layout.setup.language.as_ref();
+            language.and_then(|language| language.package_id.clone())
+        };
+        let agrees = |one: &AnkiFinding| {
+            let (mine, theirs) = (field(&self.setup, one.part), field(&other.setup, one.part));
+            let is_asked = one.part == AnkiPart::Word
+                || one.part == AnkiPart::Sentence && other.setup.fields.word.is_none();
+            mine == theirs || !is_asked && (!one.sure || theirs == Some(&None))
+        };
+        let both = [self, other];
+        both.iter().all(|layout| layout.is_sure(AnkiPart::Language))
+            && package(self) == package(other)
+            && other.findings.iter().all(agrees)
+    }
+
     fn is_sure(&self, part: AnkiPart) -> bool {
         self.findings.iter().any(|one| one.part == part && one.sure)
     }
@@ -88,35 +128,24 @@ impl Layout {
         }
     }
 
-    /// Names everything that decides what becomes of a note. Another mark: it is worked out again.
+    /// Names everything that decides what becomes of a note: the setup first, then the package.
+    /// Another mark: it is worked out again.
     pub fn mark(&self, kind: &AnkiKind, readers: &Readers) -> Result<String, Failure> {
         let language = self.setup.language.as_ref();
         let reader = language.and_then(|one| readers.get(one.package_id.as_deref()?));
         let revision = reader
             .map(|reader| reader.work.package.revision())
             .transpose()?;
-        let decides = serde_json::to_vec(&(&self.setup, revision, &kind.fields, &kind.fronts))
+        let setup = serde_json::to_vec(&(&self.setup, &kind.fields, &kind.fronts))
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let mut mark = format!("{:x}", Sha256::digest(decides));
-        mark.truncate(16);
-        Ok(mark)
+        let short = |bytes: &[u8]| {
+            let mut name = format!("{:x}", Sha256::digest(bytes));
+            name.truncate(SETUP_CHARS);
+            name
+        };
+        let package = short(revision.unwrap_or_default().as_bytes());
+        Ok(format!("{}.{package}", short(&setup)))
     }
-}
-
-/// The layout a note belongs to.
-pub(crate) fn layout_of<T>(
-    layouts: &BTreeMap<LayoutKey, T>,
-    kind: i64,
-    deck: i64,
-) -> Option<(LayoutKey, &T)> {
-    let own = LayoutKey {
-        kind,
-        deck: Some(deck),
-    };
-    let every = LayoutKey { kind, deck: None };
-    [own, every]
-        .into_iter()
-        .find_map(|key| Some((key, layouts.get(&key)?)))
 }
 
 pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
@@ -172,6 +201,12 @@ impl Samples {
         Ok(Self(samples.collect::<Result<_, Failure>>()?))
     }
 
+    /// How many of them have a layout.
+    pub fn read(&self, layouts: &Layouts) -> usize {
+        let all = layouts.keys().map(|key| (key.kind, key.deck));
+        all.filter(|key| self.0.contains_key(key)).count()
+    }
+
     fn of_kind(&self, kind: i64) -> Vec<(i64, u32, &[SourceNote])> {
         let decks = self.0.range((kind, i64::MIN)..=(kind, i64::MAX));
         let decks = decks.map(|((_, deck), (count, notes))| (*deck, *count, notes.as_slice()));
@@ -180,15 +215,15 @@ impl Samples {
         decks
     }
 
-    pub fn of_layout(&self, key: LayoutKey, layouts: &Layouts) -> (u32, Vec<SourceNote>) {
-        let mut found = (0, Vec::new());
-        for (deck, count, notes) in self.of_kind(key.kind) {
-            if layout_of(layouts, key.kind, deck).is_some_and(|(own, _)| own == key) {
-                found.0 += count;
-                found.1.extend(notes.iter().cloned());
-            }
-        }
-        found
+    /// Some notes of decks that are read alike, spread over all of them, with how many there are.
+    pub fn of(&self, keys: &[LayoutKey]) -> (u32, Vec<SourceNote>) {
+        let found = keys
+            .iter()
+            .filter_map(|key| self.0.get(&(key.kind, key.deck)));
+        let found: Vec<_> = found.collect();
+        let all: Vec<_> = found.iter().flat_map(|(_, notes)| notes).collect();
+        let some = spread(&all).into_iter().cloned().collect();
+        (found.iter().map(|(count, _)| count).sum(), some)
     }
 }
 
@@ -200,75 +235,57 @@ pub(crate) fn lock(
         .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
 }
 
-/// Finds a setup for every note type, and for a deck of it where that is read differently. What is
-/// known stays; only decks that it does not cover are looked at. `here` are the note types and decks
-/// that notes were taken in from before.
+/// Finds a setup for the notes of every type in every deck. What is known stays. A new deck that is
+/// surely read like a known one gets the same setup, with what the learner chose for it. After
+/// `until` it stops, and goes on from there with what it found.
 pub(crate) fn find(
     readers: &Readers,
     source: &AnkiSource,
     samples: &Samples,
     known: Layouts,
-    here: &BTreeSet<(i64, i64)>,
+    until: Option<Instant>,
 ) -> Result<Layouts, Failure> {
-    let kinds: BTreeSet<_> = samples.0.keys().map(|(kind, _)| *kind).collect();
     if samples.0.len() > LAYOUTS {
         return Err(refused("The collection holds more than one import accepts"));
     }
+    let kinds: BTreeSet<_> = samples.0.keys().map(|(kind, _)| *kind).collect();
     let packages = readers.revisions()?;
     let mut layouts = known;
     layouts.retain(|key, _| kinds.contains(&key.kind));
     for id in kinds {
         let kind = source.kinds.get(&id).cloned().unwrap_or_default();
-        let every = LayoutKey {
-            kind: id,
-            deck: None,
-        };
-        let mut shared = Vec::new();
-        let decks = samples.of_kind(id);
-        let has_one = decks.len() == 1;
-        for (deck, _, notes) in decks {
-            let own = LayoutKey {
-                kind: id,
-                deck: Some(deck),
-            };
-            if layouts.contains_key(&own) {
+        for (deck, _, notes) in samples.of_kind(id) {
+            let key = LayoutKey { kind: id, deck };
+            if layouts.contains_key(&key) {
                 continue;
             }
-            let group = group(&kind, notes);
-            if let Some(base) = layouts.get(&every)
-                && (base.setup.left_out
-                    || here.contains(&(id, deck))
-                    || readers.fits(&group, &base.setup)?)
-            {
-                shared.push(deck);
-                continue;
-            }
-            let (setup, findings) = readers.recognize(&group, None)?;
-            let found = Layout {
-                setup,
-                findings,
-                packages: packages.clone(),
+            let mine = layouts.iter().filter(|(key, _)| key.kind == id);
+            let mine: Vec<_> = mine.map(|(_, layout)| layout).collect();
+            let is_unwanted = |layout: &&Layout| layout.setup.left_out && !layout.alone;
+            // The whole type was left out, so nobody has to be asked about another deck of it.
+            let like = match mine.first() {
+                Some(first) if mine.iter().all(is_unwanted) => Some((*first).clone()),
+                _ => None,
             };
-            match layouts.get(&every) {
+            let layout = match like {
+                Some(like) => like,
                 None => {
-                    shared.push(deck);
-                    layouts.insert(every, found);
+                    let found = readers.recognize(&group(&kind, notes), None)?;
+                    let found = Layout::found(found, &packages);
+                    let like = mine
+                        .iter()
+                        .find(|layout| !layout.setup.left_out && layout.covers(&found));
+                    let like = like.map(|layout| KeptLayout {
+                        alone: false,
+                        ..(***layout).clone()
+                    });
+                    like.map_or(found, Layout)
                 }
-                Some(base) if (&base.setup, &base.findings) == (&found.setup, &found.findings) => {
-                    shared.push(deck);
-                }
-                Some(_) => drop(layouts.insert(own, found)),
-            }
-        }
-        // A deck of its own is named, so that a new deck is looked at and not read like this one.
-        if let ([deck], false) = (shared.as_slice(), has_one)
-            && let Some(layout) = layouts.remove(&every)
-        {
-            let own = LayoutKey {
-                kind: id,
-                deck: Some(*deck),
             };
-            layouts.insert(own, layout);
+            layouts.insert(key, layout);
+            if until.is_some_and(|until| Instant::now() >= until) {
+                return Ok(layouts);
+            }
         }
     }
     Ok(layouts)
@@ -307,11 +324,31 @@ pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Fa
         sure: true,
         reason: AnkiReason::Own,
     });
-    Ok(Some(Layout {
-        setup,
-        findings: findings.into(),
-        packages: readers.revisions()?,
-    }))
+    let packages = readers.revisions()?;
+    Ok(Some(Layout::found((setup, findings.into()), &packages)))
+}
+
+/// The decks of each row: those that are surely read alike together, every other one by itself.
+fn rows(samples: &Samples, layouts: &Layouts) -> Vec<Vec<LayoutKey>> {
+    let mut rows: Vec<Vec<LayoutKey>> = Vec::new();
+    for (key, layout) in layouts {
+        if !samples.0.contains_key(&(key.kind, key.deck)) {
+            continue;
+        }
+        let can_join = |layout: &Layout| !layout.alone && layout.is_sure(AnkiPart::Language);
+        let is_alike = |row: &&mut Vec<LayoutKey>| {
+            let other = &layouts[&row[0]];
+            row[0].kind == key.kind
+                && can_join(layout)
+                && can_join(other)
+                && (&other.setup, &other.findings) == (&layout.setup, &layout.findings)
+        };
+        match rows.iter_mut().find(is_alike) {
+            Some(row) => row.push(*key),
+            None => rows.push(vec![*key]),
+        }
+    }
+    rows
 }
 
 /// The layouts as a screen shows them, what is unsure first.
@@ -321,13 +358,16 @@ pub(crate) fn view(
     samples: &Samples,
     layouts: &Layouts,
 ) -> Result<Vec<AnkiLayout>, Failure> {
-    let mut views = Vec::with_capacity(layouts.len());
-    for (key, layout) in layouts {
+    let rows = rows(samples, layouts);
+    let mut views = Vec::with_capacity(rows.len());
+    for keys in rows {
+        let (key, layout) = (keys[0], &layouts[&keys[0]]);
         let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
-        let (notes, some) = samples.of_layout(*key, layouts);
-        if notes == 0 {
-            continue;
-        }
+        let (notes, some) = samples.of(&keys);
+        let decks = keys.iter().map(|key| AnkiDeck {
+            id: key.deck.to_string(),
+            name: source.decks.get(&key.deck).cloned().unwrap_or_default(),
+        });
         let width = some.iter().map(|note| note.values.len()).max();
         let names = field_names(&kind, width.unwrap_or(0));
         let plain = |value: &String| cut(&anki_text::plain(value), EXAMPLE_BYTES).to_owned();
@@ -350,12 +390,9 @@ pub(crate) fn view(
         let examples = examples.collect();
         views.push(AnkiLayout {
             note_type: key.kind.to_string(),
-            deck: key.deck.map(|deck| deck.to_string()),
             note_type_name: kind.name.clone(),
-            deck_name: key
-                .deck
-                .map(|deck| source.decks.get(&deck).cloned().unwrap_or_default()),
-            field_names: field_names(&kind, width.unwrap_or(0)),
+            decks: decks.collect(),
+            field_names: names,
             notes,
             setup: layout.setup.clone(),
             findings: layout.findings.clone(),
@@ -443,10 +480,10 @@ pub(crate) fn choose(
             left_out: wanted.left_out,
             ..before.setup.clone()
         };
-        return Ok(Layout {
+        return Ok(Layout(KeptLayout {
             setup,
-            ..before.clone()
-        });
+            ..before.0.clone()
+        }));
     }
     let mut chosen: BTreeSet<AnkiPart> = parts
         .iter()
@@ -486,11 +523,11 @@ pub(crate) fn choose(
             one
         }
     });
-    Ok(Layout {
+    Ok(Layout(KeptLayout {
         findings: findings.collect(),
         setup,
-        packages: before.packages.clone(),
-    })
+        ..before.0.clone()
+    }))
 }
 
 pub(crate) fn is_current(readers: &Readers, layouts: &Layouts) -> Result<bool, Failure> {
@@ -509,7 +546,9 @@ pub(crate) fn renew(
     let packages = readers.revisions()?;
     let mut renewed = layouts.clone();
     for (key, layout) in layouts {
-        if layout.packages == packages {
+        let (count, notes) = samples.of(&[*key]);
+        // Another device can decide about notes that are not here yet.
+        if layout.packages == packages || count == 0 {
             continue;
         }
         let is_unread = |one: &AnkiFinding| {
@@ -540,36 +579,26 @@ pub(crate) fn renew(
             (None, Some(_)) => {
                 // A package that reads the notes well may be the one that was meant by another name.
                 let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
-                let (_, notes) = samples.of_layout(*key, layouts);
-                let group = group(&kind, &notes[..notes.len().min(SAMPLE)]);
-                let (setup, mut findings) = readers.recognize(&group, None)?;
+                let (setup, mut findings) = readers.recognize(&group(&kind, &notes), None)?;
                 if let Some(language) = findings.first_mut().filter(|one| one.sure) {
                     (language.sure, language.reason) = (false, AnkiReason::Close);
-                    let packages = packages.clone();
-                    renewed.insert(
-                        *key,
-                        Layout {
-                            setup,
-                            findings,
-                            packages,
-                        },
-                    );
+                    renewed.insert(*key, Layout::found((setup, findings), &packages));
                 }
                 continue;
             }
             (None, None) => None,
         };
-        if layout.setup.left_out || !layout.findings.iter().any(is_unread) {
+        let is_new = |one: &AnkiFinding| is_unread(one) || arrived.is_some() && !one.sure;
+        if layout.setup.left_out || !layout.findings.iter().any(is_new) {
             if arrived.is_some() {
                 let mut layout = layout.clone();
-                layout.setup.language = language;
+                layout.0.setup.language = language;
                 renewed.insert(*key, layout);
             }
             continue;
         }
         let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
-        let (_, notes) = samples.of_layout(*key, layouts);
-        let group = group(&kind, &notes[..notes.len().min(SAMPLE)]);
+        let group = group(&kind, &notes);
         let (mut setup, mut findings) = readers.recognize(&group, language.as_ref())?;
         for (one, before) in findings.iter_mut().zip(&layout.findings) {
             if before.reason == AnkiReason::Chosen && before.part != AnkiPart::Language {
@@ -578,18 +607,12 @@ pub(crate) fn renew(
                 *one = before.clone();
             }
         }
-        let packages = packages.clone();
-        renewed.insert(
-            *key,
-            Layout {
-                setup,
-                findings,
-                packages,
-            },
-        );
+        let mut found = Layout::found((setup, findings), &packages);
+        found.0.alone |= layout.alone && layout.is_sure(AnkiPart::Language);
+        renewed.insert(*key, found);
     }
     for layout in renewed.values_mut() {
-        layout.packages.clone_from(&packages);
+        layout.0.packages.clone_from(&packages);
     }
     Ok(renewed)
 }
@@ -597,25 +620,18 @@ pub(crate) fn renew(
 impl Runtime {
     pub(crate) fn anki_layouts(&self) -> Result<Layouts, Failure> {
         let layouts = self.store.anki_layouts().map_err(stored)?;
-        let layouts = layouts.into_iter().map(|(key, document)| {
-            let layout = serde_json::from_str(&document);
-            Ok((
-                key,
-                layout.map_err(|error| Failure::Operation(error.to_string()))?,
-            ))
-        });
-        layouts.collect()
+        let layouts = layouts.into_iter();
+        Ok(layouts.map(|(key, layout)| (key, Layout(layout))).collect())
     }
 
-    pub(crate) fn save_anki_layouts(&mut self, layouts: &Layouts) -> Result<(), Failure> {
-        let documents = layouts.iter().map(|(key, layout)| {
-            let document = serde_json::to_string(layout);
-            Ok((
-                *key,
-                document.map_err(|error| Failure::Operation(error.to_string()))?,
-            ))
-        });
-        let documents = documents.collect::<Result<BTreeMap<_, _>, Failure>>()?;
-        self.store.save_anki_layouts(&documents).map_err(stored)
+    /// `decided`: what the learner said about these just now holds on every device.
+    pub(crate) fn save_anki_layouts(
+        &mut self,
+        layouts: &Layouts,
+        decided: &BTreeSet<LayoutKey>,
+    ) -> Result<(), Failure> {
+        let kept = layouts.iter().map(|(key, layout)| (*key, layout.0.clone()));
+        let saved = self.store.save_anki_layouts(&kept.collect(), decided);
+        saved.map_err(stored)
     }
 }

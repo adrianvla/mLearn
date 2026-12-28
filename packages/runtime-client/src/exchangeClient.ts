@@ -44,12 +44,13 @@ const isSetup = (v: unknown): v is AnkiSetup =>
 const isFinding = (v: unknown): v is AnkiFinding =>
   object(v) && parts.includes(v.part as string) && typeof v.sure === 'boolean' && partReasons.includes(v.reason as string);
 const isLayout = (v: unknown): v is AnkiLayout =>
-  object(v) && text(v.noteType, 32) && optional(v.deck, d => text(d, 32)) && name(v.noteTypeName) && optional(v.deckName, name)
+  object(v) && text(v.noteType, 32) && name(v.noteTypeName) && list(v.decks, 1000, d => object(d) && text(d.id, 32) && name(d.name)) && v.decks.length > 0
   && list(v.fieldNames, 256, name) && uint(v.notes) && isSetup(v.setup) && list(v.findings, 6, isFinding) && v.findings.length === 6
   && states.includes(v.state as string) && typeof v.importable === 'boolean'
   && list(v.examples, 3, row => list(row, 256, value => text(value, 256)));
 const isLayouts = (v: unknown): v is AnkiLayouts =>
-  object(v) && optional(v.source, s => text(s, 64)) && list(v.layouts, 1000, isLayout) && uint(v.left);
+  object(v) && optional(v.source, s => text(s, 64)) && list(v.layouts, 1000, isLayout) && uint(v.left)
+  && uint(v.read) && uint(v.total) && v.read <= v.total;
 const isPeer = (v: unknown): v is AnkiPeer => {
   if (!object(v)) return false;
   switch (v.state) {
@@ -109,10 +110,20 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
     },
     checkAnki: async (signal?: AbortSignal) => (await read({ action: 'check_anki' }, 'anki_status', signal)).status,
     pullAnki: async (offset: number) => (await read({ action: 'pull_anki', offset }, 'progress')).progress,
-    /** How the notes of a staged source are read, or those that are already here. */
-    ankiLayouts: async (source: string | null, signal?: AbortSignal) => (await read({ action: 'anki_layouts', source }, 'anki_layouts', signal)).layouts,
-    setUpAnki: async (source: string | null, noteType: string, deck: string | null, setup: AnkiSetup) =>
-      (await read({ action: 'set_up_anki', source, noteType, deck, setup }, 'anki_layouts')).layouts,
+    /** How the notes of a staged source are read, or those that are already here. A long list is read in several goes. */
+    async ankiLayouts(source: string | null, signal?: AbortSignal, onRead?: (read: number, total: number) => void) {
+      for (;;) {
+        const { layouts } = await read({ action: 'anki_layouts', source }, 'anki_layouts', signal);
+        if (layouts.read === layouts.total) return layouts;
+        signal?.throwIfAborted();
+        onRead?.(layouts.read, layouts.total);
+      }
+    },
+    setUpAnki: async (source: string | null, layout: AnkiLayout, setup: AnkiSetup) =>
+      (await read({ action: 'set_up_anki', source, noteType: layout.noteType, decks: layout.decks.map(deck => deck.id), setup }, 'anki_layouts')).layouts,
+    /** From now on each deck of this layout is one by itself. */
+    splitAnki: async (source: string | null, layout: AnkiLayout) =>
+      (await read({ action: 'split_anki', source, noteType: layout.noteType, decks: layout.decks.map(deck => deck.id) }, 'anki_layouts')).layouts,
     importAnki: async (source: string, offset: number) => (await read({ action: 'import_anki', source, offset }, 'progress')).progress,
     sendToAnki: async (after: MaterialId | null) => {
       const result = await read({ action: 'send_to_anki', after }, 'anki_sent');

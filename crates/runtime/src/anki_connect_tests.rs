@@ -147,12 +147,12 @@ fn pull(runtime: &RuntimeExecutor) -> Value {
         let setup = json!({"language": {"packageId": ENGLISH, "name": "English"}, "leftOut": false,
             "fields": {"word": "Front", "meaning": "Back", "reading": null, "sound": null, "sentence": null}});
         let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-            "deck": layout["deck"], "setup": setup});
+            "decks": [layout["decks"][0]["id"]], "setup": setup});
         let found = exchange(runtime, command);
         // Too few notes to be sure by itself, so the learner says that it is right.
         let layout = &found["layouts"]["layouts"][0];
         let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-            "deck": layout["deck"], "setup": layout["setup"]});
+            "decks": [layout["decks"][0]["id"]], "setup": layout["setup"]});
         exchange(runtime, command);
     }
     exchange(

@@ -11,7 +11,12 @@ export const partOptions: readonly { readonly value: FieldPart | 'none'; readonl
 ];
 
 export const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`;
-export const layoutKey = (layout: AnkiLayout) => `${layout.noteType} ${layout.deck ?? ''}`;
+export const layoutKey = (layout: AnkiLayout) => [layout.noteType, ...layout.decks.map(deck => deck.id)].join(' ');
+
+/** The note type, with its deck where another deck of it stands in a row of its own. */
+export const layoutTitle = (layout: AnkiLayout, all: readonly AnkiLayout[]) =>
+  all.some(other => other !== layout && other.noteType === layout.noteType)
+    ? `${layout.noteTypeName} · ${layout.decks.map(deck => deck.name).join(', ')}` : layout.noteTypeName;
 
 /** What a field is in this setup. */
 export const fieldPart = (setup: AnkiSetup, field: string): FieldPart | null =>
@@ -36,11 +41,22 @@ export function languageValue(setup: AnkiSetup, options: readonly PackageOption[
 
 export function layoutState(layout: AnkiLayout): { readonly label: string; readonly state: BadgeState } {
   switch (layout.state) {
-    case 'unsure': return { label: 'Check this', state: 'warning' };
+    // Its notes come in as they are now. What is unsure stands beside the field.
+    case 'unsure': return layout.importable ? { label: 'Ready', state: 'positive' } : { label: 'Check this', state: 'warning' };
     case 'ready': return { label: 'Ready', state: 'positive' };
     case 'waiting': return { label: `Waits for ${layout.setup.language?.name ?? 'its language'}`, state: 'info' };
     case 'left_out': return { label: 'Left out', state: 'neutral' };
   }
+}
+
+const partNames: Record<AnkiPart, string> = { language: 'Language', word: 'Word', reading: 'Reading', meaning: 'Meaning', sound: 'Sound', sentence: 'Sentence' };
+
+/** How many notes and decks there are, and what is unsure though the notes are taken in. */
+export function layoutSummary(layout: AnkiLayout): string {
+  const unsure = layout.state === 'unsure' && layout.importable
+    ? layout.findings.filter(one => !one.sure).map(one => partNames[one.part]) : [];
+  return [notes(layout.notes), layout.decks.length > 1 ? `${layout.decks.length} decks` : '',
+    unsure.length ? `${unsure.join(', ')} unsure` : ''].filter(Boolean).join(' · ');
 }
 
 function why(reason: AnkiReason): string | null {

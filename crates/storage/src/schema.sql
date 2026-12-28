@@ -173,7 +173,7 @@ CREATE TABLE anki_cards(id INTEGER PRIMARY KEY,note INTEGER NOT NULL,ord INTEGER
 CREATE TABLE anki_reviews(
             card INTEGER NOT NULL,id INTEGER NOT NULL,ease INTEGER NOT NULL,days INTEGER NOT NULL,
             ms INTEGER NOT NULL,PRIMARY KEY(card,id)) WITHOUT ROWID;
--- How each note type is read. Deck 0: every deck without a row of its own.
+-- How the notes of a type in a deck are read.
 CREATE TABLE anki_layouts(
             kind INTEGER NOT NULL,deck INTEGER NOT NULL,
             document TEXT NOT NULL CHECK(length(CAST(document AS BLOB))<=65536),

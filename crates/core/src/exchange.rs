@@ -265,16 +265,24 @@ pub enum AnkiLayoutState {
     LeftOut,
 }
 
-/// A note type, or one deck of it where that is read in its own way.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AnkiDeck {
+    /// The number Anki gives it, as text.
+    pub id: String,
+    pub name: String,
+}
+
+/// The decks of a note type that are surely read alike, or one deck.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct AnkiLayout {
-    /// The numbers Anki gives them, as text.
+    /// The number Anki gives it, as text.
     pub note_type: String,
-    pub deck: Option<String>,
     pub note_type_name: String,
-    pub deck_name: Option<String>,
+    pub decks: Vec<AnkiDeck>,
     pub field_names: Vec<String>,
     pub notes: u32,
     pub setup: AnkiSetup,
@@ -293,7 +301,11 @@ pub struct AnkiLayout {
 pub struct AnkiLayouts {
     /// The staged notes they are about. Missing: the notes that are already here.
     pub source: Option<String>,
+    /// Empty until all of them are read. Asking again goes on.
     pub layouts: Vec<AnkiLayout>,
+    /// How many are read of how many there are: the notes of a type in a deck count as one.
+    pub read: u32,
+    pub total: u32,
     /// Notes that are here and still wait to be worked out in the background.
     pub left: u32,
 }
@@ -381,12 +393,18 @@ pub enum ExchangeCommand {
     AnkiLayouts {
         source: Option<String>,
     },
-    /// Read a note type, or one deck of it, in this way.
+    /// Read these decks of a note type in this way.
     SetUpAnki {
         source: Option<String>,
         note_type: String,
-        deck: Option<String>,
+        decks: Vec<String>,
         setup: AnkiSetup,
+    },
+    /// Show each of these decks of a note type by itself from now on.
+    SplitAnki {
+        source: Option<String>,
+        note_type: String,
+        decks: Vec<String>,
     },
     /// Take in the staged notes whose setup is sure, from `offset`, one bounded chunk per call.
     ImportAnki {

@@ -4,10 +4,12 @@ use crate::{
     ANKI_NOTE, ProfileStore, StorageError,
     anki_collection::own_kind,
     anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
+    devices::{self, EntryKind, JournalEntry},
 };
-use mlearn_core::MaterialId;
+use mlearn_core::{AnkiFinding, AnkiSetup, MaterialId, history::Understood};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const LEVEL: char = '\u{1f}';
@@ -19,12 +21,29 @@ struct KindDocument {
     fronts: BTreeMap<i64, String>,
 }
 
-/// The notes that are read alike: those of a type, or of one deck of it.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The notes of a type in one deck.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct LayoutKey {
     pub kind: i64,
-    pub deck: Option<i64>,
+    pub deck: i64,
 }
+
+/// How the notes of a type in a deck are read, as it is kept and given to other devices.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptLayout {
+    pub setup: AnkiSetup,
+    pub findings: Vec<AnkiFinding>,
+    /// The packages it was read with. Others may read the same notes differently.
+    pub packages: Vec<String>,
+    /// It is shown by itself, also if other decks are read in the same way.
+    pub alone: bool,
+}
+
+/// A mark begins with the name of the setup. Behind it stands which package read the notes.
+pub const SETUP_CHARS: usize = 16;
+
+const LAYOUT_BYTES: usize = 65_536;
 
 fn write_note(db: &Connection, note: &SourceNote) -> Result<bool, StorageError> {
     let known: Option<(i64, i64)> = db
@@ -130,9 +149,38 @@ fn read_note(db: &Connection, id: i64) -> Result<Option<SourceNote>, StorageErro
     Ok(Some(note))
 }
 
-/// The notes of a layout, in SQL over `anki_notes`: ?1 is the type and ?2 the deck or nothing.
-const OF_LAYOUT: &str = "kind=?1 AND CASE WHEN ?2 IS NULL THEN deck NOT IN (
-    SELECT deck FROM anki_layouts own WHERE own.kind=?1 AND own.deck<>0) ELSE deck=?2 END";
+fn save_layout(db: &Connection, key: LayoutKey, layout: &KeptLayout) -> Result<(), StorageError> {
+    let document = serde_json::to_string(layout)?;
+    db.execute(
+        "INSERT INTO anki_layouts VALUES(?1,?2,?3)
+            ON CONFLICT(kind,deck) DO UPDATE SET document=excluded.document",
+        params![key.kind, key.deck, document],
+    )?;
+    Ok(())
+}
+
+/// Two devices decide about the same thing if type and deck are the same.
+fn target(key: LayoutKey) -> String {
+    format!("anki:{}:{}", key.kind, key.deck)
+}
+
+/// An answer that another device read arrived. If a different setup made it, this note is worked out
+/// again here, so that in the end one setup counts for all notes alike.
+pub(crate) fn read_elsewhere(
+    db: &Connection,
+    review: &str,
+    read: &Understood,
+) -> Result<(), StorageError> {
+    let note = review
+        .strip_prefix(ANKI_NOTE)
+        .and_then(|rest| rest.split_once('/')?.0.parse::<i64>().ok());
+    let Some(note) = note else { return Ok(()) };
+    db.prepare_cached(
+        "UPDATE anki_notes SET worked='' WHERE id=?1 AND substr(worked,1,?3)<>substr(?2,1,?3)",
+    )?
+    .execute(params![note, read.by, SETUP_CHARS as i64])?;
+    Ok(())
+}
 
 impl ProfileStore {
     /// Takes in notes with their types and decks. Says which of them are now here as they came.
@@ -251,36 +299,79 @@ impl ProfileStore {
         self.anki_notes(&ids.collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn anki_layouts(&self) -> Result<BTreeMap<LayoutKey, String>, StorageError> {
-        let sql = "SELECT kind,nullif(deck,0),document FROM anki_layouts";
+    pub fn anki_layouts(&self) -> Result<BTreeMap<LayoutKey, KeptLayout>, StorageError> {
+        let sql = "SELECT kind,deck,document FROM anki_layouts";
         let mut statement = self.connection.prepare_cached(sql)?;
-        let layouts = statement.query_map([], |row| {
+        let mut rows = statement.query([])?;
+        let mut layouts = BTreeMap::new();
+        while let Some(row) = rows.next()? {
             let key = LayoutKey {
                 kind: row.get(0)?,
                 deck: row.get(1)?,
             };
-            Ok((key, row.get(2)?))
-        })?;
-        Ok(layouts.collect::<Result<_, _>>()?)
+            layouts.insert(key, serde_json::from_str(&row.get::<_, String>(2)?)?);
+        }
+        Ok(layouts)
     }
 
-    /// Replaces every layout of the types that are named.
+    /// Saves how notes are read. What the learner `decided` just now also goes to the other devices,
+    /// where the later decision counts.
     pub fn save_anki_layouts(
         &mut self,
-        layouts: &BTreeMap<LayoutKey, String>,
+        layouts: &BTreeMap<LayoutKey, KeptLayout>,
+        decided: &BTreeSet<LayoutKey>,
     ) -> Result<(), StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for kind in layouts.keys().map(|key| key.kind).collect::<BTreeSet<_>>() {
-            tx.execute("DELETE FROM anki_layouts WHERE kind=?1", [kind])?;
+        for (key, layout) in layouts {
+            save_layout(&tx, *key, layout)?;
+            if decided.contains(key) {
+                let id: String =
+                    tx.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
+                let payload = json!({"key": key, "layout": layout});
+                let target = target(*key);
+                devices::append(
+                    &tx,
+                    EntryKind::AnkiLayout,
+                    &id,
+                    &payload,
+                    Some(&target),
+                    None,
+                )?;
+            }
         }
-        for (key, document) in layouts {
-            tx.execute(
-                "INSERT INTO anki_layouts VALUES(?1,?2,?3)",
-                params![key.kind, key.deck.unwrap_or(0), document],
-            )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Takes over what the learner decided on another device, unless they decided later here.
+    pub(crate) fn receive_layout(
+        &mut self,
+        entry: &JournalEntry,
+        peer: &str,
+    ) -> Result<(), StorageError> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Received {
+            key: LayoutKey,
+            layout: KeptLayout,
         }
+        let size = |value: &Value| value.to_string().len();
+        if size(&entry.payload) > LAYOUT_BYTES {
+            return Err(StorageError::Invalid("A setup is too large".into()));
+        }
+        let Received { key, layout } = serde_json::from_value(entry.payload.clone())?;
+        let origin = Some((entry.clock, peer));
+        let target = target(key);
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if devices::newest(&tx, &target, origin, &entry.command_id)? {
+            save_layout(&tx, key, &layout)?;
+        }
+        let (id, payload) = (&entry.command_id, &entry.payload);
+        devices::append(&tx, entry.kind, id, payload, Some(&target), origin)?;
         tx.commit()?;
         Ok(())
     }
@@ -292,17 +383,16 @@ impl ProfileStore {
         mark: &str,
         most: u32,
     ) -> Result<Vec<i64>, StorageError> {
-        let sql = format!(
-            "SELECT id FROM anki_notes WHERE {OF_LAYOUT} AND worked<>?3 ORDER BY id LIMIT ?4"
-        );
-        let mut statement = self.connection.prepare_cached(&sql)?;
+        let sql = "SELECT id FROM anki_notes WHERE kind=?1 AND deck=?2 AND worked<>?3
+            ORDER BY id LIMIT ?4";
+        let mut statement = self.connection.prepare_cached(sql)?;
         let ids = statement.query_map(params![key.kind, key.deck, mark, most], |row| row.get(0))?;
         Ok(ids.collect::<Result<_, _>>()?)
     }
 
     pub fn anki_left(&self, key: LayoutKey, mark: &str) -> Result<u32, StorageError> {
-        let sql = format!("SELECT count(*) FROM anki_notes WHERE {OF_LAYOUT} AND worked<>?3");
-        let mut statement = self.connection.prepare_cached(&sql)?;
+        let sql = "SELECT count(*) FROM anki_notes WHERE kind=?1 AND deck=?2 AND worked<>?3";
+        let mut statement = self.connection.prepare_cached(sql)?;
         Ok(statement.query_row(params![key.kind, key.deck, mark], |row| row.get(0))?)
     }
 

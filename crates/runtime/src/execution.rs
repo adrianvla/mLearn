@@ -369,7 +369,12 @@ impl RuntimeExecutor {
             Request::Speech { command } => {
                 return self.speech.execute(&self.runtime, command);
             }
-            Request::Devices { command } => return self.devices.execute(&self.runtime, command),
+            Request::Devices { command } => {
+                let result = self.devices.execute(&self.runtime, command);
+                // A setup or an answer from another device may have arrived.
+                self.exchange.wake(&self.runtime);
+                return result;
+            }
             Request::WatchTogether { command } => {
                 return self.together.execute(command, &|id| {
                     self.runtime

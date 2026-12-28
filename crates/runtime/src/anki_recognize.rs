@@ -235,19 +235,6 @@ impl Column {
         self.filled > 0 && !self.is_numbers && !self.is_recording
     }
 
-    /// How often a value of this field has the value of another one in it.
-    fn holds(&self, other: &Self) -> f32 {
-        let pairs = self.values.iter().zip(&other.values);
-        let pairs = pairs.filter(|(text, word)| !text.is_empty() && !word.is_empty());
-        let (mut held, mut all) = (0, 0);
-        for (text, word) in pairs {
-            let has = text.to_lowercase().contains(&word.to_lowercase());
-            all += 1;
-            held += usize::from(has && text.len() > word.len());
-        }
-        if all < 3 { 0.0 } else { rate(held, all) }
-    }
-
     fn has_sounds(&self) -> bool {
         let sounds = self.sounds.iter().flatten().count();
         self.filled > 0 && rate(sounds, self.filled) >= 0.5
@@ -745,66 +732,5 @@ impl Readers {
             return Ok(unread(group, &columns, &all, (None, sure)));
         }
         Ok(told(group, &columns, guess, &others, (language, sure)))
-    }
-
-    /// Whether every filled field is one of `proven` or can be read.
-    fn is_explained(&self, columns: &[Column], proven: &[usize]) -> Result<bool, Failure> {
-        let mut reads = Vec::new();
-        for reader in &self.list {
-            let read = columns.iter().map(|column| self.read(reader, column));
-            reads.push(read.collect::<Result<Vec<_>, _>>()?);
-        }
-        let reads: Vec<_> = reads.iter().map(Vec::as_slice).collect();
-        Ok(!has_unexplained(columns, proven, &reads))
-    }
-
-    /// Whether notes from another deck are certainly read in the same way.
-    pub fn fits(&self, group: &Group, setup: &AnkiSetup) -> Result<bool, Failure> {
-        let package = setup.language.as_ref();
-        let package = package.and_then(|language| language.package_id.as_deref());
-        let Some(reader) = package.and_then(|id| self.get(id)) else {
-            return Ok(false);
-        };
-        let columns = columns(group);
-        let place = |name: &Option<String>| {
-            let mut names = group.names.iter();
-            let at = names.position(|own| Some(own) == name.as_ref())?;
-            Some(at).filter(|at| columns[*at].filled > 0)
-        };
-        let fields = &setup.fields;
-        let (sentence, meaning) = (place(&fields.sentence), place(&fields.meaning));
-        let Some(word) = place(&fields.word) else {
-            let Some(sentence) = sentence.filter(|_| fields.word.is_none()) else {
-                return Ok(false);
-            };
-            let is_read = self.read(reader, &columns[sentence])?.texts >= 0.9;
-            let reading = place(&fields.reading);
-            let reading = reading.filter(|at| columns[*at].spells(&columns[sentence]) >= MOST);
-            let proven: Vec<_> = [Some(sentence), reading].into_iter().flatten().collect();
-            return Ok(is_read && self.is_explained(&columns, &proven)?);
-        };
-        let reading = place(&fields.reading);
-        let sound = reading.map(|at| &columns[at]);
-        let meant = meaning.map(|at| &columns[at]);
-        let read = self.read(reader, &columns[word])?;
-        let rows = self.pair(reader, &columns[word], sound, meant, false)?;
-        let known: Vec<_> = rows.iter().filter(|row| row.form).collect();
-        let agrees = |says: fn(&NoteMatch) -> Option<bool>| {
-            let agree = known.iter().filter(|row| says(row) == Some(true));
-            rate(agree.count(), known.len())
-        };
-        let is_word = match reading {
-            Some(_) => read.words >= 0.7 && agrees(|row| row.sound) >= MOST,
-            None => {
-                let said = sentence.map(|at| columns[at].holds(&columns[word]));
-                read.words >= 0.95 && (read.own >= OWN || said.is_some_and(|rate| rate >= MOST))
-            }
-        };
-        let meaning = meaning.filter(|_| agrees(|row| row.meaning) >= AGREES);
-        let proven: Vec<_> = [Some(word), reading, meaning]
-            .into_iter()
-            .flatten()
-            .collect();
-        Ok(is_word && self.is_explained(&columns, &proven)?)
     }
 }

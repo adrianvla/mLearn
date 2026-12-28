@@ -57,7 +57,7 @@ mod speech;
 mod storage_usage;
 mod view_preferences;
 mod watch;
-pub use anki_mirror::LayoutKey;
+pub use anki_mirror::{KeptLayout, LayoutKey, SETUP_CHARS};
 pub use backup::{check_copy, complete_copy};
 pub use brain_cache::BrainCache;
 pub use candidates::{Candidate, Planned};
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 53;
+const SCHEMA: u32 = 54;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

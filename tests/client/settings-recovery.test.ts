@@ -194,7 +194,7 @@ test('anki: why the connection failed and what stays usable is visible without h
     const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
-      ankiLayouts: async () => ({ source: null, layouts: [], left: 0 }), availablePackages: async () => [],
+      ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
@@ -282,7 +282,7 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
-        ankiLayouts: async () => ({ source: null, layouts: [], left: 0 }), availablePackages: async () => [],
+        ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },

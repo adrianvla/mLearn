@@ -235,6 +235,17 @@ pub(crate) fn understood(event: Option<&Event>) -> Option<&Understood> {
     }
 }
 
+/// The name of a copied review and which reading of it this text is.
+pub(crate) fn read_from(raw: &str) -> Option<(String, Understood)> {
+    let Ok(Event::Answer(answer)) = Event::parse(raw) else {
+        return None;
+    };
+    match answer.origin {
+        Origin::Import(import) => Some((import.key, import.read?)),
+        Origin::Device(_) => None,
+    }
+}
+
 /// The latest moment anything counts for a place, under all of its names.
 fn latest(db: &Connection, names: &Names, place: &Place) -> Result<i64, StorageError> {
     let places = match place {

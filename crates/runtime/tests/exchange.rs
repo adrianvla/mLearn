@@ -52,9 +52,19 @@ fn refused(runtime: &RuntimeExecutor, command: Value) -> Value {
     reply
 }
 
+fn deck_ids(layout: &Value) -> Vec<&Value> {
+    let decks = layout["decks"].as_array().unwrap().iter();
+    decks.map(|deck| &deck["id"]).collect()
+}
+
 /// Says which field is what, for the types of these tests and for the one mLearn writes itself.
 fn set_up(runtime: &RuntimeExecutor, source: &Value, package: &str) {
-    let found = exchange(runtime, json!({"action":"anki_layouts","source":source}));
+    let found = loop {
+        let found = exchange(runtime, json!({"action":"anki_layouts","source":source}));
+        if found["layouts"]["read"] == found["layouts"]["total"] {
+            break found;
+        }
+    };
     for layout in found["layouts"]["layouts"].as_array().unwrap() {
         let is_own = layout["fieldNames"][0] == "Phrase";
         let fields = if is_own {
@@ -63,12 +73,12 @@ fn set_up(runtime: &RuntimeExecutor, source: &Value, package: &str) {
             json!({"word":"Front","reading":null,"meaning":"Back","sound":null,"sentence":null})
         };
         let setup = json!({"language":{"packageId":package,"name":"English"},"fields":fields,"leftOut":false});
-        let command = json!({"action":"set_up_anki","source":source,"noteType":layout["noteType"],"deck":layout["deck"],"setup":setup});
+        let command = json!({"action":"set_up_anki","source":source,"noteType":layout["noteType"],"decks":deck_ids(layout),"setup":setup});
         let after = exchange(runtime, command.clone());
         let after = after["layouts"]["layouts"].as_array().unwrap().clone();
         let mine = after
             .iter()
-            .find(|one| one["noteType"] == layout["noteType"] && one["deck"] == layout["deck"]);
+            .find(|one| one["noteType"] == layout["noteType"] && one["decks"] == layout["decks"]);
         if mine.unwrap()["state"] == "unsure" {
             exchange(runtime, command);
         }

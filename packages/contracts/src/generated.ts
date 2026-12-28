@@ -238,7 +238,7 @@ linked: number, };
 
 export type AnkiSent = { sent: number, issues: Array<ExchangeIssue>, };
 
-export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, deck: string | null, setup: AnkiSetup, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
+export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, decks: Array<string>, setup: AnkiSetup, } | { "action": "split_anki", source: string | null, noteType: string, decks: Array<string>, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
 
 export type AnkiFields = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
 
@@ -258,11 +258,17 @@ export type AnkiFinding = { part: AnkiPart, sure: boolean, reason: AnkiReason, }
 
 export type AnkiLayoutState = "unsure" | "ready" | "waiting" | "left_out";
 
+export type AnkiDeck = {
+/**
+ * The number Anki gives it, as text.
+ */
+id: string, name: string, };
+
 export type AnkiLayout = {
 /**
- * The numbers Anki gives them, as text.
+ * The number Anki gives it, as text.
  */
-noteType: string, deck: string | null, noteTypeName: string, deckName: string | null, fieldNames: Array<string>, notes: number, setup: AnkiSetup,
+noteType: string, noteTypeName: string, decks: Array<AnkiDeck>, fieldNames: Array<string>, notes: number, setup: AnkiSetup,
 /**
  * One for each part, in the order of the parts.
  */
@@ -280,7 +286,15 @@ export type AnkiLayouts = {
 /**
  * The staged notes they are about. Missing: the notes that are already here.
  */
-source: string | null, layouts: Array<AnkiLayout>,
+source: string | null,
+/**
+ * Empty until all of them are read. Asking again goes on.
+ */
+layouts: Array<AnkiLayout>,
+/**
+ * How many are read of how many there are: the notes of a type in a deck count as one.
+ */
+read: number, total: number,
 /**
  * Notes that are here and still wait to be worked out in the background.
  */

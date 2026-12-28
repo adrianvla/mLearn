@@ -82,13 +82,20 @@ fn stage(runtime: &RuntimeExecutor, made: &Collection) -> Value {
 }
 
 fn layouts(runtime: &RuntimeExecutor, source: &Value) -> Vec<Value> {
-    let found = exchange(runtime, json!({"action": "anki_layouts", "source": source}));
-    found["layouts"]["layouts"].as_array().unwrap().clone()
+    loop {
+        let found = exchange(runtime, json!({"action": "anki_layouts", "source": source}));
+        let found = &found["layouts"];
+        if found["read"] == found["total"] {
+            return found["layouts"].as_array().unwrap().clone();
+        }
+    }
 }
 
 fn set_up(runtime: &RuntimeExecutor, source: &Value, layout: &Value, setup: &Value) -> Vec<Value> {
+    let decks = layout["decks"].as_array().into_iter().flatten();
+    let decks: Vec<_> = decks.map(|deck| deck["id"].clone()).collect();
     let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-        "deck": layout["deck"], "setup": setup});
+        "decks": decks, "setup": setup});
     let found = exchange(runtime, command);
     found["layouts"]["layouts"].as_array().unwrap().clone()
 }
@@ -141,10 +148,10 @@ fn is_named(expected: &Value, found: &Value) -> bool {
 
 fn wanted(collection: &str, layout: &Value) -> Value {
     let all = expected()["setups"].as_array().unwrap().clone();
-    let deck = &layout["deckName"];
+    let decks = deck_names(layout);
     let mine = all.iter().filter(|one| one["collection"] == collection);
     let mut mine = mine.filter(|one| one["noteType"] == layout["noteTypeName"]);
-    let found = mine.find(|one| deck.is_null() || one["deck"] == *deck);
+    let found = mine.find(|one| decks.iter().any(|deck| one["deck"] == *deck));
     found.expect("an expected note type").clone()
 }
 
@@ -386,7 +393,7 @@ fn every_layout_is_read_right_or_says_that_it_is_unsure() {
                 );
             }
             rows.push(
-                json!({"noteType": layout["noteTypeName"], "deck": layout["deckName"],
+                json!({"noteType": layout["noteTypeName"], "decks": deck_names(layout),
                 "state": layout["state"], "parts": parts}),
             );
         }
@@ -403,7 +410,7 @@ fn every_layout_is_read_right_or_says_that_it_is_unsure() {
                 .unwrap();
             let wanted = wanted(
                 made.name,
-                &json!({"noteTypeName": kind.name, "deckName": deck.1}),
+                &json!({"noteTypeName": kind.name, "decks": [{"name": deck.1}]}),
             );
             let field = |part: &str| {
                 let name = wanted[part].as_str()?;
@@ -966,7 +973,7 @@ fn a_deck_that_is_left_out_proves_nothing_until_it_comes_back() {
     let (before, states_before) = (copied(profile.path()), states(profile.path()));
     let english = all
         .iter()
-        .find(|one| one["deckName"] == "Languages::English")
+        .find(|one| deck_names(one) == ["Languages::English"])
         .unwrap();
     let mut setup = english["setup"].clone();
     setup["leftOut"] = json!(true);
@@ -999,7 +1006,7 @@ fn a_deck_that_is_left_out_proves_nothing_until_it_comes_back() {
     let all = layouts(&runtime, &source);
     let english = all
         .iter()
-        .find(|one| one["deckName"] == "Languages::English")
+        .find(|one| deck_names(one) == ["Languages::English"])
         .unwrap();
     let mut setup = english["setup"].clone();
     setup["leftOut"] = json!(true);
@@ -1089,6 +1096,20 @@ fn a_file_and_a_running_anki_give_the_same_answers() {
     import(&runtime, &source);
     settled(&runtime);
     let (one, other) = (copied(file.path()), copied(live.path()));
+    let keys: BTreeSet<_> = one
+        .values()
+        .map(|one| one["origin"]["key"].to_string())
+        .collect();
+    let silent = made.notes.iter().filter(|note| {
+        let mine = format!("{}/", note.id);
+        note.cards.iter().any(|card| !card.reviews.is_empty())
+            && !keys.iter().any(|key| key.contains(&mine))
+    });
+    let silent: Vec<_> = silent.map(|note| (note.kind, &note.values)).collect();
+    assert!(
+        silent.is_empty(),
+        "notes without an answer: {silent:?} of {from_file:?}"
+    );
     assert_eq!(one.len(), made.reviews());
     for (id, answer) in &one {
         assert_eq!(Some(answer), other.get(id));
@@ -1180,7 +1201,7 @@ fn progress_and_what_can_be_asked_follow_each_setup() {
 
     let english = all
         .iter()
-        .find(|one| one["deckName"] == "Languages::English")
+        .find(|one| deck_names(one) == ["Languages::English"])
         .unwrap();
     let mut setup = english["setup"].clone();
     setup["leftOut"] = json!(true);
@@ -1353,10 +1374,10 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
             for layout in layouts(&runtime, &source) {
                 println!(
                     "{name} with {packages:?}: {} {} {}",
-                    layout["deckName"], layout["setup"]["language"], layout["findings"]
+                    layout["decks"], layout["setup"]["language"], layout["findings"]
                 );
                 // Only that other deck is Japanese, and it is no more than its own notes.
-                let is_japanese = layout["deckName"] == "Everything"
+                let is_japanese = deck_names(&layout) == ["Everything"]
                     && layout["notes"] == 10
                     && layout["setup"]["language"]["packageId"] == JAPANESE;
                 let is_sure = layout["findings"][0]["sure"] == true || layout["importable"] == true;
@@ -1404,6 +1425,190 @@ fn nothing_is_called_unread_that_an_installed_language_reads() {
     let layout = layouts(&runtime, &source).remove(0);
     let mut findings = layout["findings"].as_array().unwrap().iter();
     assert!(findings.all(|one| one["reason"] != "unread"), "{layout}");
+}
+
+/// Two decks of one note type, the second one under its own name.
+fn beside(names: [&'static str; 2], mut one: Collection, other: Collection) -> Collection {
+    one.decks = vec![(1, names[0]), (2, names[1])];
+    for note in &mut one.notes {
+        note.cards[0].deck = 1;
+    }
+    for mut note in other.notes {
+        (note.id, note.cards[0].id) = (note.id + 500_000, note.cards[0].id + 500_000);
+        note.cards[0].deck = 2;
+        one.notes.push(note);
+    }
+    one
+}
+
+fn deck_names(layout: &Value) -> Vec<&str> {
+    let decks = layout["decks"].as_array().into_iter().flatten();
+    decks.map(|deck| deck["name"].as_str().unwrap()).collect()
+}
+
+fn of_deck<'a>(layouts: &'a [Value], name: &str) -> &'a Value {
+    let mut mine = layouts.iter().filter(|layout| deck_names(layout) == [name]);
+    mine.next()
+        .unwrap_or_else(|| panic!("{name} has a row of its own: {layouts:?}"))
+}
+
+/// Nobody can read either deck, so nothing says that they are alike.
+#[test]
+fn decks_that_nobody_can_read_are_set_up_one_by_one() {
+    let german =
+        "Ufer|shore\nBrücke|bridge\nWald|forest\nInsel|island\nTreppe|stairs\nLöffel|spoon";
+    let italian = "cane|dog\ngatto|cat\nponte|bridge\nsedia|chair\nchiave|key\nfinestra|window";
+    let two = || vec!["Front", "Back"];
+    let made = beside(
+        ["Deutsch", "Italiano"],
+        deck(two(), picked(german, &[0, 1], 6)),
+        deck(two(), picked(italian, &[0, 1], 6)),
+    );
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let german = of_deck(&found, "Deutsch");
+    let mut setup = german["setup"].clone();
+    setup["language"] = json!({"packageId": null, "name": "German"});
+    let found = set_up(&runtime, &source, german, &setup);
+    assert_eq!(of_deck(&found, "Deutsch")["state"], "waiting");
+    let italian = of_deck(&found, "Italiano");
+    assert_eq!(italian["setup"]["language"], Value::Null);
+    let mut setup = italian["setup"].clone();
+    setup["leftOut"] = json!(true);
+    let found = set_up(&runtime, &source, italian, &setup);
+    assert_eq!(of_deck(&found, "Italiano")["state"], "left_out");
+    assert_eq!(of_deck(&found, "Deutsch")["state"], "waiting");
+    // What was said stays with its deck once the notes are here.
+    import(&runtime, &source);
+    let kept = settled(&runtime);
+    assert_eq!(of_deck(&kept, "Italiano")["state"], "left_out");
+    assert_eq!(of_deck(&kept, "Deutsch")["state"], "waiting");
+}
+
+#[test]
+fn decks_that_are_read_alike_are_one_row_until_one_of_them_differs() {
+    let two = || vec!["Front", "Back"];
+    let rows: Vec<Vec<String>> = anki_collections::english()
+        .iter()
+        .map(|row| vec![row[0].to_owned(), row[2].to_owned()])
+        .collect();
+    let made = beside(
+        ["Home", "Work"],
+        deck(two(), rows[..40].to_vec()),
+        deck(two(), rows[40..80].to_vec()),
+    );
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &made);
+    let found = layouts(&runtime, &source);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(deck_names(&found[0]), ["Home", "Work"]);
+    assert_eq!(found[0]["state"], "ready");
+    let split = json!({"action": "split_anki", "source": source, "noteType": found[0]["noteType"],
+        "decks": found[0]["decks"].as_array().unwrap().iter().map(|deck| deck["id"].clone()).collect::<Vec<_>>()});
+    let found = exchange(&runtime, split)["layouts"]["layouts"].clone();
+    let found = found.as_array().unwrap();
+    assert_eq!(found.len(), 2, "{found:?}");
+    let work = of_deck(found, "Work");
+    let mut setup = work["setup"].clone();
+    setup["leftOut"] = json!(true);
+    let found = set_up(&runtime, &source, work, &setup);
+    assert_eq!(of_deck(&found, "Work")["state"], "left_out");
+    assert_eq!(of_deck(&found, "Home")["state"], "ready");
+    assert_eq!(import(&runtime, &source)["created"], 40);
+    settled(&runtime);
+}
+
+/// Both profiles give each other what the other one misses, as two paired devices do.
+fn sync(one: &Path, other: &Path) {
+    let key = [7u8; 32];
+    let id = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(key))
+    };
+    let mut stores =
+        [one, other].map(|root| ProfileStore::open(&root.join("profile.sqlite3")).unwrap());
+    for (at, store) in stores.iter().enumerate() {
+        if store.device_key(&id).is_err() {
+            store.pair_device(&id, &key, at == 1).unwrap();
+        }
+    }
+    for from in [0, 1] {
+        loop {
+            let (end, batch) = stores[from].device_batch(&id, false).unwrap();
+            if batch.is_empty() {
+                break;
+            }
+            for entry in &batch {
+                stores[1 - from].receive_entry(&id, entry).unwrap();
+            }
+            stores[from].acknowledge_device(&id, end, false).unwrap();
+        }
+    }
+    for store in &mut stores {
+        store.device_synced(&id).unwrap();
+    }
+}
+
+/// How many copied answers still say something.
+fn counted(profile: &Path) -> usize {
+    let answers = copied(profile);
+    let judged = answers.values().filter(|answer| {
+        let mut parts = answer["parts"].as_array().unwrap().iter();
+        parts.any(|part| part["got"] != "unjudged")
+    });
+    judged.count()
+}
+
+/// A setup is a decision of the learner. The later one counts on both devices and for all notes
+/// alike, and both screens say what is really counted.
+#[test]
+fn what_the_learner_decided_about_a_deck_holds_on_the_other_device() {
+    let made = few("numbered");
+    let profiles = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let runtimes = [0, 1].map(|at| open(profiles[at].path(), &BOTH));
+    for runtime in &runtimes {
+        let source = stage(runtime, &made);
+        import(runtime, &source);
+        settled(runtime);
+    }
+    let all = made.reviews();
+    let same = |state: &str, count: usize, why: &str| {
+        sync(profiles[0].path(), profiles[1].path());
+        for (at, runtime) in runtimes.iter().enumerate() {
+            let layout = settled(runtime).remove(0);
+            assert_eq!(layout["state"], state, "{why}, device {at}: {layout}");
+            assert_eq!(counted(profiles[at].path()), count, "{why}, device {at}");
+        }
+        // What each of them worked out by itself is the same.
+        sync(profiles[0].path(), profiles[1].path());
+        let copies = profiles.each_ref().map(|profile| copied(profile.path()));
+        assert!(copies[0] == copies[1], "{why}");
+    };
+    same("ready", all, "at the start");
+    let change = |at: usize, change: &dyn Fn(&mut Value)| {
+        let layout = settled(&runtimes[at]).remove(0);
+        let mut setup = layout["setup"].clone();
+        change(&mut setup);
+        set_up(&runtimes[at], &Value::Null, &layout, &setup);
+        settled(&runtimes[at]);
+    };
+    change(0, &|setup| setup["leftOut"] = json!(true));
+    same("left_out", 0, "left out on the first");
+    // The same unchanged file on the other device is no new decision.
+    let source = stage(&runtimes[1], &made);
+    assert_eq!(layouts(&runtimes[1], &source)[0]["state"], "left_out");
+    import(&runtimes[1], &source);
+    same("left_out", 0, "the same file again");
+    change(1, &|setup| setup["leftOut"] = json!(false));
+    same("ready", all, "taken back on the second");
+    // Both change it before they speak. The later one holds for every note.
+    change(0, &|setup| setup["fields"]["meaning"] = Value::Null);
+    change(1, &|setup| setup["leftOut"] = json!(true));
+    same("left_out", 0, "changed apart");
 }
 
 /// Anki writes the reading into the word where its cards use the furigana filters, and as <ruby>.
