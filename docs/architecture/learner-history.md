@@ -72,7 +72,8 @@ decides the link: text tests reading, a sound alone tests hearing, the meaning a
 the word, both together prove neither one alone, and a front that already held the answer proves
 nothing. Whatever else the front gave away is recorded as help: the sound beside the word wholly,
 a sentence around it in part. What a template writes on every card is no part of the note. If
-nobody knows what the front showed, the review is kept and claims no single link.
+nobody knows what the front showed, the review is kept and claims no single link. A hint on the
+front may have been opened or not, so the help is missing there and not empty.
 
 A note that is certainly about a word of a package counts for the links of that word, and one that
 is not counts for its own card. If the word is certain and its meaning is not, the answer names the
@@ -82,7 +83,9 @@ links of all its meanings together, so it proves none of them alone.
 arrives or changes. The answer keeps its name, its date, its rating and its card, and gets a new
 text. `read` in its origin says which reading it is: a number that grows, and a name for the setup and
 the package. The later reading counts on every device; if two devices read anew at the same time,
-the name decides, for all answers of a note alike. A review that a reading leaves out stays with its
+the name decides, for all answers of a note alike. The setup itself travels as a decision of the
+learner. The later decision counts for all notes of the type in that deck, so answers that came from
+another device with a different setup are read anew. A review that a reading leaves out stays with its
 rating and counts as not judged. What Anki gave is kept as it was, so nothing has to be imported
 a second time.
 

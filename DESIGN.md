@@ -812,7 +812,12 @@ clears that selection before another durable save.
 - Settings, Data. One list serves a file, a running Anki and the notes that are already here
   (`features/exchange/AnkiNoteTypes.tsx`). Each note type is a `SettingRow` with its count and a
   `Badge`: Check this, Ready, Waits for a language, Left out. What has to be checked comes first and
-  is open; the rest is one line.
+  is open; the rest is one line. With more than three to check, all of them are closed.
+- Decks of a note type that are surely read alike share a row until "Split by deck". A deck whose
+  language is unsure has a row of its own, and rows of the same type name their decks.
+- A note type whose notes are taken in is Ready, also if a side field is unsure. The unsure part
+  stands beside the count ("240 notes · Meaning unsure").
+- While a long list is read, it says how many of the note types are done.
 - Open, it is the language and then every field of the note type with the values of up to three real
   notes and one `Select`: Word, Reading, Meaning, Sound, Sentence or Not used. The learner judges
   their own notes, not terms. Every change is saved at once.
