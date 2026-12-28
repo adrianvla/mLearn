@@ -95,7 +95,6 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, onCh
               onValueChange={value => { if (value !== (part ?? 'none')) onChange(withPart(setup, field, value)); }} />
           </SettingRow>;
         })}
-        <WritingNotice of={layout.examples.flat().map(text => ({ packageId, text }))} />
       </>}
       <SettingActions>
         {needsCheck ? <Button label="This is right" accessibilityLabel={`${title} is right`} variant="secondary"
@@ -105,6 +104,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, onCh
         {layout.decks.length > 1 ? <Button label="Split by deck" accessibilityLabel={`Split ${title} by deck`} variant="secondary"
           disabled={busy} onPress={onSplit} /> : null}
         {needsCheck && !setup.language ? <Text variant="detail" muted>{chooseFirst}</Text> : null}
+        {setup.leftOut ? null : <WritingNotice of={layout.examples.flat().map(text => ({ packageId, text }))} />}
       </SettingActions>
     </View> : null}
   </View>;
