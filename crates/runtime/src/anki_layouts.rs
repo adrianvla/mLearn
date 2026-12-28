@@ -165,14 +165,19 @@ impl Layout {
     }
 
     /// Names everything that decides what becomes of a note: the setup first, then the package.
-    /// Another mark: it is worked out again.
+    /// Another mark: it is worked out again. What the cards show is no part of it, because each review
+    /// keeps the look it came with. Only a filter that says how to read a field changes the note.
     pub fn mark(&self, kind: &AnkiKind, readers: &Readers) -> Result<String, Failure> {
         let language = self.setup.language.as_ref();
         let reader = language.and_then(|one| readers.get(one.package_id.as_deref()?));
         let revision = reader
             .map(|reader| reader.work.package.revision())
             .transpose()?;
-        let setup = serde_json::to_vec(&(&self.setup, &kind.fields, &kind.fronts))
+        let names = kind.look.fields.iter();
+        let annotated: Vec<_> = names
+            .filter(|name| anki_front::is_annotated(kind.fronts(), name))
+            .collect();
+        let setup = serde_json::to_vec(&(&self.setup, &kind.look.fields, annotated))
             .map_err(|error| Failure::Operation(error.to_string()))?;
         let short = |bytes: &[u8]| {
             let mut name = format!("{:x}", Sha256::digest(bytes));
@@ -185,7 +190,7 @@ impl Layout {
 }
 
 pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
-    let mut names = kind.fields.clone();
+    let mut names = kind.look.fields.clone();
     names.extend((names.len()..width).map(|at| format!("Field {}", at + 1)));
     names
 }
@@ -193,13 +198,13 @@ pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
 pub(crate) fn group(kind: &AnkiKind, notes: &[SourceNote]) -> Group {
     let width = notes.iter().map(|note| note.values.len()).max();
     let names = field_names(kind, width.unwrap_or(0));
-    let front = kind.fronts.values().next();
+    let front = kind.look.fronts.values().next();
     let front = front.map_or_else(Vec::new, |front| anki_front::names(front));
     Group {
         front: front.into_iter().map(str::to_owned).collect(),
         rows: notes
             .iter()
-            .map(|note| anki_front::values(kind.fronts.values(), &names, &note.values))
+            .map(|note| anki_front::values(kind.fronts(), &names, &note.values))
             .collect(),
         names,
     }
@@ -489,7 +494,7 @@ pub(crate) fn view(
                 text if text.is_empty() && value.contains("[sound:") => "♪".to_owned(),
                 text => text,
             };
-            let values = anki_front::values(kind.fronts.values(), &names, &note.values);
+            let values = anki_front::values(kind.fronts(), &names, &note.values);
             values.iter().map(recorded).collect()
         });
         let examples = examples.collect();

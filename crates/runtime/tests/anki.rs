@@ -1858,6 +1858,104 @@ fn pull(runtime: &RuntimeExecutor) -> Value {
     source
 }
 
+/// Nobody has to say when a card changed its front: a review keeps the one it was first read with, and
+/// the help that front gave. Only what comes with the new front counts for the new one.
+#[test]
+fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
+    const DAY: i64 = 86_400_000;
+    let with = |front: &'static str, eases: &[i64]| {
+        let mut made = sure(12);
+        made.kinds[0].cards[0].1 = front;
+        for (at, note) in made.notes.iter_mut().enumerate() {
+            let reviews = eases.iter().zip(1..).map(|(ease, day)| anki_collections::Review {
+                id: 1_700_000_000_000 + at as i64 + day * DAY,
+                ease: *ease,
+                interval: 1,
+                ms: 3_000,
+            });
+            note.cards[0].reviews = reviews.collect();
+        }
+        made
+    };
+    let (word, meaning) = ("{{Word}}", "{{Meaning}}");
+    for is_live in [false, true] {
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path(), &BOTH);
+        let (address, live) = serve(with(word, &[]).live());
+        let port = address.rsplit(':').next().unwrap();
+        let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+            "endpoint": format!("http://0.0.0.0:{port}"), "deck": "", "noteType": ""});
+        exchange(&runtime, command);
+        let take = |made: &Collection| {
+            let source = if is_live {
+                *live.lock().unwrap() = made.live();
+                pull(&runtime)
+            } else {
+                stage(&runtime, made)
+            };
+            import(&runtime, &source);
+            settled(&runtime);
+            copied(profile.path())
+        };
+        let first = take(&with(word, &[3, 3]));
+        assert_eq!(first.len(), 24);
+        let all = take(&with(meaning, &[3, 3, 1, 1]));
+        assert_eq!(all.len(), 48);
+        let states_now = states(profile.path());
+        let (mut read, mut found) = (0, 0);
+        for (id, answer) in &all {
+            if let Some(before) = first.get(id) {
+                assert_eq!(meant(answer), meant(before));
+            }
+            // Where nobody can tell the meaning, no link has a state.
+            let Some(link) = answer["parts"][0]["need"].as_str() else {
+                continue;
+            };
+            let state = if first.contains_key(id) {
+                read += 1;
+                assert!(link.ends_with(">sense"), "{answer}");
+                "inferred_known"
+            } else {
+                found += 1;
+                assert!(link.ends_with(">form"), "{answer}");
+                "inferred_unknown"
+            };
+            assert_eq!(states_now.get(link).map(String::as_str), Some(state), "{link}");
+        }
+        assert!(read > 0 && found > 0);
+
+        // What Anki was like before says nothing new.
+        assert!(take(&with(word, &[3, 3])) == all);
+        assert_eq!(states(profile.path()), states_now);
+
+        // Another setup reads all of them anew, each with its own front.
+        let layout = settled(&runtime).remove(0);
+        let mut setup = layout["setup"].clone();
+        setup["fields"]["meaning"] = Value::Null;
+        let layout = set_up(&runtime, &Value::Null, &layout, &setup).remove(0);
+        settled(&runtime);
+        for (id, answer) in copied(profile.path()) {
+            assert_eq!(answer["cue"], all[&id]["cue"]);
+        }
+        setup["fields"]["meaning"] = json!("Meaning");
+        set_up(&runtime, &Value::Null, &layout, &setup);
+        settled(&runtime);
+        let again = copied(profile.path());
+        assert!(again.iter().all(|(id, answer)| meant(answer) == meant(&all[id])));
+    }
+
+    // The front held the answer. That it does not any more proves nothing about what was answered then.
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    for front in ["{{Word}}<br>{{Meaning}}", word] {
+        let source = stage(&runtime, &with(front, &[3, 3]));
+        import(&runtime, &source);
+        settled(&runtime);
+        assert_eq!(copied(profile.path()).len(), 24);
+        assert_eq!(states(profile.path()), BTreeMap::new(), "{front}");
+    }
+}
+
 /// Both profiles give each other what the other one misses, as two paired devices do.
 fn sync(one: &Path, other: &Path) {
     let key = [7u8; 32];

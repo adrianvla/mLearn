@@ -75,6 +75,10 @@ a sentence around it in part. What a template writes on every card is no part of
 nobody knows what the front showed, the review is kept and claims no single link. A hint on the
 front may have been opened or not, so the help is missing there and not empty.
 
+Anki does not say when the look of a card changed. So each review keeps the front, with the help it gave,
+that its note type had when the review first came here. A new front counts for the reviews that come
+with it, and reading a review anew never gives it another one.
+
 A note that is certainly about a word of a package counts for the links of that word, and one that
 is not counts for its own card. If the word is certain and its meaning is not, the answer names the
 links of all its meanings together, so it proves none of them alone.

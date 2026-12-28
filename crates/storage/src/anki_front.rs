@@ -17,26 +17,31 @@ pub fn names(template: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The values of a note's fields. Where a front shows one with a furigana filter, a bracket in it
-/// says how the signs before it sound.
+/// Whether a front shows a field with a furigana filter. Then a bracket in it says how the signs before
+/// it sound.
 #[must_use]
-pub fn values<'a>(
-    fronts: impl Iterator<Item = &'a String> + Clone,
-    names: &[String],
-    values: &[String],
-) -> Vec<String> {
-    let is_annotated = |name: &str| {
-        let mut tags = fronts.clone().flat_map(|front| front.split("{{").skip(1));
+pub fn is_annotated<'a>(mut fronts: impl Iterator<Item = &'a String>, name: &str) -> bool {
+    fronts.any(|front| {
+        let mut tags = front.split("{{").skip(1);
         tags.any(|rest| {
             let tag = rest.split_once("}}").map_or("", |(tag, _)| tag);
             let mut parts = tag.rsplit(':').map(str::trim);
             parts.next() == Some(name)
                 && parts.any(|filter| matches!(filter, "furigana" | "kanji" | "kana"))
         })
-    };
+    })
+}
+
+/// The values of a note's fields, each with its sounds above it where a front shows it so.
+#[must_use]
+pub fn values<'a>(
+    fronts: impl Iterator<Item = &'a String> + Clone,
+    names: &[String],
+    values: &[String],
+) -> Vec<String> {
     let values = values.iter().enumerate();
     let values = values.map(|(at, value)| match names.get(at) {
-        Some(name) if value.contains('[') && is_annotated(name) => furigana(value),
+        Some(name) if value.contains('[') && is_annotated(fronts.clone(), name) => furigana(value),
         _ => value.clone(),
     });
     values.collect()

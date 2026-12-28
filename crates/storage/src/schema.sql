@@ -163,7 +163,10 @@ CREATE TABLE external_memberships(
             PRIMARY KEY(material_id,provider_id));
 -- What Anki gave, as it gave it. Cards and copied answers are worked out from it and can be
 -- worked out again.
-CREATE TABLE anki_kinds(id INTEGER PRIMARY KEY,document TEXT NOT NULL);
+CREATE TABLE anki_kinds(id INTEGER PRIMARY KEY,name TEXT NOT NULL,look INTEGER NOT NULL);
+-- The fields and fronts of a note type, each content once. A review keeps the ones it came with first.
+CREATE TABLE anki_looks(
+            id INTEGER PRIMARY KEY,kind INTEGER NOT NULL,document TEXT NOT NULL,UNIQUE(kind,document));
 CREATE TABLE anki_decks(id INTEGER PRIMARY KEY,name TEXT NOT NULL);
 CREATE TABLE anki_notes(
             id INTEGER PRIMARY KEY,kind INTEGER NOT NULL,deck INTEGER NOT NULL,guid TEXT NOT NULL,
@@ -172,7 +175,7 @@ CREATE TABLE anki_notes(
 CREATE TABLE anki_cards(id INTEGER PRIMARY KEY,note INTEGER NOT NULL,ord INTEGER NOT NULL,deck INTEGER NOT NULL);
 CREATE TABLE anki_reviews(
             card INTEGER NOT NULL,id INTEGER NOT NULL,ease INTEGER NOT NULL,days INTEGER NOT NULL,
-            ms INTEGER NOT NULL,PRIMARY KEY(card,id)) WITHOUT ROWID;
+            ms INTEGER NOT NULL,look INTEGER NOT NULL,PRIMARY KEY(card,id)) WITHOUT ROWID;
 -- How the notes of a type in a deck are read.
 CREATE TABLE anki_layouts(
             kind INTEGER NOT NULL,deck INTEGER NOT NULL,

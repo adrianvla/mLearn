@@ -593,14 +593,10 @@ impl ExchangeOwner {
             }
         }
         let worker = Worker::new(runtime, &readers);
+        let kinds = lock(runtime)?.store.anki_names().map_err(stored)?.kinds;
         for (key, notes) in parts {
             let layout: &Layout = &layouts[&key];
-            let kind = anki
-                .source
-                .kinds
-                .get(&key.kind)
-                .cloned()
-                .unwrap_or_default();
+            let kind = kinds.get(&key.kind).cloned().unwrap_or_default();
             let mark = layout.mark(&kind, &readers)?;
             let (done, new): (Vec<_>, Vec<_>) = {
                 let runtime = lock(runtime)?;

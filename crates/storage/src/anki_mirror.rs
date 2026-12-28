@@ -3,7 +3,7 @@
 use crate::{
     ANKI_NOTE, ProfileStore, StorageError,
     anki_collection::own_kind,
-    anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
+    anki_source::{AnkiCard, AnkiLook, AnkiReview, AnkiSource, SourceNote},
     anki_storage,
     devices::{self, EntryKind, JournalEntry},
 };
@@ -14,13 +14,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const LEVEL: char = '\u{1f}';
-
-#[derive(Serialize, Deserialize)]
-struct KindDocument {
-    name: String,
-    fields: Vec<String>,
-    fronts: BTreeMap<i64, String>,
-}
 
 /// The notes of a type in one deck.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -46,7 +39,19 @@ pub const SETUP_CHARS: usize = 16;
 
 const LAYOUT_BYTES: usize = 65_536;
 
-fn write_note(db: &Connection, note: &SourceNote) -> Result<bool, StorageError> {
+/// The number of a look. The same content has the same one, whenever it comes.
+fn look_id(db: &Connection, kind: i64, look: &AnkiLook) -> Result<i64, StorageError> {
+    let document = serde_json::to_string(look)?;
+    let known = params![kind, document];
+    db.prepare_cached("INSERT OR IGNORE INTO anki_looks(kind,document) VALUES(?1,?2)")?
+        .execute(known)?;
+    let sql = "SELECT id FROM anki_looks WHERE kind=?1 AND document=?2";
+    Ok(db.prepare_cached(sql)?.query_row(known, |row| row.get(0))?)
+}
+
+/// `look`: what the cards of its type look like where the note comes from. Only the reviews that are new
+/// here are read with it.
+fn write_note(db: &Connection, note: &SourceNote, look: i64) -> Result<bool, StorageError> {
     let known: Option<(i64, i64)> = db
         .prepare_cached("SELECT kind,modified FROM anki_notes WHERE id=?1")?
         .query_row([note.id], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -79,14 +84,15 @@ fn write_note(db: &Connection, note: &SourceNote) -> Result<bool, StorageError> 
         )?
         .execute(params![card.id, note.id, card.ord, card.deck])?;
         let mut save =
-            db.prepare_cached("INSERT OR IGNORE INTO anki_reviews VALUES(?1,?2,?3,?4,?5)")?;
+            db.prepare_cached("INSERT OR IGNORE INTO anki_reviews VALUES(?1,?2,?3,?4,?5,?6)")?;
         for review in &card.reviews {
             new += save.execute(params![
                 card.id,
                 review.id,
                 review.ease,
                 review.interval_days,
-                review.duration_ms
+                review.duration_ms,
+                look
             ])?;
         }
     }
@@ -134,8 +140,9 @@ fn read_note(db: &Connection, id: i64) -> Result<Option<SourceNote>, StorageErro
         })
     })?;
     note.cards = cards.collect::<Result<_, _>>()?;
-    let mut reviews =
-        db.prepare_cached("SELECT id,ease,days,ms FROM anki_reviews WHERE card=?1 ORDER BY id")?;
+    let mut reviews = db.prepare_cached(
+        "SELECT id,ease,days,ms,look FROM anki_reviews WHERE card=?1 ORDER BY id",
+    )?;
     for card in &mut note.cards {
         let found = reviews.query_map([card.id], |row| {
             Ok(AnkiReview {
@@ -143,6 +150,7 @@ fn read_note(db: &Connection, id: i64) -> Result<Option<SourceNote>, StorageErro
                 ease: row.get(1)?,
                 interval_days: row.get(2)?,
                 duration_ms: row.get(3)?,
+                look: Some(row.get(4)?),
             })
         })?;
         card.reviews = found.collect::<Result<_, _>>()?;
@@ -193,17 +201,17 @@ impl ProfileStore {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let kinds: BTreeSet<_> = notes.iter().map(|note| note.kind).collect();
-        for id in kinds {
+        let mut looks = BTreeMap::new();
+        for id in notes.iter().map(|note| note.kind) {
+            if looks.contains_key(&id) {
+                continue;
+            }
             let kind = source.kinds.get(&id).cloned().unwrap_or_default();
-            let document = serde_json::to_string(&KindDocument {
-                name: kind.name,
-                fields: kind.fields,
-                fronts: kind.fronts,
-            })?;
-            let sql = "INSERT INTO anki_kinds VALUES(?1,?2)
-                ON CONFLICT(id) DO UPDATE SET document=excluded.document";
-            tx.execute(sql, params![id, document])?;
+            let look = look_id(&tx, id, &kind.look)?;
+            let sql = "INSERT INTO anki_kinds VALUES(?1,?2,?3)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name,look=excluded.look";
+            tx.execute(sql, params![id, kind.name, look])?;
+            looks.insert(id, look);
         }
         let decks = notes
             .iter()
@@ -217,7 +225,7 @@ impl ProfileStore {
         }
         let mut kept = BTreeSet::new();
         for note in notes {
-            if write_note(&tx, note)? {
+            if write_note(&tx, note, looks[&note.kind])? {
                 kept.insert(note.id);
             }
         }
@@ -230,16 +238,16 @@ impl ProfileStore {
         let mut source = AnkiSource::default();
         let mut statement = self
             .connection
-            .prepare("SELECT id,document FROM anki_kinds")?;
+            .prepare("SELECT k.id,k.name,k.look,l.id,l.document FROM anki_kinds k JOIN anki_looks l ON l.kind=k.id")?;
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
-            let kind: KindDocument = serde_json::from_str(&row.get::<_, String>(1)?)?;
-            let kind = AnkiKind {
-                name: kind.name,
-                fields: kind.fields,
-                fronts: kind.fronts,
-            };
-            source.kinds.insert(row.get(0)?, kind);
+            let kind = source.kinds.entry(row.get(0)?).or_default();
+            let (now, id): (i64, i64) = (row.get(2)?, row.get(3)?);
+            let look: AnkiLook = serde_json::from_str(&row.get::<_, String>(4)?)?;
+            if id == now {
+                (kind.name, kind.look) = (row.get(1)?, look.clone());
+            }
+            kind.looks.insert(id, look);
         }
         let mut statement = self.connection.prepare("SELECT id,name FROM anki_decks")?;
         let decks = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;

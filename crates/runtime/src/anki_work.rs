@@ -20,7 +20,7 @@ use mlearn_storage::{
     ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading,
     anki_collection::own_kind,
     anki_front,
-    anki_source::{AnkiKind, SourceNote},
+    anki_source::{AnkiKind, AnkiReview, SourceNote},
     anki_storage, anki_text,
 };
 use serde_json::{Map, Value};
@@ -58,7 +58,7 @@ struct Said {
 
 fn said(layout: &Layout, kind: &AnkiKind, names: &[String], note: &SourceNote) -> Said {
     let fields = &layout.setup.fields;
-    let values = anki_front::values(kind.fronts.values(), names, &note.values);
+    let values = anki_front::values(kind.fronts(), names, &note.values);
     let value = |name: &Option<String>| {
         let at = names.iter().position(|own| Some(own) == name.as_ref())?;
         values.get(at).map(String::as_str)
@@ -106,20 +106,26 @@ fn said(layout: &Layout, kind: &AnkiKind, names: &[String], note: &SourceNote) -
     }
 }
 
-/// The reviews of a note with what the front of each card showed.
+/// The reviews of a note with what the front of each card showed when its review was first read.
 pub(crate) fn reviews(
     kind: &AnkiKind,
     names: &[String],
     note: &SourceNote,
 ) -> Vec<(String, String, ImportedReview)> {
-    let values = anki_front::values(kind.fronts.values(), names, &note.values);
-    let fields: Vec<_> = names.iter().cloned().zip(values).collect();
+    let values = anki_front::values(kind.fronts(), names, &note.values);
+    let look = |review: &AnkiReview| review.look.and_then(|id| kind.looks.get(&id));
+    let shown = |review: &AnkiReview, ord: i64| {
+        let look = look(review).unwrap_or(&kind.look);
+        anki_front::of_note(look.fronts.get(&ord)?, &look.named(names, &values))
+    };
     let origin = format!("{ANKI_NOTE}{}", note.id);
     let mut all = Vec::new();
     for card in note.cards.iter().filter(|card| !card.reviews.is_empty()) {
-        let front = kind.fronts.get(&card.ord);
-        let front = front.and_then(|front| anki_front::of_note(front, &fields));
+        let mut fronts = BTreeMap::new();
         all.extend(card.reviews.iter().map(|review| {
+            let front = fronts
+                .entry(review.look)
+                .or_insert_with(|| shown(review, card.ord));
             let copied = ImportedReview {
                 answered_at_ms: review.id,
                 rating: review.ease,
