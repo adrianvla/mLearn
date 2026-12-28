@@ -294,7 +294,9 @@ fn a_broken_newer_package_is_refused_and_its_placeholder_never_read() {
     let nothing = packed(b"nothing");
     let list = packed(b"{}");
     let no_anki = "not an Anki collection";
-    let cases: [(&str, &str, Option<&[u8]>, &str); 11] = [
+    let cases: [(&str, &str, Option<&[u8]>, &str); 12] = [
+        // Without it nobody knows which collection counts, and the old one is only a placeholder.
+        ("no note about the version", "meta", None, "damaged"),
         ("missing", "collection.anki21b", None, "damaged"),
         ("empty", "collection.anki21b", Some(b""), "damaged"),
         ("cut off", "collection.anki21b", Some(cut), "damaged"),

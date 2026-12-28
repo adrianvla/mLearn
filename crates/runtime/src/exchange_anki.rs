@@ -57,6 +57,9 @@ pub(crate) fn is_anki(source: &mut Source) -> bool {
 fn collection(source: &mut Source, staging: &Path) -> Result<(&'static str, bool), Failure> {
     let note = staging.join("meta");
     if !source.extract("meta", &note, META_BYTES)? {
+        if source.contains("collection.anki21b") {
+            return Err(rejected("The archive is damaged"));
+        }
         let name = if source.contains("collection.anki21") {
             "collection.anki21"
         } else {
