@@ -122,7 +122,7 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
       <View>{fields.map(({ key, label }) => choices(key).length
         ? <SettingRow key={key} label={label}>
           <Select label={label} value={form[key]} placeholder="Choose" disabled={busy !== null}
-            options={choices(key).map(name => ({ value: name, label: name }))} onValueChange={name => setForm({ ...form, [key]: name })} /></SettingRow>
+            options={choices(key).map(name => ({ value: name, label: name, quotes: null }))} onValueChange={name => setForm({ ...form, [key]: name })} /></SettingRow>
         : <SettingField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
           help={key === 'endpoint' ? addressHelp : undefined}
           maxLength={key === 'endpoint' ? 2048 : 512} onChangeText={value => setForm({ ...form, [key]: value })} />)}</View>

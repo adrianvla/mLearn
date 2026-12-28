@@ -29,7 +29,7 @@ import { useLearningLanguage } from '../home';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
-import { languageOption } from '../linguistic';
+import { OneWritingNotice, languageOption } from '../linguistic';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -282,7 +282,7 @@ export function SettingsScreen() {
       </Section> : null}
       {section === 'storage' ? host.available ? <StorageHistory client={host.client} /> : unavailable : null}
       {section === 'devices' ? host.available ? <Devices client={host.client} /> : unavailable : null}
-      {section === 'data' ? <>
+      {section === 'data' ? <OneWritingNotice>
         {!host.available ? <Section title="Backup">{unavailable}</Section> : host.exchange
           ? <Backup client={host.client} host={host.exchange} reload={host.reload} /> : null}
         <Section title="Import">
@@ -299,7 +299,7 @@ export function SettingsScreen() {
         <Section title="Anki">
           {!host.available ? unavailable : <AnkiConnection client={host.client} taken={taken} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
         </Section>
-      </> : null}
+      </OneWritingNotice> : null}
       {section === 'developer' ? <>
       <Section title="Runtime">
       {!host.available ? <><Text>{host.label}</Text><Text muted>{host.reason}</Text></> : <>

@@ -3,44 +3,13 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { crc32 } from 'node:zlib';
-import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { test, expect, installPackage, toneWav } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
-import { fakeAnki, setUp } from './anki';
+import { fakeAnki, pickThrough, setUp, zip } from './anki';
 
 const PICTURE = path.join(process.cwd(), 'tests/fixtures/exchange/river.png');
-
-/** A zip file of stored entries, the container of Anki packages and mLearn archives. */
-function zip(entries: Record<string, Buffer>): Buffer {
-  const files: Buffer[] = [];
-  const directory: Buffer[] = [];
-  let offset = 0;
-  for (const [name, data] of Object.entries(entries)) {
-    const common = Buffer.alloc(26);
-    common.writeUInt16LE(20, 0);
-    common.writeUInt32LE(crc32(data), 10);
-    common.writeUInt32LE(data.length, 14);
-    common.writeUInt32LE(data.length, 18);
-    common.writeUInt16LE(Buffer.byteLength(name), 22);
-    const file = Buffer.concat([Buffer.from('PK\x03\x04'), common, Buffer.from(name), data]);
-    const place = Buffer.alloc(14);
-    place.writeUInt32LE(offset, 10);
-    directory.push(Buffer.concat([Buffer.from('PK\x01\x02'), Buffer.from([20, 0]), common, place, Buffer.from(name)]));
-    files.push(file);
-    offset += file.length;
-  }
-  const entriesOf = Buffer.concat(directory);
-  const end = Buffer.alloc(22);
-  end.write('PK\x05\x06');
-  end.writeUInt16LE(directory.length, 8);
-  end.writeUInt16LE(directory.length, 10);
-  end.writeUInt32LE(entriesOf.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...files, entriesOf, end]);
-}
 
 /** Two notes as Anki exports them: one with a picture, a sound, a lost picture, an extra field and two reviews. */
 async function ankiPackage(work: string, file: string) {
@@ -66,15 +35,6 @@ async function ankiPackage(work: string, file: string) {
 const foreignArchive = () => zip({ 'mlearn-exchange.json': Buffer.from(JSON.stringify({ format: 'mlearn-exchange', version: 1,
   items: [{ id: 'material-fluss', content: { ...emptyMaterial('org.example.german'), phrase: 'Fluss', meaning: 'river' },
     media: [], origins: [], reviews: [] }] })) });
-
-async function pickThrough(page: Page, url: string, picks: { source: string; destination: string }) {
-  await page.route(`${url}/invoke`, async route => {
-    const body = route.request().postDataJSON();
-    if (body?.command === 'pick_exchange_source') await route.fulfill({ json: { value: picks.source } });
-    else if (body?.command === 'pick_exchange_destination') await route.fulfill({ json: { value: picks.destination } });
-    else await route.fallback();
-  });
-}
 
 // PLAN M16 Review: import an isolated copy, inspect retained material and review history, export and
 // round-trip, rerun without duplication, and simulate a missing peer and a failed mapping.

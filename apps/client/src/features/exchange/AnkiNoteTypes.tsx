@@ -11,7 +11,7 @@ import { Select } from '@mlearn/ui/select';
 import { Row, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { Failure } from '../failure';
-import { languageOption } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
 import { IssueList } from './IssueList';
 import { exchangeFailure, tallyText, type PackageOption } from './copy';
 import {
@@ -50,6 +50,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, onCh
   const languages = [...packages, ...missing, ...(current && !current.known ? [{ value: current.value, label: current.label, quotes: null }] : []),
     { value: OTHER, label: 'Another language', quotes: null }];
   const doubt = doubtOf(layout, 'language');
+  const packageId = setup.language?.packageId ?? null;
 
   function chooseLanguage(value: string) {
     if (value === OTHER) { setNaming(true); return; }
@@ -87,13 +88,14 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, onCh
           const unsure = doubtOf(layout, part, field);
           const examples = exampleOf(layout, index);
           return <SettingRow key={`${field}-${index}`} label={field} description={<>
-            {examples ? <Text variant="detail" muted numberOfLines={2}>{examples}</Text> : <Text variant="detail" muted>Empty</Text>}
+            {examples ? <LanguageScope packageId={packageId}><Text variant="detail" muted numberOfLines={2}>{examples}</Text></LanguageScope> : <Text variant="detail" muted>Empty</Text>}
             {unsure ? <Doubt why={unsure} /> : null}
           </>}>
             <Select label={`${field} is`} value={part ?? 'none'} options={partOptions} disabled={busy}
               onValueChange={value => { if (value !== (part ?? 'none')) onChange(withPart(setup, field, value)); }} />
           </SettingRow>;
         })}
+        <WritingNotice of={layout.examples.flat().map(text => ({ packageId, text }))} />
       </>}
       <SettingActions>
         {needsCheck ? <Button label="This is right" accessibilityLabel={`${title} is right`} variant="secondary"

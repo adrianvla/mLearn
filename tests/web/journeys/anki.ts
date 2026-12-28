@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { createServer, type Server } from 'node:http';
+import { crc32 } from 'node:zlib';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /** A local AnkiConnect stand-in: one deck with a mapped note, a note type mLearn can't be sure about, and review history. */
@@ -67,4 +68,43 @@ export async function setUp(page: Page, list: Locator, name: string, language: s
   const right = type.getByRole('button', { name: /is right$/ });
   if (await right.isVisible()) await right.click();
   await expect(type.getByTestId('anki-note-type-state')).toHaveText('Ready');
+}
+
+/** A zip file of stored entries, the container of Anki packages and mLearn archives. */
+export function zip(entries: Record<string, Buffer>): Buffer {
+  const files: Buffer[] = [];
+  const directory: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data] of Object.entries(entries)) {
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt32LE(crc32(data), 10);
+    common.writeUInt32LE(data.length, 14);
+    common.writeUInt32LE(data.length, 18);
+    common.writeUInt16LE(Buffer.byteLength(name), 22);
+    const file = Buffer.concat([Buffer.from('PK\x03\x04'), common, Buffer.from(name), data]);
+    const place = Buffer.alloc(14);
+    place.writeUInt32LE(offset, 10);
+    directory.push(Buffer.concat([Buffer.from('PK\x01\x02'), Buffer.from([20, 0]), common, place, Buffer.from(name)]));
+    files.push(file);
+    offset += file.length;
+  }
+  const entriesOf = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06');
+  end.writeUInt16LE(directory.length, 8);
+  end.writeUInt16LE(directory.length, 10);
+  end.writeUInt32LE(entriesOf.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...files, entriesOf, end]);
+}
+
+/** The next file the app asks for, and where it saves one. */
+export async function pickThrough(page: Page, url: string, picks: { source: string; destination: string }) {
+  await page.route(`${url}/invoke`, async route => {
+    const body = route.request().postDataJSON();
+    if (body?.command === 'pick_exchange_source') await route.fulfill({ json: { value: picks.source } });
+    else if (body?.command === 'pick_exchange_destination') await route.fulfill({ json: { value: picks.destination } });
+    else await route.fallback();
+  });
 }

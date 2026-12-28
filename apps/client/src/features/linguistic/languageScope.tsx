@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type PropsWithChildren } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type PropsWithChildren, type SetStateAction } from 'react';
 import type { TextColoring } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Text } from '@mlearn/ui/text';
@@ -123,8 +123,28 @@ export function LanguageScope({ packageId, children }: PropsWithChildren<{
     </ScopedTextColoring.Provider>;
 }
 
-/** A text of a list that mixes languages, with the package it belongs to. */
-export interface ListedText { readonly packageId: string; readonly text: string }
+/** A text of a list that mixes languages, with the package it belongs to. `null`: nobody said which language it is in. */
+export interface ListedText { readonly packageId: string | null; readonly text: string }
+
+/** The notices that have something to say, in the order they came. */
+const NoticeTurns = createContext<{ readonly first: string | undefined; readonly change: Dispatch<SetStateAction<readonly string[]>> } | null>(null);
+/** Several notices inside it say it once: the first that has something to say. */
+export function OneWritingNotice({ children }: PropsWithChildren) {
+    const [waiting, change] = useState<readonly string[]>([]);
+    const turns = useMemo(() => ({ first: waiting[0], change }), [waiting]);
+    return <NoticeTurns.Provider value={turns}>{children}</NoticeTurns.Provider>;
+}
+function useNoticeTurn(needed: boolean): boolean {
+    const id = useId();
+    const turns = useContext(NoticeTurns);
+    const change = turns?.change;
+    useEffect(() => {
+        if (!needed || !change) return;
+        change(all => [...all, id]);
+        return () => { change(all => all.filter(other => other !== id)); };
+    }, [needed, change, id]);
+    return needed && (!turns || turns.first === id);
+}
 
 /** Says beside the text that its letter shapes may be wrong: this device has no font for its language, or cannot tell, or
  * the language could not be read or is not installed. A list that mixes languages names its texts in `of` and says it once;
@@ -134,8 +154,9 @@ export function WritingNotice({ tone = 'content', of }: { readonly tone?: 'conte
     const scope = useWritingTag(true);
     const scopeUnread = useContext(UnreadLanguage);
     const packages = of?.filter(({ text }) => hasQuotedLetters(text)).map(({ packageId }) => packageId);
-    const missing = useMissingFont(packages ? packages.map(id => listed.looks.get(id)?.writing ?? null) : [scope]);
-    return missing || (packages ? packages.some(id => isUnknown(listed, id)) : scopeUnread) ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
+    const missing = useMissingFont(packages ? packages.map(id => id === null ? null : listed.looks.get(id)?.writing ?? null) : [scope]);
+    const isTurn = useNoticeTurn(missing || (packages ? packages.some(id => id === null || isUnknown(listed, id)) : scopeUnread));
+    return isTurn ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
         On this device, some characters may have the shapes of another language.</Text> : null;
 }
 

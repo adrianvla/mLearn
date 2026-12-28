@@ -796,7 +796,9 @@ or cannot tell, or could not read the language of the text, says it in one muted
 ("On this device, some characters may have the shapes of another language."), because the learner
 would otherwise learn a wrong shape. The line also stands at the mix-up question, where letters that
 look alike are compared. Home and the list of conversations say it once for the whole screen, not
-beside each title. Settings, which only shows the names of languages, does not say it. A page image
+beside each title. Settings, which only shows the names of languages, does not say it, except for the
+notes from Anki: there the examples that are open say it once, also if nobody said yet which language
+they are in. A page image
 keeps its own print, and nothing is said about it while the app draws nothing over it or beside it.
 
 ## What mLearn believes about the learner, 2026-12-26
@@ -837,6 +839,8 @@ keeps its own print, and nothing is said about it while the app draws nothing ov
   it is. A language that cannot read what the cards ask is not proposed: the choice stands empty, and
   "This is right" waits for it. There is no dialog and no step by step guide.
 - A language is an installed one, one the catalog offers, or a typed name. The last two wait.
+- The examples have the letter shapes of the language that is chosen or proposed for their deck. The names
+  of note types, decks and fields can be in any language and claim none.
 - "Import 259 notes" counts what is taken in now; what still has to be checked is named beside it.
 
 ## Measured foundation, 2026-10-20

@@ -1,11 +1,12 @@
 /// <reference types="node" />
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { selectionAction } from './collection-actions';
+import { pickThrough, zip } from './journeys/anki';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 // Invented for this test: traditional shapes, which no system draws unless it is told to.
@@ -493,4 +494,150 @@ test('Material says once for all cards that this device has no font @material', 
   await expect(page.getByTestId(/^material-card-/)).toHaveCount(3);
   await expect(page.getByTestId('writing-notice').first()).toBeVisible();
   await expect(page.getByTestId('writing-notice')).toHaveCount(1);
+});
+
+/** Two languages that share characters, and each has one the other does not write. */
+const gates = [{ ...language, words: [...language.words, ['門', 'gate']] }, { ...north, words: [...language.words, ['门', 'gate']] }] as const;
+/** One note type in several decks, as Anki exports it. */
+async function decksOf(directory: string, decks: Record<string, readonly (readonly [string, string])[]>) {
+  const collection = path.join(directory, 'collection.anki2'), file = path.join(directory, 'Decks.apkg');
+  const db = new DatabaseSync(collection);
+  db.exec(`CREATE TABLE col(models TEXT, decks TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
+    CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER, did INTEGER, odid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
+  const names = Object.keys(decks);
+  db.prepare('INSERT INTO col VALUES(?,?)').run(JSON.stringify({ 1: { name: '型', flds: ['詞', 'Meaning'].map((name, ord) => ({ name, ord })),
+    tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{詞}}', afmt: '{{FrontSide}}<hr id=answer>{{Meaning}}' }] } }),
+  JSON.stringify(Object.fromEntries(names.map((name, at) => [at + 1, { name }]))));
+  let id = 1700000000000;
+  for (const [at, name] of names.entries()) for (const fields of decks[name]) {
+    id += 1;
+    db.prepare('INSERT INTO notes VALUES(?,?,1,1700000500,?,?)').run(id, `note${id}`, '', fields.join('\u001f'));
+    db.prepare('INSERT INTO cards VALUES(?,?,0,?,0)').run(id, id, at + 1);
+  }
+  db.close();
+  await writeFile(file, zip({ 'collection.anki2': await readFile(collection), media: Buffer.from('{}') }));
+  await rm(collection);
+  return file;
+}
+async function chooseFile(page: Page) {
+  await page.goto('/settings?section=import');
+  await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
+  const list = page.getByTestId('exchange-preview');
+  await expect(list.getByTestId('anki-note-type').first()).toBeVisible({ timeout: 60_000 });
+  return (deck: string) => list.getByTestId('anki-note-type').filter({ hasText: deck });
+}
+
+test('the examples of a deck have the shapes of the language chosen or proposed for it, and names claim none @settings', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const one of [...gates, bare]) { await nativeCore.offerStandIn(one); await installPackage(page, new RegExp(one.label.split(' ')[0])); }
+    // Only 門 or 门 tells the two languages apart, and nobody can read the last deck.
+    const source = await decksOf(directory, { 卓: [['門', 'gate'], ['骨', 'bone'], ['直', 'straight']], 棚: [['门', 'gate'], ['令', 'order'], ['海', 'sea']],
+      箱: [['鬱', 'gloom'], ['龜', 'turtle'], ['鹽', 'salt']] });
+    await pickThrough(page, nativeCore.url, { source, destination: '' });
+    const deck = await chooseFile(page);
+    const languageOf = (name: string) => deck(name).getByRole('combobox', { name: /^Language of/ });
+    await expect(languageOf('卓')).toHaveText(/South/);
+    await expect(languageOf('棚')).toHaveText(/North/);
+    await expect(deck('卓').getByTestId('anki-note-type-state')).toHaveText('Check this');
+    await given(page, '門', writing, 'the deck South is proposed for');
+    await given(page, '门', 'zh-Hans', 'the deck North is proposed for');
+    await expect(languageOf('箱')).toHaveText('Choose a language');
+    await given(page, '鬱', 'nothing claimed', 'the deck without a language');
+    for (const name of ['型', '卓', '棚', '箱', '詞']) await given(page, name, 'nothing claimed', 'the names the learner gave');
+    // Nobody knows the shapes of the last deck, and that is said once.
+    const notice = page.getByTestId('writing-notice');
+    await expect(notice).toHaveCount(1);
+
+    await languageOf('箱').click();
+    await eachInItsOwn(page, 'the list of languages');
+    await page.getByRole('option', { name: /South/ }).click();
+    await given(page, '鬱', writing, 'the deck South was chosen for');
+    await expect(notice).toHaveCount(0);
+    await choose(page, /^Language of .*卓/, /North/);
+    await given(page, '門', 'zh-Hans', 'the deck whose language was changed');
+    await given(page, '鬱', writing, 'the deck beside it');
+    await choose(page, /^Language of .*箱/, /Another language/);
+    await page.getByRole('textbox', { name: 'Name of the language' }).fill('East');
+    await page.getByRole('button', { name: 'Use this language', exact: true }).click();
+    await given(page, '鬱', 'nothing claimed', 'the deck in a language that only has a name');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('the list of note types says once that this device has no font, and only for letters that can be wrong @settings', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  try {
+    nativeCore.setWritingFont({ state: 'missing' });
+    for (const one of [...gates, latin]) { await nativeCore.offerStandIn(one); await installPackage(page, new RegExp(one.label.split(' ')[0])); }
+    const picks = { source: await decksOf(directory, { Plain: [['war', 'strife'], ['peace', 'calm'], ['war', 'fight']] }), destination: '' };
+    await pickThrough(page, nativeCore.url, picks);
+    const notice = page.getByTestId('writing-notice');
+    let deck = await chooseFile(page);
+    await expect(deck('型').getByRole('combobox', { name: /^Language of/ })).toHaveText(/Latin/);
+    await expect(deck('型').getByText('war', { exact: false }).first()).toBeVisible();
+    await expect(notice, 'Latin letters').toHaveCount(0);
+    picks.source = await decksOf(directory, { 卓: [['門', 'gate'], ['骨', 'bone'], ['直', 'straight']], 棚: [['门', 'gate'], ['令', 'order'], ['海', 'sea']] });
+    deck = await chooseFile(page);
+    await expect(notice, 'two decks with letters that can be wrong').toHaveCount(1);
+    // The other deck says it as soon as the one that said it is closed.
+    for (const name of ['卓', '棚']) {
+      await expect(notice).toHaveCount(1);
+      await deck(name).getByRole('button', { name: /^Hide/ }).click();
+    }
+    await expect(notice, 'no example is on the screen').toHaveCount(0);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('an imported card has the shapes of its language in Material, Vocabulary, Inspector and Review @settings @material @knowledge @inspector @review', async ({ page, nativeCore }) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  try {
+    for (const one of gates) { await nativeCore.offerStandIn(one); await installPackage(page, new RegExp(one.label.split(' ')[0])); }
+    const source = await decksOf(directory, { 卓: [['門', 'gate']], 棚: [['门', 'gate']] });
+    await pickThrough(page, nativeCore.url, { source, destination: '' });
+    const deck = await chooseFile(page);
+    for (const [name, label] of [['卓', /South/], ['棚', /North/]] as const) {
+      const type = deck(name);
+      if (!label.test(await type.getByRole('combobox', { name: /^Language of/ }).innerText())) await choose(page, new RegExp(`^Language of .*${name}`), label);
+      await type.getByRole('button', { name: /is right$/ }).click();
+      await expect(type.getByTestId('anki-note-type-state')).toHaveText('Ready');
+    }
+    await page.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await expect(page.getByText(/^2 added/)).toBeVisible({ timeout: 60_000 });
+
+    await page.goto('/materials');
+    await expect(page.getByTestId(/^material-card-/)).toHaveCount(2);
+    const cards = [['門', writing, south], ['门', 'zh-Hans', north.package]] as const;
+    for (const [letter, tag] of cards) await given(page, letter, tag, 'the cards');
+    // Before the Inspector: what was just looked up is not asked.
+    await page.goto('/review');
+    await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+    const seen = new Set<string>();
+    while (seen.size < cards.length) {
+      await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+      await expect(page.getByTestId('review-answer')).toBeVisible();
+      const shown = await page.getByTestId('review-cue').innerText() + await page.getByTestId('review-answer').innerText();
+      for (const [letter, tag] of cards) if (shown.includes(letter)) { await given(page, letter, tag, 'Review'); seen.add(letter); }
+      if (seen.size === cards.length) break;
+      await page.getByRole('button', { name: 'Fluent', exact: true }).first().click();
+      await expect(page.getByTestId('review-answer')).toHaveCount(0);
+    }
+    for (const [letter, tag, packageId] of cards) {
+      await page.goto(`/knowledge?packageId=${packageId}`);
+      await page.getByRole('button', { name: 'Prepare Knowledge collection' }).click();
+      const word = page.getByRole('button', { name: new RegExp(`^${letter}: `) });
+      await expect(word).toBeVisible();
+      await given(page, letter, tag, 'Vocabulary');
+      await word.click();
+      await expect(page.getByTestId('inspector-panel').getByText('gate').first()).toBeVisible();
+      await given(page, letter, tag, 'the Inspector');
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
