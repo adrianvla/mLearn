@@ -1499,3 +1499,66 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     review.send("next", json!({}));
     assert!(review.is_over(), "{}", review.session);
 }
+
+/// What an import brings can be very much, and older than everything else. Whoever asks for the next
+/// question never works it in. What the learner answers here counts at once.
+#[test]
+fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
+    let profile = NativeTestProfile::new();
+    let copy = |link: &LinkEnd, first: i64, days_ago: i64, count: i64| {
+        let answers = (first..first + count).map(|at| {
+            let t = now_ms() - days_ago * DAY + at * 1_000;
+            let answer = json!({"k": "answer/1", "at": "anki", "rel": {TIDE: "1"}, "cue": [], "aid": [],
+                "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
+                "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});
+            match Event::parse(&answer.to_string()).unwrap() {
+                Event::Answer(answer) => answer,
+                _ => unreachable!(),
+            }
+        });
+        let mut store = ProfileStore::open(&profile.path().join("profile.sqlite3")).unwrap();
+        store
+            .import_answers(answers.collect(), &[meant(link)])
+            .unwrap();
+    };
+    let (boat, water) = (link("boat", "idea"), link("water", "idea"));
+    drop(open(profile.path()));
+    copy(&boat, 0, 400, 600);
+    answered(profile.path(), "before", &water, now_ms() - DAY, "right");
+    let app = open(profile.path());
+    let asked = learner(&app);
+    let answers = |learner: &Learner, link: &LinkEnd| {
+        let query = LinkChanceQuery {
+            package_id: TIDE.into(),
+            links: vec![LinkAsked {
+                link: link.clone(),
+                kind: "means".into(),
+            }],
+        };
+        learner.chances(&query, now_ms()).unwrap().unwrap()[0].answers
+    };
+    let (known, own) = (answers(&asked, &boat), answers(&asked, &water));
+    assert!(known > 0.0 && own > 0.0);
+    // Without the worker nobody is left who could work anything in.
+    asked.0.is_closed.store(true, Ordering::Release);
+    drop(held(&asked.0.work));
+    asked.0.changed.notify_all();
+    copy(&boat, 600, 800, 40);
+    answered(profile.path(), "own", &water, now_ms(), "right");
+    assert!(
+        answers(&asked, &water) > own,
+        "the own answer counts at once"
+    );
+    assert_eq!(answers(&asked, &boat), known, "what was copied waits");
+    drop((app, asked));
+    let app = open(profile.path());
+    let whole = learner(&app);
+    let now = now_ms();
+    assert!(answers(&whole, &boat) > known, "it counts in the end");
+    // Worked in behind a running app it comes to the same as read from the start.
+    copy(&water, 640, 700, 400);
+    let behind = numbers(&learner(&app), &[boat.clone(), water.clone()], now);
+    drop((app, whole));
+    let app = open(profile.path());
+    assert_eq!(behind, numbers(&learner(&app), &[boat, water], now));
+}

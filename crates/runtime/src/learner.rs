@@ -18,7 +18,7 @@ use mlearn_core::{
     LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
-use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
+use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, OwnHistory, ProfileStore};
 use questions::{Askable, Packages};
 use reading::{Reading, Source};
 use std::{
@@ -47,6 +47,12 @@ const GROWTH: usize = 4;
 const GUESSES: usize = 4;
 /// How many events a new brain takes at once.
 const HANDFUL: usize = 8_192;
+/// A brain with no more answers than this is worked out again in a moment, wherever something
+/// belongs. In a longer one only what the learner did here counts at once: it comes last.
+const AT_ONCE: usize = 512;
+/// What was copied is worked in once nothing more has come for so long, or once it is half as much
+/// as is known. Then a long import costs few new brains.
+const QUIET: Duration = Duration::from_secs(1);
 
 /// How long one part of an answer usually takes this learner. Counted, so the order in which
 /// answers arrive changes nothing.
@@ -78,6 +84,32 @@ impl Pace {
     }
 }
 
+/// What a brain in use has not taken yet. The worker makes another one that has it.
+#[derive(Clone, Copy)]
+struct Behind {
+    definitions: usize,
+    others: usize,
+    since: Instant,
+}
+
+impl Behind {
+    fn nothing() -> Self {
+        Self {
+            definitions: 0,
+            others: 0,
+            since: Instant::now(),
+        }
+    }
+}
+
+/// What the worker does after a step.
+enum Rest {
+    Done,
+    More,
+    /// More is probably on its way, and is worked in together.
+    Later,
+}
+
 /// The brain with the place in the history it has reached.
 struct Mind {
     brain: Brain,
@@ -88,7 +120,15 @@ struct Mind {
     links: HashSet<LinkEnd>,
     first: HashMap<LinkEnd, LinkEnd>,
     mark: HistoryMark,
+    /// Up to where everything the learner did here counts, and up to where everything else does.
     position: i64,
+    whole: i64,
+    /// The last event that changed what it says.
+    seen: i64,
+    /// What lies between the two.
+    behind: Behind,
+    /// How many answers and statements it knows.
+    size: usize,
     pace: Pace,
     /// What texts, the Inspector and the solutions of answers showed, with the moment and the
     /// event that is erased with it.
@@ -230,6 +270,10 @@ impl Mind {
             first: map.renamed.iter().cloned().collect(),
             mark,
             position,
+            whole: position,
+            seen: position,
+            behind: Behind::nothing(),
+            size: 0,
             pace: Pace { seconds: [0; 121] },
             shown: Vec::new(),
             has_new: false,
@@ -255,7 +299,41 @@ impl Mind {
         self.links.contains(self.first.get(link).unwrap_or(link))
     }
 
+    /// How many events it can take at once, whatever they are.
+    fn room(&self) -> usize {
+        if self.whole == self.position {
+            AT_ONCE.saturating_sub(self.size)
+        } else {
+            0
+        }
+    }
+
+    /// Whether it is worth waiting for more before all of it is worked in.
+    fn is_waiting(&self) -> bool {
+        let Behind { others, since, .. } = self.behind;
+        // The learner's own answer about something new needs another brain, and never waits.
+        !self.has_new && others > 0 && others * 2 < self.size && since.elapsed() < QUIET
+    }
+
+    fn follow(&mut self, next: OwnHistory) {
+        self.behind.definitions += next.definitions;
+        if next.others > 0 {
+            self.behind.others += next.others;
+            self.behind.since = Instant::now();
+        }
+        if !next.records.is_empty() {
+            self.take(next.records);
+            self.seen = next.end;
+        }
+        self.position = next.end;
+        if self.behind.definitions + self.behind.others == 0 {
+            self.whole = next.end;
+        }
+    }
+
     fn take(&mut self, mut records: Vec<Record>) {
+        let is_answer = |record: &&Record| matches!(record.event, Event::Answer(_) | Event::Say(_));
+        self.size += records.iter().filter(is_answer).count();
         for record in &records {
             match &record.event {
                 Event::Answer(answer) => {
@@ -414,17 +492,26 @@ impl Learner {
     }
 
     fn follow(&self) {
-        let (mut reading, mut has_more) = (None, false);
+        let (mut reading, mut rest, mut seen) = (None, Rest::Done, 0);
         loop {
             let (until, packages, changed) = {
                 let mut work = held(&self.0.work);
-                while work.asked == work.done && !has_more && !self.is_closed() {
-                    work = self
-                        .0
-                        .changed
-                        .wait(work)
-                        .unwrap_or_else(PoisonError::into_inner);
+                let changed = &self.0.changed;
+                match rest {
+                    Rest::More => {}
+                    Rest::Later => {
+                        let is_quiet = |work: &mut Work| work.asked == seen && !self.is_closed();
+                        let waited = changed.wait_timeout_while(work, QUIET, is_quiet);
+                        work = waited.unwrap_or_else(PoisonError::into_inner).0;
+                    }
+                    Rest::Done => {
+                        let is_idle =
+                            |work: &mut Work| work.asked == work.done && !self.is_closed();
+                        let waited = changed.wait_while(work, is_idle);
+                        work = waited.unwrap_or_else(PoisonError::into_inner);
+                    }
                 }
+                seen = work.asked;
                 if self.is_closed() {
                     return;
                 }
@@ -434,28 +521,31 @@ impl Learner {
             let result = self.step(&packages, &changed, &mut reading);
             let has_question = !self.askable().short.first.is_empty();
             let mut work = held(&self.0.work);
-            has_more = matches!(result, Ok(true));
-            if !has_more {
-                work.done = until;
-            }
             if has_question {
                 work.started = until;
             }
-            work.problem = result.err().map(|error| error.to_string());
+            (rest, work.problem) = match result {
+                Ok(rest) => (rest, None),
+                Err(error) => (Rest::Done, Some(error.to_string())),
+            };
+            if matches!(rest, Rest::Done) {
+                work.done = until;
+            }
             work.turn += 1;
             self.0.changed.notify_all();
         }
     }
 
-    /// Does a small part of what there is to do, and says whether there is more.
+    /// Does a small part of what there is to do, and says what comes after it.
     fn step(
         &self,
         packages: &Packages,
         changed: &[String],
         reading: &mut Option<Reading>,
-    ) -> Result<bool, Failure> {
+    ) -> Result<Rest, Failure> {
         let store = self.store()?;
         self.catch_up(&store)?;
+        self.define(&store)?;
         let cache = BrainCache::open(&self.0.cache, RULE).map_err(storage_failure)?;
         let source = Source {
             store: &store,
@@ -464,14 +554,14 @@ impl Learner {
             gate: &self.0.guest,
         };
         let history = store.history_mark().map_err(storage_failure)?;
-        let is_thought = self
-            .mind()
-            .as_ref()
-            .is_some_and(|mind| mind.mark == history && !mind.has_new);
+        let (is_thought, is_waiting) = self.mind().as_ref().map_or((false, false), |mind| {
+            let is_whole = mind.mark == history && !mind.has_new && mind.behind.others == 0;
+            (is_whole, mind.is_waiting())
+        });
         let mark = store.candidate_mark().map_err(storage_failure)?;
         let mut now = match reading.take() {
             Some(now)
-                if is_thought
+                if (is_thought || is_waiting)
                     && now.mark == mark
                     && now.until().is_none_or(|until| until > now_ms())
                     && now.is_about(packages)? =>
@@ -496,8 +586,10 @@ impl Learner {
             || !before.is_about(packages)?;
         let is_more = now.is_told() || now.told() >= known.max(1) * GROWTH;
         let is_whole = now.is_told() && now.is_near();
-        let is_due =
-            !is_thought || is_whole && !was_near || (is_other || known != now.told()) && is_more;
+        let is_due = !is_waiting
+            && (!is_thought
+                || is_whole && !was_near
+                || (is_other || known != now.told()) && is_more);
         if is_due {
             let askable = now.askable(&before);
             self.think(&store, &askable)?;
@@ -509,7 +601,30 @@ impl Learner {
             self.sweep(&store, &before, false)?;
         }
         *reading = Some(now);
-        Ok(!is_whole)
+        Ok(match (is_whole, is_waiting) {
+            (false, _) => Rest::More,
+            (true, true) => Rest::Later,
+            (true, false) => Rest::Done,
+        })
+    }
+
+    /// What links mean changes no number, so it needs no new brain.
+    fn define(&self, store: &ProfileStore) -> Result<(), Failure> {
+        let known = self.mind().as_ref().map(|mind| {
+            let is_only_that = mind.behind.definitions > 0 && mind.behind.others == 0;
+            (mind.whole, mind.position, is_only_that)
+        });
+        let Some((whole, position, true)) = known else {
+            return Ok(());
+        };
+        let records = history::definitions(store, whole, position)?;
+        let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
+        if let Some(mind) = lock.as_mut().filter(|mind| mind.position == position) {
+            mind.take(records);
+            mind.whole = position;
+            mind.behind = Behind::nothing();
+        }
+        Ok(())
     }
 
     /// Builds the brain again where the one in use was told another map or another history. The
@@ -518,10 +633,10 @@ impl Learner {
         let mark = store.history_mark().map_err(storage_failure)?;
         let renamed = store.renamed_links();
         let print = fingerprint(&askable.map(BTreeMap::new(), renamed.clone()));
-        let is_right = self
-            .mind()
-            .as_ref()
-            .is_some_and(|mind| mind.map == print && mind.mark == mark && !mind.has_new);
+        let is_right = self.mind().as_ref().is_some_and(|mind| {
+            let is_whole = !mind.has_new && mind.behind.others == 0;
+            mind.map == print && mind.mark == mark && is_whole
+        });
         if is_right {
             return Ok(());
         }
@@ -535,39 +650,44 @@ impl Learner {
                 old.mark.is_same_history(&mind.mark) && old.position > mind.position
             });
             if !is_behind {
-                *lock = Some(mind);
+                let old = lock.replace(mind);
+                // Giving a long history back takes a while too, and nobody has to wait for that.
+                drop(lock);
+                drop(old);
                 return Ok(());
             }
             drop(lock);
-            let (to, records) = history::read(store, mind.position)?;
-            mind.take(records);
-            mind.position = to;
+            let next = history::next(store, mind.position, mind.room())?;
+            mind.follow(next);
         }
     }
 
-    /// Everything saved so far counts, also what arrived from elsewhere.
+    /// Everything the learner did here counts. What was copied or arrived from another device can be
+    /// very much and belong before everything else, so in a long history the worker takes it.
     fn catch_up(&self, store: &ProfileStore) -> Result<(), Failure> {
         let mark = store.history_mark().map_err(storage_failure)?;
         loop {
             let known = self.mind().as_ref().map(|mind| {
                 let is_same = mind.mark.is_same_history(&mark);
-                is_same.then_some(mind.position)
+                is_same.then(|| (mind.position, mind.room()))
             });
             let Some(known) = known else { return Ok(()) };
-            let Some(position) = known else {
+            let Some((position, room)) = known else {
                 // A backup was restored: nothing it knows is true any more.
-                *self.0.mind.write().unwrap_or_else(PoisonError::into_inner) = None;
+                let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
+                let old = lock.take();
+                drop(lock);
+                drop(old);
                 return Ok(());
             };
-            let (to, records) = history::read(store, position)?;
-            if to == position {
+            let next = history::next(store, position, room)?;
+            if next.end == position {
                 return Ok(());
             }
             let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
             // Somebody else may have gone on meanwhile, so what was read may not follow any more.
             if let Some(mind) = lock.as_mut().filter(|mind| mind.position == position) {
-                mind.take(records);
-                mind.position = to;
+                mind.follow(next);
                 return Ok(());
             }
         }
@@ -595,10 +715,10 @@ impl Learner {
         is_new: bool,
     ) -> Result<(), Failure> {
         let now = now_ms();
-        let Some(position) = self.mind().as_ref().map(|mind| mind.position) else {
+        let Some(seen) = self.mind().as_ref().map(|mind| mind.seen) else {
             return Ok(());
         };
-        if !is_new && self.is_swept(position, now) {
+        if !is_new && self.is_swept(seen, now) {
             return Ok(());
         }
         let (shown, minutes) = self.around(store, now)?;
@@ -607,15 +727,15 @@ impl Learner {
             .shorten(askable, everything, &shown, minutes, now)
             .is_some()
         {
-            *held(&self.0.swept) = (now, position);
+            *held(&self.0.swept) = (now, seen);
         }
         Ok(())
     }
 
     /// Whether everything was looked at since the last event, and not too long ago.
-    fn is_swept(&self, position: i64, now: i64) -> bool {
+    fn is_swept(&self, seen: i64, now: i64) -> bool {
         let (at, reached) = *held(&self.0.swept);
-        reached == position && now - at < STALE_MS
+        reached == seen && now - at < STALE_MS
     }
 
     /// Looks at some questions and keeps those that can win after what was shown, also for whoever
@@ -838,8 +958,8 @@ impl Learner {
     }
 
     fn has_looked(&self, now: i64) -> bool {
-        let position = self.mind().as_ref().map(|mind| mind.position);
-        position.is_some_and(|position| self.is_swept(position, now))
+        let seen = self.mind().as_ref().map(|mind| mind.seen);
+        seen.is_some_and(|seen| self.is_swept(seen, now))
     }
 
     /// Whether Review would ask something if it was opened now. Nothing is interrupted by it, so

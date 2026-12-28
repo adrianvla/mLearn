@@ -14,8 +14,8 @@ mod tests;
 
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
-    Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Meetings,
-    Origin, Place, Record, Stamp, Understood, meetings,
+    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd,
+    Meetings, Origin, Place, Record, Stamp, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -346,6 +346,16 @@ impl HistoryMark {
     }
 }
 
+/// What the learner did here after a position in the history, and what else there is.
+#[derive(Debug, Default)]
+pub struct OwnHistory {
+    /// The last position that was looked at.
+    pub end: i64,
+    pub records: Vec<Record>,
+    pub definitions: usize,
+    pub others: usize,
+}
+
 impl ProfileStore {
     /// Names of links that mean the same, each with the first one.
     #[must_use]
@@ -392,6 +402,51 @@ impl ProfileStore {
             }
         }
         Ok((end, records))
+    }
+
+    /// The same, but only what the learner did here. Of everything else it says how many events there
+    /// are: definitions, and what was copied or came from another device.
+    pub fn own_history_after(&self, position: i64, limit: u32) -> Result<OwnHistory, StorageError> {
+        // The text is only read where it is needed. There can be very many others.
+        let mut statement = self.connection.prepare_cached(
+            "SELECT n,id,CASE
+                WHEN substr(body,1,13)='{\"k\":\"def/1\",' THEN 1
+                WHEN came IS NOT NULL OR EXISTS(SELECT 1 FROM copied WHERE copied.id=event.id) THEN 2
+                ELSE body END
+             FROM event WHERE n>?1 ORDER BY n LIMIT ?2",
+        )?;
+        let mut rows = statement.query(params![position, limit])?;
+        let mut found = OwnHistory {
+            end: position,
+            ..OwnHistory::default()
+        };
+        while let Some(row) = rows.next()? {
+            found.end = row.get(0)?;
+            let body = match row.get_ref(2)? {
+                rusqlite::types::ValueRef::Integer(1) => {
+                    found.definitions += 1;
+                    continue;
+                }
+                rusqlite::types::ValueRef::Integer(_) => {
+                    found.others += 1;
+                    continue;
+                }
+                body => body.as_str().map_err(rusqlite::Error::from)?,
+            };
+            match Event::reread(body) {
+                Ok(Event::Answer(Answer {
+                    origin: Origin::Import(_),
+                    ..
+                })) => found.others += 1,
+                Ok(event) => {
+                    let id = EventId::parse(&row.get::<_, String>(1)?)?;
+                    found.records.push(Record { id, event });
+                }
+                // An event of a newer version is passed over.
+                Err(_) => {}
+            }
+        }
+        Ok(found)
     }
 
     /// Saves something that just happened here, with its effect on what is shown.

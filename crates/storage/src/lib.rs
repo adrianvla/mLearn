@@ -62,7 +62,7 @@ pub use backup::{check_copy, complete_copy};
 pub use brain_cache::BrainCache;
 pub use candidates::{Candidate, Planned};
 pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
-pub use events::{Clock, HistoryMark};
+pub use events::{Clock, HistoryMark, OwnHistory};
 pub use exchange::{
     ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
     anki_storage,
