@@ -10,6 +10,8 @@ import { mainLink, named } from './words';
 
 export const english = 'org.mlearn.english';
 const DAY = 86_400_000;
+/** The brain keeps how learning was at the end of every such stretch of the calendar (`CHAPTER` in crates/brain). */
+const CHAPTER = 28 * DAY;
 
 /** A card of a dictionary word, as Capture makes one. */
 export async function saveCard(client: RuntimeClient, phrase: string) {
@@ -37,7 +39,8 @@ export async function missUntilAsked(client: RuntimeClient, native: NativeCore):
   throw new Error('No miss asked what it was taken for');
 }
 
-/** Cards, and answers about them from ten months, better and better. The answers are written beside the app and read when it
+/** Cards, and answers about them from ten months, better and better. They begin with a whole chapter, so the earliest
+ * point rests on as many answers on every day of the year. The answers are written beside the app and read when it
  * starts again. */
 export async function learnForMonths(client: RuntimeClient, native: NativeCore, words: readonly string[]) {
   const links: string[] = [];
@@ -49,12 +52,14 @@ export async function learnForMonths(client: RuntimeClient, native: NativeCore, 
   try {
     const save = db.prepare('INSERT INTO event(id,body) VALUES(?,?)');
     const answers = links.length * 60;
+    const until = Date.now() - 2 * DAY;
+    const from = Math.floor((until - 298 * DAY) / CHAPTER) * CHAPTER;
     db.exec('BEGIN');
     for (let at = 0; at < answers; at += 1) {
       const month = at / answers;
       const luck = createHash('sha256').update(`luck-${at}`).digest()[0] / 256;
       const body = { k: 'answer/1', at: 'review', rel: { [english]: '1' }, cue: [], aid: [],
-        origin: { by: 'earlier', c: at + 1, t: Math.round(Date.now() - 300 * DAY + month * 298 * DAY), z: 0 }, task: 'asked',
+        origin: { by: 'earlier', c: at + 1, t: Math.round(from + month * (until - from)), z: 0 }, task: 'asked',
         parts: [{ need: links[at % links.length], got: luck < 0.45 + 0.5 * month ? 'right' : 'wrong', judge: 'check' }] };
       save.run(createHash('sha256').update(`earlier-${at}`).digest('hex').slice(0, 32), JSON.stringify(body));
     }
