@@ -1,5 +1,10 @@
 //! Host-only package stages. No model bytes, host paths or tensor ABI enter guests.
-use crate::{RuntimeExecutor, execution::Cancellation};
+use crate::{
+    RuntimeExecutor,
+    execution::Cancellation,
+    guest::{LanguageAction, LanguageWork},
+    items::OCR_PROFILE,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -20,20 +25,47 @@ pub struct OcrPackageBinding {
     pub profile: OcrPackageProfile,
 }
 impl RuntimeExecutor {
-    pub fn ocr_source_package(&self, source: &str) -> Result<(String, String), String> {
-        let runtime = self
-            .runtime
-            .lock()
-            .map_err(|_| "Native runtime lock poisoned")?;
-        let record = runtime.document_record(source).map_err(|e| e.to_string())?;
-        let package = runtime
-            .installed
-            .get(&record.package_id)
-            .ok_or("Source language package unavailable")?;
-        Ok((
-            record.package_id,
-            package.revision().map_err(|e| e.to_string())?,
-        ))
+    /// What reads the pages of this source, if its package has a recogniser of its own.
+    pub fn ocr_source_binding(&self, source: &str) -> Result<OcrPackageBinding, String> {
+        let package = {
+            let runtime = self
+                .runtime
+                .lock()
+                .map_err(|_| "Native runtime lock poisoned")?;
+            let record = runtime.document_record(source).map_err(|e| e.to_string())?;
+            let installed = runtime.installed.get(&record.package_id);
+            installed
+                .cloned()
+                .ok_or("Source language package unavailable")?
+        };
+        let binding = self.ocr_binding(package)?;
+        binding.ok_or("Source OCR profile unavailable".into())
+    }
+    /// A package is asked once, when it is installed or first needed after a start. Until then this
+    /// waits for its turn; afterwards it needs no package at all.
+    fn ocr_binding(&self, package: crate::Installed) -> Result<Option<OcrPackageBinding>, String> {
+        if !package.offers(OCR_PROFILE) {
+            return Ok(None);
+        }
+        let kept = package.items.recognition().cloned();
+        let package_id = package.manifest.id.clone();
+        let package_revision = package.revision().map_err(|e| e.to_string())?;
+        let profile = if let Some(profile) = kept {
+            profile
+        } else {
+            let _guest = self.guest.lock().map_err(|e| e.to_string())?;
+            let work = LanguageWork {
+                package,
+                cancellation: Cancellation::durable(),
+                action: LanguageAction::Describe,
+            };
+            work.recognition().map_err(|e| e.to_string())?.clone()
+        };
+        Ok(Some(OcrPackageBinding {
+            package_id,
+            package_revision,
+            profile,
+        }))
     }
     pub fn complete_native_ocr(
         &self,
@@ -64,39 +96,14 @@ impl RuntimeExecutor {
         )
     }
     pub fn ocr_package_profiles(&self) -> Result<Vec<OcrPackageBinding>, String> {
-        let _permit = self.admit().map_err(|e| e.to_string())?;
-        let _guest = self
-            .guest
-            .try_lock()
-            .map_err(|_| "Language execution is busy")?;
-        let packages = self
+        let installed = self
             .runtime
             .lock()
             .map_err(|_| "Native runtime lock poisoned")?
             .installed
-            .values()
-            .filter(|p| {
-                p.manifest
-                    .capabilities
-                    .iter()
-                    .any(|c| c == "image.ocr.profile.v1")
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        let mut bindings = Vec::new();
-        for package in packages {
-            let value = Cancellation::durable()
-                .invoke(&package, "image.ocr.profile.v1", serde_json::json!({}))
-                .map_err(|e| e.to_string())?;
-            let profile: OcrPackageProfile =
-                serde_json::from_value(value).map_err(|e| e.to_string())?;
-            bindings.push(OcrPackageBinding {
-                package_id: package.manifest.id.clone(),
-                package_revision: package.revision().map_err(|e| e.to_string())?,
-                profile,
-            });
-        }
-        Ok(bindings)
+            .clone();
+        let bindings = installed.into_values().map(|package| self.ocr_binding(package));
+        bindings.filter_map(Result::transpose).collect()
     }
     pub fn ocr_source_stage(
         &self,
@@ -107,7 +114,7 @@ impl RuntimeExecutor {
     ) -> Result<Value, String> {
         if !matches!(
             capability,
-            "image.ocr.profile.v1" | "image.ocr.geometry.v1" | "image.ocr.recognition.v1"
+            "image.ocr.geometry.v1" | "image.ocr.recognition.v1"
         ) {
             return Err("Not a host OCR package stage".into());
         }
@@ -117,10 +124,8 @@ impl RuntimeExecutor {
         let cancellation = Cancellation::source(epoch, 0);
         cancellation.check().map_err(|e| e.to_string())?;
         let _permit = self.admit().map_err(|e| e.to_string())?;
-        let _guest = self
-            .guest
-            .try_lock()
-            .map_err(|_| "Language execution is busy")?;
+        let _guest = self.guest.lock().map_err(|e| e.to_string())?;
+        cancellation.check().map_err(|e| e.to_string())?;
         let package = {
             let runtime = self
                 .runtime

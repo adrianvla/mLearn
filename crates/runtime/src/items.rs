@@ -1,6 +1,6 @@
 //! Items of a language package that were just looked up. A page asks for the same items again and
 //! again, for its colours, its cards and the Inspector. The store goes with its package.
-use crate::{Runtime, execution::Failure, guest::LanguageWork};
+use crate::{Runtime, execution::Failure, guest::LanguageWork, ocr_package::OcrPackageProfile};
 use mlearn_core::{
     history::{Dot, Link, LinkEnd},
     package::{Description, Item, LinksRequest},
@@ -10,6 +10,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
+pub(super) const OCR_PROFILE: &str = "image.ocr.profile.v1";
 const KEPT: usize = 2_048;
 /// As many as the packages answer in one call. A shorter answer is continued.
 const AT_ONCE: usize = 8;
@@ -54,12 +55,17 @@ struct Kept {
 #[derive(Default)]
 pub(super) struct Items {
     language: OnceLock<Arc<Description>>,
+    recognition: OnceLock<OcrPackageProfile>,
     kept: Mutex<Kept>,
     /// Older names of links that the store has not heard of yet.
     older: Mutex<BTreeSet<(LinkEnd, LinkEnd)>>,
 }
 
 impl Items {
+    pub(super) fn recognition(&self) -> Option<&OcrPackageProfile> {
+        self.recognition.get()
+    }
+
     fn kept(&self) -> Result<MutexGuard<'_, Kept>, Failure> {
         self.kept
             .lock()
@@ -133,6 +139,18 @@ impl LanguageWork {
         }
         let language = Arc::new(self.describe()?);
         Ok(items.language.get_or_init(|| language).clone())
+    }
+
+    /// What the package reads text in pictures with.
+    pub(super) fn recognition(&self) -> Result<&OcrPackageProfile, Failure> {
+        let kept = &self.package.items.recognition;
+        if let Some(profile) = kept.get() {
+            return Ok(profile);
+        }
+        let profile = self.invoke(OCR_PROFILE, serde_json::json!({}))?;
+        let profile = serde_json::from_value(profile)
+            .map_err(|error| Failure::Operation(error.to_string()))?;
+        Ok(kept.get_or_init(|| profile))
     }
 
     /// One item by the name a material or a list has for it.

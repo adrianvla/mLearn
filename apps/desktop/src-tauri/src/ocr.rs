@@ -6,7 +6,7 @@ use mlearn_core::{
 use mlearn_runtime::{
     RuntimeExecutor,
     native_ocr::{NativeOcrLease, NativeOcrModels},
-    ocr_package::{OcrPackageBinding, OcrPackageProfile},
+    ocr_package::OcrPackageBinding,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -708,35 +708,13 @@ pub(crate) async fn recognize_owned(
                 None,
             )
         } else {
-            let definition = package(
-                state.runtime.clone(),
-                plan.source_id.clone(),
-                "image.ocr.profile.v1",
-                json!({}),
-                state.ocr.cancellation(&job_id)?,
-            )
-            .await?;
-            let profile: OcrPackageProfile =
-                serde_json::from_value(definition).map_err(|e| e.to_string())?;
             let runtime = state.runtime.clone();
             let source = plan.source_id.clone();
-            let selected =
-                tauri::async_runtime::spawn_blocking(move || runtime.ocr_source_package(&source))
+            let binding =
+                tauri::async_runtime::spawn_blocking(move || runtime.ocr_source_binding(&source))
                     .await
                     .map_err(|e| e.to_string())??;
-            let runtime = state.runtime.clone();
-            let bindings =
-                tauri::async_runtime::spawn_blocking(move || runtime.ocr_package_profiles())
-                    .await
-                    .map_err(|e| e.to_string())??;
-            let binding = bindings
-                .into_iter()
-                .find(|v| {
-                    v.package_id == selected.0
-                        && v.package_revision == selected.1
-                        && v.profile == profile
-                })
-                .ok_or("Source OCR profile unavailable")?;
+            let profile = &binding.profile;
             if profile.provider_id != plan.provider_id
                 || plan
                     .recognition_languages

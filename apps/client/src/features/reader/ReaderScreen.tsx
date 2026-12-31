@@ -285,8 +285,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // Recognition is set up in Settings › Components, where its models are installed.
     const recognitionSettings = () => void depart(() => router.push({ pathname: '/settings', params: { section: 'components' } }));
     // Recognition that isn't set up is a state of the reader, reported in the strip; it never covers the page.
-    const recognitionSetup = imageMode && imageReader.recognition === 'not_installed' ? notices.recognitionNotInstalled
-        : imageMode && imageReader.recognition === 'unavailable' ? notices.recognitionUnavailable : null;
+    const recognitionGap = imageMode && imageReader.gap ? {
+        not_installed: { ...notices.recognitionNotInstalled, onAction: recognitionSettings },
+        unavailable: { ...notices.recognitionUnavailable, onAction: recognitionSettings },
+        unasked: { ...notices.recognitionUnasked, onAction: imageReader.retry },
+    }[imageReader.gap] : null;
     const lookupIs = (lookup: PageLookup) => imageMode && imageReader.pages.some(item => item.lookup === lookup);
     const imageLookup = lookupIs('failed') ? notices.lookupFailed : lookupIs('too_much_text') ? notices.tooMuchText : null;
     // While the shown spread is being recognized the strip reports only that
@@ -296,7 +299,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
         : imageMode && pageUnshown ? { ...notices.pagesFailed, onAction: imageReader.rereadPictures }
-        : recognitionSetup ? { ...recognitionSetup, onAction: recognitionSettings }
+        : recognitionGap && imageReader.recognition === imageReader.gap ? recognitionGap
         : imageMode && imageReader.recognition === 'failed' ? { ...notices.recognitionFailed, onAction: imageReader.retry }
         : imageMode && imageReader.recognition === 'stopped' ? { ...notices.recognitionStopped, onAction: imageReader.retry }
         : imageLookup ? { ...imageLookup, onAction: imageReader.retryLookup }
@@ -391,7 +394,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         },
     };
     const crop = imageMode ? { active: cropMode, disabled: toolsDisabled || !imageReader.provider,
-        reason: toolsDisabled || imageReader.provider ? null : (recognitionSetup ?? notices.recognitionUnavailable).message, onToggle: () => {
+        reason: toolsDisabled ? null : recognitionGap?.message ?? null, onToggle: () => {
             setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
         } } : null;
     const toolbar = {

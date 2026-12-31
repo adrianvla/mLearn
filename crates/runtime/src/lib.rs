@@ -56,6 +56,8 @@ pub mod native_ocr;
 mod native_test_profile;
 mod ocr;
 pub mod ocr_package;
+#[cfg(test)]
+mod ocr_package_tests;
 mod ocr_source;
 mod operation_leases;
 mod packages;
@@ -95,6 +97,9 @@ struct Installed {
     items: Arc<items::Items>,
 }
 impl Installed {
+    fn offers(&self, capability: &str) -> bool {
+        self.manifest.capabilities.iter().any(|c| c == capability)
+    }
     fn revision(&self) -> Result<String, execution::Failure> {
         use sha2::{Digest, Sha256};
         let bytes = serde_json::to_vec(&self.manifest)

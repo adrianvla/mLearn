@@ -416,19 +416,17 @@ pub(super) fn install(
         compiled,
         items: std::sync::Arc::default(),
     };
-    if installed
-        .manifest
-        .capabilities
-        .iter()
-        .any(|c| c == "describe")
-    {
-        LanguageWork {
-            package: installed.clone(),
-            cancellation: transfer.cancellation(),
-            action: LanguageAction::Describe,
-        }
-        .language()
-        .map_err(|e| e.to_string())?;
+    // Read now and kept, so nothing waits for the package later to learn what it can do.
+    let work = LanguageWork {
+        package: installed.clone(),
+        cancellation: transfer.cancellation(),
+        action: LanguageAction::Describe,
+    };
+    if installed.offers("describe") {
+        work.language().map_err(|e| e.to_string())?;
+    }
+    if installed.offers(crate::items::OCR_PROFILE) {
+        work.recognition().map_err(|e| e.to_string())?;
     }
     transfer.check()?;
     write_blob(root, &installed.manifest.code, &code)?;

@@ -37,7 +37,9 @@ export type ImageReaderPage = {
     readonly analysisOffset: number;
     readonly lookup: PageLookup;
 };
-export type RecognitionState = 'idle' | 'working' | 'stopped' | 'not_installed' | 'unavailable' | 'failed';
+/** Why no page can be recognized: nothing is installed for the language, nothing exists on this device, or the app could not be asked. */
+export type RecognitionGap = 'not_installed' | 'unavailable' | 'unasked';
+export type RecognitionState = 'idle' | 'working' | 'stopped' | 'failed' | RecognitionGap;
 type ImageHost = Pick<Extract<ReturnType<typeof useRuntime>, { available: true }>, 'client' | 'ocr'>;
 
 /** Native owners retain work/evidence. React retains only the visible spread,
@@ -49,6 +51,8 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     onNavigate: (position: DocumentPosition) => Promise<boolean>) {
     const [settings, setSettings] = useState<ImageReaderSettings | null>(null);
     const [providers, setProviders] = useState<OcrProvider[] | null>(null);
+    const [isUnasked, setUnasked] = useState(false);
+    const [asked, setAsked] = useState(0);
     const [pages, setPages] = useState<ImageReaderPage[]>([]);
     const [pending, setPending] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -109,18 +113,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         if (!host || !source || !enabled) return;
         const owner = {}; scope.current = owner;
         attempted.current = new Set();
-        setSettings(null); setProviders(null); setPages([]); setNotice(null); setPending(true);
+        setSettings(null); setPages([]); setNotice(null); setPending(true);
         setRecognizing(null); setRecognitionFailed(false); setStopped(false); setUpgrade(false);
         const background = AppState.addEventListener('change', state => {
             if (state !== 'active') operation.current?.controller.abort();
         });
-        // Pages display without recognition: an unreadable provider list means recognition is
-        // unavailable here (reported in the status strip), not that the source cannot open.
-        void Promise.all([host.client.imageReaderSettings(source.id), host.ocr.providers().catch(() => [])])
-            .then(([view, available]) => {
-                if (scope.current !== owner) return;
-                setSettings(view); setProviders(available);
-            }).catch(cause => { if (scope.current === owner) setNotice(noticeOf(notices.openFailed, cause)); })
+        void host.client.imageReaderSettings(source.id)
+            .then(view => { if (scope.current === owner) setSettings(view); })
+            .catch(cause => { if (scope.current === owner) setNotice(noticeOf(notices.openFailed, cause)); })
             .finally(() => { if (scope.current === owner) setPending(false); });
         return () => {
             background.remove();
@@ -130,6 +130,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             }
         };
     }, [host, sourceKey, enabled, reload]);
+    // Pages are shown while this is still being asked, and also when it cannot be answered.
+    useEffect(() => {
+        if (!host || !sourceKey || !enabled) return;
+        let live = true;
+        setProviders(null); setUnasked(false);
+        host.ocr.providers().then(available => { if (live) setProviders(available); }, () => { if (live) setUnasked(true); });
+        return () => { live = false; };
+    }, [host, sourceKey, enabled, reload, asked]);
 
     const indices = settings && source?.totalPages
         ? pageSpread(pageIndex, source.totalPages, settings.paired, settings.firstPageSingle) : [];
@@ -337,13 +345,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const waiting = recognizing ? pages.map(item => item.descriptor.resourceId).filter((id, index) =>
         id !== working && !pages[index].page && !attempted.current.has(id)) : [];
     const unrecognized = pages.some(item => !item.page);
+    const gap: RecognitionGap | null = isUnasked ? 'unasked' : !providers || provider ? null : providers.length ? 'not_installed' : 'unavailable';
     const recognition: RecognitionState = working || waiting.length ? 'working'
         : recognitionFailed ? 'failed'
         : stopped && unrecognized ? 'stopped'
-        : providers && !provider && unrecognized ? providers.length ? 'not_installed' : 'unavailable'
+        : gap && unrecognized ? gap
         : 'idle';
     const recognizingIndex = pages.findIndex(item => item.descriptor.resourceId === (working ?? waiting[0]));
-    return { pages, settings, provider, working, waiting, pending, saving, recognizing, recognition, notice, indices, outdated,
+    return { pages, settings, provider, working, waiting, pending, saving, recognizing, recognition, gap, notice, indices, outdated,
         recognizeAgain: () => {
             for (const item of pages) if (item.page && item.page.provider.id !== provider?.id) attempted.current.delete(item.descriptor.resourceId);
             setUpgrade(true);
@@ -356,6 +365,10 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             const previous = retry.current;
             const turn = failedTurn.current;
             setRecognitionFailed(false); setStopped(false);
+            if (isUnasked) {
+                setAsked(value => value + 1);
+                if (!notice) return;
+            }
             if (turn !== null) void turnTo(turn);
             else if (previous) void recognize(previous.request.resourceId, previous.request.crop, true);
             // A failed pixel load already has accepted settings. Retry that
