@@ -39,7 +39,6 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   const method = workedOut ? 'worked_out' : 'remembered';
   return <View style={styles.matrix} testID="review-rating">
     <Text variant="groupTitle">How did you recall it?</Text>
-    <Text variant="caption" muted>{targets.map(target => target.label).join(' · ')}</Text>
     <View style={styles.actions}>
       {ratingActions.map(action => <View key={action.key} style={styles.bulk}>
         <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" size={gradeSize} disabled={disabled}

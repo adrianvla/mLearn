@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -568,8 +568,13 @@ function ReviewWorkspace({ client, media, speech }: {
       });
     }} /> : null}</FailureNotice> : null;
   const saving = pending ? <Text accessibilityLiveRegion="polite" muted={gettingReady}>{gettingReady ? 'Getting ready…' : `Saving ${purpose}…`}</Text> : null;
-  // Within an item, saving and its failure sit between the card and the rating that caused them.
-  const besideItem = session?.state === 'active' && !!encounter;
+  // Within an item, saving and its failure sit between the card and the rating that caused them; a mix-up has them below.
+  const besideItem = session?.state === 'active' && (!!encounter || !!session.mixUp);
+  // What is asked, said from the start. A task says it itself, and its labels may name the answer.
+  const isAskedOpenly = !!encounter && (!encounter.task || encounter.conditions.revealed);
+  const answerText = (answer: string, writing: ReviewEncounter['answerWriting']) =>
+    <Text testID="review-answer" selectable align="center" variant={answer.length > longAnswer
+      ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'} written={writing}>{answer}</Text>;
   // Before a session they stand where the button that starts it was pressed, however long the list above is.
   const besideStart = !session && !requestedSession && !calibrationSetup && !authoringSetup;
   // Touch: the way back and the session's own controls sit in the capsule; the screen keeps the item and its answer.
@@ -645,12 +650,13 @@ function ReviewWorkspace({ client, media, speech }: {
           : session.state === 'unavailable' ? <Panel><Text>The next words need preparing first.</Text>{nextItem}</Panel>
           : encounter ? <LanguageScope packageId={encounter.packageId}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
+              {/* At the top of the card, which stays where it is however long the answer makes the card. */}
+              {isAskedOpenly ? <Text variant="caption" muted>{encounter.targets.map(target => target.label).join(' · ')}</Text> : null}
+              <View style={styles.faceBody}>
               <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'} writing={encounter.cueWriting}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
                 disabled={blocked} onDelivery={delivery} /> : null}
-              {answered && cardSettled && encounter.answer !== null ?
-                <Text testID="review-answer" selectable align="center" variant={encounter.answer.length > longAnswer
-                  ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'} written={encounter.answerWriting}>{encounter.answer}</Text> : null}
+              {answered && cardSettled && encounter.answer !== null ? answerText(encounter.answer, encounter.answerWriting) : null}
               <WritingNotice />
               {!speech || !answered || !spokenForm ? null : spokenForm.text ? <PronunciationPlayback key={spokenForm.id} client={client} speech={speech} text={spokenForm.text} tone="content"
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
@@ -658,6 +664,7 @@ function ReviewWorkspace({ client, media, speech }: {
                   <Button label="Retry pronunciation" variant="secondary" busy={spokenForm.attempt !== spokenAttempt}
                     onPress={() => setSpokenAttempt(value => value + 1)} />
                 </FailureNotice> : null}
+              </View>
             </View>
             {responseSpec?.kind === 'typed_text' ? <TextField label="Your response"
               value={response?.kind === 'typed_text' ? response.text : ''}
@@ -692,7 +699,7 @@ function ReviewWorkspace({ client, media, speech }: {
               : answered && cardSettled ?
               <RatingMatrix key={`${encounter.id}:${encounter.correction}`} targets={encounter.targets}
                 focused={encounter.direction === 'focused'} disabled={!canRate} onSubmit={grades => void submit(grades)} />
-              : <Button label="Reveal" shortcut="Space" busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
+              : <Button label="Reveal" shortcut={viewport.width < keyCapWidth ? undefined : 'Space'} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
               <Button label="Task details" variant="quiet" accessibilityState={{ expanded: taskDetails }}
                 onPress={() => setTaskDetails(value => !value)} />
@@ -712,10 +719,11 @@ function ReviewWorkspace({ client, media, speech }: {
           </LanguageScope> : session.mixUp ? <WritingScope.Provider value={session.mixUp.writing ?? null}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
               <Text selectable align="center" variant={tablet ? 'reviewCueTablet' : 'reviewCue'} writing={session.mixUp.writing}>{session.mixUp.cue}</Text>
+              {session.mixUp.answer === undefined ? null : answerText(session.mixUp.answer, session.mixUp.answerWriting)}
               <WritingNotice />
             </View>
             <MixUp key={session.mixUp.encounterId} question={session.mixUp} disabled={blocked}
-              onAnswer={answer => void answerMixUp(answer)} />
+              onAnswer={answer => void answerMixUp(answer)}>{saving}{saveFailure}</MixUp>
           </WritingScope.Provider> : nextItem}
       </> : null}
       {besideItem || besideStart ? null : saving}
@@ -741,6 +749,7 @@ const styles = StyleSheet.create(theme => ({
   sessionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
     paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   sessionCopy: { flexGrow: 1, flexBasis: '50%', minWidth: 0, gap: theme.spacing.tiny },
+  faceBody: { flexGrow: 1, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.medium },
   // The card never claims more than its share of a short window, so Pause, Undo and Sessions stay on screen.
   face: (tablet: boolean, windowHeight: number) => ({
     minHeight: tablet ? Math.min(440, Math.round(windowHeight * cardHeightShare)) : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',

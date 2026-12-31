@@ -149,6 +149,8 @@ fn miss(
         encounter_id: missed.encounter_id,
         link,
         cue: "word".into(),
+        answer: None,
+        answer_writing: Vec::new(),
         guesses: vec![MixUpGuess {
             link: tested("other", "meaning"),
             shown: "other".into(),

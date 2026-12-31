@@ -1184,6 +1184,8 @@ fn a_second_miss_asks_what_it_was_taken_for() {
         review.answer("missed");
         let question = review.session["mixUp"].clone();
         if !question.is_null() {
+            // What the card showed stays beside the guesses.
+            assert!(question["answer"].as_str().is_some_and(|answer| !answer.is_empty()));
             let guess = &question["guesses"][0]["link"];
             review.send(
                 "mix_up",

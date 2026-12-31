@@ -33,6 +33,31 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   // Letters that look alike are compared here, so it matters most that their shapes may be wrong.
   await expect(page.getByTestId('writing-notice')).toBeVisible();
   await expect(page.getByTestId('review-cue').getByText('promise', { exact: true })).toBeVisible();
+  // The right answer stays beside the word while the learner compares, and nothing has to be scrolled to.
+  await expect(page.getByTestId('review-cue').getByTestId('review-answer')).toHaveText(session.mixUp!.answer!);
+  nativeCore.setWritingFont({ state: 'by_language' });
+  let fails = true;
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const text = route.request().postDataJSON()?.args?.request;
+    if (fails && typeof text === 'string' && ['mix_up', 'next'].includes(JSON.parse(text).command?.kind))
+      await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation', message: 'disk I/O error' }) } });
+    else await route.fallback();
+  });
+  const skip = question.getByRole('button', { name: 'Skip', exact: true });
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.reload();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await skip.click();
+    const retry = page.getByRole('button', { name: /^Retry/ });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    const box = (await retry.boundingBox())!;
+    expect(viewport.height - box.y - box.height, 'the margin below Retry').toBeGreaterThanOrEqual(16);
+  }
+  fails = false;
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await page.reload();
+  await expect(question).toBeVisible();
   // A word of the same meaning, such as "assure", cannot be what it was mixed up with.
   await expect(question.getByRole('button', { name: /^(?!Skip)/ })).toHaveText([/^premise/]);
   await page.keyboard.press('1');

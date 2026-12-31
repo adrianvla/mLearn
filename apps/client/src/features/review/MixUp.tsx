@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type PropsWithChildren } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { MixUpAnswer, MixUpQuestion } from '@mlearn/contracts';
@@ -9,12 +9,13 @@ import { TextField } from '@mlearn/ui/text-field';
 import { keyCapWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 
-/** What a missed part was taken for. It stands where the ratings stood, and any way on is one press. */
-export function MixUp({ question: { guesses, writing }, disabled, onAnswer }: {
+/** What a missed part was taken for. It stands where the ratings stood, and any way on is one press. `children` say what
+ * became of the answer, below the actions that gave it. */
+export function MixUp({ question: { guesses, writing }, disabled, onAnswer, children }: PropsWithChildren<{
   readonly question: MixUpQuestion;
   readonly disabled: boolean;
   readonly onAnswer: (answer: MixUpAnswer) => void;
-}) {
+}>) {
   const [text, setText] = useState('');
   const showsKeys = useWindowDimensions().width >= keyCapWidth;
   const other = text.trim();
@@ -41,6 +42,7 @@ export function MixUp({ question: { guesses, writing }, disabled, onAnswer }: {
       {other ? <Button label="Save" size="compact" disabled={disabled} onPress={say} /> : null}
       <Button label="Skip" shortcut={showsKeys ? 'Esc' : undefined} variant="quiet" size="compact" disabled={disabled} onPress={skip} />
     </Row>
+    {children}
   </View>;
 }
 

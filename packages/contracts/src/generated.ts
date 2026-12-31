@@ -935,6 +935,10 @@ export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
  */
 cue: string,
 /**
+ * What the card showed as the answer, which stays in view beside the guesses.
+ */
+answer?: string, answerWriting?: Array<Written>,
+/**
  * The writing of the cue and of every guess, which are of the same kind.
  */
 writing?: WritingTag,

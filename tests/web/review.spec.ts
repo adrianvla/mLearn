@@ -426,6 +426,22 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`what is asked is said before Reveal and stays where it is at ${viewport.width}x${viewport.height} @review`, async ({ page }, info) => {
+    await page.setViewportSize(viewport);
+    await start(page, info.project.name.endsWith('dark'));
+    const asked = page.getByText('Reading · Meaning · Pitch', { exact: true });
+    await expect(asked).toBeVisible();
+    const place = await asked.boundingBox();
+    // An answer that makes the card taller.
+    await page.evaluate(() => { window.__reviewTest.answer = Array.from({ length: 6 }, (_, at) => `${at + 1}. a quality of spirit that enables you to face danger`).join('\n'); });
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    await expect(page.getByTestId('review-rating')).toBeVisible();
+    await expect(asked).toHaveCount(1);
+    expect(await asked.boundingBox()).toEqual(place);
+  });
+}
+
 test('nothing to ask ends without a failure and leaves Start Review as the way in @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'), false, false, false, false, false);
   await expect(page.getByText('There is nothing to review right now.', { exact: true })).toBeVisible();

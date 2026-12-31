@@ -251,7 +251,9 @@ function encounter(value: unknown): value is ReviewEncounter {
     : value.requiredMedia === null && conditions.delivery === 'not_required';
 }
 function mixUp(value: unknown): value is MixUpQuestion {
-  return record(value, ['encounterId', 'link', 'cue', 'guesses', ...present(value, ['writing'])]) && text(value.encounterId)
+  return record(value, ['encounterId', 'link', 'cue', 'guesses', ...present(value, ['writing', 'answer', 'answerWriting'])]) && text(value.encounterId)
+    && (value.answer === undefined || text(value.answer, 32768))
+    && (value.answerWriting === undefined || value.answer !== undefined && written(value.answerWriting))
     && (value.writing === undefined || writing(value.writing)) && link(value.link)
     && text(value.cue, 32768)
     && list(value.guesses, 4, (guess): guess is MixUpGuess =>
