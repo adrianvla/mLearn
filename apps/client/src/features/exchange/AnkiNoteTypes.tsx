@@ -14,6 +14,7 @@ import type { Failure } from '../failure';
 import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
 import { IssueList } from './IssueList';
 import { canRetry, exchangeFailure, tallyText, type PackageOption } from './copy';
+import { unnamedLanguage } from './packageOptions';
 import {
   doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, layoutSummary, layoutTitle, notes, partOptions, withPart,
 } from './layouts';
@@ -113,7 +114,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
           disabled={busy} onPress={onSplit} /> : null}
         {unsaved('actions')}
         {needsCheck && !setup.language ? <Text variant="detail" muted>{chooseFirst}</Text> : null}
-        {setup.leftOut ? null : <WritingNotice of={layout.examples.flat().map(text => ({ packageId, text }))} />}
+        {setup.leftOut ? null : <WritingNotice variant="detail" of={layout.examples.flat().map(text => ({ packageId, text }))} />}
       </SettingActions>
     </View> : null}
   </View>;
@@ -162,7 +163,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   useEffect(() => {
     const left = new AbortController();
     client.availablePackages(left.signal).then(found => {
-      if (!left.signal.aborted) setInstallable(found.map(plugin => languageOption(plugin, 'Language package')));
+      if (!left.signal.aborted) setInstallable(found.map(plugin => languageOption(plugin, unnamedLanguage)));
     }, () => { /* Without a catalog only installed languages and a typed name are offered. */ });
     return () => left.abort();
   }, [client]);

@@ -292,7 +292,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
             name={onShowCard || place.storage ? undefined : `Open saved ${candidate.content.phrase}`}
             onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
-          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label="Flashcard"
+          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label="Recapture"
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
             icon="plusCircle" tone="info" surface={tone} size={actionSize} variant="pill" disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
           {actions ? renderMenu ? renderMenu(menuActions.filter(action => action.id !== 'open-saved-material'))
