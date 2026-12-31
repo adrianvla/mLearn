@@ -3,6 +3,7 @@
 export const RESPONSE_BYTES = 524288;
 export const SPEECH_AUDIO_BASE64_BYTES = 2796204;
 export const SPEECH_MESSAGE_BYTES = 2804396;
+export const PLAYBACK_RATES = { least: 0.5, most: 2 } as const;
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null;
 

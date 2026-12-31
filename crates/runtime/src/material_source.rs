@@ -34,8 +34,7 @@ impl Runtime {
                         "Captured subtitles changed; restore the original association".into(),
                     ));
                 }
-                if !playback_rate.is_finite()
-                    || !(0.5..=2.0).contains(playback_rate)
+                if !mlearn_core::PLAYBACK_RATES.contains(playback_rate)
                     || source.duration_ms > 0 && *position_ms > source.duration_ms
                 {
                     return Err(Failure::Operation(

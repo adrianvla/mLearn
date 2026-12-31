@@ -1,3 +1,4 @@
+import { isPlaybackRate } from './sourceProtocol';
 import type { AnalyzedToken, CollectionDescription, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -6,7 +7,7 @@ const integer = (v: unknown): v is number => Number.isInteger(v) && Number(v) >=
 const optionalString = (v: unknown) => v === null || string(v);
 const optionalBoolean = (v: unknown) => v === null || typeof v === 'boolean';
 function list(v: unknown, limit: number, guard: (v: unknown) => boolean): boolean { return Array.isArray(v) && v.length <= limit && v.every(guard); }
-function source(v: unknown): boolean { return object(v) && ['id','title','mediaPath','mediaRevision','packageId','packageVersion'].every(k=>string(v[k])) && optionalString(v.subtitlePath) && optionalString(v.subtitleRevision) && integer(v.positionMs) && integer(v.durationMs) && integer(v.subtitleOffsetRevision) && Number.isInteger(v.subtitleOffsetMs) && Math.abs(Number(v.subtitleOffsetMs))<=86400000 && typeof v.playbackRate==='number' && v.playbackRate>=0.5 && v.playbackRate<=2 && typeof v.inspectionTrigger==='string' && ['click','immediate','delayed','modifier'].includes(v.inspectionTrigger) && (v.audioTrack===undefined||v.audioTrack===null||integer(v.audioTrack)); }
+function source(v: unknown): boolean { return object(v) && ['id','title','mediaPath','mediaRevision','packageId','packageVersion'].every(k=>string(v[k])) && optionalString(v.subtitlePath) && optionalString(v.subtitleRevision) && integer(v.positionMs) && integer(v.durationMs) && integer(v.subtitleOffsetRevision) && Number.isInteger(v.subtitleOffsetMs) && Math.abs(Number(v.subtitleOffsetMs))<=86400000 && isPlaybackRate(v.playbackRate) && typeof v.inspectionTrigger==='string' && ['click','immediate','delayed','modifier'].includes(v.inspectionTrigger) && (v.audioTrack===undefined||v.audioTrack===null||integer(v.audioTrack)); }
 function mediaTrack(v: unknown): boolean {
  return object(v)&&['audio','subtitles'].includes(String(v.kind))&&integer(v.ordinal)&&integer(v.number)&&optionalString(v.language)&&optionalString(v.name)
   &&typeof v.default==='boolean'&&['available','image_subtitles','unsupported_codec'].includes(String(v.availability));

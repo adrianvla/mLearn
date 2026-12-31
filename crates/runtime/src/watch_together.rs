@@ -5,7 +5,7 @@ use crate::watch_together_transport::{
     Inbox, LineRelay, Outbox, PeerMessage, RelayMessage, Transport,
 };
 use mlearn_core::{
-    Response, SharedPlayback, SourceRecord, WATCH_TOGETHER_CODE_BYTES,
+    PLAYBACK_RATES, Response, SharedPlayback, SourceRecord, WATCH_TOGETHER_CODE_BYTES,
     WATCH_TOGETHER_POSITION_MS, WatchTogetherCommand, WatchTogetherConnection,
     WatchTogetherSession, WatchTogetherSource,
 };
@@ -166,7 +166,7 @@ impl Room {
                     revision: playback.revision,
                     playing: playback.playing,
                     position_ms: playback.position_ms.min(WATCH_TOGETHER_POSITION_MS),
-                    rate: playback.playback_rate,
+                    rate: playback.playback_rate.clamp(*PLAYBACK_RATES.start(), *PLAYBACK_RATES.end()),
                     own: playback.from == self.peer,
                     at: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
                 });
@@ -353,7 +353,7 @@ impl WatchTogetherOwner {
     }
 
     fn publish(&self, playing: bool, position_ms: u32, rate: f64) -> Result<WatchTogetherSession, Failure> {
-        if position_ms > WATCH_TOGETHER_POSITION_MS || !rate.is_finite() || !(0.25..=4.0).contains(&rate) {
+        if position_ms > WATCH_TOGETHER_POSITION_MS || !PLAYBACK_RATES.contains(&rate) {
             return Err(invalid("Playback is outside the shared range"));
         }
         let mut guard = lock(&self.session);

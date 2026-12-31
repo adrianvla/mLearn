@@ -393,10 +393,12 @@ fn main() {
         ("SPEECH_MESSAGE_BYTES", SPEECH_MESSAGE_BYTES),
     ];
     let output = format!(
-        "// Generated from mlearn-core. Run npm run codegen; do not edit.\n\n{}\n\n{}\n",
+        "// Generated from mlearn-core. Run npm run codegen; do not edit.\n\n{}\nexport const PLAYBACK_RATES = {{ least: {}, most: {} }} as const;\n\n{}\n",
         limits
             .map(|(name, bytes)| format!("export const {name} = {bytes};"))
             .join("\n"),
+        PLAYBACK_RATES.start(),
+        PLAYBACK_RATES.end(),
         declarations
             .into_iter()
             .map(|d| {
