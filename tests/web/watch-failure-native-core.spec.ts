@@ -226,6 +226,20 @@ test('after an outage one Retry brings the words back, although the line on the 
   await expect(alerts(page)).toHaveCount(0);
 });
 
+test('words that are on the film stay when the same line is analysed again and refused @watch', async ({ page, nativeCore }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, await film(page, nativeCore, directory));
+  await seek(page, 30);
+  const bird = line(page).getByRole('button', { name: /^bird: / });
+  await expect(bird).toBeVisible();
+  await page.route('**/invoke', route => route.request().postData()?.includes('analyze_source')
+    ? route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } })
+    : route.fallback());
+  await page.evaluate(() => { document.querySelector('video')!.currentTime += 0.2; });
+  await expect(alerts(page)).toHaveCount(1);
+  await expect(bird).toBeVisible();
+});
+
 test('beside the open Vocabulary the offset answers under its capsule too @watch', async ({ page, nativeCore }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page, await film(page, nativeCore, directory));

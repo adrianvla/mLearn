@@ -111,7 +111,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
               protocolVersion: 1, revision: 1, theme, installedPlugins: [
                 { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
-              ], availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true,
+              ], codePolicy: 'desktop', catalogConfigured: true,
             } });
             case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
             case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [state.source] });

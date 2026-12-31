@@ -69,7 +69,7 @@ pub use exchange::{
 };
 pub use imported::{OUTSIDE, Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
-use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
+use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument, Topic};
 pub use review_admission::FRESH;
 pub use review_choice::Chosen;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
@@ -146,6 +146,17 @@ impl ProfileStore {
         store.preferences()?;
         store.view_preferences()?;
         Ok(store)
+    }
+
+    /// Tells at once when something is written that a screen may wait for. Whoever then reads through
+    /// the same owner waits for the writer, so it finds what was kept.
+    pub fn on_change(&self, tell: impl Fn(Topic) + Send + 'static) {
+        self.connection
+            .update_hook(Some(move |_, _: &str, table: &str, _| match table {
+                "conversation_generations" | "conversation_messages" => tell(Topic::Answers),
+                "awaited_media" => tell(Topic::Files),
+                _ => {}
+            }));
     }
 
     /// A second connection that only reads, so that it never keeps a save waiting. The profile

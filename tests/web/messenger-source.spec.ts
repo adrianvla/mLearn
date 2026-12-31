@@ -4,61 +4,42 @@ import { EventEmitter, once } from 'node:events';
 import { test, openNativeConversation } from './messenger-native-fixture';
 import { chooseMoreAction, closeInspector } from './inspector-knowledge';
 
-test('Home releases Messenger status polling without cancelling the native generation @messenger @home', async ({ page, nativeCore }) => {
+test('a reply is followed only while Messenger is open, and leaving does not cancel it @messenger @home', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
-  await page.clock.install({ time: new Date('2026-10-30T00:00:00Z') });
   await openNativeConversation(page, nativeCore);
   nativeCore.providerMode('hold');
   const events = new EventEmitter();
   let generationId = '';
   let statusReads = 0;
-  let holdNext = false;
+  let hasWaited = false;
   await page.route(`${nativeCore.url}/invoke`, async route => {
     const payload = route.request().postDataJSON();
-    const command = typeof payload.args?.request === 'string' ? JSON.parse(payload.args.request).command : null;
-    if (command?.action !== 'read_generation') { await route.continue(); return; }
-    statusReads++;
-    if (!holdNext || generationId) { await route.continue(); return; }
-    const response = await route.fetch();
-    const value = JSON.parse((await response.json()).value);
-    expect(value).toMatchObject({ type: 'conversation', result: { kind: 'generation' } });
-    generationId = value.result.generation.id;
-    const released = once(events, 'released', { signal: AbortSignal.timeout(15000) });
-    events.emit('held');
-    await released;
-    await route.fulfill({ response });
+    const request = typeof payload.args?.request === 'string' ? JSON.parse(payload.args.request) : null;
+    if (request?.command?.action === 'read_generation') { statusReads++; generationId = request.command.id; }
+    if (hasWaited || request?.type !== 'next_change' || request.topic !== 'answers' || request.after === null) {
+      await route.continue();
+      return;
+    }
+    hasWaited = true;
+    const changed = once(events, 'changed', { signal: AbortSignal.timeout(15000) });
+    events.emit('waiting');
+    await changed;
+    await route.fulfill({ json: { value: JSON.stringify({ type: 'change', topic: 'answers', count: request.after + 1 }) } });
   });
-  const isStatusReceipt = (response: Response) => {
-    if (response.url() !== `${nativeCore.url}/invoke`) return false;
-    const payload = response.request().postDataJSON();
-    return typeof payload.args?.request === 'string'
-      && JSON.parse(payload.args.request).command?.action === 'read_generation';
-  };
-  const firstStatus = page.waitForResponse(isStatusReceipt);
   const started = nativeCore.nextProviderStart();
+  const waiting = once(events, 'waiting', { signal: AbortSignal.timeout(15000) });
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Keep generating while I visit Home.');
   await composer.press('Enter');
   await started;
-  await (await firstStatus).finished();
-  await expect(composer).toHaveValue('');
-  await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeEnabled();
-  const held = once(events, 'held', { signal: AbortSignal.timeout(15000) });
-  holdNext = true;
-  await held;
-  await page.clock.pauseAt(new Date('2026-10-30T01:00:00Z'));
+  await waiting;
   const readsBeforeHome = statusReads;
-  const receipt = page.waitForResponse(isStatusReceipt);
-  try {
-    await page.getByRole('button', { name: 'Home', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-  } finally {
-    events.emit('released');
-  }
-  await (await receipt).finished();
-  // Timer cleanup is the behavior under test. Advance four polling periods,
-  // rather than waiting in wall time for an absence of network activity.
-  await page.clock.runFor(2400);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  const told = page.waitForResponse(response => (response.request().postData() ?? '').includes('next_change'));
+  events.emit('changed');
+  await (await told).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
   expect(statusReads).toBe(readsBeforeHome);
   expect(nativeCore.metadata()).toMatchObject({ providerRequests: 1, activeProvider: true });
   const saved = JSON.parse(await nativeCore.invoke('runtime_execute', {
@@ -67,7 +48,6 @@ test('Home releases Messenger status polling without cancelling the native gener
   expect(saved).toMatchObject({ type: 'conversation', result: { kind: 'generation',
     generation: { id: generationId, status: 'streaming' } } });
 
-  await page.clock.resume();
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Coach', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();

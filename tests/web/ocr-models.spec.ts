@@ -16,6 +16,9 @@ async function start(page: Page, offline = false) {
       downloadedBytes: number; totalBytes: number; message: string | null } = null;
     let rejectInstall: ((cause: Error) => void) | undefined;
     let identity = 0;
+    let count = 0;
+    let waiting: (() => void)[] = [];
+    const tell = () => { count++; for (const answer of waiting) answer(); waiting = []; };
     const label = 'Native detector and recognizer';
     const response = () => ({ type: 'package_install_status', status });
     Object.assign(window, {
@@ -37,12 +40,14 @@ async function start(page: Page, offline = false) {
           if (command === 'install_ocr_model') {
             status = { command: { commandId: `install-${++identity}`, pluginId: 'profile' }, phase: 'downloading',
               downloadedBytes: 800000000, totalBytes: 1328861776, message: null };
+            tell();
             return new Promise<null>((resolve, reject) => {
               rejectInstall = reject;
               state.complete = () => {
                 state.installed = true;
                 if (!status) throw new Error('No admitted model installation');
                 status.phase = 'succeeded'; status.downloadedBytes = status.totalBytes;
+                tell();
                 resolve(null);
               };
             });
@@ -50,6 +55,7 @@ async function start(page: Page, offline = false) {
           if (command === 'cancel_ocr_model_install') {
             if (!status || !rejectInstall) throw new Error('No native install to cancel');
             status.phase = 'cancelled'; status.message = 'Installation cancelled';
+            tell();
             rejectInstall(new Error('Installation cancelled'));
             return response();
           }
@@ -58,9 +64,13 @@ async function start(page: Page, offline = false) {
           if (command !== 'runtime_execute') throw new Error(`Unexpected native action ${command}`);
           const request = JSON.parse(String(args.request));
           if (request.type === 'snapshot') return JSON.stringify({ type: 'snapshot', snapshot: {
-            protocolVersion: 1, revision: 1, theme, installedPlugins: [], availablePlugins: [],
+            protocolVersion: 1, revision: 1, theme, installedPlugins: [], 
             codePolicy: 'desktop-downloaded', catalogConfigured: true, packageIssues: [],
           } });
+          if (request.type === 'next_change') {
+            if (request.after === count) await new Promise<void>(resolve => { waiting.push(resolve); });
+            return JSON.stringify({ type: 'change', topic: request.topic, count });
+          }
           if (request.type === 'current_package_install') return JSON.stringify({ type: 'package_install_status', status: null });
           throw new Error(`Unexpected runtime action ${request.type}`);
         },

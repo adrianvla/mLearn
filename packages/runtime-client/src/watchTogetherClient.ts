@@ -1,5 +1,6 @@
 import type { Request, Response, WatchTogetherCommand, WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
+import { isPlaybackRate } from './sourceProtocol';
 
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -7,7 +8,7 @@ const uint = (v: unknown): v is number => typeof v === 'number' && Number.isInte
 
 function isSharedPlayback(v: unknown): boolean {
   return object(v) && uint(v.revision) && typeof v.playing === 'boolean' && uint(v.positionMs)
-    && typeof v.playbackRate === 'number' && v.playbackRate >= 0.25 && v.playbackRate <= 4 && typeof v.own === 'boolean';
+    && isPlaybackRate(v.playbackRate) && typeof v.own === 'boolean';
 }
 
 export function isWatchTogetherSession(v: unknown): v is WatchTogetherSession {

@@ -10,7 +10,7 @@ import { Select } from '@mlearn/ui/select';
 import { TextField } from '@mlearn/ui/text-field';
 import { Badge } from '@mlearn/ui/badge';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { follow, RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, reads, useMeetings } from '../meeting';
@@ -198,22 +198,18 @@ export function KnowledgeScreen() {
       if (scope && owner.current === scope) setError(failure(cause, 'This collection couldn’t be prepared.'));
     } finally { if (preparing.current === command) preparing.current = null; }
   }
-  async function preparationControl(cancel: boolean) {
+  function prepared(status: CollectionPreparationStatus | null) {
+    setPreparation(status);
+    if (status?.phase === 'succeeded') { setAfter(null); setReload(value => value + 1); }
+  }
+  async function cancelPreparation() {
     if (!host.available || !preparation) return;
     const scope = owner.current;
-    const command = preparation.command;
     try {
-      const status = cancel ? await host.client.cancelCollectionPreparation(command.commandId)
-        : await host.client.collectionPreparationStatus(command.commandId);
-      // A progress read that lands after the preparation itself returned is stale. A preparation
-      // this screen did not start (after a reload or remount) is still followed to its end.
-      if (!cancel && finished.current === command.commandId) return;
-      if (scope && owner.current === scope) {
-        setPreparation(status);
-        if (status?.phase === 'succeeded') { setAfter(null); setReload(value => value + 1); }
-      }
+      const status = await host.client.cancelCollectionPreparation(preparation.command.commandId);
+      if (scope && owner.current === scope) prepared(status);
     } catch (cause) {
-      if (scope && owner.current === scope) setError(failure(cause, cancel ? 'Preparation couldn’t be cancelled.' : 'Preparation progress couldn’t be read.'));
+      if (scope && owner.current === scope) setError(failure(cause, 'Preparation couldn’t be cancelled.'));
     }
   }
   // Levels are package data; a package without them gets no empty Level column.
@@ -229,12 +225,26 @@ export function KnowledgeScreen() {
     selectedTargets.every(target => !!target.main[capability.id])) ?? [];
   const practiceChoice = practiceOptions.some(option => option.id === practiceCapability) ? practiceCapability : '';
   const activePreparation = preparation?.phase === 'preparing' || preparation?.phase === 'cancelling';
-  // Preparation runs as one long native command; its progress is read while it runs.
+  // Preparation runs as one long native command. One that this screen did not start (after a reload or remount) is
+  // followed to its end as well.
+  const preparationId = activePreparation ? preparation.command.commandId : null;
   useEffect(() => {
-    if (!activePreparation) return;
-    const timer = setTimeout(() => void preparationControl(false), 1000);
-    return () => clearTimeout(timer);
-  }, [preparation]);
+    if (!host.available || !preparationId) return;
+    const left = new AbortController();
+    const { client } = host;
+    void follow(client, 'word_list', () => client.collectionPreparationStatus(preparationId), {
+      signal: left.signal,
+      told: status => {
+        // The command itself has returned, and what it said is newer.
+        if (finished.current === preparationId) return 'done';
+        prepared(status);
+        return status?.phase === 'preparing' || status?.phase === 'cancelling' ? undefined : 'done';
+      },
+      failed: cause => setError(failure(cause, 'Preparation progress couldn’t be read.')),
+      recovered: () => setError(null),
+    });
+    return () => left.abort();
+  }, [host, preparationId]);
   const progress = view === 'progress';
   const languageControl = !packages.length ? null : <Select label="Knowledge language" size="compact"
     value={progress && everyLanguage ? '*' : packageId}
@@ -313,8 +323,7 @@ export function KnowledgeScreen() {
       {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? 'Words couldn’t be prepared.' : 'Preparation stopped early.'}
         detail={preparation.message} /> : null}
       {activePreparation ? <Row>
-        <Button label="Refresh preparation status" variant="secondary" onPress={() => void preparationControl(false)} />
-        <Button label="Cancel preparation" variant="quiet" onPress={() => void preparationControl(true)} />
+        <Button label="Cancel preparation" variant="quiet" onPress={() => void cancelPreparation()} />
       </Row> : null}
     </View> : null}
   </>;

@@ -82,8 +82,11 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const [navigationError, setNavigationError] = useState<{ cueIndex: number; failure: Failure } | null>(null);
   const current = useRef('');
   const generation = useRef(0);
+  /** The lines whose words are shown. A new analysis of the same lines leaves them until it is there. */
+  const analysed = useRef('');
   const identity = JSON.stringify([source.id, source.subtitleRevision, source.packageId, source.packageVersion, source.subtitleOffsetMs, after, query, open]);
   current.current = identity;
+  const lines = JSON.stringify([source.id, source.subtitleRevision, source.packageId, source.packageVersion, after, query]);
   async function refreshAnalysis() {
     if (!open || current.current !== identity) throw new Error('Transcript changed; reopen the inspection.');
     const owner = generation.current;
@@ -92,6 +95,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     if (current.current !== identity || generation.current !== owner || result.sourceId !== source.id ||
       result.subtitleRevision !== source.subtitleRevision || result.packageId !== source.packageId ||
       result.packageVersion !== source.packageVersion) throw new Error('Transcript changed; reopen the inspection.');
+    analysed.current = lines;
     onAnalysis(result);
     setAnalysisError(null);
   }
@@ -134,7 +138,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     setError(null);
     setAnalysisError(null);
     setAnalysisPending(true);
-    onAnalysis(null);
+    if (analysed.current !== lines) onAnalysis(null);
     void refreshAnalysis().catch((cause: unknown) => {
       if (active) setAnalysisError(failure(cause, 'Words in this transcript couldn’t be analyzed.'));
     }).finally(() => { if (active) setAnalysisPending(false); });

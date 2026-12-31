@@ -49,6 +49,8 @@ pub enum TrackAvailability {
 // `ordinal` counts tracks of the same kind in file order (the player's track index);
 // `number` is the container's track identity used to extract it.
 model!(MediaTrack { kind:MediaTrackKind,ordinal:u32,number:u32,language:Option<String>,name:Option<String>,default:bool,availability:TrackAvailability });
+/// How slowly and how fast a film can play, alone and in a shared session.
+pub const PLAYBACK_RATES: std::ops::RangeInclusive<f64> = 0.5..=2.0;
 model!(SourceRecord { id:String,title:String,media_path:String,media_revision:String,subtitle_path:Option<String>,subtitle_revision:Option<String>,package_id:String,package_version:String,position_ms:u32,duration_ms:u32,#[serde(default)] subtitle_offset_ms:i32,#[serde(default)] subtitle_offset_revision:u32,#[serde(default="normal_rate")] playback_rate:f64,#[serde(default)] inspection_trigger:InspectionTrigger,#[serde(default)] subtitle_limitations:Vec<SubtitleLimitation>,#[serde(default)] audio_track:Option<u32> });
 model!(Cue {
     index: u32,

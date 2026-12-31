@@ -18,7 +18,11 @@ mod readiness {
         io::{Read, Write},
         net::{TcpListener, TcpStream},
         path::PathBuf,
-        sync::{Arc, Mutex, mpsc},
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicU32, Ordering},
+            mpsc,
+        },
         thread,
     };
 
@@ -184,7 +188,12 @@ mod readiness {
         serde_json::from_str(&runtime.execute(&request.to_string())).unwrap()
     }
     fn install(runtime: &mut Runtime, id: &str) -> Value {
-        call(runtime, json!({"type":"install_plugin","pluginId":id}))
+        static INSTALLS: AtomicU32 = AtomicU32::new(0);
+        let command = format!("install-{}", INSTALLS.fetch_add(1, Ordering::Relaxed));
+        call(
+            runtime,
+            json!({"type":"install_package","command":{"pluginId":id,"commandId":command}}),
+        )
     }
     fn hello(runtime: &mut Runtime) -> Value {
         call(
@@ -483,7 +492,22 @@ mod readiness {
             )["status"]["phase"],
             "downloading"
         );
+        // Whoever waits hears of it until it is done, and hears nothing twice.
+        let changes = |after: Value| {
+            let wait = json!({"type":"next_change","topic":"package_install","after":after});
+            execute(&executor, wait)["count"].clone()
+        };
+        let mut seen = changes(Value::Null);
         drop(retry_gate);
+        loop {
+            let status = execute(&executor, json!({"type":"current_package_install"}));
+            if status["status"]["phase"] == "succeeded" {
+                break;
+            }
+            let next = changes(seen.clone());
+            assert_ne!(next, seen, "nothing changed any more: {status}");
+            seen = next;
+        }
         let installed = worker.join().unwrap();
         assert_eq!(installed["type"], "installed", "{installed}");
         assert_eq!(installed["plugin"]["version"], candidate.version);
@@ -509,6 +533,123 @@ mod readiness {
         assert_eq!(
             call(&mut restored, words::look_up(&original.id, &word))["item"]["states"],
             claim["item"]["states"]
+        );
+    }
+
+    /// A school that keeps its first answer back until it is told to go on, for four seconds at most.
+    struct SlowSchool {
+        issuer: String,
+        asked: mpsc::Receiver<()>,
+        go: mpsc::SyncSender<()>,
+        /// For each round, whether it was told to go on before it gave up waiting.
+        rounds: thread::JoinHandle<Vec<bool>>,
+    }
+    fn slow_school(required: &'static str, rounds: usize) -> SlowSchool {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let issuer = format!("http://{}", listener.local_addr().unwrap());
+        let identity = json!({"iss":issuer,"sub":"learner-1","role":"learner"});
+        let policy = json!({"role":"learner","institution":"North College","provider":"local",
+            "required":[required],"completion":true,"performance":true,"assignments":[]});
+        let (entered, asked) = mpsc::sync_channel(1);
+        let (go, told) = mpsc::sync_channel(1);
+        let answer = move |body: &Value, before: &dyn Fn()| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0];
+            while !request.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            before();
+            let body = body.to_string();
+            let length = body.len();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            )
+            .unwrap();
+        };
+        let rounds = thread::spawn(move || {
+            let round = |_| {
+                let was_told = std::cell::Cell::new(false);
+                answer(&identity, &|| {
+                    entered.send(()).unwrap();
+                    let limit = std::time::Duration::from_secs(4);
+                    was_told.set(told.recv_timeout(limit).is_ok());
+                });
+                answer(&policy, &|| ());
+                was_told.get()
+            };
+            (0..rounds).map(round).collect()
+        });
+        SlowSchool {
+            issuer,
+            asked,
+            go,
+            rounds,
+        }
+    }
+
+    #[test]
+    fn a_word_is_looked_up_while_a_slow_school_answers_and_while_its_package_arrives() {
+        let limit = std::time::Duration::from_secs(10);
+        let directory = tempfile::tempdir().unwrap();
+        let catalog = Catalog::new();
+        let (english, code, assets) = bundle("org.mlearn.english");
+        catalog.publish(&english, &code, &assets);
+        let mut runtime = Runtime::open(
+            directory.path(),
+            CodePolicy::DesktopDownloaded,
+            Some(catalog.trust()),
+            vec![],
+        )
+        .unwrap();
+        assert_eq!(install(&mut runtime, &english.id)["type"], "installed");
+        let page = call(&mut runtime, words::read(&english.id, "children"));
+        let found = &page["output"]["found"][0][0]["items"][0];
+        let word = json!({"item": found["item"], "seen": found["dots"]});
+        let (required, code, assets) = bundle("example.hello");
+        catalog.publish(&required, &code, &assets);
+        let executor = Arc::new(RuntimeExecutor::new(runtime));
+        let look_up = || {
+            let looked_up = execute(&executor, words::look_up(&english.id, &word));
+            assert_eq!(looked_up["type"], "item", "{looked_up}");
+        };
+        let ask = |action: Value| {
+            let executor = executor.clone();
+            thread::spawn(move || execute(&executor, json!({"type":"managed","action":action})))
+        };
+        let school = slow_school("example.hello", 2);
+
+        let package = catalog.hold(&required.code.path);
+        let connecting = ask(json!({"kind":"connect","issuer":school.issuer,"token":"token"}));
+        school.asked.recv_timeout(limit).unwrap();
+        look_up();
+        school.go.send(()).unwrap();
+        package.entered.recv_timeout(limit).unwrap();
+        look_up();
+        let installing = execute(&executor, json!({"type":"current_package_install"}));
+        assert_eq!(installing["status"]["phase"], "downloading", "{installing}");
+        drop(package);
+        let connected = connecting.join().unwrap();
+        assert_eq!(
+            connected["accounts"][0]["institution"], "North College",
+            "{connected}"
+        );
+
+        // A school that is left while it still has to answer does not come back with its answer.
+        let id = connected["accounts"][0]["id"].clone();
+        let syncing = ask(json!({"kind":"sync","id":id}));
+        school.asked.recv_timeout(limit).unwrap();
+        let left = ask(json!({"kind":"disconnect","id":id})).join().unwrap();
+        assert_eq!(left["accounts"], json!([]), "{left}");
+        school.go.send(()).unwrap();
+        let synced = syncing.join().unwrap();
+        assert_eq!(synced["accounts"], json!([]), "{synced}");
+        assert_eq!(
+            school.rounds.join().unwrap(),
+            [true, true],
+            "the school was still waiting"
         );
     }
 

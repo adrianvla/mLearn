@@ -1,4 +1,4 @@
-import type { SourceAnchor } from '@mlearn/contracts';
+import { PLAYBACK_RATES, type SourceAnchor } from '@mlearn/contracts';
 
 const encoder = new TextEncoder();
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -8,6 +8,9 @@ const text = (value: unknown, maximum = 512, required = true): value is string =
 const uint = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4294967295;
 const nullable = (value: unknown, guard: (value: unknown) => boolean) => value === null || guard(value);
+
+export const isPlaybackRate = (value: unknown): value is number =>
+  typeof value === 'number' && value >= PLAYBACK_RATES.least && value <= PLAYBACK_RATES.most;
 
 /** The shared native source boundary used by authored Material and conversation. */
 export function isSourceAnchor(value: unknown): value is SourceAnchor {
@@ -36,6 +39,5 @@ export function isSourceAnchor(value: unknown): value is SourceAnchor {
     && (frame || selection()) && uint(locator.positionMs)
     && typeof locator.subtitleOffsetMs === 'number' && Number.isInteger(locator.subtitleOffsetMs)
     && Math.abs(locator.subtitleOffsetMs) <= 86400000
-    && typeof locator.playbackRate === 'number' && Number.isFinite(locator.playbackRate)
-    && locator.playbackRate >= 0.5 && locator.playbackRate <= 2;
+    && isPlaybackRate(locator.playbackRate);
 }

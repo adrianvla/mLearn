@@ -96,16 +96,11 @@ async fn runtime_execute(
     if request.len() > mlearn_core::SPEECH_MESSAGE_BYTES {
         return Err("The request is too long".into());
     }
-    let permit = state
-        .permits
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| "Native runtime is busy; retry after the current operation")?;
     let runtime = state.runtime.clone();
     let action = window_material::ThemeAction::from_request(&request);
     let (response, snapshot) = tauri::async_runtime::spawn_blocking(move || {
         let worker_wait = started.elapsed();
-        let _permit = permit;
+        // The runtime admits three calls that work. Those that only wait are not counted.
         let response = runtime.execute(&request);
         let snapshot = action.accepted_snapshot(&runtime, &response);
         if std::env::var_os("MLEARN_PLUGIN_METRICS").is_some() {
@@ -347,6 +342,7 @@ pub fn run() {
             let Some(mut runtime) = startup::open_profile(&path, trust.as_ref()) else {
                 std::process::exit(1);
             };
+            let changes = runtime.changes();
             let snapshot =
                 window_material::startup_snapshot(&mut runtime).map_err(std::io::Error::other)?;
             let theme_script = window_material::initialization_script(&snapshot.theme)?;
@@ -362,15 +358,18 @@ pub fn run() {
                 captures: Arc::new(media_capture::Captures::new()),
                 media_base: media_listener.base_url(),
                 runtime: Arc::new(RuntimeExecutor::new(runtime)),
-                // Three calls that work, and one that waits until the learner's owner is ready.
                 permits: Arc::new(tokio::sync::Semaphore::new(4)),
                 operation_controls: Arc::new(tokio::sync::Semaphore::new(2)),
                 material: material.clone(),
                 documents,
                 ocr: Arc::new(ocr::OcrJobs::new()),
                 ocr_models: Arc::new(
-                    mlearn_runtime::native_ocr::NativeOcrModels::new(&path, trust.clone())
-                        .map_err(std::io::Error::other)?,
+                    mlearn_runtime::native_ocr::NativeOcrModels::new(
+                        &path,
+                        trust.clone(),
+                        &changes,
+                    )
+                    .map_err(std::io::Error::other)?,
                 ),
             };
             let server = media_listener.start_with_authored(resolver, Some(authored))?;

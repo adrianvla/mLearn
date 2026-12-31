@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_document_pdf_guest::wire::{self, Operation, Reply, Request};
+use mlearn_document_pdf_guest::wire::{self, Reply, Request};
 use mlearn_language_host::{AssetMap, CompiledPlugin};
 
 /// Host-owned code, never supplied by imported content or a language catalog.
@@ -17,14 +17,18 @@ pub struct ParsedPdfPage {
     pub block: Block,
 }
 
-/// One import owns immutable bytes and at most 65 bounded execution attempts.
+/// One import owns immutable bytes and at most 65 bounded execution attempts. The first opens the
+/// document under the usual allowance. The others share theirs: a call answers with as many pages as
+/// fit, and they are kept until they are read.
 /// Dropping this owner releases its assets and the existing global executor slot.
 pub struct PdfReader {
     executor: CompiledPlugin,
     metadata: PdfMetadata,
+    ready: VecDeque<wire::Page>,
     limits: Limits,
     control: ParseControl,
-    attempts: usize,
+    /// How often the document was parsed.
+    pub(super) attempts: usize,
     decoded_total: usize,
     text_total: usize,
 }
@@ -46,6 +50,7 @@ impl PdfReader {
         let executor = CompiledPlugin::new(PDF_GUEST, assets).map_err(Error::Sandbox)?;
         let mut reader = Self {
             executor,
+            ready: VecDeque::new(),
             limits,
             control,
             attempts: 0,
@@ -57,18 +62,17 @@ impl PdfReader {
                 page_count: 0,
             },
         };
-        reader.metadata.page_count = match reader.invoke(Operation::Metadata)? {
-            Reply::Metadata { page_count } => page_count,
-            Reply::Page(_) => return Err(invalid("PDF metadata response")),
-        };
+        reader.metadata.page_count = reader.invoke(None)?.page_count;
         check(reader.metadata.page_count, limits.pdf_pages, "PDF pages")?;
         check(reader.metadata.page_count, limits.blocks, "blocks")?;
+        let calls = u32::try_from(limits.pdf_pages).map_err(|_| Error::Limit("PDF pages"))?;
+        reader.executor = reader.executor.sharing_fuel_of(calls);
         Ok(reader)
     }
     pub fn metadata(&self) -> &PdfMetadata {
         &self.metadata
     }
-    fn invoke(&mut self, operation: Operation) -> Result<Reply, Error> {
+    fn invoke(&mut self, first: Option<usize>) -> Result<Reply, Error> {
         self.control.check()?;
         self.attempts = self.attempts.saturating_add(1);
         check(
@@ -77,7 +81,7 @@ impl PdfReader {
             "PDF execution attempts",
         )?;
         let request = Request {
-            operation,
+            first,
             pages: self.limits.pdf_pages.min(wire::MAX_PAGES),
             objects: self.limits.pdf_objects,
             stream_bytes: self.limits.pdf_stream_bytes,
@@ -101,13 +105,18 @@ impl PdfReader {
         if index >= self.metadata.page_count {
             return Err(invalid("PDF page missing"));
         }
-        let extracted = match self.invoke(Operation::Page { index })? {
-            Reply::Page(page) => page,
-            Reply::Metadata { .. } => return Err(invalid("PDF page response")),
-        };
-        if extracted.index != index {
-            return Err(invalid("PDF original page identity"));
+        self.control.check()?;
+        while self.ready.front().is_some_and(|page| page.index < index) {
+            self.ready.pop_front();
         }
+        if self.ready.front().is_none_or(|page| page.index != index) {
+            self.ready = self.invoke(Some(index))?.pages.into();
+        }
+        let extracted = self
+            .ready
+            .pop_front()
+            .filter(|page| page.index == index)
+            .ok_or_else(|| invalid("PDF original page identity"))?;
         check(
             extracted.text.len(),
             self.limits.block_bytes.min(wire::MAX_TEXT_BYTES),

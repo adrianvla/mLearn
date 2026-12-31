@@ -6,7 +6,7 @@ use mlearn_core::{
 use mlearn_runtime::{
     RuntimeExecutor,
     native_ocr::{NativeOcrLease, NativeOcrModels},
-    ocr_package::{OcrPackageBinding, OcrPackageProfile},
+    ocr_package::OcrPackageBinding,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -708,35 +708,13 @@ pub(crate) async fn recognize_owned(
                 None,
             )
         } else {
-            let definition = package(
-                state.runtime.clone(),
-                plan.source_id.clone(),
-                "image.ocr.profile.v1",
-                json!({}),
-                state.ocr.cancellation(&job_id)?,
-            )
-            .await?;
-            let profile: OcrPackageProfile =
-                serde_json::from_value(definition).map_err(|e| e.to_string())?;
             let runtime = state.runtime.clone();
             let source = plan.source_id.clone();
-            let selected =
-                tauri::async_runtime::spawn_blocking(move || runtime.ocr_source_package(&source))
+            let binding =
+                tauri::async_runtime::spawn_blocking(move || runtime.ocr_source_binding(&source))
                     .await
                     .map_err(|e| e.to_string())??;
-            let runtime = state.runtime.clone();
-            let bindings =
-                tauri::async_runtime::spawn_blocking(move || runtime.ocr_package_profiles())
-                    .await
-                    .map_err(|e| e.to_string())??;
-            let binding = bindings
-                .into_iter()
-                .find(|v| {
-                    v.package_id == selected.0
-                        && v.package_revision == selected.1
-                        && v.profile == profile
-                })
-                .ok_or("Source OCR profile unavailable")?;
+            let profile = &binding.profile;
             if profile.provider_id != plan.provider_id
                 || plan
                     .recognition_languages
@@ -960,6 +938,14 @@ pub(crate) async fn test_ocr_model(
 ) -> Result<Value, String> {
     test_owned(&state, profile_id).await
 }
+/// The line that the model was to read. Any other text means that it does not work.
+fn as_expected<'a>(read: &'a [String], expected: &str) -> Result<&'a str, String> {
+    let mut lines = read.iter().map(|line| line.trim());
+    lines.find(|line| *line == expected).ok_or_else(|| {
+        let read = read.join(" · ");
+        format!("The model was to read “{expected}” and read “{read}”")
+    })
+}
 pub(crate) async fn test_owned(
     state: &super::NativeState,
     profile_id: String,
@@ -974,39 +960,25 @@ pub(crate) async fn test_owned(
         tauri::async_runtime::spawn_blocking(move || models.admit_cancellable(&profile_id, &token))
             .await
             .map_err(|e| e.to_string())??;
-    let directory = tempfile::Builder::new()
-        .prefix("mlearn-ocr-test-")
-        .tempdir()
-        .map_err(|e| e.to_string())?;
-    let image = directory.path().join("test.png");
-    std::fs::write(
-        &image,
-        include_bytes!("../../../../tests/fixtures/ocr/vision/vertical-ruby.png"),
-    )
-    .map_err(|e| e.to_string())?;
+    let sample = lease.installation().sample()?;
     let profile_revision = lease.installation().profile.revision()?;
     let mut worker = inference::Worker::spawn(&state.ocr, lease).await?;
     let started = std::time::Instant::now();
     let work = async {
         worker.send(json!({"plan":{"requestId":id,"sourceId":"model-test","contentRevision":"model-test",
             "resourceId":"model-test","providerId":"model-test","recognitionLanguages":[],
-            "path":image,"mimeType":"image/png","pageIndex":null,"crop":null},"rasterizedPdf":false})).await?;
+            "path":sample.picture,"mimeType":"image/png","pageIndex":null,"crop":null},"rasterizedPdf":false})).await?;
         let detected: Detection =
             serde_json::from_value(worker.receive().await?).map_err(|error| error.to_string())?;
-        let first = detected
-            .detections
-            .first()
-            .ok_or("Model test detected no text in its known source")?;
-        worker
-            .send(json!({"groups":[{"quad":first,"sources":[0]}]}))
-            .await?;
+        if detected.detections.is_empty() {
+            return Err("Model test detected no text in its known source".into());
+        }
+        let line = |(source, quad)| json!({"quad":quad,"sources":[source]});
+        let groups: Vec<_> = detected.detections.iter().enumerate().map(line).collect();
+        worker.send(json!({"groups":groups})).await?;
         let recognized: Recognition =
             serde_json::from_value(worker.receive().await?).map_err(|error| error.to_string())?;
-        let text = recognized
-            .raw_recognition
-            .first()
-            .filter(|text| !text.trim().is_empty())
-            .ok_or("Model test returned no recognition")?;
+        let text = as_expected(&recognized.raw_recognition, &sample.text)?;
         Ok::<_, String>(
             json!({"detectedRegions":detected.detections.len(),"rawRecognition":text,
             "elapsedMs":started.elapsed().as_secs_f64()*1000.0,"profileRevision":profile_revision,

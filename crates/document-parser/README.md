@@ -60,11 +60,15 @@ execution, global serialized owner, immutable assets, SDK ABI and cancellation.
 There is no second engine, worker pool or custom allocator.
 
 Eager PDF object loading, stream/font expansion and text extraction all run
-inside the existing **Fresh 64 MiB / 32,000,000-fuel** policy. Metadata and one
-original page are separate calls. Input is an immutable asset capped at 8 MiB;
+inside the existing **Fresh 64 MiB / 32,000,000-fuel** policy. The first call
+opens the document and counts its pages. Every further one answers with as many
+pages in a row as fit, and the reader keeps them until they are asked for, so a
+usual document is parsed twice and not once for each page. These calls share the
+fuel of 64 usual ones: one may do the work of many, and all of them together may
+do no more than before. Input is an immutable asset capped at 8 MiB;
 the existing SDK bounds every envelope at 256 KiB. A page text ceiling of
 32 KiB leaves room even for worst-case JSON escaping plus page metadata.
-Each import admits at most 64 pages, 65 total attempts including metadata,
+Each import admits at most 64 pages, 65 total attempts including the first,
 8192 objects, 512 KiB decoded page content, 2 MiB aggregate page content and
 2 MiB aggregate text. Repeated and failed page attempts consume the same
 attempt allowance; there are no automatic retries.

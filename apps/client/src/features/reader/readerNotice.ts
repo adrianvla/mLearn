@@ -25,6 +25,7 @@ export const notices = {
     recognitionStopped: { message: 'Text recognition stopped.', action: 'retry' },
     recognitionNotInstalled: { message: 'Text recognition isn’t installed for this language.', action: 'install' },
     recognitionUnavailable: { message: 'Text recognition isn’t available on this device.', action: 'settings' },
+    recognitionUnasked: { message: 'Couldn’t check whether text recognition is installed.', action: 'retry' },
     lookupFailed: { message: 'Words on this page couldn’t be looked up.', action: 'retry' },
     tooMuchText: { message: 'Too much text to look up at once. Select a smaller area.', action: null },
     languageUpdated: { message: 'Another version of this language package is installed.', action: 'update' },

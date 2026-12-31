@@ -41,6 +41,12 @@ impl Runtime {
                 "Task control requires the shared native executor".into(),
             )),
             Request::Conversation { command } => self.prepare_conversation(command, cancellation),
+            Request::NextChange { .. } => Err(Failure::Operation(
+                "Waiting requires the shared native executor".into(),
+            )),
+            Request::Managed { .. } => Err(Failure::Operation(
+                "A school requires the shared native executor".into(),
+            )),
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
@@ -483,10 +489,6 @@ impl Runtime {
                 LanguageAction::Invoke { capability, input },
                 cancellation,
             ),
-            Request::InstallPlugin { plugin_id } => {
-                let command = self.installs.own_command(plugin_id);
-                self.prepare_install(command)
-            }
             Request::InstallPackage { command } => {
                 if command.command_id.starts_with("native:") {
                     return Err(Failure::Operation(
@@ -501,9 +503,9 @@ impl Runtime {
             Request::RemovePackage { plugin_id } => Ok(Prepared::Immediate(Box::new(
                 self.remove_package(&plugin_id)?,
             ))),
-            Request::CurrentPackageInstall => Ok(Prepared::Immediate(Box::new(
-                self.installs.current_status()?,
-            ))),
+            Request::CurrentPackageInstall => {
+                Ok(Prepared::Immediate(Box::new(self.installs.current_status())))
+            }
             Request::CancelPackageInstall { command_id } => Ok(Prepared::Immediate(Box::new(
                 self.installs.status(&command_id, true)?,
             ))),
@@ -524,7 +526,6 @@ impl Runtime {
                 Ok(Prepared::Immediate(Box::new(response?)))
             }
             request @ (Request::Collection { .. }
-            | Request::Managed { .. }
             | Request::PlanGoals
             | Request::StorageUsage
             | Request::Progress { .. }
@@ -595,7 +596,7 @@ impl Runtime {
         }
         self.policy
             .authorize(mlearn_language_host::CodeOrigin::Download)?;
-        if self.installs.active()? {
+        if self.installs.active() {
             return Err(Failure::Busy);
         }
         if !self
@@ -666,6 +667,7 @@ impl Runtime {
                 Ok(Prepared::Work(GuestWork::Install {
                     root: self.root.clone(),
                     catalog,
+                    guest: std::sync::Arc::clone(&self.guest),
                     plugin_id,
                     transfer,
                 }))

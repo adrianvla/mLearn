@@ -82,6 +82,7 @@ fn owner(relay: &Arc<ScriptedRelay>) -> WatchTogetherOwner {
     WatchTogetherOwner::new(
         Some(relay.clone() as Arc<dyn Transport>),
         vec![Duration::from_millis(1); 3],
+        &Changes::default(),
     )
 }
 fn session(response: Result<Response, Failure>) -> Option<WatchTogetherSession> {
@@ -164,6 +165,27 @@ fn playing_position_advances_and_paused_position_holds() {
 }
 
 #[test]
+fn a_room_plays_at_no_speed_that_watch_does_not_have() {
+    let relay = Arc::new(ScriptedRelay::default());
+    let mut fast = playback(1, false, 1000, "other");
+    fast.playback_rate = 3.0;
+    let (_sent, _deliver) = relay.prepare(joined(Some(fast)));
+    let owner = owner(&relay);
+    let joined = session(owner.execute(
+        WatchTogetherCommand::Join { room_code: "HARB0UR".into() },
+        &library("video-abc"),
+    ))
+    .unwrap();
+    assert_eq!(joined.playback.map(|p| p.playback_rate), Some(2.0));
+    let publish = |playback_rate| {
+        let command = WatchTogetherCommand::Publish { playing: true, position_ms: 0, playback_rate };
+        owner.execute(command, &library("video-abc"))
+    };
+    assert!(publish(3.0).is_err());
+    assert!(publish(0.5).is_ok());
+}
+
+#[test]
 fn guest_without_the_source_learns_when_their_own_copy_arrives() {
     let relay = Arc::new(ScriptedRelay::default());
     let (_sent, _deliver) = relay.prepare(joined(None));
@@ -217,7 +239,7 @@ fn unknown_room_unconfigured_relay_and_leave_are_explicit() {
     let invalid = owner.execute(WatchTogetherCommand::Join { room_code: "a!".into() }, &library("video-abc"));
     assert!(matches!(invalid, Err(Failure::Protocol("invalid_request", _))));
 
-    let unconfigured = WatchTogetherOwner::new(None, vec![]);
+    let unconfigured = WatchTogetherOwner::new(None, vec![], &Changes::default());
     let refused = unconfigured.execute(WatchTogetherCommand::Join { room_code: "HARB0UR".into() }, &library("video-abc"));
     assert!(matches!(refused, Err(Failure::Protocol("watch_together_unavailable", _))));
 

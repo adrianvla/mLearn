@@ -254,6 +254,10 @@ pub enum Response {
     Progress {
         page: crate::ProgressPage,
     },
+    Change {
+        topic: crate::Topic,
+        count: u32,
+    },
     LearnerReady {
         ready: bool,
     },

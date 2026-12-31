@@ -45,6 +45,8 @@ fn fixture(root: &Path) -> NativeOcrProfile {
         "models",
         &[
             ("manga/weights", b"actual fixture bytes"),
+            ("sample.png", b"fixture picture"),
+            ("sample.txt", b"Open the blue book.\n"),
             (
                 "profile.json",
                 br#"{"schemaVersion":1,"executor":"paddle-manga-onnx-v1"}"#,
@@ -100,6 +102,13 @@ fn authenticated_archives_unpack_only_inventory_bytes_and_reject_tampering() {
         fs::read(output.path().join("models/manga/weights")).unwrap(),
         b"actual fixture bytes"
     );
+    let installed = NativeOcrInstallation {
+        profile: profile.clone(),
+        directory: output.path().into(),
+    };
+    let sample = installed.sample().unwrap();
+    assert_eq!(sample.text, "Open the blue book.");
+    assert_eq!(fs::read(sample.picture).unwrap(), b"fixture picture");
     fs::write(input.path().join("models.zip"), b"tampered").unwrap();
     let replacement = tempfile::tempdir().unwrap();
     assert!(unpack(input.path(), replacement.path(), &profile, None).is_err());
@@ -208,6 +217,7 @@ fn installed_fixture() -> (tempfile::TempDir, NativeOcrModels) {
             url: "http://127.0.0.1:7780/catalog.json".into(),
             public_key: STANDARD.encode(key.verifying_key().to_bytes()),
         }),
+        &Changes::default(),
     )
     .unwrap();
     (root, models)
@@ -245,7 +255,7 @@ fn cancelled_native_installation_cannot_start_extraction_or_activation() {
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let profile = fixture(input.path());
-    let owner = InstallOwner::default();
+    let owner = InstallOwner::new(&Changes::default(), Topic::RecognitionModels);
     let command = owner.own_command(profile.id.clone());
     let InstallStart::Started(transfer) = owner.begin(command.clone()).unwrap() else {
         panic!("fresh install must start");

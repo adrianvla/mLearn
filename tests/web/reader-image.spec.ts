@@ -14,8 +14,8 @@ declare global { interface Window {
   __imageImportControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
-  /** What arrives broken: a picture that is none, no picture at all, or no answer to a word lookup. */
-  __imageFaults?: { picture?: string; undelivered?: string; lookup?: boolean; longText?: boolean };
+  /** What arrives broken: a picture that is none, no picture at all, no answer to a word lookup, or none about recognition. */
+  __imageFaults?: { picture?: string; undelivered?: string; lookup?: boolean; longText?: boolean; providers?: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
@@ -197,7 +197,10 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             requests.push({ type: command, text: args.text });
             return;
           }
-          if (command === 'ocr_providers') return JSON.stringify(window.__imageProviders ?? [provider]);
+          if (command === 'ocr_providers') {
+            if (window.__imageFaults?.providers) throw new Error('Language execution is busy');
+            return JSON.stringify(window.__imageProviders ?? [provider]);
+          }
           if (command === 'pick_images') {
             requests.push({ type: command, folder: args.folder }); markPicker();
             if (importControl.hold) await new Promise<void>(resolve => { importControl.release = resolve; });
@@ -282,7 +285,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
               installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
-              availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true, viewPreferences: viewPreferences() } });
+              codePolicy: 'desktop', catalogConfigured: true, viewPreferences: viewPreferences() } });
             case 'show_page_rail':
               sessionStorage.setItem('fixture.pageRail', String(request.shown));
               return JSON.stringify({ type: 'view_preferences', preferences: viewPreferences() });
@@ -1134,6 +1137,20 @@ test(`recognition that isn't available here is reported in the status strip with
   await expect(page).toHaveURL(/\/settings\?section=components/);
 });
 }
+
+test('a page opens although the app could not be asked about text recognition, and Retry recognizes it @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageFaults = { providers: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  const notice = page.getByTestId('reader-status-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Couldn’t check whether text recognition is installed.');
+  await page.getByRole('button', { name: 'Crop: Off', exact: true }).hover();
+  await expect(page.getByTestId('tooltip')).toContainText('Couldn’t check whether text recognition is installed.');
+  await page.evaluate(() => { window.__imageFaults = {}; });
+  await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
 
 test('the page rail lists every page of the collection, not only the loaded window, and marks the visible page @reader', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });

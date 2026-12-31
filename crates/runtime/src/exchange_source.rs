@@ -48,7 +48,6 @@ impl StagedMedia {
 
 pub(crate) struct StagedItem {
     pub origin: String,
-    pub language: Option<String>,
     pub package_id: Option<String>,
     pub material_id: Option<String>,
     pub text: ExchangeText,

@@ -43,7 +43,11 @@ pub async fn run(
             "ja",
         )
     };
-    let models = Arc::new(NativeOcrModels::new(root, Some(trust.clone()))?);
+    let models = Arc::new(NativeOcrModels::new(
+        root,
+        Some(trust.clone()),
+        &mlearn_runtime::Changes::default(),
+    )?);
     {
         let install = models.clone();
         tauri::async_runtime::spawn_blocking(move || {

@@ -452,7 +452,7 @@ impl Runtime {
                 Ok(Response::Source { window })
             }
             Request::SetPlaybackRate { source_id, rate } => {
-                if !rate.is_finite() || !(0.5..=2.0).contains(&rate) {
+                if !mlearn_core::PLAYBACK_RATES.contains(&rate) {
                     return Err("Playback rate must be between 0.5 and 2".into());
                 }
                 let mut source = self.source_record(&source_id)?;

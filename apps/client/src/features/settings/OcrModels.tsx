@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { PackageInstallStatus } from '@mlearn/contracts';
+import { follow, type NextChange } from '@mlearn/runtime-client';
 import type { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -21,7 +22,7 @@ const phases = {
 } satisfies Record<PackageInstallStatus['phase'], string>;
 
 type Models = NonNullable<Extract<ReturnType<typeof useRuntime>, { available: true }>['ocrModels']>;
-export function OcrModels({ models }: { readonly models: Models }) {
+export function OcrModels({ client, models }: { readonly client: NextChange; readonly models: Models }) {
     const [developerMode] = useDeveloperMode();
     // Catalog labels name the recognition engines; that is diagnostic detail outside Developer mode.
     const name = (model: { readonly label: string }, index: number) => developerMode ? model.label
@@ -62,22 +63,15 @@ export function OcrModels({ models }: { readonly models: Models }) {
     }, [models, enabled, reload]);
     useEffect(() => {
         if (!enabled) return;
-        let current = true;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        async function read() {
-            try {
-                const value = await models.status();
-                if (!current) return;
-                setStatus(value);
-                if (pending?.kind === 'install' || value?.phase === 'downloading' || value?.phase === 'validating')
-                    timer = setTimeout(() => void read(), 500);
-            } catch (cause) {
-                if (current) setError(failure(cause, 'Model installation progress couldn’t be read.'));
-            }
-        }
-        void read();
-        return () => { current = false; clearTimeout(timer); };
-    }, [models, enabled, pending?.kind, reload]);
+        const left = new AbortController();
+        void follow(client, 'recognition_models', models.status, {
+            signal: left.signal,
+            told: value => { setStatus(value); },
+            failed: cause => setError(failure(cause, 'Model installation progress couldn’t be read.')),
+            recovered: () => setError(null),
+        });
+        return () => left.abort();
+    }, [client, models, enabled, reload]);
     async function run(id: string, kind: string, action: () => Promise<void>) {
         if (running.current) return;
         running.current = true; setPending({ id, kind }); setError(null); setResult(null);

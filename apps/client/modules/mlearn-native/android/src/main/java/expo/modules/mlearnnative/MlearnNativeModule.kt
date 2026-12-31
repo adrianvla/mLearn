@@ -25,8 +25,8 @@ import kotlinx.coroutines.ensureActive
 class MlearnNativeModule : Module() {
   private val cancellationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
   private val operationControls = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
-  // Leave capacity for raw cues and checkpoints while Rust admits one guest call.
-  private val executionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(3))
+  // Rust admits three calls that work, one of them with the guest. The rest is for calls that only wait for a change.
+  private val executionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(8))
   private var bridgeInstance: RuntimeBridge? = null
   private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
   private val ocrJob = SupervisorJob()

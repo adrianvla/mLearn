@@ -1,4 +1,5 @@
 mod backup;
+mod change;
 mod collection;
 mod conversation;
 mod decision;
@@ -28,6 +29,7 @@ mod storage_usage;
 mod watch;
 mod watch_together;
 pub use backup::*;
+pub use change::*;
 pub use collection::*;
 pub use conversation::*;
 pub use decision::*;
@@ -207,7 +209,6 @@ pub struct Snapshot {
     pub view_preferences: Option<ViewPreferences>,
     pub code_policy: String,
     pub catalog_configured: bool,
-    pub available_plugins: Vec<PluginSummary>,
     pub installed_plugins: Vec<PluginSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub package_issues: Vec<PackageIssue>,

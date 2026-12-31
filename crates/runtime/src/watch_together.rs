@@ -1,14 +1,16 @@
 //! Watch Together session owner: at most one room per runtime. Rust holds the room
 //! state and decides what playback the learner follows; hosts only present it.
+use crate::changes::{Changes, Watched};
 use crate::execution::Failure;
 use crate::watch_together_transport::{
     Inbox, LineRelay, Outbox, PeerMessage, RelayMessage, Transport,
 };
 use mlearn_core::{
-    Response, SharedPlayback, SourceRecord, WATCH_TOGETHER_CODE_BYTES,
+    PLAYBACK_RATES, Response, SharedPlayback, SourceRecord, Topic, WATCH_TOGETHER_CODE_BYTES,
     WATCH_TOGETHER_POSITION_MS, WatchTogetherCommand, WatchTogetherConnection,
     WatchTogetherSession, WatchTogetherSource,
 };
+use ring::rand::{SecureRandom, SystemRandom};
 use std::collections::VecDeque;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -40,7 +42,7 @@ struct Room {
 }
 
 struct Session {
-    room: Arc<Mutex<Room>>,
+    room: Arc<Watched<Room>>,
     outbox: Arc<Mutex<Box<dyn Outbox>>>,
     stop: mpsc::Sender<()>,
     reader: Option<JoinHandle<()>>,
@@ -50,17 +52,8 @@ struct Session {
 pub(crate) struct WatchTogetherOwner {
     transport: Option<Arc<dyn Transport>>,
     retry: Vec<Duration>,
-    session: Mutex<Option<Session>>,
-}
-
-impl Default for WatchTogetherOwner {
-    fn default() -> Self {
-        let retry = [250, 500, 1000, 2000, 4000, 4000, 4000, 4000];
-        Self::new(
-            LineRelay::configured().map(|relay| Arc::new(relay) as Arc<dyn Transport>),
-            retry.into_iter().map(Duration::from_millis).collect(),
-        )
-    }
+    session: Watched<Option<Session>>,
+    changes: Changes,
 }
 
 fn unavailable() -> Failure {
@@ -82,17 +75,12 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn secret() -> String {
-    use sha2::{Digest, Sha256};
-    use std::hash::{BuildHasher, RandomState};
-    let state = RandomState::new();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |time| time.as_nanos());
-    let mut digest = Sha256::new();
-    digest.update(state.hash_one(nanos).to_le_bytes());
-    digest.update(RandomState::new().hash_one(std::process::id()).to_le_bytes());
-    format!("{:x}", digest.finalize())
+fn secret() -> Result<String, Failure> {
+    let mut bytes = [0; 32];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| Failure::Operation("This device has no source of random numbers".into()))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn room_code(value: &str) -> Result<String, Failure> {
@@ -166,7 +154,7 @@ impl Room {
                     revision: playback.revision,
                     playing: playback.playing,
                     position_ms: playback.position_ms.min(WATCH_TOGETHER_POSITION_MS),
-                    rate: playback.playback_rate,
+                    rate: playback.playback_rate.clamp(*PLAYBACK_RATES.start(), *PLAYBACK_RATES.end()),
                     own: playback.from == self.peer,
                     at: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
                 });
@@ -177,7 +165,7 @@ impl Room {
 }
 
 struct Follower {
-    room: Arc<Mutex<Room>>,
+    room: Arc<Watched<Room>>,
     outbox: Arc<Mutex<Box<dyn Outbox>>>,
     transport: Arc<dyn Transport>,
     rejoin: PeerMessage,
@@ -192,14 +180,14 @@ impl Follower {
     fn run(self, mut inbox: Box<dyn Inbox>) {
         loop {
             match inbox.next() {
-                Ok(message) => lock(&self.room).apply(message),
+                Ok(message) => self.room.lock().apply(message),
                 Err(_) if self.stopped() => return,
                 Err(_) => {
-                    lock(&self.room).connection = WatchTogetherConnection::Reconnecting;
+                    self.room.lock().connection = WatchTogetherConnection::Reconnecting;
                     match self.reconnect() {
                         Some(next) => inbox = next,
                         None => {
-                            lock(&self.room).connection = WatchTogetherConnection::Lost;
+                            self.room.lock().connection = WatchTogetherConnection::Lost;
                             return;
                         }
                     }
@@ -225,7 +213,7 @@ impl Follower {
             }
             match inbox.next() {
                 Ok(message @ RelayMessage::Joined { .. }) => {
-                    lock(&self.room).apply(message);
+                    self.room.lock().apply(message);
                     return Some(inbox);
                 }
                 Ok(RelayMessage::Error { .. }) => return None,
@@ -250,11 +238,25 @@ impl Drop for Session {
 }
 
 impl WatchTogetherOwner {
-    pub(crate) fn new(transport: Option<Arc<dyn Transport>>, retry: Vec<Duration>) -> Self {
+    pub(crate) fn configured(changes: &Changes) -> Self {
+        let retry = [250, 500, 1000, 2000, 4000, 4000, 4000, 4000];
+        Self::new(
+            LineRelay::configured().map(|relay| Arc::new(relay) as Arc<dyn Transport>),
+            retry.into_iter().map(Duration::from_millis).collect(),
+            changes,
+        )
+    }
+
+    pub(crate) fn new(
+        transport: Option<Arc<dyn Transport>>,
+        retry: Vec<Duration>,
+        changes: &Changes,
+    ) -> Self {
         Self {
             transport,
             retry,
-            session: Mutex::new(None),
+            session: Watched::new(changes, Topic::WatchTogether, None),
+            changes: changes.clone(),
         }
     }
 
@@ -285,7 +287,7 @@ impl WatchTogetherOwner {
             } => Some(self.publish(playing, position_ms, playback_rate)?),
             WatchTogetherCommand::State => self.state(lookup)?,
             WatchTogetherCommand::Leave => {
-                lock(&self.session).take();
+                self.session.lock().take();
                 None
             }
         };
@@ -299,8 +301,8 @@ impl WatchTogetherOwner {
         lookup: SourceLookup<'_>,
     ) -> Result<WatchTogetherSession, Failure> {
         let transport = self.transport.clone().ok_or_else(unavailable)?;
-        lock(&self.session).take();
-        let (peer, token) = (secret(), secret());
+        let (peer, token) = (secret()?, secret()?);
+        self.session.lock().take();
         let first = hello(peer.clone(), token.clone());
         let (mut outbox, mut inbox) = transport.connect().map_err(|_| unreachable())?;
         outbox.send(&first).map_err(|_| unreachable())?;
@@ -316,7 +318,7 @@ impl WatchTogetherOwner {
             _ => return Err(unreachable()),
         };
         let local_source_id = local_copy(&source, lookup)?;
-        let room = Arc::new(Mutex::new(Room {
+        let room = Room {
             code: code.clone(),
             peer: peer.clone(),
             hosting,
@@ -325,8 +327,9 @@ impl WatchTogetherOwner {
             source,
             local_source_id,
             playback: None,
-        }));
-        lock(&room).apply(joined);
+        };
+        let room = Arc::new(Watched::new(&self.changes, Topic::WatchTogether, room));
+        room.lock().apply(joined);
         let outbox = Arc::new(Mutex::new(outbox));
         let (stop, stopped) = mpsc::channel();
         let follower = Follower {
@@ -341,8 +344,8 @@ impl WatchTogetherOwner {
             .name("watch-together".into())
             .spawn(move || follower.run(inbox))
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let view = lock(&room).view();
-        *lock(&self.session) = Some(Session {
+        let view = room.lock().view();
+        *self.session.lock() = Some(Session {
             room,
             outbox,
             stop,
@@ -353,10 +356,10 @@ impl WatchTogetherOwner {
     }
 
     fn publish(&self, playing: bool, position_ms: u32, rate: f64) -> Result<WatchTogetherSession, Failure> {
-        if position_ms > WATCH_TOGETHER_POSITION_MS || !rate.is_finite() || !(0.25..=4.0).contains(&rate) {
+        if position_ms > WATCH_TOGETHER_POSITION_MS || !PLAYBACK_RATES.contains(&rate) {
             return Err(invalid("Playback is outside the shared range"));
         }
-        let mut guard = lock(&self.session);
+        let mut guard = self.session.lock();
         let session = guard
             .as_mut()
             .ok_or_else(|| Failure::Protocol("not_in_session", "You're not watching together".into()))?;
@@ -369,7 +372,7 @@ impl WatchTogetherOwner {
         }
         session.published.push_back(now);
         let message = PeerMessage::Playback { playing, position_ms, playback_rate: rate };
-        let mut room = lock(&session.room);
+        let mut room = session.room.lock();
         if lock(&session.outbox).send(&message).is_ok() {
             let revision = room.playback.as_ref().map_or(0, |current| current.revision);
             room.playback = Some(Followed { revision, playing, position_ms, rate, own: true, at: now });
@@ -380,19 +383,20 @@ impl WatchTogetherOwner {
     }
 
     fn state(&self, lookup: SourceLookup<'_>) -> Result<Option<WatchTogetherSession>, Failure> {
-        let guard = lock(&self.session);
+        let guard = self.session.lock();
         let Some(session) = guard.as_ref() else {
             return Ok(None);
         };
         let missing = {
-            let room = lock(&session.room);
+            let room = session.room.lock();
             room.local_source_id.is_none().then(|| room.source.clone())
         };
         if let Some(source) = missing {
-            let found = local_copy(&source, lookup)?;
-            lock(&session.room).local_source_id = found;
+            if let Some(found) = local_copy(&source, lookup)? {
+                session.room.lock().local_source_id = Some(found);
+            }
         }
-        Ok(Some(lock(&session.room).view()))
+        Ok(Some(session.room.lock().view()))
     }
 }
 

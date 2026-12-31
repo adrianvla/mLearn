@@ -5,7 +5,7 @@ import type {
   MaterialGenerationBasis, MaterialGenerationPage, MaterialGenerationReport,
 } from '@mlearn/contracts';
 import { useRouter } from 'expo-router';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -66,22 +66,19 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
   useEffect(() => {
     if (!open || !expanded || !runningId) return;
     const id = runningId;
-    let current = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function refresh() {
-      try {
-        const value = await client.materialGeneration(id);
-        if (!current) return;
+    const left = new AbortController();
+    void follow(client, 'answers', () => client.materialGeneration(id), {
+      signal: left.signal,
+      told: value => {
         if (!(stopped.current === value.generation.id && active(value))) setReport(value);
-        // Only the displayed live job is sampled, with one bounded read in flight.
-        if (active(value)) timer = setTimeout(() => void refresh(), 350);
-        else setReload(value => value + 1);
-      } catch (cause) {
-        if (current) setError(failure(cause, 'This generation’s progress couldn’t be read.'));
-      }
-    }
-    void refresh();
-    return () => { current = false; clearTimeout(timer); };
+        if (active(value)) return;
+        setReload(value => value + 1);
+        return 'done';
+      },
+      failed: cause => setError(failure(cause, 'This generation’s progress couldn’t be read.')),
+      recovered: () => setError(null),
+    });
+    return () => left.abort();
   }, [client, open, expanded, runningId]);
   async function execute(action: () => Promise<MaterialGenerationReport>) {
     if (actionOwner.current) return;

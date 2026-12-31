@@ -77,7 +77,7 @@ export async function startWatchRelay({ port = 0, host = '127.0.0.1' } = {}) {
       }
       case 'playback': {
         if (!membership || typeof message.playing !== 'boolean' || !uint(message.positionMs, 86_400_000)
-          || typeof message.playbackRate !== 'number' || !(message.playbackRate >= 0.25 && message.playbackRate <= 4))
+          || !Number.isFinite(message.playbackRate))
           return write(socket, { type: 'error', code: 'invalid' });
         const { room, peer } = membership;
         room.playback = { revision: ++room.revision, playing: message.playing, positionMs: message.positionMs,

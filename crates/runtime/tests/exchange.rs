@@ -85,7 +85,7 @@ fn set_up(runtime: &RuntimeExecutor, source: &Value, package: &str) {
     }
 }
 
-fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, package: &str) -> Value {
+fn import_all(runtime: &RuntimeExecutor, preview: &Value, package: &str) -> Value {
     let is_anki = preview["format"] == "anki";
     if is_anki {
         set_up(runtime, &preview["source"], package);
@@ -98,7 +98,7 @@ fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, packa
         let command = if is_anki {
             json!({"action":"import_anki","source":preview["source"],"offset":offset})
         } else {
-            json!({"action":"import","source":preview["source"],"language":language,"packageId":package,"offset":offset})
+            json!({"action":"import","source":preview["source"],"packageId":package,"offset":offset})
         };
         let progress = exchange(runtime, command)["progress"].clone();
         for key in ["created", "reused", "updated", "reviews"] {
@@ -266,10 +266,10 @@ fn after_one_review(front: &str, rating: u8) -> [String; 2] {
     write_cards(&package, front, vec![note], &[]);
     let runtime = open(work.path().join("profile").as_path());
     let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-    let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    let tally = import_all(&runtime, &preview, ENGLISH);
     assert_eq!(tally["reviews"], 1, "{front}: {tally}");
     let again = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-    let again = import_all(&runtime, &again, Value::Null, ENGLISH);
+    let again = import_all(&runtime, &again, ENGLISH);
     assert_eq!(again["reviews"], 0, "{front}: {again}");
     let card = materials(&runtime, "the small brook")[0]["id"].clone();
     let origins = json!({"action": "origins", "materialId": card});
@@ -332,7 +332,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
         ),
         (Some("anki"), Some(2), Some(1))
     );
-    let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    let tally = import_all(&runtime, &preview, ENGLISH);
     assert_eq!(
         (tally["created"].as_u64(), tally["reviews"].as_u64()),
         (Some(2), Some(2)),
@@ -372,7 +372,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     assert_eq!(edited["type"], "material_written", "{edited}");
     anki_package(&package, 1_700_000_900, "a narrow river");
     let newer = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-    let changes = import_all(&runtime, &newer, Value::Null, ENGLISH);
+    let changes = import_all(&runtime, &newer, ENGLISH);
     assert_eq!(
         (
             changes["created"].as_u64(),
@@ -412,7 +412,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     let second = tempfile::tempdir().unwrap();
     let other = open(second.path());
     let round = exchange(&other, json!({"action":"inspect","path":apkg}))["preview"].clone();
-    let tally = import_all(&other, &round, Value::Null, ENGLISH);
+    let tally = import_all(&other, &round, ENGLISH);
     assert_eq!(
         (tally["created"].as_u64(), tally["reviews"].as_u64()),
         (Some(2), Some(2)),
@@ -425,7 +425,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
         "anki:note:1700000000001"
     );
     let restored = exchange(&other, json!({"action":"inspect","path":archive}))["preview"].clone();
-    let linked = import_all(&other, &restored, Value::Null, ENGLISH);
+    let linked = import_all(&other, &restored, ENGLISH);
     assert_eq!(
         (linked["created"].as_u64(), linked["reused"].as_u64()),
         (Some(0), Some(2)),
@@ -434,7 +434,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     let third = tempfile::tempdir().unwrap();
     let fresh = open(third.path());
     let restored = exchange(&fresh, json!({"action":"inspect","path":archive}))["preview"].clone();
-    import_all(&fresh, &restored, Value::Null, ENGLISH);
+    import_all(&fresh, &restored, ENGLISH);
     assert_eq!(
         materials(&fresh, "stream")[0]["id"],
         stream["id"],
@@ -489,7 +489,7 @@ fn an_anki_note_with_an_unsupported_file_is_kept_and_the_file_is_reported() {
     let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
     // What a file holds is known once it is unpacked, which waits until its note is taken in.
     assert_eq!(preview["issues"], json!([]));
-    let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    let tally = import_all(&runtime, &preview, ENGLISH);
     assert_eq!(tally["created"], 4);
     assert_eq!(
         issue_pairs(&tally["issues"]),
@@ -536,7 +536,7 @@ fn identical_files_on_a_note_become_one_attachment() {
         let preview =
             exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
         assert_eq!(preview["issues"], json!([]));
-        let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+        let tally = import_all(&runtime, &preview, ENGLISH);
         let names: Vec<Value> = materials(&runtime, "river")
             .iter()
             .flat_map(|item| item["media"].as_array().unwrap().clone())
@@ -630,7 +630,7 @@ fn hostile_or_unsupported_archives_are_rejected_before_any_write() {
     );
     let stale = refused(
         &runtime,
-        json!({"action":"import","source":"0000","language":null,"packageId":ENGLISH,"offset":0}),
+        json!({"action":"import","source":"0000","packageId":ENGLISH,"offset":0}),
     );
     assert_eq!(stale["code"], "exchange_stale");
     assert!(materials(&runtime, "").is_empty());
@@ -658,7 +658,7 @@ fn more_notes_than_one_chunk_are_all_imported_once() {
         let runtime = open(profile.path());
         let preview =
             exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-        let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+        let tally = import_all(&runtime, &preview, ENGLISH);
         assert_eq!(tally["created"], count, "{tally}");
         drop(runtime);
 
@@ -669,7 +669,7 @@ fn more_notes_than_one_chunk_are_all_imported_once() {
         );
         let preview =
             exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
-        let again = import_all(&runtime, &preview, Value::Null, ENGLISH);
+        let again = import_all(&runtime, &preview, ENGLISH);
         assert_eq!(
             (&again["created"], &again["reused"]),
             (&json!(0), &json!(count))

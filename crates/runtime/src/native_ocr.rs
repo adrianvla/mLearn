@@ -1,9 +1,10 @@
 //! Desktop-only authenticated native OCR artifacts. These never enter Wasmi.
 use crate::{
+    changes::Changes,
     catalog::{Artifact, CatalogClient, CatalogTrust, copy_artifact, copy_content, signed_payload},
     packages::{InstallOwner, InstallStart, InstallTransfer},
 };
-use mlearn_core::{PackageInstallPhase, PluginSummary, Response};
+use mlearn_core::{PackageInstallPhase, PluginSummary, Response, Topic};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -93,6 +94,30 @@ pub struct NativeOcrInstallation {
     pub profile: NativeOcrProfile,
     pub directory: PathBuf,
 }
+/// What its publisher gives a model to be tested with: a picture, and a line that stands in it.
+pub struct NativeOcrSample {
+    pub picture: PathBuf,
+    pub text: String,
+}
+impl NativeOcrInstallation {
+    /// The sample that came with the model. One from before models had any cannot be tested.
+    pub fn sample(&self) -> Result<NativeOcrSample, String> {
+        let models = self.directory.join("models");
+        let text = bounded_file(&models.join(SAMPLE_TEXT), 4096)
+            .map_err(|_| "This model came without a picture to test it with; install it again")?;
+        let text = String::from_utf8(text).map_err(|error| error.to_string())?;
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            return Err("The text of a model's test picture is empty".into());
+        }
+        Ok(NativeOcrSample {
+            picture: models.join(SAMPLE_PICTURE),
+            text,
+        })
+    }
+}
+const SAMPLE_PICTURE: &str = "sample.png";
+const SAMPLE_TEXT: &str = "sample.txt";
 /// The signed runtime archive uses one stable filename per actual host target.
 pub fn native_ocr_library() -> &'static str {
     if cfg!(target_os = "windows") {
@@ -132,14 +157,14 @@ impl NativeOcrLease {
     }
 }
 impl NativeOcrModels {
-    pub fn new(root: &Path, trust: Option<CatalogTrust>) -> Result<Self, String> {
+    pub fn new(root: &Path, trust: Option<CatalogTrust>, changes: &Changes) -> Result<Self, String> {
         let root = fs::canonicalize(root)
             .map_err(|e| e.to_string())?
             .join("native-ocr");
         let owner = Self {
             root,
             trust,
-            installs: InstallOwner::default(),
+            installs: InstallOwner::new(changes, Topic::RecognitionModels),
             snapshot: Mutex::new(None),
             mutations: Mutex::new(()),
         };
@@ -295,7 +320,7 @@ impl NativeOcrModels {
         }
     }
     pub fn status(&self) -> Result<Response, String> {
-        self.installs.current_status().map_err(|e| e.to_string())
+        Ok(self.installs.current_status())
     }
     pub fn cancel_install(&self) -> Result<Response, String> {
         let Response::PackageInstallStatus { status } = self.status()? else {
@@ -820,10 +845,12 @@ fn unpack_cancellable(
         .join("runtime")
         .join(native_ocr_library())
         .is_file()
-        || !destination.join("models/profile.json").is_file()
+        || !["profile.json", SAMPLE_PICTURE, SAMPLE_TEXT]
+            .iter()
+            .all(|name| destination.join("models").join(name).is_file())
     {
         return Err(
-            "Native OCR installation lacks its pinned ONNX Runtime or model profile".into(),
+            "Native OCR installation lacks its pinned ONNX Runtime, model profile or sample".into(),
         );
     }
     verify_model_executor(destination, profile)

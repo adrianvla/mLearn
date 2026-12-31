@@ -133,6 +133,11 @@ fn main() -> Result<(), String> {
             "Usage: package_native_ocr RUNTIME_DIRECTORY MODELS_DIRECTORY OUTPUT_DIRECTORY".into(),
         );
     }
+    for name in ["profile.json", "sample.png", "sample.txt"] {
+        if !Path::new(&args[1]).join(name).is_file() {
+            return Err(format!("A model needs {name}: how it works, and what it is tested with"));
+        }
+    }
     let output = Path::new(&args[2]);
     std::fs::create_dir_all(output).map_err(|error| error.to_string())?;
     let runtime = archive(Path::new(&args[0]), &output.join("runtime.zip"))?;

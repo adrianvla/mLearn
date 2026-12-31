@@ -44,38 +44,53 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
     if pages.len() > request.pages {
         return Err("PDF page limit".into());
     }
-    let reply = match request.operation {
-        Operation::Metadata => Reply::Metadata {
-            page_count: pages.len(),
-        },
-        Operation::Page { index } => {
-            let id = *pages.get(index).ok_or("PDF page missing")?;
-            let decoded = pdf
-                .get_page_content_with_limit(id, request.stream_bytes)
-                .map_err(|error| error.to_string())?;
-            let page_number =
-                u32::try_from(index.saturating_add(1)).map_err(|error| error.to_string())?;
-            let text = pdf
-                .extract_text_with_limit(&[page_number], request.stream_bytes)
-                .map_err(|error| error.to_string())?;
-            if text.len() > request.text_bytes {
-                return Err("PDF page text limit".into());
-            }
-            Reply::Page(Page {
-                index,
-                object_id: id,
-                media_box: page_box(&pdf, id, b"MediaBox")?,
-                crop_box: page_box(&pdf, id, b"CropBox")?,
-                rotation: inherited(&pdf, id, b"Rotate")?
-                    .map(|v| v.as_i64().map_err(|e| e.to_string()))
-                    .transpose()?,
-                text,
-                decoded_bytes: decoded.len(),
-            })
+    let first = request.first.unwrap_or(pages.len());
+    if request.first.is_some() && first >= pages.len() {
+        return Err("PDF page missing".into());
+    }
+    let mut read = Vec::new();
+    let mut size = 0;
+    for (index, &id) in pages.iter().enumerate().skip(first) {
+        let page = match page(&pdf, index, id, &request) {
+            Ok(page) => page,
+            Err(error) if read.is_empty() => return Err(error),
+            Err(_) => break,
+        };
+        let bytes = serde_json::to_vec(&page).map_err(|error| error.to_string())?;
+        size += bytes.len() + 1;
+        if size > MAX_PAGES_BYTES && !read.is_empty() {
+            break;
         }
+        read.push(page);
+    }
+    let reply = Reply {
+        page_count: pages.len(),
+        pages: read,
     };
-    // 32 KiB worst-case JSON escaping plus metadata fits the SDK's 256 KiB envelope.
     serde_json::to_value(reply).map_err(|error| error.to_string())
+}
+fn page(pdf: &Document, index: usize, id: ObjectId, request: &Request) -> Result<Page, String> {
+    let decoded = pdf
+        .get_page_content_with_limit(id, request.stream_bytes)
+        .map_err(|error| error.to_string())?;
+    let page_number = u32::try_from(index.saturating_add(1)).map_err(|error| error.to_string())?;
+    let text = pdf
+        .extract_text_with_limit(&[page_number], request.stream_bytes)
+        .map_err(|error| error.to_string())?;
+    if text.len() > request.text_bytes {
+        return Err("PDF page text limit".into());
+    }
+    Ok(Page {
+        index,
+        object_id: id,
+        media_box: page_box(pdf, id, b"MediaBox")?,
+        crop_box: page_box(pdf, id, b"CropBox")?,
+        rotation: inherited(pdf, id, b"Rotate")?
+            .map(|v| v.as_i64().map_err(|e| e.to_string()))
+            .transpose()?,
+        text,
+        decoded_bytes: decoded.len(),
+    })
 }
 fn inherited(pdf: &Document, mut id: ObjectId, key: &[u8]) -> Result<Option<Object>, String> {
     let mut seen = BTreeSet::new();

@@ -6,6 +6,7 @@ use crate::{
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::Readers,
     anki_work::{Background, Worked, Worker, current},
+    changes::Changes,
     exchange_anki::{self, StagedAnki},
     exchange_archive,
     exchange_export::Written,
@@ -61,7 +62,6 @@ struct Staged {
     contents: Contents,
 }
 
-#[derive(Default)]
 pub(crate) struct ExchangeOwner {
     staged: Mutex<Option<Staged>>,
     pulling: Mutex<Option<Pulling>>,
@@ -264,6 +264,14 @@ impl StagedAnki {
 }
 
 impl ExchangeOwner {
+    pub(crate) fn new(changes: &Changes) -> Self {
+        Self {
+            staged: Mutex::default(),
+            pulling: Mutex::default(),
+            background: Background::new(changes),
+        }
+    }
+
     /// A package came or went, or notes were taken in: something may have to be read again.
     pub(crate) fn wake(&self, runtime: &Arc<Mutex<Runtime>>) {
         self.background.wake(runtime);
@@ -295,17 +303,10 @@ impl ExchangeOwner {
             },
             ExchangeCommand::Import {
                 source,
-                language,
                 package_id,
                 offset,
             } => ExchangeResult::Progress {
-                progress: self.import(
-                    runtime,
-                    &source,
-                    language.as_deref(),
-                    &package_id,
-                    offset,
-                )?,
+                progress: self.import(runtime, &source, &package_id, offset)?,
             },
             ExchangeCommand::Release { source } => {
                 let mut staged = held(&self.staged)?;
@@ -438,7 +439,6 @@ impl ExchangeOwner {
         &self,
         runtime: &Arc<Mutex<Runtime>>,
         source: &str,
-        language: Option<&str>,
         package_id: &str,
         offset: u32,
     ) -> Result<ExchangeProgress, Failure> {
@@ -450,7 +450,6 @@ impl ExchangeOwner {
         };
         let group: Vec<_> = items
             .iter()
-            .filter(|item| item.language.as_deref() == language)
             .filter(|item| {
                 item.package_id
                     .as_deref()
@@ -669,17 +668,16 @@ fn groups(
     runtime: &Arc<Mutex<Runtime>>,
     items: &[StagedItem],
 ) -> Result<Vec<ExchangeGroup>, Failure> {
-    let mut groups: BTreeMap<(Option<String>, Option<String>), Vec<String>> = BTreeMap::new();
+    let mut groups: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
     for item in items {
         groups
-            .entry((item.language.clone(), item.package_id.clone()))
+            .entry(item.package_id.clone())
             .or_default()
             .push(item.origin.clone());
     }
     let guard = lock(runtime)?;
-    let groups = groups.into_iter().map(|((language, package_id), origins)| {
+    let groups = groups.into_iter().map(|(package_id, origins)| {
         Ok(ExchangeGroup {
-            language,
             package_id,
             items: origins.len() as u32,
             imported: guard.store.exchange_imported(&origins).map_err(storage)?,

@@ -56,7 +56,7 @@ fn other_device(first: Vec<u8>) -> (String, mpsc::Receiver<bool>) {
 }
 
 fn connect(profile: &Profile, address: String) -> io::Result<DeviceStatus> {
-    Devices::default().handle(
+    Devices::new(&Changes::default()).handle(
         profile,
         DeviceCommand::Connect {
             address,
@@ -168,7 +168,7 @@ fn names_are_shown_after_a_sync_and_leave_nothing_in_the_profile() {
         t: now_ms().unwrap() + 135 * MINUTE_MS,
     };
     let (address, _end) = other_device(serde_json::to_vec(&hello).unwrap());
-    let devices = Devices::default();
+    let devices = Devices::new(&Changes::default());
     let command = DeviceCommand::Connect {
         address,
         peer: None,
@@ -180,7 +180,7 @@ fn names_are_shown_after_a_sync_and_leave_nothing_in_the_profile() {
     assert_eq!(status.peers[0].clock_ahead, Some(135));
     assert_eq!(stored(root.path()), before);
     // The app starts again: the device is still paired, and says who it is with the next sync.
-    let restarted = Devices::default().handle(&profile, DeviceCommand::Status);
+    let restarted = Devices::new(&Changes::default()).handle(&profile, DeviceCommand::Status);
     let [peer] = &restarted.unwrap().peers[..] else {
         panic!("one device is paired")
     };
@@ -240,7 +240,7 @@ fn a_picture_follows_its_item_to_the_other_device() {
     let (a, b) = (open(root.path()), open(other.path()));
     let bytes = large();
     let id = illustrated(&a, root.path(), &bytes);
-    let (host, guest) = (Devices::default(), Devices::default());
+    let (host, guest) = (Devices::new(&Changes::default()), Devices::new(&Changes::default()));
     sync((&host, &a), (&guest, &b));
     let item = execute(&b, serde_json::json!({"type":"material","id":id}));
     let media = &item["material"]["media"][0]["id"];

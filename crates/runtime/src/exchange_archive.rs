@@ -150,7 +150,6 @@ pub(crate) fn read(
         full.attachments.clear();
         items.push(StagedItem {
             origin,
-            language: None,
             package_id: Some(full.package_id.clone()),
             material_id: Some(item.id),
             text: mlearn_storage::ExchangeText {

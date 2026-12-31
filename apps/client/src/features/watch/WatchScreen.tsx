@@ -15,7 +15,7 @@ import { Select } from '@mlearn/ui/select';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
-import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
+import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
@@ -80,6 +80,10 @@ const roomInBar = 920;
 
 /** Going back by less is a wobble of the player; by more, the learner is looking for another scene. */
 const REPLAY_MS = { least: 300, most: 60_000 };
+
+/** Whether these words were found in the subtitles that the film has now, by the package it has now. */
+const isAnalysisOf = (batch: AnalysisBatch, source: SourceRecord) => batch.sourceId === source.id
+    && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId && batch.packageVersion === source.packageVersion;
 
 export function WatchScreen() {
     const host = useRuntime();
@@ -240,7 +244,7 @@ function WatchWorkspace() {
     const together = useWatchTogether(host.available ? host.client : null, routeFocused, window ? {
         sourceId: window.source.id, rate: window.source.playbackRate,
         positionMs: () => latest.current.position,
-        follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
+        follow: state => controller.current?.follow(state) ?? null,
     } : null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     const unopened = !!error && !window;
@@ -408,16 +412,15 @@ function WatchWorkspace() {
         const source = window.source;
         setAnalysisPending(true);
         analysisStarted.current = performance.now();
-        void host.client.analyzeSource(id, latest.current.position, { waitForGuest: true }).then(b => {
-            if (active && current?.isCurrent() && b.sourceId === source.id &&
-                b.subtitleRevision === source.subtitleRevision &&
-                b.packageId === source.packageId && b.packageVersion === source.packageVersion) {
+        void host.client.analyzeSource(id, latest.current.position).then(b => {
+            if (active && current?.isCurrent() && isAnalysisOf(b, source)) {
                 setBatch(b);
                 setAnalysisError(null);
             }
         }).catch(e => {
             if (active && current?.isCurrent() && e.code !== 'cancelled') {
-                setBatch(null);
+                // Words that were found in these subtitles are still right.
+                setBatch(kept => kept && isAnalysisOf(kept, source) ? kept : null);
                 setAnalysisError(failure(e, 'Words in these subtitles couldn’t be analyzed.'));
             }
         }).finally(() => { if (active) { setAnalysisPending(false); setAnalyzed(analysisKey); } });
@@ -455,6 +458,7 @@ function WatchWorkspace() {
         latest.current = {
             position: positionMs, duration: durationMs
         };
+        together.keepUp();
         if (mounted.current) {
             setPosition(positionMs);
             if (checkpoint)
@@ -711,11 +715,8 @@ function WatchWorkspace() {
             return;
         const current = session.current;
         const source = window.source;
-        const b = await host.client.analyzeSource(id, latest.current.position, { waitForGuest: true });
-        if (mounted.current && activeSource.current === id && current?.isCurrent() && b.sourceId === source.id &&
-            b.subtitleRevision === source.subtitleRevision &&
-            b.packageId === source.packageId && b.packageVersion === source.packageVersion)
-            setBatch(b);
+        const b = await host.client.analyzeSource(id, latest.current.position);
+        if (mounted.current && activeSource.current === id && current?.isCurrent() && isAnalysisOf(b, source)) setBatch(b);
     }
     async function changedInspection() {
         if (activeSource.current !== id) return;
@@ -723,7 +724,14 @@ function WatchWorkspace() {
             // The transcript owns its current range; do not briefly expose the
             // caption's old classifications if it closes during the refresh.
             setBatch(null);
-            await inspection.onChanged();
+            try {
+                await inspection.onChanged();
+                await refreshKnowledge();
+            } catch (cause) {
+                setBatch(current => current ?? batch);
+                throw cause;
+            }
+            return;
         }
         await refreshKnowledge();
     }
@@ -1019,6 +1027,7 @@ function WatchWorkspace() {
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);
+                            together.keepUp();
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
                     <StillWhilePressed>{cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}

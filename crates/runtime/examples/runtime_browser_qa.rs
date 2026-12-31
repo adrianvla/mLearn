@@ -159,8 +159,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // retains its own three-call/guest admission policy.
         let (sender, receiver) = mpsc::sync_channel::<Invocation>(32);
         let (controls, control_receiver) = mpsc::sync_channel::<Invocation>(2);
-        let mut workers = Vec::with_capacity(5);
-        for (count, receiver) in [(3, receiver), (2, control_receiver)] {
+        let mut workers = Vec::with_capacity(12);
+        // Some of the ordinary calls only wait for a change, and stand in nobody's way.
+        for (count, receiver) in [(10, receiver), (2, control_receiver)] {
             let receiver = Arc::new(Mutex::new(receiver));
             for _ in 0..count {
                 let receiver = Arc::clone(&receiver);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::{ParseControl, PdfReader};
 #[test]
 fn pdf_fixture_extracts_real_text_pages_without_claiming_glyph_rectangles() {
     // Given the actual CoreGraphics PDF and source-text expectations.
@@ -34,6 +35,55 @@ fn pdf_fixture_extracts_real_text_pages_without_claiming_glyph_rectangles() {
         .blocks
         .iter()
         .all(|block| block.original_container_bytes.is_none()));
+}
+
+/// A chapter of a school book: every page has forty lines of text in a font of its own.
+fn book(pages: usize) -> Vec<u8> {
+    let mut pdf = Pdf::with_version("1.5");
+    let tree = pdf.new_object_id();
+    let font = pdf.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let mut page = |index: usize| {
+        let line = |at| format!("(Page {index}, line {at}: the boats leave the harbour before dawn.) Tj T*\n");
+        let lines: String = (0..40).map(line).collect();
+        let text = format!("BT /F1 11 Tf 14 TL 40 760 Td\n{lines}ET");
+        let mut stream = Stream::new(Dictionary::new(), text.into_bytes());
+        stream.compress().unwrap();
+        let contents = pdf.add_object(stream);
+        let id = pdf.add_object(dictionary! {
+            "Type" => "Page", "Parent" => tree, "Contents" => contents,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        Object::Reference(id)
+    };
+    let kids: Vec<_> = (0..pages).map(&mut page).collect();
+    let count = i64::try_from(pages).unwrap();
+    pdf.objects.insert(
+        tree,
+        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
+    );
+    let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    pdf.trailer.set("Root", catalog);
+    let mut bytes = Vec::new();
+    pdf.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn a_book_is_not_parsed_again_for_every_page() {
+    let mut reader =
+        PdfReader::open(&book(64), Limits::default(), ParseControl::default()).unwrap();
+    assert_eq!(reader.metadata().page_count, 64);
+    for index in 0..64 {
+        let page = reader.read_page(index).unwrap();
+        assert_eq!(page.page.resource, format!("page:{index}"));
+        let last = format!("Page {index}, line 39: the boats leave");
+        assert!(page.block.text.contains(&last), "{}", page.block.text);
+    }
+    assert_eq!(reader.attempts, 2, "opened once, and read once");
 }
 
 #[test]

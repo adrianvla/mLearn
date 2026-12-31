@@ -64,8 +64,6 @@ pub struct ExchangeIssue {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ExchangeGroup {
-    /// The language the source recorded for these items; None when it recorded none.
-    pub language: Option<String>,
     /// The language package the source itself named; such a group imports only into it.
     pub package_id: Option<String>,
     pub items: u32,
@@ -359,10 +357,9 @@ pub enum ExchangeCommand {
     Inspect {
         path: String,
     },
-    /// Import one language group of the staged source, from `offset`, one bounded chunk per call.
+    /// Import one group of the staged source, from `offset`, one bounded chunk per call.
     Import {
         source: String,
-        language: Option<String>,
         package_id: String,
         offset: u32,
     },

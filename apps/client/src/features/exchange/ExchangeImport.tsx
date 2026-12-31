@@ -15,7 +15,7 @@ import { IssueList } from './IssueList';
 import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText, type PackageOption } from './copy';
 
 type GroupState = { chosen: string | null; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
-const key = (group: ExchangeGroup) => `${group.language ?? ''}\u0000${group.packageId ?? ''}`;
+const key = (group: ExchangeGroup) => group.packageId ?? '';
 
 export function ExchangeImport({ client, host, packages: loaded, onImported }: {
   readonly client: RuntimeClient; readonly host: ExchangeHost;
@@ -76,7 +76,7 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
     };
     try {
       while (offset !== null) {
-        const progress = await client.importExchange(preview.source, group.language, packageId, offset);
+        const progress = await client.importExchange(preview.source, packageId, offset);
         total = { created: total.created + progress.tally.created, reused: total.reused + progress.tally.reused,
           updated: total.updated + progress.tally.updated, reviews: total.reviews + progress.tally.reviews,
           issues: [...total.issues, ...progress.tally.issues].slice(0, 200) };

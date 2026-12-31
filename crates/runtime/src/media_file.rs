@@ -8,6 +8,7 @@ use std::{
 };
 
 pub(super) const ASSET_BYTES: u64 = 128 * 1024 * 1024;
+const HEADER_BYTES: usize = 16;
 
 pub(super) fn same_bytes(first: &Path, second: &Path) -> Result<bool, Failure> {
     let second = match fs::File::open(second) {
@@ -43,27 +44,11 @@ pub(super) fn copy_asset(
         ));
     }
     let mut output = fs::File::create(destination).map_err(io_failure)?;
-    let mut hash = Sha256::new();
-    let mut buffer = [0; 65536];
-    let mut header = Vec::new();
-    let mut bytes = 0u64;
-    loop {
-        let count = input.read(&mut buffer).map_err(io_failure)?;
-        if count == 0 {
-            break;
-        }
-        if header.is_empty() {
-            header.extend_from_slice(&buffer[..count.min(16)]);
-        }
-        bytes = bytes
-            .checked_add(u64::try_from(count).map_err(|e| Failure::Operation(e.to_string()))?)
-            .ok_or_else(|| Failure::Operation("Media size overflow".into()))?;
-        if bytes > ASSET_BYTES {
-            return Err(Failure::Operation("Media exceeds 128 MiB".into()));
-        }
-        output.write_all(&buffer[..count]).map_err(io_failure)?;
-        hash.update(&buffer[..count]);
-    }
+    let Copied {
+        header,
+        sha256,
+        bytes,
+    } = copy(&mut input, &mut output)?;
     let after = input.metadata().map_err(io_failure)?;
     if before.len() != after.len()
         || bytes != before.len()
@@ -77,7 +62,7 @@ pub(super) fn copy_asset(
     let mime_type = super::media_format::mime(&header, import.kind)?;
     Ok((
         AuthoredMedia {
-            id: AuthoredMediaId(format!("media-{:x}", hash.finalize())),
+            id: AuthoredMediaId(format!("media-{sha256}")),
             kind: import.kind,
             name: import.name.clone(),
             mime_type: mime_type.into(),
@@ -85,4 +70,54 @@ pub(super) fn copy_asset(
         },
         bytes,
     ))
+}
+
+struct Copied {
+    /// The first bytes, which say what kind of file it is.
+    header: Vec<u8>,
+    sha256: String,
+    bytes: u64,
+}
+
+fn copy(input: &mut impl Read, output: &mut impl Write) -> Result<Copied, Failure> {
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 65536];
+    let mut header = Vec::new();
+    let mut bytes = 0u64;
+    loop {
+        let count = input.read(&mut buffer).map_err(io_failure)?;
+        if count == 0 {
+            break;
+        }
+        let missing = HEADER_BYTES - header.len();
+        header.extend_from_slice(&buffer[..count.min(missing)]);
+        bytes = bytes
+            .checked_add(u64::try_from(count).map_err(|e| Failure::Operation(e.to_string()))?)
+            .ok_or_else(|| Failure::Operation("Media size overflow".into()))?;
+        if bytes > ASSET_BYTES {
+            return Err(Failure::Operation("Media exceeds 128 MiB".into()));
+        }
+        output.write_all(&buffer[..count]).map_err(io_failure)?;
+        hash.update(&buffer[..count]);
+    }
+    Ok(Copied {
+        header,
+        sha256: format!("{:x}", hash.finalize()),
+        bytes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_whose_first_read_is_short_is_still_known_for_what_it_is() {
+        let picture = b"\x89PNG\r\n\x1a\n and the pixels of the picture";
+        let (first, rest) = picture.split_at(3);
+        let mut output = Vec::new();
+        let copied = copy(&mut first.chain(rest), &mut output).unwrap();
+        assert_eq!(output, picture);
+        assert_eq!(copied.header, picture[..16]);
+    }
 }

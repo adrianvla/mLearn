@@ -18,6 +18,15 @@ fn action(runtime: &RuntimeExecutor, command: ConversationCommand) -> Conversati
     }
 }
 
+fn answer_changes(runtime: &RuntimeExecutor, after: Option<u32>) -> u32 {
+    let topic = Topic::Answers;
+    let request = serde_json::to_string(&Request::NextChange { topic, after }).unwrap();
+    match serde_json::from_str(&runtime.execute(&request)).unwrap() {
+        Response::Change { count, .. } => count,
+        other => panic!("Unexpected native response: {other:?}"),
+    }
+}
+
 fn conversation(runtime: &RuntimeExecutor) -> Conversation {
     match action(
         runtime,
@@ -195,8 +204,22 @@ fn native_generation_trace_analysis_capture_and_frozen_return_survive_edits_and_
         ConversationCommand::SendTurn { turn: turn.clone() },
     );
     assert!(matches!(admitted, ConversationResult::Generation { .. }));
+    let mut seen = answer_changes(&runtime, None);
+    // What is written is told, and reading it is no change.
+    while messages(&runtime)
+        .iter()
+        .any(|message| message.status != ConversationContentStatus::Complete)
+    {
+        let next = answer_changes(&runtime, Some(seen));
+        assert_ne!(next, seen, "the answer never came");
+        seen = next;
+    }
     wait(published);
     wait(finished);
+    let written = answer_changes(&runtime, None);
+    messages(&runtime);
+    conversation(&runtime);
+    assert_eq!(answer_changes(&runtime, None), written);
     server.join().unwrap();
     let sent = requests.recv_timeout(Duration::from_secs(5)).unwrap();
     assert!(sent.contains("private-session-key"));

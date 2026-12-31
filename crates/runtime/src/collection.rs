@@ -2,20 +2,22 @@
 //! Only one command is active; each page releases guest and Runtime ownership.
 use crate::{Installed, Runtime};
 use crate::{
+    changes::{Changes, Watched},
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
 use mlearn_core::{
     CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, package::LinksRequest,
+    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, Topic,
+    package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-#[derive(Default)]
 pub(super) struct CollectionOwner {
-    current: Mutex<Option<Arc<Entry>>>,
+    current: Watched<Option<Arc<Entry>>>,
+    changes: Changes,
     #[cfg(test)]
     observation: Mutex<Option<TestObservation>>,
 }
@@ -27,7 +29,7 @@ struct TestObservation {
 }
 
 struct Entry {
-    status: Mutex<CollectionPreparationStatus>,
+    status: Watched<CollectionPreparationStatus>,
     epoch: Arc<AtomicU64>,
 }
 
@@ -51,6 +53,15 @@ fn poisoned() -> Failure {
 }
 
 impl CollectionOwner {
+    pub(super) fn new(changes: &Changes) -> Self {
+        Self {
+            current: Watched::new(changes, Topic::WordList, None),
+            changes: changes.clone(),
+            #[cfg(test)]
+            observation: Mutex::default(),
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn observe(
         &self,
@@ -69,10 +80,10 @@ impl CollectionOwner {
         command_id: Option<&str>,
         cancel: bool,
     ) -> Result<Response, Failure> {
-        let entry = self.current.lock().map_err(|_| poisoned())?.clone();
+        let entry = self.current.lock().clone();
         let status = match entry {
             Some(entry) => {
-                let mut status = entry.status.lock().map_err(|_| poisoned())?;
+                let mut status = entry.status.lock();
                 if command_id.is_some_and(|id| id != status.command.command_id) {
                     None
                 } else {
@@ -104,9 +115,9 @@ impl CollectionOwner {
             ));
         }
         let transfer = {
-            let mut current = self.current.lock().map_err(|_| poisoned())?;
+            let mut current = self.current.lock();
             if let Some(entry) = current.as_ref() {
-                let status = entry.status.lock().map_err(|_| poisoned())?;
+                let status = entry.status.lock();
                 if status.command.command_id == command.command_id {
                     if status.command != command {
                         return Err(Failure::Operation(
@@ -122,13 +133,17 @@ impl CollectionOwner {
                 }
             }
             let entry = Arc::new(Entry {
-                status: Mutex::new(CollectionPreparationStatus {
-                    command,
-                    phase: CollectionPreparationPhase::Preparing,
-                    processed: 0,
-                    total: None,
-                    message: None,
-                }),
+                status: Watched::new(
+                    &self.changes,
+                    Topic::WordList,
+                    CollectionPreparationStatus {
+                        command,
+                        phase: CollectionPreparationPhase::Preparing,
+                        processed: 0,
+                        total: None,
+                        message: None,
+                    },
+                ),
                 epoch: Arc::new(AtomicU64::new(0)),
             });
             *current = Some(entry.clone());
@@ -156,7 +171,7 @@ impl Transfer {
         commit: impl FnOnce(&mut Runtime, &mut CollectionPreparationStatus) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
         // A cancellation acknowledged first cannot publish a later cache page.
-        let mut status = self.entry.status.lock().map_err(|_| poisoned())?;
+        let mut status = self.entry.status.lock();
         self.cancellation().check()?;
         let mut runtime = runtime.lock().map_err(|_| poisoned())?;
         let current = runtime
@@ -193,9 +208,7 @@ impl Transfer {
     fn run(&self, runtime: &Mutex<Runtime>, guest: &GuestGate) -> Result<(), Failure> {
         let command = self
             .entry
-            .status
-            .lock()
-            .map_err(|_| poisoned())?
+            .status.lock()
             .command
             .clone();
         let package = runtime
@@ -283,7 +296,7 @@ impl Transfer {
     }
 
     fn finish(&self, result: Result<(), Failure>) -> Result<Response, Failure> {
-        let mut status = self.entry.status.lock().map_err(|_| poisoned())?;
+        let mut status = self.entry.status.lock();
         if active(status.phase) {
             match result {
                 Ok(()) => status.phase = CollectionPreparationPhase::Succeeded,
@@ -305,17 +318,14 @@ impl Transfer {
 
 impl Drop for Transfer {
     fn drop(&mut self) {
-        match self.entry.status.lock() {
-            Ok(mut status) if active(status.phase) => {
-                status.phase = if self.cancellation().check().is_err() {
-                    CollectionPreparationPhase::Cancelled
-                } else {
-                    CollectionPreparationPhase::Failed
-                };
-                status.message = Some("Collection preparation interrupted".into());
-            }
-            Ok(_) => {}
-            Err(error) => eprintln!("Collection preparation cleanup: {error}"),
+        let mut status = self.entry.status.lock();
+        if active(status.phase) {
+            status.phase = if self.cancellation().check().is_err() {
+                CollectionPreparationPhase::Cancelled
+            } else {
+                CollectionPreparationPhase::Failed
+            };
+            status.message = Some("Collection preparation interrupted".into());
         }
     }
 }
