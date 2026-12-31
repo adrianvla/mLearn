@@ -274,6 +274,29 @@ test('a saved word shows its card, and the store that holds it, from the footer 
   } finally { await anki.close(); }
 });
 
+test('what Inspect opens is in view at once, also from the end of the senses, and the button stays @inspector @reader', async ({ page, nativeCore }, info) => {
+  await installPackage(page, 'English');
+  const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+  const inspector = page.getByTestId('inspector-panel'), body = page.getByTestId('inspector-body');
+  const inspect = inspector.getByRole('button', { name: 'Inspect', exact: true });
+  const opened = ['Related', 'Your chance'].map(name => inspector.getByRole('button', { name, exact: true }));
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await text.getByRole('button', { name: /^bridge: / }).click();
+    await expect(inspector.getByRole('button', { name: /^Sense 2: / })).toBeAttached();
+    for (const from of ['the top', 'the end']) {
+      if (from === 'the end') await body.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      const place = await inspect.boundingBox();
+      await inspect.click();
+      for (const row of opened) await expect(row, `${viewport.width}, from ${from}`).toBeInViewport({ ratio: 1 });
+      expect(await inspect.boundingBox()).toEqual(place);
+      await inspect.click();
+      for (const row of opened) await expect(row).toHaveCount(0);
+    }
+    await closeInspector(page);
+  }
+});
+
 test('a word whose language could not be read says so, and Retry brings Known back @inspector @reader', async ({ page, nativeCore }, info) => {
   await installPackage(page, 'English');
   const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');

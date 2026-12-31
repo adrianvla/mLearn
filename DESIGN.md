@@ -26,7 +26,8 @@ saved positions remain unchanged.
 
 Layout: contextual Inspector leads with the headword, selected source form
 when different, meaning, package pronunciation/metadata, dictionary alternatives
-and senses. The header's Inspect action discloses relationships and provenance.
+and senses. The header's Inspect action discloses relationships and provenance
+above the senses, where they are in view at once however many senses there are.
 Knowledge, Capture and Explain retain the stable footer, followed by one More
 menu for saved Material, editing and source actions. Routine actions never
 require opening Inspect first. At phone widths the three primary actions keep

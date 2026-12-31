@@ -368,7 +368,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     if (explanation.open && inspection.sourceAnchor) return <ExplanationPanel client={client} explanation={explanation}
         source={inspection.sourceAnchor} anchor={inspection.anchor} handsOver={() => true} />;
     return (
-        <ContextPanel handsOver={explanation.isOpen} title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
+        <ContextPanel handsOver={explanation.isOpen} title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails} fromTop={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
@@ -480,7 +480,19 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {showAlternatives ? <Alternatives client={client} packageId={packageId} packageRevision={inspection.packageRevision}
                     words={inspection.words} current={index} disabled={busy} onChoose={chooseAlternative} /> : null}
                 </> : null}
-                {/* Senses and their parts of speech come first, at rest; Inspect adds relationships and provenance. */}
+                {/* At rest the senses come first. What Inspect opens stands above them, in view however many there are. */}
+                {showDetails ? <>
+                <Button ref={relatedTrigger} size="compact" label="Related" variant="disclosure" surface="media"
+                    icon={showRelated ? 'chevronDown' : 'chevronRight'}
+                    accessibilityState={{ expanded: showRelated }} onPress={() => setShowRelated(value => !value)} />
+                {showRelated && result ? <RelatedDetails
+                    key={JSON.stringify([packageId, entry.item, result.packageRevision,
+                        result.states])}
+                    client={client} packageId={packageId} targetId={entry.item}
+                    packageRevision={result.packageRevision} onInspectTarget={inspectRelated} /> : null}
+                {wordLink ? <Button ref={chanceTrigger} size="compact" label="Your chance" variant="disclosure" surface="media" icon="chevronRight" iconPosition="trailing"
+                    disabled={busy} onPress={() => { setCard(null); setExpandedCapability(null); setShowChance(true); }} /> : null}
+                </> : null}
                 {entry.senses?.length ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const tags = sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [];
@@ -499,18 +511,6 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         </View>;
                     })}
                 </View> : entry.label ? <Row><Badge label={entry.label} tone="media" selectable /></Row> : null}
-                    {showDetails ? <>
-                    <Button ref={relatedTrigger} size="compact" label="Related" variant="disclosure" surface="media"
-                        icon={showRelated ? 'chevronDown' : 'chevronRight'}
-                        accessibilityState={{ expanded: showRelated }} onPress={() => setShowRelated(value => !value)} />
-                    {showRelated && result ? <RelatedDetails
-                        key={JSON.stringify([packageId, entry.item, result.packageRevision,
-                            result.states])}
-                        client={client} packageId={packageId} targetId={entry.item}
-                        packageRevision={result.packageRevision} onInspectTarget={inspectRelated} /> : null}
-                    {wordLink ? <Button ref={chanceTrigger} size="compact" label="Your chance" variant="disclosure" surface="media" icon="chevronRight" iconPosition="trailing"
-                        disabled={busy} onPress={() => { setCard(null); setExpandedCapability(null); setShowChance(true); }} /> : null}
-                    </> : null}
                     {showSource ? <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"
                     focusTarget={() => moreTrigger.current}>

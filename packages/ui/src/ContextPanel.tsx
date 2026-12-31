@@ -29,7 +29,7 @@ const lineOf = ({ line, x, y, width, height }: TextBounds) => {
         height: Math.max(y + height, line.y + line.height) - top };
 };
 
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, name = 'Inspector', floating = false, handsOver }: PropsWithChildren<{
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, fromTop = false, name = 'Inspector', floating = false, handsOver }: PropsWithChildren<{
     title: string;
     /** What the panel is called in its controls and test ids. */
     name?: 'Inspector' | 'Explanation';
@@ -51,6 +51,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     opaque?: boolean;
     /** Touch drawer: the content asks for the tall detent, as the learner can with the grabber. */
     expanded?: boolean;
+    /** Scrolls the body back to its start when it turns on: the header opened something there. */
+    fromTop?: boolean;
 }>) {
     const window = useWindowDimensions();
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
@@ -146,6 +148,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
             for (const move of own) page.removeEventListener(move, rest, { capture: true });
         };
     }, [floating, anchor, width, height]);
+    const body = useRef<ScrollView>(null);
+    useLayoutEffect(() => { if (fromTop) body.current?.scrollTo({ y: 0, animated: false }); }, [fromTop]);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
     // Body content past the visible edge: a fade above the footer says there is more to scroll to.
@@ -315,7 +319,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop || floating ? <Button label={`Close ${name}`} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID={`${id}-body`} onFocus={event => { asks.current = true; revealScrollFocus(event); }} onBlur={() => { asks.current = false; }}
+                                <ScrollView ref={body} testID={`${id}-body`} onFocus={event => { asks.current = true; revealScrollFocus(event); }} onBlur={() => { asks.current = false; }}
                                     style={[styles.scroll, (tall || floating) && styles.tallScroll, isFolded && styles.folded]} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, floating && styles.floatingBody]}
                                     scrollEventThrottle={32}
                                     onLayout={event => { const viewport = event.nativeEvent.layout.height; setBodyExtent(extent => extent.viewport === viewport ? extent : { ...extent, viewport }); }}
