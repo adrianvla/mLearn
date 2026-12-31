@@ -394,8 +394,8 @@ test('an import can start with languages that arrive after the file was read', a
     const tally = { created: 1, reused: 0, updated: 0, reviews: 0, issues: [] };
     const client = {
       inspectExchange: async () => ({ source: 'one', format: 'mlearn_archive', title: 'Words', media: 0, reviews: 0, issues: [],
-        groups: [{ language: null, packageId: 'org.example.tide', items: 1, imported: 0 }] }),
-      importExchange: async (source, language, packageId) => { window.imported = packageId; return { processed: 1, total: 1, next: null, source: null, tally }; },
+        groups: [{ packageId: 'org.example.tide', items: 1, imported: 0 }] }),
+      importExchange: async (source, packageId) => { window.imported = packageId; return { processed: 1, total: 1, next: null, source: null, tally }; },
       releaseExchange: async () => {},
     };
     const host = { pickSource: async () => ({ path: '/words.zip', release: async () => {} }) };

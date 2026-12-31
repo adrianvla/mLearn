@@ -183,10 +183,6 @@ subject: string, count: number, };
 
 export type ExchangeGroup = {
 /**
- * The language the source recorded for these items; None when it recorded none.
- */
-language: string | null,
-/**
  * The language package the source itself named; such a group imports only into it.
  */
 packageId: string | null, items: number, imported: number, };
@@ -255,7 +251,7 @@ linked: number, };
 
 export type AnkiSent = { sent: number, issues: Array<ExchangeIssue>, };
 
-export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, decks: Array<string>, setup: AnkiSetup, } | { "action": "split_anki", source: string | null, noteType: string, decks: Array<string>, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
+export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, decks: Array<string>, setup: AnkiSetup, } | { "action": "split_anki", source: string | null, noteType: string, decks: Array<string>, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
 
 export type AnkiFields = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
 

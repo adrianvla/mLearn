@@ -66,26 +66,16 @@ export function tallyText(tally: ExchangeTally): string {
   return parts.join(' · ');
 }
 
-function languageName(code: string): string | null {
-  try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(code) ?? null; }
-  catch { return null; }
-}
-
 export type PackageOption = LanguageOption;
 
 export function groupLabel(group: ExchangeGroup, packages: readonly PackageOption[]): string {
   if (group.packageId) return packages.find(option => option.value === group.packageId)?.label ?? 'A language that isn’t installed';
-  if (group.language) return languageName(group.language) ?? 'Another language';
   return 'Items';
 }
 
-/**
- * The package a group imports into by default: the one the source named, or one whose name matches
- * the source's language. A group in another language never defaults to an unrelated package.
- */
+/** The package a group imports into by default: the one the source named, or the only one there is. */
 export function defaultPackage(group: ExchangeGroup, packages: readonly PackageOption[]): string {
   if (group.packageId) return packages.some(option => option.value === group.packageId) ? group.packageId : '';
-  if (group.language) return packages.find(option => option.label === languageName(group.language!))?.value ?? '';
   return packages.length === 1 ? packages[0]!.value : '';
 }
 

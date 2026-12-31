@@ -67,7 +67,7 @@ function isResult(v: unknown): v is ExchangeResult {
     case 'preview': {
       const p = v.preview;
       return object(p) && text(p.source, 64) && formats.includes(p.format as string) && text(p.title, 512)
-        && list(p.groups, 256, g => object(g) && optional(g.language, l => text(l, 128))
+        && list(p.groups, 256, g => object(g)
           && optional(g.packageId, l => text(l, 128)) && uint(g.items) && uint(g.imported) && g.imported <= g.items)
         && uint(p.media) && uint(p.reviews) && list(p.issues, 200, isIssue);
     }
@@ -96,8 +96,8 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
   }
   return {
     inspectExchange: async (path: string) => (await read({ action: 'inspect', path }, 'preview')).preview,
-    importExchange: async (source: string, language: string | null, packageId: string, offset: number) =>
-      (await read({ action: 'import', source, language, packageId, offset }, 'progress')).progress,
+    importExchange: async (source: string, packageId: string, offset: number) =>
+      (await read({ action: 'import', source, packageId, offset }, 'progress')).progress,
     releaseExchange: async (source: string) => { await read({ action: 'release', source }, 'released'); },
     exportExchange: async (path: string, format: ExchangeExportFormat) =>
       (await read({ action: 'export', path, format }, 'exported')).exported,
