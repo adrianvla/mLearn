@@ -161,7 +161,9 @@ CREATE TABLE exchange_origins(
             origin TEXT PRIMARY KEY,format TEXT NOT NULL,material_id TEXT NOT NULL,
             imported_revision INTEGER NOT NULL,peer_modified INTEGER,
             read_n INTEGER NOT NULL DEFAULT 0,read_by TEXT NOT NULL DEFAULT '',
-            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL,
+            -- The device that sent it, or NULL.
+            came TEXT);
 CREATE TABLE external_memberships(
             material_id TEXT NOT NULL,provider_id TEXT NOT NULL,label TEXT NOT NULL,remote_id TEXT NOT NULL,
             PRIMARY KEY(material_id,provider_id));

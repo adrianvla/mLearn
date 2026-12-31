@@ -485,8 +485,9 @@ impl ProfileStore {
             return Ok((DeviceCursor::Events(end), batch));
         }
         let from = self.position(peer, relay, "origins")?;
-        let origins = "SELECT rowid,origin FROM exchange_origins WHERE rowid>?1 ORDER BY rowid";
-        let (end, batch) = self.part(origins, params![from], |row| {
+        let origins = "SELECT rowid,origin FROM exchange_origins
+             WHERE rowid>?2 AND came IS NOT ?1 ORDER BY rowid";
+        let (end, batch) = self.part(origins, params![peer, from], |row| {
             let origin: String = row.get(1)?;
             Ok(JournalEntry {
                 kind: EntryKind::ExchangeOrigin,
@@ -819,7 +820,7 @@ impl ProfileStore {
             }
             EntryKind::ExchangeOrigin => {
                 serde_json::from_value::<SentOrigin>(entry.payload.clone())?
-                    .receive(&self.connection)
+                    .receive(&self.connection, peer)
             }
             EntryKind::AnkiLayout => self.receive_layout(entry, peer),
         }
@@ -954,7 +955,7 @@ impl ProfileStore {
                         }
                     }
                     if let Some(origin) = &put.exchange {
-                        origin.applied(&tx, &id.0)?;
+                        origin.applied(&tx, &id.0, peer)?;
                     }
                 }
             }

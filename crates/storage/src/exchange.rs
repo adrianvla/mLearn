@@ -303,16 +303,22 @@ impl ReceivedOrigin {
 
     /// Links the item to its source. Only while the item has the content of that source does a
     /// newer file update it.
-    fn link(&self, db: &Connection, material_id: &str, current: bool) -> Result<(), StorageError> {
+    fn link(
+        &self,
+        db: &Connection,
+        material_id: &str,
+        current: bool,
+        peer: &str,
+    ) -> Result<(), StorageError> {
         bounded(&self.origin, 256)?;
         parse_format(&self.format)?;
         db.execute(
-            "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at,read_n,read_by)
-             VALUES(?1,?2,?3,CASE WHEN ?7 THEN coalesce((SELECT revision FROM materials WHERE id=?3),0) ELSE 0 END,?4,?5,?6,?8,?9)
+            "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at,read_n,read_by,came)
+             VALUES(?1,?2,?3,CASE WHEN ?7 THEN coalesce((SELECT revision FROM materials WHERE id=?3),0) ELSE 0 END,?4,?5,?6,?8,?9,?10)
              ON CONFLICT(origin) DO UPDATE SET imported_revision=excluded.imported_revision,
                 peer_modified=excluded.peer_modified,payload=excluded.payload,read_n=excluded.read_n,
                 read_by=excluded.read_by WHERE material_id=excluded.material_id",
-            params![self.origin, self.format, material_id, self.peer_modified, serde_json::to_string(&self.payload)?, self.imported_at, current, self.read_n, self.read_by],
+            params![self.origin, self.format, material_id, self.peer_modified, serde_json::to_string(&self.payload)?, self.imported_at, current, self.read_n, self.read_by, peer],
         )?;
         if let Some(remote) = self.origin.strip_prefix(ANKI_NOTE)
             && material_exists(db, material_id)?
@@ -323,8 +329,13 @@ impl ReceivedOrigin {
     }
 
     /// The received content of its source is now the content of the item.
-    pub(crate) fn applied(&self, db: &Connection, material_id: &str) -> Result<(), StorageError> {
-        self.link(db, material_id, true)
+    pub(crate) fn applied(
+        &self,
+        db: &Connection,
+        material_id: &str,
+        peer: &str,
+    ) -> Result<(), StorageError> {
+        self.link(db, material_id, true, peer)
     }
 }
 
@@ -375,7 +386,7 @@ impl SentOrigin {
         })
     }
 
-    pub(crate) fn receive(&self, db: &Connection) -> Result<(), StorageError> {
+    pub(crate) fn receive(&self, db: &Connection, peer: &str) -> Result<(), StorageError> {
         if link(db, &self.exchange.origin)?.is_some() {
             return Ok(());
         }
@@ -396,6 +407,7 @@ impl SentOrigin {
             db,
             &self.material_id,
             here.is_some() && here == self.content,
+            peer,
         )
     }
 }

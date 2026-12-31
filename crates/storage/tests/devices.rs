@@ -1266,6 +1266,21 @@ fn a_waiting_change_is_named_by_what_it_is() {
 }
 
 #[test]
+fn where_an_import_came_from_goes_to_other_devices_and_not_back() {
+    let (dir, mut a, mut b, peer) = two();
+    import(&mut a, "anki:note:1", "river", "meaning", 100).unwrap();
+    send(&a, &mut b, &peer);
+    let origins = |store: &ProfileStore, peer: &str| {
+        let entries = single(&take(store, peer, false)).into_iter();
+        let entries = entries.map(|m| serde_json::from_slice::<Vec<Value>>(&m).unwrap());
+        entries.filter(|m| m[0]["kind"] == "exchange_origin").count()
+    };
+    assert_eq!(origins(&b, &peer), 0, "sent back to where it came from");
+    let c = open(&dir, "c");
+    assert_eq!(origins(&b, &pair(&b, &c, 4)), 1);
+}
+
+#[test]
 fn unpairing_and_pairing_again_doubles_and_loses_nothing() {
     let (dir, mut a, mut b, peer) = two();
     let item = admission(&mut a, "river");
