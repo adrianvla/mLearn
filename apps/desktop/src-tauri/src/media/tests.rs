@@ -22,24 +22,20 @@ impl Fixture {
         std::fs::write(&path, &bytes).unwrap();
         let mut listener = MediaListener::bind().unwrap();
         let address = listener.listener.local_addr().unwrap();
-        let route = format!(
-            "/{}/document/{}/{}",
-            listener.token,
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("document-source"),
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("OPS/images/diagram.svg")
-        );
-        let mime = mime.to_owned();
+        let location = mlearn_core::DocumentResourceLocation {
+            source_id: "document-source".into(),
+            resource_id: "OPS/images/diagram.svg".into(),
+            path: path.to_string_lossy().into_owned(),
+            mime_type: mime.into(),
+            byte_length: declared_length,
+        };
+        // The address that the app gives to the page.
+        let route = format!("/{}/{}", listener.token, document_image_path(&location));
         listener.documents = Some(Arc::new(move |source, resource| {
-            if source != "document-source" || resource != "OPS/images/diagram.svg" {
+            if source != location.source_id || resource != location.resource_id {
                 return Err(StatusCode::NOT_FOUND);
             }
-            Ok(mlearn_core::DocumentResourceLocation {
-                source_id: source.into(),
-                resource_id: resource.into(),
-                path: path.to_string_lossy().into_owned(),
-                mime_type: mime.clone(),
-                byte_length: declared_length,
-            })
+            Ok(location.clone())
         }));
         let server = listener
             .start(Arc::new(|_| Err(StatusCode::NOT_FOUND)))
