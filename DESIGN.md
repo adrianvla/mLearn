@@ -808,7 +808,9 @@ is read in, unless the picture names its own.
 - **Review** goes on until the learner presses End Review or nothing is left to ask. The end is one line:
   "You ended Review.", "There is nothing more to review right now." or "The other words were just seen and come later."
   There are no due dates and no counts of waiting cards.
-- **The mix-up question** stands on the card that was missed, where the ratings stood: up to four guesses in
+- **What is asked** stands in one muted line at the top of the card ("Meaning · Reading"), before Reveal and after it,
+  where no answer can move it. A task says it itself, so there the line waits for Reveal.
+- **The mix-up question** stands on the card that was missed, which keeps its answer, where the ratings stood: up to four guesses in
   the ratings' grid with the keys 1 to 4, one field for anything else, and Skip on Esc.
 - **State and chance are never visible together.** The state label stays beside the word. The chance has a view
   of its own behind Inspect, "Your chance", which takes the place of the entry and of its footer. It is one line:
@@ -837,8 +839,9 @@ is read in, unless the picture names its own.
 - Open, it is the language and then every field of the note type with the values of up to three real
   notes and one `Select`: Word, Reading, Meaning, Sound, Sentence or Not used. The learner judges
   their own notes, not terms. Every change is saved at once.
-- A doubt stands at the row it is about, with one short reason. "This is right" accepts the row as
-  it is. A language that cannot read what the cards ask is not proposed: the choice stands empty, and
+- A doubt stands at the row it is about and says what to look at: "Is this right?", or the part that is
+  missing ("Meaning?"). Too few notes make every row unsure alike, so there only the note type says it.
+  "This is right" accepts the row as it is. A change that is not saved says so where it was made, with Retry. A language that cannot read what the cards ask is not proposed: the choice stands empty, and
   "This is right" waits for it. There is no dialog and no step by step guide.
 - A language is an installed one, one the catalog offers, or a typed name. The last two wait.
 - The examples have the letter shapes of the language that is chosen or proposed for their deck. The names
