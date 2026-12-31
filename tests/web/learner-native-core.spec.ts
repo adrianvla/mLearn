@@ -1,9 +1,10 @@
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
-import { expect, installPackage, test } from './journeys/fixture';
+import { attachNativeCore, expect, installPackage, test } from './journeys/fixture';
 import { english, learnForMonths, missUntilAsked, saveCard } from './learner-history';
 import { mainLink, named } from './words';
 import { fromList } from './inspector-knowledge';
@@ -106,36 +107,69 @@ test('Review says whether the learner ended it or the words were just seen @revi
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('the chance and its reason stand behind Inspect, and never beside the state @inspector @knowledge', async ({ page, nativeCore }) => {
-  test.setTimeout(120_000);
-  const client = createRuntimeBrowserClient(nativeCore);
-  await installPackage(page);
-  const known = await client.lookUp(named(english, 'wordnet:anywhere'));
-  await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', { ...fromList, cue: [{ ch: 'text', v: 'anywhere' }] }));
-  const document = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
-  const panel = page.getByTestId('inspector-panel');
-  const [chance, state] = [panel.getByTestId('link-reason'), panel.getByTestId('knowledge-state')];
-  const claim = panel.getByRole('button', { name: 'Known', exact: true });
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-    await page.setViewportSize(viewport);
-    await page.goto(`/reader?id=${document.source.id}`);
-    await page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^anywhere: / }).first().click();
-    await expect(state).toBeVisible();
-    await panel.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(claim).toBeVisible();
-    await expect(chance).toHaveCount(0);
-
-    await panel.getByRole('button', { name: 'Your chance', exact: true }).click();
-    await expect(chance).toHaveText(/you said so today$/);
-    await expect(chance).not.toHaveText(/%/);
-    await expect(state).toHaveCount(0);
-    await expect(claim).toHaveCount(0);
-
-    await panel.getByRole('button', { name: 'Back to entry', exact: true }).click();
-    await expect(state).toBeVisible();
-    await expect(chance).toHaveCount(0);
-  }
-});
+/** German words, long ones too, in the package that takes any words. */
+const german = { package: 'example.german', name: 'german', label: 'Deutsch', words: [['Haltestelle', 'stop'], ['Straßenbahnhaltestelle', 'tram stop']] };
+/** Tide has nothing to read, so its sign comes from the list of Knowledge. */
+const learned = [['English', english, 'anywhere'], ['Japanese', 'org.mlearn.japanese', '橋'],
+  ['Deutsch', german.package, 'Straßenbahnhaltestelle'], ['Tide', 'example.tide', 'boat']] as const;
+for (const [language, packageId, word] of learned) for (const width of [390, 1280])
+  test(`the state of a word says in one line why, to the pointer, a tap and the keyboard, for ${language} at ${width}px @inspector @knowledge`, async ({ page, nativeCore, browser }, info) => {
+    test.setTimeout(180_000);
+    page.setDefaultTimeout(30_000);
+    if (packageId === german.package) await nativeCore.offerStandIn(german);
+    if (packageId === 'example.tide') await nativeCore.offerTide();
+    await installPackage(page, language);
+    const client = createRuntimeBrowserClient(nativeCore);
+    const file = info.outputPath('word.txt');
+    await writeFile(file, `${word}\n`);
+    const signs = packageId === 'example.tide';
+    if (signs) expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+    const address = signs ? `/knowledge?packageId=${packageId}` : `/reader?id=${(await client.openDocument(file, packageId)).source.id}`;
+    const touch = await browser.newContext({ hasTouch: true, viewport: { width, height: 844 }, baseURL: 'http://127.0.0.1:4173' });
+    try {
+      const finger = await touch.newPage();
+      await attachNativeCore(finger, nativeCore);
+      for (const [screen, how] of [[page, 'pointer'], [finger, 'tap']] as const) {
+        await screen.setViewportSize({ width, height: 844 });
+        await screen.goto(address);
+        await screen.getByRole('button', { name: new RegExp(`^${word}: `) }).first().click();
+        const panel = screen.getByTestId('inspector-panel'), reason = screen.getByTestId('tooltip');
+        const state = panel.getByRole('button', { name: 'Known: why', exact: true });
+        if (how === 'pointer') await panel.getByRole('button', { name: 'Known', exact: true }).click();
+        await expect(state).toHaveText('Known');
+        await expect(reason).toHaveCount(0);
+        if (how === 'pointer') {
+          // Asked in the moment after the press, it may still tell what was so before; asked again, it knows.
+          await state.hover();
+          await expect(reason).toHaveText(/: /);
+          await expect(async () => {
+            await screen.mouse.move(0, 0);
+            await expect(reason).toHaveCount(0);
+            await state.hover();
+            await expect(reason).toHaveText(/you said so today$/, { timeout: 2_000 });
+          }).toPass({ timeout: 30_000 });
+        } else await state.tap();
+        await expect(reason).toHaveText(/you said so today$/);
+        await expect(reason).not.toHaveText(/%/);
+        // The line lies over the entry: the state, what can be done and the entry stay where they are.
+        await expect(state).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
+        if (how === 'tap') { const box = await state.boundingBox(); expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44); await state.tap(); }
+        else await screen.mouse.move(0, 0);
+        await expect(reason).toHaveCount(0);
+        if (how === 'pointer') {
+          // From the keyboard it answers as soon as it has the focus, and goes with it.
+          await panel.getByRole('button', { name: 'Inspect', exact: true }).focus();
+          for (let press = 0; press < 12 && !await state.evaluate(node => node === document.activeElement); press += 1) await screen.keyboard.press('Tab');
+          await expect(state).toBeFocused();
+          await expect(reason).toHaveText(/you said so today$/);
+          await screen.keyboard.press('Tab');
+          await expect(reason).toHaveCount(0);
+        }
+        await expect(panel.getByRole('button', { name: /Your chance|Back to entry/ })).toHaveCount(0);
+      }
+    } finally { await touch.close(); }
+  });
 
 test('an answer that only just came is called neither right nor missed @inspector @review', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
@@ -143,6 +177,8 @@ test('an answer that only just came is called neither right nor missed @inspecto
   await installPackage(page);
   const document = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
   const known = await saveCard(client, 'anywhere');
+  // The line belongs to a state, so the learner has said something about the word before.
+  await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', { ...fromList, cue: [{ ch: 'text', v: 'anywhere' }] }));
   const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{
     packageId: english, targetId: known.item.item, packageRevision: known.packageRevision, capabilities: [`${english}:meaning`], source: null }] }));
   expect(session.encounter?.targets.map(target => target.link)).toEqual([mainLink(known, `${english}:meaning`)]);
@@ -154,9 +190,8 @@ test('an answer that only just came is called neither right nor missed @inspecto
   await page.goto(`/reader?id=${document.source.id}`);
   await page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^anywhere: / }).first().click();
   const panel = page.getByTestId('inspector-panel');
-  await panel.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await panel.getByRole('button', { name: 'Your chance', exact: true }).click();
-  await expect(panel.getByTestId('link-reason')).toHaveText(/: you only just had it right today$/);
+  await panel.getByRole('button', { name: /: why$/ }).hover();
+  await expect(page.getByTestId('tooltip')).toHaveText(/: you only just had it right today$/);
 });
 
 test('Progress shows how learning changes, or says that there is too little data @knowledge', async ({ page, nativeCore }) => {

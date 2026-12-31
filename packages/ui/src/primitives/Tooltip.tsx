@@ -13,6 +13,8 @@ type Surroundings = { readonly control: Bounds; readonly area: Bounds | null; re
 const hoverDelay = 500;
 // A touch has no pointer to leave the control: its reason stays long enough to read, then goes.
 const touchDuration = 4000;
+// The line a learner asked for by a tap is longer, and maybe not in their first language.
+const readDuration = 8000;
 // One hint shows at a time: opening another closes it, since a touch elsewhere never leaves the first control.
 let closeShown = () => {};
 
@@ -50,9 +52,9 @@ const measured = (target: Kept['target']) => new Promise<Bounds | null>(resolve 
 
 /** The one hint owner: names a control under a mouse pointer and, when the control is
  * unavailable, says why, to a touch as well. Screen readers get the same text through the
- * control's accessibility label and hint.
+ * control's accessibility label and hint; a `spoken` hint, which comes only when it is asked for, is read out itself.
  */
-export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string, quotes: InWriting = true) {
+export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string, quotes: InWriting = true, spoken = false) {
   const id = useId();
   const layer = useContext(HintLayerContext);
   // The hint is drawn elsewhere, where the language of the screen is not known.
@@ -104,8 +106,15 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
     },
   };
   // Without a hint the press stays with the control: a select opens through its own pointer handler.
-  if (!title) return { handlers: resting, tooltip: null };
+  /** Shows it at once: until the pointer or the focus leaves, and after a tap long enough to read. */
+  const open = () => {
+    if (timer.current) clearTimeout(timer.current);
+    show();
+    timer.current = inside.current ? null : setTimeout(hide, readDuration);
+  };
+  if (!title) return { handlers: resting, tooltip: null, open, hide };
   return {
+    open, hide,
     handlers: {
       ...resting,
       onPointerDown: hide,
@@ -115,7 +124,7 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
         timer.current = setTimeout(hide, touchDuration);
       },
     },
-    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} quotes={writing} surroundings={surroundings} /></Portal> : null,
+    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} quotes={writing} surroundings={surroundings} spoken={spoken} /></Portal> : null,
   };
 }
 
@@ -145,11 +154,11 @@ function place(size: { readonly width: number; readonly height: number }, { cont
     .reduce((best, next) => (cost(next) - cost(best) || distance(next) - distance(best)) < 0 ? next : best);
 }
 
-function Bubble({ title, detail, quotes, surroundings }: { readonly title: string; readonly detail?: string; readonly quotes: InWriting; readonly surroundings: Surroundings }) {
+function Bubble({ title, detail, quotes, surroundings, spoken }: { readonly title: string; readonly detail?: string; readonly quotes: InWriting; readonly surroundings: Surroundings; readonly spoken: boolean }) {
   const window = useWindowDimensions();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const { x: left, y: top } = size ? place(size, surroundings, window) : surroundings.control;
-  return <View pointerEvents="none" aria-hidden testID="tooltip" style={[styles.bubble, { left, top, opacity: size ? 1 : 0 }]}
+  return <View pointerEvents="none" aria-hidden={!spoken} accessibilityLiveRegion={spoken ? 'polite' : undefined} testID="tooltip" style={[styles.bubble, { left, top, opacity: size ? 1 : 0 }]}
     onLayout={event => {
       const { width, height } = event.nativeEvent.layout;
       setSize(current => current?.width === width && current.height === height ? current : { width, height });

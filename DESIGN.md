@@ -813,8 +813,8 @@ is read in, unless the picture names its own.
   where no answer can move it. A task with an answer field says it itself, so there the line waits for Reveal.
 - **The mix-up question** stands on the card that was missed, which keeps its answer, where the ratings stood: up to four guesses in
   the ratings' grid with the keys 1 to 4, one field for anything else, and Skip on Esc.
-- **State and chance are never visible together.** The state label stays beside the word. The chance has a view
-  of its own behind Inspect, "Your chance", which takes the place of the entry and of its footer. It is one line:
+- **A state says why when it is asked.** The state label stays beside the word and has no shape of a control. Pointed at,
+  tapped or reached with the keyboard it shows one line over the entry, and nothing else moves:
   "You'd know it about 9 in 10 times: you had it right 3 days ago". The last answer and its age carry it; the
   misses are named only where they explain a low chance. If it can lie anywhere, the line says that it is hard to say.
 - **Progress** starts with how words stay a week after a right answer, because that is the one number of the

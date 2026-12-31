@@ -181,6 +181,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export const Row = View;
             ${failureNoticeStub}
             export const Text = ({ children, accessibilityRole }) => <span role={accessibilityRole}>{children}</span>;
+            export const Explained = ({ name, children }) => <span title={name}>{children}</span>;
             export const Badge = ({ label }) => <span>{label}</span>;
             export const BulletList = ({ items }) => <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>;
             export const Button = React.forwardRef(({ label, accessibilityLabel, accessibilityState, disabled, onPress }, ref) =>

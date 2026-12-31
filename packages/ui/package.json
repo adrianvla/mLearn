@@ -20,6 +20,7 @@
     "./writing": "./src/primitives/Writing.tsx",
     "./avatar": "./src/Avatar.tsx",
     "./badge": "./src/Badge.tsx",
+    "./explained": "./src/primitives/Explained.tsx",
     "./bullet-list": "./src/BulletList.tsx",
     "./key": "./src/Key.tsx",
     "./progress": "./src/Progress.tsx",

@@ -331,7 +331,7 @@ test('what Inspect opens is in view at once, also from the end of the senses, an
   const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
   const inspector = page.getByTestId('inspector-panel'), body = page.getByTestId('inspector-body');
   const inspect = inspector.getByRole('button', { name: 'Inspect', exact: true });
-  const opened = ['Related', 'Your chance'].map(name => inspector.getByRole('button', { name, exact: true }));
+  const opened = ['Related'].map(name => inspector.getByRole('button', { name, exact: true }));
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await text.getByRole('button', { name: /^bridge: / }).click();
