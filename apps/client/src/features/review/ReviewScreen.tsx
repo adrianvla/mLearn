@@ -68,14 +68,18 @@ const sourceKindLabel = {
 const longAnswer = 48;
 
 /** Why an answer counts as assisted, in the learner's words. */
-const scaffoldLabels: Record<Extract<ScaffoldKind, string>, string> = {
-  inspector: 'looked up', source: 'source checked', solution_before: 'answer seen before', shown_again: 'seen just now',
-  cue: 'part of the question', solution: 'answer shown', sound_above: 'sound shown', meaning_beside: 'meaning shown',
-  card_front: 'front of the card',
-};
-const scaffoldLabel = (kind: ScaffoldKind) => typeof kind === 'string' ? scaffoldLabels[kind] : kind.package;
+function scaffoldLabel(kind: ScaffoldKind): string | null {
+  if (typeof kind !== 'string') return 'package' in kind ? null : kind satisfies never;
+  switch (kind) {
+    case 'inspector': return 'looked up';
+    case 'source': return 'source checked';
+    case 'solution_before': return 'answer seen before';
+    case 'shown_again': return 'seen just now';
+    case 'cue': case 'solution': case 'sound_above': case 'meaning_beside': case 'card_front': return null;
+  }
+}
 // Practice the learner chose is admitted as source-assisted: they picked it with its answer in view, before any source opens.
-function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string {
+function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string | null {
   if (kind !== 'source') return scaffoldLabel(kind);
   switch (mode.kind) {
     case 'collection_practice': return 'chosen by you';
@@ -697,8 +701,8 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.correction ? <Row>
               <Button label={`Keep ${ratingLabel(encounter.kept ?? [])}`} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
             </Row> : null}
-            {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.scaffolds
-              .map(kind => scaffoldReason(kind, session.mode)))].join(' · ')}</Text> : null}
+            {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>{['Assisted', ...new Set(encounter.conditions.scaffolds
+              .flatMap(kind => scaffoldReason(kind, session.mode) ?? []))].join(' · ')}</Text> : null}
             {saving}{saveFailure}
             {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
