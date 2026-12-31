@@ -37,11 +37,12 @@ jobs:
         run: bash tools/configure-ci-apt.sh
       - run: npx playwright install chromium --with-deps
       - name: Provide Linux CJK fonts
-        timeout-minutes: 5
+        timeout-minutes: 7
         shell: bash
         run: |
           set -euo pipefail
-          timeout 180s sudo apt-get --download-only install -y fonts-noto-cjk
+          # A slow mirror needed more than three minutes for what usually takes 20 seconds.
+          timeout 300s sudo apt-get --download-only install -y fonts-noto-cjk
           sudo apt-get --no-download install -y fonts-noto-cjk
           # Playwright's legacy WenQuanYi face has zero CJK vertical advances.
           sudo apt-get remove -y fonts-wqy-zenhei
@@ -136,11 +137,12 @@ jobs:
         run: bash tools/configure-ci-apt.sh
       - run: npx playwright install chromium --with-deps
       - name: Provide Linux CJK fonts and offline media fixture tooling
-        timeout-minutes: 5
+        timeout-minutes: 7
         shell: bash
         run: |
           set -euo pipefail
-          timeout 180s sudo apt-get --download-only install -y fonts-noto-cjk ffmpeg
+          # A slow mirror needed more than three minutes for what usually takes 20 seconds.
+          timeout 300s sudo apt-get --download-only install -y fonts-noto-cjk ffmpeg
           sudo apt-get --no-download install -y fonts-noto-cjk ffmpeg
           dpkg-query -W -f='${binary:Package} ${Version}\n' fonts-noto-cjk | tee verification/cjk-font-package.txt
           dpkg-query -W -f='${binary:Package} ${Version}\n' ffmpeg | tee verification/media-fixture-package.txt
