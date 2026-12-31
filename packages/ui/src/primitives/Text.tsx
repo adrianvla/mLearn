@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from 'react';
+import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Text as NativeText, type TextProps as NativeTextProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
@@ -6,7 +6,8 @@ import type { ResolvedTheme } from '@mlearn/theme';
 import type { Written } from '@mlearn/contracts';
 import { useTexts } from '@mlearn/texts/react';
 import { isPhrase, type Phrase, type Said, type Worded } from '@mlearn/texts';
-import { useShapes, type InWriting } from './Writing';
+import { useFitting } from './fitting';
+import { useShapes, useWritingTag, type InWriting } from './Writing';
 import { quotedParts, writtenParts } from './writingParts';
 
 type TextRole = keyof ResolvedTheme['typography'];
@@ -60,9 +61,31 @@ function plainText(children: Drawable): string | null {
     ? all.map(part => isPart(part) ? '' : String(part)).join('') : null;
 }
 type Props = Omit<WordsProps, 'style' | 'onPress' | 'onLongPress'> & { variant?: TextRole; muted?: boolean; tone?: Tone; align?: 'left' | 'center' | 'right'; tabIndex?: -1 | 0 };
-export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'body', muted = false, tone = 'content', align = 'left', tabIndex, ...props }, ref) {
-  return <Words {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
-    style={[styles.text(variant, muted, tone, align), tabIndex === -1 && styles.focusTarget]} />;
+/** Roles that show one word large. A word too long for its place takes the next step, and breaks only at the last. */
+const steps: { readonly [Role in TextRole]?: readonly TextRole[] } = {
+  reviewCueTablet: ['reviewCueTablet', 'reviewCue', 'reviewExampleTablet', 'reviewExample', 'reviewFocused'],
+  reviewCue: ['reviewCue', 'reviewExampleTablet', 'reviewExample', 'reviewFocused'],
+  reviewExampleTablet: ['reviewExampleTablet', 'reviewExample', 'reviewFocused'],
+  reviewExample: ['reviewExample', 'reviewFocused'],
+  reviewFocusedTablet: ['reviewFocusedTablet', 'reviewExample', 'reviewFocused'],
+  reviewFocused: ['reviewFocused'],
+};
+export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'body', ...props }, ref) {
+  const roles = steps[variant];
+  return roles ? <LargeText {...props} roles={roles} ref={ref} /> : <RoleText {...props} variant={variant} ref={ref} />;
+});
+const LargeText = forwardRef<NativeText, Omit<Props, 'variant'> & { readonly roles: readonly TextRole[] }>(function LargeText({ roles, ...props }, ref) {
+  const { theme } = useUnistyles();
+  const target = useRef<NativeText>(null);
+  useImperativeHandle(ref, () => target.current as NativeText);
+  const { step, breaks, onTextLayout } = useFitting(target, roles.map(role => theme.typography[role].fontSize), plainText(props.children) ?? '');
+  // Only a named language has rules for its syllables. The page's own would be the wrong ones.
+  const named = useWritingTag(props.writing) !== null || !!props.written?.length;
+  return <RoleText {...props} variant={roles[step]!} breaks={breaks && named} onTextLayout={onTextLayout} ref={target} />;
+});
+const RoleText = forwardRef<NativeText, Props & { readonly breaks?: boolean }>(function RoleText({ variant = 'body', muted = false, tone = 'content', align = 'left', tabIndex, breaks, ...props }, ref) {
+  return <Words {...props} {...(Platform.OS === 'android' && breaks ? { android_hyphenationFrequency: 'full' as const } : {})} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
+    style={[styles.text(variant, muted, tone, align), steps[variant] && styles.bounded, breaks && styles.hyphenated, tabIndex === -1 && styles.focusTarget]} />;
 });
 /** The roles drawn on media, a subtitle and the Inspector's: they take the media inks in every theme. */
 export const textOnMedia = (variant: string) => variant === 'subtitle' || variant.startsWith('inspection');
@@ -75,6 +98,8 @@ const styles = StyleSheet.create((theme) => ({
     textAlign: align,
     ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
   }),
+  bounded: { maxWidth: '100%' },
+  hyphenated: { _web: { hyphens: 'auto' } },
   // A tabIndex -1 heading only receives programmatic focus when a panel opens; it is not a control to outline.
   focusTarget: { _web: { outlineStyle: 'none' } },
 }));

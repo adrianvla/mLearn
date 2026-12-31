@@ -87,6 +87,7 @@ test('package-colored labels remain readable on content and media surfaces in bo
               return {...native, ..._web};
             }
             export const Platform = {OS:'web'};
+            export const useWindowDimensions = () => ({width:390,height:844});
             export const View = ({children,style}) => <div style={flatten(style)}>{children}</div>;
             export const Text = ({children,style}) => <span style={flatten(style)}>{children}</span>;
           ` : `

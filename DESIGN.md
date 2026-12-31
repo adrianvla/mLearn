@@ -770,7 +770,10 @@ implementation checkout. `FlashcardDisplay.css` centers a 500px card and gives
 the visible face a 300px minimum. The supplied M04 reference contract specifies
 40px ordinary cues, 24px examples and 20px focused cues; shared Text roles
 `reviewCue`, `reviewExample` and `reviewFocused` own these dimensions and scale
-with the learner's text preference. `RatingMatrix.css` uses 8px gaps and delegates
+with the learner's text preference. In these roles `Text` keeps every word inside
+its place: one that is too wide takes the next smaller step of the same scale
+(56, 40, 32, 24, 20px), and only at the last does it break, with a hyphen where the
+platform knows the rules of its language. `RatingMatrix.css` uses 8px gaps and delegates
 all interactive state to Button; native actions retain 44px targets.
 
 `Button.css:156-164` supplies Struggled's warning treatment: yellow

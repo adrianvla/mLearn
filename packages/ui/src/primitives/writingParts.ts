@@ -31,3 +31,10 @@ export function writtenParts(text: string, written: readonly Written[]) {
   if (end < bytes.length) parts.push({ text: cut(end, bytes.length), writing: null });
   return parts;
 }
+
+// Letters after which a line may end anywhere: Thai and Lao, Burmese, Khmer, and those of China, Japan and Korea. As ranges,
+// because the engine of the phones does not know every script by name.
+const unspaced = /[\u0E00-\u0EFF\u1000-\u109F\u1100-\u11FF\u1780-\u17FF\u2E80-\uA4CF\uAC00-\uD7FF\uF900-\uFAFF\uFF66-\uFFDC\u{1B000}-\u{1B16F}\u{20000}-\u{3FFFF}]/u;
+/** Whether a line ends inside a word that should have stayed whole. */
+export const splitsWord = (line: string, next: string): boolean => /[\p{L}\p{M}]$/u.test(line) && /^[\p{L}\p{M}]/u.test(next)
+  && !(unspaced.test(line.slice(-1)) && unspaced.test(next.slice(0, 1)));

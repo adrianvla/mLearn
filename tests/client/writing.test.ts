@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { quotedParts, writtenParts } from '../../packages/ui/src/primitives/writingParts';
+import { quotedParts, splitsWord, writtenParts } from '../../packages/ui/src/primitives/writingParts';
 import { desktopWritingFont, likelyWriting } from '../../apps/client/src/host/writingFont';
 
 const quoted = (text: string) => {
@@ -43,4 +43,10 @@ test('a font is looked for by the likeliest script and region, and a private nam
   const parts = (tag: string) => { const { language, script, region } = likelyWriting(tag); return [language, script, region]; };
   assert.deepEqual(['zh-Hans', 'zh-Hant', 'ja'].map(parts), [['zh', 'Hans', 'CN'], ['zh', 'Hant', 'TW'], ['ja', 'Jpan', 'JP']]);
   assert.deepEqual(likelyWriting('x-tide'), { tag: 'x-tide', language: 'x', script: null, region: null });
+});
+
+test('a line that ends inside a word is told from one that ends where its writing allows it', () => {
+  for (const [line, next] of [['Straßenbahn', 'haltestelle'], ['Достопримеча', 'тельность'], ['საქართ', 'ველო'], ['Kindergarten', 'è']]) assert.equal(splitsWord(line!, next!), true, line);
+  for (const [line, next] of [['tram ', 'stop'], ['Bus-', 'haltestelle'], ['東京都特別', '区交通'], ['スーパ', 'ー'], ['สถานี', 'รถไฟ'], ['word.', ''], ['3', '4']])
+    assert.equal(splitsWord(line!, next!), false, line);
 });
