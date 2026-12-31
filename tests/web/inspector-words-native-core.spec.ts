@@ -259,6 +259,9 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     expect(new Set(boxes.map(box => Math.round(box!.y))).size, 'one row').toBe(1);
     for (const box of boxes) expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
     await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+    // Nothing of the entry shows through the menu, as with the card.
+    const veil = (surface: Locator) => surface.evaluate(node => getComputedStyle(node).backdropFilter);
+    expect(await veil(page.getByTestId('menu-surface'))).toMatch(/blur/);
     await page.getByRole('menuitem', { name: 'mLearn card', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Open saved bridge', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
