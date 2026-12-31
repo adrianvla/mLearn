@@ -385,6 +385,9 @@ pub(super) fn timestamp(value: f64) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Leaves room for the rest of a response.
+pub(super) const PAGE_BYTES: usize = 320 * 1024;
+
 pub(super) fn messages(
     db: &Connection,
     owner: &ConversationId,
@@ -410,7 +413,7 @@ pub(super) fn messages(
     for key in keys.iter().take(CONVERSATION_MESSAGE_LIMIT) {
         let item = message(db, key)?;
         bytes += serde_json::to_vec(&item)?.len();
-        if bytes > 320 * 1024 {
+        if bytes > PAGE_BYTES {
             truncated = true;
             break;
         }
@@ -422,6 +425,45 @@ pub(super) fn messages(
         None
     };
     Ok(ConversationMessagePage { items, next })
+}
+
+/// The newest complete messages that are wanted, newest first, from a bounded number of pages. The
+/// position is where to go on, and it is there exactly if older messages were not looked at.
+pub(super) fn complete(
+    db: &Connection,
+    owner: &ConversationId,
+    before: Option<u32>,
+    walk: Walk,
+    wanted: impl Fn(&ConversationMessage) -> bool,
+) -> Result<(Vec<ConversationMessage>, Option<u32>), StorageError> {
+    let mut position = before;
+    let mut found = Vec::new();
+    let mut bytes = 0;
+    for _ in 0..walk.pages {
+        let page = messages(db, owner, position, "")?;
+        for item in page.items {
+            let sequence = item.sequence;
+            if item.status == ConversationContentStatus::Complete && wanted(&item) {
+                bytes += serde_json::to_vec(&item)?.len();
+                if found.len() == walk.messages || bytes > walk.bytes {
+                    return Ok((found, position));
+                }
+                found.push(item);
+            }
+            position = Some(sequence);
+        }
+        if page.next.is_none() {
+            return Ok((found, None));
+        }
+    }
+    Ok((found, position))
+}
+
+/// How much one walk through a conversation may read and give.
+pub(super) struct Walk {
+    pub pages: usize,
+    pub messages: usize,
+    pub bytes: usize,
 }
 
 pub(super) fn participants(

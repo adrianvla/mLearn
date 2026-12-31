@@ -224,21 +224,12 @@ pub(super) fn memory(
     if !current.participants.contains(contact) {
         return Err(invalid("This person is not in the conversation"));
     }
-    let mut cursor = before;
-    let mut items = Vec::new();
-    // Bounded scan: at most four message pages per request.
-    for _ in 0..4 {
-        let page = messages(db, owner, cursor, "")?;
-        items.extend(page.items.into_iter().filter(|item| {
-            item.status == ConversationContentStatus::Complete && witnessed(item, contact)
-        }));
-        cursor = page.next;
-        if cursor.is_none() || items.len() >= CONVERSATION_MESSAGE_LIMIT {
-            break;
-        }
-    }
-    items.truncate(CONVERSATION_MESSAGE_LIMIT);
-    let next = cursor.and(items.last().map(|item| item.sequence));
+    let walk = Walk {
+        pages: 4,
+        messages: CONVERSATION_MESSAGE_LIMIT,
+        bytes: PAGE_BYTES,
+    };
+    let (items, next) = complete(db, owner, before, walk, |item| witnessed(item, contact))?;
     Ok(ConversationMessagePage { items, next })
 }
 
