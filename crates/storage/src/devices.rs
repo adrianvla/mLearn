@@ -356,22 +356,28 @@ impl ProfileStore {
 
     pub fn device_conflicts(&self) -> Result<Vec<DeviceConflict>, StorageError> {
         let mut stmt = self.connection.prepare(
-            "SELECT kind,reason,datetime(at,'unixepoch') FROM (
-                SELECT kind,reason,at,rowid AS position FROM device_conflicts
+            "SELECT kind,reason,datetime(at,'unixepoch'),waits FROM (
+                SELECT kind,reason,at,rowid AS position,0 AS waits FROM device_conflicts
                 UNION ALL
-                SELECT CASE WHEN kind IN ('material_put','material_remove') THEN 'material' ELSE 'other' END,
-                    reason,at,sequence FROM device_held WHERE kind<>'exchange_origin')
+                SELECT kind,reason,at,sequence,1 FROM device_held WHERE kind<>?1)
              ORDER BY at DESC,position DESC LIMIT 20",
         )?;
         let rows = stmt
-            .query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?))
+            .query_map([EntryKind::ExchangeOrigin.name()?], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             })?
-            .collect::<Result<Vec<(String, String, String)>, _>>()?;
+            .collect::<Result<Vec<(String, String, String, bool)>, _>>()?;
         rows.into_iter()
-            .map(|(kind, reason, at)| {
+            .map(|(kind, reason, at, waits)| {
+                let kind = Value::String(kind);
                 Ok(DeviceConflict {
-                    kind: serde_json::from_value(Value::String(kind))?,
+                    kind: if waits {
+                        // Only a later version knows what a kind without a name here is.
+                        serde_json::from_value(kind)
+                            .map_or(DeviceConflictKind::Other, EntryKind::conflict)
+                    } else {
+                        serde_json::from_value(kind)?
+                    },
                     reason: serde_json::from_value(Value::String(reason))?,
                     at,
                 })

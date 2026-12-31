@@ -1245,6 +1245,27 @@ fn a_record_of_an_unknown_kind_is_kept_whole_and_listed() {
 }
 
 #[test]
+fn a_waiting_change_is_named_by_what_it_is() {
+    for (kind, named) in [
+        (EntryKind::Event, DeviceConflictKind::Knowledge),
+        (EntryKind::AnkiLayout, DeviceConflictKind::Material),
+        (EntryKind::MaterialPut, DeviceConflictKind::Material),
+    ] {
+        let (_dir, _a, mut b, peer) = two();
+        let entry = JournalEntry {
+            kind,
+            command_id: "unreadable".into(),
+            payload: json!({}),
+            clock: 1,
+        };
+        b.receive_entry(&peer, &entry).unwrap();
+        let waiting = b.device_conflicts().unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].kind, named, "{kind:?}");
+    }
+}
+
+#[test]
 fn unpairing_and_pairing_again_doubles_and_loses_nothing() {
     let (dir, mut a, mut b, peer) = two();
     let item = admission(&mut a, "river");
