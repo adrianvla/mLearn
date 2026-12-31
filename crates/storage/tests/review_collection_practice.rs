@@ -896,7 +896,7 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         let found = evidence(&store, said);
         let answer = found.iter().find(|one| one.at == "calibration").unwrap();
         assert!(answer.undone);
-        assert!(matches!(answer.what, Told::Answered { helped, .. } if helped == assisted));
+        assert!(matches!(answer.what, EvidenceKind::Answered { helped, .. } if helped == assisted));
     }
 }
 

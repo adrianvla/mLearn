@@ -16,7 +16,7 @@ pub use lineage::Lineage;
 pub use names::{Dot, End, EventId, Link, LinkEnd, LinkUse, Place, WritingTag};
 pub use need::{All, Any, Need};
 pub use reader::{
-    LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, Told, meetings, settled,
+    Finding, LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, meetings, settled,
     statements,
 };
 pub use standing::{KnowledgeState, Mark, Standing};

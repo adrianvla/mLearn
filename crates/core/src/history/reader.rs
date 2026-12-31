@@ -24,8 +24,9 @@ pub struct Outcome {
     pub help: Option<Option<Share>>,
 }
 
+/// What one answer or statement comes down to for one link.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Told {
+pub enum Finding {
     Said(Said),
     /// The weakest result of each judge, the most reliable judge first, and the unaided
     /// one that counts as evidence, if there is one.
@@ -45,7 +46,7 @@ pub struct Statement {
     pub id: EventId,
     /// The moment it counts. Only for the order; "how long ago" uses the event's own time.
     pub at: i64,
-    pub told: Told,
+    pub finding: Finding,
 }
 
 /// How often a dot was in front of the learner. It never changes what they know.
@@ -120,11 +121,11 @@ pub fn statements(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) 
     let mut found = Vec::new();
     for record in records {
         let edits = changes.get(&record.id).map_or(&[][..], Vec::as_slice);
-        let told = match &record.event {
+        let findings = match &record.event {
             Event::Say(say) if !is_gone(edits) => {
                 let about = say.said.on().iter().any(|on| names.is_same(on, link));
                 if about {
-                    vec![Told::Said(say.said.clone())]
+                    vec![Finding::Said(say.said.clone())]
                 } else {
                     Vec::new()
                 }
@@ -135,20 +136,20 @@ pub fn statements(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) 
                 link,
                 names,
             }
-            .told(),
+            .findings(),
             _ => Vec::new(),
         };
         let at = order(
             record,
             |place| matches!(place, Place::Link(on) if names.is_same(on, link)),
         );
-        found.extend(told.into_iter().map(|told| (at, told)));
+        found.extend(findings.into_iter().map(|finding| (at, finding)));
     }
     found.sort_by(|one, other| one.0.cmp(&other.0));
-    let statement = |((at, _, _, id), told): (Order<'_>, Told)| Statement {
+    let statement = |((at, _, _, id), finding): (Order<'_>, Finding)| Statement {
         id: id.clone(),
         at,
-        told,
+        finding,
     };
     found.into_iter().map(statement).collect()
 }
@@ -192,11 +193,13 @@ pub fn settled(id: &EventId, names: &Lineage<LinkEnd>, records: &[Record]) -> Op
     })
 }
 
-fn right(told: &[Statement]) -> Option<bool> {
-    told.iter().find_map(|statement| match &statement.told {
-        Told::Result { clear, .. } => clear.map(|(_, got)| got == Got::Right),
-        _ => None,
-    })
+fn right(statements: &[Statement]) -> Option<bool> {
+    statements
+        .iter()
+        .find_map(|statement| match &statement.finding {
+            Finding::Result { clear, .. } => clear.map(|(_, got)| got == Got::Right),
+            _ => None,
+        })
 }
 
 fn is_gone(changes: &[&Change]) -> bool {
@@ -276,9 +279,9 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn told(&self) -> Vec<Told> {
+    fn findings(&self) -> Vec<Finding> {
         let luck = self.luck();
-        let (mut results, mut told, mut given) = (Vec::new(), Vec::new(), false);
+        let (mut results, mut findings, mut given) = (Vec::new(), Vec::new(), false);
         for part in &self.parts {
             let uses = part.need.uses();
             let mine = |link: &&&LinkUse| self.names.is_same(&link.of, self.link);
@@ -304,7 +307,7 @@ impl Reading<'_> {
             let said = part.how.map(|how| how.way);
             let partly_given = part.got == Got::Part && left.len() < uses.len();
             if self.abilities(&left).len() > 1 || partly_given {
-                told.push(Told::Joint(outcome(&left, said)));
+                findings.push(Finding::Joint(outcome(&left, said)));
             } else {
                 let way = said.filter(|way| *way != Way::Remembered);
                 let way = way
@@ -314,11 +317,11 @@ impl Reading<'_> {
             }
         }
         if !results.is_empty() {
-            told.insert(0, result(&results));
+            findings.insert(0, result(&results));
         } else if given {
-            told.push(Told::Given);
+            findings.push(Finding::Given);
         }
-        told
+        findings
     }
 
     /// "Worked out" and "lucky", said by the learner, hold for that link in the whole answer.
@@ -388,7 +391,7 @@ impl Reading<'_> {
 }
 
 /// The weakest result of each judge, and the weakest unaided one of the most reliable judge.
-fn result(results: &[Outcome]) -> Told {
+fn result(results: &[Outcome]) -> Finding {
     let judges = [Judge::Check, Judge::Learner, Judge::Outside];
     let weakest = |judge: Judge, only: &dyn Fn(&&Outcome) -> bool| {
         let mine = results.iter().filter(|result| result.judge == judge);
@@ -399,7 +402,7 @@ fn result(results: &[Outcome]) -> Told {
         let remembered = !matches!(result.way, Some(Way::WorkedOut | Way::Lucky));
         result.help.is_none() && (remembered || result.got == Got::Wrong)
     };
-    Told::Result {
+    Finding::Result {
         outcomes: judges
             .iter()
             .filter_map(|judge| weakest(*judge, &|_| true))

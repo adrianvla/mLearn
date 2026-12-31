@@ -1,7 +1,7 @@
 //! Every worked example of the knowledge plan, and the rules that decide between events.
 use mlearn_core::history::{
     Dot, Event, EventId, Got, Judge, KnowledgeState, Lineage, LinkEnd, MAX_EVENT_BYTES, Outcome,
-    Record, Refused, Said, Share, Standing, Statement, Told, Way, WritingTag, meetings, statements,
+    Record, Refused, Said, Share, Standing, Statement, Finding, Way, WritingTag, meetings, statements,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -103,20 +103,20 @@ fn summary(found: &[Statement]) -> Expected {
         given: 0,
     };
     for statement in found {
-        match &statement.told {
-            Told::Said(Said::Known(_)) => out.said = Some("known".into()),
-            Told::Said(Said::Unknown(_)) => out.said = Some("unknown".into()),
-            Told::Said(Said::Withdraw(_)) => out.said = None,
-            Told::Said(_) => {}
-            Told::Result { outcomes, .. } => {
+        match &statement.finding {
+            Finding::Said(Said::Known(_)) => out.said = Some("known".into()),
+            Finding::Said(Said::Unknown(_)) => out.said = Some("unknown".into()),
+            Finding::Said(Said::Withdraw(_)) => out.said = None,
+            Finding::Said(_) => {}
+            Finding::Result { outcomes, .. } => {
                 let shown = &outcomes[0];
                 let worked = matches!(shown.way, Some(Way::WorkedOut | Way::Lucky));
                 out.good += usize::from(shown.got == Got::Right && shown.help.is_none() && !worked);
                 out.bad += usize::from(shown.got == Got::Wrong);
                 out.got = Some(word(shown));
             }
-            Told::Joint(outcome) => out.joint.push(word(outcome)),
-            Told::Given => out.given += 1,
+            Finding::Joint(outcome) => out.joint.push(word(outcome)),
+            Finding::Given => out.given += 1,
         }
     }
     out

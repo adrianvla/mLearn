@@ -366,7 +366,7 @@ fn main() {
         RelatedBridge::decl(),
         RelatedPage::decl(),
         EvidenceQuery::decl(),
-        Told::decl(),
+        EvidenceKind::decl(),
         Evidence::decl(),
         EvidencePage::decl(),
         TapKind::decl(),

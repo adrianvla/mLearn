@@ -1,5 +1,5 @@
 //! The five states, from the newest clear evidence.
-use super::{Got, Judge, Said, Statement, Told};
+use super::{Finding, Got, Judge, Said, Statement};
 use serde::{Deserialize, Serialize};
 
 /// "Inferred" is shown with a "?": it comes from mLearn, not from the learner.
@@ -60,23 +60,23 @@ impl Standing {
     /// Adds a statement that counts later than everything taken before.
     pub fn take(&mut self, statement: &Statement) {
         let at = statement.at;
-        match &statement.told {
-            Told::Said(Said::Known(_)) => {
+        match &statement.finding {
+            Finding::Said(Said::Known(_)) => {
                 self.said = Some(Mark {
                     state: KnowledgeState::Known,
                     at,
                 });
             }
-            Told::Said(Said::Unknown(_)) => {
+            Finding::Said(Said::Unknown(_)) => {
                 self.said = Some(Mark {
                     state: KnowledgeState::Unknown,
                     at,
                 });
             }
-            Told::Said(Said::Withdraw(_)) => self.said = None,
-            Told::Said(Said::Wrong(_)) => *self = Self::default(),
-            Told::Said(Said::Hook { .. } | Said::Mixed { .. } | Said::Bad { .. }) => {}
-            Told::Result { outcomes, clear } => {
+            Finding::Said(Said::Withdraw(_)) => self.said = None,
+            Finding::Said(Said::Wrong(_)) => *self = Self::default(),
+            Finding::Said(Said::Hook { .. } | Said::Mixed { .. } | Said::Bad { .. }) => {}
+            Finding::Result { outcomes, clear } => {
                 self.tested |= outcomes.iter().any(|outcome| {
                     outcome.help.is_none() && !matches!(outcome.got, Got::Skip | Got::Unjudged)
                 });
@@ -84,7 +84,7 @@ impl Standing {
                     self.answer = Some(Mark { state, at });
                 }
             }
-            Told::Joint(_) | Told::Given => {}
+            Finding::Joint(_) | Finding::Given => {}
         }
     }
 

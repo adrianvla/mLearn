@@ -200,7 +200,7 @@ fn the_package_judges_a_typed_answer_until_the_learner_corrects_it() {
         assert!(found[0].corrected && !found[0].undone);
         assert!(matches!(
             &found[0].what,
-            Told::Answered {
+            EvidenceKind::Answered {
                 got: Got::Wrong,
                 judge: Judge::Learner,
                 ..
@@ -254,7 +254,7 @@ fn revealing_before_capture_keeps_accepted_answers_unassessed() {
     assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     let found = evidence(&store, "meaning");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].what, Told::Given);
+    assert_eq!(found[0].what, EvidenceKind::Given);
 }
 
 #[test]

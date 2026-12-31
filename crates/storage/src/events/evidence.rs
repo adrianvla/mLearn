@@ -2,10 +2,10 @@
 use super::views;
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{
-    Evidence, EvidencePage, EvidenceQuery, TapKind, Told as Shown,
+    Evidence, EvidenceKind, EvidencePage, EvidenceQuery, TapKind,
     history::{
-        Answer, Change, Event, EventId, Lineage, LinkEnd, Outcome, Place, Record, Response, Said,
-        Standing, Statement, Told, Way,
+        Answer, Change, Event, EventId, Finding, Lineage, LinkEnd, Outcome, Place, Record,
+        Response, Said, Standing, Statement, Way,
     },
 };
 
@@ -43,8 +43,8 @@ fn given(answer: &Answer) -> Option<String> {
     }
 }
 
-fn answered(outcome: &Outcome, answer: &Answer, soon: bool) -> Shown {
-    Shown::Answered {
+fn answered(outcome: &Outcome, answer: &Answer, soon: bool) -> EvidenceKind {
+    EvidenceKind::Answered {
         got: outcome.got,
         judge: outcome.judge,
         helped: outcome.help.is_some() || soon,
@@ -55,19 +55,19 @@ fn answered(outcome: &Outcome, answer: &Answer, soon: bool) -> Shown {
 
 /// Nothing for what never says anything about a state, such as a memory hook. `soon`: it came so
 /// soon after the solution was shown that it proves nothing.
-fn shown(told: &Told, event: &Event, soon: bool) -> Option<Shown> {
-    let said = |said| Some(Shown::Said { said });
-    match (told, event) {
-        (Told::Said(Said::Known(_)), _) => said(TapKind::Known),
-        (Told::Said(Said::Unknown(_)), _) => said(TapKind::Unknown),
-        (Told::Said(Said::Withdraw(_)), _) => said(TapKind::Withdraw),
-        (Told::Said(Said::Wrong(_)), _) => said(TapKind::Wrong),
-        (Told::Result { outcomes, .. }, Event::Answer(answer)) => {
+fn kind(finding: &Finding, event: &Event, soon: bool) -> Option<EvidenceKind> {
+    let said = |said| Some(EvidenceKind::Said { said });
+    match (finding, event) {
+        (Finding::Said(Said::Known(_)), _) => said(TapKind::Known),
+        (Finding::Said(Said::Unknown(_)), _) => said(TapKind::Unknown),
+        (Finding::Said(Said::Withdraw(_)), _) => said(TapKind::Withdraw),
+        (Finding::Said(Said::Wrong(_)), _) => said(TapKind::Wrong),
+        (Finding::Result { outcomes, .. }, Event::Answer(answer)) => {
             let first = outcomes.first();
             first.map(|outcome| answered(outcome, answer, soon))
         }
-        (Told::Joint(outcome), Event::Answer(answer)) => Some(answered(outcome, answer, soon)),
-        (Told::Given, _) => Some(Shown::Given),
+        (Finding::Joint(outcome), Event::Answer(answer)) => Some(answered(outcome, answer, soon)),
+        (Finding::Given, _) => Some(EvidenceKind::Given),
         _ => None,
     }
 }
@@ -97,7 +97,7 @@ fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec
         let mut all = told.iter().chain(&alone);
         let what = all.find(|statement| statement.id == record.id);
         let soon = !undone && !proving.iter().any(|statement| statement.id == record.id);
-        let Some(what) = what.and_then(|what| shown(&what.told, &record.event, soon)) else {
+        let Some(what) = what.and_then(|what| kind(&what.finding, &record.event, soon)) else {
             continue;
         };
         let corrected = records.iter().any(|other| {

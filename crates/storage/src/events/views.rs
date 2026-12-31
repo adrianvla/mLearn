@@ -2,8 +2,8 @@
 use super::{Names, read};
 use crate::{StorageError, candidates::marked, review_admission::FRESH};
 use mlearn_core::history::{
-    Answer, Change, Dot, Edit, Event, EventId, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
-    Said, Standing, Statement, Told, statements,
+    Answer, Change, Dot, Edit, Event, EventId, Finding, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
+    Said, Standing, Statement, statements,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
@@ -344,7 +344,7 @@ pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record])
     }
     if is_shown {
         let missed = statements(link, names, &cold).into_iter();
-        let missed = missed.filter(|statement| is_missed(&statement.told));
+        let missed = missed.filter(|statement| is_missed(&statement.finding));
         let missed: BTreeSet<_> = missed.map(|statement| statement.id).collect();
         for (cold, record) in cold.iter_mut().zip(records) {
             if !missed.contains(&record.id) {
@@ -355,8 +355,8 @@ pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record])
     statements(link, names, &cold)
 }
 
-fn is_missed(told: &Told) -> bool {
-    let Told::Result { clear, .. } = told else {
+fn is_missed(finding: &Finding) -> bool {
+    let Finding::Result { clear, .. } = finding else {
         return false;
     };
     matches!(clear, Some((_, Got::Wrong)))
@@ -377,10 +377,11 @@ pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement
             let near = at - FRESH_MS + 1..at + FRESH_MS;
             shown.range(near).next().is_some()
         });
-        if !matches!(statement.told, Told::Said(_)) {
+        if !matches!(statement.finding, Finding::Said(_)) {
             shown.extend(at);
         }
-        if !is_soon || is_missed(&statement.told) || matches!(statement.told, Told::Said(_)) {
+        let is_said = matches!(statement.finding, Finding::Said(_));
+        if !is_soon || is_missed(&statement.finding) || is_said {
             proving.push(statement);
         }
     }

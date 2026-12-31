@@ -143,7 +143,7 @@ record!(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum Told {
+pub enum EvidenceKind {
     Said {
         said: TapKind,
     },
@@ -169,7 +169,7 @@ record!(Evidence {
     /// The environment, such as review or inspector.
     at: String,
     imported: bool,
-    what: Told,
+    what: EvidenceKind,
     undone: bool,
     corrected: bool,
     /// The state rests on it.

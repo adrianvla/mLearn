@@ -414,7 +414,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
         panic!("one answer")
     };
     assert!(answer.now);
-    let Told::Answered {
+    let EvidenceKind::Answered {
         got,
         judge,
         response,
@@ -731,7 +731,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
     };
     assert!(matches!(
         answer.what,
-        Told::Answered {
+        EvidenceKind::Answered {
             got: history::Got::Right,
             judge: history::Judge::Check,
             ..

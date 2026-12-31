@@ -1278,7 +1278,7 @@ export type RelatedPage = { center: KnownItem, related: Array<KnownItem>, bridge
 
 export type EvidenceQuery = { link: LinkEnd, after: string | null, };
 
-export type Told = { "kind": "said", said: TapKind, } | { "kind": "answered", got: Got, judge: Judge,
+export type EvidenceKind = { "kind": "said", said: TapKind, } | { "kind": "answered", got: Got, judge: Judge,
 /**
  * Something gave a part of it away, or nobody knows whether there was help.
  */
@@ -1300,7 +1300,7 @@ t: number,
 /**
  * The environment, such as review or inspector.
  */
-at: string, imported: boolean, what: Told, undone: boolean, corrected: boolean,
+at: string, imported: boolean, what: EvidenceKind, undone: boolean, corrected: boolean,
 /**
  * The state rests on it.
  */

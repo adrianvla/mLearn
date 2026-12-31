@@ -1,6 +1,6 @@
 //! The learner history through a real profile file.
 use mlearn_core::{
-    EvidencePage, EvidenceQuery, Told,
+    EvidenceKind, EvidencePage, EvidenceQuery,
     history::{Change, Dot, Edit, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Stamp},
 };
 use mlearn_storage::{Clock, ProfileStore};
@@ -204,7 +204,7 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
     assert_eq!(current(&page), (KnowledgeState::Known, name("tap")));
     assert!(matches!(
         page.items[0].what,
-        Told::Answered { helped: true, .. }
+        EvidenceKind::Answered { helped: true, .. }
     ));
     let page = save("slip", 4, &|stamp| answer(stamp, "wrong", "self", &[]));
     assert_eq!(current(&page), (KnowledgeState::Unknown, name("slip")));
@@ -222,7 +222,7 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
     assert_eq!(page.items.len(), 4, "undoing is not a fifth entry");
     let slip = &page.items[0];
     assert!(slip.undone);
-    let was = Told::Answered {
+    let was = EvidenceKind::Answered {
         got: Got::Wrong,
         judge: Judge::Learner,
         helped: false,
@@ -274,8 +274,14 @@ fn a_right_answer_soon_after_a_miss_is_shown_as_helped_also_after_a_restart() {
         panic!("two answers")
     };
     assert!((missed.now, soon.now) == (true, false));
-    assert!(matches!(soon.what, Told::Answered { helped: true, .. }));
-    assert!(matches!(missed.what, Told::Answered { helped: false, .. }));
+    assert!(matches!(
+        soon.what,
+        EvidenceKind::Answered { helped: true, .. }
+    ));
+    assert!(matches!(
+        missed.what,
+        EvidenceKind::Answered { helped: false, .. }
+    ));
     drop(store);
     let store = ProfileStore::open(&path).expect("the same profile");
     assert_eq!(store.evidence(&query).expect("a page"), page);

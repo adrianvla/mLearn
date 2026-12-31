@@ -3,8 +3,8 @@ use crate::curve::Grade;
 use crate::index::{Index, LinkId, Tree};
 use crate::mix_up::weight;
 use mlearn_core::history::{
-    All, Answer, Any, Change, Event, EventId, Got, Judge, LinkEnd, Need, Outcome, Place, Record,
-    Response, Said, Share, Statement, Told, Way, statements,
+    All, Answer, Any, Change, Event, EventId, Finding, Got, Judge, LinkEnd, Need, Outcome, Place,
+    Record, Response, Said, Share, Statement, Way, statements,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -325,9 +325,9 @@ fn told_alone(
 
 /// The result of the most reliable judge.
 fn best(told: Option<&Vec<Statement>>) -> Option<&Outcome> {
-    told?.iter().find_map(|statement| match &statement.told {
-        Told::Result { outcomes, .. } => outcomes.first(),
-        Told::Joint(_) | Told::Said(_) | Told::Given => None,
+    told?.iter().find_map(|statement| match &statement.finding {
+        Finding::Result { outcomes, .. } => outcomes.first(),
+        Finding::Joint(_) | Finding::Said(_) | Finding::Given => None,
     })
 }
 
@@ -343,14 +343,16 @@ fn grow(need: &Need, told: &ToldOf, index: &mut Index) -> Tree {
 }
 
 fn help(told: Option<&Vec<Statement>>) -> Option<Share> {
-    let shares = told?.iter().filter_map(|statement| match &statement.told {
-        Told::Given => Some(Share::All),
-        Told::Joint(outcome) => outcome.help.flatten(),
-        Told::Result { outcomes, .. } => {
-            outcomes.first().and_then(|outcome| outcome.help.flatten())
-        }
-        Told::Said(_) => None,
-    });
+    let shares = told?
+        .iter()
+        .filter_map(|statement| match &statement.finding {
+            Finding::Given => Some(Share::All),
+            Finding::Joint(outcome) => outcome.help.flatten(),
+            Finding::Result { outcomes, .. } => {
+                outcomes.first().and_then(|outcome| outcome.help.flatten())
+            }
+            Finding::Said(_) => None,
+        });
     shares.max()
 }
 

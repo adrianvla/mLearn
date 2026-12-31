@@ -125,7 +125,7 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
     assert!(found[0].corrected && !found[0].undone && found[0].now);
     assert_eq!(
         found[0].what,
-        Told::Answered {
+        EvidenceKind::Answered {
             got: Got::Wrong,
             judge: Judge::Learner,
             helped: false,
