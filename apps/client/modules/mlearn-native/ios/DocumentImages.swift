@@ -1,6 +1,7 @@
 import Foundation
 
 // One accepted source image, never an arbitrary renderer path or a binary cache.
+// The runtime has checked how large it may be.
 struct DocumentImageLocation: Decodable {
   let sourceId: String
   let resourceId: String
@@ -10,7 +11,7 @@ struct DocumentImageLocation: Decodable {
 
   func uri() throws -> String {
     guard ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"].contains(mimeType),
-          byteLength > 0, byteLength <= 2 * 1024 * 1024 else {
+          byteLength > 0 else {
       throw MediaProviderError.failed("Document resource is not a bounded supported image.")
     }
     let url = URL(fileURLWithPath: path)

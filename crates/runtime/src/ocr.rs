@@ -81,7 +81,9 @@ impl Runtime {
             .document_resource(source_id, resource_id)
             .map_err(storage)?
             .ok_or_else(|| Failure::Operation("Image page resource is unavailable".into()))?;
-        if registered.byte_length == 0 || registered.byte_length > 8 * 1024 * 1024 {
+        if registered.byte_length == 0
+            || registered.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES
+        {
             return Err(Failure::Operation(
                 "Original image/PDF exceeds the 8 MiB input bound".into(),
             ));

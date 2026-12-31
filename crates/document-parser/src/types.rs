@@ -24,7 +24,8 @@ impl Default for Limits {
             // paragraphs; one entry stays within the storage per-resource bound.
             input_bytes: 64 * 1024 * 1024,
             entries: 2048,
-            entry_bytes: 8 * 1024 * 1024,
+            // A picture is one entry.
+            entry_bytes: mlearn_core::DOCUMENT_PICTURE_BYTES as usize,
             expanded_bytes: 160 * 1024 * 1024,
             expansion_ratio: 100,
             xml_depth: 32,

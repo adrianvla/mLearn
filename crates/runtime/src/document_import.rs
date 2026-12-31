@@ -17,7 +17,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) const INPUT_BYTES: usize = 8 * 1024 * 1024;
+const INPUT_BYTES: usize = mlearn_core::DOCUMENT_PICTURE_BYTES as usize;
 /// Reflowable books (TXT/EPUB) carry their images inside one file; PDFs keep the
 /// page-raster bound shared with recognition.
 const REFLOWABLE_BYTES: usize = 64 * 1024 * 1024;

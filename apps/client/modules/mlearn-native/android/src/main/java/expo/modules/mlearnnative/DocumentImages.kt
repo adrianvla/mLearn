@@ -4,12 +4,12 @@ import android.util.Base64
 import org.json.JSONObject
 import java.io.File
 
-// Runtime IDs are resolved before this boundary; no renderer-supplied paths.
+// Runtime IDs are resolved and the size is bounded before this boundary; no renderer-supplied paths.
 internal fun documentImageUri(location: JSONObject): String {
   val mime = location.getString("mimeType")
   val length = location.getLong("byteLength")
   check(mime in setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml") &&
-    length in 1..(2L * 1024 * 1024)) { "Document resource is not a bounded supported image." }
+    length > 0) { "Document resource is not a bounded supported image." }
   val file = File(location.getString("path"))
   check(file.isFile && file.length() == length) { "Document image size changed." }
   val bytes = ByteArray(length.toInt() + 1)

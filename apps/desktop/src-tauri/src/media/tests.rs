@@ -160,10 +160,14 @@ fn document_image_get_and_range_use_registry_mime_and_existing_http_protection()
 #[test]
 fn document_transport_rejects_nonimages_oversized_and_changed_bytes() {
     // Given canonical source bytes and invalid image size/identity metadata.
+    let largest = mlearn_core::DOCUMENT_PICTURE_BYTES;
+    let shown = Fixture::document(vec![42; largest as usize], "image/png", largest);
+    let (status, _, body) = shown.request("GET", &shown.path, "");
+    assert_eq!((status, body.len()), (200, largest as usize));
     for (mime, declared, actual, expected) in [
         ("application/pdf", 3, 3, 415),
         ("image/png", 0, 3, 415),
-        ("image/png", 2 * 1024 * 1024 + 1, 3, 415),
+        ("image/png", largest + 1, 3, 415),
         ("image/png", 3, 4, 404),
     ] {
         let fixture = Fixture::document(vec![42; actual], mime, declared);

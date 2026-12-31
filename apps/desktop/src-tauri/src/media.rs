@@ -420,7 +420,7 @@ async fn respond(
                 location.mime_type.as_str(),
                 "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/svg+xml"
             ) || location.byte_length == 0
-                || location.byte_length > 2 * 1024 * 1024
+                || location.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES
             {
                 return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
             }
@@ -448,7 +448,7 @@ async fn respond(
         return Err(StatusCode::NOT_FOUND);
     }
     let length = metadata.len();
-    if document_length.is_some_and(|expected| expected != length || length > 2 * 1024 * 1024) {
+    if document_length.is_some_and(|expected| expected != length) {
         return Err(StatusCode::NOT_FOUND);
     }
     // RFC 9110: Range is defined for GET, and is ignored on HEAD.

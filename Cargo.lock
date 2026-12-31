@@ -3419,6 +3419,7 @@ version = "3.0.0-dev.0"
 dependencies = [
  "cssparser",
  "lopdf",
+ "mlearn-core",
  "mlearn-document-pdf-guest",
  "mlearn-language-host",
  "percent-encoding",
