@@ -5,8 +5,6 @@ import { readingSegments, segmentContour } from '@mlearn/ui/reading-segments';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
 import { useScopedTextColoring } from './textColoringContext';
 
-export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
-
 /** Static source remains text; only an actual activation makes it a control. */
 export function LinguisticWord({ text, presentation, variant = 'body', activation, labelled = false, status, marked }: LinguisticWordProps) {
     const scale = useInlineLevelScale();

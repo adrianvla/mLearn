@@ -1,5 +1,5 @@
 export { LinguisticWord } from './LinguisticWord';
-export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord';
+export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
 export { Pronunciation } from './Pronunciation';
 export { meaningLine, readable } from './meaning';
 export { languageName, languageOption } from './languageName';
