@@ -70,6 +70,8 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     }
     await page.getByRole('button', { name: 'Retry practice', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toBeVisible();
+    // What is asked stands there before Reveal, as in Review.
+    await expect(page.getByTestId('review-cue').getByText('Meaning', { exact: true })).toBeVisible();
     // Then retry recovers one exact session, never a save or an unassisted attempt.
     expect(starts).toHaveLength(2);
     expect(starts[0]).toBe(starts[1]);

@@ -570,8 +570,8 @@ function ReviewWorkspace({ client, media, speech }: {
   const saving = pending ? <Text accessibilityLiveRegion="polite" muted={gettingReady}>{gettingReady ? 'Getting ready…' : `Saving ${purpose}…`}</Text> : null;
   // Within an item, saving and its failure sit between the card and the rating that caused them; a mix-up has them below.
   const besideItem = session?.state === 'active' && (!!encounter || !!session.mixUp);
-  // What is asked, said from the start. A task says it itself, and its labels may name the answer.
-  const isAskedOpenly = !!encounter && (!encounter.task || encounter.conditions.revealed);
+  // What is asked, said from the start. A task with an answer field says it itself, and its labels may name the answer.
+  const isAskedOpenly = !!encounter && (!requiresCapture || encounter.conditions.revealed);
   const answerText = (answer: string, writing: ReviewEncounter['answerWriting']) =>
     <Text testID="review-answer" selectable align="center" variant={answer.length > longAnswer
       ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'} written={writing}>{answer}</Text>;

@@ -810,7 +810,7 @@ is read in, unless the picture names its own.
   "You ended Review.", "There is nothing more to review right now." or "The other words were just seen and come later."
   There are no due dates and no counts of waiting cards.
 - **What is asked** stands in one muted line at the top of the card ("Meaning · Reading"), before Reveal and after it,
-  where no answer can move it. A task says it itself, so there the line waits for Reveal.
+  where no answer can move it. A task with an answer field says it itself, so there the line waits for Reveal.
 - **The mix-up question** stands on the card that was missed, which keeps its answer, where the ratings stood: up to four guesses in
   the ratings' grid with the keys 1 to 4, one field for anything else, and Skip on Esc.
 - **State and chance are never visible together.** The state label stays beside the word. The chance has a view
