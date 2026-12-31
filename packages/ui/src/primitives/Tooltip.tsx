@@ -105,13 +105,13 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
       hide();
     },
   };
-  // Without a hint the press stays with the control: a select opens through its own pointer handler.
   /** Shows it at once: until the pointer or the focus leaves, and after a tap long enough to read. */
   const open = () => {
     if (timer.current) clearTimeout(timer.current);
     show();
     timer.current = inside.current ? null : setTimeout(hide, readDuration);
   };
+  // Without a hint the press stays with the control: a select opens through its own pointer handler.
   if (!title) return { handlers: resting, tooltip: null, open, hide };
   return {
     open, hide,
