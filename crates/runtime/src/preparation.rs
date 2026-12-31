@@ -154,6 +154,7 @@ impl Runtime {
             request @ (Request::ResumeDocument { .. }
             | Request::RecentDocuments
             | Request::DocumentWindow { .. }
+            | Request::DocumentPassages { .. }
             | Request::DocumentContents { .. }
             | Request::SearchDocument { .. }
             | Request::CheckpointDocument { .. }
@@ -573,7 +574,9 @@ impl Runtime {
             | Request::SaveKeptMeetings
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }
-            | Request::SaveStarCollapse { .. }) => {
+            | Request::SaveStarCollapse { .. }
+            | Request::ChooseLearningLanguage { .. }
+            | Request::ShowPageRail { .. }) => {
                 Ok(Prepared::Immediate(Box::new(self.metadata(request)?)))
             }
         }

@@ -1,4 +1,4 @@
-import type { AnalyzedToken, DocumentAnalyzedBlock, DocumentBlock, DocumentPosition, DocumentRecord, SourceAnchor, SourceReading } from '@mlearn/contracts';
+import type { AnalyzedToken, DocumentAnalyzedBlock, DocumentBlock, DocumentPosition, DocumentRecord, DocumentWindow, SourceAnchor, SourceReading } from '@mlearn/contracts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -38,6 +38,8 @@ export type DocumentPhrase = {
     readonly end: number;
     readonly text: string;
     readonly token?: AnalyzedToken;
+    /** The end of a page went through it. */
+    readonly cut?: true;
 };
 export type DocumentSegment = {
     readonly text: string;
@@ -77,6 +79,40 @@ export function documentSegments(block: DocumentBlock, analyses: readonly Docume
         if (at < range.end) phrases.push({ start: at, end: range.end, text: decoder.decode(bytes.subarray(at, range.end)) });
         return { text: decoder.decode(bytes.subarray(range.start, range.end)), reading: range.reading, phrases };
     });
+}
+
+/** What of them lies between two places in the text of their passage. */
+export function sliceSegments(segments: readonly DocumentSegment[], start: number, end: number): readonly DocumentSegment[] {
+    return segments.flatMap(segment => {
+        const phrases = segment.phrases.flatMap((phrase): DocumentPhrase[] => {
+            if (phrase.end <= start || phrase.start >= end) return [];
+            if (phrase.start >= start && phrase.end <= end) return [phrase];
+            const from = Math.max(start, phrase.start), to = Math.min(end, phrase.end);
+            return [{ ...phrase, start: from, end: to, text: byteSlice(phrase.text, from - phrase.start, to - phrase.start), cut: true }];
+        });
+        return phrases.length ? [{ ...segment, phrases, text: phrases.map(phrase => phrase.text).join('') }] : [];
+    });
+}
+
+const keptBlocks = 128, keptBytes = 128 * 1024;
+/** Adds the passages read before or after a window, and lets go of those far from the open page on both sides. */
+export function joinWindow(window: DocumentWindow, part: DocumentWindow, before: boolean, open: DocumentPosition | null): DocumentWindow {
+    const blocks = before ? [...part.blocks, ...window.blocks] : [...window.blocks, ...part.blocks];
+    const firstOrdinal = before ? part.firstOrdinal : window.firstOrdinal;
+    const at = Math.max(0, blocks.findIndex(block => block.resource === open?.resource && block.id === open.blockId));
+    const reach = (step: 1 | -1) => {
+        let index = at;
+        for (let bytes = 0; blocks[index + step] && Math.abs(index + step - at) <= keptBlocks; index += step) {
+            bytes += byteLength(blocks[index + step].text);
+            if (bytes > keptBytes) break;
+        }
+        return index;
+    };
+    const first = reach(-1), last = reach(1);
+    const next = before ? window.next : part.next, previous = before ? part.previous : window.previous;
+    return { source: window.source, firstOrdinal: firstOrdinal + first, blocks: blocks.slice(first, last + 1),
+        previous: first > 0 ? blockPosition(window.source, blocks[first - 1]) : previous,
+        next: last + 1 < blocks.length ? blockPosition(window.source, blocks[last + 1]) : next };
 }
 
 /** Capture carries the bounded analyzed context, with offsets relative to it. */

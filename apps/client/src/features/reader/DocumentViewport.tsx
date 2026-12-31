@@ -1,6 +1,6 @@
 import { useLanguageLook } from '../linguistic';
 import { useDocumentWriting } from '@mlearn/ui/writing';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentAnalysisBatch, DocumentPosition, DocumentWindow, SourceAnchor } from '@mlearn/contracts';
@@ -10,23 +10,34 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
-import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView } from './DocumentCanvas';
+import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView, type TextPages } from './DocumentCanvas';
 import type { VisiblePassage } from './documentFlow';
+import type { PagesReport } from './usePages';
 import { useSourceAnchor } from './useSourceAnchor';
 import { surface, wordMaterial } from '@mlearn/ui/surface';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
  */
-export function DocumentViewport({ window: projection, batch: analysis, annotations, inspectionMode, target, returned, inspecting, onPosition, onInspect, onThumbnail, onNavigate }: {
+export function DocumentViewport({ window: projection, batch: analysis, annotations, inspectionMode, target, pages, openPictures, turner, returned, inspecting, onPosition, onPages, onNeed, onUnshown, onInspect, onThumbnail, onNavigate }: {
     readonly window: DocumentWindow;
     readonly batch: DocumentAnalysisBatch | null;
     readonly annotations: boolean;
     readonly inspectionMode: InspectionMode;
     readonly target: DocumentPosition | null;
+    /** How the text is laid out in pages; without it the text scrolls. */
+    readonly pages: TextPages | null;
+    readonly openPictures: readonly string[];
+    /** Turns a page from a control outside the text. */
+    readonly turner: Ref<(direction: 'previous' | 'next') => void>;
     readonly returned: SourceAnchor | null;
     readonly inspecting: boolean;
     readonly onPosition: (position: DocumentPosition, checkpoint: boolean, passages: VisiblePassage[]) => void;
+    readonly onPages: (report: PagesReport, turned: boolean) => void;
+    /** The pages need more of the book than is loaded. */
+    readonly onNeed: (direction: 'previous' | 'next') => void;
+    /** A picture of the open pages could not be shown, and how to try again. The strip says it, where it covers no text. */
+    readonly onUnshown: (failed: { readonly retry: () => void } | null) => void;
     readonly onInspect: (resource: string, blockId: string, start: number, anchor: TextAnchor) => void;
     readonly onThumbnail: (resourceId: string, thumbnail: SourceThumbnail) => void;
     readonly onNavigate: (direction: 'previous' | 'next') => void;
@@ -45,14 +56,15 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     const writing = useDocumentWriting(true, theme.typography.body._web.fontFamily);
     const container = useRef<View>(null);
     const canvas = useRef<DocumentCanvasRef>(null);
-    const handlers = useRef({ onPosition, onInspect, onThumbnail, onNavigate });
-    handlers.current = { onPosition, onInspect, onThumbnail, onNavigate };
+    const handlers = useRef({ onPosition, onPages, onNeed, onInspect, onThumbnail, onNavigate });
+    handlers.current = { onPosition, onPages, onNeed, onInspect, onThumbnail, onNavigate };
+    useImperativeHandle(turner, () => direction => { canvas.current?.turn(direction); });
     const [imageState, setImageState] = useState<{ identity: string; items: DocumentImageView[] }>({ identity: '', items: [] });
     const [imageReload, setImageReload] = useState(0);
     const [renderedIdentity, setRenderedIdentity] = useState('');
     const source = window.source;
     const identity = JSON.stringify([source.id, source.contentRevision, source.parserRevision,
-        source.packageId, source.packageVersion, window.blocks.map(block => [block.resource, block.id])]);
+        source.packageId, source.packageVersion, pages ? 'pages' : window.blocks.map(block => [block.resource, block.id])]);
     const anchors = useSourceAnchor(identity, container, canvas);
     const active = anchors.active;
     const imageIds = [...new Set(window.blocks.flatMap(block => block.image ? [block.image.resourceId] : []))];
@@ -86,6 +98,11 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         return () => { live = false; };
         // The letters in a picture are in the writing of the language too, and its address says which.
     }, [host, identity, imageKey, imageReload, writing.lang]);
+    const unshown = pages !== null && images.some(image => image.error && openPictures.includes(image.resourceId));
+    useEffect(() => {
+        onUnshown(unshown ? { retry: () => setImageReload(value => value + 1) } : null);
+        return () => onUnshown(null);
+    }, [unshown, onUnshown]);
     const selection = returned?.locator.kind === 'document' ? {
         resource: returned.locator.resource, blockId: returned.locator.blockId,
         start: returned.locator.contextStart + returned.locator.selectionStart,
@@ -95,7 +112,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     // source through the native bridge on every scroll frame. A new projection,
     // appearance, image or accepted theme is a real content-layout update.
     const content = useMemo(() => <DocumentCanvas ref={canvas} identity={identity} parserRevision={source.parserRevision}
-            blocks={window.blocks} batch={batch} appearance={source.appearance} target={target} inspecting={inspecting}
+            blocks={window.blocks} batch={batch} appearance={source.appearance} target={target} pages={pages} inspecting={inspecting}
             selection={selection} images={images}
             display={{ background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
@@ -111,6 +128,12 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 setRenderedIdentity(key);
                 handlers.current.onPosition(point, checkpoint, passages);
             }}
+            onPages={async (key, report, turned) => {
+                if (key !== active.current) return;
+                setRenderedIdentity(key);
+                handlers.current.onPages(report, turned);
+            }}
+            onNeed={async (key, direction) => { if (key === active.current) handlers.current.onNeed(direction); }}
             onInspect={async (key, selectedOccurrence, resource, blockId, start, bounds) => {
                 if (key !== active.current) return;
                 anchors.activate(selectedOccurrence, bounds, anchor => handlers.current.onInspect(resource, blockId, start, anchor));
@@ -126,7 +149,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 if (key === active.current) handlers.current.onThumbnail(resourceId, thumbnail);
             }}
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
-        [identity, window, batch, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
+        [identity, window, batch, pages, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
             theme.colors.muted, theme.controls.selected, writing.lang, writing.theme, theme.textScale]);
     return <View ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}
@@ -136,7 +159,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         {renderedIdentity !== identity ? <View pointerEvents="none" style={styles.loading}>
             <Text variant="caption" accessibilityLiveRegion="polite">Loading document…</Text>
         </View> : null}
-        {images.some(image => image.error) ? <View style={styles.imageFeedback}>
+        {!pages && images.some(image => image.error) ? <View style={styles.imageFeedback}>
             <Text accessibilityRole="alert" variant="caption">An image in this passage couldn’t be shown.</Text>
             <Button label="Retry" accessibilityLabel="Retry showing images" variant="secondary" size="compact" onPress={() => setImageReload(value => value + 1)} />
         </View> : null}

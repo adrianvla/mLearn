@@ -285,6 +285,9 @@ impl Runtime {
                     let retired = self
                         .installed
                         .insert(installed.manifest.id.clone(), installed);
+                    if let Err(error) = self.settle_learning_language() {
+                        eprintln!("The learning language was not kept: {error}");
+                    }
                     self.learner.learner.wake(Some(&self.installed));
                     // Versions are not artifact identities: an authenticated replacement
                     // may keep its version while changing code or resource semantics.

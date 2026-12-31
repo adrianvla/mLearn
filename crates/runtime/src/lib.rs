@@ -230,8 +230,34 @@ impl Runtime {
         if let Err(error) = backup::tidy(&runtime) {
             eprintln!("Old restore copies were not cleared: {error}");
         }
+        runtime
+            .settle_learning_language()
+            .map_err(|error| error.to_string())?;
         runtime.learner.learner.wake(Some(&runtime.installed));
         Ok(runtime)
+    }
+    /// The first language that is installed is the one being learned until the learner chooses.
+    fn settle_learning_language(&mut self) -> Result<(), StorageError> {
+        if self.store.view_preferences()?.learning_language.is_some() {
+            return Ok(());
+        }
+        let first = self.installed.values().find(|package| {
+            summary(&package.manifest)
+                .capabilities
+                .iter()
+                .any(|c| c == "read")
+        });
+        match first {
+            Some(package) => self.store.save_learning_language(&package.manifest.id),
+            None => Ok(()),
+        }
+    }
+    fn view_preferences(&self) -> Result<Response, execution::Failure> {
+        let preferences = self
+            .store
+            .view_preferences()
+            .map_err(|e| execution::Failure::Operation(e.to_string()))?;
+        Ok(Response::ViewPreferences { preferences })
     }
     pub fn cancellation_handle(&self) -> Arc<std::sync::atomic::AtomicU64> {
         self.cancellation.clone()
@@ -456,6 +482,24 @@ impl Runtime {
                     )
                 })?;
                 Ok(Response::Saved { revision })
+            }
+            Request::ChooseLearningLanguage { package_id } => {
+                if !self.installed.contains_key(&package_id) {
+                    return Err(Failure::Protocol(
+                        "not_found",
+                        "This language package is not installed".into(),
+                    ));
+                }
+                self.store
+                    .save_learning_language(&package_id)
+                    .map_err(|e| Failure::Operation(e.to_string()))?;
+                self.view_preferences()
+            }
+            Request::ShowPageRail { shown } => {
+                self.store
+                    .save_page_rail(shown)
+                    .map_err(|e| Failure::Operation(e.to_string()))?;
+                self.view_preferences()
             }
             Request::SaveStarCollapse {
                 collapse,

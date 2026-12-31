@@ -1,8 +1,9 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
 import type { ViewPreferences } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
 import type { LevelScaleChoice } from '@mlearn/ui/inline-word';
 
-/** Only an acknowledged native value is published; this context owns no persistence. */
+/** What Rust keeps about how things are shown; this context owns no persistence. */
 export const ViewPreferencesContext = createContext<{
   value: ViewPreferences | null;
   publish: (value: ViewPreferences | null) => void;
@@ -20,4 +21,28 @@ export function useViewPreferences() {
   const context = useContext(ViewPreferencesContext);
   if (!context) throw new Error('RuntimeProvider is missing');
   return context;
+}
+
+/** A choice shows at once. One that could not be saved is taken back, and the caller says so. */
+export function useViewChoice() {
+  const { value, publish } = useViewPreferences();
+  const latest = useRef(0);
+  return async (change: Partial<ViewPreferences>, save: () => Promise<ViewPreferences>) => {
+    const choice = ++latest.current;
+    if (value) publish({ ...value, ...change });
+    try {
+      const accepted = await save();
+      if (choice === latest.current) publish(accepted);
+    } catch (cause) {
+      if (choice === latest.current) publish(value);
+      throw cause;
+    }
+  };
+}
+
+/** Whether a wide Reader shows its pages beside the source; open until the learner closes it. */
+export function usePageRail(client: RuntimeClient) {
+  const { value } = useViewPreferences();
+  const choose = useViewChoice();
+  return [value?.pageRail ?? true, (pageRail: boolean) => choose({ pageRail }, () => client.showPageRail(pageRail))] as const;
 }

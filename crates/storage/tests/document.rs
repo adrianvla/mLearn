@@ -461,6 +461,57 @@ fn windows_and_contents_are_bounded_with_stable_original_neighbors() {
 }
 
 #[test]
+fn passages_reach_both_ways_from_a_position_and_join_without_a_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let (record, blocks, resources) = fixture(200);
+    store
+        .import_document(&record, &blocks, &[], &resources)
+        .unwrap();
+    let open = position("bridge-100", 0);
+    let after = store.document_passages(&record.id, &open, false).unwrap();
+    let before = store.document_passages(&record.id, &open, true).unwrap();
+    assert_eq!(after.blocks, blocks[100..164]);
+    assert_eq!(before.blocks, blocks[36..100]);
+    assert_eq!((before.first_ordinal, after.first_ordinal), (36, 100));
+    assert_eq!(before.previous, Some(position("bridge-35", 0)));
+    assert_eq!(before.next, Some(open));
+    let first = position("bridge-0", 0);
+    let none = store.document_passages(&record.id, &first, true).unwrap();
+    assert!(none.blocks.is_empty() && none.previous.is_none());
+    assert_eq!(none.next, Some(first));
+}
+
+#[test]
+fn whether_a_book_has_pages_is_kept_for_that_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let (record, blocks, resources) = fixture(4);
+    let mut other = record.clone();
+    other.id = "another-book".into();
+    let mut own = resources.clone();
+    own[0].source_id = other.id.clone();
+    store
+        .import_document(&record, &blocks, &[], &resources)
+        .unwrap();
+    store.import_document(&other, &blocks, &[], &own).unwrap();
+    let mut settings = store.image_reader_settings(&record.id).unwrap();
+    assert!(!settings.paged);
+    settings.paged = true;
+    settings.paired = true;
+    store
+        .save_image_reader_settings(&record.id, &settings)
+        .unwrap();
+    drop(store);
+    let store = ProfileStore::open(&path).unwrap();
+    assert_eq!(store.image_reader_settings(&record.id).unwrap(), settings);
+    let untouched = store.image_reader_settings(&other.id).unwrap();
+    assert!(!untouched.paged);
+    assert_eq!(untouched.direction, mlearn_core::ImageDirection::Rtl);
+}
+
+#[test]
 fn full_size_block_and_readings_fit_without_loading_later_corpus() {
     // Given a legal full 64 KiB block, followed by a large second block.
     let dir = tempfile::tempdir().unwrap();

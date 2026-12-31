@@ -32,6 +32,13 @@ export function createDocumentClient(request: (command: Request, signal?: AbortS
         || result.blocks[0]?.resource !== position.resource || result.blocks[0]?.id !== position.blockId)) throw malformed();
       return result;
     },
+    async documentPassages(sourceId: string, position: DocumentPosition, before: boolean) {
+      const result = await window({ type: 'document_passages', sourceId, position, before }, sourceId);
+      const edge = before ? result.next : result.blocks[0] && { resource: result.blocks[0].resource, blockId: result.blocks[0].id };
+      if (result.source.parserRevision !== position.parserRevision
+        || edge?.resource !== position.resource || edge.blockId !== position.blockId) throw malformed();
+      return result;
+    },
     async documentContents(sourceId: string, after: number | null = null) {
       const response = await read({ type: 'document_contents', sourceId, after });
       if (response.type !== 'document_contents' || response.page.sourceId !== sourceId

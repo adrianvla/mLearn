@@ -43,8 +43,10 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
     </InlineWordElement>;
 }
 
-export function DocumentFigure({ uri, alt, error, caption, writing, muted, onLoad, onError, onThumbnail }: {
+export function DocumentFigure({ uri, alt, error, room, caption, writing, muted, onLoad, onError, onThumbnail }: {
     readonly uri: string | null;
+    /** The space on its page, which it never exceeds with its caption. */
+    readonly room?: { readonly width: number; readonly height: number };
     readonly alt: string;
     readonly error: string;
     readonly caption: { readonly fontSize: number; readonly lineHeight: number; readonly fontWeight: CSSProperties['fontWeight']; readonly _web: { readonly fontFamily: string } };
@@ -54,7 +56,9 @@ export function DocumentFigure({ uri, alt, error, caption, writing, muted, onLoa
     readonly onError: () => void;
     readonly onThumbnail: (thumbnail: SourceThumbnail) => void;
 }) {
-    return <figure lang={writing.lang} style={{ margin: 0, writingMode: 'horizontal-tb', color: muted,
+    // With its height known in advance the picture takes only the width it is drawn in, so text can stand beside it.
+    const captionRoom = alt ? Math.ceil(alt.length / 40) * caption.lineHeight : 0;
+    return <figure lang={writing.lang} style={{ ...(room === undefined ? {} : { display: 'flex', flexDirection: 'column', maxWidth: room.width, maxHeight: room.height }), margin: 0, writingMode: 'horizontal-tb', color: muted,
         fontFamily: writing.theme, fontSize: caption.fontSize,
         lineHeight: `${caption.lineHeight}px`, fontWeight: caption.fontWeight }}>
         {uri ? <img src={uri} alt={alt} crossOrigin="anonymous"
@@ -71,9 +75,9 @@ export function DocumentFigure({ uri, alt, error, caption, writing, muted, onLoa
                 context.drawImage(image, 0, 0, canvas.width, canvas.height);
                 onThumbnail({ uri: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
             }} onError={onError}
-            style={{ display: 'block', maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', margin: '0 auto' }} />
+            style={{ display: 'block', maxWidth: '100%', maxHeight: room === undefined ? '80vh' : Math.max(1, room.height - captionRoom), minHeight: 0, alignSelf: 'center', objectFit: 'contain', margin: '0 auto' }} />
             : <figcaption role={error ? 'alert' : 'status'}>{error || 'Loading image…'}</figcaption>}
-        {alt ? <figcaption>{alt}</figcaption> : null}
+        {alt ? <figcaption style={{ textAlign: room === undefined ? undefined : 'center' }}>{alt}</figcaption> : null}
     </figure>;
 }
 

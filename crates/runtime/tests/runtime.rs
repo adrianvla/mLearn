@@ -98,7 +98,7 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         serde_json::from_str(&runtime.execute(r#"{"type":"snapshot"}"#)).unwrap();
     assert_eq!(
         after["snapshot"]["viewPreferences"],
-        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always"})
+        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"pageRail":true})
     );
     after["snapshot"]["viewPreferences"] = before["snapshot"]["viewPreferences"].clone();
     assert_eq!(after, before);
@@ -202,4 +202,85 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
     let store =
         mlearn_storage::ProfileStore::open(&directory.path().join("profile.sqlite3")).unwrap();
     assert_eq!(store.plugin_manifests().unwrap(), stored_before);
+}
+
+/// Puts a real package into a profile that is closed, as an installation before the next start does.
+fn install(profile: &std::path::Path, id: &str) {
+    let fixture =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
+    let manifests: Vec<mlearn_runtime::catalog::Manifest> =
+        serde_json::from_slice(&std::fs::read(fixture.join("bundle.json")).unwrap()).unwrap();
+    let manifest = manifests.iter().find(|m| m.id == id).unwrap();
+    let blobs = profile.join("plugin-blobs");
+    std::fs::create_dir_all(&blobs).unwrap();
+    for artifact in std::iter::once(&manifest.code).chain(manifest.assets.values()) {
+        std::fs::copy(fixture.join(&artifact.path), blobs.join(&artifact.sha256)).unwrap();
+    }
+    mlearn_storage::ProfileStore::open(&profile.join("profile.sqlite3"))
+        .unwrap()
+        .activate_plugin(id, &serde_json::to_string(manifest).unwrap())
+        .unwrap();
+}
+
+#[test]
+fn the_learning_language_and_the_page_rail_stay_as_chosen() {
+    const FIRST: &str = "org.mlearn.japanese";
+    const SECOND: &str = "org.mlearn.english";
+    let directory = tempfile::tempdir().unwrap();
+    let open = || {
+        Runtime::open(
+            directory.path(),
+            CodePolicy::DesktopDownloaded,
+            None,
+            vec![],
+        )
+        .unwrap()
+    };
+    let ask = |runtime: &mut Runtime, request: serde_json::Value| -> serde_json::Value {
+        serde_json::from_str(&runtime.execute(&request.to_string())).unwrap()
+    };
+    let view = |runtime: &mut Runtime| {
+        ask(runtime, serde_json::json!({"type":"snapshot"}))["snapshot"]["viewPreferences"].clone()
+    };
+    let new = view(&mut open());
+    assert_eq!(new["learningLanguage"], serde_json::Value::Null);
+    assert_eq!(new["pageRail"], true);
+
+    // The first language is the one that is learned, also after one is installed that sorts before it.
+    install(directory.path(), FIRST);
+    assert_eq!(view(&mut open())["learningLanguage"], FIRST);
+    install(directory.path(), SECOND);
+    let mut runtime = open();
+    assert_eq!(view(&mut runtime)["learningLanguage"], FIRST);
+
+    let chosen = ask(
+        &mut runtime,
+        serde_json::json!({"type":"choose_learning_language","packageId":SECOND}),
+    );
+    assert_eq!(chosen["type"], "view_preferences");
+    assert_eq!(chosen["preferences"]["learningLanguage"], SECOND);
+    let closed = ask(
+        &mut runtime,
+        serde_json::json!({"type":"show_page_rail","shown":false}),
+    );
+    assert_eq!(closed["preferences"]["pageRail"], false);
+    let unknown = ask(
+        &mut runtime,
+        serde_json::json!({"type":"choose_learning_language","packageId":"org.mlearn.none"}),
+    );
+    assert_eq!(unknown["code"], "not_found");
+    let kept = view(&mut runtime);
+    assert_eq!(kept, closed["preferences"]);
+    drop(runtime);
+    let mut runtime = open();
+    assert_eq!(view(&mut runtime), kept);
+
+    // A language that is gone stays the chosen one until the learner takes another.
+    let removed = ask(
+        &mut runtime,
+        serde_json::json!({"type":"remove_package","pluginId":SECOND}),
+    );
+    assert_eq!(removed["type"], "package_removed");
+    drop(runtime);
+    assert_eq!(view(&mut open())["learningLanguage"], SECOND);
 }

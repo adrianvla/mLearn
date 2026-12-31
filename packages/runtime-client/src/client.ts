@@ -22,7 +22,16 @@ import { RuntimeError } from './errors';
 export { RuntimeError } from './errors';
 export { isPackageInstallStatus } from './watchProtocol';
 export { isOcrPage, isOcrProvider, isOcrRect, isOcrResponse } from './ocrProtocol';
-import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord } from '@mlearn/contracts';
+import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord, ViewPreferences } from '@mlearn/contracts';
+
+function isViewPreferences(view: ViewPreferences): boolean {
+  return Number.isInteger(view.revision) && view.revision >= 0 && view.revision <= 4294967295
+    && ['auto', 'always', 'never'].includes(view.starCollapse) && typeof view.inlineLevelScaleChosen === 'boolean'
+    && (view.inlineLevelScale === null || typeof view.inlineLevelScale === 'string'
+      && view.inlineLevelScale.length <= 512 && view.inlineLevelScale.includes(':'))
+    && (view.learningLanguage === null || typeof view.learningLanguage === 'string' && view.learningLanguage.length > 0)
+    && typeof view.pageRail === 'boolean';
+}
 
 export interface BoundedReadTransport {
   // A typed busy rejection guarantees that native admission created no lease.
@@ -373,10 +382,7 @@ export function createRuntimeClient(transport: Transport) {
       const response = await request({ type: 'snapshot' }, signal);
       if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('protocol', 'Unsupported native protocol.');
       const view=response.snapshot.viewPreferences;
-      if(view!==undefined&&view!==null&&(!Number.isInteger(view.revision)||view.revision<0||view.revision>4294967295
-        ||!['auto','always','never'].includes(view.starCollapse)
-        ||typeof view.inlineLevelScaleChosen!=='boolean'
-        ||view.inlineLevelScale!==null&&(typeof view.inlineLevelScale!=='string'||view.inlineLevelScale.length>512||!view.inlineLevelScale.includes(':'))))
+      if(view!==undefined&&view!==null&&!isViewPreferences(view))
         throw new RuntimeError('protocol','Malformed native view preferences.');
       return response.snapshot;
     },
@@ -398,6 +404,19 @@ export function createRuntimeClient(transport: Transport) {
       if(response.type!=='saved'||!Number.isInteger(response.revision)||response.revision!==command.expectedRevision+1)
         throw new RuntimeError('protocol','Missing view preference commit receipt.');
       return response.revision;
+    },
+    /** Refused for a language that is not installed. */
+    async chooseLearningLanguage(packageId:string):Promise<ViewPreferences> {
+      const response=await request({type:'choose_learning_language',packageId});
+      if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.learningLanguage!==packageId)
+        throw new RuntimeError('protocol','Missing learning language receipt.');
+      return response.preferences;
+    },
+    async showPageRail(shown:boolean):Promise<ViewPreferences> {
+      const response=await request({type:'show_page_rail',shown});
+      if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.pageRail!==shown)
+        throw new RuntimeError('protocol','Missing page rail receipt.');
+      return response.preferences;
     },
     async saveTheme(document: ThemeDocument, expectedRevision: number): Promise<number> {
       const response = await request({ type: 'save_theme', document, expectedRevision, commandId: transport.commandId() });

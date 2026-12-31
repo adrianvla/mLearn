@@ -23,5 +23,3 @@ function preference(key: string, fallback: boolean) {
 
 /** Reveals diagnostic surfaces. */
 export const useDeveloperMode = preference('mlearn.developerMode', false);
-/** Whether a wide Reader shows its pages beside the source; open until the learner closes it. */
-export const usePageRail = preference('mlearn.reader.pages', true);

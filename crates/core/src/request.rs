@@ -120,6 +120,13 @@ pub enum Request {
         source_id: String,
         position: Option<crate::DocumentPosition>,
     },
+    /// The passages from a position on, or those before it: more than one window, for pages.
+    DocumentPassages {
+        #[serde(rename = "sourceId")]
+        source_id: String,
+        position: crate::DocumentPosition,
+        before: bool,
+    },
     DocumentContents {
         #[serde(rename = "sourceId")]
         source_id: String,
@@ -493,6 +500,14 @@ pub enum Request {
         expected_revision: u32,
         #[serde(rename = "commandId")]
         command_id: String,
+    },
+    /// The language is chosen by its package, which must be installed.
+    ChooseLearningLanguage {
+        #[serde(rename = "packageId")]
+        package_id: String,
+    },
+    ShowPageRail {
+        shown: bool,
     },
     SaveStarCollapse {
         collapse: crate::StarCollapse,

@@ -705,6 +705,7 @@ fn source_page_descriptors_and_preferences_preserve_checkpoint_identity_across_r
     let (directory, mut store, record) = fixture();
     let page = store.image_page("images", 1).unwrap();
     let settings = ImageReaderSettings {
+        paged: false,
         fit: ImageFit::Width,
         paired: true,
         first_page_single: false,

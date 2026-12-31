@@ -74,8 +74,11 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
     };
     const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
       availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK', reason: null };
-    let settings: ImageReaderSettings = { fit: 'height', paired: false, firstPageSingle: false, collate: true,
+    let settings: ImageReaderSettings = { paged: false, fit: 'height', paired: false, firstPageSingle: false, collate: true,
       direction: 'ltr', showOverlay: true, showAnnotations: true };
+    // Kept across a reload, as the runtime keeps it across a restart.
+    const viewPreferences = () => ({ revision: 0, inlineLevelScale: null, inlineLevelScaleChosen: false, starCollapse: 'auto',
+      learningLanguage: 'package', pageRail: sessionStorage.getItem('fixture.pageRail') !== 'false' });
     const originals = new Map<string, string>();
     const recognized = new Map<string, OcrPage>();
     const evidence = new Map<string, OcrEvidence>();
@@ -284,7 +287,10 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
               installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
-              availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true } });
+              availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true, viewPreferences: viewPreferences() } });
+            case 'show_page_rail':
+              sessionStorage.setItem('fixture.pageRail', String(request.shown));
+              return JSON.stringify({ type: 'view_preferences', preferences: viewPreferences() });
             case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
             case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [source.source] });
             case 'import_image_collection': return JSON.stringify({ type: 'document', window: source });

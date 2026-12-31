@@ -15,7 +15,7 @@ import { languageOption } from '../linguistic';
 import { ImageLayoutControls, imageLayoutActions } from './ImageReaderControls';
 import { ReaderSearch } from './ReaderSearch';
 import { noticeActionLabel, notices, type ReaderNotice } from './readerNotice';
-import type { useImageReader } from './useImageReader';
+import type { PageLayout } from './usePageLayout';
 import type { useReader } from './useReader';
 import { divider } from '@mlearn/ui/surface';
 
@@ -33,7 +33,7 @@ const writingDirections: readonly { value: DocumentWritingMode; label: string }[
     { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
 
 export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
-    disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
+    disabled, homeDisabled, writingMode, pageLayout, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
     onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext, annotations, crop }: {
     readonly title: string;
     readonly position: string | null;
@@ -50,7 +50,8 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     readonly disabled: boolean;
     readonly homeDisabled: boolean;
     readonly writingMode: DocumentWritingMode;
-    readonly imageReader: ReturnType<typeof useImageReader> | null;
+    /** Present while the book is shown in pages, of pictures or of text. */
+    readonly pageLayout: PageLayout | null;
     readonly previousDisabled: boolean;
     readonly nextDisabled: boolean;
     readonly onRail: () => void;
@@ -78,16 +79,15 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     // Page images keep their view options in the status strip, beside the other choices about the page.
     const options = !imageMode ? <Button ref={optionsRef} label={optionsLabel}
         variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} /> : null;
-    // Page layout exists only for sources shown as page images.
-    const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
+    const layout = pageLayout ? <ImageLayoutControls reader={pageLayout} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
     // Narrow windows keep one row: Home, the title and Vocabulary stay visible; the page rail, layout
     // and settings move into one More menu, and page turns sit beside the position in the status strip,
     // so the title keeps the row's free width even beside the window controls.
     const more = !wide ? <Menu ref={optionsRef} label="More reader controls" icon="more" variant="quiet" recessive={false} actions={[
         { id: 'rail', label: 'Page rail', current: railOpen, onPress: onRail },
-        ...(imageMode && imageReader ? imageLayoutActions({ reader: imageReader, onBeforeAction: onBeforeLayout })
-            : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
+        ...(pageLayout ? imageLayoutActions({ reader: pageLayout, onBeforeAction: onBeforeLayout }) : []),
+        ...(imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
                 current: writingMode === direction.value, disabled, onPress: () => onWritingMode(direction.value) }))),
         ...(imageMode ? [] : [{ id: 'appearance', label: appearanceLabel, current: appearanceOpen, disabled, onPress: onAppearance }]),
         ...cropAction(crop),
@@ -109,7 +109,7 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
             {!wide ? <View style={styles.trailing}>{vocabulary}{more}</View> : null}
         </View>
         {wide ? <>{actions}<View style={styles.trailing}>
-            <PageTurns unit={imageMode ? 'page' : 'passage'} opening={disabled} previousDisabled={previousDisabled}
+            <PageTurns unit={pageLayout ? 'page' : 'passage'} opening={disabled} previousDisabled={previousDisabled}
                 nextDisabled={nextDisabled} onPrevious={onPrevious} onNext={onNext} />
             {vocabulary}
         </View></> : null}
@@ -212,7 +212,7 @@ export function ReaderCapsule({ toolbar, strip, onNoticeHeight }: {
     readonly strip: Parameters<typeof ReaderStatusStrip>[0];
     readonly onNoticeHeight: (height: number) => void;
 }) {
-    const unit = toolbar.imageMode ? 'page' : 'passage';
+    const unit = toolbar.pageLayout ? 'page' : 'passage';
     const { notice, crop } = strip;
     return <ControlCapsule label="Reader controls" testID="reader-toolbar" onNoticeHeight={onNoticeHeight} notice={notice
         ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
@@ -295,7 +295,11 @@ function Stepper({ label, value, display, disabled, decrease, increase, onChange
     </Row></SettingRow>;
 }
 
-export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose, onAppAppearance }: {
+export function ReaderAppearancePanel({ appearance, pages, layoutControls, disabled, onChange, onClose, onAppAppearance }: {
+    /** Whether the text has pages; absent until that is known. */
+    readonly pages: { readonly on: boolean; readonly disabled: boolean; readonly onChange: (on: boolean) => void } | null;
+    /** Touch layouts have no toolbar for them. */
+    readonly layoutControls: PageLayout | null;
     readonly appearance: DocumentAppearance;
     readonly disabled: boolean;
     readonly onChange: (change: Partial<DocumentAppearance>) => void;
@@ -305,6 +309,10 @@ export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose,
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
         <PanelHeading title={appearanceLabel} onClose={onClose} />
+        {pages ? <SettingRow label="Layout"><Select label="Text layout" size="compact" value={pages.on ? 'pages' : 'scroll'} disabled={disabled || pages.disabled}
+            options={[{ value: 'scroll', label: 'Scroll' }, { value: 'pages', label: 'Pages' }]}
+            onValueChange={value => { if ((value === 'pages') !== pages.on) pages.onChange(value === 'pages'); }} /></SettingRow> : null}
+        {layoutControls ? <Row><ImageLayoutControls reader={layoutControls} onBeforeAction={() => undefined} /></Row> : null}
         <SettingRow label="Font"><Select label="Reader font" size="compact" value={appearance.font} disabled={disabled}
             options={[{ value: 'source', label: 'Source default' }, { value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>

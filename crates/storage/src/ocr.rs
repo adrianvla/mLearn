@@ -177,7 +177,7 @@ impl ProfileStore {
         source_id: &str,
     ) -> Result<ImageReaderSettings, StorageError> {
         validate::field(source_id)?;
-        read_record(&self.connection, source_id)?
+        let source = read_record(&self.connection, source_id)?
             .ok_or_else(|| invalid("Image document is unavailable"))?;
         let encoded = self
             .connection
@@ -188,7 +188,15 @@ impl ProfileStore {
             )
             .optional()?;
         encoded.map_or_else(
-            || Ok(ImageReaderSettings::default()),
+            || {
+                Ok(ImageReaderSettings {
+                    direction: match source.progression.as_deref() {
+                        Some("rtl") => ImageDirection::Rtl,
+                        _ => ImageDirection::Ltr,
+                    },
+                    ..Default::default()
+                })
+            },
             |encoded| Ok(serde_json::from_str(&encoded)?),
         )
     }

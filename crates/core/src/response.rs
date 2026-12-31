@@ -16,6 +16,9 @@ pub enum Response {
     Devices {
         status: crate::DeviceStatus,
     },
+    ViewPreferences {
+        preferences: crate::ViewPreferences,
+    },
     Related {
         page: Box<crate::RelatedPage>,
     },

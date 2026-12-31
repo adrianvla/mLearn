@@ -643,6 +643,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::ResumeDocument { .. }
         | Request::RecentDocuments
         | Request::DocumentWindow { .. }
+        | Request::DocumentPassages { .. }
         | Request::DocumentContents { .. }
         | Request::SearchDocument { .. }
         | Request::ReturnSourceAnchor { .. }
@@ -690,6 +691,8 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }
         | Request::SaveStarCollapse { .. }
+        | Request::ChooseLearningLanguage { .. }
+        | Request::ShowPageRail { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall
         | Request::RemovePackage { .. }
