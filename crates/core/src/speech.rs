@@ -3,7 +3,10 @@
 use crate::{ConversationMessage, MessageReference};
 use serde::{Deserialize, Serialize};
 
+/// The most text that is spoken in one piece.
 pub const SPEECH_TEXT_BYTES: usize = 2048;
+/// Where a longer text is better divided. A minute of plain audio is more than `SPEECH_AUDIO_BYTES`.
+pub const SPEECH_PART_BYTES: usize = 512;
 pub const SPEECH_AUDIO_BYTES: usize = 2 * 1024 * 1024;
 /// The same audio as base64.
 pub const SPEECH_AUDIO_BASE64_BYTES: usize = SPEECH_AUDIO_BYTES.div_ceil(3) * 4;
@@ -85,6 +88,8 @@ pub enum SpeechResult {
         mime: String,
         model: String,
         voice: String,
+        /// The end of the text that is not in this audio, to be asked for next. Empty when all is said.
+        rest: String,
     },
     Transcript {
         text: String,

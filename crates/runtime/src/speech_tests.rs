@@ -98,3 +98,29 @@ fn audio_passes_both_ways_up_to_its_limit_and_other_requests_keep_theirs() {
         assert_eq!(send(&runtime, command)["code"], "request_too_large");
     }
 }
+
+#[test]
+fn a_long_reply_is_spoken_part_by_part_and_no_word_is_lost() {
+    let one = "Wir gehen heute an den Fluss, weil es warm ist. ";
+    let sentences = one.repeat(8192 / one.len());
+    // No space between sentences, and one text without any sentence.
+    let unspaced = "今日は川へ行きます。".repeat(8192 / 30);
+    let endless = "あ".repeat(8192 / 3);
+    for (text, ends) in [(sentences, Some(". ")), (unspaced, Some("。")), (endless, None)] {
+        let (endpoint, received) = provider(vec![("audio/wav", vec![1]); 32]);
+        let root = tempfile::tempdir().unwrap();
+        let runtime = open(root.path(), &endpoint);
+        let (mut rest, mut spoken) = (text.clone(), String::new());
+        while !rest.is_empty() {
+            let part = speech(&runtime, json!({"action": "synthesize", "text": rest, "voice": null}));
+            let sent = received.recv_timeout(Duration::from_secs(10)).unwrap();
+            let sent: Value = serde_json::from_slice(&sent).unwrap();
+            let sent = sent["input"].as_str().unwrap();
+            assert!(sent.len() <= mlearn_core::SPEECH_TEXT_BYTES);
+            assert!(ends.is_none_or(|end| sent.ends_with(end)), "{sent}");
+            spoken.push_str(sent);
+            rest = part["rest"].as_str().unwrap().to_owned();
+        }
+        assert_eq!(spoken, text);
+    }
+}

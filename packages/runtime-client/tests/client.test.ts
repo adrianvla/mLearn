@@ -15,7 +15,7 @@ test('only an answer that carries audio may be longer than the others', async ()
   const long = 'A'.repeat(600_000);
   const client = createRuntimeClient({ commandId: () => 'test', execute: async raw => JSON.stringify({ type: 'speech',
     result: JSON.parse(raw).command.action === 'synthesize'
-      ? { kind: 'audio', audio: long, mime: 'audio/wav', model: 'speaks', voice: 'river' }
+      ? { kind: 'audio', audio: long, mime: 'audio/wav', model: 'speaks', voice: 'river', rest: '' }
       : { kind: 'transcript', text: long, model: 'listens' } }) });
   assert.equal((await client.synthesize('Hello')).audio.length, long.length);
   await assert.rejects(client.transcribe('AAAA', 'audio/webm'), /exceeds the message limit/);

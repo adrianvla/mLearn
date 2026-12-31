@@ -5,13 +5,14 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import type { Playback, SpeechHost } from '../../bootstrap/RuntimeProvider';
+import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
+import { speakText } from './speakText';
 
 type State =
     | { readonly kind: 'idle' }
     | { readonly kind: 'preparing' }
-    | { readonly kind: 'playing'; readonly playback: Playback }
+    | { readonly kind: 'playing' }
     | { readonly kind: 'no_voice' }
     | { readonly kind: 'no_playback' }
     | { readonly kind: 'failed'; readonly failure: Failure };
@@ -31,41 +32,24 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
     readonly onOpenVoiceSettings: () => void;
 }) {
     const [state, setState] = useState<State>({ kind: 'idle' });
-    const owner = useRef<object | null>(null);
-    const playback = useRef<Playback | null>(null);
-    useEffect(() => () => {
-        owner.current = null;
-        playback.current?.stop();
-    }, []);
+    const speaking = useRef<AbortController | null>(null);
+    useEffect(() => () => speaking.current?.abort(), []);
     async function play() {
         if (!speech) { setState({ kind: 'no_playback' }); return; }
-        const attempt = {};
-        owner.current = attempt;
+        const { signal } = speaking.current = new AbortController();
         setState({ kind: 'preparing' });
-        try {
-            const audio = await client.synthesize(text, null);
-            if (owner.current !== attempt) return;
-            const started = speech.play(audio.audio, audio.mime);
-            playback.current = started;
-            setState({ kind: 'playing', playback: started });
-            const outcome = await started.done;
-            if (owner.current !== attempt) return;
-            playback.current = null;
-            // A rejected or broken element never reached the speaker; do not imply it did.
-            setState(outcome.fraction === 0 && !outcome.completed
-                ? { kind: 'failed', failure: { message: 'The pronunciation couldn’t be played.', detail: null } }
-                : { kind: 'idle' });
-        } catch (cause) {
-            if (owner.current !== attempt) return;
-            setState(cause instanceof RuntimeError && cause.code === 'speech_unavailable'
-                ? { kind: 'no_voice' }
-                : { kind: 'failed', failure: failure(cause, 'The pronunciation couldn’t be played.') });
-        }
+        const { heard, cause } = await speakText({ client, speech, text, voice: null, signal,
+            onPlaying: () => setState({ kind: 'playing' }) });
+        if (signal.aborted) return;
+        if (cause) setState(cause instanceof RuntimeError && cause.code === 'speech_unavailable'
+            ? { kind: 'no_voice' }
+            : { kind: 'failed', failure: failure(cause, 'The pronunciation couldn’t be played.') });
+        // A rejected or broken element never reached the speaker; do not imply it did.
+        else setState(heard ? { kind: 'idle' }
+            : { kind: 'failed', failure: { message: 'The pronunciation couldn’t be played.', detail: null } });
     }
     function stop() {
-        owner.current = null;
-        playback.current?.stop();
-        playback.current = null;
+        speaking.current?.abort();
         setState({ kind: 'idle' });
     }
     const playing = state.kind === 'playing';

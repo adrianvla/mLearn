@@ -99,7 +99,11 @@ export type SpeechCommand = { "action": "read_settings" } | { "action": "save_se
  */
 audio: string, mime: string, } | { "action": "record_delivery", commandId: string, message: MessageReference, delivery: SpeechDelivery, };
 
-export type SpeechResult = { "kind": "settings", settings: SpeechSettings, } | { "kind": "audio", audio: string, mime: string, model: string, voice: string, } | { "kind": "transcript", text: string, model: string, } | { "kind": "delivery", message: ConversationMessage, };
+export type SpeechResult = { "kind": "settings", settings: SpeechSettings, } | { "kind": "audio", audio: string, mime: string, model: string, voice: string,
+/**
+ * The end of the text that is not in this audio, to be asked for next. Empty when all is said.
+ */
+rest: string, } | { "kind": "transcript", text: string, model: string, } | { "kind": "delivery", message: ConversationMessage, };
 
 export type WatchTogetherCommand = { "action": "create", sourceId: string, } | { "action": "join", roomCode: string, } | { "action": "publish", playing: boolean, positionMs: number, playbackRate: number, } | { "action": "state" } | { "action": "leave" };
 

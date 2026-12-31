@@ -18,7 +18,7 @@ function isSpeechResult(v: unknown): v is SpeechResult {
   switch (v.kind) {
     case 'settings': return isSpeechSettings(v.settings);
     case 'audio': return text(v.audio, SPEECH_AUDIO_BASE64_BYTES) && v.audio.length > 0 && text(v.mime, 128)
-      && v.mime.startsWith('audio/') && text(v.model, 256) && text(v.voice, 256);
+      && v.mime.startsWith('audio/') && text(v.model, 256) && text(v.voice, 256) && text(v.rest, 8192);
     case 'transcript': return text(v.text, 8192) && text(v.model, 256);
     case 'delivery': return isConversationMessage(v.message);
     default: return false;
@@ -50,7 +50,7 @@ export function createSpeechClient(request: (request: Request) => Promise<unknow
     setSpeechSessionCredential: (credential: string | null) => settings({ action: 'set_session_credential', credential }),
     async synthesize(textToSpeak: string, voice: string | null = null) {
       const r = await read({ action: 'synthesize', text: textToSpeak, voice });
-      if (r.kind !== 'audio') throw malformed();
+      if (r.kind !== 'audio' || r.rest.length >= textToSpeak.length || !textToSpeak.endsWith(r.rest)) throw malformed();
       return r;
     },
     async transcribe(audio: string, mime: string) {
