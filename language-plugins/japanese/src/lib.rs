@@ -19,7 +19,6 @@ use sudachi::dic::subset::InfoSubset;
 use sudachi::prelude::{Mode, MorphemeList, SudachiError};
 use thiserror::Error;
 
-pub const ENGINE_REVISION: &str = "90fd6068c80c2fc3b63e0dbab0e341475bad4d8f";
 pub const DICTIONARY_BYTES: usize = 122_948_155;
 pub const DICTIONARY_SHA256: [u8; 32] = [
     0x34, 0xbd, 0xc3, 0xd2, 0x79, 0x53, 0x05, 0x67, 0x39, 0x98, 0x74, 0xe6, 0x2d, 0x7f, 0x98, 0xea,

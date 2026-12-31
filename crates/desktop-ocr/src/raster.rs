@@ -300,10 +300,6 @@ pub fn actual_crop(crop: &OcrRect, width: u32, height: u32) -> Result<OcrRect, S
     })
 }
 
-pub fn display(path: &Path, crop: Option<&OcrRect>) -> Result<Vec<u8>, String> {
-    display_pixels(open(path, 8 * 1024 * 1024)?, crop)
-}
-
 pub(crate) fn display_pixels(
     original: RgbImage,
     crop: Option<&OcrRect>,

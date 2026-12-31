@@ -373,26 +373,6 @@ impl CatalogClient {
             .as_secs();
         verify_catalog(&bytes, &self.trust.public_key, now)
     }
-    pub fn artifact(&self, artifact: &Artifact) -> Result<Vec<u8>, String> {
-        validate_artifact(artifact)?;
-        if artifact.byte_length > 4 * 1024 * 1024 {
-            return Err("Large artifacts require the streaming download path".into());
-        }
-        let url = self.base.join(&artifact.path).map_err(|e| e.to_string())?;
-        if url.origin() != self.base.origin() {
-            return Err("Artifact must share the trusted catalog origin".into());
-        }
-        let bytes = self.block_on(self.get(url, artifact.byte_length, None))?;
-        verify_artifact(artifact, &bytes)?;
-        Ok(bytes)
-    }
-    pub fn download(
-        &self,
-        artifact: &Artifact,
-        output: &mut impl std::io::Write,
-    ) -> Result<(), String> {
-        self.download_for(artifact, output, None, Duration::from_secs(20))
-    }
     pub(super) fn install_download(
         &self,
         artifact: &Artifact,
