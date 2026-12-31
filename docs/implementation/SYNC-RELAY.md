@@ -61,8 +61,8 @@ through relay. Each device posts sealed batches to its own mailbox and reads its
 
 - Mailbox identifier: `SHA-256("mlearn-mailbox-v1" || secret || side)`, where side is 1 for
   the device that entered the PIN. Key: `SHA-256("mlearn-mailbox-key-v1" || secret || side)`.
-- Blob: base64 of a random 96-bit nonce followed by the ChaCha20-Poly1305 ciphertext of a JSON
-  array of at most 16 journal entries, with the mailbox identifier as associated data.
+- Blob: base64 of a random 96-bit nonce followed by the ChaCha20-Poly1305 ciphertext of one JSON
+  message, at most 16 journal entries or a confirmation, with the mailbox identifier as associated data.
 - The relay never sees the pairing secret, keys or plaintext, and cannot forge or redirect a
   blob. It does see mailbox identifiers, blob sizes, timing and client addresses. Put it
   behind TLS (for example a TCP proxy) if that metadata matters.
@@ -74,18 +74,21 @@ Protocol: one JSON object per line over TCP, one reply per request.
 | `{"type":"put","box":<64 hex>,"blob":<base64>}` | `{"type":"stored"}` |
 | `{"type":"take","box":<64 hex>}` | `{"type":"blobs","items":[{"seq":n,"blob":...}]}`, oldest first, at most 16 and at most one line of 512 KiB |
 | `{"type":"ack","box":<64 hex>,"through":n}` | `{"type":"acked"}`; deletes blobs up to `n` |
+| `{"type":"held","box":<64 hex>}` | `{"type":"held","count":n}`, how many blobs wait |
 | anything invalid | `{"type":"error","code":"invalid" \| "full" \| "rate_limited"}` |
 
 Limits: 512 KiB per line, 256 blobs per mailbox, 10,000 mailboxes, 14-day blob lifetime,
 100 requests per second per connection, 60 s idle timeout. With `--dir`, mailboxes survive
 restarts (one JSON file per mailbox); without it they live in memory.
 
-The relay route keeps its own send cursor. A blob that expires before the partner collects
-it is sent again by the next direct sync, and admission ignores what already arrived. The same
-holds for a blob that cannot be opened: it is skipped, so it never blocks the mailbox.
+What was posted is not received yet. Messages with changes carry a random run and a number without
+gaps. A device that collected some posts a confirmation to its own mailbox: the run, and the last
+number before which nothing is missing. A device that finds its mailbox empty and has no
+confirmation for what it posted sends it again as a new run, so a message that expired, was lost
+with the relay or could not be opened comes again. Receiving something twice changes nothing.
+"Last sync" is the time up to which everything of this device is confirmed. What a direct sync
+brought across is not sent through the relay any more.
 
 A device reads its mailbox before it posts, so two full mailboxes empty each other. A full
-mailbox pauses posting to that device only. An entry in more than 200 messages skips the relay
-and travels by the next direct sync. When a device turns out to run an older version again, its
-mailbox is cleared, because that version stops at the first message it cannot read, and
-everything is posted once more without what it would refuse.
+mailbox pauses posting to that device only.
+The largest entry, an event of 1 MiB, fits in a mailbox.

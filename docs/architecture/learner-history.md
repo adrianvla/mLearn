@@ -193,9 +193,9 @@ needed.
 ## Two devices
 
 Devices exchange events and nothing else about the learner. Each sends what the other has
-not received, by its own arrival number. The direct route and the relay count separately, so
-what the relay lost, for example after 14 days, comes with the next direct sync. Nothing
-compares the two whole histories yet. An event is usable as soon as it arrives. If the target of
+not received, by its own arrival number. The direct route and the relay count separately. What
+was left with the relay counts only when the other device has confirmed it; what the relay lost,
+for example after 14 days, is sent again. Nothing compares the two whole histories yet. An event is usable as soon as it arrives. If the target of
 a change is missing, only the change waits.
 
 A restored or copied profile takes a new installation name before it saves anything, so two

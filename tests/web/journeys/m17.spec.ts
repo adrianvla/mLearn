@@ -151,10 +151,13 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     const fromPhone = held()[0];
     await a.devices({ kind: 'relay_sync' });
     expect((await a.material(created.id)).content.phrase).toBe('harbour lantern');
-    // The desktop collected the phone's mailbox and posted its own changes to the other one.
+    // The desktop collected the phone's mailbox and left its confirmation in the other one. Its own
+    // changes went across directly before.
     expect(held()).not.toContain(fromPhone);
     expect(held()).toHaveLength(1);
+    expect((await b.devices({ kind: 'status' })).peers[0]?.unconfirmed).toBe(true);
     await b.devices({ kind: 'relay_sync' });
+    expect((await b.devices({ kind: 'status' })).peers[0]?.unconfirmed).toBe(false);
     expect(held()).toEqual([]);
 
     // Offline on both devices: the desktop edits what the phone removes, and both say something about one word.

@@ -21,7 +21,10 @@ pub struct DevicePeer {
     pub id: String,
     /// What the other device called itself when the two last spoke directly since the app started.
     pub name: Option<String>,
+    /// Everything here up to then has reached the other device.
     pub last_sync: Option<String>,
+    /// Changes were left with the relay, and the other device has not confirmed them.
+    pub unconfirmed: bool,
     /// How far its clock was ahead of this one, in minutes; None while they agree. Between
     /// answers given apart, the clocks decide which one counts.
     pub clock_ahead: Option<i32>,

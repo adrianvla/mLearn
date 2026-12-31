@@ -122,6 +122,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
       {state.peers.map(p => <SettingRow key={p.id} label={p.name ?? 'Paired device'}
         description={<>
           <Text muted variant="detail">{p.lastSync ? `Last sync ${localTime(p.lastSync)}` : 'Not synced yet'}</Text>
+          {p.unconfirmed ? <Text muted variant="detail">Changes wait at the relay until this device syncs</Text> : null}
           {p.clockAhead === null ? null : <Text variant="detail">{clockText(p.clockAhead)}</Text>}
         </>}>
         {!state.address ? <Row>

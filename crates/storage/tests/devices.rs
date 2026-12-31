@@ -59,7 +59,12 @@ fn take(from: &ProfileStore, peer: &str, relay: bool) -> Vec<Vec<u8>> {
         let messages = device_messages(&batch).unwrap();
         assert!(messages.iter().all(|message| message.len() + 16 <= 262_144));
         all.extend(messages);
-        from.acknowledge_device(peer, end, relay).unwrap();
+        if relay {
+            from.relay_number(peer).unwrap();
+            from.relay_posted(peer, end).unwrap();
+        } else {
+            from.acknowledge_device(peer, end).unwrap();
+        }
     }
 }
 /// Every entry of some messages, each as a message of its own.
@@ -1267,7 +1272,11 @@ fn an_old_backup_restored_then_synced_gets_everything_back() {
     let kept = material_id(&admission(&mut a, "kept"));
     let removed = material_id(&admission(&mut a, "removed"));
     let copy = dir.path().join("backup");
+    // What the relay still holds belongs to the pairing, which no backup has.
+    take(&a, &peer, true);
     a.copy_to(&copy).unwrap();
+    check_copy(&copy).unwrap();
+    assert_eq!(count(&dir, "backup", "SELECT count(*) FROM device_unconfirmed"), 0);
     remove(&mut a, &removed, "remove");
     edit(&mut a, &kept, "edit", |v| v.notes = "newer".into());
     tap(&mut a, "word", "word", NOW * 1000, Said::Known);

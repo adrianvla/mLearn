@@ -200,7 +200,17 @@ CREATE TABLE assessment_pauses(
             paused_at INTEGER NOT NULL,resumed_at INTEGER,PRIMARY KEY(session_id,paused_at));
 CREATE TABLE device_peers(
             id TEXT PRIMARY KEY, secret BLOB NOT NULL CHECK(length(secret)=32),
-            joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER);
+            joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER,
+            -- Through the relay: the run and number of the last message sent, and of the last one
+            -- that arrived with none missing before it.
+            run TEXT NOT NULL DEFAULT '',posted INTEGER NOT NULL DEFAULT 0,
+            got_run TEXT NOT NULL DEFAULT '',got INTEGER NOT NULL DEFAULT 0);
+-- What was left with the relay and is not confirmed: the last message of each part, and which
+-- changes it brings. all_at is set when nothing else was left to send at that time.
+CREATE TABLE device_unconfirmed(
+            peer TEXT NOT NULL REFERENCES device_peers(id) ON DELETE CASCADE,number INTEGER NOT NULL,
+            source TEXT NOT NULL,start INTEGER NOT NULL,finish INTEGER NOT NULL,all_at INTEGER,
+            PRIMARY KEY(peer,number));
 CREATE TABLE device_relay(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL);
 CREATE TABLE device_journal(
             sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, command_id TEXT NOT NULL,

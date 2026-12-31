@@ -355,7 +355,7 @@ async fn turn(runtime: &Profile, channel: &mut Channel, id: &str, sending: bool)
             }
             profile(runtime)?
                 .store
-                .acknowledge_device(id, end, false)
+                .acknowledge_device(id, end)
                 .map_err(io::Error::other)?;
         } else {
             let message = channel.read().await?;

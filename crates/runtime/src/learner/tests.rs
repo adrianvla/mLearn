@@ -354,7 +354,7 @@ fn numbers_depend_on_the_history_and_not_on_arrival_or_on_what_may_be_asked() {
         if batch.is_empty() {
             break;
         }
-        from.acknowledge_device(&peer, end, false).unwrap();
+        from.acknowledge_device(&peer, end).unwrap();
         events.extend(
             batch
                 .into_iter()
@@ -593,7 +593,7 @@ fn received(from: &Path, to: &Path) {
         for entry in batch.iter().filter(|entry| entry.kind == EntryKind::Event) {
             to.receive_entry(&peer, entry).unwrap();
         }
-        from.acknowledge_device(&peer, end, false).unwrap();
+        from.acknowledge_device(&peer, end).unwrap();
     }
 }
 

@@ -73,6 +73,8 @@ export async function startSyncRelay({ port = 0, host = '127.0.0.1', dir = null,
         }
         return write(socket, { type: 'blobs', items });
       }
+      // How many blobs wait. Their sender learns from it whether they were taken or have expired.
+      case 'held': return write(socket, { type: 'held', count: boxes.get(id)?.items.length ?? 0 });
       case 'ack': {
         if (!Number.isSafeInteger(message.through) || message.through < 1) return write(socket, { type: 'error', code: 'invalid' });
         const box = boxes.get(id);

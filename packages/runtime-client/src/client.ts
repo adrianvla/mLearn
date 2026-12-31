@@ -241,7 +241,7 @@ export function createRuntimeClient(transport: Transport) {
       const s = reply.type === 'devices' ? reply.status : null;
       if (!s || !Array.isArray(s.peers) || s.peers.length > 128 ||
           !s.peers.every(p => p && typeof p.id === 'string' && /^[a-f0-9]{64}$/.test(p.id) &&
-            (p.lastSync === null || (typeof p.lastSync === 'string' && p.lastSync.length === 19))) ||
+            (p.lastSync === null || (typeof p.lastSync === 'string' && p.lastSync.length === 19)) && typeof p.unconfirmed === 'boolean') ||
           !Array.isArray(s.nearby) || s.nearby.length > 16 || !s.nearby.every(a => typeof a === 'string' && a.length <= 64) ||
           (s.port !== null && (!Number.isInteger(s.port) || s.port < 1024 || s.port > 65535)) ||
           (s.relay !== null && (typeof s.relay !== 'string' || s.relay.length > 256)) ||

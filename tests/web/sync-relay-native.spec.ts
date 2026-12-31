@@ -60,6 +60,38 @@ test('a lost device and full mailboxes never stop the relay for the others @sett
   }
 });
 
+test('what a relay lost is sent again, and is not called synced before the other device confirms it @settings @m17', async () => {
+  test.setTimeout(90_000);
+  const root = path.resolve('.mlearn/m01-m11/profiles', `lost-${randomUUID()}`);
+  let relay = await startSyncRelay();
+  const cores: Core[] = [];
+  try {
+    for (const name of ['laptop', 'tablet']) cores.push(await startRuntimeBrowserQa({ profile: path.join(root, name) }));
+    const [laptop, tablet] = cores as [Core, Core];
+    await pair(laptop, tablet);
+    for (const core of [laptop, tablet]) await devices(core, { kind: 'set_relay', address: relay.address });
+    const waits = async () => (await devices(laptop, { kind: 'status' })).status.peers[0].unconfirmed;
+    const id = await save(laptop, 'lantern');
+    await devices(laptop, { kind: 'relay_sync' });
+    expect(await waits()).toBe(true);
+    // Without a folder the relay forgets everything when it stops, as it does after 14 days.
+    const { port } = relay;
+    await relay.close();
+    relay = await startSyncRelay({ port });
+    await devices(tablet, { kind: 'relay_sync' });
+    expect(await has(tablet, id)).toBe(false);
+    await devices(laptop, { kind: 'relay_sync' });
+    await devices(tablet, { kind: 'relay_sync' });
+    expect(await has(tablet, id)).toBe(true);
+    await devices(laptop, { kind: 'relay_sync' });
+    expect(await waits()).toBe(false);
+  } finally {
+    for (const core of cores) await core.close();
+    await relay.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a picture is named as missing after the relay and comes by itself with the next direct sync @settings @material @m17', async ({ page }, info) => {
   test.setTimeout(90_000);
   const root = path.resolve('.mlearn/m01-m11/profiles', `files-${randomUUID()}`);

@@ -243,6 +243,21 @@ pub(crate) fn append_import(
     Ok(())
 }
 
+fn advance(
+    tx: &Connection,
+    peer: &str,
+    relay: bool,
+    source: &str,
+    end: i64,
+) -> Result<(), StorageError> {
+    tx.execute(
+        "INSERT INTO device_positions(peer,relay,source,sequence) VALUES(?1,?2,?3,?4)
+         ON CONFLICT(peer,relay,source) DO UPDATE SET sequence=max(sequence,excluded.sequence)",
+        params![peer, relay, source, end],
+    )?;
+    Ok(())
+}
+
 /// Last writer wins per target: a later clock, ties broken by command identity.
 pub(crate) fn newest(
     tx: &Connection,
@@ -323,13 +338,15 @@ fn reason(error: &StorageError) -> Option<DeviceConflictReason> {
 impl ProfileStore {
     pub fn device_peers(&self) -> Result<Vec<DevicePeer>, StorageError> {
         let mut stmt = self.connection.prepare(
-            "SELECT id,datetime(last_sync,'unixepoch') FROM device_peers ORDER BY rowid DESC LIMIT 128",
+            "SELECT id,datetime(last_sync,'unixepoch'),EXISTS(SELECT 1 FROM device_unconfirmed u WHERE u.peer=p.id)
+             FROM device_peers p ORDER BY rowid DESC LIMIT 128",
         )?;
         Ok(stmt
             .query_map([], |r| {
                 Ok(DevicePeer {
                     id: r.get(0)?,
                     last_sync: r.get(1)?,
+                    unconfirmed: r.get(2)?,
                     name: None,
                     clock_ahead: None,
                 })
@@ -427,9 +444,8 @@ impl ProfileStore {
         Ok(position.optional()?.unwrap_or(0))
     }
 
-    /// What a peer still misses, a bounded part at a time. Each route keeps its own positions: a
-    /// relay that drops a mailbox never hides changes from the next direct sync, and receiving
-    /// something twice changes nothing.
+    /// What a peer still misses, a bounded part at a time. Each route keeps its own positions,
+    /// and receiving something twice changes nothing.
     pub fn device_batch(
         &self,
         peer: &str,
@@ -552,19 +568,132 @@ impl ProfileStore {
         Ok(())
     }
 
-    pub fn acknowledge_device(
-        &self,
-        peer: &str,
-        end: DeviceCursor,
-        relay: bool,
-    ) -> Result<(), StorageError> {
+    /// The other device has stored everything up to here, so the relay need not bring it either.
+    pub fn acknowledge_device(&self, peer: &str, end: DeviceCursor) -> Result<(), StorageError> {
         let (source, end) = end.parts();
+        let tx = self.connection.unchecked_transaction()?;
+        for relay in [false, true] {
+            advance(&tx, peer, relay, source, end)?;
+        }
+        tx.execute(
+            "DELETE FROM device_unconfirmed WHERE peer=?1 AND source=?2 AND finish<=?3",
+            params![peer, source, end],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The run and number of the next message for the relay.
+    pub fn relay_number(&self, peer: &str) -> Result<(String, i64), StorageError> {
+        Ok(self.connection.query_row(
+            "UPDATE device_peers SET posted=posted+1,
+                run=CASE run WHEN '' THEN lower(hex(randomblob(8))) ELSE run END
+             WHERE id=?1 RETURNING run,posted",
+            [peer],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    /// The relay had no room for the message that was numbered last.
+    pub fn relay_refused(&self, peer: &str) -> Result<(), StorageError> {
+        let sql = "UPDATE device_peers SET posted=posted-1 WHERE id=?1";
+        self.connection.execute(sql, [peer])?;
+        Ok(())
+    }
+
+    /// Everything up to here is with the relay, the end of it in the message numbered last.
+    pub fn relay_posted(&self, peer: &str, end: DeviceCursor) -> Result<(), StorageError> {
+        let (source, end) = end.parts();
+        let start = self.position(peer, true, source)?;
+        let tx = self.connection.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO device_unconfirmed(peer,number,source,start,finish)
+             SELECT id,posted,?2,?3,?4 FROM device_peers WHERE id=?1",
+            params![peer, source, start, end],
+        )?;
+        advance(&tx, peer, true, source, end)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Nothing is left to send. Once all of it is confirmed, the devices were in step now.
+    pub fn relay_posted_all(&self, peer: &str) -> Result<(), StorageError> {
+        let waiting = self.connection.execute(
+            "UPDATE device_unconfirmed SET all_at=unixepoch() WHERE peer=?1
+             AND number=(SELECT max(number) FROM device_unconfirmed WHERE peer=?1)",
+            [peer],
+        )?;
+        if waiting == 0 {
+            self.connection.execute(
+                "UPDATE device_peers SET last_sync=unixepoch() WHERE id=?1",
+                [peer],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The other device has every message of this run up to this number.
+    pub fn relay_confirmed(&self, peer: &str, run: &str, through: i64) -> Result<(), StorageError> {
+        let tx = self.connection.unchecked_transaction()?;
+        let current = "SELECT 1 FROM device_peers WHERE id=?1 AND run=?2";
+        tx.execute(
+            &format!(
+                "UPDATE device_peers SET last_sync=max(coalesce(last_sync,0),u.at) FROM
+                    (SELECT max(all_at) AS at FROM device_unconfirmed WHERE peer=?1 AND number<=?3) u
+                 WHERE id=?1 AND u.at IS NOT NULL AND EXISTS({current})"
+            ),
+            params![peer, run, through],
+        )?;
+        tx.execute(
+            &format!(
+                "DELETE FROM device_unconfirmed WHERE peer=?1 AND number<=?3 AND EXISTS({current})"
+            ),
+            params![peer, run, through],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The relay holds nothing more for the peer. What is still unconfirmed is sent again, as a
+    /// new run, because the other device may have seen some numbers of the old one.
+    pub fn relay_lost(&self, peer: &str) -> Result<(), StorageError> {
+        let tx = self.connection.unchecked_transaction()?;
+        let moved = tx.execute(
+            "UPDATE device_positions SET sequence=u.start FROM
+                (SELECT source,min(start) AS start FROM device_unconfirmed WHERE peer=?1 GROUP BY source) u
+             WHERE peer=?1 AND relay=1 AND device_positions.source=u.source",
+            [peer],
+        )?;
+        if moved > 0 {
+            tx.execute("DELETE FROM device_unconfirmed WHERE peer=?1", [peer])?;
+            tx.execute(
+                "UPDATE device_peers SET run='',posted=0 WHERE id=?1",
+                [peer],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Counts a message whose changes are stored. After a gap the count stands still.
+    pub fn relay_received(&self, peer: &str, run: &str, number: i64) -> Result<(), StorageError> {
+        bounded(run, 64)?;
         self.connection.execute(
-            "INSERT INTO device_positions(peer,relay,source,sequence) VALUES(?1,?2,?3,?4)
-             ON CONFLICT(peer,relay,source) DO UPDATE SET sequence=max(sequence,excluded.sequence)",
-            params![peer, relay, source, end],
+            "UPDATE device_peers SET got_run=?2,
+                got=CASE WHEN ?3=1+CASE got_run WHEN ?2 THEN got ELSE 0 END THEN ?3
+                    WHEN got_run=?2 THEN got ELSE 0 END WHERE id=?1",
+            params![peer, run, number],
         )?;
         Ok(())
+    }
+
+    /// How far the messages of the peer have arrived without a gap.
+    pub fn relay_receipt(&self, peer: &str) -> Result<Option<(String, i64)>, StorageError> {
+        let sql = "SELECT got_run,got FROM device_peers WHERE id=?1 AND got>0";
+        let row = self
+            .connection
+            .query_row(sql, [peer], |r| Ok((r.get(0)?, r.get(1)?)));
+        Ok(row.optional()?)
     }
 
     pub fn device_synced(&mut self, peer: &str) -> Result<(), StorageError> {

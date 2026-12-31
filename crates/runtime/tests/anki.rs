@@ -2011,7 +2011,7 @@ fn sync(one: &Path, other: &Path) {
             for entry in &batch {
                 stores[1 - from].receive_entry(&id, entry).unwrap();
             }
-            stores[from].acknowledge_device(&id, end, false).unwrap();
+            stores[from].acknowledge_device(&id, end).unwrap();
         }
     }
     for store in &mut stores {

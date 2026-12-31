@@ -105,7 +105,15 @@ export type DevicePeer = { id: string,
 /**
  * What the other device called itself when the two last spoke directly since the app started.
  */
-name: string | null, lastSync: string | null,
+name: string | null,
+/**
+ * Everything here up to then has reached the other device.
+ */
+lastSync: string | null,
+/**
+ * Changes were left with the relay, and the other device has not confirmed them.
+ */
+unconfirmed: boolean,
 /**
  * How far its clock was ahead of this one, in minutes; None while they agree. Between
  * answers given apart, the clocks decide which one counts.
