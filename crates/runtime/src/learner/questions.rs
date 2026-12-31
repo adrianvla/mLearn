@@ -8,7 +8,7 @@ use crate::{
 };
 use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, RULE, Route};
 use mlearn_core::{
-    ReviewAdmission, ReviewSubject, ReviewWorkId,
+    ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
     package::{Bridge, Description, LinksRequest},
 };
@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 2;
+const TOLD: u32 = 3;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -45,6 +45,10 @@ pub(super) struct Question {
     pub parts: Vec<Part>,
     /// What the cue gives away.
     pub gives: Vec<LinkEnd>,
+    /// How many answers it offers. 0: the learner makes the answer.
+    pub options: u32,
+    /// What the learner has seen once the answer is shown.
+    pub shows: Vec<LinkEnd>,
 }
 
 /// The neighbours of an item: what can help or confuse, and how each is written.
@@ -215,6 +219,11 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
         cue: asked.probe.cue.clone(),
         parts: parts.collect(),
         gives: asked.probe.supplied.clone(),
+        options: match &asked.task.response_spec {
+            ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
+            ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
+        },
+        shows: asked.task.answer_supplied.clone(),
     }
 }
 
@@ -407,10 +416,11 @@ impl Askable {
                             number: None,
                         }),
                         gives: gives.clone(),
-                        options: 0,
+                        options: question.options,
+                        // A package does not say which link a wrong option belongs to.
                         lures: Vec::new(),
                     },
-                    shows: Vec::new(),
+                    shows: question.shows.clone(),
                     minutes,
                 });
                 places.push((at, place));

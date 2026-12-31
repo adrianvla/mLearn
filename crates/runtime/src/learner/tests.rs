@@ -909,6 +909,23 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     assert_eq!((&part["got"], &part["judge"]), (&json!("wrong"), &json!("check")));
 }
 
+#[test]
+fn the_brain_is_told_how_many_options_there_are_and_what_the_answer_shows() {
+    let profile = NativeTestProfile::new();
+    let app = open_with_grammar(profile.path());
+    let askable = learner(&app).askable();
+    let (probes, places) = askable.probes(0..askable.all.len(), &BTreeSet::new(), 1.0);
+    let told = |cue: &str| {
+        let is_it = |(at, _): &(usize, usize)| askable.question(*at).cue.starts_with(cue);
+        &probes[places.iter().position(is_it).expect(cue)]
+    };
+    let (picked, typed) = (told("Choose the sentence"), told("Complete the negative"));
+    assert_eq!((picked.ask.options, typed.ask.options), (2, 0));
+    // The answer shows the form and what it means.
+    assert_eq!(picked.shows.len(), 2);
+    assert_eq!(picked.shows, typed.shows);
+}
+
 fn unhelped() -> Value {
     json!({"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false})
 }
@@ -1367,6 +1384,8 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         cue: name.into(),
         parts: vec![part],
         gives: Vec::new(),
+        options: 0,
+        shows: Vec::new(),
     };
     Arc::new(Subject {
         candidate: mlearn_storage::Candidate::Item {
