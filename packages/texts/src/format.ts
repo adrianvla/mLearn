@@ -34,9 +34,15 @@ export const datetime = (language: Language, at: number) => dates(language, 'dat
 export const time = (language: Language, at: number) => dates(language, 'time', clock).format(at);
 export const month = (language: Language, at: number) => dates(language, 'month', { year: 'numeric', month: 'long' }).format(at);
 const spans = [['year', 365], ['month', 30], ['week', 7], ['day', 1]] as const;
-/** How long ago a moment was, in whole days: today, yesterday, 3 days ago. */
-export function ago(language: Language, at: number, now: number): string {
-  const days = Math.max(0, Math.floor((now - at) / 86_400_000));
+/** The day of the calendar a moment falls on, as a number that rises by one each day, also where a day has 23 or 25 hours. */
+function dayOf(at: number, zone?: string): number {
+  const parts = dates('en', `day ${zone ?? ''}`, { year: 'numeric', month: 'numeric', day: 'numeric', ...(zone ? { timeZone: zone } : {}) }).formatToParts(at);
+  const [year, month, day] = (['year', 'month', 'day'] as const).map(name => Number(parts.find(part => part.type === name)?.value));
+  return Date.UTC(year!, month! - 1, day) / 86_400_000;
+}
+/** How long ago a moment was, in days of the learner's calendar: today, yesterday, 3 days ago. */
+export function ago(language: Language, at: number, now: number, zone?: string): string {
+  const days = Math.max(0, dayOf(now, zone) - dayOf(at, zone));
   const [unit, length] = spans.find(([, least]) => days >= least * (least === 1 ? 1 : 2)) ?? spans[3];
   return keep(language, 'ago', tag => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })).format(-Math.floor(days / length), unit);
 }

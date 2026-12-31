@@ -10,8 +10,9 @@ import { pieces, wordingOf, type Entry, type Plural, type Wording } from './patt
 export const languages = ['en', 'de', 'fr', 'ja', 'ru', 'xx-long'] as const;
 export type Language = typeof languages[number];
 type Catalogue = Readonly<Record<string, Entry | undefined>>;
-const english: Catalogue = en;
-const translated: Readonly<Record<Exclude<Language, 'en' | 'xx-long'>, Catalogue>> = { de, fr, ja, ru };
+export const english: Catalogue = en;
+/** The files Metro bundles have to be named one by one; the generator refuses one that is missing here. */
+export const translated: Readonly<Record<Exclude<Language, 'en' | 'xx-long'>, Catalogue>> = { de, fr, ja, ru };
 
 const accents: Readonly<Record<string, string>> = { a: 'å', c: 'ć', e: 'é', g: 'ĝ', h: 'ħ', i: 'ï', n: 'ñ', o: 'ö', s: 'š', u: 'ü', y: 'ý', A: 'Å', C: 'Ć', E: 'É', I: 'Ï', N: 'Ñ', O: 'Ö', S: 'Š', U: 'Ü' };
 /** An English text as the long language has it: every letter that can has an accent, and it is about 40 % longer. */

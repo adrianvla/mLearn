@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { keysOf, problems } from '../../../tools/texts/catalogue';
+import { keysOf, problems, unlisted } from '../../../tools/texts/catalogue';
 import * as format from '../src/format';
 import { lengthened } from '../src/languages';
 import { quote, text, worded } from '../src/texts';
@@ -51,10 +51,27 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.equal(format.number('de', 13108), '13.108');
   assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
   assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
-  const now = Date.UTC(2026, 11, 31, 12);
-  assert.deepEqual([0, 1, 3, 15].map(days => format.ago('en', now - days * 86_400_000, now)), ['today', 'yesterday', '3 days ago', '2 weeks ago']);
   assert.deepEqual([65_000, 3_725_000].map(ms => format.duration('en', ms)), ['1:05', '1:02:05']);
   assert.deepEqual([900, 25_300_000, 1_540_000_000].map(size => format.bytes('en', size)), ['900 byte', '25 MB', '1.5 GB']);
+});
+
+test('a catalogue without its language, and a language without its catalogue, are refused', () => {
+  assert.deepEqual(unlisted(['en.json', 'de.json'], ['en', 'de']), []);
+  assert.deepEqual(unlisted(['en.json', 'de.json', 'zh.json'], ['en', 'de']), ['zh.json is no language of packages/texts/src/languages.ts.']);
+  assert.deepEqual(unlisted(['en.json'], ['en', 'de']), ['The language de has no de.json.']);
+});
+
+test('how long ago something was is told in days of the calendar where the learner is', () => {
+  const ago = (at: string, now: string, zone: string) => format.ago('en', Date.parse(at), Date.parse(now), zone);
+  // 22:00, and 8:00 the next morning.
+  assert.equal(ago('2026-12-30T21:00Z', '2026-12-31T07:00Z', 'Europe/Berlin'), 'yesterday');
+  // The same two moments are one day in Los Angeles.
+  assert.equal(ago('2026-12-30T21:00Z', '2026-12-31T07:00Z', 'America/Los_Angeles'), 'today');
+  // The clocks change in the night to 29 March 2026: 23 hours lie between the two noons, and 25 in October.
+  assert.equal(ago('2026-03-28T11:00Z', '2026-03-29T10:00Z', 'Europe/Berlin'), 'yesterday');
+  assert.equal(ago('2026-10-24T22:30Z', '2026-10-25T22:30Z', 'Europe/Berlin'), 'today');
+  assert.deepEqual([3, 15, 400].map(days => format.ago('en', Date.UTC(2026, 11, 31, 12) - days * 86_400_000, Date.UTC(2026, 11, 31, 12), 'UTC')),
+    ['3 days ago', '2 weeks ago', '13 months ago']);
 });
 
 test('a quotation keeps its place and its writing, also inside another text', () => {

@@ -41,6 +41,13 @@ export function problems(english: Catalogue, translations: Readonly<Record<strin
   return found;
 }
 
+/** Whether every catalogue on the disk is a language of the interface, and the other way round. */
+export function unlisted(files: readonly string[], languages: readonly string[]): string[] {
+  const onDisk = files.map(file => file.replace(/\.json$/u, ''));
+  return [...onDisk.filter(language => !languages.includes(language)).map(language => `${language}.json is no language of packages/texts/src/languages.ts.`),
+    ...languages.filter(language => !onDisk.includes(language)).map(language => `The language ${language} has no ${language}.json.`)];
+}
+
 const typed = (vars: ReadonlyMap<string, Kind>) => vars.size
   ? `{ ${[...vars].map(([name, kind]) => `readonly ${name}: Values['${kind}']`).join('; ')} }` : 'Record<never, never>';
 /** The keys with the types of their variables, as TypeScript. */
