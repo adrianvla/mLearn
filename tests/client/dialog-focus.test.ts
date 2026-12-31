@@ -61,7 +61,8 @@ test('triggerless Dialog restores native accessibility focus only after closing 
               export const Trigger = Content, Overlay = Content, Title = Content, Description = Content, Close = Content;
             ` : `
               import React from 'react';
-              export const Button = ({ label }) => <button>{label}</button>;
+              import { useTexts } from '@mlearn/texts/react';
+              export const Button = ({ label }) => <button>{useTexts()(label)}</button>;
               export const Text = ({ children }) => <span>{children}</span>;
               export const KeyboardAvoidingView = ({ children }) => <div>{children}</div>;
               export const HintLayer = ({ children }) => children;

@@ -1,9 +1,12 @@
 import { Stack } from 'expo-router';
 import { UIProvider } from '@mlearn/ui/provider';
-import { GallerySettingsProvider } from '../GallerySettings';
+import { GallerySettingsProvider, useGallerySettings } from '../GallerySettings';
 
 export default function GalleryLayout() {
-  return <UIProvider><GallerySettingsProvider>
-    <Stack screenOptions={{ headerShown: false }} />
-  </GallerySettingsProvider></UIProvider>;
+  return <GallerySettingsProvider><Screens /></GallerySettingsProvider>;
+}
+
+function Screens() {
+  const { settings } = useGallerySettings();
+  return <UIProvider language={settings.language}><Stack screenOptions={{ headerShown: false }} /></UIProvider>;
 }

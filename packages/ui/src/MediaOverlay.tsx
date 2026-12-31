@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import type { Said } from '@mlearn/texts';
 import { Button } from './Button';
 import { useInteractionState } from './primitives/InteractionState';
 import { divider, surface } from './primitives/Surface';
@@ -9,7 +10,7 @@ import { divider, surface } from './primitives/Surface';
 export function MediaOverlay({ children, controls, onClose, closeLabel, variant, testID, backdrop = 'source', focusTarget }: {
     readonly children?: ReactNode;
     readonly onClose: () => void;
-    readonly closeLabel: string;
+    readonly closeLabel: Said;
     readonly testID?: string;
     readonly backdrop?: 'source' | 'surface';
     readonly focusTarget?: () => View | null;

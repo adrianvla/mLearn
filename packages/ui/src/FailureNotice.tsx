@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { View, type Text as NativeText } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { text, type Said } from '@mlearn/texts';
 import { Button } from './Button';
 import { ControlGround } from './primitives/ControlGround';
 import { Text } from './primitives/Text';
@@ -8,9 +9,9 @@ import { useKeptFromHints } from './primitives/Tooltip';
 
 export interface FailureNoticeProps {
   /** One plain sentence naming what did not happen. */
-  readonly message: string;
+  readonly message: Said;
   /** Raw platform/runtime text, shown only behind the Details disclosure. */
-  readonly detail?: string | null;
+  readonly detail?: Said | null;
   readonly tone?: 'content' | 'media';
   /** `row`: inside a row, no larger than the row's own title. `bar`: in a toolbar, on one line with its recovery. */
   readonly size?: 'default' | 'row' | 'bar';
@@ -29,7 +30,7 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
     <Text ref={sentence} tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
     {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
-      {detail ? <Button label="Details" variant="disclosure" size="compact" iconPosition="leading"
+      {detail ? <Button label={text('failure.details')} variant="disclosure" size="compact" iconPosition="leading"
         icon={open ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: open }}
         onPress={() => setOpen(value => !value)} /> : null}
     </View> : null}

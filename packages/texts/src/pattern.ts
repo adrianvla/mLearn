@@ -1,5 +1,5 @@
 /** What a variable can be. The type stands in the text, `{count:number}`, and decides how the value is written. */
-export const kinds = ['text', 'number', 'percent', 'bytes', 'duration', 'date', 'datetime', 'time', 'month', 'ago', 'list', 'quote'] as const;
+export const kinds = ['text', 'number', 'numeral', 'percent', 'bytes', 'duration', 'date', 'datetime', 'time', 'month', 'ago', 'list', 'quote'] as const;
 export type Kind = typeof kinds[number];
 export type Piece = string | { readonly name: string; readonly kind: Kind };
 export const categories = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;

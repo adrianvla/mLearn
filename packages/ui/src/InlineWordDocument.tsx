@@ -1,10 +1,13 @@
 import type { PropsWithChildren } from 'react';
 import type { CSSProperties } from 'react';
 import type { DocumentAppearance, DocumentFlow, LinguisticPresentation } from '@mlearn/contracts';
+import { text as say } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import type { InlineDocumentFlow, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { readingSegments } from './readingSegments';
-import { spokenState, wordColor } from './wordColor';
+import { spokenWord } from './spokenWord';
+import { wordColor } from './wordColor';
 import { levelFor } from './levelFor';
 import { LEVEL_STARS } from './LevelStars.types';
 import type { DocumentWriting } from './primitives/Writing';
@@ -38,7 +41,7 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
         level={hiddenText ? undefined : levelFor(presentation?.levels, display.inlineLevelScale)}
         starCollapse={display.starCollapse}
         color={hiddenText ? 'transparent' : tint ?? display.color} knownColor={hiddenText ? 'transparent' : tint ?? display.knownColor}
-        accessibilityLabel={`${label ?? text}: ${spokenState(status)}${readings ? `. ${readings}` : ''}`}>
+        accessibilityLabel={spokenWord(label ?? text, status, readings)}>
         {content}
     </InlineWordElement>;
 }
@@ -57,6 +60,7 @@ export function DocumentFigure({ uri, alt, error, room, caption, writing, muted,
     readonly onThumbnail: (thumbnail: SourceThumbnail) => void;
 }) {
     // With its height known in advance the picture takes only the width it is drawn in, so text can stand beside it.
+    const read = useTexts();
     const captionRoom = alt ? Math.ceil(alt.length / 40) * caption.lineHeight : 0;
     return <figure lang={writing.lang} style={{ ...(room === undefined ? {} : { display: 'flex', flexDirection: 'column', maxWidth: room.width, maxHeight: room.height }), margin: 0, writingMode: 'horizontal-tb', color: muted,
         fontFamily: writing.theme, fontSize: caption.fontSize,
@@ -76,7 +80,7 @@ export function DocumentFigure({ uri, alt, error, room, caption, writing, muted,
                 onThumbnail({ uri: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
             }} onError={onError}
             style={{ display: 'block', maxWidth: '100%', maxHeight: room === undefined ? '80vh' : Math.max(1, room.height - captionRoom), minHeight: 0, alignSelf: 'center', objectFit: 'contain', margin: '0 auto' }} />
-            : <figcaption role={error ? 'alert' : 'status'}>{error || 'Loading image…'}</figcaption>}
+            : <figcaption role={error ? 'alert' : 'status'}>{error || read(say('image.loading'))}</figcaption>}
         {alt ? <figcaption style={{ textAlign: room === undefined ? undefined : 'center' }}>{alt}</figcaption> : null}
     </figure>;
 }
@@ -93,6 +97,7 @@ export function InlineDocumentBlock({ children, appearance, flow, display, kind,
     readonly kind: string;
     readonly page: number | null;
 }>) {
+    const read = useTexts();
     const heading = /^h[1-6]$/.test(kind) ? Number(kind.slice(1)) : null;
     return <section lang={display.writing.lang} role={heading ? 'heading' : kind === 'li' ? 'listitem' : undefined}
         aria-level={heading ?? undefined}
@@ -108,10 +113,10 @@ export function InlineDocumentBlock({ children, appearance, flow, display, kind,
             fontWeight: heading ? 600 : 400, color: display.color,
             margin: 0, padding: 0, maxWidth: '100%',
             height: flow === 'horizontal-tb' ? undefined : '100%',
-        }}>{page !== null ? <header lang="" aria-label={`Original PDF page ${page + 1}`}
+        }}>{page !== null ? <header lang="" aria-label={read(say('pdf.originalPage', { page: page + 1 }))}
             style={{ writingMode: 'horizontal-tb', marginBlockEnd: 12, color: display.muted,
                 fontFamily: display.caption._web.fontFamily, fontSize: display.caption.fontSize,
                 lineHeight: `${display.caption.lineHeight}px`, fontWeight: display.caption.fontWeight }}>
-            Page {page + 1}
+            {read(say('source.page', { page: page + 1 }))}
         </header> : null}{children}</section>;
 }

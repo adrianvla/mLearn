@@ -1,3 +1,4 @@
+import { lengthened } from '@mlearn/texts';
 import { Text, textOnMedia } from '@mlearn/ui/text';
 import type { PropMeta } from './catalog';
 import type { GalleryFixture } from './fixtures';
@@ -5,6 +6,14 @@ import type { GalleryFixture } from './fixtures';
 export type Variant = { readonly key: string; readonly label: string; readonly props: Record<string, unknown> };
 const defaultCap = 24;
 const noop = () => {};
+
+/** The sample texts of a variant as the long language has them, also those of its options, so that a narrow place shows. */
+export function lengthenedProps(meta: readonly PropMeta[], props: Record<string, unknown>): Record<string, unknown> {
+  const long = (value: unknown) => typeof value === 'string' && !/[{}]/u.test(value) ? lengthened(value) : value;
+  const texts = new Set(meta.filter(prop => prop.kind === 'string' && !/^(?:value|testID|color|ink|writing)$/u.test(prop.name)).map(prop => prop.name));
+  return Object.fromEntries(Object.entries(props).map(([name, value]) => [name, texts.has(name) ? long(value)
+    : Array.isArray(value) ? value.map((item: unknown) => typeof item === 'object' && item !== null && 'label' in item ? { ...item, label: long(item.label) } : item) : value]));
+}
 
 function humanize(name: string) {
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();

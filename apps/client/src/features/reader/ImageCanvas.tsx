@@ -6,6 +6,8 @@ import type { ImageReaderSettings, OcrAnalysisBatch, OcrPage, OcrRect, OcrRegion
 import { DocumentImageLens, DocumentReadingCover, DocumentWord, DocumentWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { imageCrop, layoutSpread } from './imageFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
+import type { Language } from '@mlearn/texts';
+import { TextsProvider } from '@mlearn/texts/react';
 import type { DocumentWriting } from '@mlearn/ui/writing';
 
 export type ImageCanvasRef = { measure: DOMImperativeFactory[string]; restoreFocus: () => void };
@@ -14,6 +16,8 @@ export type ImageCanvasPage = { readonly resourceId: string; readonly index: num
 export type ImageSelection = { readonly resourceId: string; readonly ocrRevision: number; readonly regionId: string;
     readonly start: number; readonly end: number };
 type Display = InlineDocumentFlow & { readonly background: string; readonly writing: DocumentWriting; readonly pageRadius: number;
+    /** The language of the interface: a web view has a tree of its own. */
+    readonly language: Language;
     /** Free space between the pages and the edge of the canvas. */
     readonly inset: number;
     readonly lens: Parameters<typeof DocumentImageLens>[0]['display'];
@@ -171,7 +175,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
         const end = !spread.joined || index === ordered.length - 1 ? display.pageRadius : 0;
         return `${start}px ${end}px ${end}px ${start}px`;
     };
-    return <div ref={root} lang={display.writing.lang} role="document" aria-label="Image pages" tabIndex={0}
+    return <TextsProvider value={display.language}><div ref={root} lang={display.writing.lang} role="document" aria-label="Image pages" tabIndex={0}
         onKeyDown={event => {
             if (event.target instanceof Element && event.target.closest('button,input,select,textarea')) return;
             const next = event.key === 'PageDown' || event.key === (settings.direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
@@ -279,7 +283,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
         <DocumentImageLens viewport={root} images={images.current} identity={pixelKey} enabled={magnifier} disabled={cropMode}
             display={display.lens}
             onActiveChange={active => { setLensActive(active); void onMagnifierActive(identity, active); }} />
-    </div>;
+    </div></TextsProvider>;
 }
 
 /** Developer mode: each recognized region's quad, numbered in recognition order. */

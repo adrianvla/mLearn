@@ -2,6 +2,8 @@ import { useRef, type KeyboardEvent } from 'react';
 import { Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { compose, interactionFeedback, pressMotion, tooltipContent } from './primitives/StylePart';
 import { useInteractionState, type InteractionState } from './primitives/InteractionState';
 import { indicator, shape, surface, surfaceInteraction } from './primitives/Surface';
@@ -9,14 +11,15 @@ import { useTooltip } from './primitives/Tooltip';
 
 /** One setting that is on or off. The label beside it is the row's; `label` names it for assistive technology. */
 export function Switch({ label, value, onValueChange, disabled = false, accessibilityHint, testID }: {
-  readonly label: string;
+  readonly label: Said;
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly disabled?: boolean;
   /** Why the switch is unavailable, shown on hover and on touch. */
-  readonly accessibilityHint?: string;
+  readonly accessibilityHint?: Said;
   readonly testID?: string;
 }) {
+  const read = useTexts();
   const target = useRef<View>(null);
   const { state, handlers } = useInteractionState(disabled, target);
   const tip = tooltipContent(state, { name: label, iconOnly: false, ...(accessibilityHint ? { hint: accessibilityHint } : {}) });
@@ -29,8 +32,8 @@ export function Switch({ label, value, onValueChange, disabled = false, accessib
     if (!event.repeat) toggle();
   } };
   return <View {...space}>
-    <Pressable ref={target} testID={testID} accessibilityRole="switch" accessibilityLabel={label}
-      accessibilityHint={accessibilityHint} accessibilityState={{ checked: value, disabled: state.disabled }}
+    <Pressable ref={target} testID={testID} accessibilityRole="switch" accessibilityLabel={read(label)}
+      accessibilityHint={read(accessibilityHint)} accessibilityState={{ checked: value, disabled: state.disabled }}
       aria-checked={value} aria-disabled={state.disabled} disabled={state.disabled}
       {...hint.handlers} {...handlers} onPress={toggle} style={styles.target}>
       <View style={[styles.track(value), styles.interaction(state, value)]}><View style={styles.thumb} /></View>

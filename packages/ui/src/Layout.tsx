@@ -3,6 +3,8 @@ import { Platform, Pressable, ScrollView, View, useWindowDimensions, type Gestur
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import { isPhrase, type Phrase, type Said } from '@mlearn/texts';
 import { Text, type Learned } from './primitives/Text';
 import { useWindowBackdrop } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
@@ -69,22 +71,23 @@ export function Panel({ children, inset = 'standard', look = 'glass', onPress, a
   readonly look?: 'glass' | 'solid' | 'tile';
   /** The panel's own action; controls inside it keep theirs. */
   readonly onPress?: () => void;
-  readonly accessibilityLabel?: string;
+  readonly accessibilityLabel?: Said;
   readonly testID?: string;
 }>) {
+  const read = useTexts();
   const interaction = useInteractionState();
   const content = <>
     {children}
   </>;
   if (!onPress) return <View testID={testID} style={styles.panel(inset, look)}>{content}</View>;
-  return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
+  return <Pressable testID={testID} accessibilityLabel={read(accessibilityLabel)}
     {...interaction.handlers}
     onPress={event => { if (!pressedInside(event)) onPress(); }}
     style={[styles.panel(inset, look), (interaction.state.hovered || interaction.state.pressed) && styles.panelHover,
       interaction.state.pressed && styles.panelPressed]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
-export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
+export function Section({ title, children }: PropsWithChildren<{ readonly title: Said }>) {
   return <View style={styles.section}>
     <View style={styles.sectionHeading}><View style={styles.sectionMarker} /><Text variant="groupTitle" accessibilityRole="header">{title}</Text></View>
     <View>{children}</View>
@@ -96,7 +99,7 @@ export function Row({ children, wrap = true, tight = false }: PropsWithChildren<
 /** Keep related setting information and actions together as the row wraps. A result or failure is the
  * `notice`: it takes its own line below, so the control it belongs to stays where it was. */
 export function SettingRow({ label, description, notice, children }: PropsWithChildren<{
-  readonly label: string;
+  readonly label: Said;
   readonly description?: ReactNode;
   readonly notice?: ReactNode;
 }>) {
@@ -116,15 +119,15 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
     {Children.toArray(children).map((child, index) => <View key={index} style={styles.tile}>{child}</View>)}
   </View>;
 }
-export interface Fact extends Learned { readonly label: string; readonly value: ReactNode; readonly testID?: string }
+export interface Fact extends Learned { readonly label: Said; readonly value: ReactNode | Phrase; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
  * media, which is a surface of its own, they are bare rows. */
 export function Facts({ facts, testID, tone = 'content' }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
   const bare = tone === 'media';
   return <View style={bare ? styles.bareFacts : styles.facts} testID={testID}>
-    {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
+    {facts.map((fact, index) => <View key={index} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
       <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text tone={tone} variant="caption" muted>{fact.label}</Text></View>
-      <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string'
+      <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string' || isPhrase(fact.value)
         ? <Text writing={fact.writing} quotes={fact.quotes} tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
     </View>)}
   </View>;

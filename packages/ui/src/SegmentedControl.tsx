@@ -1,11 +1,12 @@
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import type { Said } from '@mlearn/texts';
 import { Button } from './Button';
 import { surface } from './primitives/Surface';
 
 export function SegmentedControl({ value, options, onValueChange }: {
   readonly value: string;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly { readonly value: string; readonly label: Said }[];
   readonly onValueChange: (value: string) => void;
 }) {
   return <View style={styles.group}>{options.map(option => <View key={option.value} style={styles.segment}>

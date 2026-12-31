@@ -1,13 +1,16 @@
 import { Text, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { surface } from './primitives/Surface';
 
 /** A keyboard key shown as a keycap, for shortcut hints beside an action. `ink` is the host control's label ink,
  * so the key reads on whatever fill that control shows in its current state. */
-export function Key({ label, ink }: { readonly label: string; readonly ink?: string }) {
+export function Key({ label, ink }: { readonly label: Said; readonly ink?: string }) {
+  const read = useTexts();
   return <View style={styles.cap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Text style={styles.label(ink)}>{label}</Text>
+    <Text style={styles.label(ink)}>{read(label)}</Text>
   </View>;
 }
 

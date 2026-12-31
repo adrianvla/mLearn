@@ -26,6 +26,8 @@ function classify(type, at) {
   const members = type.isUnion() ? type.getUnionTypes() : [type];
   const nullable = members.some(member => member.isNull());
   const present = members.filter(member => !member.isUndefined() && !member.isNull());
+  // A text for the screen: a phrase of the catalogue, or words.
+  if (present.some(member => member.isString()) && present.every(member => member.isString() || member.getProperty('phrase'))) return { kind: 'string', nullable };
   const literals = present.filter(member => member.isStringLiteral() || member.isNumberLiteral() || member.isBooleanLiteral());
   if (present.length > 0 && literals.length === present.length) {
     const values = literals.map(member => member.isBooleanLiteral() ? member.getText() === 'true' : member.getLiteralValue());

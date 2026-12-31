@@ -2,6 +2,8 @@ import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { divider } from './primitives/Surface';
 import { Text } from './primitives/Text';
 
@@ -16,12 +18,13 @@ const GAP = 45 * 86_400_000;
  * sentence beside it says what it shows; `label` says it to a screen reader. */
 export function Trend({ points, label, from, to, testID }: {
   readonly points: readonly TrendPoint[];
-  readonly label: string;
+  readonly label: Said;
   /** What stands under the first and under the last point. */
-  readonly from: string;
-  readonly to: string;
+  readonly from: Said;
+  readonly to: Said;
   readonly testID?: string;
 }) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const first = points[0]?.at ?? 0;
   const span = Math.max(1, (points.at(-1)?.at ?? 0) - first);
@@ -35,7 +38,7 @@ export function Trend({ points, label, from, to, testID }: {
   const drawn = runs.map(run => run.length > 1 ? run : [{ ...run[0], at: Math.max(first, run[0].at - span / 100) }, { ...run[0], at: Math.min(first + span, run[0].at + span / 100) }]);
   const bands = drawn.map(run => `M ${[...run.map(point => place(point.at, point.high)),
     ...run.toReversed().map(point => place(point.at, point.low))].join(' L ')} Z`);
-  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={styles.root}>
+  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={read(label)} style={styles.root}>
     <View style={styles.plot}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden>
         <Path d={bands.join(' ')} fill={theme.colors.muted} fillOpacity={0.22} />

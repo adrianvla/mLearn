@@ -6,13 +6,16 @@
   "expo": {
     "autolinking": {
       "ios": {
-        "buildFromSource": ["expo-video"]
+        "buildFromSource": [
+          "expo-video"
+        ]
       }
     }
   },
   "dependencies": {
     "@mlearn/contracts": "3.0.0-dev.0",
     "@mlearn/runtime-client": "3.0.0-dev.0",
+    "@mlearn/texts": "3.0.0-dev.0",
     "@mlearn/theme": "3.0.0-dev.0",
     "@mlearn/ui": "3.0.0-dev.0",
     "@react-native/normalize-colors": "0.86.3",

@@ -14,6 +14,8 @@ const dates = (language: Language, name: string, options: Intl.DateTimeFormatOpt
 
 export const plural = (language: Language, count: number) => keep(language, 'plural', tag => new Intl.PluralRules(tag)).select(count);
 export const number = (language: Language, value: number) => numbers(language, 'number', {}).format(value);
+/** A number that names a place, such as a page: 1234 and never 1,234. */
+export const numeral = (language: Language, value: number) => numbers(language, 'numeral', { useGrouping: false }).format(value);
 /** `value` is a share: 0.5 is 50 %. */
 export const percent = (language: Language, value: number) => numbers(language, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value);
 const sizes = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;

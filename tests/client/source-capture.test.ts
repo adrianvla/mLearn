@@ -485,7 +485,8 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export const Platform = { OS: 'web' };
             export const AppState = { addEventListener: () => ({ remove() {} }) };
             export { levelFor } from './packages/ui/src/levelFor';
-            export { isKnown, isUnknown, spokenState } from './packages/ui/src/wordColor';
+            export { isKnown, isUnknown } from './packages/ui/src/wordColor';
+            export { spokenWord } from './packages/ui/src/spokenWord';
             export const useRuntime = () => ({ available: false });
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight });
             export const dialogSidebarBreakpoint = 720;

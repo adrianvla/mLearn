@@ -48,6 +48,9 @@ export default function Gallery() {
         onValueChange={scale => update({ textScale: Number(scale) })} /></Control>
       <Control label="State"><SegmentedControl value={settings.state} options={states}
         onValueChange={state => update({ state: state as ForcedState })} /></Control>
+      <Control label="Texts"><SegmentedControl value={settings.language}
+        options={[{ value: 'en', label: 'English' }, { value: 'xx-long', label: 'Long' }]}
+        onValueChange={language => update({ language: language as GallerySettings['language'] })} /></Control>
       <Control label="Filter"><TextField label="Filter components" variant="search" value={params.component ?? ''}
         onChangeText={component => router.setParams({ component: component || undefined })} /></Control>
     </View>

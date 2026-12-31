@@ -1,5 +1,7 @@
 import { Image, Platform, Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import { text as sayable } from '@mlearn/texts';
 import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 import { compose, interactionFeedback, pressMotion } from './primitives/StylePart';
@@ -19,12 +21,13 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
+  const read = useTexts();
   const interaction = useInteractionState(disabled);
   const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const counter = page ?? ordinal;
-  const label = page === null ? `Read ${Array.from(text.slice(0, 160)).slice(0, 80).join('')}`
-    : `Page ${page + 1}${marked ? ', text recognized' : ''}`;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label}
+  const label = page === null ? sayable('source.read', { excerpt: Array.from(text.slice(0, 160)).slice(0, 80).join('') })
+    : sayable(marked ? 'source.pageRecognized' : 'source.page', { page: page + 1 });
+  return <Pressable accessibilityRole="button" accessibilityLabel={read(label)}
     {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
     accessibilityState={{ selected, disabled: blocked }} disabled={blocked} onPress={onPress} {...interaction.handlers}
     style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}>

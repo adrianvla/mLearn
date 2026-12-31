@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { quote, text as say } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { useInteractionState } from './primitives/InteractionState';
 import { documentSurface } from './primitives/DocumentSurface';
 
 /** A cover changes presentation, never the underlying source or observation. */
 export function DocumentReadingCover({ text }: { readonly text: string }) {
+    const read = useTexts();
     const interaction = useInteractionState();
     const [revealed, setRevealed] = useState(false);
     const visible = interaction.state.hovered || interaction.state.pressed || revealed;
-    return <button type="button" aria-label={revealed ? `Hide reading annotation: ${text}` : 'Reveal reading annotation'}
+    return <button type="button" aria-label={read(revealed ? say('reading.hide', { reading: quote(text, null) }) : say('reading.reveal'))}
         aria-pressed={revealed} title={visible ? text : undefined}
         onPointerEnter={event => { if (event.pointerType === 'mouse') interaction.handlers.onHoverIn(); }}
         onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
@@ -36,6 +39,7 @@ export function DocumentImageLens({ viewport, images, identity, enabled, disable
     readonly display: { readonly color: string; readonly background: string; readonly border: string;
         readonly caption: { readonly fontSize: number; readonly lineHeight: number; readonly fontWeight: string } };
 }) {
+    const read = useTexts();
     const [held, setHeld] = useState(false);
     const [zoom, setZoom] = useState(2);
     const [shown, setShown] = useState(false);
@@ -142,7 +146,7 @@ export function DocumentImageLens({ viewport, images, identity, enabled, disable
     // First frame after the lens mounts: place and paint before the browser shows it.
     useLayoutEffect(() => { if (shown) paint(); }, [shown]);
     if (!active || !shown) return null;
-    return <div ref={frame} role="img" aria-label="Source image magnifier" aria-busy={false}
+    return <div ref={frame} role="img" aria-label={read(say('image.magnifier'))} aria-busy={false}
         style={{ position: 'fixed', left: 0, top: 0, width: lensSize, height: lensSize, willChange: 'transform',
             borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none', zIndex: 1000,
             border: `2px solid ${display.border}`, boxShadow: '0 4px 20px #00000080', boxSizing: 'border-box' }}>

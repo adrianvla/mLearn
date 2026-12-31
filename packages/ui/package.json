@@ -36,6 +36,7 @@
     "./document": "./src/Document.tsx",
     "./reading-segments": "./src/readingSegments.ts",
     "./word-color": "./src/wordColor.ts",
+    "./spoken-word": "./src/spokenWord.ts",
     "./context-panel": "./src/ContextPanel.tsx",
     "./word-preview": "./src/WordPreview.tsx",
     "./media-overlay": "./src/MediaOverlay.tsx",
@@ -44,6 +45,7 @@
     "./control-capsule": "./src/ControlCapsule.tsx"
   },
   "dependencies": {
+    "@mlearn/texts": "3.0.0-dev.0",
     "@mlearn/theme": "3.0.0-dev.0",
     "@rn-primitives/dialog": "1.5.2",
     "@rn-primitives/dropdown-menu": "1.5.2",

@@ -1,8 +1,10 @@
 // An inline HTML button is the web text-rendering boundary: it preserves
 // phrasing layout while providing browser keyboard activation and real focus.
 import { useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { useTexts } from '@mlearn/texts/react';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
-import { isKnown, isUnknown, spokenState } from './wordColor';
+import { spokenWord } from './spokenWord';
+import { isKnown, isUnknown } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 import { wordSurface, type WordLook } from './primitives/DocumentSurface';
 import { useInteractionState } from './primitives/InteractionState';
@@ -51,6 +53,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
         readonly lang?: string; readonly color: string; readonly knownColor: string; readonly look: WordLook;
         /** The colour behind the word, which its level ink reads against. */
         readonly page: string }) {
+  const read = useTexts();
     const ref = useRef<HTMLButtonElement>(null);
     const interaction = useInteractionState();
     // An open Inspector holds the word's layout subscription for as long as it shows this word.
@@ -109,7 +112,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       ref={ref}
       lang={lang}
       type="button"
-      aria-label={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
+      aria-label={read(accessibilityLabel ?? spokenWord(text, status))}
       onPointerEnter={event => {
             if (event.pointerType !== 'mouse' || entered.current)
                 return;

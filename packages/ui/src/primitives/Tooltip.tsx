@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { View, useWindowDimensions, type PointerEvent, type Text as NativeText } from 'react-native';
 import { Portal, PortalHost } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
+import type { Said } from '@mlearn/texts';
 import { surface } from './Surface';
 import { Text } from './Text';
 import { useWritingTag, type InWriting } from './Writing';
@@ -54,7 +55,7 @@ const measured = (target: Kept['target']) => new Promise<Bounds | null>(resolve 
  * unavailable, says why, to a touch as well. Screen readers get the same text through the
  * control's accessibility label and hint; a `spoken` hint, which comes only when it is asked for, is read out itself.
  */
-export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string, quotes: InWriting = true, spoken = false) {
+export function useTooltip(target: RefObject<View | null>, title: Said | undefined, detail?: Said, quotes: InWriting = true, spoken = false) {
   const id = useId();
   const layer = useContext(HintLayerContext);
   // The hint is drawn elsewhere, where the language of the screen is not known.
@@ -154,7 +155,7 @@ function place(size: { readonly width: number; readonly height: number }, { cont
     .reduce((best, next) => (cost(next) - cost(best) || distance(next) - distance(best)) < 0 ? next : best);
 }
 
-function Bubble({ title, detail, quotes, surroundings, spoken }: { readonly title: string; readonly detail?: string; readonly quotes: InWriting; readonly surroundings: Surroundings; readonly spoken: boolean }) {
+function Bubble({ title, detail, quotes, surroundings, spoken }: { readonly title: Said; readonly detail?: Said; readonly quotes: InWriting; readonly surroundings: Surroundings; readonly spoken: boolean }) {
   const window = useWindowDimensions();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const { x: left, y: top } = size ? place(size, surroundings, window) : surroundings.control;

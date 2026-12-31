@@ -1,6 +1,8 @@
 import { forwardRef, useContext, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import { text, type Said } from '@mlearn/texts';
 import styles, { buttonForeground, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { BulletList } from './BulletList';
 import { Icon, type IconName } from './Icon';
@@ -15,18 +17,21 @@ import { Words, type Learned } from './primitives/Text';
 import type { InWriting } from './primitives/Writing';
 
 /** `writing` is about the label, `quotes` about every text of the button. */
-export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned & {
-  label: string;
+export type ButtonProps = Omit<PressableProps, 'children' | 'style' | 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityValue'> & Learned & {
+  label: Said;
+  accessibilityLabel?: Said;
+  accessibilityHint?: Said;
+  accessibilityValue?: { readonly text?: Said };
   /** The same as `writing`, for the detail. */
   detailWriting?: InWriting;
   /** An `option` that stands for several short lines shows them as a list that lines up with the text around it;
    * the label still names it. */
-  items?: readonly string[];
-  detail?: string;
+  items?: readonly Said[];
+  detail?: Said;
   /** Keyboard key that triggers this action, shown as a keycap. */
   shortcut?: string;
-  description?: string;
-  meta?: string;
+  description?: Said;
+  meta?: Said;
   busy?: boolean;
   size?: ButtonSize;
   variant?: ButtonVariant;
@@ -38,7 +43,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned &
   iconOnly?: boolean;
   iconPosition?: 'leading' | 'trailing';
   /** Hover hint. Icon-only buttons show their name without one. */
-  tooltip?: string;
+  tooltip?: Said;
   /** Position inside a row of buttons that share one outline. */
   joined?: 'start' | 'middle' | 'end';
   /** The label stays on one line, for a heading of any length. */
@@ -48,6 +53,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned &
 };
 
 export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, singleLine = false, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const ground = useContext(ControlGround);
   const surface = ownSurface ?? ground;
@@ -79,8 +85,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
     <Pressable {...props} {...hint.handlers}
       {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
       ref={target} accessibilityRole={accessibilityRole} {...handlers}
-      accessibilityLabel={Platform.OS === 'web' && accessibilityValue?.text ? `${name}: ${accessibilityValue.text}` : name}
-      accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue}
+      accessibilityLabel={read(Platform.OS === 'web' && accessibilityValue?.text ? text('control.valued', { name, value: accessibilityValue.text }) : name)}
+      accessibilityHint={read(props.accessibilityHint)}
+      accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue && { text: read(accessibilityValue.text) }}
       accessibilityState={state}
       aria-busy={busy} aria-disabled={blocked}
       aria-checked={props['aria-checked'] ?? state.checked}
@@ -104,7 +111,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
         {items ? <><View style={styles.items}><BulletList writing={writing} quotes={quotes} items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
-          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
+          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? text('control.busy', { action: label }) : label}</Words> : null}
         {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Words> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}

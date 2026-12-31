@@ -5,7 +5,7 @@ import { wordingIn, type Language } from './languages';
 import { counted, pieces, type Kind } from './pattern';
 
 export { endonym } from './format';
-export { languages, type Language } from './languages';
+export { languages, lengthened, type Language } from './languages';
 export type { Texts } from './keys.generated';
 
 /** Something said in a language that is learned, inside a text of the interface. Without a writing nothing is claimed. */
@@ -14,7 +14,7 @@ export const quote = (text: string, writing: WritingTag | null): Quote => ({ tex
 
 /** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
 export interface Values {
-  text: string | Phrase; number: number; percent: number; bytes: number; duration: number; date: number; datetime: number;
+  text: string | Phrase; number: number; numeral: number; percent: number; bytes: number; duration: number; date: number; datetime: number;
   time: number; month: number; ago: number; list: readonly (string | Phrase)[]; quote: Quote;
 }
 export type Key = keyof Texts;
@@ -26,6 +26,8 @@ type Given<K extends Key> = Record<never, never> extends Texts[K] ? [] : [vars: 
 export function text<K extends Key>(phrase: K, ...[vars]: Given<K>): Phrase {
   return vars ? { phrase, vars: vars as Variables } : { phrase };
 }
+/** What a component draws: a phrase, or words that no catalogue holds, such as a title or a name. */
+export type Said = Phrase | string;
 export const isPhrase = (value: unknown): value is Phrase => typeof value === 'object' && value !== null && 'phrase' in value;
 
 /** A text in words, and which stretches of it quote a language that is learned, in UTF-8 bytes. */
@@ -55,7 +57,7 @@ function parts(asked: Language, { phrase, vars = {} }: Phrase, now: number): rea
 
 const size = (words: string) => new TextEncoder().encode(words).length;
 /** The one interpreter of a phrase. A string is already in words. */
-export function worded(language: Language, given: Phrase | string, now = Date.now()): Worded {
+export function worded(language: Language, given: Said, now = Date.now()): Worded {
   if (typeof given === 'string') return { text: given, written: [] };
   const all = parts(language, given, now);
   const written: Written[] = [];

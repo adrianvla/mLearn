@@ -10,6 +10,8 @@ import { cutAfterPage, cutBeforePage, passageGap, pictureRoom, sheetFor, type Pi
 import { usePageTurns } from './pageTurns';
 import { usePages, type PageSheet, type PagesReport, type Visit } from './usePages';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
+import type { Language } from '@mlearn/texts';
+import { TextsProvider } from '@mlearn/texts/react';
 import type { DocumentWriting } from '@mlearn/ui/writing';
 
 export type DocumentCanvasRef = {
@@ -29,6 +31,8 @@ export type DocumentDisplay = InlineDocumentFlow & {
     readonly muted: string;
     readonly selection: string;
     readonly writing: DocumentWriting;
+    /** The language of the interface: a web view has a tree of its own. */
+    readonly language: Language;
     readonly textScale: number;
     readonly caption: Parameters<typeof DocumentFigure>[0]['caption'];
 };
@@ -141,11 +145,11 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             {!block.text ? <span role="status" style={{ color: display.muted }}>{block.page === null ? 'No text here.' : 'No text on this page.'}</span> : null}
         </InlineDocumentBlock>;
     };
-    return pages ? <PagedText ref={turn} pages={pages} parserRevision={parserRevision} blocks={blocks} batch={batch} appearance={appearance}
+    return <TextsProvider value={display.language}>{pages ? <PagedText ref={turn} pages={pages} parserRevision={parserRevision} blocks={blocks} batch={batch} appearance={appearance}
             selection={selection} images={images} display={display} draw={draw}
             onPages={(report, turned) => { void onPages(identity, report, turned); }} onNeed={direction => { void onNeed(identity, direction); }} />
         : <ScrolledText identity={identity} parserRevision={parserRevision} blocks={blocks} batch={batch} appearance={appearance} target={target}
-            display={display} draw={draw} onPosition={onPosition} onNavigate={onNavigate} />;
+            display={display} draw={draw} onPosition={onPosition} onNavigate={onNavigate} />}</TextsProvider>;
 }
 
 function ScrolledText({ identity, parserRevision, blocks, batch, appearance, target, display, draw, onPosition, onNavigate }: {

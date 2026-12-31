@@ -1,6 +1,8 @@
 import { useEffect, useRef, type PropsWithChildren } from 'react';
 import { Pressable, type View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { useInteractionState, type InteractionState } from './InteractionState';
 import { interactionFeedback } from './StylePart';
 import { shape, surface } from './Surface';
@@ -10,10 +12,11 @@ import { useTooltip } from './Tooltip';
  * ring shows that it answers. `onAsk` comes first, so that what it says can be read then. */
 export function Explained({ name, why, onAsk, children }: PropsWithChildren<{
   /** What a screen reader calls it. A control beside it may have the same word. */
-  readonly name: string;
-  readonly why: string;
+  readonly name: Said;
+  readonly why: Said;
   readonly onAsk?: () => void;
 }>) {
+  const read = useTexts();
   const target = useRef<View>(null);
   const { state, handlers } = useInteractionState();
   const { handlers: pointed, tooltip, open, hide } = useTooltip(target, why, undefined, false, true);
@@ -22,7 +25,7 @@ export function Explained({ name, why, onAsk, children }: PropsWithChildren<{
   const ask = () => { onAsk?.(); open(); };
   useEffect(() => { if (state.focused) ask(); }, [state.focused]);
   return <>
-    <Pressable ref={target} accessibilityRole="button" accessibilityLabel={name} {...pointed} {...handlers}
+    <Pressable ref={target} accessibilityRole="button" accessibilityLabel={read(name)} {...pointed} {...handlers}
       onHoverIn={() => { handlers.onHoverIn(); onAsk?.(); }}
       onBlur={() => { handlers.onBlur(); hide(); }}
       onPointerDown={() => { wasOpen.current = tooltip !== null; hide(); }}

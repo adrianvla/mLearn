@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCollapse, TextColoring } from '@mlearn/contracts';
+import type { Said } from '@mlearn/texts';
 import type { LevelScaleChoice } from './levelFor';
 import type { WordLook } from './primitives/DocumentSurface';
 
@@ -38,7 +39,7 @@ export type InlineWordProps = {
     readonly text: string;
     /** Presentation only; children must not contain nested controls. */
     readonly children?: ReactNode;
-    readonly accessibilityLabel?: string;
+    readonly accessibilityLabel?: Said;
     readonly status: string;
     readonly inspectionMode?: InspectionMode;
     readonly variant?: 'subtitle' | 'body';

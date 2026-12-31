@@ -2,6 +2,8 @@ import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useContext, useState } from 'react';
 import * as Primitive from '@rn-primitives/select';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import { text, type Said } from '@mlearn/texts';
 import { Icon } from './Icon';
 import { Button } from './Button';
 import { Text, type Learned } from './primitives/Text';
@@ -12,18 +14,19 @@ import { WritingScope } from './primitives/Writing';
 import { useFormFactor } from './primitives/FormFactor';
 import { pointerLayout } from './primitives/PointerLayout';
 
-type Option = Learned & { readonly value: string; readonly label: string; readonly testID?: string };
+type Option = Learned & { readonly value: string; readonly label: Said; readonly testID?: string };
 
 /** One option: the list moves focus to the option under the pointer or the arrow keys, and that option
  * shows the control role's hover surface in place of the browser's own outline. */
 function SelectItem({ option, chosen, media }: { readonly option: Option; readonly chosen: boolean; readonly media: boolean }) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const interaction = useInteractionState();
   const dense = pointerLayout(useFormFactor() !== 'desktop');
   // Radix moves focus to the option under the pointer or the arrow keys, so focus marks the highlighted option.
   // The option element is Radix's own DOM node: only DOM events and a plain inline style reach it. A zero-width
   // solid outline replaces the browser's `auto` ring, which ignores its width.
-  return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
+  return <Primitive.Item value={option.value} label={read(option.label)} aria-label={read(option.label)}
     onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
     <View testID={option.testID} style={[styles.item(dense), chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
       <Text writing={option.writing} quotes={option.quotes} variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
@@ -35,18 +38,19 @@ function SelectItem({ option, chosen, media }: { readonly option: Option; readon
 }
 
 /** A labelled, keyboard/touch accessible selection with one portable owner. */
-export function Select({ label, value, options, onValueChange, disabled = false, placeholder = 'Select', variant = 'default',
+export function Select({ label, value, options, onValueChange, disabled = false, placeholder = text('control.choose'), variant = 'default',
   size = 'default', testID }: {
-  readonly label: string;
+  readonly label: Said;
   readonly value: string;
   readonly options: readonly Option[];
   readonly onValueChange: (value: string) => void;
   readonly disabled?: boolean;
-  readonly placeholder?: string;
+  readonly placeholder?: Said;
   readonly variant?: 'default' | 'media' | 'status';
   readonly size?: 'default' | 'compact';
   readonly testID?: string;
 }) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const portal = useContext(DialogPortalContext);
   const writing = useContext(WritingScope);
@@ -56,7 +60,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   // The list of a control over media opens over the same media, so it is dark in both themes.
   const media = variant === 'media';
   const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} media={media} />);
-  return <Primitive.Root value={selected} onOpenChange={setOpen} onValueChange={option => {
+  return <Primitive.Root value={selected && { value: selected.value, label: read(selected.label) }} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
   }}>
     <Primitive.Trigger asChild disabled={disabled || !options.length}>

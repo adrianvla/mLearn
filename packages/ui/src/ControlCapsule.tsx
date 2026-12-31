@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { Text } from './primitives/Text';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, surface } from './primitives/Surface';
@@ -25,7 +27,7 @@ export function useCapsuleClearance() {
  * It leaves while the software keyboard is up.
  */
 export function ControlCapsule({ label, children, notice, onNoticeHeight, fill = false, testID = 'control-capsule' }: PropsWithChildren<{
-  readonly label: string;
+  readonly label: Said;
   /** State or recovery for the capsule's own actions, shown directly above it. */
   readonly notice?: ReactNode;
   /** For a screen that keeps its content clear of the notice as well. */
@@ -34,6 +36,7 @@ export function ControlCapsule({ label, children, notice, onNoticeHeight, fill =
   readonly fill?: boolean;
   readonly testID?: string;
 }>) {
+  const read = useTexts();
   const insets = useSafeAreaInsets();
   const keyboard = useSoftKeyboard();
   const announce = useContext(CapsulePresence);
@@ -45,7 +48,7 @@ export function ControlCapsule({ label, children, notice, onNoticeHeight, fill =
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
     paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
     {notice ? <View style={styles.notice} onLayout={event => onNoticeHeight?.(event.nativeEvent.layout.height)}><BackdropLayer style={styles.noticeBackdrop} />{notice}</View> : null}
-    <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
+    <View accessibilityRole="toolbar" accessibilityLabel={read(label)} testID={testID} style={styles.pill(fill)}>
       <BackdropLayer style={styles.backdrop} />
       {children}
     </View>
@@ -56,7 +59,7 @@ export function ControlCapsule({ label, children, notice, onNoticeHeight, fill =
 export function CapsuleDivider() { return <View style={styles.divider} />; }
 
 /** A value the capsule reports between its actions, such as the reading position. */
-export function CapsuleLabel({ children, testID }: { readonly children: string; readonly testID?: string }) {
+export function CapsuleLabel({ children, testID }: { readonly children: Said; readonly testID?: string }) {
   return <View style={styles.label}><Text tone="media" variant="compactAction" numberOfLines={1} testID={testID}>{children}</Text></View>;
 }
 

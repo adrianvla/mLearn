@@ -1,31 +1,34 @@
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import { text, type Said } from '@mlearn/texts';
 import { indicator, shape, surface, type IndicatorTone } from './primitives/Surface';
 import { Text } from './primitives/Text';
 
 /** Read-only native progress; an unknown total leaves the current value absent. */
 export function Progress({ label, value, style }: {
-  readonly label: string;
+  readonly label: Said;
   readonly value: number | undefined;
   readonly style?: StyleProp<ViewStyle>;
 }) {
+  const read = useTexts();
   const percent = value === undefined ? undefined : Math.max(0, Math.min(100, value));
-  return <View accessibilityRole="progressbar" accessibilityLabel={label}
+  return <View accessibilityRole="progressbar" accessibilityLabel={read(label)}
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={[styles.track, style]}>
     {percent === undefined ? null : <View style={[styles.fill, { width: `${percent}%` }]} />}
   </View>;
 }
 
-export interface Part { readonly label: string; readonly count: number; readonly tone: IndicatorTone }
+export interface Part { readonly label: Said; readonly count: number; readonly tone: IndicatorTone }
 /** How a total divides, as one bar whose legend names every part it shows. A small part stays visible. */
 export function Proportions({ parts, testID }: { readonly parts: readonly Part[]; readonly testID?: string }) {
   const shown = parts.filter(part => part.count > 0);
   return <View testID={testID} style={styles.proportions}>
-    <View style={styles.bar} aria-hidden>{shown.map(part =>
-      <View key={part.label} testID="proportion" style={styles.part(part.count, part.tone)} />)}</View>
-    <View style={styles.legend}>{shown.map(part => <View key={part.label} style={styles.key}>
-      <View style={styles.dot(part.tone)} /><Text variant="caption" selectable={false}>{`${part.label} ${part.count.toLocaleString()}`}</Text>
+    <View style={styles.bar} aria-hidden>{shown.map((part, index) =>
+      <View key={index} testID="proportion" style={styles.part(part.count, part.tone)} />)}</View>
+    <View style={styles.legend}>{shown.map((part, index) => <View key={index} style={styles.key}>
+      <View style={styles.dot(part.tone)} /><Text variant="caption" selectable={false}>{text('progress.part', { name: part.label, count: part.count })}</Text>
     </View>)}</View>
   </View>;
 }

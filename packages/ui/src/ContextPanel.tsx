@@ -3,6 +3,7 @@ import { Keyboard, Platform, View, ScrollView, useWindowDimensions, type Text as
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { text, type Said } from '@mlearn/texts';
 import { Text } from './primitives/Text';
 import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
@@ -21,6 +22,7 @@ import { floatingFrame, narrowFrame } from './floatingFrame';
 /** Closes the panel on screen: a second one takes its place, they never stack. */
 let closeShown: (() => void) | null = null;
 
+const names = { Inspector: text('inspector.name'), Explanation: text('explanation.name') };
 const lineOf = ({ line, x, y, width, height }: TextBounds) => {
     if (!line) return { x, y, width, height };
     const left = Math.min(x, line.x), top = Math.min(y, line.y);
@@ -29,7 +31,7 @@ const lineOf = ({ line, x, y, width, height }: TextBounds) => {
 };
 
 export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, fromTop = false, name = 'Inspector', floating = false, handsOver }: PropsWithChildren<{
-    title: string;
+    title: Said;
     /** What the panel is called in its controls and test ids. */
     name?: 'Inspector' | 'Explanation';
     /** Beside the source, which stays usable: a pointer window gets a fixed frame at its upper left, any other the sheet,
@@ -304,7 +306,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
                                 <BackdropLayer style={styles.backdrop(anchored || frame ? 'dense' : 'opaque', drawer)} />
-                                {drawer ? <SheetGrabber name={name} expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
+                                {drawer ? <SheetGrabber name={names[name]} expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View ref={header} style={[styles.header, floating && styles.floatingHeader]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             {isFolded ? <Primitive.Title asChild><View>
@@ -320,7 +322,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                                     {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
                                                 </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
-                                            {!desktop || floating ? <Button label={`Close ${name}`} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
+                                            {!desktop || floating ? <Button label={text('panel.close', { panel: names[name] })} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
                                 <ScrollView ref={body} testID={`${id}-body`} onFocus={event => { asks.current = true; revealScrollFocus(event); }} onBlur={() => { asks.current = false; }}

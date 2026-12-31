@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import { useColorScheme } from 'react-native';
+import type { Language } from '@mlearn/texts';
 import { builtInThemes } from '@mlearn/theme';
 import { applyTheme } from '@mlearn/theme/runtime';
 import type { InteractionState } from '@mlearn/ui/interaction-state';
@@ -10,6 +11,7 @@ export type GallerySettings = {
   readonly surface: 0 | 1 | 2;
   readonly textScale: number;
   readonly state: ForcedState;
+  readonly language: Extract<Language, 'en' | 'xx-long'>;
 };
 type Context = { readonly settings: GallerySettings; readonly update: (change: Partial<GallerySettings>) => void };
 
@@ -19,7 +21,7 @@ const [light, dark] = builtInThemes;
 export function GallerySettingsProvider({ children }: PropsWithChildren) {
   const system = useColorScheme();
   const [settings, setSettings] = useState<GallerySettings>({
-    scheme: system === 'dark' ? 'dark' : 'light', surface: 0, textScale: 1, state: 'none' });
+    scheme: system === 'dark' ? 'dark' : 'light', surface: 0, textScale: 1, state: 'none', language: 'en' });
   // The gallery renders through the product's own theme path: a built-in
   // document with the chosen text scale, applied to the active Unistyles theme.
   useEffect(() => {

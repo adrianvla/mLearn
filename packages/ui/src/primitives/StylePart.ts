@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from '@mlearn/theme';
+import type { Said } from '@mlearn/texts';
 import type { InteractionState } from './InteractionState';
 
 export type InteractionFlag = keyof InteractionState;
@@ -108,16 +109,16 @@ export function pressMotion(state: InteractionState, scale = 0.98): StylePart<Mo
 }
 
 export type TooltipControl = {
-  readonly name: string;
-  readonly tooltip?: string;
+  readonly name: Said;
+  readonly tooltip?: Said;
   readonly iconOnly: boolean;
   /** Why the control is unavailable, from its accessibility hint. */
-  readonly hint?: string;
+  readonly hint?: Said;
 };
 
 /** The hover hint a control shows: the caller's hint; else an icon-only control's name, or an unavailable
  * control's name with the reason. Rendering, timing and pointer events stay with `useTooltip`. */
-export function tooltipContent(state: InteractionState, control: TooltipControl): { readonly title?: string; readonly detail?: string } {
+export function tooltipContent(state: InteractionState, control: TooltipControl): { readonly title?: Said; readonly detail?: Said } {
   const reason = state.disabled ? control.hint : undefined;
   return { title: control.tooltip ?? (control.iconOnly || reason ? control.name : undefined), detail: reason };
 }

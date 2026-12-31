@@ -3,6 +3,7 @@ import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, View, useWindo
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { text, type Said } from '@mlearn/texts';
 import { inlineSurface, surface } from './primitives/Surface';
 import { Button } from './Button';
 import { Text } from './primitives/Text';
@@ -12,10 +13,10 @@ import { HintLayer } from './primitives/Tooltip';
 import { WritingScope } from './primitives/Writing';
 
 type Props = PropsWithChildren<{
-  open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; presentation?: 'dialog' | 'sidebar';
+  open: boolean; onOpenChange: (open: boolean) => void; title: Said; description?: Said; presentation?: 'dialog' | 'sidebar';
   modal?: boolean;
   size?: 'standard' | 'wide';
-  closeLabel?: string;
+  closeLabel?: Said;
   initialFocus?: 'control' | 'title';
   floatingControls?: (focusTarget: () => View | null) => ReactNode;
 } & ({ trigger: ReactElement; focusTarget?: () => View | null } | { trigger?: never; focusTarget: () => View | null })>;
@@ -23,7 +24,7 @@ export const dialogSidebarWidth = 320;
 export const dialogSidebarBreakpoint = 720;
 export const DialogPortalContext = createContext<HTMLElement | null>(null);
 export function Dialog({ open, onOpenChange, title, description, trigger, focusTarget, children, floatingControls,
-  presentation = 'dialog', modal = true, size = 'standard', closeLabel = 'Close', initialFocus = 'control' }: Props) {
+  presentation = 'dialog', modal = true, size = 'standard', closeLabel = text('dialog.close'), initialFocus = 'control' }: Props) {
   const { height, width } = useWindowDimensions();
   const webSidebar = presentation === 'sidebar' && Platform.OS === 'web';
   const sidebar = webSidebar && width >= dialogSidebarBreakpoint;

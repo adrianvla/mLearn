@@ -15,6 +15,7 @@ import type { VisiblePassage } from './documentFlow';
 import type { PagesReport } from './usePages';
 import { useSourceAnchor } from './useSourceAnchor';
 import { surface, wordLook } from '@mlearn/ui/surface';
+import { useInterfaceLanguage } from '@mlearn/texts/react';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
@@ -55,6 +56,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     const { theme } = useUnistyles();
     const writing = useDocumentWriting(true, theme.typography.body._web.fontFamily);
     const container = useRef<View>(null);
+    const language = useInterfaceLanguage();
     const canvas = useRef<DocumentCanvasRef>(null);
     const handlers = useRef({ onPosition, onPages, onNeed, onInspect, onThumbnail, onNavigate });
     handlers.current = { onPosition, onPages, onNeed, onInspect, onThumbnail, onNavigate };
@@ -118,7 +120,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 inlineLevelScale, starCollapse, inspectionMode,
                 word: wordLook(theme, 'content'), selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,
-                writing, textScale: theme.textScale, caption: theme.typography.detail }}
+                writing, language, textScale: theme.textScale, caption: theme.typography.detail }}
             dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
                 style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never' }}
             onPosition={async (key, point, checkpoint, passages) => {
@@ -150,7 +152,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             }}
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
         [identity, window, batch, pages, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
-            theme.colors.muted, theme.controls.selected, writing.lang, writing.theme, theme.textScale]);
+            theme.colors.muted, theme.controls.selected, writing.lang, writing.theme, language, theme.textScale]);
     return <View ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}
         accessibilityState={{ busy: renderedIdentity !== identity }}

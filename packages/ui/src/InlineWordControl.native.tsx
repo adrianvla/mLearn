@@ -3,16 +3,20 @@ import { Pressable, View, AccessibilityInfo, findNodeHandle } from 'react-native
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { PronunciationReading } from './PronunciationReading';
-import { isKnown, isUnknown, spokenState, wordColor } from './wordColor';
+import { spokenWord } from './spokenWord';
+import { isKnown, isUnknown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
 import { divider, surface, surfaceState } from './primitives/Surface';
 import { Words } from './primitives/Text';
 import { rubyRole } from './readingSegments';
 import { useInteractionState } from './primitives/InteractionState';
 import type { ResolvedTheme } from '@mlearn/theme';
+import { quote, text as say } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
 export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse, marked = false }: InlineWordContentProps) {
+  const read = useTexts();
     const { theme } = useUnistyles();
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
     const neutral = content ? theme.colors.text : theme.media.text;
@@ -22,7 +26,7 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
     const tint = computed ? { color: computed } : null;
     return <View style={[contentStyles.flow, marked && contentStyles.marked(!content)]}>
         {segments.map((segment, index) => segment.reading ?
-            <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
+            <View key={index} accessible accessibilityLabel={read(say('word.withReading', { word: quote(segment.text, null), reading: quote(segment.reading.text, null) }))} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
                     color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success
                         : neutral)}
@@ -70,6 +74,7 @@ function wordInk(theme: ResolvedTheme,
  * Nested Text onPress works by touch but collapses into its parent's AX node.
  */
 export function InlineWordControl({ text, children, accessibilityLabel, status, onActivate, variant = 'subtitle', level, starCollapse, layout = 'inline' }: InlineWordProps) {
+  const read = useTexts();
     const { theme } = useUnistyles();
     const page = variant === 'body' ? theme.colors.surface : theme.media.panel;
     const ref = useRef<View>(null);
@@ -94,7 +99,7 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       {...interaction.handlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
+      accessibilityLabel={read(accessibilityLabel ?? spokenWord(text, status))}
       onPress={activate}
       style={[styles.target, layout === 'tile' ? styles.tile : undefined,
         inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered || interaction.state.pressed ? styles.mark('hover', media) : undefined]}>

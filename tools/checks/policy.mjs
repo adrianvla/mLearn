@@ -46,8 +46,8 @@ export function checkSource(filename, source) {
     if (file === 'packages/theme/src/document.ts'
         || (file === 'packages/ui/src/primitives/DocumentSurface.ts' && specifier !== '@mlearn/theme/document'))
       fail(node, 'Document surfaces may consume only static document tokens.');
-    if (isolatedDocument && !new Set(['react', '@mlearn/contracts', './InlineWord.types',
-      './InlineWordDocument', './InlineWordElement.web', './readingSegments', './wordColor', './levelFor', './SourceImage',
+    if (isolatedDocument && !new Set(['react', '@mlearn/contracts', '@mlearn/texts', '@mlearn/texts/react', './InlineWord.types',
+      './InlineWordDocument', './InlineWordElement.web', './readingSegments', './wordColor', './spokenWord', './levelFor', './SourceImage',
       './LevelStars.web', './LevelStars.types', './primitives/InteractionState', './primitives/DocumentSurface']).has(specifier)
       // The shape of its display data. The module itself needs the native runtime.
       && !(specifier === './primitives/Writing' && ts.isImportDeclaration(node) && node.importClause?.isTypeOnly))

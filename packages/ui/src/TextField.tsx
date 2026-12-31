@@ -2,6 +2,8 @@ import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } 
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { surface, surfaceInteraction } from './primitives/Surface';
 import { compose, interactionFeedback } from './primitives/StylePart';
 import { ControlGround } from './primitives/ControlGround';
@@ -15,16 +17,16 @@ import { useShapes, type InWriting } from './primitives/Writing';
 import { pointerLayout } from './primitives/PointerLayout';
 import { useFormFactor } from './primitives/FormFactor';
 
-type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
-  label: string; variant?: 'default' | 'search' | 'composer' | 'setting'; trailing?: ReactNode;
+type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'accessibilityHint' | 'placeholder'> & {
+  label: Said; placeholder?: Said; accessibilityHint?: Said; variant?: 'default' | 'search' | 'composer' | 'setting'; trailing?: ReactNode;
   multilineSize?: 'default' | 'compact';
   /** What is typed may be in this language. Left out: that of the screen. */
   writing?: InWriting;
   /** What to enter, shown on hovering the mark beside the label and read with the field. */
-  help?: string;
+  help?: Said;
 };
 
-function Help({ text }: { readonly text: string }) {
+function Help({ text }: { readonly text: Said }) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   const hint = useTooltip(target, text);
@@ -40,6 +42,7 @@ export function SettingField({ help, ...props }: Omit<Props, 'variant' | 'multil
 }
 
 export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, writing = true, ...props }: Props) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const { named, font } = useShapes(writing);
   const media = useContext(ControlGround) === 'media';
@@ -72,7 +75,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     setContentHeight(height);
   }, [growing, compact, minimumHeight, maximumHeight, props.value, width, theme.typography.body.fontSize, theme.typography.body.lineHeight]);
   const accessory = `${id}-keyboard`;
-  const input = <TextInput {...props} {...named} ref={inputRef} multiline={multiline}
+  const input = <TextInput {...props} placeholder={read(props.placeholder)} {...named} ref={inputRef} multiline={multiline}
     numberOfLines={props.numberOfLines ?? (variant === 'composer' ? 1 : undefined)}
     onContentSizeChange={growing && Platform.OS !== 'web' ? event => {
       setContentHeight(Math.min(maximumHeight, event.nativeEvent.contentSize.height + (compact ? 2 : 0)));
@@ -81,8 +84,8 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     onFocus={event => { interaction.handlers.onFocus(); props.onFocus?.(event); }}
     onBlur={event => { interaction.handlers.onBlur(); props.onBlur?.(event); }}
     inputAccessoryViewID={Platform.OS === 'ios' ? accessory : undefined}
-    accessibilityLabel={label} accessibilityLabelledBy={variant === 'default' ? id : undefined}
-    accessibilityHint={props.accessibilityHint ?? help}
+    accessibilityLabel={read(label)} accessibilityLabelledBy={variant === 'default' ? id : undefined}
+    accessibilityHint={read(props.accessibilityHint ?? help)}
     placeholderTextColor={media ? theme.media.muted : theme.colors.muted}
     style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720, media),
       font(theme.typography.body), boxed && look, boxed && focused && styles.focus]} />;

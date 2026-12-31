@@ -13,6 +13,7 @@
     "export:web": "node scripts/extract-props.mjs && expo export --platform web"
   },
   "dependencies": {
+    "@mlearn/texts": "3.0.0-dev.0",
     "@mlearn/theme": "3.0.0-dev.0",
     "@mlearn/ui": "3.0.0-dev.0",
     "@rn-primitives/portal": "1.5.2",

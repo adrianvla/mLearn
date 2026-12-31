@@ -3,6 +3,8 @@ import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dropdown-menu';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import { text, type Said } from '@mlearn/texts';
 import { Button } from './Button';
 import type { IconName } from './Icon';
 import { DialogPortalContext } from './Dialog';
@@ -12,7 +14,7 @@ import { WritingScope } from './primitives/Writing';
 
 type Action = {
   readonly id: string;
-  readonly label: string;
+  readonly label: Said;
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly current?: boolean;
@@ -20,7 +22,7 @@ type Action = {
 
 /** One action per opening, with platform-owned positioning and keyboard focus. */
 export const Menu = forwardRef<View, {
-  readonly label: string;
+  readonly label: Said;
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
@@ -31,6 +33,7 @@ export const Menu = forwardRef<View, {
   /** Something the menu opened is showing. */
   readonly selected?: boolean;
 }>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media', selected }, ref) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
@@ -86,14 +89,14 @@ export const Menu = forwardRef<View, {
           <View testID="menu-surface" style={[styles.content(ground), inlineSurface(theme, 'raised', { media: ground === 'media' }), {
             maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
             <WritingScope.Provider value={writing}><ControlGround.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
-              {actions.map(action => <Primitive.Item key={action.id} asChild textValue={action.label}
+              {actions.map(action => <Primitive.Item key={action.id} asChild textValue={read(action.label)}
                 disabled={action.disabled} onPress={() => {
                   if (chosen.current) return;
                   chosen.current = true;
                   if (Platform.OS === 'web') queued.current = action;
                   else action.onPress();
                 }}>
-                <Button testID={`menu-action-${action.id}`} label={action.label} accessibilityLabel={action.current ? `${action.label}, current` : action.label}
+                <Button testID={`menu-action-${action.id}`} label={action.label} accessibilityLabel={action.current ? text('menu.current', { action: action.label }) : action.label}
                   accessibilityRole="menuitem" icon={action.current ? 'check' : undefined}
                   variant="option" size="compact" disabled={action.disabled} />
               </Primitive.Item>)}

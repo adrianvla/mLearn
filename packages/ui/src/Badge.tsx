@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import type { Said } from '@mlearn/texts';
 import { hueInk, pill as pillLook, stateInk } from './primitives/Surface';
 import { Words, type Learned } from './primitives/Text';
 
@@ -9,7 +10,7 @@ export type BadgeState = 'neutral' | 'info' | 'positive' | 'negative' | 'warning
 /** Static metadata on a tint, or a state. A state is only its word in its colour: on a surface it would look like the
  * action that brings it about. */
 export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'content', selectable = false, size = 'default', writing, quotes }: Learned & {
-  readonly label: string;
+  readonly label: Said;
   readonly color?: string | null;
   readonly state?: BadgeState;
   readonly variant?: 'reading' | 'label' | 'partOfSpeech';

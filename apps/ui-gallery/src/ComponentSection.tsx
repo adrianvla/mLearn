@@ -7,7 +7,7 @@ import { InteractionStateOverride } from '@mlearn/ui/interaction-state';
 import type { CatalogEntry } from './catalog';
 import { fixtureFor, type GalleryFixture } from './fixtures';
 import { forcedInteraction, useGallerySettings } from './GallerySettings';
-import { stagedOnMedia, variantsFor, type Variant } from './variants';
+import { lengthenedProps, stagedOnMedia, variantsFor, type Variant } from './variants';
 import { divider, pill, surface } from '@mlearn/ui/surface';
 
 const interactionLabel = { hook: 'Interaction hook', composed: 'Via hook control', own: 'Own interaction', none: 'Static' } as const;
@@ -31,15 +31,16 @@ function NeedsFixture({ entry, variant, message }: { readonly entry: CatalogEntr
 function VariantTile({ entry, variant, fixture }: { readonly entry: CatalogEntry; readonly variant: Variant; readonly fixture?: GalleryFixture }) {
   const { settings } = useGallerySettings();
   const Rendered = entry.component!;
+  const props = settings.language === 'xx-long' ? lengthenedProps(entry.props, variant.props) : variant.props;
   const media = fixture?.stage === 'media' || stagedOnMedia(variant.props);
-  return <RenderBoundary key={`${variant.key}:${settings.scheme}:${settings.state}:${settings.textScale}`}
+  return <RenderBoundary key={`${variant.key}:${settings.scheme}:${settings.state}:${settings.textScale}:${settings.language}`}
     fallback={error => <NeedsFixture entry={entry} variant={variant.label} message={error.message} />}>
     <View style={styles.tile} testID={`gallery-ok:${entry.id}`}>
       <Text variant="detail" muted numberOfLines={2}>{variant.label}</Text>
       <View testID={fixture?.empty ? 'gallery-stage-empty' : 'gallery-stage'}
         style={[media ? styles.mediaStage : styles.stage(settings.surface), fixture?.height ? { height: fixture.height } : null]}>
         <InteractionStateOverride state={forcedInteraction(settings.state)}>
-          {fixture?.render ? fixture.render(Rendered, variant.props) : <Rendered {...variant.props} />}
+          {fixture?.render ? fixture.render(Rendered, props) : <Rendered {...props} />}
         </InteractionStateOverride>
       </View>
     </View>

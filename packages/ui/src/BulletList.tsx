@@ -1,11 +1,12 @@
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { ResolvedTheme } from '@mlearn/theme';
+import type { Said } from '@mlearn/texts';
 import { textOnMedia, Words, type Learned } from './primitives/Text';
 
 /** Short lines under each other, each behind its bullet; a line that wraps stays clear of the bullet. */
 export function BulletList({ items, variant = 'body', tone = 'content', color, selectable = true, writing, quotes }: Learned & {
-  readonly items: readonly string[];
+  readonly items: readonly Said[];
   readonly variant?: keyof ResolvedTheme['typography'];
   readonly tone?: 'content' | 'media';
   /** The ink of the control that holds the list. */

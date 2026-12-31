@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
-import { spokenState, wordColor } from '@mlearn/ui/word-color';
+import { worded } from '@mlearn/texts';
+import { spokenState } from '@mlearn/ui/spoken-word';
+import { wordColor } from '@mlearn/ui/word-color';
 
 const contour = (color: string | null) => ({ id: color ?? 'none', reading: 'あ', units: [{ text: 'あ', height: 1 }],
   followingHeight: null, label: 'Fixture', color, attribution: 'Fixture' });
@@ -56,6 +58,6 @@ test('a coloured word keeps 4.5:1 against its surface by moving toward the neutr
 });
 
 test('a screen reader hears where a state comes from, as the screen shows it', () => {
-  assert.deepEqual(['known', 'inferred_known', 'unknown', 'inferred_unknown', 'untracked'].map(spokenState),
-    ['known', 'known?', 'unknown', 'unknown?', 'untracked']);
+  assert.deepEqual(['known', 'inferred_known', 'unknown', 'inferred_unknown', 'untracked', 'mixed', 'unresolved', 'unavailable'].map(state => worded('en', spokenState(state)).text),
+    ['known', 'known?', 'unknown', 'unknown?', 'untracked', 'mixed', 'unresolved', 'unavailable']);
 });

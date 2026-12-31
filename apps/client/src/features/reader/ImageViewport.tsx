@@ -13,6 +13,7 @@ import { layoutSpread } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
 import { useSourceAnchor } from './useSourceAnchor';
 import { shape, surface, wordLook } from '@mlearn/ui/surface';
+import { useInterfaceLanguage } from '@mlearn/texts/react';
 
 /** The same native/DOM anchor owner serves ordinary documents and original
  * image regions. Only bounded IDs/rectangles return from the content surface.
@@ -49,6 +50,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
     const writing = useDocumentWriting(true, theme.typography.body._web.fontFamily);
     const touched = useFormFactor() !== 'desktop' || useWindowDimensions().width < 720;
     const container = useRef<View>(null);
+    const language = useInterfaceLanguage();
     const canvas = useRef<ImageCanvasRef>(null);
     const handlers = useRef({ pages, onInspect, onCrop, onDismissInspection, onThumbnail, onNavigate });
     handlers.current = { pages, onInspect, onCrop, onDismissInspection, onThumbnail, onNavigate };
@@ -79,7 +81,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
         display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
-            word: wordLook(theme, 'image'), selectionColor: theme.source.selection, writing, pageRadius: theme.radius, inset,
+            word: wordLook(theme, 'image'), selectionColor: theme.source.selection, writing, language, pageRadius: theme.radius, inset,
             lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
                 caption: theme.typography.detail },
             debug: debug ? { outlines: (['negative', 'info', 'warning', 'positive'] as const).map(tone => theme.media.pills[tone].text),
@@ -122,7 +124,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             if (key === anchors.active.current) handlers.current.onNavigate(direction);
         }} />, [identity, pixelIdentity, pictures, pages, settings, cropMode, magnifier, returned, inspectionMode, debug, inset, theme.radius, theme.colors.accent, theme.media.background, theme.colors.text,
         theme.media.text, theme.media.chrome, theme.media.border, theme.typography.detail,
-        theme.feedback.success, theme.source.selection, writing.lang, writing.theme]);
+        theme.feedback.success, theme.source.selection, writing.lang, writing.theme, language]);
     // A page's state stands in its outer lower corner, or below that corner where the canvas has room for all of it.
     const seen = settings.direction === 'rtl' ? [...pages].reverse() : pages;
     const measured = size.width > 0 && pages.every(item => aspects[item.descriptor.resourceId] !== undefined);

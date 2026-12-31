@@ -1,16 +1,18 @@
 import { Children, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
+import type { Said } from '@mlearn/texts';
 import { Icon, type IconName } from './Icon';
 import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 import { shape, surface } from './primitives/Surface';
 
 export function ActivityTile({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, action, dense = false, children }: PropsWithChildren<{
-  readonly title: string;
-  readonly accessibilityLabel?: string;
+  readonly title: Said;
+  readonly accessibilityLabel?: Said;
   readonly testID?: string;
-  readonly description?: string;
+  readonly description?: Said;
   readonly icon: IconName;
   readonly onPress: () => void;
   readonly disabled?: boolean;
@@ -19,6 +21,7 @@ export function ActivityTile({ title, description, icon, onPress, accessibilityL
   /** Hub density: several activities fit one phone screen. */
   readonly dense?: boolean;
 }>) {
+  const read = useTexts();
   const { theme } = useUnistyles();
   const interaction = useInteractionState(disabled);
   const { hovered, focused, pressed, disabled: blocked } = interaction.state;
@@ -30,7 +33,7 @@ export function ActivityTile({ title, description, icon, onPress, accessibilityL
     </View>
   </View>;
   const web = Platform.OS === 'web';
-  const press = <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+  const press = <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={read(accessibilityLabel)}
     disabled={blocked} onPress={onPress} {...interaction.handlers}
     style={web ? styles.stretchedAction : styles.nativeAction}>
     {web ? null : header}

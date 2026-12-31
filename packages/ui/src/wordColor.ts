@@ -6,8 +6,6 @@ import { black, contrast, css, legibleOn, mix, parseHex as parse, white, type Rg
 /** Whether a word is drawn as known. The "?" says where a state comes from, not how sure it is, so it does not matter here. */
 export const isKnown = (state: string | undefined) => state === 'known' || state === 'inferred_known';
 export const isUnknown = (state: string | undefined) => state === 'unknown' || state === 'inferred_unknown';
-/** The state as a screen reader says it, with the "?" the screen shows. */
-export const spokenState = (state: string) => state.startsWith('inferred_') ? `${state.slice('inferred_'.length)}?` : state.replaceAll('_', ' ');
 
 /** The surface a word is drawn on: its neutral ink and the colour of the page behind it. */
 export interface WordSurface { readonly text: string; readonly page: string }
