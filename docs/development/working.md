@@ -19,6 +19,7 @@ npm run codegen                 # regenerate the contracts after a Rust boundary
 npm run build:web
 npm run test:web                # Playwright and axe
 npm run test:native             # builds the plugin and document Wasm, then the Rust tests
+node tools/check-packages.mjs   # Rust packages outside the root workspace; --list shows what runs
 ```
 
 Before `npm run test:web` in a clean checkout: `npm run build:plugin`, `npm run build:documents` and `cargo build --locked -p mlearn-runtime --example runtime_browser_qa`. Before Cargo checks of the runtime: `npm run build:documents`.

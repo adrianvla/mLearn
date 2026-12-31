@@ -237,6 +237,45 @@ jobs:
             Cargo.lock
             packages/contracts/src/generated.ts
             verification
+  packages:
+    if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
+    runs-on: ubuntu-latest
+    # The Rust packages outside the root workspace, found by tools/check-packages.mjs.
+    timeout-minutes: 35
+    env:
+      # The Japanese engine tests read the prepared dictionary.
+      MLEARN_SUDACHI_DICTIONARY: ${{ github.workspace }}/target/japanese/system.dic
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            language-plugins/german
+            language-plugins/japanese
+            crates/class-list
+      - name: Restore prepared language data
+        uses: actions/cache@v4
+        with:
+          path: |
+            .mlearn/package-sources
+            target/wordnet
+            target/japanese
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
+      - run: mkdir -p verification
+      - name: Acquire and verify pinned language data
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run prepare:language-data 2>&1 | tee verification/prepare-language-data.log
+      - run: node tools/check-packages.mjs
+      - name: Ensure package checks did not modify tracked source
+        if: always()
+        run: git diff --exit-code HEAD
   ocr-detector:
     if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
     runs-on: ubuntu-latest
