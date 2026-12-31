@@ -2,7 +2,7 @@
 //! Only one command is active; each page releases guest and Runtime ownership.
 use crate::{Installed, Runtime};
 use crate::{
-    changes::{Changes, Watched},
+    changes::{Changes, Held, Watched, is_step},
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
@@ -168,7 +168,10 @@ impl Transfer {
         runtime: &Mutex<Runtime>,
         package: &Installed,
         revision: &str,
-        commit: impl FnOnce(&mut Runtime, &mut CollectionPreparationStatus) -> Result<T, Failure>,
+        commit: impl FnOnce(
+            &mut Runtime,
+            &mut Held<'_, CollectionPreparationStatus>,
+        ) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
         // A cancellation acknowledged first cannot publish a later cache page.
         let mut status = self.entry.status.lock();
@@ -270,7 +273,11 @@ impl Transfer {
                         &page,
                     )
                     .map_err(|error| Failure::Operation(error.to_string()))?;
-                status.processed = next;
+                if is_step(offset, next, total) {
+                    status.processed = next;
+                } else {
+                    status.quietly().processed = next;
+                }
                 if next == total {
                     status.phase = CollectionPreparationPhase::Succeeded;
                 }

@@ -2,7 +2,7 @@ use crate::execution::Failure;
 use crate::{
     Installed,
     catalog::{self, Artifact, CatalogClient, Manifest},
-    changes::{Changes, Watched},
+    changes::{Changes, Watched, is_step},
     execution::Cancellation,
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
@@ -214,11 +214,10 @@ impl InstallTransfer {
             .ok_or("Package size overflow")?;
         let total = record.status.total_bytes.filter(|total| next <= *total);
         let total = total.ok_or("Package exceeds authenticated size")?;
-        let percent = |bytes: u32| u64::from(bytes) * 100 / u64::from(total.max(1));
-        if percent(next) == percent(record.status.downloaded_bytes) {
-            record.quietly().status.downloaded_bytes = next;
-        } else {
+        if is_step(record.status.downloaded_bytes, next, total) {
             record.status.downloaded_bytes = next;
+        } else {
+            record.quietly().status.downloaded_bytes = next;
         }
         Ok(())
     }

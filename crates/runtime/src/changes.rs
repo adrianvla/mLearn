@@ -123,10 +123,26 @@ impl<T> Drop for Held<'_, T> {
     }
 }
 
+/// Whether progress went on by a hundredth of the whole. Nobody sees less, and telling it makes every
+/// screen that waits read again.
+pub(crate) fn is_step(before: u32, now: u32, total: u32) -> bool {
+    let percent = |done: u32| u64::from(done) * 100 / u64::from(total.max(1));
+    percent(before) != percent(now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{sync::mpsc, thread};
+
+    #[test]
+    fn a_long_list_is_told_a_hundred_times_and_its_end_always() {
+        let total = 231_775;
+        let pages: Vec<u32> = (0..total).step_by(64).chain([total]).collect();
+        let told = pages.windows(2).filter(|pair| is_step(pair[0], pair[1], total));
+        assert_eq!(told.count(), 100);
+        assert!(is_step(total - 1, total, total));
+    }
 
     #[test]
     fn whoever_waits_hears_of_its_own_topic_only_and_of_every_change_before_it_asked() {
