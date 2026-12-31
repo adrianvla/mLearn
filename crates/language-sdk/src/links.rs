@@ -355,11 +355,18 @@ fn question(
         links: parts.iter().map(|part| part.link.clone()).collect(),
         options: request.options.clone(),
     };
-    let (response, limitations) = match &request.options {
-        None => (ResponseSpec::SelfReport, SELF_REPORT),
+    let asked_links = subject.meant.iter();
+    let mut links: Vec<_> = asked_links
+        .filter(|link| parts.iter().any(|part| part.link.link == link.link))
+        .cloned()
+        .collect();
+    let (response, stands_for, limitations) = match &request.options {
+        None => (ResponseSpec::SelfReport, BTreeMap::new(), SELF_REPORT),
         Some(options) => {
-            let options = choices(request, options, parts, other)?;
-            (ResponseSpec::ChoiceId { options }, CHOICE)
+            let choices = choices(request, options, parts, other)?;
+            links.extend(choices.links);
+            let options = choices.options;
+            (ResponseSpec::ChoiceId { options }, choices.stands_for, CHOICE)
         }
     };
     Ok(Question {
@@ -370,16 +377,12 @@ fn question(
         },
         answer,
         parts: asked,
-        links: subject
-            .meant
-            .iter()
-            .filter(|link| parts.iter().any(|part| part.link.link == link.link))
-            .cloned()
-            .collect(),
+        links,
         gives,
         reveals,
         help: Vec::new(),
         response,
+        stands_for,
         attribution: subject.attribution.into(),
         limitations: limitations.into(),
     })
@@ -391,12 +394,19 @@ fn right_place(options: &Options, link: &LinkEnd) -> usize {
     (choice_mix(options.seed, &link.to_string(), u64::MAX) % count) as usize
 }
 
+struct Choices {
+    options: Vec<ChoiceOption>,
+    stands_for: BTreeMap<String, LinkEnd>,
+    /// The links of the wrong ones.
+    links: Vec<ItemLink>,
+}
+
 fn choices(
     request: &AskRequest,
     options: &Options,
     parts: &[Asked<'_>],
     other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, String>,
-) -> Result<Vec<ChoiceOption>, String> {
+) -> Result<Choices, String> {
     let [part] = parts else {
         return Err("Options are for one link at a time".into());
     };
@@ -407,26 +417,38 @@ fn choices(
     }
     let writing = |shown: &[Shown]| shown.first().and_then(|shown| shown.writing.clone());
     let mut labels = Vec::with_capacity(options.others.len() + 1);
+    let mut wrong = Vec::with_capacity(options.others.len());
     for item in &options.others {
-        let links = other(item)?;
-        let same = links.iter().find(|link| link.kind == part.kind);
-        let end = same.and_then(|link| link.ends.get(&part.link.end));
+        let mut links = other(item)?.into_iter();
+        let same = links.find(|link| link.kind == part.kind);
+        let same = same.ok_or("An option has no such link")?;
+        let end = same.ends.get(&part.link.end);
         let shown = &end.ok_or("An option has no such link")?.shown;
-        labels.push((text(shown), writing(shown)));
+        let of = LinkEnd {
+            link: same.link.clone(),
+            end: part.link.end.clone(),
+        };
+        labels.push((text(shown), writing(shown), of));
+        wrong.push(same);
     }
     let right = &part.answer.shown;
-    labels.insert(right_place(options, &part.link), (text(right), writing(right)));
-    if labels.iter().map(|(label, _)| label).collect::<BTreeSet<_>>().len() != labels.len() {
+    let right = (text(right), writing(right), part.link.clone());
+    labels.insert(right_place(options, &part.link), right);
+    if labels.iter().map(|(label, ..)| label).collect::<BTreeSet<_>>().len() != labels.len() {
         return Err("Two options look the same".into());
     }
-    let numbered = labels.into_iter().enumerate();
-    Ok(numbered
-        .map(|(at, (label, writing))| ChoiceOption {
-            id: (at + 1).to_string(),
-            label,
-            writing,
-        })
-        .collect())
+    let mut stands_for = BTreeMap::new();
+    let mut options = Vec::with_capacity(labels.len());
+    for (at, (label, writing, of)) in labels.into_iter().enumerate() {
+        let id = (at + 1).to_string();
+        stands_for.insert(id.clone(), of);
+        options.push(ChoiceOption { id, label, writing });
+    }
+    Ok(Choices {
+        options,
+        stands_for,
+        links: wrong,
+    })
 }
 
 /// Judges a question with options. The learner judges every other question made here.

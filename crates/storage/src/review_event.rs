@@ -246,11 +246,14 @@ fn in_shapes(writing: Option<WritingTag>, drawn: &[WritingTag]) -> Option<Writin
     writing.filter(|writing| drawn.contains(writing))
 }
 
-/// What the learner typed or chose, with every option that was there.
-fn given(encounter: &ReviewEncounter, drawn: &[WritingTag]) -> Option<Response> {
+/// What the learner typed or chose, with every option that was there and what it stood for.
+fn given(
+    encounter: &ReviewEncounter,
+    admission: &ReviewAdmission,
+    drawn: &[WritingTag],
+) -> Option<Response> {
     let capture = encounter.capture.as_ref()?;
-    let task = encounter.task.as_ref()?;
-    let mut given = capture.response.given(&task.response_spec)?;
+    let mut given = capture.response.given(admission.task.as_ref()?)?;
     if let Response::Chose { options, .. } = &mut given {
         for option in options {
             option.shown.writing = in_shapes(option.shown.writing.take(), drawn);
@@ -398,7 +401,7 @@ impl Writing<'_> {
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
                 aid: Some(help),
-                resp: given(encounter, &response.drawn),
+                resp: given(encounter, admission, &response.drawn),
                 ms: response.ms.clone(),
                 away: None,
                 parts,

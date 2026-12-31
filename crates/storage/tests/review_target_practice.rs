@@ -42,6 +42,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         task: Some(TaskContract {
             response_spec: ResponseSpec::SelfReport,
             question: "one".into(),
+            stands_for: Default::default(),
             answer_supplied: abilities.map(link).into(),
             attribution: "Original fixture".into(),
             limitations: "Retrospective recall only".into(),

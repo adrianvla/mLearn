@@ -806,7 +806,7 @@ mod tests {
             let response = TaskResponse::TypedText { text: typed.into() };
             let request = CheckRequest {
                 task: question.task.question.clone(),
-                response: response.given(&question.task.response_spec).unwrap(),
+                response: response.given(&question.task).unwrap(),
             };
             let parts = question.probe.targets.iter().map(|row| row.id.as_str());
             work.check(parts, &request).unwrap().parts[0].got

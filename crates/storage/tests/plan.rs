@@ -226,6 +226,7 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                         ResponseSpec::SelfReport
                     },
                     question: "one".into(),
+                    stands_for: Default::default(),
                     answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),

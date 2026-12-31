@@ -39,6 +39,8 @@ fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
     let chose = |at: u32| json!({"chose": {"options": [], "chosen": at}});
     assert_eq!(judged(contrast, chose(1)), Got::Right);
     assert_eq!(judged(contrast, chose(2)), Got::Wrong);
+    let sense = LinkEnd::parse("en:grammar/past-simple-negative>sense").unwrap();
+    assert_eq!(contrast.stands_for, [("1".to_owned(), sense)].into());
     assert_eq!(recall.response, ResponseSpec::SelfReport);
     for (task, response) in [
         (recall.task.as_str(), made("did not + verb")),

@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 3;
+const TOLD: u32 = 4;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -47,6 +47,8 @@ pub(super) struct Question {
     pub gives: Vec<LinkEnd>,
     /// How many answers it offers. 0: the learner makes the answer.
     pub options: u32,
+    /// The links its options belong to, where they have one.
+    pub stand_for: Vec<LinkEnd>,
     /// What the learner has seen once the answer is shown.
     pub shows: Vec<LinkEnd>,
 }
@@ -223,6 +225,7 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
             ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
             ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
         },
+        stand_for: asked.task.stands_for.values().cloned().collect(),
         shows: asked.task.answer_supplied.clone(),
     }
 }
@@ -425,6 +428,7 @@ impl Askable {
                 continue;
             };
             for (place, part) in question.parts.iter().enumerate() {
+                let lures = question.stand_for.iter();
                 probes.push(Probe {
                     task: part.link.to_string(),
                     about: about.clone(),
@@ -435,8 +439,7 @@ impl Askable {
                         }),
                         gives: gives.clone(),
                         options: question.options,
-                        // A package does not say which link a wrong option belongs to.
-                        lures: Vec::new(),
+                        lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
                     shows: question.shows.clone(),
                     minutes,

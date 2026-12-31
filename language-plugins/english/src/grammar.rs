@@ -166,6 +166,11 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
                     .collect(),
                 reveals: both(),
                 help: Vec::new(),
+                // The other sentence is wrong and belongs to nothing else that is asked.
+                stands_for: match &response {
+                    ResponseSpec::ChoiceId { .. } => [("1".into(), link.clone())].into(),
+                    ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => BTreeMap::new(),
+                },
                 response,
                 attribution: ATTRIBUTION.into(),
                 limitations: LIMITATIONS.into(),

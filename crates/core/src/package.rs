@@ -583,7 +583,7 @@ record!(
         cue: Vec<Shown>,
         answer: Vec<Shown>,
         parts: Vec<AskedPart>,
-        /// The links it asks about, as this release explains them.
+        /// The links it asks about and those of its options, as this release explains them.
         links: Vec<ItemLink>,
         /// What the cue itself gives away.
         gives: BTreeMap<LinkEnd, Share>,
@@ -591,6 +591,10 @@ record!(
         reveals: BTreeMap<LinkEnd, Share>,
         help: Vec<PossibleHelp>,
         response: ResponseSpec,
+        /// The link each option belongs to, by the name of the option: what somebody who takes a
+        /// wrong one may mix up. An option that belongs to none is missing here.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        stands_for: BTreeMap<String, LinkEnd>,
         attribution: String,
         limitations: String,
     }
@@ -653,6 +657,14 @@ impl Question {
         self.response
             .validate()
             .map_err(|_| Refused::Rule("a question can be answered"))?;
+        rule(
+            self.stands_for.iter().all(|(option, of)| {
+                let mut links = self.links.iter();
+                self.response.has_option(option)
+                    && links.any(|one| one.link == of.link && one.ends.contains_key(&of.end))
+            }),
+            "what an option stands for is a link the question explains",
+        )?;
         rule(
             self.parts.iter().all(|part| {
                 let given = |link: &LinkEnd| self.gives.get(link) == Some(&Share::All);

@@ -5,7 +5,7 @@ use crate::{
     items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
-    LinkAsked, ResponseSpec,
+    LinkAsked, ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{EventId, Got, Stamp},
 };
 use mlearn_language_host::CodePolicy;
@@ -944,7 +944,7 @@ fn home_offers_review_of_the_language_that_is_learned_and_it_stays_there() {
 }
 
 #[test]
-fn the_brain_is_told_how_many_options_there_are_and_what_the_answer_shows() {
+fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
     let profile = NativeTestProfile::new();
     let app = open_with_grammar(profile.path());
     let askable = learner(&app).askable();
@@ -958,6 +958,19 @@ fn the_brain_is_told_how_many_options_there_are_and_what_the_answer_shows() {
     // The answer shows the form and what it means.
     assert_eq!(picked.shows.len(), 2);
     assert_eq!(picked.shows, typed.shows);
+    // The wrong sentence of this question belongs to no link.
+    assert!(picked.ask.lures.is_empty());
+
+    let mut one = Arc::into_inner(subject("one", None)).unwrap();
+    let question = &mut one.told.questions[0];
+    let other = LinkEnd::parse("x:other/sense>end").unwrap();
+    question.stand_for = vec![question.parts[0].link.clone(), other.clone()];
+    let askable = Askable {
+        all: Arc::new(vec![(Arc::new(one), 0)]),
+        ..Askable::default()
+    };
+    let (probes, _) = askable.probes([0], &BTreeSet::new(), 1.0);
+    assert_eq!(probes[0].ask.lures, [other]);
 }
 
 fn unhelped() -> Value {
@@ -1334,6 +1347,82 @@ fn a_second_miss_asks_what_it_was_taken_for() {
     assert!(missed_again(&history, "wave").1.is_null());
 }
 
+/// Practice of one sign with the signs beside it as its other options, as a test asks it.
+fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str]) -> Value {
+    let settled = learner(app);
+    let package = held(&settled.0.work).packages[TIDE].clone();
+    let revision = package.revision().unwrap();
+    let ability = "example.tide:sign".to_owned();
+    let target = format!("tide:sign/{sign}");
+    let choice = mlearn_core::ChoiceRequest {
+        seed: 7,
+        distractors: others.iter().map(|other| format!("tide:sign/{other}")).collect(),
+    };
+    let work = questions::work(&package);
+    let abilities = std::slice::from_ref(&ability);
+    let mut asked = work.item_questions(&target, Some(abilities), Some(&choice)).unwrap();
+    let asked = asked.remove(0);
+    let admission = ReviewAdmission {
+        work_id: ReviewWorkId("choice".into()),
+        subject: ReviewSubject::Target { target_id: target.clone() },
+        package_id: TIDE.into(),
+        package_version: package.manifest.version.clone(),
+        package_revision: revision.clone(),
+        item: Some(target.clone()),
+        probe: asked.probe,
+        source: None,
+        task: Some(asked.task),
+        meant: asked.meant,
+    };
+    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
+        "items": [{"packageId": TIDE, "packageRevision": revision, "targetId": target,
+            "capabilities": [ability], "source": null}]}});
+    let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+    let start = serde_json::from_value(start).unwrap();
+    let commit = store.review_start(&start, &[admission], now_ms() / 1_000).unwrap();
+    serde_json::to_value(commit.session).unwrap()
+}
+
+#[test]
+fn a_wrong_option_is_saved_with_its_link_and_shows_as_a_possible_mix_up() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "wave");
+    save(&app, "boat");
+    let (wave, boat) = (link("wave", "sign"), link("boat", "sign"));
+    // Tide itself does not say that a wave is taken for anything.
+    assert!(learner(&app).guesses(&wave).is_empty());
+
+    let session = choose_among(&app, profile.path(), "wave", &["boat", "still"]);
+    let encounter = session["encounter"].clone();
+    // The links would tell which option is right.
+    assert!(!encounter.to_string().contains(&boat.to_string()));
+    let options = encounter["task"]["responseSpec"]["options"].as_array().unwrap();
+    let taken = options.iter().find(|option| option["label"] == "boat").unwrap();
+    let mut review = Review { app: &app, session };
+    let id = &encounter["id"];
+    let response = json!({"kind": "choice_id", "id": taken["id"]});
+    review.send("capture_response", json!({"encounterId": id, "response": response}));
+    review.send("reveal", json!({"encounterId": id}));
+    let shown = review.session["encounter"].clone();
+    assert!(!shown.to_string().contains(&boat.to_string()));
+    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "missed",
+        "method": "remembered", "easy": false});
+    let response = json!({"encounterId": id, "captureId": shown["capture"]["id"], "grades": [grade]});
+    review.send("submit", json!({"response": response}));
+
+    let chose = saved(profile.path(), "answer/1")[0]["resp"]["chose"].clone();
+    let at = chose["chosen"].as_u64().unwrap() - 1;
+    assert_eq!(chose["options"][usize::try_from(at).unwrap()]["link"], json!(boat));
+    let explained = saved(profile.path(), "def/1");
+    let explains = |link: &LinkEnd| explained.iter().any(|def| def["link"] == json!(link.link));
+    assert!(explains(&wave) && explains(&boat));
+    let settled = learner(&app);
+    settled.catch_up(&settled.store().unwrap()).unwrap();
+    let guesses = settled.guesses(&wave).into_iter();
+    assert_eq!(guesses.map(|guess| guess.link).collect::<Vec<_>>(), [boat]);
+}
+
 #[test]
 fn half_a_year_away_leaves_no_pile() {
     let profile = NativeTestProfile::new();
@@ -1423,6 +1512,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         parts: vec![part],
         gives: Vec::new(),
         options: 0,
+        stand_for: Vec::new(),
         shows: Vec::new(),
     };
     Arc::new(Subject {

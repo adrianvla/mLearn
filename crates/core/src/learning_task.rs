@@ -1,7 +1,11 @@
 //! Package task and executed-validation wire contracts; no linguistic grading in core.
 use crate::history::{Choice, LinkEnd, Response, Shown, WritingTag};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fmt, num::NonZeroU32};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    num::NonZeroU32,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TaskError {
@@ -67,6 +71,14 @@ impl ResponseSpec {
         };
         valid.then_some(()).ok_or(TaskError::Contract)
     }
+
+    #[must_use]
+    pub fn has_option(&self, id: &str) -> bool {
+        match self {
+            Self::ChoiceId { options } => options.iter().any(|option| option.id == id),
+            Self::SelfReport | Self::TypedText { .. } => false,
+        }
+    }
 }
 
 /// Raw learner input. Normalization and correctness belong to the selected package.
@@ -89,9 +101,7 @@ impl TaskResponse {
             (Self::TypedText { text }, ResponseSpec::TypedText { max_bytes }) => {
                 u32::try_from(text.len()).is_ok_and(|bytes| bytes <= *max_bytes)
             }
-            (Self::ChoiceId { id }, ResponseSpec::ChoiceId { options }) => {
-                options.iter().any(|option| option.id == *id)
-            }
+            (Self::ChoiceId { id }, ResponseSpec::ChoiceId { .. }) => specification.has_option(id),
             (Self::TypedText { .. }, ResponseSpec::SelfReport | ResponseSpec::ChoiceId { .. })
             | (Self::ChoiceId { .. }, ResponseSpec::SelfReport | ResponseSpec::TypedText { .. }) => {
                 false
@@ -102,14 +112,14 @@ impl TaskResponse {
 
     /// The same response as the history keeps it and as the package judges it.
     #[must_use]
-    pub fn given(&self, specification: &ResponseSpec) -> Option<Response> {
+    pub fn given(&self, task: &TaskContract) -> Option<Response> {
         let text = |value: &str| Shown {
             ch: "text".into(),
             v: value.into(),
             span: None,
             writing: None,
         };
-        match (self, specification) {
+        match (self, &task.response_spec) {
             (Self::TypedText { text: typed }, _) => {
                 let made = Some(typed).filter(|typed| !typed.is_empty());
                 Some(Response::Made(made.map(|typed| text(typed)).into_iter().collect()))
@@ -124,7 +134,7 @@ impl TaskResponse {
                                 writing: option.writing.clone(),
                                 ..text(&option.label)
                             },
-                            link: None,
+                            link: task.stands_for.get(&option.id).cloned(),
                         })
                         .collect(),
                     chosen: NonZeroU32::new(u32::try_from(at).ok()? + 1),
@@ -145,6 +155,11 @@ pub struct TaskContract {
     pub question: String,
     /// Knowledge disclosed by revealing the answer, including related task directions.
     pub answer_supplied: Vec<LinkEnd>,
+    /// The link each option belongs to, by the name of the option. It is never shown with the
+    /// question, because it tells which option is right.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub stands_for: BTreeMap<String, LinkEnd>,
     pub attribution: String,
     pub limitations: String,
 }
@@ -161,6 +176,7 @@ impl TaskContract {
             && self.answer_supplied.iter().all(|link| disclosed.insert(link));
         (bounded(&self.question, 16_384)
             && disclosure_valid
+            && self.stands_for.keys().all(|id| self.response_spec.has_option(id))
             && bounded(&self.attribution, 4096)
             && bounded(&self.limitations, 4096))
         .then_some(())
