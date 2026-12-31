@@ -5,7 +5,7 @@ use crate::{
     items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
-    LinkAsked,
+    LinkAsked, ResponseSpec,
     history::{EventId, Got, Stamp},
 };
 use mlearn_language_host::CodePolicy;
@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 
 const TIDE: &str = "example.tide";
 const JAPANESE: &str = "org.mlearn.japanese";
+const ENGLISH: &str = "org.mlearn.english";
 const DAY: i64 = 86_400_000;
 
 fn open(root: &Path) -> RuntimeExecutor {
@@ -30,11 +31,15 @@ fn open_with(root: &Path, plugin: BundledPlugin) -> RuntimeExecutor {
 
 /// A package whose questions have several parts. Tide asks about one thing at a time.
 fn japanese_plugin() -> BundledPlugin {
+    compiled_plugin(JAPANESE)
+}
+
+fn compiled_plugin(id: &str) -> BundledPlugin {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let mut manifests = manifests.into_iter();
-    let manifest = manifests.find(|one| one.id == JAPANESE).unwrap();
+    let manifest = manifests.find(|one| one.id == id).unwrap();
     let assets = manifest.assets.iter();
     BundledPlugin {
         code: read(&manifest.code.path),
@@ -846,6 +851,62 @@ fn a_review_counts_as_no_meeting() {
     review.answer("missed");
     assert_eq!(saved(profile.path(), "met/1").len(), 2);
     assert_eq!(counted(), before);
+}
+
+/// Saves a card for the one grammar item of English. Its package checks some of its questions itself.
+fn save_grammar(app: &RuntimeExecutor) {
+    let item = format!("{ENGLISH}:grammar/past-simple-negative");
+    let met = json!({"packageId": ENGLISH, "expectedRevision": null, "item": item, "seen": []});
+    let found = call(app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let content = json!({"packageId": ENGLISH, "targetId": item, "sense": null, "sound": "",
+        "packageRevision": found["packageRevision"], "phrase": "Past simple negative", "meaning": "",
+        "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
+    let command = json!({"commandId": "save grammar", "distinct": true, "content": content});
+    call(app, json!({"type": "create_material", "command": command}));
+}
+
+fn open_with_grammar(root: &Path) -> RuntimeExecutor {
+    let app = open_with(root, compiled_plugin(ENGLISH));
+    save_grammar(&app);
+    app
+}
+
+#[test]
+fn review_offers_the_questions_that_a_package_checks_itself() {
+    let profile = NativeTestProfile::new();
+    let app = open_with_grammar(profile.path());
+    let settled = learner(&app);
+    let packages = held(&settled.0.work).packages.clone();
+    // Questions of the same worth take turns, and the name of a command decides whose it is.
+    let asked = |turn: &usize| {
+        let chosen = settled.choose(&packages, &format!("start-{turn}"), now_ms());
+        let task = chosen.unwrap().admission?.task?;
+        Some(match task.response_spec {
+            ResponseSpec::TypedText { .. } => "typed",
+            ResponseSpec::ChoiceId { .. } => "chosen",
+            ResponseSpec::SelfReport => "rated",
+        })
+    };
+    let kinds: BTreeSet<_> = (0..32).filter_map(|turn| asked(&turn)).collect();
+    assert_eq!(kinds, ["chosen", "rated", "typed"].into());
+
+    // Its answer is judged by the package, also when the learner rates it differently.
+    let typed = (0..32).find(|turn| asked(turn) == Some("typed")).unwrap();
+    let mut review = Review::start(&app, &typed.to_string());
+    let encounter = review.session["encounter"].clone();
+    assert_eq!(encounter["task"]["responseSpec"]["kind"], "typed_text");
+    let id = &encounter["id"];
+    let response = json!({"kind": "typed_text", "text": "did not folded"});
+    review.send("capture_response", json!({"encounterId": id, "response": response}));
+    review.send("reveal", json!({"encounterId": id}));
+    let capture = review.session["encounter"]["capture"].clone();
+    assert_eq!(capture["feedback"]["parts"][0]["got"], "wrong");
+    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "fluent",
+        "method": "remembered", "easy": false});
+    let response = json!({"encounterId": id, "captureId": capture["id"], "grades": [grade]});
+    review.send("submit", json!({"response": response}));
+    let part = saved(profile.path(), "answer/1")[0]["parts"][0].clone();
+    assert_eq!((&part["got"], &part["judge"]), (&json!("wrong"), &json!("check")));
 }
 
 fn unhelped() -> Value {

@@ -273,9 +273,6 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   if (typeof value.total === 'number' && value.completed > value.total) return false;
   const currentEncounter = value.encounter;
   if (currentEncounter !== null && !encounter(currentEncounter)) return false;
-  // Review asks what the learner rates. A question that is checked needs deliberate Practice.
-  if ((value.mode.kind === 'continuous' || value.mode.kind === 'finite')
-    && currentEncounter?.task !== undefined && currentEncounter.task.responseSpec.kind !== 'self_report') return false;
   if (value.state === 'stopped' && (!['collection_practice', 'assessment', 'continuous', 'finite'].includes(value.mode.kind)
     || currentEncounter !== null || value.canUndo)) return false;
   switch (value.mode.kind) {

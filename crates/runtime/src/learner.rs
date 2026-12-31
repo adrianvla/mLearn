@@ -559,7 +559,8 @@ impl Learner {
         let store = self.store()?;
         self.catch_up(&store)?;
         self.define(&store)?;
-        let cache = BrainCache::open(&self.0.cache, RULE).map_err(storage_failure)?;
+        let cache =
+            BrainCache::open(&self.0.cache, &questions::made_by()).map_err(storage_failure)?;
         let source = Source {
             store: &store,
             cache: &cache,

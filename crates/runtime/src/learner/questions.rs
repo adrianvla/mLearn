@@ -6,7 +6,7 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, Route};
+use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, RULE, Route};
 use mlearn_core::{
     ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
@@ -19,6 +19,14 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{Arc, OnceLock},
 };
+
+/// What is kept about the questions of a package was worked out by this. It is raised when the same
+/// answers of a package mean something else here.
+const TOLD: u32 = 2;
+
+pub(super) fn made_by() -> String {
+    format!("{RULE} questions {TOLD}")
+}
 
 pub(super) type Packages = BTreeMap<String, Installed>;
 
@@ -176,14 +184,13 @@ pub(super) fn asked(
     package: &Installed,
     candidate: &Candidate,
 ) -> Result<Vec<Asked>, Failure> {
-    let questions = match candidate {
+    match candidate {
         Candidate::Card { material_id, .. } => {
             let material = store.material(material_id).map_err(storage_failure)?;
-            work(package).card_questions(&material)?
+            work(package).card_questions(&material)
         }
-        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None)?,
-    };
-    Ok(questions.into_iter().filter(Asked::is_self_rated).collect())
+        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None),
+    }
 }
 
 pub(super) fn question(package: &str, asked: &Asked) -> Question {
