@@ -5,7 +5,7 @@ use crate::{
     events::{listed_state_sql, listed_tested_sql},
     material_validation::bounded,
 };
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 
 pub(crate) fn outcome(
@@ -207,16 +207,19 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
                 union(&selected)
             ))?;
             let rows = statement.query_map(params_from_iter(&scoped), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
+                Ok((
+                    serde_json::Value::String(row.get(0)?),
+                    row.get::<_, u32>(1)?,
+                ))
             })?;
             for row in rows {
                 let (state, total) = row?;
-                match state.as_str() {
-                    "known" => counts.known += total,
-                    "unknown" => counts.unknown += total,
-                    "inferred_known" => counts.inferred_known += total,
-                    "inferred_unknown" => counts.inferred_unknown += total,
-                    _ => counts.untracked += total,
+                match serde_json::from_value(state)? {
+                    KnowledgeState::Known => counts.known += total,
+                    KnowledgeState::Unknown => counts.unknown += total,
+                    KnowledgeState::InferredKnown => counts.inferred_known += total,
+                    KnowledgeState::InferredUnknown => counts.inferred_unknown += total,
+                    KnowledgeState::Untracked => counts.untracked += total,
                 }
             }
         }
