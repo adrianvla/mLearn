@@ -1,1 +1,1 @@
-export { ManagementTabs as default } from '../../bootstrap/Navigation';
+export { ManagementTabs as default } from '../../bootstrap/ManagementTabs';

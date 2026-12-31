@@ -4,13 +4,15 @@ import type { ImageOcrHost } from './imageOcr';
 import type { OcrModelsHost } from './ocrModels';
 import type { SpeechHost } from './speechCapture';
 import type { ExternalCaptureHost } from './externalCapture';
+import type { MediaPlayerProps } from './MediaPlayer.types';
+import type { ComponentType } from 'react';
 import type { FindWritingFont } from '@mlearn/ui/writing';
 export type PickedImageCollection = {
   readonly paths: string[];
   readonly title: string;
   readonly release: () => Promise<void>;
 };
-export type MediaHost = {subscribeDrop?:(handler:(paths:string[])=>void)=>Promise<()=>void>;pick(subtitles:boolean):Promise<string|null>;releasePicked(path:string):Promise<void>;uri(source:import("@mlearn/contracts").SourceRecord):string};
+export type MediaHost = {readonly MediaPlayer:ComponentType<MediaPlayerProps>;subscribeDrop?:(handler:(paths:string[])=>void)=>Promise<()=>void>;pick(subtitles:boolean):Promise<string|null>;releasePicked(path:string):Promise<void>;uri(source:import("@mlearn/contracts").SourceRecord):string};
 export type DocumentHost = {
   readonly supportsFolders: boolean;
   pickImages(folder: boolean, signal?: AbortSignal): Promise<PickedImageCollection|null>;

@@ -5,6 +5,7 @@ import { reloadAppAsync, requireOptionalNativeModule } from 'expo-modules-core';
 import { randomUUID } from 'expo-crypto';
 import { createRuntimeClient, RuntimeError } from '@mlearn/runtime-client';
 import type { Host } from './types';
+import { MediaPlayer } from './MediaPlayer';
 import { captureAuthoredMedia } from './authoredMedia';
 import type { PickedAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
@@ -129,6 +130,7 @@ export function createHost(): Host {
     uri:id=>module.authoredMediaUri(id),
     export:id=>module.exportAuthoredMedia(id),
   }, media:{
+    MediaPlayer,
     releasePicked,
     async pick(subtitles){
       for(const pending of pickerCache.keys())await releasePicked(pending);

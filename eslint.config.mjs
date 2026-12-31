@@ -18,5 +18,7 @@ export default [
   { files, ignores: ['packages/ui/src/primitives/**'],
     rules: { 'mlearn/interaction-state': 'error', 'mlearn/no-own-shadow': 'error', 'mlearn/no-own-surface': 'error' } },
   { files, rules: { 'mlearn/no-color-literal': 'error' } },
-  { files, ignores: ['packages/ui/src/primitives/**', 'apps/client/src/host/**'], rules: { 'mlearn/no-platform-split': 'error' } },
+  { files, ignores: ['packages/ui/src/primitives/**', 'apps/client/src/host/**',
+    // The one platform split of the composition root: which tab bar the app has.
+    'apps/client/src/bootstrap/{tabBar,ManagementTabs}.native.{ts,tsx}'], rules: { 'mlearn/no-platform-split': 'error' } },
 ];

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { ThemeDocument } from '@mlearn/contracts';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { Host } from './types';
+import { MediaPlayer } from './MediaPlayer';
 import { captureAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
 import { createImageOcrHost } from './imageOcr';
@@ -103,7 +104,7 @@ export function createHost(): Host {
       }
       return stop;
     },
-    media:{subscribeDrop:handler=>getCurrentWebview().onDragDropEvent(event=>{if(event.payload.type==='drop')handler(event.payload.paths);}),releasePicked:async()=>{},pick:(subtitles)=>invoke<string|null>('pick_local_file',{subtitles}),uri:(source)=>`${mediaBase}${encodeURIComponent(source.id)}`},
+    media:{MediaPlayer,subscribeDrop:handler=>getCurrentWebview().onDragDropEvent(event=>{if(event.payload.type==='drop')handler(event.payload.paths);}),releasePicked:async()=>{},pick:(subtitles)=>invoke<string|null>('pick_local_file',{subtitles}),uri:(source)=>`${mediaBase}${encodeURIComponent(source.id)}`},
     client: createRuntimeClient({ execute: (request) => invoke<string>('runtime_execute', { request }),
       boundedReads: {
         begin:()=>invoke<string>('begin_bounded_read').catch(nativeControlFailure),

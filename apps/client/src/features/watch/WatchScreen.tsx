@@ -18,7 +18,6 @@ import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
-import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
@@ -99,6 +98,7 @@ export function WatchScreen() {
 }
 function WatchWorkspace() {
     const host = useRuntime();
+    const MediaPlayer = host.available ? host.media.MediaPlayer : null;
     const windowControls = useWindowControlsWidth();
     const router = useRouter();
     const navigation = useNavigation();
@@ -1015,9 +1015,9 @@ function WatchWorkspace() {
               {togetherPanel}
             </View> : null}
             </View> : null}
-            {window && host.available ? <>
+            {window && host.available && MediaPlayer ? <>
                 <View style={styles.stage} onLayout={event => setStageHeight(event.nativeEvent.layout.height)}>
-                    <MediaSurface key={window.source.id} uri={host.media.uri(window.source)} centred={sidebarInset > 0}
+                    <MediaPlayer key={window.source.id} uri={host.media.uri(window.source)} centred={sidebarInset > 0}
                         controls={web ? sourceActions : undefined}
                         leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" tooltip={title}
                             disabled={busy} onPress={() => router.dismissTo('/')} /> : undefined}
