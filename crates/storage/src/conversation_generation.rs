@@ -120,9 +120,8 @@ pub(super) fn admit(
         return Err(invalid("An absent participant cannot answer"));
     }
     check_reply(db, &owner.id, &turn.reply_to)?;
-    let (mut inputs, _) = context(db, &owner, None)?;
     // A participant's context holds only what they witnessed.
-    inputs.retain(|input| crate::conversation_world::witnessed(input, &turn.participant_id));
+    let (mut inputs, _) = context(db, &owner, Some(&turn.participant_id))?;
     // A reply outside the recent window is an actual input, not just a label.
     if let Some(reply) = &turn.reply_to {
         if !inputs.iter().any(|v| v.id == reply.id) {

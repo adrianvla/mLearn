@@ -477,28 +477,24 @@ pub(super) fn participants(
         .collect()
 }
 
+/// What a reply is made from: the last messages, or the last ones that `witness` knows about.
 pub(super) fn context(
     db: &Connection,
     owner: &Conversation,
-    before: Option<u32>,
+    witness: Option<&ContactId>,
 ) -> Result<(Vec<ConversationMessage>, bool), StorageError> {
-    let page = messages(db, &owner.id, before, "")?;
-    let mut result = Vec::new();
-    let mut bytes = 0;
-    let mut truncated = page.next.is_some();
-    for item in page.items {
-        if item.status != ConversationContentStatus::Complete {
-            continue;
-        }
-        bytes += serde_json::to_vec(&item)?.len();
-        if result.len() == 20 || bytes > CONVERSATION_CONTEXT_BYTES {
-            truncated = true;
-            break;
-        }
-        result.push(item);
-    }
-    result.reverse();
-    Ok((result, truncated))
+    // Up to a thousand messages can have passed since the witness was there.
+    let walk = Walk {
+        pages: 25,
+        messages: 20,
+        bytes: CONVERSATION_CONTEXT_BYTES,
+    };
+    let known = |item: &ConversationMessage| {
+        witness.is_none_or(|person| crate::conversation_world::witnessed(item, person))
+    };
+    let (mut found, next) = complete(db, &owner.id, None, walk, known)?;
+    found.reverse();
+    Ok((found, next.is_some()))
 }
 
 pub(super) fn settings(

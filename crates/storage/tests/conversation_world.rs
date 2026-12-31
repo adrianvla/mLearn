@@ -126,6 +126,31 @@ fn a_long_absence_hides_no_memory_and_no_page_loses_its_place() {
 }
 
 #[test]
+fn whoever_was_away_still_answers_from_what_they_heard_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    let owner = after_an_absence(&mut store, 60);
+    let context = say(&mut store, &owner, "ben", "asked");
+    let texts: Vec<_> = context.messages.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["User heard", "actual response", "User asked"]);
+    // The count stays the same for somebody who heard everything.
+    let context = say(&mut store, &owner, "ana", "asked-ana");
+    assert_eq!(context.messages.len(), 21);
+}
+
+fn current(store: &mut ProfileStore, owner: &Conversation) -> Conversation {
+    match run(
+        store,
+        ConversationCommand::GetConversation {
+            id: owner.id.clone(),
+        },
+    ) {
+        ConversationResult::Conversation { conversation } => conversation,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn an_absent_member_neither_answers_nor_remembers_what_happened_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
