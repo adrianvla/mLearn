@@ -14,13 +14,13 @@ export async function box(target: Locator) {
   if (!found) throw new Error('The control is not laid out');
   return found;
 }
-/** Two lines: the first until second 20, the second after it. */
-export async function film(page: Page, nativeCore: NativeCore, directory: string, colour?: string) {
+/** Two subtitles: the first until second 20, the second after it. */
+export async function film(page: Page, nativeCore: NativeCore, directory: string, colour?: string, second = 'book house bird') {
   await installPackage(page);
   const video = path.join(directory, 'Harbour.webm');
   const subtitles = path.join(directory, 'Harbour.srt');
   await createVideo(video, colour);
-  await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:20,000\ncat dog tree\n\n2\n00:00:20,000 --> 00:01:00,000\nbook house bird\n');
+  await writeFile(subtitles, `1\n00:00:00,000 --> 00:00:20,000\ncat dog tree\n\n2\n00:00:20,000 --> 00:01:00,000\n${second}\n`);
   const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
   await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
   return opened.window.source.id as string;

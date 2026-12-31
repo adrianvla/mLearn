@@ -1033,7 +1033,7 @@ function WatchWorkspace() {
                     <StillWhilePressed>{cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}
                         style={[styles.subtitle(overlayInset, subtitleInset), subtitleHidden && styles.hidden]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel="Subtitles"
-                        style={[styles.subtitleScroll, { height: subtitleHeight }]}
+                        style={styles.subtitleScroll}
                         onContentSizeChange={(_, height) => setSubtitleHeight(height)}
                         contentContainerStyle={styles.subtitleContent}
                         keyboardShouldPersistTaps="handled">

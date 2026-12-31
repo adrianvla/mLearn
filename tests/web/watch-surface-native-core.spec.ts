@@ -260,4 +260,20 @@ test.describe('Watch as in its pictures', () => {
     await page.keyboard.press('Enter');
     await expect(panel).toBeVisible();
   });
+
+  test('a subtitle of two lines stands in its place from its first frame @watch', async ({ page, nativeCore }) => {
+    await open(page, await film(page, nativeCore, directory, undefined, 'book house\nbird'));
+    const tops = page.evaluate(() => new Promise<number[]>(resolve => {
+      const found: number[] = [];
+      const look = () => {
+        const text = document.querySelector('[data-testid="subtitle-window"] [data-testid="annotated-text"]');
+        if (text?.textContent?.includes('book')) found.push(Math.round(text.getBoundingClientRect().top));
+        if (found.length < 30) requestAnimationFrame(look); else resolve(found);
+      };
+      requestAnimationFrame(look);
+    }));
+    await seek(page, 25);
+    await expect(line(page).getByRole('button', { name: /^bird: / })).toBeVisible();
+    expect([...new Set(await tops)]).toHaveLength(1);
+  });
 });
