@@ -9,7 +9,7 @@ use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
+fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
     if let Some(task) = &value.task {
         task.validate()
             .map_err(|error| StorageError::Invalid(error.to_string()))?;
@@ -98,22 +98,36 @@ pub(crate) fn practice_material(
 /// How long, in seconds, an answer that was shown still helps with the same thing.
 pub const FRESH: i64 = 3_600;
 
+/// Puts a question at a place in the work of its session. `false`: it is in there already.
+pub(crate) fn insert(
+    db: &Connection,
+    session: &ReviewSessionId,
+    position: u32,
+    value: &ReviewAdmission,
+) -> Result<bool, StorageError> {
+    validate_admission(value)?;
+    let material = value.subject.material().map(|(id, _)| &id.0);
+    let media = value.probe.required_media.as_ref().map(|id| &id.0);
+    let added = db.execute(
+        "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission,material_id,media_id)
+         VALUES(?1,?2,?3,?4,?5,?6)",
+        params![session.0, value.work_id.0, position, serde_json::to_string(value)?, material, media],
+    )?;
+    Ok(added > 0)
+}
+
 /// Puts what was chosen into the work of its session.
 pub(crate) fn queue(
     db: &Connection,
     session: &ReviewSessionId,
     value: &ReviewAdmission,
 ) -> Result<(), StorageError> {
-    validate_admission(value)?;
     let position: u32 = db.query_row(
         "SELECT COALESCE(MAX(position)+1,0) FROM review_work WHERE session_id=?1",
         [&session.0],
         |r| r.get(0),
     )?;
-    db.execute(
-        "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-        params![session.0, value.work_id.0, position, serde_json::to_string(value)?],
-    )?;
+    insert(db, session, position, value)?;
     Ok(())
 }
 
@@ -202,7 +216,7 @@ pub(crate) fn admit(
         };
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND json_extract(w.admission,'$.materialId')=?2 AND e.revealed_at>?3)",
+            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND w.material_id=?2 AND e.revealed_at>?3)",
                 params![session.id.0, material_id.0, now - FRESH], |r| r.get(0),
             )?,
             None => false,

@@ -50,7 +50,7 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         ReviewMode::Continuous { package_id: None },
     );
 
-    // When the final authored reference is removed and the profile restarts.
+    // When the final authored reference is removed for good and the profile restarts.
     store
         .remove_material(&MaterialRemove {
             command_id: "remove-audio-card".into(),
@@ -59,6 +59,11 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         })
         .unwrap();
     drop(store);
+    // Until then the removal could be undone, and that alone would keep the bytes.
+    let month = 30 * 24 * 60 * 60;
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute("UPDATE material_removals SET removed_at=removed_at-?1", [month])
+        .unwrap();
     let store = ProfileStore::open(&path).unwrap();
 
     // Then the exact admitted encounter/source and required bytes remain recoverable.

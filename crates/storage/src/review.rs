@@ -196,10 +196,7 @@ impl ProfileStore {
             if count == maximum {
                 break;
             }
-            review_admission::validate_admission(admission)?;
-            let inserted = tx.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-                params![session.id.0, admission.work_id.0, count, serde_json::to_string(admission)?])?;
-            if inserted > 0 {
+            if review_admission::insert(&tx, &session.id, count, admission)? {
                 count += 1;
             }
         }

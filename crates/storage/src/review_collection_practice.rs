@@ -6,7 +6,6 @@ use crate::{
 };
 use mlearn_core::*;
 use rusqlite::{params, Connection, OptionalExtension};
-use std::collections::BTreeSet;
 
 fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), StorageError> {
     match mode {
@@ -243,38 +242,20 @@ pub(crate) fn append(
         &[ReviewAssistance::Source],
         admissions,
     )?;
-    let mut work_ids = BTreeSet::new();
-    for admission in admissions {
-        review_admission::validate_admission(admission)?;
-        let exists: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_work WHERE session_id=?1 AND work_id=?2)",
-            params![session.id.0, admission.work_id.0],
-            |row| row.get(0),
-        )?;
-        if exists || !work_ids.insert(&admission.work_id.0) {
-            return Err(StorageError::Invalid(
-                "Duplicate collection Practice work".into(),
-            ));
-        }
-    }
-    let mut position: i64 = db.query_row(
-        "SELECT COALESCE(MAX(position),-1) FROM review_work WHERE session_id=?1",
+    let mut position: u32 = db.query_row(
+        "SELECT COALESCE(MAX(position)+1,0) FROM review_work WHERE session_id=?1",
         [&session.id.0],
         |row| row.get(0),
     )?;
     for admission in admissions {
+        if !review_admission::insert(db, &session.id, position, admission)? {
+            return Err(StorageError::Invalid(
+                "Duplicate collection Practice work".into(),
+            ));
+        }
         position = position.checked_add(1).ok_or_else(|| {
             StorageError::Invalid("Collection Practice position exhausted".into())
         })?;
-        db.execute(
-            "INSERT INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-            params![
-                session.id.0,
-                admission.work_id.0,
-                position,
-                serde_json::to_string(admission)?
-            ],
-        )?;
     }
     let exhausted = !has_later(db, selection_id, &item.target_id, capabilities)?;
     db.execute(
