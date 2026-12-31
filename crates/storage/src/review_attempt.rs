@@ -106,7 +106,7 @@ pub(crate) fn back(db: &Connection, session: &mut ReviewSession) -> Result<(), S
             params![session.id.0, suspended],
         )?;
     }
-    // The answer and original exposure remain visible; going back never manufactures
+    // The answer and how it was first shown remain visible; going back never manufactures
     // another cold retrieval attempt.
     let admission = review_read::admission(db, &encounter.id)?;
     encounter.correction = true;

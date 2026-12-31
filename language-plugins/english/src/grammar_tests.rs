@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_core::{ResponseSpec, package::Question};
+use mlearn_core::{ResponseSpec, history::ScaffoldKind, package::Question};
 
 #[test]
 fn the_grammar_unit_judges_what_it_can_and_nothing_else() {

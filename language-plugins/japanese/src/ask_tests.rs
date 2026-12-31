@@ -1,6 +1,6 @@
 use super::*;
 use mlearn_core::{
-    history::{Got, Share, Shown},
+    history::{Got, ScaffoldKind, Share, Shown},
     package::{CheckRequest, Question},
     ResponseSpec,
 };

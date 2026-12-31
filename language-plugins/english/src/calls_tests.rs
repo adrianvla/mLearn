@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_core::history::{Got, LinkEnd, Share};
+use mlearn_core::history::{Got, LinkEnd, ScaffoldKind, Share};
 use mlearn_language_sdk::serde_json::json;
 
 #[path = "grammar_tests.rs"]

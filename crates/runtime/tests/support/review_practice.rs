@@ -187,12 +187,12 @@ fn compact_image_practice_override_returns_original_ocr_after_correction_and_res
     );
     drop(runtime);
     let mut runtime = open(&profile, true);
-    // When source scaffolds and Source Return act on the saved practice encounter after restart.
+    // When opening the source and Source Return act on the saved practice encounter after restart.
     let marked = mutate(
         &mut runtime,
         session,
         "assist",
-        "scaffolds",
+        "scaffold",
         json!({"encounterId":session["encounter"]["id"],"scaffold":"source"}),
     );
     let returned = call(

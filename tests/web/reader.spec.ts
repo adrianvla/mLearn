@@ -165,7 +165,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               if (!review.encounter || !object(command) || command.kind !== 'scaffold' || command.scaffold !== 'source'
                 || command.encounterId !== review.encounter.id || !object(command.mutation)
                 || command.mutation.sessionId !== review.id || command.mutation.expectedRevision !== review.revision)
-                throw new Error('Invalid Review source assistance');
+                throw new Error('Invalid Review source scaffold');
               review.revision++;
               review.encounter.conditions.scaffolds = ['source'];
               return JSON.stringify({ type: 'review', commit: {
@@ -175,7 +175,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
             case 'return_review_source':
               if (!review.encounter || request.sessionId !== review.id || request.encounterId !== review.encounter.id
                 || !review.encounter.conditions.scaffolds.includes('source'))
-                throw new Error('Review source return must use the admitted encounter and recorded assistance');
+                throw new Error('Review source return must use the admitted encounter and the recorded scaffold');
               state.source.position = { parserRevision: 'parser-1', resource: 'chapter', blockId: 'seed', offset: 5 };
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position),
                 anchor: review.encounter.source });

@@ -181,7 +181,7 @@ test('failed durable writes stop publication and leave retry identity to the com
   assert.equal(states.at(-1)?.kind, 'failed');
 });
 
-test('resuming terminal delivery neither replays audio nor changes retained exposure', async () => {
+test('resuming terminal delivery neither replays audio nor changes how often it was shown', async () => {
   // Given persisted terminal conditions on the exact resumed encounter.
   for (const initialDelivery of ['completed', 'interrupted', 'failed'] as const) {
     const { owner, requests, events, states } = fixture({ initialDelivery });

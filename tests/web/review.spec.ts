@@ -630,7 +630,7 @@ test('Undo goes back through the whole session and Keep, which names the answer,
   expect(await page.evaluate(() => window.__reviewTest.commands.some(command => command.kind === 'correct'))).toBe(false);
 });
 
-test('pending writes do not show committed answers; pause and restart preserve exact exposure @review', async ({ page }, info) => {
+test('pending writes do not show committed answers; pause and restart preserve exactly what was shown @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.screenshot({ path: info.outputPath('cue.png'), fullPage: true });
   await page.evaluate(() => { window.__reviewTest.hold = true; });

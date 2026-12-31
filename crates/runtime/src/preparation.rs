@@ -310,7 +310,7 @@ impl Runtime {
                 }) {
                     return Err(Failure::Protocol(
                         "invalid_review",
-                        "Record source scaffolds for the current Review encounter before returning".into(),
+                        "Say that the source was opened before going back to it".into(),
                     ));
                 }
                 let anchor = self

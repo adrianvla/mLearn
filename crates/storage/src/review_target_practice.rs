@@ -22,7 +22,7 @@ pub(crate) fn validate(
             .any(|(index, item)| !can_be_opened(item) || scaffolds[..index].contains(item))
     {
         return Err(StorageError::Invalid(
-            "Invalid initial Practice scaffolds".into(),
+            "Practice cannot start with this help".into(),
         ));
     }
     if !(1..=128).contains(&items.len()) {

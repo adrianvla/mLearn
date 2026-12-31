@@ -135,7 +135,7 @@ test('calibration preparation freezes its query and rejects broadened native mem
   assert.deepEqual(await client.calibrationCandidates(calibrationQuery), []);
 });
 
-test('calibration keeps canonical session scope without discarding legitimate assistance', () => {
+test('calibration keeps canonical session scope without discarding legitimate help', () => {
   // Given one native canonical question in a frozen, finite calibration.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
@@ -578,7 +578,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
     session: { ...practice, encounter: { ...captured, capture: {
       ...captured.capture, conditions: encounter.conditions,
     } } } }), false);
-  // Then stripped assistance, broadened keys and false terminal states fail closed.
+  // Then stripped scaffolds, broadened keys and false terminal states fail closed.
   for (const invalid of [
     { ...practice, encounter: { ...current, conditions: encounter.conditions } },
     { ...practice, mode: { ...practice.mode, capabilities: ['package:reading'] } },
@@ -596,7 +596,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
 test('Review rejects leaked answers malformed rows and incompatible delivery at the wire boundary', () => {
   // Given an admitted hidden-answer encounter.
   assert.equal(isReviewResponse({ type: 'review_session', session }), true);
-  // When native nested content violates the exposure or bounded probe contract.
+  // When native nested content violates the times shown or bounded probe contract.
   const invalidEncounters = [
     { ...encounter, answer: 'leaked' },
     { ...encounter, answer: null, conditions: { ...encounter.conditions, revealed: true } },
