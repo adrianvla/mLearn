@@ -193,11 +193,11 @@ export function resolveTheme(document: ThemeDocument) {
 }
 export type ResolvedTheme = ReturnType<typeof resolveTheme>;
 
-/** A surface's material: fill, outline, corner radius, elevation and backdrop, and how hover and selection change them.
+/** A surface's look: fill, outline, corner radius, elevation and backdrop, and how hover and selection change them.
  * Components request a role by name (`surface()` in `@mlearn/ui` primitives); none composes these values itself. */
-export interface SurfaceMaterial {
+export interface SurfaceLook {
   /** An alternate palette on the always-dark media stage. */
-  readonly media?: Omit<SurfaceMaterial, 'media'>;
+  readonly media?: Omit<SurfaceLook, 'media'>;
   readonly background: string;
   /** Web composites a translucent fill over `backdrop`; native has no backdrop blur and draws `background`. */
   readonly webBackground?: string;
@@ -214,10 +214,10 @@ export interface SurfaceMaterial {
   readonly edged?: true;
   /** Web: light from above, layered over the fill (the Inspector's glass). */
   readonly falloff?: string;
-  readonly hover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
-  readonly selected?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>> & { readonly borderWidth?: number };
+  readonly hover?: Partial<Pick<SurfaceLook, 'background' | 'border' | 'shadow'>>;
+  readonly selected?: Partial<Pick<SurfaceLook, 'background' | 'border'>> & { readonly borderWidth?: number };
   /** A selected surface under the pointer, where the plain hover would fall below the selection. */
-  readonly selectedHover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
+  readonly selectedHover?: Partial<Pick<SurfaceLook, 'background' | 'border' | 'shadow'>>;
 }
 export type SurfaceRole = keyof ReturnType<typeof surfaceRoles>;
 
@@ -301,7 +301,7 @@ function surfaceRoles(theme: BaseTheme) {
      * page and always dark on media; the shadow is the top sheen, and tone fills come from `theme.pills`. */
     pill: { background: theme.shell.light ? '#FFFFFF' : '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D',
       media: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' } },
-    /** Translucent media material for large panels over a source: the Inspector, media overlays. */
+    /** Translucent media look for large panels over a source: the Inspector, media overlays. */
     overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
       // A dimmed card over video becomes dense under the pointer or focus, so its text reads at 4.5:1 on any frame.
       hover: { background: theme.media.denseTranslucentPanel },
@@ -312,7 +312,7 @@ function surfaceRoles(theme: BaseTheme) {
     translation: { background: theme.media.explanation.translation.fill, border: theme.media.explanation.translation.ink, radius: theme.radius },
     meaning: { background: theme.media.explanation.meaning.fill, border: theme.media.explanation.meaning.ink, radius: theme.radius },
     grammar: { background: theme.media.explanation.grammar.fill, border: theme.media.explanation.grammar.ink, radius: theme.radius },
-    /** The same media material for small floating chrome: tooltips, popovers, counters, status chips. */
+    /** The same media look for small floating chrome: tooltips, popovers, counters, status chips. */
     popover: { ...media, background: theme.media.chrome,
       // Dense: a sentence with its Retry stands here over any film, a white one included.
       webBackground: theme.media.denseTranslucentPanel, radius: theme.radius / 2, shadow: floating,
@@ -321,7 +321,7 @@ function surfaceRoles(theme: BaseTheme) {
     stage: { background: theme.media.background },
     /** Dims the page behind a modal. */
     scrim: { background: theme.scrim },
-  } satisfies Record<string, SurfaceMaterial>;
+  } satisfies Record<string, SurfaceLook>;
 }
 
 /** Immediate editor feedback, not a second settings authority. Native validation runs on every save. */

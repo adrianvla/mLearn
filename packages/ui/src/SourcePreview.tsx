@@ -32,7 +32,7 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
       : <View style={styles.copy}><Text variant="detail" writing numberOfLines={9}>{text}</Text></View>}
     {counter !== null ? <View style={styles.counter}>
-      {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterMaterial} /> : null}
+      {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterBackdrop} /> : null}
       <Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
   </Pressable>;
@@ -46,12 +46,12 @@ const styles = StyleSheet.create(theme => ({
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
   // Every text passage is the same page-shaped card, so the rail reads as pages.
   copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
-  // Glass over the page: the shared translucent media material with the standard border.
+  // Glass over the page: the shared translucent media look with the standard border.
   counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
     minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1,
     overflow: 'hidden', ...surface(theme, 'popover', { layer: 'container' }) },
   // Over a white page the light translucent fill leaves the number unreadable; the dense fill keeps it at 4.5:1.
-  counterMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+  counterBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...surface(theme, 'popover', { layer: 'backdrop', fill: 'dense' }) },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, ...indicator(theme, 'accent', { round: true }) },

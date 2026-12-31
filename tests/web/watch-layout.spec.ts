@@ -183,8 +183,8 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(close).toBeInViewport({ ratio: 1 });
     }
     // OCR readability must not replace the reference's translucent video cards.
-    const material = await cards.first().evaluate(node => getComputedStyle(node).backgroundColor);
-    const channels = material.match(/\d+(?:\.\d+)?/g)?.map(Number);
+    const look = await cards.first().evaluate(node => getComputedStyle(node).backgroundColor);
+    const channels = look.match(/\d+(?:\.\d+)?/g)?.map(Number);
     expect(channels).toHaveLength(4);
     expect(channels?.[3]).toBeLessThanOrEqual(0.6);
     const last = cards.last();
@@ -266,9 +266,9 @@ test(`focused live word card fits the ${width}px overlay when its close control 
         .getByText('0.00', { exact: true }).evaluate(node => getComputedStyle(node).color);
       const contrast = await page.getByRole('button', { name: 'Hide synchronization', exact: true, includeHidden: true })
         .locator('..').locator('..').evaluate((panel, ink) => {
-          const material = panel.firstElementChild;
+          const backdrop = panel.firstElementChild;
           const surface = panel.closest('[data-testid="dialog-surface"]');
-          if (!material || !surface) throw new Error('Synchronization material or sidebar surface is missing');
+          if (!backdrop || !surface) throw new Error('Synchronization backdrop or sidebar surface is missing');
           const color = (css: string) => {
             const values = css.match(/\d+(?:\.\d+)?/g)?.map(Number);
             const [red, green, blue, alpha = 1] = values ?? [];
@@ -277,7 +277,7 @@ test(`focused live word card fits the ${width}px overlay when its close control 
             return { red, green, blue, alpha };
           };
           const foreground = color(ink);
-          const tint = color(getComputedStyle(material).backgroundColor);
+          const tint = color(getComputedStyle(backdrop).backgroundColor);
           const backdrop = color(getComputedStyle(surface).backgroundColor);
           const luminance = (channels: [number, number, number]) => {
             const linear = (value: number) => {

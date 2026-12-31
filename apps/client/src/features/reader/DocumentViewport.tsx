@@ -14,7 +14,7 @@ import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView, type Te
 import type { VisiblePassage } from './documentFlow';
 import type { PagesReport } from './usePages';
 import { useSourceAnchor } from './useSourceAnchor';
-import { surface, wordMaterial } from '@mlearn/ui/surface';
+import { surface, wordLook } from '@mlearn/ui/surface';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
@@ -116,7 +116,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             selection={selection} images={images}
             display={{ background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
-                word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection,
+                word: wordLook(theme, 'content'), selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,
                 writing, textScale: theme.textScale, caption: theme.typography.detail }}
             dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,

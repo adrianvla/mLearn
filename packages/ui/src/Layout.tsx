@@ -32,7 +32,7 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
   const [docked, setDocked] = useState(false);
   const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
-    <BackdropLayer style={styles.material(windowMaterial)} />
+    <BackdropLayer style={styles.backdrop(windowMaterial)} />
     {navigation ? <ScrollView
       style={styles.navigationViewport(compact)}
       contentContainerStyle={styles.navigation(compact)} keyboardShouldPersistTaps="handled">
@@ -64,9 +64,9 @@ function pressedInside(event: GestureResponderEvent) {
   return control !== null && control !== owner && owner.contains(control);
 }
 
-export function Panel({ children, inset = 'standard', material = 'glass', onPress, accessibilityLabel, testID }: PropsWithChildren<{
+export function Panel({ children, inset = 'standard', look = 'glass', onPress, accessibilityLabel, testID }: PropsWithChildren<{
   readonly inset?: 'standard' | 'compact' | 'spacious';
-  readonly material?: 'glass' | 'solid' | 'card';
+  readonly look?: 'glass' | 'solid' | 'card';
   /** The panel's own action; controls inside it keep theirs. */
   readonly onPress?: () => void;
   readonly accessibilityLabel?: string;
@@ -76,11 +76,11 @@ export function Panel({ children, inset = 'standard', material = 'glass', onPres
   const content = <>
     {children}
   </>;
-  if (!onPress) return <View testID={testID} style={styles.panel(inset, material)}>{content}</View>;
+  if (!onPress) return <View testID={testID} style={styles.panel(inset, look)}>{content}</View>;
   return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
     {...interaction.handlers}
     onPress={event => { if (!pressedInside(event)) onPress(); }}
-    style={[styles.panel(inset, material), (interaction.state.hovered || interaction.state.pressed) && styles.panelHover,
+    style={[styles.panel(inset, look), (interaction.state.hovered || interaction.state.pressed) && styles.panelHover,
       interaction.state.pressed && styles.panelPressed]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
@@ -139,7 +139,7 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1, minHeight: 0, ...(windowMaterial && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
     paddingTop: top, paddingBottom: bottom, flexDirection: compact ? 'column' : 'row',
   }),
-  material: (windowMaterial: boolean) => ({
+  backdrop: (windowMaterial: boolean) => ({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...(windowMaterial ? surface(theme, 'window') : {}),
   }),
@@ -175,9 +175,9 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: inset === 'none' ? 0 : theme.spacing.medium,
     paddingBottom: theme.spacing.large, alignItems: 'center' }),
   shellContent: (inset: 'standard' | 'none') => ({ width: '100%', maxWidth: inset === 'none' ? undefined : 1184, gap: inset === 'none' ? 0 : theme.spacing.comfortable }),
-  panel: (inset: 'standard' | 'compact' | 'spacious', material: 'glass' | 'solid' | 'card') => ({
-    ...surface(theme, 'card', material === 'glass' ? {} : { fill: 'opaque' }),
-    padding: inset === 'compact' ? material === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
+  panel: (inset: 'standard' | 'compact' | 'spacious', look: 'glass' | 'solid' | 'card') => ({
+    ...surface(theme, 'card', look === 'glass' ? {} : { fill: 'opaque' }),
+    padding: inset === 'compact' ? look === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
   panelHover: surface(theme, 'card', { state: 'hover' }),
   panelPressed: { transform: [{ scale: 0.99 }] },

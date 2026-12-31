@@ -303,7 +303,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                                 drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
-                                <BackdropLayer style={styles.material(anchored || frame ? 'dense' : 'opaque', drawer)} />
+                                <BackdropLayer style={styles.backdrop(anchored || frame ? 'dense' : 'opaque', drawer)} />
                                 {drawer ? <SheetGrabber name={name} expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View ref={header} style={[styles.header, floating && styles.floatingHeader]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
@@ -376,7 +376,7 @@ const styles = StyleSheet.create(theme => ({
     }, drawer: {
         width: '100%', alignSelf: 'stretch', marginHorizontal: 0, marginBottom: 0,
         ...surface(theme, 'overlay', { layer: 'container', sheet: true })
-    }, material: (fill: 'dense' | 'opaque' | undefined, sheet: boolean) => ({
+    }, backdrop: (fill: 'dense' | 'opaque' | undefined, sheet: boolean) => ({
         // Keep blur off the content ancestor so an attached popover can blur
         // the dictionary text beneath it, not inherit a nested backdrop root.
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,

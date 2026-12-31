@@ -41,7 +41,7 @@ Style parts today (`packages/ui/src/primitives/StylePart.ts` unless noted):
 | Interaction feedback | `interactionFeedback` | `opacity`, `_web.outline*` | focused, disabled |
 | Tooltip | `tooltipContent` (text); `useTooltip` (pointer events, rendering) | none | disabled |
 
-The base material (fill, outline, radius, elevation of the role at rest) stays
+The base look (fill, outline, radius, elevation of the role at rest) stays
 with `surface()` / `pill()`; style parts only layer what a state changes.
 
 ## Exhaustive states
@@ -78,7 +78,7 @@ so a card cannot lend its role to an unstyled child.
    inspection state may combine it with disabled).
 2. **Flag precedence.** Within one style part, flags layer
    `hovered < pressed < focused < disabled`; a later flag wins a shared key.
-3. **Order of the parts.** A component composes base material, then surface role,
+3. **Order of the parts.** A component composes the base look, then surface role,
    motion, interaction feedback (`compose(...)`): later fragments win, `_web`
    merges one level deep, as separate stylesheet entries would.
 4. **Key ownership.** Style parts own disjoint keys (table above), so their

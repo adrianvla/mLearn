@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { isKnown, isUnknown, spokenState } from './wordColor';
 import { LevelStars } from './LevelStars.web';
-import { wordSurface, type WordMaterial } from './primitives/DocumentSurface';
+import { wordSurface, type WordLook } from './primitives/DocumentSurface';
 import { useInteractionState } from './primitives/InteractionState';
 
 /** The word, and the line or column of the text block it stands in. */
@@ -46,9 +46,9 @@ export function DocumentWordContent(props: InlineWordContentProps) {
 }
 
 export function InlineWordElement({ text, children, accessibilityLabel, status, onActivate, inspectionMode = 'click',
-    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', running = false, material, page, lang }: InlineWordProps & {
+    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', running = false, look, page, lang }: InlineWordProps & {
         /** Its writing, where the text around it does not say so already. */
-        readonly lang?: string; readonly color: string; readonly knownColor: string; readonly material: WordMaterial;
+        readonly lang?: string; readonly color: string; readonly knownColor: string; readonly look: WordLook;
         /** The colour behind the word, which its level ink reads against. */
         readonly page: string }) {
     const ref = useRef<HTMLButtonElement>(null);
@@ -159,7 +159,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        whiteSpace: running ? 'pre-wrap' : undefined, ...wordSurface(material, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: documentFlow ? 'var(--mlearn-word-line, inherit)' : 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        whiteSpace: running ? 'pre-wrap' : undefined, ...wordSurface(look, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: documentFlow ? 'var(--mlearn-word-line, inherit)' : 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

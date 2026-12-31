@@ -532,7 +532,7 @@ const styles = StyleSheet.create(theme => ({
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
-    // The side panel sits on the window's base material, below its cards.
+    // The side panel sits on the window's base look, below its cards.
     panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, ...surface(theme, 'pane', { edges: ['left'] }) },
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
         ...surface(theme, 'pane', { edges: ['left'] }) },

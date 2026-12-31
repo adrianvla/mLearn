@@ -321,7 +321,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           </View>
         </View> : null}
       </View>;
-      return <LanguageScope key={candidate.key} packageId={candidate.content.packageId}>{actions ? <View>{content}</View> : <Panel inset="compact" material="card"
+      return <LanguageScope key={candidate.key} packageId={candidate.content.packageId}>{actions ? <View>{content}</View> : <Panel inset="compact" look="card"
         onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>}</LanguageScope>;
     })}
     {/* A footer capture reports its failure beside the word's action above. */}
@@ -338,7 +338,7 @@ const styles = StyleSheet.create(theme => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, minWidth: 0 },
   list: { gap: theme.spacing.compact, minWidth: 0 },
   batchActions: { alignSelf: 'flex-end' },
-  // One header band: it continues the sidebar title's surface material above the darker card list.
+  // One header band: it continues the sidebar title's surface look above the darker card list.
   cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
     ...(wide ? surface(theme, 'bar', { edges: ['bottom'] }) : {}),
     paddingHorizontal: wide ? theme.spacing.medium : 0,

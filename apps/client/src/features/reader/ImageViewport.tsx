@@ -12,7 +12,7 @@ import ImageCanvas, { type ImageCanvasRef } from './ImageCanvas';
 import { layoutSpread } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
 import { useSourceAnchor } from './useSourceAnchor';
-import { shape, surface, wordMaterial } from '@mlearn/ui/surface';
+import { shape, surface, wordLook } from '@mlearn/ui/surface';
 
 /** The same native/DOM anchor owner serves ordinary documents and original
  * image regions. Only bounded IDs/rectangles return from the content surface.
@@ -79,7 +79,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
         display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
-            word: wordMaterial(theme, 'image'), selectionColor: theme.source.selection, writing, pageRadius: theme.radius, inset,
+            word: wordLook(theme, 'image'), selectionColor: theme.source.selection, writing, pageRadius: theme.radius, inset,
             lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
                 caption: theme.typography.detail },
             debug: debug ? { outlines: (['negative', 'info', 'warning', 'positive'] as const).map(tone => theme.media.pills[tone].text),

@@ -581,7 +581,7 @@ test('Reader opens the shared document entry from its source options @reader @ho
 });
 
 for (const width of [1500, 393]) {
-test(`Reader chrome preserves the dark reference materials at ${width}px @reader @settings`, async ({ page }, info) => {
+test(`Reader chrome preserves the dark reference looks at ${width}px @reader @settings`, async ({ page }, info) => {
   const dark = builtInThemes.find(theme => theme.id === 'mlearn.dark-quartz');
   if (!dark) throw new Error('Dark Quartz fixture is unavailable');
   await page.setViewportSize({ width, height: 900 });
@@ -1311,13 +1311,13 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const actions = footer.getByRole('button');
   await expect(actions).toHaveCount(4);
   const geometry = await actions.evaluateAll(nodes => nodes.map(node => ({
-    top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent, icon: node.querySelector('svg') !== null && !!node.textContent })));
+    top: node.getBoundingClientRect().top, look: getComputedStyle(node).backgroundImage, text: node.textContent, icon: node.querySelector('svg') !== null && !!node.textContent })));
   // Every action shares one row, on a phone too.
   const rows = geometry.map(action => action.top).sort((a, b) => a - b)
     .reduce((count, top, index, tops) => index && top - tops[index - 1] >= 8 ? count + 1 : count, 1);
   expect(rows).toBe(1);
   expect(geometry.filter(action => action.icon)).toHaveLength(3);
-  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(3);
+  expect(geometry.filter(action => action.look.includes('linear-gradient'))).toHaveLength(3);
   expect(geometry.filter(action => action.text)).toHaveLength(3);
   const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
   expect(overflow).toBe(false);

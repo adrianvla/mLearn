@@ -4,7 +4,7 @@ import { DocumentWordContent, InlineWordElement, WordInLine } from './InlineWord
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
-import { markedWord, wordMaterial } from './primitives/Surface';
+import { markedWord, wordLook } from './primitives/Surface';
 import { useShapes } from './primitives/Writing';
 import { rubyRole } from './readingSegments';
 
@@ -55,7 +55,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
 
 export function InlineWordControl(props: InlineWordProps) {
     if (props.documentFlow) return <InlineWordElement {...props} color={props.documentFlow.color} knownColor={props.documentFlow.knownColor}
-        material={props.documentFlow.word} page={props.documentFlow.background} />;
+        look={props.documentFlow.word} page={props.documentFlow.background} />;
     return <ThemedWordControl {...props} />;
 }
 function ThemedWordControl(props: InlineWordProps) {
@@ -64,5 +64,5 @@ function ThemedWordControl(props: InlineWordProps) {
     const content = props.variant === 'body';
     return <InlineWordElement {...props} lang={named.lang} color={content ? theme.colors.text : theme.media.text}
         knownColor={content ? theme.feedback.success : theme.media.success}
-        material={wordMaterial(theme, content ? 'content' : 'media')} page={content ? theme.colors.surface : theme.media.panel} />;
+        look={wordLook(theme, content ? 'content' : 'media')} page={content ? theme.colors.surface : theme.media.panel} />;
 }

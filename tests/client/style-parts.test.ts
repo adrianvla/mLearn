@@ -139,7 +139,7 @@ test('every part of an explanation reads at 4.5:1 on its own card, with a black 
   }
 });
 
-test('a disabled accent control takes the neutral control material; other roles keep theirs', () => {
+test('a disabled accent control takes the neutral control look; other roles keep theirs', () => {
   const disabled: InteractionState = { hovered: false, pressed: false, focused: false, disabled: true };
   const control = theme.surfaceRoles.control;
   assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'accent' }).style, { backgroundColor: control.background,
@@ -147,17 +147,17 @@ test('a disabled accent control takes the neutral control material; other roles 
   assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'control' }).style, {});
 });
 
-test('a pressed control looks different from a hovered one on every control material', () => {
+test('a pressed control looks different from a hovered one on every control look', () => {
   const hovered: InteractionState = { hovered: true, pressed: false, focused: false, disabled: false };
   const pressedOver: InteractionState = { ...hovered, pressed: true };
-  const materials = [{ role: 'control' as const }, { role: 'control' as const, media: true }, { role: 'accent' as const },
+  const looks = [{ role: 'control' as const }, { role: 'control' as const, media: true }, { role: 'accent' as const },
     { pill: { tone: 'info' as const, palette: 'media' as const } }, { pill: { tone: 'positive' as const } }];
-  for (const material of materials) {
-    const hover = surfaceInteraction(theme, hovered, material).style;
-    const press = surfaceInteraction(theme, pressedOver, material).style;
-    assert.notDeepEqual(press, hover, JSON.stringify(material));
-    assert.notEqual(press._web?.filter, hover._web?.filter, JSON.stringify(material));
-    assert.equal(press._web?.boxShadow, theme.pressed.shadow, JSON.stringify(material));
+  for (const look of looks) {
+    const hover = surfaceInteraction(theme, hovered, look).style;
+    const press = surfaceInteraction(theme, pressedOver, look).style;
+    assert.notDeepEqual(press, hover, JSON.stringify(look));
+    assert.notEqual(press._web?.filter, hover._web?.filter, JSON.stringify(look));
+    assert.equal(press._web?.boxShadow, theme.pressed.shadow, JSON.stringify(look));
   }
 });
 
@@ -165,11 +165,11 @@ test('a control that is open rests set in and still answers the pointer and a pr
   const at = (hovered: boolean, pressed: boolean): InteractionState => ({ hovered, pressed, focused: false, disabled: false });
   for (const document of builtInThemes) {
     const resolved = resolveTheme(document);
-    for (const material of [{ role: 'control' as const, open: true }, { role: 'control' as const, media: true, open: true },
+    for (const look of [{ role: 'control' as const, open: true }, { role: 'control' as const, media: true, open: true },
       { role: 'popover' as const, media: true, open: true }, { pill: { tone: 'neutral' as const, palette: 'media' as const }, open: true }]) {
-      const looks = [surfaceInteraction(resolved, at(false, false), { ...material, open: false }), surfaceInteraction(resolved, at(false, false), material),
-        surfaceInteraction(resolved, at(true, false), material), surfaceInteraction(resolved, at(true, true), material)].map(look => JSON.stringify(look.style));
-      assert.equal(new Set(looks).size, 4, `${document.name} ${JSON.stringify(material)}`);
+      const looks = [surfaceInteraction(resolved, at(false, false), { ...look, open: false }), surfaceInteraction(resolved, at(false, false), look),
+        surfaceInteraction(resolved, at(true, false), look), surfaceInteraction(resolved, at(true, true), look)].map(look => JSON.stringify(look.style));
+      assert.equal(new Set(looks).size, 4, `${document.name} ${JSON.stringify(look)}`);
     }
     assert.deepEqual(surfaceInteraction(resolved, { ...at(false, false), disabled: true }, { role: 'control', open: true }).style, {});
   }

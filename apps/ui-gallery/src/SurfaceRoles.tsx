@@ -15,10 +15,10 @@ export function SurfaceRoles() {
   const { theme } = useUnistyles();
   const roles = (Object.keys(theme.surfaceRoles) as SurfaceRole[]).filter(role => role !== 'pill');
   const tiles: Tile[] = roles.flatMap(role => {
-    const material = theme.surfaceRoles[role];
+    const look = theme.surfaceRoles[role];
     return [{ role, label: role, options: {} },
-      ...('hover' in material ? [{ role, label: `${role} · hover`, options: { state: 'hover' } as const }] : []),
-      ...('selected' in material ? [{ role, label: `${role} · selected`, options: { state: 'selected' } as const }] : [])];
+      ...('hover' in look ? [{ role, label: `${role} · hover`, options: { state: 'hover' } as const }] : []),
+      ...('selected' in look ? [{ role, label: `${role} · selected`, options: { state: 'selected' } as const }] : [])];
   });
   const row = (media: boolean) => tiles.filter(tile => mediaRoles.has(tile.role) === media).map(tile =>
     <View key={tile.label} style={styles.tile(tile.role, tile.options)} testID={`surface-role:${tile.label}`}>

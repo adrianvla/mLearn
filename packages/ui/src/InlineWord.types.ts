@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCollapse, TextColoring } from '@mlearn/contracts';
 import type { LevelScaleChoice } from './levelFor';
-import type { WordMaterial } from './primitives/DocumentSurface';
+import type { WordLook } from './primitives/DocumentSurface';
 
 type Box = { x: number; y: number; width: number; height: number };
 type Area = { readonly measureInWindow: (publish: (x: number, y: number, width: number, height: number) => void) => void };
@@ -25,8 +25,8 @@ export type InlineDocumentFlow = {
     readonly knownColor: string;
     /** The page behind the words: coloured words keep their contrast against it. */
     readonly background: string;
-    /** How a word shows hover, press, keyboard focus and its open Inspector (`wordMaterial`). */
-    readonly word: WordMaterial;
+    /** How a word shows hover, press, keyboard focus and its open Inspector (`wordLook`). */
+    readonly word: WordLook;
     readonly selectionColor?: string;
     readonly inlineLevelScale?: LevelScaleChoice;
     readonly starCollapse?: StarCollapse;

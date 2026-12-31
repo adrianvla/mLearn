@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { hueInk, pill as pillMaterial } from './primitives/Surface';
+import { hueInk, pill as pillLook } from './primitives/Surface';
 import { Words, type Learned } from './primitives/Text';
 
 export type BadgeState = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
@@ -19,13 +19,13 @@ export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'c
   const { theme } = useUnistyles();
   const pills = tone === 'media' ? theme.media.pills : theme.pills;
   const pill = state ? pills[state] : variant === 'reading' ? pills.neutral : null;
-  const material = color ? pillMaterial(theme, { hue: color, palette: tone })
-    : pill ? pillMaterial(theme, { tone: state ?? 'neutral', palette: tone })
-    : pillMaterial(theme, { quiet: variant === 'partOfSpeech' ? 'metadata' : tone === 'media' ? 'media' : 'content' });
+  const look = color ? pillLook(theme, { hue: color, palette: tone })
+    : pill ? pillLook(theme, { tone: state ?? 'neutral', palette: tone })
+    : pillLook(theme, { quiet: variant === 'partOfSpeech' ? 'metadata' : tone === 'media' ? 'media' : 'content' });
   // Package hues are valid hex colors, not contrast-certified ink: the ink keeps the hue but reads at 4.5:1 on its pill.
   const foreground = color ? hueInk(theme, color, tone) : (pill ? pill.text
     : variant === 'label' && tone === 'content' ? theme.colors.text : theme.media.text);
-  return <View style={[styles.root(variant, size === 'compact'), styles.material(material)]}>
+  return <View style={[styles.root(variant, size === 'compact'), styles.look(look)]}>
     <Words writing={writing} quotes={quotes} selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</Words>
   </View>;
 }
@@ -38,8 +38,8 @@ const styles = StyleSheet.create(theme => ({
     paddingVertical: compact ? 5 : variant === 'partOfSpeech' ? theme.spacing.tiny * 0.75 : theme.spacing.tiny,
     paddingHorizontal: compact ? 10 : variant === 'partOfSpeech' ? theme.spacing.small * 0.75 : theme.spacing.compact,
   }),
-  // The material crosses into a stylesheet so its web sheen is applied.
-  material: (material: ReturnType<typeof pillMaterial>) => material,
+  // The look crosses into a stylesheet so its web sheen is applied.
+  look: (look: ReturnType<typeof pillLook>) => look,
   label: (variant: 'reading' | 'label' | 'partOfSpeech', compact: boolean) => ({
     ...theme.typography[compact ? 'compactPill' : variant === 'reading' ? 'inspectionReading' : variant === 'label' ? 'knowledgeAction' : 'badge'],
     flexShrink: 1,

@@ -23,7 +23,7 @@ test('an analyzed word, inline or in a document, shows a hover surface and stays
       import { flushSync } from 'react-dom';
       import { InlineWordControl } from './packages/ui/src/InlineWordControl';
       import { DocumentWord } from './packages/ui/src/Document';
-      import { wordMaterial } from './packages/ui/src/primitives/Surface';
+      import { wordLook } from './packages/ui/src/primitives/Surface';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
       function Panel({ anchor, onClose }) {
         useEffect(() => anchor.subscribe?.(() => {}), [anchor]);
@@ -34,7 +34,7 @@ test('an analyzed word, inline or in a document, shows a hover surface and stays
         return <p style={{ fontSize: 16 }}>Children {inDocument
           ? <DocumentWord text="walked" status="untracked" sourceStart={0} highlighted={false} onActivate={setAnchor}
               display={{ color: window.__theme.colors.text, knownColor: window.__theme.feedback.success,
-                background: window.__theme.surfaceRoles.page.background, word: wordMaterial(window.__theme, 'content') }} />
+                background: window.__theme.surfaceRoles.page.background, word: wordLook(window.__theme, 'content') }} />
           : <InlineWordControl text="walked" status="untracked" variant="body" onActivate={setAnchor} />} home.{anchor ? <Panel anchor={anchor} onClose={() => setAnchor(null)} /> : null}</p>;
       }
       const root = createRoot(document.getElementById('root'));

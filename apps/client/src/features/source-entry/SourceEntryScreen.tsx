@@ -65,7 +65,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     </View>}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
-      <View style={styles.card}><Panel inset="spacious" material="solid">
+      <View style={styles.card}><Panel inset="spacious" look="solid">
         <Text variant="entryTitle" accessibilityRole="header" align="center">
           {kind === 'document' ? 'Open a document' : 'Open a video'}
         </Text>

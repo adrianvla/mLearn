@@ -44,9 +44,9 @@ export function ControlCapsule({ label, children, notice, onNoticeHeight, fill =
   if (keyboard) return null;
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
     paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
-    {notice ? <View style={styles.notice} onLayout={event => onNoticeHeight?.(event.nativeEvent.layout.height)}><BackdropLayer style={styles.noticeMaterial} />{notice}</View> : null}
+    {notice ? <View style={styles.notice} onLayout={event => onNoticeHeight?.(event.nativeEvent.layout.height)}><BackdropLayer style={styles.noticeBackdrop} />{notice}</View> : null}
     <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
-      <BackdropLayer style={styles.material} />
+      <BackdropLayer style={styles.backdrop} />
       {children}
     </View>
   </View>;
@@ -66,11 +66,11 @@ const styles = StyleSheet.create(theme => ({
   pill: (fill: boolean) => ({ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: height, maxWidth: '100%',
     width: fill ? '100%' : undefined, padding: (height - theme.controls.height.touch) / 2 - 1, overflow: 'hidden',
     ...surface(theme, 'overlay', { layer: 'container', capsule: true }), _web: { overflow: 'visible' } }),
-  material: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
+  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
   notice: { maxWidth: 560, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact, overflow: 'hidden',
     ...surface(theme, 'overlay', { layer: 'container', fill: 'dense' }) },
   // Dense: its sentence stands over a page of any colour.
-  noticeMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', fill: 'dense' }) },
+  noticeBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', fill: 'dense' }) },
   divider: { height: 24, marginHorizontal: theme.spacing.tiny, ...divider(theme, 'left', 'media') },
   label: { minWidth: 44, paddingHorizontal: theme.spacing.tiny, alignItems: 'center', flexShrink: 1 },
 }));

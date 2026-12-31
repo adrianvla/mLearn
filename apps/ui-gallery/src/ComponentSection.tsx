@@ -77,7 +77,7 @@ const styles = StyleSheet.create(theme => ({
   card: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny },
   stage: (stage: 0 | 1 | 2) => ({
     minHeight: 64, padding: theme.spacing.compact, overflow: 'hidden', justifyContent: 'center',
-    // Each stage is outlined like an inset and filled with the material a component may sit on.
+    // Each stage is outlined like an inset and filled with the look a component may sit on.
     ...surface(theme, 'inset'), ...surface(theme, stageRoles[stage], { outline: false }),
   }),
   mediaStage: { minHeight: 64, padding: theme.spacing.compact, overflow: 'hidden', justifyContent: 'center',

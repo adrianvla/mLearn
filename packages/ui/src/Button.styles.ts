@@ -42,7 +42,7 @@ function dangerInk(theme: ResolvedTheme, variant: ButtonVariant, media: boolean)
 }
 
 /** The label and icon ink. A control drawn on media takes the media ink, whatever its variant, so it matches the
- * media material `root` gives it; `muted` is recessive chrome at rest. */
+ * media look `root` gives it; `muted` is recessive chrome at rest. */
 export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, tone: ButtonTone,
   { selected = false, surface = 'content', muted = false }: { readonly selected?: boolean; readonly surface?: ButtonSurface; readonly muted?: boolean } = {}) {
   const media = mediaControl(variant, surface);
@@ -86,10 +86,10 @@ export default StyleSheet.create(theme => ({
     // Segments share one track, so their labels keep only a small inset to fit side by side.
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly || variant === 'segment' ? theme.spacing.small
         : variant === 'link' ? theme.spacing.tiny : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
-    // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
+    // Every button draws a role's look at the control's shape; the role, not the button, owns fill and outline.
     // Quiet icons (the Inspector's More menu, the player bar, the subtitle arrows, header actions, a dialog's close)
     // have no fill at rest; their hover and press surface still apply. One that is on is brighter, not filled.
-    const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media,
+    const look = iconOnly ? roleSurface(theme, 'control', { flat: true, media,
       state: selected && variant !== 'mediaSelect' ? 'selected' : undefined, ...(borderless ? { outline: false } : {}),
       ...(variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'quiet' ? { rest: 'quiet' } : {}) })
       : tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
@@ -105,7 +105,7 @@ export default StyleSheet.create(theme => ({
       : transparent ? roleSurface(theme, 'bare', { outline: borderless ? false : 'reserved' })
       // Dense, because a label on it must read over bright video and white paper.
       : roleSurface(theme, 'popover', { flat: true, fill: 'dense', ...(layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? { layer: 'container' } : {}) });
-    const borderColor = 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
+    const borderColor = 'borderColor' in look && look.borderColor ? look.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 64 : 44,
       alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' || variant === 'option' ? 'stretch' : undefined,
@@ -119,12 +119,12 @@ export default StyleSheet.create(theme => ({
       alignItems: 'center',
       flexDirection: 'row', gap: size === 'row' ? theme.spacing.compact : variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
       maxWidth: variant === 'option' ? undefined : '100%',
-      ...material,
+      ...look,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
       ...(borderless ? { borderWidth: 0 } : {}),
       _web: {
-        ...material._web,
+        ...look._web,
         // The themed ring is the only focus indicator; the browser's own outline never draws.
         outlineStyle: 'none',
         ...(variant === 'status' || variant === 'link' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }

@@ -67,7 +67,7 @@ test('web text roles retain a sans-serif fallback when the reference font is una
   }
 });
 
-test('Inspector copy and action labels remain legible over their shared materials', () => {
+test('Inspector copy and action labels remain legible over their shared looks', () => {
   const media = resolveTheme(initialTheme).media;
   const channels = (color: string) => [1, 3, 5].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16));
   const compose = (color: string, backdrop: number[]) => {
