@@ -12,6 +12,8 @@ use std::{
     time::Instant,
 };
 
+const CALLS_AT_ONCE: usize = 3;
+
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Failure {
     #[error("{0}")]
@@ -103,6 +105,17 @@ impl Cancellation {
     }
 }
 pub(super) struct CallPermit<'a>(&'a AtomicUsize);
+impl<'a> CallPermit<'a> {
+    fn of(taken: &'a AtomicUsize) -> Result<Self, Failure> {
+        let active = taken.fetch_add(1, Ordering::Relaxed);
+        let permit = Self(taken);
+        if active >= CALLS_AT_ONCE {
+            Err(Failure::Busy)
+        } else {
+            Ok(permit)
+        }
+    }
+}
 impl Drop for CallPermit<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::Relaxed);
@@ -125,6 +138,9 @@ pub struct RuntimeExecutor {
     pub(super) guest: Arc<GuestGate>,
     operations: OperationLeases,
     admitted: AtomicUsize,
+    /// Analyses of what is on the screen. They have places of their own, so other calls never take
+    /// one away; the client asks for one at a time and drops what was overtaken.
+    on_screen: AtomicUsize,
     cancellation: Arc<AtomicU64>,
     learner: crate::learner::Learner,
     changes: Changes,
@@ -178,6 +194,7 @@ impl RuntimeExecutor {
             backup: crate::backup::BackupOwner::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
+            on_screen: AtomicUsize::new(0),
             changes,
             cancellation,
         };
@@ -314,8 +331,7 @@ impl RuntimeExecutor {
             if !validation
                 && !matches!(
                     request,
-                    Request::AnalyzeSource { .. }
-                        | Request::Related { .. }
+                    Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
@@ -337,13 +353,7 @@ impl RuntimeExecutor {
         response
     }
     pub(super) fn admit(&self) -> Result<CallPermit<'_>, Failure> {
-        let active = self.admitted.fetch_add(1, Ordering::Relaxed);
-        let permit = CallPermit(&self.admitted);
-        if active >= 3 {
-            Err(Failure::Busy)
-        } else {
-            Ok(permit)
-        }
+        CallPermit::of(&self.admitted)
     }
     pub fn execute(&self, request: &str) -> String {
         let request = parse(request);
@@ -365,10 +375,14 @@ impl RuntimeExecutor {
                     command: mlearn_core::WatchTogetherCommand::State,
                 },
             ) => None,
-            _ => match self.admit() {
-                Ok(permit) => Some(permit),
-                Err(error) => return encode(Err(error)),
-            },
+            _ => {
+                let is_seen = request.as_ref().is_ok_and(is_on_screen);
+                let places = if is_seen { &self.on_screen } else { &self.admitted };
+                match CallPermit::of(places) {
+                    Ok(permit) => Some(permit),
+                    Err(error) => return encode(Err(error)),
+                }
+            }
         };
         let result = request.and_then(|request| self.execute_request(request));
         if matches!(result, Ok(Response::PackageRemoved { .. })) {
@@ -457,12 +471,12 @@ impl RuntimeExecutor {
             // the shared three-call permit still bounds all waiting workers.
             Some(if let Some((cancellation, wake)) = scoped {
                 self.guest.lock_cancellable(cancellation, wake)?
+            } else if is_on_screen(&request) {
+                let cancellation = Cancellation::source(Arc::clone(&self.cancellation), epoch);
+                self.guest.lock_cancellable(&cancellation, &Arc::default())?
             } else if matches!(
                 request,
-                Request::AnalyzeSource { .. }
-                    | Request::AnalyzeTranscript { .. }
-                    | Request::InspectTargets { .. }
-                    | Request::TargetSummaries { .. }
+                Request::InspectTargets { .. } | Request::TargetSummaries { .. }
             ) {
                 self.guest.try_lock()?
             } else {
@@ -583,6 +597,20 @@ impl RuntimeExecutor {
         drop(retired);
         Ok(response)
     }
+}
+/// The words of what the learner looks at. This waits for its turn and is not refused.
+fn is_on_screen(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::AnalyzeSource { .. }
+            | Request::AnalyzeTranscript { .. }
+            | Request::AnalyzeDocument { .. }
+            | Request::AnalyzeOcr { .. }
+            | Request::Conversation {
+                command: mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
+                    | mlearn_core::ConversationCommand::AnalyzeMessageSource { .. }
+            }
+    )
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {

@@ -203,7 +203,7 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
     // When another guest request arrives while even Runtime is unavailable.
     let (before_release, worker, response) = foreground_attempt(
         &executor,
-        json!({"type":"analyze_source","sourceId":source.id,"positionMs":0}),
+        json!({"type":"target_summaries","packageId":source.package_id,"packageRevision":"","words":[]}),
     );
     drop(runtime);
     drop(admission);
@@ -219,12 +219,10 @@ fn resumed_caption_analysis_waits_for_guest_capacity() {
     let (_directory, executor, source) = fixture();
     let admission = executor.guest.lock().unwrap();
     let ready = executor.guest.observe_waiter();
-    let ticket = executor.begin_bounded_read().unwrap();
     let request = json!({"type":"analyze_source","sourceId":source.id,"positionMs":26_500});
     let executor = Arc::clone(&executor);
     let worker = std::thread::spawn(move || {
-        serde_json::from_str::<Value>(&executor.execute_bounded_read(&ticket, &request.to_string()))
-            .unwrap()
+        serde_json::from_str::<Value>(&executor.execute(&request.to_string())).unwrap()
     });
     let waited = ready.recv_timeout(std::time::Duration::from_secs(2));
     drop(admission);

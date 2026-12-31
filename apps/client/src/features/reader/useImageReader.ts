@@ -170,7 +170,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         if (!host) return;
         const owner = scope.current;
         analyses.current.delete(raw.resourceId);
-        update(raw.resourceId, item => ({ ...item, page: raw, batch: null, analyzing: canInterpret && !original, lookup: 'fine' }));
+        update(raw.resourceId, item => ({ ...item, page: raw, batch: item.page?.ocrRevision === raw.ocrRevision ? item.batch : null, analyzing: canInterpret && !original, lookup: 'fine' }));
         try {
             const interpreted = canInterpret && !original ? await host.client.postprocessOcr(raw) : raw;
             if (!owner || scope.current !== owner) return;

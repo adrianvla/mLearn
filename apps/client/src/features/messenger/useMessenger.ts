@@ -382,7 +382,6 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         return current && current.revision >= message.revision ? current : message;
       }));
       setGeneration(currentGeneration);
-      setAnalysis(null);
       setAnalysisAttempt(value => value + 1);
       setListAttempt(value => value + 1);
     },

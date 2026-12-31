@@ -817,3 +817,17 @@ fn bounded_read_cancel_preserves_unrelated_real_source_analysis_and_checkpoint()
     .unwrap();
     assert_eq!(checkpoint["type"], "position_saved");
 }
+
+#[test]
+fn what_is_on_the_screen_is_analysed_while_three_other_calls_run_and_one_has_the_guest() {
+    let (_directory, executor, source) = fixture();
+    let others: Vec<_> = (0..3).map(|_| executor.admit().ok().unwrap()).collect();
+    let looking_up = executor.guest.lock().ok().unwrap();
+    let analysing = executor.clone();
+    let request = json!({"type":"analyze_source","sourceId":source.id,"positionMs":0});
+    let analysis = std::thread::spawn(move || analysing.execute(&request.to_string()));
+    drop(looking_up);
+    let batch: Value = serde_json::from_str(&analysis.join().unwrap()).unwrap();
+    assert_eq!(batch["type"], "analysis", "{batch}");
+    drop(others);
+}

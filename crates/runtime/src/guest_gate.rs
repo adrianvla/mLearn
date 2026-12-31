@@ -9,7 +9,8 @@ struct State {
     is_behind: bool,
     /// How many calls that somebody waits for want the slot.
     wanted: usize,
-    waiters: [Option<Arc<Condvar>>; 2],
+    /// Two scoped operations, and three analyses of what is on the screen.
+    waiters: [Option<Arc<Condvar>>; 5],
     #[cfg(test)]
     waiting: Option<std::sync::mpsc::SyncSender<()>>,
 }

@@ -66,7 +66,7 @@ function waitsForNetwork(command: Request): boolean {
 
 export function createRuntimeClient(transport: Transport) {
   let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
-  type DisplayRead={readonly command:Request;readonly waitForGuest:boolean;readonly epoch:number;readonly queuedAt:number;readonly resolve:(value:Response)=>void;readonly reject:(reason:unknown)=>void};
+  type DisplayRead={readonly command:Request;readonly epoch:number;readonly queuedAt:number;readonly resolve:(value:Response)=>void;readonly reject:(reason:unknown)=>void};
   const analysis:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
   const windows:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
   const cancelled=()=>new RuntimeError('cancelled','Source work cancelled.');
@@ -83,7 +83,7 @@ export function createRuntimeClient(transport: Transport) {
       if(read.epoch!==sourceEpoch)throw cancelled();
       if(process.env.EXPO_PUBLIC_MLEARN_METRICS==='1')
         console.info(`runtime-queue operation=${read.command.type} elapsed_ms=${(performance.now()-read.queuedAt).toFixed(3)}`);
-      const value=await (read.waitForGuest?boundedRead(read.command):execute(read.command));
+      const value=await execute(read.command);
       if(read.epoch!==sourceEpoch)throw cancelled();
       read.resolve(value);
     }catch(error){read.reject(error);}
@@ -92,11 +92,11 @@ export function createRuntimeClient(transport: Transport) {
       if(desired)void runDisplay(lane,desired);else lane.running=false;
     }
   }
-  function displayRead(command:Request,waitForGuest=false):Promise<Response>{
+  function displayRead(command:Request):Promise<Response>{
     const lane=command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'
       ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source')?analysis:windows;
     return new Promise((resolve,reject)=>{
-      const read={command,waitForGuest,epoch:sourceEpoch,queuedAt:performance.now(),resolve,reject};
+      const read={command,epoch:sourceEpoch,queuedAt:performance.now(),resolve,reject};
       if(lane.running){lane.desired?.reject(cancelled());lane.desired=read;}
       else void runDisplay(lane,read);
     });
@@ -222,8 +222,8 @@ export function createRuntimeClient(transport: Transport) {
     if (response.type === 'error') throw new RuntimeError(response.code, response.message);
     return response;
   }
-  async function watch(command:Request,waitForGuest=false,signal?:AbortSignal) {
-    const response=await (waitForGuest?displayRead(command,true):request(command,signal));
+  async function watch(command:Request,signal?:AbortSignal) {
+    const response=await request(command,signal);
     if(!isWatchResponse(response))throw new RuntimeError('protocol','Malformed bounded native response.');
     return response;
   }
@@ -320,8 +320,8 @@ export function createRuntimeClient(transport: Transport) {
       const ready=cancelSourceOpen();const epoch=sourceEpoch;
       return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
     },
-    async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},false,signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
-    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},false,signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
+    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
@@ -352,7 +352,7 @@ export function createRuntimeClient(transport: Transport) {
     async setInspectionTrigger(sourceId:string,trigger:InspectionTrigger){const r=await watch({type:'set_inspection_trigger',sourceId,trigger});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async setSourceLanguage(sourceId:string,packageId:string){const r=await watch({type:'set_source_language',sourceId,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async savePosition(sourceId:string,positionMs:number,durationMs:number){const r=await watch({type:'save_position',sourceId,positionMs:Math.round(positionMs),durationMs:Math.round(durationMs)});if(r.type!=='position_saved')throw new RuntimeError('protocol','Missing position receipt');},
-    async analyzeSource(sourceId:string,positionMs:number,{waitForGuest=false}:{waitForGuest?:boolean}={}){const r=await watch({type:'analyze_source',sourceId,positionMs},waitForGuest);if(r.type!=='analysis')throw new RuntimeError('protocol','Missing analysis');return r.batch;},
+    async analyzeSource(sourceId:string,positionMs:number){const r=await watch({type:'analyze_source',sourceId,positionMs});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing analysis');return r.batch;},
     async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing transcript analysis');return r.batch;},
     async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('protocol','Missing language description');return r.description;},
     async lookUp(met:MetItem){const r=await watch({type:'look_up',met});if(r.type!=='item'||r.item.packageId!==met.packageId||met.expectedRevision!==null&&r.item.packageRevision!==met.expectedRevision)throw new RuntimeError('protocol','Mismatched looked-up word');return r.item;},
