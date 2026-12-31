@@ -87,10 +87,13 @@ fn text(value: &str) -> Shown {
     }
 }
 
+/// Where Review asks what the chooser took, as the history names it.
+pub(crate) const REVIEW: &str = "review";
+
 /// The environment, as the history names it.
 fn place(mode: &ReviewMode) -> &'static str {
     match mode {
-        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => "review",
+        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => REVIEW,
         ReviewMode::Assessment { .. } => "assessment",
         ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }
@@ -281,7 +284,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Pick(Pick {
                 stamp,
-                at: "review".into(),
+                at: REVIEW.into(),
                 rel: chosen.releases.clone(),
                 opts: chosen.options.clone(),
                 took: chosen.took.clone(),
@@ -443,7 +446,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
-                at: "review".into(),
+                at: REVIEW.into(),
                 rel: releases(&admission),
                 cue: Vec::new(),
                 aid: Vec::new(),

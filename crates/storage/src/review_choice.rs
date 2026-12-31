@@ -3,7 +3,7 @@ use crate::{
     ProfileStore, StorageError,
     review::{advance_revision, open_session},
     review_admission,
-    review_event::Writing,
+    review_event::{REVIEW, Writing},
     review_read,
     review_receipts::{commit, identity, receipt},
 };
@@ -138,14 +138,14 @@ impl ProfileStore {
         }
         let mut before = self.connection.prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM result r JOIN answered a ON a.id=r.id
-             WHERE r.link=?1 AND r.got='wrong' AND a.place='review')",
+             WHERE r.link=?1 AND r.got='wrong' AND a.place=?2)",
         )?;
         for target in &encounter.targets {
             let missed = response.grades.iter().any(|grade| {
                 grade.target_id == target.id && grade.quality == Some(AttemptQuality::Missed)
             });
             let link = self.names.links.same(&target.link).to_string();
-            if missed && before.query_row([link], |row| row.get(0))? {
+            if missed && before.query_row([link.as_str(), REVIEW], |row| row.get(0))? {
                 return Ok(Some(target.link.clone()));
             }
         }
