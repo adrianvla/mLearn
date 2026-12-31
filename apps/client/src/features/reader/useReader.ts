@@ -39,7 +39,8 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [pictures, setPictures] = useState<readonly string[]>([]);
     /** The side on which more of the book could not be read. */
     const [unread, setUnread] = useState<'previous' | 'next' | null>(null);
-    const passages = useRef<VisiblePassage[]>([]);
+    /** The texts in view, as the viewport reported them. Null: not yet. None: only a picture is there. */
+    const passages = useRef<VisiblePassage[] | null>(null);
     /** The pages that come next: their words are looked up in advance, so that no line moves once they are open. */
     const ahead = useRef<VisiblePassage[]>([]);
     const extending = useRef(new Set<'previous' | 'next'>());
@@ -89,7 +90,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const first = value.blocks[0];
         const target = point ?? value.source.position ?? (first ? blockPosition(value.source, first) : null);
         current.current = value; visible.current = target;
-        passages.current = []; ahead.current = []; setInView([]);
+        passages.current = null; ahead.current = []; setInView([]);
         projections.current = new Map();
         setUnread(null);
         if (target) setVisit(previous => ({ turn: (previous?.turn ?? 0) + 1, point: target, inside }));
@@ -155,10 +156,11 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         && (originalPages ?? returnedPage !== null);
     // Until the viewport reports its passages, the landing position is the visible passage.
     function visiblePassages(value: DocumentWindow): readonly VisiblePassage[] {
-        if (passages.current.length) return passages.current;
+        if (passages.current) return passages.current;
         const point = visible.current;
         const block = point && value.blocks.find(item => item.resource === point.resource && item.id === point.blockId);
-        return point && block ? [{ ...point, end: byteLength(block.text) }] : [];
+        // The text of a picture is its description, which is not looked up.
+        return point && block && !block.image ? [{ ...point, end: byteLength(block.text) }] : [];
     }
     function publishAnalysis(value: DocumentWindow, entries: Map<string, DocumentAnalysisBatch>) {
         const ordered = new Map(value.blocks.map((block, index) => [blockKey(block.resource, block.id), index]));

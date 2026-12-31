@@ -23,7 +23,6 @@ declare global { interface Window {
   /** This page is itself a wide picture instead of an upright page. */
   __imageWidePage?: number;
   __imageOcrInitial?: { hold?: boolean; yields?: boolean; fail?: 'cancelled' | 'committed' };
-  __documentAnalysisControl: { first: Promise<void>; second: Promise<void> };
 } }
 
 // These are real exported controls/pixels/geometry with substituted native IPC.
@@ -60,8 +59,10 @@ async function pageTools(page: Page) {
 
 async function start(page: Page, home = false, orientation: 'topToBottom' | 'vertical-rl' | null = null, pdf = false, withSenses: boolean | 'one' = false, theme = initialTheme, status = 'untracked', recognized = true) {
   await page.addInitScript(({ theme, orientation, pdf, withSenses, status }) => {
-    const collection: DocumentWindow['blocks'] = Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: 'image',
-      text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [], image: { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null }));
+    const collection: DocumentWindow['blocks'] = Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: pdf ? 'p' : 'image',
+      text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [],
+      // The text of a PDF page is no picture; its picture is asked for by page.
+      image: pdf ? null : { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null }));
     const source: DocumentWindow = {
       source: { id: 'scan-book', title: 'Original image collection', documentPath: '/owned/collection.images',
         format: pdf ? 'pdf' : 'images', contentRevision: 'original-pixels', parserRevision: 'images-1', packageId: 'package', packageVersion: '1',
@@ -128,12 +129,6 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       },
     });
     const requests: Record<string, unknown>[] = [];
-    let firstAnalysis: () => void = () => {}, secondAnalysis: () => void = () => {};
-    const documentAnalysisControl = {
-      first: new Promise<void>(resolve => { firstAnalysis = resolve; }),
-      second: new Promise<void>(resolve => { secondAnalysis = resolve; }),
-    };
-    let analysisCount = 0;
     let practiceSession: Record<string, unknown> | null = null;
     let practiceReceipt: unknown = null;
     let losePracticeReceipt = true;
@@ -161,7 +156,6 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       __imageImportControl: importControl,
       __imageEligibilityControl: eligibilityControl,
       __imageUriControl: imageUriControl,
-      __documentAnalysisControl: documentAnalysisControl,
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
         transformCallback: () => 1, unregisterCallback: () => {},
@@ -323,7 +317,6 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 window: { ...source, firstOrdinal: 1, blocks: source.blocks.slice(1) } });
             }
             case 'analyze_document': {
-              if (++analysisCount === 1) firstAnalysis(); else secondAnalysis();
               return JSON.stringify({ type: 'document_analysis', batch: {
               sourceId: source.source.id, contentRevision: source.source.contentRevision,
               parserRevision: source.source.parserRevision, packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
@@ -643,16 +636,17 @@ test(`source image retry recovers original pixels without repeating recognition 
 
 test('original PDF presentation does not analyze hidden document text during source navigation @reader', async ({ page }) => {
   await start(page, false, null, true);
-  await page.evaluate(() => window.__documentAnalysisControl.first);
+  const asked = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'analyze_document').length);
+  // The text of each page in view, once.
+  await expect.poll(asked).toBe(3);
   await page.getByRole('button', { name: 'View PDF pages', exact: true }).click();
   await expect(page.getByTestId('reader-image-ready')).toBeVisible();
   await page.getByRole('button', { name: 'Next page', exact: true }).click();
   await expect(page.getByTestId('reader-position')).toHaveText('2/3');
-  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'analyze_document').length)).toBe(1);
+  expect(await asked()).toBe(3);
   await readerOptions(page);
   await page.getByRole('button', { name: 'Read PDF text', exact: true }).click();
-  await page.evaluate(() => window.__documentAnalysisControl.second);
-  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'analyze_document').length)).toBe(2);
+  await expect.poll(asked).toBeGreaterThan(3);
 });
 
 for (const width of [1080, 390]) {

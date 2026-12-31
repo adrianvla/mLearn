@@ -167,6 +167,61 @@ test('a text book gets pages where it is read, keeps them after a restart, and s
   });
 });
 
+test('a page that holds only a picture is ready, and no words are asked for it @reader', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  await installPackage(page);
+  await servePictures(page, nativeCore);
+  await withBooks(async directory => {
+    const file = path.join(directory, 'plate.epub');
+    await writeBook(file, 'Plate', [{ title: 'The start', paragraphs: [text(0, 3)] }, { title: 'A plate', plate: true, paragraphs: [] }, { title: 'The end', paragraphs: [text(1, 40)] }]);
+    const notice = page.getByTestId('reader-status-notice');
+    let asked: string[] = [];
+    page.on('request', request => {
+      const text = request.url().endsWith('/invoke') ? request.postDataJSON()?.args?.request : null;
+      const command = typeof text === 'string' ? JSON.parse(text) : null;
+      if (command?.type === 'analyze_document') asked.push(command.position.resource);
+    });
+    /** The words after the picture are looked up last, so whatever the picture asks for was asked before. */
+    const lookedUp = async () => {
+      await expect.poll(() => asked).toContain('EPUB/c2.xhtml');
+      expect(asked).not.toContain('EPUB/c1.xhtml');
+    };
+    for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      asked = [];
+      await openBook(page, nativeCore, file, { package: english, settings: { paged: true, paired: false } });
+      for (const holds of ['words', 'picture', 'words'] as const) {
+        if (holds !== 'words' || await open(page).locator('img').count()) await book(page).press('PageDown');
+        await expect(open(page).locator('img')).toHaveCount(holds === 'picture' ? 1 : 0);
+        await settled(page);
+        if (holds === 'picture') await lookedUp();
+        if (width === 1280) await expect(page.getByTestId('reader-status-text')).toHaveText('Ready');
+        await expect(notice).toHaveCount(0);
+        if (holds === 'words') await expect(open(page).getByRole('button').first()).toBeVisible();
+        else expect((await shown(page)).join('')).toBe('');
+      }
+    }
+    // Beside a text, and in a book that scrolls.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const settings of [{ paged: true, paired: true, firstPageSingle: false }, { paged: false }]) {
+      asked = [];
+      await openBook(page, nativeCore, file, { package: english, settings });
+      const picture = book(page).locator('img').first();
+      await expect(picture).toBeVisible();
+      if (!settings.paged) {
+        await picture.evaluate(node => node.scrollIntoView({ block: 'start' }));
+        await expect.poll(async () => (await createRuntimeBrowserClient(nativeCore).recentDocuments())[0].position?.resource).toBe('EPUB/c1.xhtml');
+        await expect(page.getByTestId('reader-status-text')).toHaveText('Ready');
+        await expect(notice).toHaveCount(0);
+        await book(page).getByText('The end', { exact: true }).evaluate(node => node.scrollIntoView({ block: 'center' }));
+      }
+      await lookedUp();
+      await expect(page.getByTestId('reader-status-text')).toHaveText('Ready');
+      await expect(notice).toHaveCount(0);
+    }
+  });
+});
+
 for (const { name, chapters, vertical, looks } of [
   { name: 'horizontal', chapters: story, vertical: false, looks: [
     { width: 1280, height: 800, settings: { paired: true, firstPageSingle: true }, appearance: { font: 'serif' } },

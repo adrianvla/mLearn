@@ -871,6 +871,7 @@ same words; a scrolled text does not show them.
 - The position counts passages, as in a scrolled text, because the number of pages changes with every text size.
 - Turning: the arrow keys, Page Up and Page Down, Space, one push of the wheel or the touchpad, a swipe, and a click
   beside the text. A click on a word looks it up and never turns the page.
+- A page that holds only a picture has no words to look up: it is ready as soon as it is shown.
 
 ## Measured foundation, 2026-10-20
 
