@@ -199,7 +199,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     const before = await player.boundingBox();
     const offline = (route: Route) => route.abort('internetdisconnected');
     await page.route('**/invoke', offline);
-    const lost = ['source_window', 'begin_bounded_read', 'save_position', 'snapshot'].map(type =>
+    const lost = ['source_window', 'analyze_source', 'save_position', 'snapshot'].map(type =>
       page.waitForEvent('requestfailed', request => request.postData()?.includes(type) ?? false));
     await player.evaluate((video: HTMLVideoElement) => { video.currentTime = 5; });
     await Promise.all(lost);
