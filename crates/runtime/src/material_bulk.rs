@@ -3,7 +3,7 @@
 use crate::{
     Runtime,
     execution::{Cancellation, Failure},
-    guest::{GuestOutput, LanguageAction, Prepared},
+    guest::{GuestOutput, GuestWork, LanguageAction, Prepared},
     guest_gate::GuestGate,
 };
 use mlearn_core::*;
@@ -316,7 +316,7 @@ impl Transfer<'_> {
             work.run()?
         };
         self.cancellation().check()?;
-        let GuestOutput::Item(item) = output else {
+        let (GuestWork::Language(work), GuestOutput::Item(item)) = (&work, output) else {
             return Err(Failure::Operation(
                 "Expected a package-produced dictionary entry".into(),
             ));
@@ -327,15 +327,15 @@ impl Transfer<'_> {
         let meaning = sense
             .as_ref()
             .map_or_else(String::new, |sense| sense.definitions.join("\n"));
-        let mut shown = item.shown.iter().map(|shown| shown.v.clone());
-        let phrase = shown.next().unwrap_or_default();
+        let phrase = item.shown.first().map_or_else(String::new, |shown| shown.v.clone());
+        let sounds = item.sounds(work.package.items.described()?);
         Ok(Some(MaterialContent {
             package_id: selected.package_id.clone(),
             target_id: Some(target_id.clone()),
             package_revision: selected.package_revision.clone(),
             sense,
             phrase,
-            sound: shown.next().unwrap_or_default(),
+            sound: sounds.reading.unwrap_or_default(),
             meaning,
             context: String::new(),
             notes: String::new(),

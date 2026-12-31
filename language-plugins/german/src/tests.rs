@@ -9,6 +9,7 @@ use mlearn_language_sdk::{
 };
 use std::{cell::Cell, collections::BTreeMap};
 
+mod notes;
 mod packs;
 mod proper;
 
@@ -261,6 +262,16 @@ fn den_tisch_names_the_word_with_its_gender_and_the_rule_for_the_case() {
         "de:rule/accusative",
         vec![place(text, "den", 0), place(text, "Tisch", 0)]
     )));
+}
+
+#[test]
+fn a_voice_is_given_the_word_and_never_its_phonetic_signs() {
+    let fixture = Fixture::load();
+    let request = json!({"of": "items", "items": ["de:word/Tisch/noun/der"], "seen": []});
+    let sounds = links(&fixture, request).items[0].sounds(&language());
+    assert_eq!(sounds.spoken.as_deref(), Some("Tisch"));
+    assert_eq!(sounds.reading, None);
+    assert!(sounds.shown.is_some_and(|signs| signs.contains('ʃ')));
 }
 
 #[test]
@@ -1112,7 +1123,7 @@ fn questions_are_asked_and_checked_through_the_shared_calls() {
         .questions
         .iter()
         .flat_map(|q| &q.parts)
-        .find(|part| part.ability.as_deref() == Some("de:gender"));
+        .find(|part| part.ability.as_deref() == Some("org.mlearn.german:gender"));
     assert!(gender.is_some());
     let meaning = page
         .questions
@@ -1120,7 +1131,7 @@ fn questions_are_asked_and_checked_through_the_shared_calls() {
         .find(|q| {
             q.parts
                 .iter()
-                .any(|p| p.ability.as_deref() == Some("de:meaning"))
+                .any(|p| p.ability.as_deref() == Some("org.mlearn.german:meaning"))
         })
         .unwrap();
     let link = meaning.parts[0].id.clone();

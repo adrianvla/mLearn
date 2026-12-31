@@ -118,7 +118,7 @@ impl LanguageWork {
         response
             .validate(&task.response_spec)
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let given = response.given(&task.response_spec).ok_or_else(|| {
+        let given = response.given(task).ok_or_else(|| {
             Failure::Operation("This question takes no such response".into())
         })?;
         let request = package::CheckRequest {

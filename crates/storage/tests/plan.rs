@@ -131,6 +131,7 @@ fn catalog(store: &mut ProfileStore) {
                 target_id: format!("entry-{index:03}"),
                 title: format!("word {index}"),
                 sound: None,
+                reading: None,
                 summary: format!("meaning {index}"),
                 presentation: None,
             },
@@ -225,6 +226,7 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                         ResponseSpec::SelfReport
                     },
                     question: "one".into(),
+                    stands_for: Default::default(),
                     answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),

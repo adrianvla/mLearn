@@ -82,7 +82,7 @@ impl ProfileStore {
             return self.shown(value);
         }
         let maximum = match &start.mode {
-            ReviewMode::Continuous | ReviewMode::Finite { .. } => {
+            ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {
                 return Err(StorageError::Invalid(
                     "Review asks what was chosen for it".into(),
                 ));

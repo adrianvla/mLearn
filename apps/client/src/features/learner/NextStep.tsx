@@ -33,7 +33,7 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
   function open(action: LearningAction) {
     switch (action.kind) {
       case 'resume': router.push({ pathname: '/review', params: { sessionId: action.sessionId, origin } }); break;
-      case 'review': router.push({ pathname: '/review', params: { activity: 'start', origin } }); break;
+      case 'review': router.push({ pathname: '/review', params: { activity: 'start', packageId, origin } }); break;
       case 'read': router.push({ pathname: '/reader', params: { id: action.sourceId } }); break;
       case 'watch': router.push({ pathname: '/watch', params: { id: action.sourceId } }); break;
       case 'conversation': router.push({ pathname: '/messenger', params: { id: action.conversationId } }); break;

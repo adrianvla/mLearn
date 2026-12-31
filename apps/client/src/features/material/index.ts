@@ -3,7 +3,7 @@ export { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 export { MaterialProposalReview } from './MaterialProposalReview';
 export { AttachmentPlayer } from './AttachmentPlayer';
 export { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
-export { CaptureList, UnavailableFlashcard, type CaptureCandidate } from './CaptureList';
+export { CaptureList, UnavailableFlashcard, cardHelp, type CaptureCandidate } from './CaptureList';
 export { CardPanel, sameCard, type SavedCard } from './CardPanel';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';

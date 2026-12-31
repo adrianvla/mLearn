@@ -13,7 +13,7 @@ export const verdict: Record<Got, { readonly label: string; readonly state: Badg
 
 const places: Record<string, string> = {
   review: 'Review', practice: 'Practice', calibration: 'Word Sync', assessment: 'Assessment', inspector: 'Inspector',
-  reader: 'Reader', watch: 'Watch', messenger: 'Messenger',
+  reader: 'Reader', watch: 'Watch', messenger: 'Messenger', knowledge: 'Knowledge',
   anki: 'Anki',
 };
 

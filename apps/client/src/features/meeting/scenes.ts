@@ -1,6 +1,6 @@
 import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, Candidate, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { DrawnWriting } from '@mlearn/ui/writing';
-import type { Scene, SceneWord } from './recorder';
+import type { LookUp, Scene, SceneWord } from './recorder';
 
 const drawnIn = ({ look, writing }: DrawnWriting) => ({ look, ...(writing ? { writing } : {}) });
 
@@ -25,26 +25,33 @@ function sourceOf({ sourceId, contentRevision, locator }: SourceAnchor): Source 
     }
 }
 
-const reads = (token: AnalyzedToken) => !!token.presentation?.readings.length;
+export type Help = Pick<SceneWord, 'soundShown' | 'meaningShown'>;
+/** Whether a word is drawn with its reading, wherever readings are drawn at all. */
+export const reads = ({ presentation }: { readonly presentation?: AnalyzedToken['presentation'] | null }) => !!presentation?.readings.length;
 const plain = (tokens: readonly AnalyzedToken[], readings: boolean): SceneWord[] =>
     tokens.map(token => ({ token, soundShown: readings && reads(token), meaningShown: false }));
+/** A word of a subtitle, with the items whose meaning is shown beside the film. */
+export const cueHelp = (token: AnalyzedToken, meanings: ReadonlySet<string>): Help =>
+    ({ soundShown: reads(token), meaningShown: token.candidates.some(found => meanings.has(found.item)) });
+/** A word of a page, where the author can have written the reading. */
+export const passageHelp = (token: AnalyzedToken, authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Help =>
+    ({ soundShown: readings && (reads(token) || authored.some(reading => reading.start < token.end && reading.end > token.start)), meaningShown: false });
 
 /** A subtitle, with the items whose meaning is shown beside the film. */
 export function cueScene(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>): Scene {
     const film = (ms: number) => Math.max(0, Math.round(ms - source.subtitleOffsetMs));
     return { packageId, at: 'watch', ...drawnIn(writing), source: text.cue(source.id, source.subtitleRevision, cue.index),
         played: [film(cue.startMs), film(cue.endMs)],
-        words: plain(tokens, true).map(word => ({ ...word, meaningShown: word.token.candidates.some(found => meanings.has(found.item)) })) };
+        words: tokens.map(token => ({ token, ...cueHelp(token, meanings) })) };
 }
 
 /** The words of a passage between two places. */
 export function passageScene(source: DocumentRecord, packageId: string, writing: DrawnWriting, passage: { readonly resource: string; readonly blockId: string; readonly offset: number; readonly end: number },
     tokens: readonly AnalyzedToken[], authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Scene {
     const inView = tokens.filter(token => token.end > passage.offset && token.start < passage.end);
-    const above = (token: AnalyzedToken) => authored.some(reading => reading.start < token.end && reading.end > token.start);
     return { packageId, at: 'reader', ...drawnIn(writing), played: null,
         source: text.block(source.id, source.contentRevision, source.parserRevision, passage.resource, passage.blockId),
-        words: inView.map(token => ({ token, soundShown: readings && (reads(token) || above(token)), meaningShown: false })) };
+        words: inView.map(token => ({ token, ...passageHelp(token, authored, readings) })) };
 }
 
 /** An area of text on a page image. It is seen in its own print, so nothing is said about its letter shapes. */
@@ -59,13 +66,13 @@ export function messageScene(message: ConversationMessage, conversationId: strin
         words: plain(tokens, readings) };
 }
 
-/** The text a word was looked up in. A word from a list has none. */
+/** The text a word was looked up in, and the help it was drawn with where it was opened. A word from a list has no text. */
 export function lookUpScene(at: Scene['at'], packageId: string, writing: DrawnWriting,
-    { sourceForm, words, sourceAnchor }: { readonly sourceForm: string; readonly words: readonly Candidate[]; readonly sourceAnchor: SourceAnchor | null }): Scene & { readonly start: number } {
+    { sourceForm, words, sourceAnchor, soundShown, meaningShown }: Help & { readonly sourceForm: string; readonly words: readonly Candidate[]; readonly sourceAnchor: SourceAnchor | null }): LookUp {
     const locator = sourceAnchor?.locator;
     const before = locator && locator.kind !== 'video' ? locator.contextStart : 0;
     const start = locator ? before + locator.selectionStart : 0;
     const token = { start, end: locator ? before + locator.selectionEnd : 0, text: sourceForm, candidates: [...words] };
-    return { packageId, at, ...(locator?.kind === 'image' ? {} : drawnIn(writing)), start, played: null, source: sourceAnchor ? sourceOf(sourceAnchor) : { id: at, revision: '' },
-        words: [{ token, soundShown: false, meaningShown: false }] };
+    return { packageId, at, ...(locator?.kind === 'image' ? {} : drawnIn(writing)), played: null, source: sourceAnchor ? sourceOf(sourceAnchor) : { id: at, revision: '' },
+        word: { token, soundShown, meaningShown } };
 }

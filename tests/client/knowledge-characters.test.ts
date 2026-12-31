@@ -71,7 +71,7 @@ function bundleKnowledgeScreen() {
                     attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
                   const row = (id, title, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
-                      targetId: id, title, sound: null, summary: id,
+                      targetId: id, title, sound: null, reading: null, summary: id,
                       presentation: null,
                     }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
                     knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],

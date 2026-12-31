@@ -9,7 +9,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { anHourLater, attachNativeCore, createVideo, expect, installPackage, test } from './fixture';
-import { closeInspector } from '../inspector-knowledge';
+import { closeInspector, fromList } from '../inspector-knowledge';
 
 const packageId = 'org.mlearn.english';
 interface Event { readonly k: string; readonly at?: string; readonly acts?: readonly Record<string, unknown>[]; readonly change?: unknown; readonly link?: string; readonly ms?: { readonly answered: number; readonly submitted: number }; readonly said?: unknown }
@@ -155,7 +155,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     const looked = await b.lookUp({ packageId, expectedRevision: null, item: 'wordnet:tree', seen: [] });
     const tree = Object.values(looked.item.main)[0];
     if (!tree) throw new Error('The word has no link');
-    await b.tap(b.prepareTap({ packageId, expectedRevision: null, item: 'wordnet:tree', seen: [] }, tree, 'known', []));
+    await b.tap(b.prepareTap({ packageId, expectedRevision: null, item: 'wordnet:tree', seen: [] }, tree, 'known', fromList));
 
     // The desktop saves a backup, goes on, and puts the backup back.
     const file = path.join(work, 'mine.mlearnbackup');
@@ -165,7 +165,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     expect((await backup({ kind: 'create', path: file })).kind).toBe('created');
     await sync(a, b);
     expect((await a.evidence({ link: tree, after: null })).state).toBe('known');
-    await a.tap(a.prepareTap({ packageId, expectedRevision: null, item: 'wordnet:tree', seen: [] }, tree, 'unknown', []));
+    await a.tap(a.prepareTap({ packageId, expectedRevision: null, item: 'wordnet:tree', seen: [] }, tree, 'unknown', fromList));
     await sync(a, b);
     const all = names(here);
     // What each device said, and once what the link means.

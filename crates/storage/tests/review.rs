@@ -43,9 +43,19 @@ fn continuous_review_with_nothing_to_ask_finishes_instead_of_lingering_unavailab
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
-    let empty = start(&mut store, "empty", &[], ReviewMode::Continuous);
+    let empty = start(
+        &mut store,
+        "empty",
+        &[],
+        ReviewMode::Continuous { package_id: None },
+    );
     let item = admission(&mut store, "one");
-    let session = start(&mut store, "ran-out", &[item], ReviewMode::Continuous);
+    let session = start(
+        &mut store,
+        "ran-out",
+        &[item],
+        ReviewMode::Continuous { package_id: None },
+    );
     let session = reveal(&mut store, &session, "reveal");
     let session = submit(&mut store, &session, "submit");
     let ran_out = next(&mut store, &session, "next", None, 103);
@@ -75,7 +85,12 @@ fn sessions_list_the_last_touched_first_within_one_clock_second() {
     let mut store = ProfileStore::open(&path).unwrap();
     let pause = |store: &mut ProfileStore, id: &str| {
         let item = admission(store, id);
-        let session = start(store, id, &[item], ReviewMode::Continuous);
+        let session = start(
+            store,
+            id,
+            &[item],
+            ReviewMode::Continuous { package_id: None },
+        );
         store
             .review_apply(
                 &ReviewCommand::Pause {
@@ -169,7 +184,7 @@ fn receipts_replay_original_revision_with_current_projection_and_atomic_recovery
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
     let session = reveal(&mut store, &session, "reveal");
     let command = ReviewCommand::Submit {
@@ -227,7 +242,10 @@ fn an_answer_keeps_how_long_it_took_and_begins_when_its_question_appeared() {
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
     let item = admission(&mut store, "timed");
-    let mode = ReviewMode::Finite { limit: 1 };
+    let mode = ReviewMode::Finite {
+        limit: 1,
+        package_id: None,
+    };
     let session = start(&mut store, "timed", std::slice::from_ref(&item), mode);
     let shown = reveal(&mut store, &session, "timed-reveal");
     let timed = |answered| ReviewCommand::Submit {

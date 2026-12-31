@@ -5,6 +5,7 @@ import { mainLink, named, stateOf } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { englishCatalog } from './native-profiles';
+import { fromList } from './inspector-knowledge';
 
 test('Word Sync preserves actual calibrated responses through restart and Undo @knowledge @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(300_000);
@@ -25,7 +26,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const word = named(packageId, targetId);
     const link = mainLink(await client.lookUp(word), capability);
-    expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', [])), link)).toBe('known');
+    expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
     const items = await client.calibrationCandidates(query);
     expect(items.map(item => item.targetId)).toEqual([targetId]);
     expect(items[0]?.capabilities).toEqual([capability]);

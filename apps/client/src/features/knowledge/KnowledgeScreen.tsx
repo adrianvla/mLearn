@@ -13,7 +13,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { follow, RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
-import { lookUpScene, useMeetings } from '../meeting';
+import { lookUpScene, reads, useMeetings } from '../meeting';
 import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, openingLanguage, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
@@ -397,10 +397,11 @@ export function KnowledgeScreen() {
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
-                  meetings.opened(lookUpScene('knowledge', packageId, writing, { sourceForm: target.summary.title,
-                    words: [{ item: target.summary.targetId, seen: [], link: null }], sourceAnchor: null }));
+                  const listed = layout === 'list';
+                  const word = { sourceForm: target.summary.title, words: [{ item: target.summary.targetId, seen: [], link: link ?? null }], sourceAnchor: null,
+                    soundShown: reads(target.summary) || listed && !!target.summary.sound, meaningShown: listed && !!target.summary.summary };
                   setInspection({
-                  sourceForm: target.summary.title, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
+                  ...word, context: '', openedAt: meetings.opened(lookUpScene('knowledge', packageId, writing, word)),
                   anchor: { ...anchor, restoreFocus: () => {
                     if (!inspectionChanged.current) { anchor.restoreFocus(); return; }
                     if (Platform.OS === 'web') heading.current?.focus();
@@ -408,7 +409,7 @@ export function KnowledgeScreen() {
                       const tag = findNodeHandle(heading.current);
                       if (tag) AccessibilityInfo.setAccessibilityFocus(tag);
                     }
-                  } }, sourceAnchor: null, packageRevision: page.packageRevision ?? undefined,
+                  } }, packageRevision: page.packageRevision ?? undefined,
                 }); } }} />
                 {layout === 'list' && target.summary.sound && !target.summary.presentation?.readings.length
                   ? <Text variant="caption" muted writing>{target.summary.sound}</Text> : null}

@@ -5,6 +5,7 @@ use crate::{
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork, Prepared},
     items::Met,
+    meet::{inspector, written_around},
 };
 use mlearn_core::{
     KnownItem, LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, MetItem,
@@ -83,7 +84,13 @@ impl Runtime {
         if tap.command_id.is_empty() || tap.command_id.len() > 128 {
             return Err(Failure::Operation("Invalid command identity".into()));
         }
-        let met = self.met(&tap.met)?;
+        if tap.at.is_empty() || tap.at.len() > 64 {
+            return Err(Failure::Operation("A tap was made somewhere".into()));
+        }
+        let mut met = vec![self.met(&tap.met)?];
+        if let Some(found) = tap.thing.candidates.first().cloned() {
+            met.push(Met::from_outside(found.item, found.seen, found.hints)?);
+        }
         let package = tap.met.package_id.clone();
         let action = LanguageAction::Tap(Box::new(tap), met);
         self.language_work(&package, action, Cancellation::durable())
@@ -133,6 +140,7 @@ impl Runtime {
             package_id: package.manifest.id.clone(),
             package_version: package.manifest.version.clone(),
             package_revision: package.revision()?,
+            sounds: item.sounds(package.items.described()?),
             item: item.clone(),
             states: states
                 .filter(|(_, state)| *state != KnowledgeState::Untracked)
@@ -166,13 +174,15 @@ impl Runtime {
             t: now_ms(),
             z: tap.minutes_east,
         };
+        let mut aid = written_around(package, std::slice::from_ref(&tap.thing))?;
+        aid.extend(inspector(item, 0));
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
                 at: tap.at.clone(),
                 rel: [(manifest.id.clone(), manifest.version.clone())].into(),
                 cue: tap.cue.clone(),
-                aid: tap.aid.clone(),
+                aid,
                 said,
             })
         };
@@ -207,7 +217,40 @@ mod tests {
 
     fn tap(command: &str, link: &str, said: &str) -> Value {
         json!({"type": "tap", "tap": {"commandId": command, "met": query("wave"), "link": link,
-            "said": said, "at": "inspector", "cue": [], "aid": [], "minutesEast": 60}})
+            "said": said, "at": "watch", "cue": [], "minutesEast": 60,
+            "thing": {"place": [0, 1], "soundShown": false, "meaningShown": false,
+                "candidates": [{"item": "tide:sign/wave", "seen": [], "link": "tide:means/wave>idea"}]}}})
+    }
+
+    #[test]
+    fn a_tap_says_where_it_was_made_and_what_stood_around_the_word_it_was_opened_from() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        let wave = "tide:means/wave>idea";
+        let mut made = tap("one", wave, "known");
+        made["tap"]["thing"]["candidates"][0]["item"] = json!("tide:sign/boat");
+        made["tap"]["thing"]["candidates"][0]["link"] = json!("tide:means/boat>idea");
+        made["tap"]["thing"]["meaningShown"] = json!(true);
+        assert_eq!(send(&app, &made)["type"], "item");
+        for at in ["", "a very long place ".repeat(9).as_str()] {
+            let mut nowhere = tap("nowhere", wave, "unknown");
+            nowhere["tap"]["at"] = json!(at);
+            assert_eq!(send(&app, &nowhere)["type"], "error");
+        }
+        drop(app);
+        let db = rusqlite::Connection::open(folder.path().join("profile.sqlite3")).expect("a file");
+        let said = "SELECT body FROM event WHERE body LIKE '%say/1%'";
+        let body: String = db.query_row(said, [], |row| row.get(0)).expect("one tap");
+        let body: Value = serde_json::from_str(&body).expect("an event");
+        assert_eq!(body["at"], "watch");
+        assert_eq!(
+            body["aid"],
+            json!([
+                {"what": "meaning-beside", "ms": 0, "gives": {"tide:means/boat>idea": "all"}},
+                {"what": "inspector", "ms": 0,
+                    "gives": {"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"}}
+            ])
+        );
     }
 
     #[test]
@@ -237,6 +280,17 @@ mod tests {
         );
         let states = send(&app, &tap("four", idea, "withdraw"))["item"]["states"].clone();
         assert_eq!(states, json!([{"link": sign, "state": "unknown"}]));
+    }
+
+    #[test]
+    fn a_sign_without_sound_is_given_no_voice() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let look = json!({"type": "look_up", "met": query("wave")});
+        let sounds = send(&open(folder.path()), &look)["item"]["sounds"].clone();
+        assert_eq!(
+            sounds,
+            json!({"shown": null, "reading": null, "spoken": null})
+        );
     }
 
     #[test]

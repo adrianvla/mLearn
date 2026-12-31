@@ -5,7 +5,7 @@ use crate::{
     execution::{Cancellation, Failure},
     guest_gate::GuestGate,
 };
-use mlearn_core::{AnalyzedToken, DictionaryResult, Response, SourceRecord};
+use mlearn_core::{AnalyzedToken, DictionaryResult, ItemSummary, Response, SourceRecord};
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc};
 
@@ -61,7 +61,8 @@ pub(super) enum LanguageAction {
     },
     Describe,
     LookUp(crate::items::Met),
-    Tap(Box<mlearn_core::Tap>, crate::items::Met),
+    /// The word it is about, and the one its panel was opened from.
+    Tap(Box<mlearn_core::Tap>, Vec<crate::items::Met>),
     SourcePractice(Vec<mlearn_core::SourcePracticeTarget>),
     AuthoredPreview(Box<mlearn_core::Material>),
     Related(crate::items::Met, Option<String>),
@@ -160,9 +161,10 @@ impl GuestWork {
                         GuestOutput::Open
                     }
                     LanguageAction::Describe => GuestOutput::Description(work.language()?),
-                    LanguageAction::LookUp(met) | LanguageAction::Tap(_, met) => {
+                    LanguageAction::LookUp(met) => {
                         GuestOutput::Item(work.items(std::slice::from_ref(met))?.remove(0))
                     }
+                    LanguageAction::Tap(_, met) => GuestOutput::Item(work.items(met)?.remove(0)),
                     LanguageAction::SourcePractice(targets) => {
                         GuestOutput::SourcePractice(work.source_practice(targets)?)
                     }
@@ -178,7 +180,7 @@ impl GuestWork {
                             work.cancellation.check()?;
                             items.push(match work.items(std::slice::from_ref(target)) {
                                 Ok(found) => DictionaryResult::Available {
-                                    summary: found[0].as_ref().into(),
+                                    summary: ItemSummary::new(&found[0], &*work.language()?),
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {

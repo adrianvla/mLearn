@@ -1,8 +1,8 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
     Candidate,
-    history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
-    package::Item,
+    history::{Act, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
+    package::{Item, Sounds},
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,7 @@ record!(KnownItem {
     package_version: String,
     package_revision: String,
     item: Item,
+    sounds: Sounds,
     /// Every end of every link that is not untracked.
     states: Vec<LinkState>,
 });
@@ -62,10 +63,11 @@ record!(
         met: MetItem,
         link: LinkEnd,
         said: TapKind,
-        /// The environment, such as inspector or watch.
+        /// The environment the word was opened in, such as reader or watch.
         at: String,
         cue: Vec<Shown>,
-        aid: Vec<Aid>,
+        /// The word it was opened from, with the help that stood around it.
+        thing: MetThing,
         minutes_east: i32,
     }
 );

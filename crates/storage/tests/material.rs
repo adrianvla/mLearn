@@ -555,6 +555,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
                         target_id: "target-one".into(),
                         title: "語".into(),
                         sound: None,
+                        reading: None,
                         summary: "word".into(),
                         presentation: None,
                     },

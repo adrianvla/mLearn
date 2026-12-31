@@ -57,7 +57,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
         throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
         ...emptyMaterial(source.packageId), targetId: id, packageRevision: batch.packageRevision,
-        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.sound ?? '',
+        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.reading ?? '',
         context: displayedText(candidate.cue.text, candidate.tokens),
         source: cueAnchor(source, candidate.cue, candidate.token, Math.max(0, candidate.cue.startMs - source.subtitleOffsetMs)),
       });

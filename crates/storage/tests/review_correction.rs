@@ -72,7 +72,10 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Finite { limit: 1 },
+        ReviewMode::Finite {
+            limit: 1,
+            package_id: None,
+        },
     );
     let session = reveal(&mut store, &session, "reveal");
     let mut grades = response(&session, Some(AttemptQuality::Fluent));
@@ -209,7 +212,15 @@ fn going_back_says_what_the_answer_counts_as_and_stores_nothing_of_it() {
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
     let item = admission(&mut store, "one");
-    let session = start(&mut store, "s", &[item], ReviewMode::Finite { limit: 1 });
+    let session = start(
+        &mut store,
+        "s",
+        &[item],
+        ReviewMode::Finite {
+            limit: 1,
+            package_id: None,
+        },
+    );
     let session = reveal(&mut store, &session, "reveal");
     let mut easy = response(&session, Some(AttemptQuality::Fluent));
     easy.grades[0].easy = true;

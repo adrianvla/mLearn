@@ -188,7 +188,7 @@ pub(crate) fn admit(
                 ReviewMode::CollectionPractice { .. } | ReviewMode::AuthoredPractice { .. } => {
                     vec![ReviewAssistance::Source]
                 }
-                ReviewMode::Continuous
+                ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
                 | ReviewMode::Practice { .. }
                 | ReviewMode::Calibration { .. }
@@ -228,7 +228,9 @@ pub(crate) fn admit(
                 .push(ReviewAssistance::PriorDisclosure);
         }
         let is_own_card = session.mode.is_scheduled() && value.subject.material().is_some();
-        let shown_task = value.task.as_ref().filter(|_| !is_own_card);
+        let shown_task = value.task.as_ref().filter(|task| {
+            !is_own_card || !matches!(task.response_spec, mlearn_core::ResponseSpec::SelfReport)
+        });
         let encounter = ReviewEncounter {
             id: id.clone(),
             work_id: value.work_id.clone(),
@@ -249,7 +251,7 @@ pub(crate) fn admit(
             source: value.source.clone(),
             conditions,
             correction: false,
-            // The learner's own card needs no explanation. Its task only says what it gives away.
+            // The learner's own card needs no explanation, only a place for an answer that is checked.
             task: shown_task.map(|task| ReviewTask {
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
@@ -288,7 +290,7 @@ pub(crate) fn admit(
                     ReviewSessionState::Unavailable
                 }
             }
-            ReviewMode::Continuous
+            ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
@@ -300,7 +302,7 @@ pub(crate) fn admit(
             ReviewMode::CollectionPractice { .. } => (session.state
                 != ReviewSessionState::Complete)
                 .then(|| "Selected Practice work requires preparation".into()),
-            ReviewMode::Continuous
+            ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }

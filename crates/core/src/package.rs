@@ -64,12 +64,28 @@ pub enum Unit {
     /// Milliseconds.
     Time,
 }
+/// What stands on a channel for somebody who wants to hear an item.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Heard {
+    /// Its usual writing, which a voice can read aloud.
+    Written,
+    /// How it sounds, written so that a voice can read it aloud.
+    Reading,
+    /// How it sounds, in signs for the eye alone, such as phonetic ones.
+    Notation,
+}
 record!(
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Channel {
         id: String,
         label: String,
         unit: Unit,
+        /// Missing: it says nothing about how an item sounds, and no voice is given it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        heard: Option<Heard>,
     }
 );
 record!(
@@ -135,6 +151,17 @@ record!(
 });
 
 impl Description {
+    fn heard(&self, shown: &Shown) -> Option<Heard> {
+        let mut channels = self.channels.iter();
+        channels.find(|channel| channel.id == shown.ch)?.heard
+    }
+
+    /// Whether somebody who sees this sees how an item sounds.
+    #[must_use]
+    pub fn is_reading(&self, shown: &Shown) -> bool {
+        matches!(self.heard(shown), Some(Heard::Reading | Heard::Notation))
+    }
+
     fn kind(&self, id: &str) -> Option<&LinkKind> {
         self.kinds.iter().find(|kind| kind.id == id)
     }
@@ -273,7 +300,8 @@ record!(
         item: Dot,
         /// What sort of thing it is, in the package's own words.
         label: String,
-        /// Its title, and after it how it sounds if the title does not say so.
+        /// Its title, and after it how it sounds if the title does not say so. What a voice can read
+        /// aloud follows from the channel of each.
         shown: Vec<Shown>,
         links: Vec<ItemLink>,
         /// Where lists put it, in the names of the catalog.
@@ -300,6 +328,36 @@ record!(
         attribution: String,
     }
 );
+record!(
+    /// How an item sounds, by what its package says about its channels.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Sounds {
+        /// For the eye, where the title does not say it.
+        shown: Option<String>,
+        /// The same, only if a voice can read it aloud. A saved word keeps it.
+        reading: Option<String>,
+        /// What a voice reads aloud. Missing: nothing here can be said.
+        spoken: Option<String>,
+    }
+);
+
+impl Item {
+    #[must_use]
+    pub fn sounds(&self, language: &Description) -> Sounds {
+        let first = |is: &dyn Fn(&Shown) -> bool| {
+            let mut shown = self.shown.iter();
+            shown.find(|shown| is(shown)).map(|shown| shown.v.clone())
+        };
+        let on = |heard| move |shown: &Shown| language.heard(shown) == Some(heard);
+        let reading = first(&on(Heard::Reading));
+        Sounds {
+            shown: first(&|shown| language.is_reading(shown)),
+            spoken: reading.clone().or_else(|| first(&on(Heard::Written))),
+            reading,
+        }
+    }
+}
+
 record!(
     /// A way in which two links are near each other.
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -532,7 +590,7 @@ record!(
         cue: Vec<Shown>,
         answer: Vec<Shown>,
         parts: Vec<AskedPart>,
-        /// The links it asks about, as this release explains them.
+        /// The links it asks about and those of its options, as this release explains them.
         links: Vec<ItemLink>,
         /// What the cue itself gives away.
         gives: BTreeMap<LinkEnd, Share>,
@@ -540,6 +598,10 @@ record!(
         reveals: BTreeMap<LinkEnd, Share>,
         help: Vec<PossibleHelp>,
         response: ResponseSpec,
+        /// The link each option belongs to, by the name of the option: what somebody who takes a
+        /// wrong one may mix up. An option that belongs to none is missing here.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        stands_for: BTreeMap<String, LinkEnd>,
         attribution: String,
         limitations: String,
     }
@@ -602,6 +664,14 @@ impl Question {
         self.response
             .validate()
             .map_err(|_| Refused::Rule("a question can be answered"))?;
+        rule(
+            self.stands_for.iter().all(|(option, of)| {
+                let mut links = self.links.iter();
+                self.response.has_option(option)
+                    && links.any(|one| one.link == of.link && one.ends.contains_key(&of.end))
+            }),
+            "what an option stands for is a link the question explains",
+        )?;
         rule(
             self.parts.iter().all(|part| {
                 let given = |link: &LinkEnd| self.gives.get(link) == Some(&Share::All);

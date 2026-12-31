@@ -7,6 +7,7 @@ import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runti
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { selectionAction } from './collection-actions';
 import { englishCatalog } from './native-profiles';
+import { fromList } from './inspector-knowledge';
 
 test('frozen collection Practice survives live filter changes, lost receipts, restart and explicit Stop @collection @knowledge @practice @review', async ({ page }, info) => {
   test.setTimeout(300_000);
@@ -53,7 +54,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const link = mainLink(await client.lookUp(named(packageId, first.item.targetId)), capability);
     const previous = new Set((await client.evidence({ link, after: null })).items.map(item => item.id));
     const secondWord = named(packageId, second.item.targetId);
-    await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), capability), 'known', []));
+    await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), capability), 'known', fromList));
     const changed = await client.collection(query);
     if (changed.state !== 'ready') throw new Error('Actual live collection must remain readable');
     expect(changed.page.count).toBe(selection.targetCount - 1);

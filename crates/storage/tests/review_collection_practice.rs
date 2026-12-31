@@ -77,6 +77,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 target_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
                                 sound: None,
+                                reading: None,
                                 summary: "Original fixture".into(),
                                 presentation: None,
                             },
@@ -178,6 +179,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 task: Some(TaskContract {
                     response_spec: ResponseSpec::SelfReport,
                     question: "one".into(),
+                    stands_for: Default::default(),
                     answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),

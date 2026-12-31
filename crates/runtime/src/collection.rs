@@ -9,7 +9,8 @@ use crate::{
 };
 use mlearn_core::{
     CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, Response, Topic, package::LinksRequest,
+    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, Topic,
+    package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -454,7 +455,8 @@ fn catalog_page(
     after: Option<String>,
 ) -> Result<CollectionCatalogPage, Failure> {
     let request = LinksRequest::Page { after, limit: 64 };
-    let page = work.links(&*work.language()?, &request)?;
+    let language = work.language()?;
+    let page = work.links(&language, &request)?;
     let total = page.total.ok_or_else(|| {
         Failure::Operation("The language package does not say how long its list is".into())
     })?;
@@ -468,7 +470,7 @@ fn catalog_page(
             .clone()
             .ok_or_else(|| Failure::Operation("A listed item has no place in the list".into()))?;
         Ok(CollectionTarget {
-            summary: item.into(),
+            summary: ItemSummary::new(item, &language),
             kind: listed.kind,
             main: item.main.clone(),
             unasked: listed.unasked,
@@ -724,8 +726,9 @@ mod tests {
         }
         let link = target.main.values().next().unwrap().clone();
         let tap = serde_json::json!({"type": "tap", "tap": {
-            "commandId": "known-before", "link": link, "said": "known", "at": "inspector",
-            "cue": [], "aid": [], "minutesEast": 0,
+            "commandId": "known-before", "link": link, "said": "known", "at": "knowledge",
+            "cue": [], "minutesEast": 0,
+            "thing": {"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false},
             "met": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
         }});
         let tapped = call(&executor, serde_json::from_value(tap).unwrap());

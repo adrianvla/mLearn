@@ -3,7 +3,9 @@
 use super::{PACKAGE, catalog, grammar};
 use mlearn_core::{
     history::{Dot, LinkEnd},
-    package::{Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, Situation, Unit},
+    package::{
+        Ability, Channel, EndKind, Heard, Item, ItemLink, LinkKind, Listed, Situation, Unit,
+    },
 };
 use mlearn_language_sdk::{
     links::{self as shared, SOUND, TEXT, end},
@@ -18,13 +20,17 @@ const WORD: &str = "wordnet:";
 const ATTRIBUTION: &str = "Princeton WordNet 3.0";
 
 pub(super) fn channels() -> Vec<Channel> {
-    [(TEXT, "Text", Unit::Text), (SOUND, "Sound", Unit::Time)]
-        .map(|(id, label, unit)| Channel {
-            id: id.into(),
-            label: label.into(),
-            unit,
-        })
-        .into()
+    [
+        (TEXT, "Text", Unit::Text, Some(Heard::Written)),
+        (SOUND, "Sound", Unit::Time, None),
+    ]
+    .map(|(id, label, unit, heard)| Channel {
+        id: id.into(),
+        label: label.into(),
+        unit,
+        heard,
+    })
+    .into()
 }
 
 pub(super) fn kinds() -> Result<Vec<LinkKind>, String> {

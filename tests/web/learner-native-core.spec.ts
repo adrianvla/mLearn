@@ -6,6 +6,7 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { expect, installPackage, test } from './journeys/fixture';
 import { english, learnForMonths, missUntilAsked, saveCard } from './learner-history';
 import { mainLink, named } from './words';
+import { fromList } from './inspector-knowledge';
 
 /** What the learner said a missed part was, as the history keeps it. */
 function mixed(profile: string): { readonly with: readonly string[]; readonly text: string | null }[] {
@@ -110,7 +111,7 @@ test('the chance and its reason stand behind Inspect, and never beside the state
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
   const known = await client.lookUp(named(english, 'wordnet:anywhere'));
-  await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', [{ ch: 'text', v: 'anywhere' }]));
+  await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', { ...fromList, cue: [{ ch: 'text', v: 'anywhere' }] }));
   const document = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
   const panel = page.getByTestId('inspector-panel');
   const [chance, state] = [panel.getByTestId('link-reason'), panel.getByTestId('knowledge-state')];

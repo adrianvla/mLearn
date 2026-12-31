@@ -6,9 +6,9 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, Route};
+use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, RULE, Route};
 use mlearn_core::{
-    ReviewAdmission, ReviewSubject, ReviewWorkId,
+    ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
     package::{Bridge, Description, LinksRequest},
 };
@@ -19,6 +19,14 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{Arc, OnceLock},
 };
+
+/// What is kept about the questions of a package was worked out by this. It is raised when the same
+/// answers of a package mean something else here.
+const TOLD: u32 = 4;
+
+pub(super) fn made_by() -> String {
+    format!("{RULE} questions {TOLD}")
+}
 
 pub(super) type Packages = BTreeMap<String, Installed>;
 
@@ -37,6 +45,12 @@ pub(super) struct Question {
     pub parts: Vec<Part>,
     /// What the cue gives away.
     pub gives: Vec<LinkEnd>,
+    /// How many answers it offers. 0: the learner makes the answer.
+    pub options: u32,
+    /// The links its options belong to, where they have one.
+    pub stand_for: Vec<LinkEnd>,
+    /// What the learner has seen once the answer is shown.
+    pub shows: Vec<LinkEnd>,
 }
 
 /// The neighbours of an item: what can help or confuse, and how each is written.
@@ -176,14 +190,13 @@ pub(super) fn asked(
     package: &Installed,
     candidate: &Candidate,
 ) -> Result<Vec<Asked>, Failure> {
-    let questions = match candidate {
+    match candidate {
         Candidate::Card { material_id, .. } => {
             let material = store.material(material_id).map_err(storage_failure)?;
-            work(package).card_questions(&material)?
+            work(package).card_questions(&material)
         }
-        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None)?,
-    };
-    Ok(questions.into_iter().filter(Asked::is_self_rated).collect())
+        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None),
+    }
 }
 
 pub(super) fn question(package: &str, asked: &Asked) -> Question {
@@ -208,6 +221,12 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
         cue: asked.probe.cue.clone(),
         parts: parts.collect(),
         gives: asked.probe.supplied.clone(),
+        options: match &asked.task.response_spec {
+            ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
+            ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
+        },
+        stand_for: asked.task.stands_for.values().cloned().collect(),
+        shows: asked.task.answer_supplied.clone(),
     }
 }
 
@@ -360,6 +379,24 @@ impl Askable {
         .collect()
     }
 
+    pub fn has_any(&self, language: Option<&str>) -> bool {
+        (0..self.all.len()).any(|at| self.is_of(at, language))
+    }
+
+    pub fn by_language(&self, questions: Vec<usize>) -> impl Iterator<Item = Vec<usize>> {
+        let mut each: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for at in questions {
+            let language = package_of(&self.all[at].0.candidate);
+            each.entry(language).or_default().push(at);
+        }
+        each.into_values()
+    }
+
+    /// Whether a question is about this language. No language: about any.
+    pub fn is_of(&self, at: usize, language: Option<&str>) -> bool {
+        language.is_none_or(|language| package_of(&self.all[at].0.candidate) == language)
+    }
+
     pub fn question(&self, at: usize) -> &Question {
         let (subject, place) = &self.all[at];
         &subject.told.questions[*place]
@@ -391,6 +428,7 @@ impl Askable {
                 continue;
             };
             for (place, part) in question.parts.iter().enumerate() {
+                let lures = question.stand_for.iter();
                 probes.push(Probe {
                     task: part.link.to_string(),
                     about: about.clone(),
@@ -400,10 +438,10 @@ impl Askable {
                             number: None,
                         }),
                         gives: gives.clone(),
-                        options: 0,
-                        lures: Vec::new(),
+                        options: question.options,
+                        lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
-                    shows: Vec::new(),
+                    shows: question.shows.clone(),
                     minutes,
                 });
                 places.push((at, place));

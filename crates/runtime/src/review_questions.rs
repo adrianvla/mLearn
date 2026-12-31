@@ -103,6 +103,7 @@ fn asked(
     };
     let task = TaskContract {
         response_spec: question.response,
+        stands_for: question.stands_for,
         question: question.task,
         answer_supplied: given_away(question.reveals),
         attribution: question.attribution,

@@ -38,9 +38,16 @@ test('Inspector graph navigation keeps source identity separate from active targ
           const said = claims.filter(tap => tap.met.item === targetId).at(-1)?.said;
           return said ? (said === 'withdraw' ? 'untracked' : said) : targetId === 'alternative' ? initial : 'untracked';
         };
+        // How words of three languages are shown, and what their packages say about how they sound.
+        const heard = {
+          german: { shown: [['text', 'Tisch'], ['sound', 'tɪʃ']], sounds: { shown: 'tɪʃ', reading: null, spoken: 'Tisch' } },
+          japanese: { shown: [['text', '机'], ['sound', 'つくえ']], sounds: { shown: 'つくえ', reading: 'つくえ', spoken: 'つくえ' } },
+          signed: { shown: [['hands', 'WAVE']], sounds: { shown: null, reading: null, spoken: null } },
+        }[scenario];
         const lookup = item => ({
+          sounds: heard?.sounds ?? { shown: null, reading: null, spoken: 'headword ' + item },
           packageId: 'package', packageVersion: '1', packageRevision: revision,
-          item: { item, label: 'word', shown: [{ ch: 'text', v: 'headword ' + item }],
+          item: { item, label: 'word', shown: heard ? heard.shown.map(([ch, v]) => ({ ch, v })) : [{ ch: 'text', v: 'headword ' + item }],
             links: ['written', 'meaning'].map(kind => ({ link: item + '-' + kind, kind, ends: {} })),
             // The ability that colours words is deliberately not the first one of the item.
             main: { written: item + '-written>text', meaning: item + '-meaning>meaning' },
@@ -69,7 +76,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             channels: [], kinds: [], situations: [],
             abilities: [{ id: 'meaning', label: 'Meaning', kind: 'meaning', end: 'meaning' },
               { id: 'written', label: 'Written recognition', kind: 'written', end: 'text' }] }),
-          prepareTap: (met, link, said, cue) => ({ commandId: 'claim-' + command++, met, link, said, cue }),
+          prepareTap: (met, link, said, from) => ({ commandId: 'claim-' + command++, met, link, said, ...from }),
           // A held claim stays in flight until the test releases it, as a slow native write would.
           tap: change => window.failClaim
             ? (window.failClaim = false, Promise.reject(new Error('claim refused')))
@@ -96,6 +103,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], hints: ['its own'], link: null }],
             initialTargetId: 'alternative',
             sourceAnchor: changed ? { ...source, sourceId: 'replacement' } : source,
+            openedAt: () => ({ at: 'watch', thing: { place: [0, 8], candidates: [], soundShown: false, meaningShown: true } }),
             anchor, packageRevision: revision
           }), [changed]);
           return <><button onClick={() => setChanged(true)}>Replace source</button>
@@ -134,7 +142,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             export { emptyMaterial } from './apps/client/src/features/material/content';
             export const useRuntime = () => ({ available: false });
-            export const Pronunciation = () => null, WritingNotice = () => null;
+            export const Pronunciation = ({ reading }) => <output data-testid="sounding">{reading}</output>, WritingNotice = () => null;
             export const LanguageScope = ({ children }) => children;
             export const useLanguageLook = () => ({ coloring: null, writing: null });
             export const MaterialEditor = () => null, UnavailableFlashcard = () => null, CardPanel = () => null, sameCard = () => false;
@@ -152,6 +160,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
                 <button onClick={onBack}>Back to entry</button></section>;
           `,
         }));
+        builder.onResolve({ filter: /^\.\/PronunciationPlayback$/ }, () => ({ path: 'voice', namespace: 'voice' }));
+        builder.onLoad({ filter: /.*/, namespace: 'voice' }, () => ({ loader: 'tsx', resolveDir: resolve('.'), contents: `
+          export const PronunciationPlayback = ({ text }) => <output data-testid="voice">{text}</output>;` }));
         builder.onResolve({ filter: /^\.\.\/learner$/ }, () => ({ path: 'learner', namespace: 'learner' }));
         builder.onLoad({ filter: /.*/, namespace: 'learner' }, () => ({ contents: `
           export const useLearnerRead = () => ({ value: null, gettingReady: true, problem: null, retry() {} });
@@ -193,6 +204,21 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
+    for (const [scenario, spoken, shown, kept] of [['german', 'Tisch', 'tɪʃ', ''], ['japanese', 'つくえ', 'つくえ', 'つくえ'], ['signed', null, '', '']] as const) {
+      await t.test(`${scenario} is read aloud as its package allows`, async () => {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(3000);
+        try {
+          await page.setContent('<div id="root"></div>');
+          await page.addScriptTag({ content: script.text });
+          await page.evaluate(scenario => Reflect.get(window, 'mount')(scenario), scenario);
+          await expect(page.getByTestId('sounding')).toHaveText(shown);
+          assert.deepEqual(await page.getByTestId('voice').allInnerTexts(), spoken === null ? [] : [spoken]);
+          // What is saved with the word is what Review reads aloud later.
+          assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).sound, kept);
+        } finally { await page.close(); }
+      });
+    }
     for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'alreadyKnown', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
@@ -253,6 +279,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims, [{ commandId: 'claim-0', said: 'known', link: 'alternative-meaning>meaning',
               met: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'], hints: ['its own'] },
+              at: 'watch', thing: { place: [0, 8], candidates: [], soundShown: false, meaningShown: true },
               cue: [{ ch: 'text', v: 'original phrase' }] }]);
           } else if (scenario === 'closedDuringClaim') {
             // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),

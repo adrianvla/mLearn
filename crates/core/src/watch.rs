@@ -131,18 +131,22 @@ model!(KnowledgeKey {
     target_id: String,
     capability: String
 });
-model!(ItemSummary { target_id:String,title:String,sound:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
-impl From<&crate::package::Item> for ItemSummary {
-    fn from(item: &crate::package::Item) -> Self {
-        let shown = |at: usize| item.shown.get(at).map(|shown| shown.v.clone());
+// `sound` is for the eye, `reading` for a voice and for a saved word.
+model!(ItemSummary { target_id:String,title:String,sound:Option<String>,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
+impl ItemSummary {
+    #[must_use]
+    pub fn new(item: &crate::package::Item, language: &crate::package::Description) -> Self {
+        let title = item.shown.first().map(|shown| shown.v.clone());
+        let sounds = item.sounds(language);
         let meaning = item
             .senses
             .first()
             .map(|sense| sense.definitions.join("; "));
         Self {
             target_id: item.item.to_string(),
-            title: shown(0).unwrap_or_default(),
-            sound: shown(1),
+            title: title.unwrap_or_default(),
+            sound: sounds.shown,
+            reading: sounds.reading,
             summary: meaning.unwrap_or_default().chars().take(512).collect(),
             presentation: item.presentation.clone(),
         }

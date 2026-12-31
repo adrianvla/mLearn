@@ -5,7 +5,7 @@ use crate::{
     items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
-    LinkAsked,
+    LinkAsked, ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{EventId, Got, Stamp},
 };
 use mlearn_language_host::CodePolicy;
@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 
 const TIDE: &str = "example.tide";
 const JAPANESE: &str = "org.mlearn.japanese";
+const ENGLISH: &str = "org.mlearn.english";
 const DAY: i64 = 86_400_000;
 
 fn open(root: &Path) -> RuntimeExecutor {
@@ -30,11 +31,15 @@ fn open_with(root: &Path, plugin: BundledPlugin) -> RuntimeExecutor {
 
 /// A package whose questions have several parts. Tide asks about one thing at a time.
 fn japanese_plugin() -> BundledPlugin {
+    compiled_plugin(JAPANESE)
+}
+
+fn compiled_plugin(id: &str) -> BundledPlugin {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let mut manifests = manifests.into_iter();
-    let manifest = manifests.find(|one| one.id == JAPANESE).unwrap();
+    let manifest = manifests.find(|one| one.id == id).unwrap();
     let assets = manifest.assets.iter();
     BundledPlugin {
         code: read(&manifest.code.path),
@@ -138,7 +143,15 @@ struct Review<'a> {
 
 impl<'a> Review<'a> {
     fn start(app: &'a RuntimeExecutor, id: &str) -> Self {
-        let start = json!({"commandId": format!("start-{id}"), "sessionId": id, "mode": {"kind": "continuous"}});
+        Self::start_as(app, id, json!({"kind": "continuous"}))
+    }
+
+    fn start_in(app: &'a RuntimeExecutor, id: &str, package: &str) -> Self {
+        Self::start_as(app, id, json!({"kind": "continuous", "packageId": package}))
+    }
+
+    fn start_as(app: &'a RuntimeExecutor, id: &str, mode: Value) -> Self {
+        let start = json!({"commandId": format!("start-{id}"), "sessionId": id, "mode": mode});
         let command = json!({"kind": "start", "start": start});
         let reply = call(app, json!({"type": "review", "command": command}));
         let session = reply["commit"]["session"].clone();
@@ -502,8 +515,8 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     assert_eq!(last(), [Some(newest), None]);
 
     let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
-    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "inspector",
-        "cue": [], "aid": [], "minutesEast": 0});
+    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "knowledge",
+        "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
     assert!(said.said && said.got == Got::Wrong && said.at > right);
@@ -848,12 +861,128 @@ fn a_review_counts_as_no_meeting() {
     assert_eq!(counted(), before);
 }
 
+/// Saves a card for the one grammar item of English. Its package checks some of its questions itself.
+fn save_grammar(app: &RuntimeExecutor) {
+    let item = format!("{ENGLISH}:grammar/past-simple-negative");
+    let met = json!({"packageId": ENGLISH, "expectedRevision": null, "item": item, "seen": []});
+    let found = call(app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let content = json!({"packageId": ENGLISH, "targetId": item, "sense": null, "sound": "",
+        "packageRevision": found["packageRevision"], "phrase": "Past simple negative", "meaning": "",
+        "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
+    let command = json!({"commandId": "save grammar", "distinct": true, "content": content});
+    call(app, json!({"type": "create_material", "command": command}));
+}
+
+fn open_with_grammar(root: &Path) -> RuntimeExecutor {
+    let app = open_with(root, compiled_plugin(ENGLISH));
+    save_grammar(&app);
+    app
+}
+
+#[test]
+fn review_offers_the_questions_that_a_package_checks_itself() {
+    let profile = NativeTestProfile::new();
+    let app = open_with_grammar(profile.path());
+    let settled = learner(&app);
+    let packages = held(&settled.0.work).packages.clone();
+    // Questions of the same worth take turns, and the name of a command decides whose it is.
+    let asked = |turn: &usize| {
+        let chosen = settled.choose(&packages, None, &format!("start-{turn}"), now_ms());
+        let task = chosen.unwrap().admission?.task?;
+        Some(match task.response_spec {
+            ResponseSpec::TypedText { .. } => "typed",
+            ResponseSpec::ChoiceId { .. } => "chosen",
+            ResponseSpec::SelfReport => "rated",
+        })
+    };
+    let kinds: BTreeSet<_> = (0..32).filter_map(|turn| asked(&turn)).collect();
+    assert_eq!(kinds, ["chosen", "rated", "typed"].into());
+
+    // Its answer is judged by the package, also when the learner rates it differently.
+    let typed = (0..32).find(|turn| asked(turn) == Some("typed")).unwrap();
+    let mut review = Review::start(&app, &typed.to_string());
+    let encounter = review.session["encounter"].clone();
+    assert_eq!(encounter["task"]["responseSpec"]["kind"], "typed_text");
+    let id = &encounter["id"];
+    let response = json!({"kind": "typed_text", "text": "did not folded"});
+    review.send("capture_response", json!({"encounterId": id, "response": response}));
+    review.send("reveal", json!({"encounterId": id}));
+    let capture = review.session["encounter"]["capture"].clone();
+    assert_eq!(capture["feedback"]["parts"][0]["got"], "wrong");
+    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "fluent",
+        "method": "remembered", "easy": false});
+    let response = json!({"encounterId": id, "captureId": capture["id"], "grades": [grade]});
+    review.send("submit", json!({"response": response}));
+    let part = saved(profile.path(), "answer/1")[0]["parts"][0].clone();
+    assert_eq!((&part["got"], &part["judge"]), (&json!("wrong"), &json!("check")));
+}
+
+#[test]
+fn home_offers_review_of_the_language_that_is_learned_and_it_stays_there() {
+    let profile = NativeTestProfile::new();
+    let plugins = vec![tide_plugin(), compiled_plugin(ENGLISH)];
+    let runtime = Runtime::open(profile.path(), CodePolicy::MobileBundled, None, plugins);
+    let app = RuntimeExecutor::new(runtime.unwrap());
+    save(&app, "boat");
+    assert_eq!(next_step_of(&app, TIDE), "review");
+    assert_eq!(next_step_of(&app, ENGLISH), "defer");
+    save_grammar(&app);
+    assert_eq!(next_step_of(&app, ENGLISH), "review");
+
+    let mut review = Review::start_in(&app, "one", TIDE);
+    assert_eq!(review.session["encounter"]["packageId"], TIDE);
+    review.answer("fluent");
+    review.send("next", json!({}));
+    assert!(review.is_over(), "English still has a question");
+    assert_eq!(next_step_of(&app, TIDE), "defer");
+
+    let other = Review::start_in(&app, "two", ENGLISH);
+    assert_eq!(other.session["encounter"]["packageId"], ENGLISH);
+    // What was begun in one language is not the next step in another.
+    assert_eq!(next_step_of(&app, ENGLISH), "resume");
+    assert_eq!(next_step_of(&app, TIDE), "defer");
+}
+
+#[test]
+fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
+    let profile = NativeTestProfile::new();
+    let app = open_with_grammar(profile.path());
+    let askable = learner(&app).askable();
+    let (probes, places) = askable.probes(0..askable.all.len(), &BTreeSet::new(), 1.0);
+    let told = |cue: &str| {
+        let is_it = |(at, _): &(usize, usize)| askable.question(*at).cue.starts_with(cue);
+        &probes[places.iter().position(is_it).expect(cue)]
+    };
+    let (picked, typed) = (told("Choose the sentence"), told("Complete the negative"));
+    assert_eq!((picked.ask.options, typed.ask.options), (2, 0));
+    // The answer shows the form and what it means.
+    assert_eq!(picked.shows.len(), 2);
+    assert_eq!(picked.shows, typed.shows);
+    // The wrong sentence of this question belongs to no link.
+    assert!(picked.ask.lures.is_empty());
+
+    let mut one = Arc::into_inner(subject("one", None)).unwrap();
+    let question = &mut one.told.questions[0];
+    let other = LinkEnd::parse("x:other/sense>end").unwrap();
+    question.stand_for = vec![question.parts[0].link.clone(), other.clone()];
+    let askable = Askable {
+        all: Arc::new(vec![(Arc::new(one), 0)]),
+        ..Askable::default()
+    };
+    let (probes, _) = askable.probes([0], &BTreeSet::new(), 1.0);
+    assert_eq!(probes[0].ask.lures, [other]);
+}
+
+fn unhelped() -> Value {
+    json!({"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false})
+}
+
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
     let item = link.link.as_str().replace("means", "sign");
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let tap = json!({"commandId": format!("{link} {said}"), "met": met, "link": link, "said": said,
-        "at": "inspector", "cue": [], "aid": [], "minutesEast": 0});
+        "at": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(app, json!({"type": "tap", "tap": tap}));
 }
 
@@ -934,8 +1063,12 @@ fn what_another_device_says_is_unknown_is_asked_here() {
 
 /// What Home names as the next step.
 fn next_step(app: &RuntimeExecutor) -> Value {
+    next_step_of(app, TIDE)
+}
+
+fn next_step_of(app: &RuntimeExecutor, package: &str) -> Value {
     learner(app);
-    let next = json!({"type": "learning_decision", "packageId": TIDE, "outcomeId": null});
+    let next = json!({"type": "learning_decision", "packageId": package, "outcomeId": null});
     let decision = call(app, next)["decision"].clone();
     assert_eq!(decision["gettingReady"], false, "{decision}");
     decision["action"]["kind"].clone()
@@ -1058,7 +1191,7 @@ fn a_plan_that_passes_while_the_app_is_open_leaves_what_was_answered() {
     plan(&app, profile.path(), &["wave"], 14);
     let settled = learner(&app);
     let packages = held(&settled.0.work).packages.clone();
-    let chosen = |now| settled.choose(&packages, "one", now).unwrap();
+    let chosen = |now| settled.choose(&packages, None, "one", now).unwrap();
     assert_eq!(chosen(now_ms()).goals, [&format!("{TIDE}:list"), "own"]);
     let later = chosen(now_ms() + 20 * DAY);
     assert_eq!(later.goals, ["own"]);
@@ -1081,7 +1214,7 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     assert_eq!(settled.askable().mark, store.candidate_mark().unwrap());
     let packages = held(&settled.0.work).packages.clone();
     let is_asked = || {
-        let chosen = settled.take(&store, &packages, now_ms(), 1, true);
+        let chosen = settled.take(&store, &packages, None, now_ms(), 1, true);
         chosen.unwrap().map(|chosen| chosen.admission.is_some())
     };
     assert_eq!(is_asked(), None);
@@ -1127,12 +1260,12 @@ fn home_does_not_wait_for_ever_for_a_card_its_package_goes_on_refusing() {
         matches!(answer, Err(Failure::Protocol("getting_ready", _)))
     };
     refuse_all(&settled);
-    assert!(is_waiting(settled.has_question(now_ms())));
+    assert!(is_waiting(settled.has_question(TIDE, now_ms())));
     // The worker reads it again, and it is still refused.
     learner(&app);
     refuse_all(&settled);
     for _ in 0..2 {
-        assert!(!settled.has_question(now_ms()).unwrap());
+        assert!(!settled.has_question(TIDE, now_ms()).unwrap());
         assert!(held(&settled.0.work).changed.is_empty());
     }
 }
@@ -1150,12 +1283,12 @@ fn home_leaves_looking_at_everything_to_the_worker() {
     // A long list keeps only what can win, and that was nothing.
     let through = settled.askable().with_short(shortlist::Short::default());
     *settled.0.askable.write().unwrap() = Arc::new(through);
-    assert!(!settled.has_question(now_ms()).unwrap());
+    assert!(!settled.has_question(TIDE, now_ms()).unwrap());
     held(&settled.0.swept).0 -= STALE_MS;
-    let answer = settled.has_question(now_ms());
+    let answer = settled.has_question(TIDE, now_ms());
     assert!(matches!(answer, Err(Failure::Protocol("getting_ready", _))));
     learner(&app);
-    assert!(!settled.has_question(now_ms()).unwrap());
+    assert!(!settled.has_question(TIDE, now_ms()).unwrap());
 }
 
 #[test]
@@ -1212,6 +1345,82 @@ fn a_second_miss_asks_what_it_was_taken_for() {
     // Without a likely guess nothing is asked, whichever direction comes.
     let history = ["sign", "idea"].map(|end| (link("wave", end), 3, "wrong"));
     assert!(missed_again(&history, "wave").1.is_null());
+}
+
+/// Practice of one sign with the signs beside it as its other options, as a test asks it.
+fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str]) -> Value {
+    let settled = learner(app);
+    let package = held(&settled.0.work).packages[TIDE].clone();
+    let revision = package.revision().unwrap();
+    let ability = "example.tide:sign".to_owned();
+    let target = format!("tide:sign/{sign}");
+    let choice = mlearn_core::ChoiceRequest {
+        seed: 7,
+        distractors: others.iter().map(|other| format!("tide:sign/{other}")).collect(),
+    };
+    let work = questions::work(&package);
+    let abilities = std::slice::from_ref(&ability);
+    let mut asked = work.item_questions(&target, Some(abilities), Some(&choice)).unwrap();
+    let asked = asked.remove(0);
+    let admission = ReviewAdmission {
+        work_id: ReviewWorkId("choice".into()),
+        subject: ReviewSubject::Target { target_id: target.clone() },
+        package_id: TIDE.into(),
+        package_version: package.manifest.version.clone(),
+        package_revision: revision.clone(),
+        item: Some(target.clone()),
+        probe: asked.probe,
+        source: None,
+        task: Some(asked.task),
+        meant: asked.meant,
+    };
+    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
+        "items": [{"packageId": TIDE, "packageRevision": revision, "targetId": target,
+            "capabilities": [ability], "source": null}]}});
+    let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+    let start = serde_json::from_value(start).unwrap();
+    let commit = store.review_start(&start, &[admission], now_ms() / 1_000).unwrap();
+    serde_json::to_value(commit.session).unwrap()
+}
+
+#[test]
+fn a_wrong_option_is_saved_with_its_link_and_shows_as_a_possible_mix_up() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "wave");
+    save(&app, "boat");
+    let (wave, boat) = (link("wave", "sign"), link("boat", "sign"));
+    // Tide itself does not say that a wave is taken for anything.
+    assert!(learner(&app).guesses(&wave).is_empty());
+
+    let session = choose_among(&app, profile.path(), "wave", &["boat", "still"]);
+    let encounter = session["encounter"].clone();
+    // The links would tell which option is right.
+    assert!(!encounter.to_string().contains(&boat.to_string()));
+    let options = encounter["task"]["responseSpec"]["options"].as_array().unwrap();
+    let taken = options.iter().find(|option| option["label"] == "boat").unwrap();
+    let mut review = Review { app: &app, session };
+    let id = &encounter["id"];
+    let response = json!({"kind": "choice_id", "id": taken["id"]});
+    review.send("capture_response", json!({"encounterId": id, "response": response}));
+    review.send("reveal", json!({"encounterId": id}));
+    let shown = review.session["encounter"].clone();
+    assert!(!shown.to_string().contains(&boat.to_string()));
+    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "missed",
+        "method": "remembered", "easy": false});
+    let response = json!({"encounterId": id, "captureId": shown["capture"]["id"], "grades": [grade]});
+    review.send("submit", json!({"response": response}));
+
+    let chose = saved(profile.path(), "answer/1")[0]["resp"]["chose"].clone();
+    let at = chose["chosen"].as_u64().unwrap() - 1;
+    assert_eq!(chose["options"][usize::try_from(at).unwrap()]["link"], json!(boat));
+    let explained = saved(profile.path(), "def/1");
+    let explains = |link: &LinkEnd| explained.iter().any(|def| def["link"] == json!(link.link));
+    assert!(explains(&wave) && explains(&boat));
+    let settled = learner(&app);
+    settled.catch_up(&settled.store().unwrap()).unwrap();
+    let guesses = settled.guesses(&wave).into_iter();
+    assert_eq!(guesses.map(|guess| guess.link).collect::<Vec<_>>(), [boat]);
 }
 
 #[test]
@@ -1273,7 +1482,7 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     missed(-DAY);
     learner(&app);
     let packages = held(&settled.0.work).packages.clone();
-    let later = settled.choose(&packages, "later", ahead + 60_000).unwrap();
+    let later = settled.choose(&packages, None, "later", ahead + 60_000).unwrap();
     assert!(later.admission.is_some());
 }
 
@@ -1302,6 +1511,9 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         cue: name.into(),
         parts: vec![part],
         gives: Vec::new(),
+        options: 0,
+        stand_for: Vec::new(),
+        shows: Vec::new(),
     };
     Arc::new(Subject {
         candidate: mlearn_storage::Candidate::Item {

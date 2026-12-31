@@ -44,6 +44,8 @@ pub(super) struct ReviewWork {
     guest: Arc<GuestGate>,
     /// The question that was just missed again, without its guesses.
     missed: Option<MixUpQuestion>,
+    /// The only language Review may choose from.
+    language: Option<String>,
 }
 
 /// What a Review command has to save.
@@ -90,13 +92,16 @@ impl Runtime {
         }
         let now = now()?;
         let mut missed = None;
+        let mut language = None;
         match &command {
             ReviewCommand::CaptureResponse { .. } => {
                 return self.prepare_review_capture(command, cancellation);
             }
             ReviewCommand::Start { start } => match &start.mode {
-                ReviewMode::Continuous => {}
-                ReviewMode::Finite { limit } if (1..=128).contains(limit) => {}
+                ReviewMode::Continuous { package_id } => language.clone_from(package_id),
+                ReviewMode::Finite { limit, package_id } if (1..=128).contains(limit) => {
+                    language.clone_from(package_id);
+                }
                 ReviewMode::Finite { .. } => {
                     return Err(Failure::Protocol(
                         "invalid_review",
@@ -174,7 +179,8 @@ impl Runtime {
                     ));
                 }
                 match session.mode {
-                    ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                    ReviewMode::Continuous { package_id }
+                    | ReviewMode::Finite { package_id, .. } => language = package_id,
                     ReviewMode::CollectionPractice { .. } => {
                         if self
                             .store
@@ -233,6 +239,7 @@ impl Runtime {
             learner: self.learner.learner.clone(),
             guest: Arc::clone(&self.guest),
             missed,
+            language,
         }))))
     }
 
@@ -305,7 +312,7 @@ impl Runtime {
                 ReviewMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
                 }
-                ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
             }
         }
         let admissions = match ready {
@@ -383,7 +390,11 @@ impl ReviewWork {
                     ReviewCommand::Next { mutation } => &mutation.command_id,
                     _ => return Err(Failure::Operation("Invalid Review admission action".into())),
                 };
-                let chosen = self.learner.choose(&self.packages, command_id, now_ms())?;
+                let chosen = {
+                    let language = self.language.as_deref();
+                    self.learner
+                        .choose(&self.packages, language, command_id, now_ms())?
+                };
                 ReviewReady::Chosen(Box::new(chosen))
             }
         })
@@ -472,7 +483,7 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
             }
         }
         let ReviewCommand::Next { mutation } = &self.command else {
@@ -645,80 +656,6 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_grammar_card_is_reviewed_by_its_self_rated_question_only() {
-        // Given ordinary saved vocabulary and a real package-owned grammar target.
-        let directory = NativeTestProfile::new();
-        let mut runtime = runtime_with_package(directory.path());
-        let mut content = material().content;
-        content.package_id = "org.mlearn.english".into();
-        content.target_id = Some("org.mlearn.english:grammar/past-simple-negative".into());
-        content.package_revision = Some(
-            runtime
-                .installed
-                .get("org.mlearn.english")
-                .unwrap()
-                .revision()
-                .unwrap(),
-        );
-        content.phrase = "Past simple negative".into();
-        let written: Response = serde_json::from_str(
-            &runtime.execute(
-                &json!({
-                    "type":"create_material","command":{
-                        "commandId":"grammar-material","content":content,"distinct":true
-                    }
-                })
-                .to_string(),
-            ),
-        )
-        .unwrap();
-        assert!(
-            matches!(written, Response::MaterialWritten { .. }),
-            "{written:?}"
-        );
-        // When Review goes on until nothing helps any more.
-        let mut review = |command: serde_json::Value| -> serde_json::Value {
-            let request = json!({"type": "review", "command": command}).to_string();
-            let reply: serde_json::Value =
-                serde_json::from_str(&runtime.execute(&request)).unwrap();
-            assert_eq!(reply["type"], "review", "{reply}");
-            reply["commit"]["session"].clone()
-        };
-        let mut session = review(serde_json::to_value(start_command()).unwrap());
-        let mut grammar = Vec::new();
-        while session["state"] != "complete" {
-            let shown = session["encounter"].clone();
-            assert!(shown["task"].is_null(), "{shown}");
-            let targets = shown["targets"].as_array().unwrap().clone();
-            grammar.extend(targets.iter().filter_map(|target| {
-                let ability = target["ability"].as_str()?;
-                ability.contains("grammar").then(|| ability.to_owned())
-            }));
-            let mut send = |kind: &str, more: serde_json::Value| {
-                let id = format!("{kind}-{}", session["revision"]);
-                let mut command = json!({"kind": kind, "mutation": {"commandId": id,
-                    "sessionId": "review", "expectedRevision": session["revision"]}});
-                for (key, value) in more.as_object().unwrap() {
-                    command[key] = value.clone();
-                }
-                session = review(command);
-            };
-            send("reveal", json!({"encounterId": shown["id"]}));
-            let grades = targets.iter().map(|target| {
-                json!({"targetId": target["id"], "quality": "fluent",
-                    "method": "remembered", "easy": false})
-            });
-            let grades: Vec<_> = grades.collect();
-            let response = json!({"encounterId": shown["id"], "grades": grades});
-            send("submit", json!({"response": response}));
-            send("next", json!({}));
-        }
-        // Then the typed and the checked question stay deliberate Practice.
-        grammar.dedup();
-        assert_eq!(grammar.len(), 1, "{grammar:?}");
-    }
-
-    #[test]
     fn admitted_review_commit_is_independent_of_source_navigation_cancellation() {
         for practice in [false, true] {
             // Given genuine package output already admitted for durable Review work.
@@ -869,7 +806,7 @@ mod tests {
             let response = TaskResponse::TypedText { text: typed.into() };
             let request = CheckRequest {
                 task: question.task.question.clone(),
-                response: response.given(&question.task.response_spec).unwrap(),
+                response: response.given(&question.task).unwrap(),
             };
             let parts = question.probe.targets.iter().map(|row| row.id.as_str());
             work.check(parts, &request).unwrap().parts[0].got

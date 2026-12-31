@@ -425,7 +425,6 @@ test('captured questions reject feedback leaks and foreign validator rows', () =
   // Then none acquires the trusted question projection.
   for (const value of invalid)
     assert.equal(isReviewResponse({ type: 'review_session', session: { ...typedSession, encounter: value } }), false);
-  assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: typedEncounter } }), false);
 });
 
 test('choice captures retain only a declared option identity', () => {
@@ -502,6 +501,18 @@ test('Word Practice validates explicit membership and preserves a prepared selec
       commandId: 'start', sessionId: 's', mode: { kind: 'practice', items: invalid },
     } }), false);
   }
+});
+
+test('Review can be about one language', () => {
+  const started = (mode: object) => isReviewCommand({ kind: 'start', start: { commandId: 'id', sessionId: 's', mode } });
+  assert.equal(started({ kind: 'continuous', packageId: 'package' }), true);
+  assert.equal(started({ kind: 'finite', limit: 5, packageId: 'package' }), true);
+  assert.equal(started({ kind: 'continuous', packageId: '' }), false);
+});
+
+test('Review takes a question that the package checks', () => {
+  const checked = { ...session, encounter: typedEncounter };
+  assert.equal(isReviewResponse({ type: 'review_session', session: checked }), true);
 });
 
 test('canonical Practice confines target identity revision and tested capabilities', () => {

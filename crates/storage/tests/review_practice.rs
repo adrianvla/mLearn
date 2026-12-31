@@ -16,7 +16,7 @@ fn selected_practice_keeps_its_purpose_across_restart() {
         &mut store,
         "scheduled",
         std::slice::from_ref(&selected),
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
     let scheduled = reveal(&mut store, &scheduled, "scheduled-reveal");
     submit(&mut store, &scheduled, "scheduled-submit");
@@ -60,7 +60,7 @@ fn selected_practice_keeps_its_purpose_across_restart() {
         &mut store,
         "ordinary",
         std::slice::from_ref(&unrelated),
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
     assert_eq!(ordinary.encounter.unwrap().subject, unrelated.subject);
 }

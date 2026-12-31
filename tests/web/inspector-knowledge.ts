@@ -1,4 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { Tap } from '@mlearn/contracts';
+
+/** A tap that a test makes itself, on a word of a list without any help. */
+export const fromList: Pick<Tap, 'at' | 'thing' | 'cue'> = { at: 'knowledge', cue: [],
+  thing: { place: [0, 0], candidates: [], soundShown: false, meaningShown: false } };
 
 /**
  * Dismisses the desktop Inspector the way a learner does: Escape. Escape closes an open

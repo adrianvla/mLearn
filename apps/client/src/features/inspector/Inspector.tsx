@@ -16,10 +16,11 @@ import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap,
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
+import type { Help, OpenedAt } from '../meeting';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
-import { meaning, metItem, sound, title } from './word';
+import { meaning, metItem, title } from './word';
 import { Alternatives } from './Alternatives';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { LinkReason } from './LinkReason';
@@ -39,7 +40,11 @@ export type Inspection = {
     initialTargetId?: string;
     showContext?: boolean;
     onChanged?: () => Promise<void>;
+    /** Where it was opened and what stood around it there, read when the learner says something about it. */
+    openedAt: () => OpenedAt;
 };
+/** A word a screen wants to open, with the help it is drawn with there. */
+export type InspectedWord = Omit<Inspection, 'openedAt'> & Help;
 type InspectorProps = {
     inspection: Inspection;
     packageId: string;
@@ -266,8 +271,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             ? [] : [...history, nextTargetId].slice(-16));
     }
     const { writing: drawn } = useDrawnWriting(useLanguageLook(packageId).writing);
-    const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said,
-        [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }]));
+    const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said, {
+        ...inspection.openedAt(), cue: [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }] }));
     async function commit(change: Tap) {
         const owner = scope.current;
         setBusy(true);
@@ -301,7 +306,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
         ...emptyMaterial(packageId), targetId: entry.item, packageRevision: result.packageRevision,
-        sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, sound: sound(entry) ?? '',
+        sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, sound: result.sounds.reading ?? '',
         meaning: capturedSense?.definitions.join('; ') ?? meaning(entry),
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
@@ -465,13 +470,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     ? <Text tone="media" muted variant="caption" selectable>In text: {inspection.sourceForm}</Text> : null}
                 {meaning(entry) ? <Text selectable variant="inspectionBody" tone="media">{meaningLine(meaning(entry))}</Text> : null}
                 <Row>
-                <Pronunciation presentation={entry.presentation} reading={sound(entry)} title={title(entry)} expanded={showPronunciation} />
+                <Pronunciation presentation={entry.presentation} reading={result?.sounds.shown} title={title(entry)} expanded={showPronunciation} />
                 <StateLabel state={wordState} />
                 {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="mediaSelect"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}
-                <PronunciationPlayback key={entry.item} client={client} speech={host.available ? host.speech : undefined}
-                    text={sound(entry) ?? title(entry)} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
+                {result?.sounds.spoken ? <PronunciationPlayback key={entry.item} client={client} speech={host.available ? host.speech : undefined}
+                    text={result.sounds.spoken} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} /> : null}
                 </Row>
                 {!history.length && inspection.words.length > 1 ? <>
                 <Button ref={alternativesTrigger} size="compact" label={`Dictionary alternatives (${inspection.words.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"

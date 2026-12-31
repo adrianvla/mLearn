@@ -50,7 +50,15 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         item.probe.targets[0].link = links::link(&id, "meaning");
         item.probe.targets[0].ability = Some(capability.clone());
         item.meant = vec![review::meant(PACKAGE, &item.probe.targets[0].link)];
-        let s = review::start(&mut store, &id, &[item], ReviewMode::Finite { limit: 1 });
+        let s = review::start(
+            &mut store,
+            &id,
+            &[item],
+            ReviewMode::Finite {
+                limit: 1,
+                package_id: None,
+            },
+        );
         let s = review::reveal(&mut store, &s, &format!("show-{index}"));
         review::submit(&mut store, &s, &format!("answer-{index}"));
     }
@@ -106,7 +114,15 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
         item.probe.targets.truncate(1);
         item.probe.targets[0].link = links::link(entry, kind);
         item.meant = vec![review::meant(package, &item.probe.targets[0].link)];
-        let s = review::start(&mut store, entry, &[item], ReviewMode::Finite { limit: 1 });
+        let s = review::start(
+            &mut store,
+            entry,
+            &[item],
+            ReviewMode::Finite {
+                limit: 1,
+                package_id: None,
+            },
+        );
         let s = review::reveal(&mut store, &s, &format!("show-{entry}"));
         review::submit(&mut store, &s, &format!("answer-{entry}"));
     }
@@ -780,6 +796,7 @@ fn target(index: u32) -> CollectionTarget {
             target_id: format!("entry-{index:03}"),
             title: format!("Élément {:02}", index / 2),
             sound: None,
+            reading: None,
             summary: "Collection fixture".into(),
             presentation: Some(LinguisticPresentation {
                 readings: vec![],

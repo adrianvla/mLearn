@@ -277,9 +277,18 @@ fn the_app_accepts_the_whole_description() {
 }
 
 #[test]
+fn a_voice_is_given_the_reading() {
+    let page = links(json!({"of": "items", "items": ["jmdict:1"], "seen": []}));
+    let language: Description = input(call("describe", Value::Null)).unwrap();
+    let sounds = page.items[0].sounds(&language);
+    assert_eq!(sounds.spoken.as_deref(), Some("はし"));
+    assert_eq!((&sounds.shown, &sounds.reading), (&sounds.spoken, &sounds.spoken));
+}
+
+#[test]
 fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     let kept = |item: &mlearn_core::package::Item| {
-        let summary = mlearn_core::ItemSummary::from(item);
+        let summary = mlearn_core::ItemSummary::new(item, &super::describe().unwrap());
         let studied = (item.not_studied, item.per_million);
         (summary, item.main.clone(), item.listed.clone(), studied)
     };

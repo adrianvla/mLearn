@@ -12,6 +12,7 @@ fn typed(store: &mut ProfileStore) -> (ReviewAdmission, ReviewSession) {
     item.task = Some(TaskContract {
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
         question: "one".into(),
+        stands_for: Default::default(),
         answer_supplied: item
             .probe
             .targets
