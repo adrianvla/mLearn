@@ -8,6 +8,7 @@ use mlearn_core::{
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
 fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
     if let Some(task) = &value.task {
@@ -48,7 +49,7 @@ fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
 }
 
 pub(crate) fn practice_items(items: &[PracticeItem]) -> Result<(), StorageError> {
-    let mut ids = std::collections::BTreeSet::new();
+    let mut ids = BTreeSet::new();
     if !(1..=128).contains(&items.len())
         || items.iter().any(|item| {
             item.material_id.0.is_empty()
@@ -165,11 +166,14 @@ pub(crate) fn next(
 /// once its solution was shown.
 pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
     let mut statement = db.prepare_cached(
-        "SELECT DISTINCT given.value FROM review_encounters e,json_each(e.projection,'$.supplied') given
-         WHERE e.revealed_at IS NULL AND e.asked_at>?1",
+        "SELECT projection FROM review_encounters WHERE revealed_at IS NULL AND asked_at>?1",
     )?;
-    let links = statement.query_map([now - FRESH], |row| row.get::<_, String>(0))?;
-    links.map(|link| Ok(LinkEnd::parse(&link?)?)).collect()
+    let mut given = BTreeSet::new();
+    for open in statement.query_map([now - FRESH], |row| row.get::<_, String>(0))? {
+        let encounter: ReviewEncounter = serde_json::from_str(&open?)?;
+        given.extend(encounter.supplied);
+    }
+    Ok(given.into_iter().collect())
 }
 
 /// Shows a question, or ends the session if there is none. Review says which choice led to it, and
