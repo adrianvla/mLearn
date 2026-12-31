@@ -22,24 +22,20 @@ impl Fixture {
         std::fs::write(&path, &bytes).unwrap();
         let mut listener = MediaListener::bind().unwrap();
         let address = listener.listener.local_addr().unwrap();
-        let route = format!(
-            "/{}/document/{}/{}",
-            listener.token,
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("document-source"),
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("OPS/images/diagram.svg")
-        );
-        let mime = mime.to_owned();
+        let location = mlearn_core::DocumentResourceLocation {
+            source_id: "document-source".into(),
+            resource_id: "OPS/images/diagram.svg".into(),
+            path: path.to_string_lossy().into_owned(),
+            mime_type: mime.into(),
+            byte_length: declared_length,
+        };
+        // The address that the app gives to the page.
+        let route = format!("/{}/{}", listener.token, document_image_path(&location));
         listener.documents = Some(Arc::new(move |source, resource| {
-            if source != "document-source" || resource != "OPS/images/diagram.svg" {
+            if source != location.source_id || resource != location.resource_id {
                 return Err(StatusCode::NOT_FOUND);
             }
-            Ok(mlearn_core::DocumentResourceLocation {
-                source_id: source.into(),
-                resource_id: resource.into(),
-                path: path.to_string_lossy().into_owned(),
-                mime_type: mime.clone(),
-                byte_length: declared_length,
-            })
+            Ok(location.clone())
         }));
         let server = listener
             .start(Arc::new(|_| Err(StatusCode::NOT_FOUND)))
@@ -164,10 +160,14 @@ fn document_image_get_and_range_use_registry_mime_and_existing_http_protection()
 #[test]
 fn document_transport_rejects_nonimages_oversized_and_changed_bytes() {
     // Given canonical source bytes and invalid image size/identity metadata.
+    let largest = mlearn_core::DOCUMENT_PICTURE_BYTES;
+    let shown = Fixture::document(vec![42; largest as usize], "image/png", largest);
+    let (status, _, body) = shown.request("GET", &shown.path, "");
+    assert_eq!((status, body.len()), (200, largest as usize));
     for (mime, declared, actual, expected) in [
         ("application/pdf", 3, 3, 415),
         ("image/png", 0, 3, 415),
-        ("image/png", 2 * 1024 * 1024 + 1, 3, 415),
+        ("image/png", largest + 1, 3, 415),
         ("image/png", 3, 4, 404),
     ] {
         let fixture = Fixture::document(vec![42; actual], mime, declared);

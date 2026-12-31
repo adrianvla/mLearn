@@ -14,20 +14,41 @@ pub(super) fn now_ms() -> Result<f64, StorageError> {
     Ok(elapsed.as_secs_f64() * 1000.0)
 }
 
+/// Which rows of `conversations` the learner has as chats. What helps with something else is stored
+/// like a Thread and has its own place on the screen.
+pub(super) fn is_chat() -> String {
+    let helpers = [crate::conversation::EXPLANATION, crate::material_generation::PROPOSALS];
+    let others = helpers.map(|start| {
+        format!(" AND substr(conversations.id,1,{})<>'{start}'", start.len())
+    });
+    format!("json_extract(conversations.data,'$.discarded')=0{}", others.concat())
+}
+
+/// The chat that was used last, and whether anything was said in it. One in which nothing was said
+/// comes after all others.
+pub(super) fn latest(
+    db: &Connection,
+    package_id: Option<&str>,
+) -> Result<Option<(ConversationId, bool)>, StorageError> {
+    let sql = format!(
+        "SELECT id,(SELECT m.rowid FROM conversation_messages m WHERE m.conversation_id=conversations.id
+            AND json_extract(m.data,'$.status')='complete' ORDER BY m.sequence DESC LIMIT 1) AS said
+         FROM conversations WHERE {} AND (?1 IS NULL OR json_extract(data,'$.packageId')=?1)
+         ORDER BY said DESC,rowid DESC LIMIT 1",
+        is_chat()
+    );
+    let found = db.query_row(&sql, [package_id], |row| {
+        Ok((ConversationId(row.get(0)?), row.get::<_, Option<i64>>(1)?.is_some()))
+    });
+    Ok(found.optional()?)
+}
+
 impl crate::ProfileStore {
     /// An existing transcript is an offline continuation, not permission to send.
     pub fn recent_conversation_for_language(&self, package_id: &str) -> Result<Option<Conversation>, StorageError> {
-        let key = self.connection.query_row(
-            "WITH recent AS MATERIALIZED (
-                SELECT rowid AS touched,conversation_id,data FROM conversation_messages ORDER BY rowid DESC LIMIT 32
-             )
-             SELECT c.id FROM recent r JOIN conversations c ON c.id=r.conversation_id
-             WHERE json_extract(c.data,'$.discarded')=0 AND json_extract(c.data,'$.packageId')=?1
-               AND json_extract(r.data,'$.status')='complete'
-             ORDER BY r.touched DESC LIMIT 1",
-            [package_id], |row| Ok(ConversationId(row.get(0)?)),
-        ).optional()?;
-        key.as_ref().map(|id| conversation(&self.connection, id)).transpose()
+        let latest = latest(&self.connection, Some(package_id))?;
+        let spoken = latest.filter(|(_, spoken)| *spoken);
+        spoken.map(|(id, _)| conversation(&self.connection, &id)).transpose()
     }
 
     pub fn read_conversation_message(
@@ -364,6 +385,9 @@ pub(super) fn timestamp(value: f64) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Leaves room for the rest of a response.
+pub(super) const PAGE_BYTES: usize = 320 * 1024;
+
 pub(super) fn messages(
     db: &Connection,
     owner: &ConversationId,
@@ -389,7 +413,7 @@ pub(super) fn messages(
     for key in keys.iter().take(CONVERSATION_MESSAGE_LIMIT) {
         let item = message(db, key)?;
         bytes += serde_json::to_vec(&item)?.len();
-        if bytes > 320 * 1024 {
+        if bytes > PAGE_BYTES {
             truncated = true;
             break;
         }
@@ -403,6 +427,45 @@ pub(super) fn messages(
     Ok(ConversationMessagePage { items, next })
 }
 
+/// The newest complete messages that are wanted, newest first, from a bounded number of pages. The
+/// position is where to go on, and it is there exactly if older messages were not looked at.
+pub(super) fn complete(
+    db: &Connection,
+    owner: &ConversationId,
+    before: Option<u32>,
+    walk: Walk,
+    wanted: impl Fn(&ConversationMessage) -> bool,
+) -> Result<(Vec<ConversationMessage>, Option<u32>), StorageError> {
+    let mut position = before;
+    let mut found = Vec::new();
+    let mut bytes = 0;
+    for _ in 0..walk.pages {
+        let page = messages(db, owner, position, "")?;
+        for item in page.items {
+            let sequence = item.sequence;
+            if item.status == ConversationContentStatus::Complete && wanted(&item) {
+                bytes += serde_json::to_vec(&item)?.len();
+                if found.len() == walk.messages || bytes > walk.bytes {
+                    return Ok((found, position));
+                }
+                found.push(item);
+            }
+            position = Some(sequence);
+        }
+        if page.next.is_none() {
+            return Ok((found, None));
+        }
+    }
+    Ok((found, position))
+}
+
+/// How much one walk through a conversation may read and give.
+pub(super) struct Walk {
+    pub pages: usize,
+    pub messages: usize,
+    pub bytes: usize,
+}
+
 pub(super) fn participants(
     db: &Connection,
     owner: &Conversation,
@@ -414,28 +477,24 @@ pub(super) fn participants(
         .collect()
 }
 
+/// What a reply is made from: the last messages, or the last ones that `witness` knows about.
 pub(super) fn context(
     db: &Connection,
     owner: &Conversation,
-    before: Option<u32>,
+    witness: Option<&ContactId>,
 ) -> Result<(Vec<ConversationMessage>, bool), StorageError> {
-    let page = messages(db, &owner.id, before, "")?;
-    let mut result = Vec::new();
-    let mut bytes = 0;
-    let mut truncated = page.next.is_some();
-    for item in page.items {
-        if item.status != ConversationContentStatus::Complete {
-            continue;
-        }
-        bytes += serde_json::to_vec(&item)?.len();
-        if result.len() == 20 || bytes > CONVERSATION_CONTEXT_BYTES {
-            truncated = true;
-            break;
-        }
-        result.push(item);
-    }
-    result.reverse();
-    Ok((result, truncated))
+    // Up to a thousand messages can have passed since the witness was there.
+    let walk = Walk {
+        pages: 25,
+        messages: 20,
+        bytes: CONVERSATION_CONTEXT_BYTES,
+    };
+    let known = |item: &ConversationMessage| {
+        witness.is_none_or(|person| crate::conversation_world::witnessed(item, person))
+    };
+    let (mut found, next) = complete(db, &owner.id, None, walk, known)?;
+    found.reverse();
+    Ok((found, next.is_some()))
 }
 
 pub(super) fn settings(

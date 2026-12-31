@@ -1,4 +1,3 @@
-use base64::Engine;
 use mlearn_runtime::{BoundedReadError, Runtime, RuntimeExecutor, catalog::CatalogTrust};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -72,16 +71,7 @@ async fn document_image_uri(
         .await
         .map_err(|error| error.to_string())?
         .map_err(|_| "Document image is unavailable")?;
-    // The server does not read the name. It says the writing of the picture, so a web view that
-    // still has the one of another language asks again.
-    let name = std::path::Path::new(&location.path).file_name();
-    Ok(format!(
-        "{}document/{}/{}?{}",
-        state.media_base,
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(location.source_id),
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(location.resource_id),
-        name.unwrap_or_default().to_string_lossy()
-    ))
+    Ok(state.media_base.clone() + &media::document_image_path(&location))
 }
 
 fn media_resolver(runtime: &Runtime) -> Result<media::Resolver, String> {
@@ -102,8 +92,9 @@ async fn runtime_execute(
     request: String,
 ) -> Result<String, String> {
     let started = std::time::Instant::now();
-    if request.len() > 262_144 {
-        return Err("Request exceeds 256 KiB".into());
+    // What this kind of request may be is checked where it is read.
+    if request.len() > mlearn_core::SPEECH_MESSAGE_BYTES {
+        return Err("The request is too long".into());
     }
     let permit = state
         .permits
@@ -175,7 +166,7 @@ async fn execute_bounded_read(
     id: String,
     request: String,
 ) -> Result<String, mlearn_core::Response> {
-    if request.len() > 262_144 {
+    if request.len() > mlearn_core::REQUEST_BYTES {
         return Err(mlearn_core::Response::Error {
             code: "invalid_request".into(),
             message: "Request exceeds 256 KiB".into(),
@@ -240,7 +231,7 @@ async fn execute_review_validation(
     id: String,
     request: String,
 ) -> Result<String, mlearn_core::Response> {
-    if request.len() > 262_144 {
+    if request.len() > mlearn_core::REQUEST_BYTES {
         return Err(mlearn_core::Response::Error {
             code: "invalid_request".into(),
             message: "Request exceeds 256 KiB".into(),

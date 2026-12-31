@@ -1,7 +1,7 @@
 use crate::StorageError;
 use mlearn_core::{
-    DocumentBlock, DocumentFormat, DocumentNavigation, DocumentPosition, DocumentRecord,
-    DocumentResourceLocation,
+    DOCUMENT_PICTURE_BYTES, DocumentBlock, DocumentFormat, DocumentNavigation, DocumentPosition,
+    DocumentRecord, DocumentResourceLocation,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -118,7 +118,7 @@ pub(crate) fn projection(
         // 64 MiB import bound); PDF and image payloads keep the 8 MiB page bound.
         let resource_bytes = match record.format {
             DocumentFormat::Text | DocumentFormat::Epub => 64 * 1024 * 1024,
-            DocumentFormat::Pdf | DocumentFormat::Images => 8 * 1024 * 1024,
+            DocumentFormat::Pdf | DocumentFormat::Images => DOCUMENT_PICTURE_BYTES,
         };
         if resource.byte_length > resource_bytes {
             return Err(invalid("Document resource exceeds input bound"));

@@ -1067,6 +1067,41 @@ fn a_language_without_a_package_waits_and_is_read_once_it_arrives() {
 }
 
 #[test]
+fn after_a_restore_waiting_notes_are_worked_out_and_a_file_from_before_is_gone() {
+    let work = tempfile::tempdir().unwrap();
+    let file = work.path().join("waiting.mlearnbackup");
+    let made = few("numbered");
+    let backup = |runtime: &RuntimeExecutor, kind: &str| {
+        let command = json!({"kind": kind, "path": file});
+        let done = reply(runtime, &json!({"type": "backup", "command": command}));
+        assert_eq!(done["type"], "backup", "{done}");
+    };
+    {
+        let runtime = open(&work.path().join("without"), &[ENGLISH]);
+        let source = stage(&runtime, &made);
+        let layout = layouts(&runtime, &source).remove(0);
+        let mut setup = layout["setup"].clone();
+        setup["language"] = json!({"packageId": null, "name": "Japanese"});
+        set_up(&runtime, &source, &layout, &setup);
+        import(&runtime, &source);
+        backup(&runtime, "create");
+    }
+    let profile = work.path().join("with");
+    let runtime = open(&profile, &BOTH);
+    let staged = stage(&runtime, &few("numbered"));
+    backup(&runtime, "restore");
+    // Only the database is asked: a question about Anki would itself start the work.
+    let until = Instant::now() + Duration::from_secs(240);
+    while words(&profile).len() < made.notes.len() {
+        assert!(Instant::now() < until, "the restored notes still wait");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let command = json!({"action": "import_anki", "source": staged, "offset": 0});
+    let refused = reply(&runtime, &json!({"type": "exchange", "command": command}));
+    assert_eq!(refused["code"], "exchange_stale", "{refused}");
+}
+
+#[test]
 fn a_file_and_a_running_anki_give_the_same_answers() {
     let mut made = few("sides");
     let mut named = few("named");

@@ -42,7 +42,8 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
     const speech = await startSpeechFixture();
     const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m08-'));
     try {
-      await useGeneratedMicrophone(page);
+      // The learner thinks for four seconds before every sentence.
+      await useGeneratedMicrophone(page, 4);
       await installPackage(page);
       // Without a voice provider the Inspector says so in place instead of pretending to speak.
       let inspector = await openWatchWord(page, nativeCore, directory);
@@ -110,6 +111,13 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
       await page.getByRole('button', { name: 'Call', exact: true }).click();
       const call = page.getByTestId('call-panel');
       await expect(call.getByText('Speaking')).toBeVisible({ timeout: 60_000 });
+      // The sentence is sent whole, and the silence before it is not.
+      const seconds = await page.evaluate(async bytes => {
+        const audio = await new AudioContext().decodeAudioData(new Uint8Array(bytes).buffer);
+        return audio.duration;
+      }, [...speech.recordings[0]!]);
+      expect(seconds).toBeGreaterThan(1.2);
+      expect(seconds).toBeLessThan(3.5);
       const history = page.getByTestId('conversation-history');
       await expect(history.getByText('Hello Ana, how was your day?', { exact: true })).toBeVisible();
       await call.getByRole('button', { name: 'Interrupt', exact: true }).click();

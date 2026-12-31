@@ -163,12 +163,15 @@ export type SpeechFixture = {
   transcript: string;
   fail: boolean;
   readonly requests: { path: string; body: string }[];
+  /** The audio of every utterance that came to be understood. */
+  readonly recordings: Buffer[];
   close(): Promise<void>;
 };
 
 /** External OpenAI-compatible speech provider fixture; the runtime calls it natively. */
 export async function startSpeechFixture(): Promise<SpeechFixture> {
   const requests: { path: string; body: string }[] = [];
+  const recordings: Buffer[] = [];
   const state = { transcript: 'Hello there', fail: false };
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -177,10 +180,13 @@ export async function startSpeechFixture(): Promise<SpeechFixture> {
     requests.push({ path: request.url ?? '', body: request.url?.endsWith('/speech') ? body.toString() : `${body.length} bytes` });
     if (state.fail) { response.writeHead(503); response.end(); return; }
     if (request.url === '/v1/audio/speech') {
-      const audio = toneWav(6, 0);
+      // Longer than any other answer of the runtime may be.
+      const audio = toneWav(16, 0);
       response.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length });
       response.end(audio);
     } else if (request.url === '/v1/audio/transcriptions') {
+      const head = body.indexOf('\r\n\r\n', body.indexOf('filename=')) + 4;
+      recordings.push(body.subarray(head, body.lastIndexOf('\r\n--')));
       response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ text: state.transcript }));
     } else { response.writeHead(404); response.end(); }
@@ -189,7 +195,7 @@ export async function startSpeechFixture(): Promise<SpeechFixture> {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Speech fixture did not bind');
   return {
-    url: `http://127.0.0.1:${address.port}/v1`, requests,
+    url: `http://127.0.0.1:${address.port}/v1`, requests, recordings,
     get transcript() { return state.transcript; }, set transcript(value) { state.transcript = value; },
     get fail() { return state.fail; }, set fail(value) { state.fail = value; },
     close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),

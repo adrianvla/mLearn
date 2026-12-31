@@ -120,6 +120,42 @@ fn only_authorized_assignment_observations_survive_the_outbound_projection() {
 }
 
 #[test]
+fn a_restore_keeps_the_schools_of_this_device_with_their_sign_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let (early, late) = (connection("https://one.invalid"), connection("https://two.invalid"));
+    store.apply_managed(&early, &policy()).unwrap();
+    let backup = dir.path().join("backup");
+    store.copy_to(&backup).unwrap();
+    // After the backup one school changed its name and another one was added.
+    let mut renamed = policy();
+    renamed.institution = "University".into();
+    store.apply_managed(&early, &renamed).unwrap();
+    store.apply_managed(&late, &policy()).unwrap();
+    store.managed_consent(&late.id(), true).unwrap();
+    let current = dir.path().join("current");
+    store.copy_to(&current).unwrap();
+    let kept = |store: &ProfileStore| {
+        let accounts = store.managed_accounts().unwrap();
+        let accounts = accounts.into_iter().map(|account| {
+            let token = store.managed_credentials(&account.id).unwrap().token;
+            (account.issuer, account.institution, account.detail, token)
+        });
+        accounts.collect::<Vec<_>>()
+    };
+    let expected = kept(&store);
+    assert_eq!(expected.len(), 2);
+    store.replace_from(&backup, "1").unwrap();
+    assert_eq!(kept(&store), expected);
+    // The next exchange with the school makes its lessons again.
+    store.apply_managed(&late, &policy()).unwrap();
+    assert_eq!(store.managed_accounts().unwrap()[1].assignments.len(), 1);
+    // Taking the restore back keeps them as well.
+    store.replace_from(&current, "2").unwrap();
+    assert_eq!(kept(&store), expected);
+}
+
+#[test]
 fn denied_role_or_undeclared_package_cannot_replace_last_policy() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();

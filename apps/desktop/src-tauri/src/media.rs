@@ -43,6 +43,17 @@ pub(crate) type DocumentResolver = Arc<
     dyn Fn(&str, &str) -> Result<mlearn_core::DocumentResourceLocation, StatusCode> + Send + Sync,
 >;
 
+/// Where a picture of a document is asked for, below the base address. The server does not use the
+/// name at the end. It says the writing of the picture, so a web view that still has the one of
+/// another language asks again.
+pub(crate) fn document_image_path(location: &mlearn_core::DocumentResourceLocation) -> String {
+    let name = std::path::Path::new(&location.path).file_name();
+    let name = name.unwrap_or_default().to_string_lossy();
+    let parts = [location.source_id.as_str(), &location.resource_id, &name];
+    let parts = parts.map(|part| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(part));
+    format!("document/{}", parts.join("/"))
+}
+
 pub(crate) struct MediaListener {
     listener: TcpListener,
     authority: String,
@@ -345,7 +356,12 @@ async fn respond(
     let document_ids = id
         .strip_prefix("document/")
         .map(|ids| {
-            let (source, resource) = ids.split_once('/').ok_or(StatusCode::NOT_FOUND)?;
+            let mut parts = ids.split('/');
+            let (Some(source), Some(resource), Some(name), None) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                return Err(StatusCode::NOT_FOUND);
+            };
             let decode = |value: &str| {
                 if value.is_empty() || value.len() > 684 {
                     return Err(StatusCode::NOT_FOUND);
@@ -359,6 +375,7 @@ async fn respond(
                 }
                 Ok(value)
             };
+            decode(name)?;
             Ok::<_, StatusCode>((decode(source)?, decode(resource)?))
         })
         .transpose()?;
@@ -403,7 +420,7 @@ async fn respond(
                 location.mime_type.as_str(),
                 "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/svg+xml"
             ) || location.byte_length == 0
-                || location.byte_length > 2 * 1024 * 1024
+                || location.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES
             {
                 return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
             }
@@ -431,7 +448,7 @@ async fn respond(
         return Err(StatusCode::NOT_FOUND);
     }
     let length = metadata.len();
-    if document_length.is_some_and(|expected| expected != length || length > 2 * 1024 * 1024) {
+    if document_length.is_some_and(|expected| expected != length) {
         return Err(StatusCode::NOT_FOUND);
     }
     // RFC 9110: Range is defined for GET, and is ignored on HEAD.

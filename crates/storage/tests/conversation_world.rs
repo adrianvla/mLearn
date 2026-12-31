@@ -44,18 +44,98 @@ fn update(store: &mut ProfileStore, value: &Conversation, key: &str) -> Conversa
     }
 }
 
+/// Everything this person remembers, read page after page.
 fn memory(store: &mut ProfileStore, owner: &Conversation, who: &str) -> Vec<String> {
-    match run(
-        store,
-        ConversationCommand::ReadMemory {
-            conversation_id: owner.id.clone(),
-            contact_id: ContactId(who.into()),
-            before: None,
-        },
-    ) {
-        ConversationResult::Messages { page } => page.items.into_iter().map(|m| m.text).collect(),
-        other => panic!("{other:?}"),
+    let (mut before, mut all) = (None, Vec::new());
+    loop {
+        let page = match run(
+            store,
+            ConversationCommand::ReadMemory {
+                conversation_id: owner.id.clone(),
+                contact_id: ContactId(who.into()),
+                before,
+            },
+        ) {
+            ConversationResult::Messages { page } => page,
+            other => panic!("{other:?}"),
+        };
+        assert!(page.items.len() <= CONVERSATION_MESSAGE_LIMIT);
+        all.extend(page.items.into_iter().map(|m| m.text));
+        let Some(next) = page.next else { return all };
+        assert!(before.is_none_or(|before| next < before), "every page goes on");
+        before = Some(next);
     }
+}
+
+fn say(store: &mut ProfileStore, owner: &Conversation, who: &str, key: &str) -> GenerationContext {
+    let mut said = turn(&current(store, owner), key);
+    said.participant_id = ContactId(who.into());
+    let generation = match run(store, ConversationCommand::SendTurn { turn: said }) {
+        ConversationResult::Generation { generation } => generation,
+        other => panic!("{other:?}"),
+    };
+    let context = store.conversation_generation_context(&generation.id).unwrap();
+    finish(store, &generation);
+    context
+}
+
+/// Ben hears one exchange, is away for `rounds` more, and is back.
+fn after_an_absence(store: &mut ProfileStore, rounds: usize) -> Conversation {
+    let owner = room(store, &["ana", "ben"]);
+    say(store, &owner, "ana", "heard");
+    let mut away = current(store, &owner);
+    away.absent = vec![ContactId("ben".into())];
+    let away = update(store, &away, "away");
+    for round in 0..rounds {
+        say(store, &away, "ana", &format!("missed-{round}"));
+    }
+    let mut back = current(store, &away);
+    back.absent.clear();
+    update(store, &back, "back")
+}
+
+#[test]
+fn a_long_absence_hides_no_memory_and_no_page_loses_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    let owner = after_an_absence(&mut store, 85);
+    assert_eq!(memory(&mut store, &owner, "ben"), ["actual response", "User heard"]);
+    // Ana was there all the time, and every message comes exactly once.
+    let mut said = memory(&mut store, &owner, "ana");
+    assert_eq!(said.len(), 172);
+    said.retain(|text| text != "actual response");
+    said.dedup();
+    assert_eq!(said.len(), 86);
+    // More on the last page read than fits into one answer: the rest waits for the next.
+    for round in 0..15 {
+        say(&mut store, &owner, "ben", &format!("again-{round}"));
+    }
+    let mut away = current(&mut store, &owner);
+    away.absent = vec![ContactId("ben".into())];
+    let away = update(&mut store, &away, "away-again");
+    for round in 0..5 {
+        say(&mut store, &away, "ana", &format!("missed-again-{round}"));
+    }
+    let mut back = current(&mut store, &away);
+    back.absent.clear();
+    let back = update(&mut store, &back, "back-again");
+    for round in 0..8 {
+        say(&mut store, &back, "ben", &format!("later-{round}"));
+    }
+    assert_eq!(memory(&mut store, &back, "ben").len(), 2 + 30 + 16);
+}
+
+#[test]
+fn whoever_was_away_still_answers_from_what_they_heard_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    let owner = after_an_absence(&mut store, 60);
+    let context = say(&mut store, &owner, "ben", "asked");
+    let texts: Vec<_> = context.messages.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["User heard", "actual response", "User asked"]);
+    // The count stays the same for somebody who heard everything.
+    let context = say(&mut store, &owner, "ana", "asked-ana");
+    assert_eq!(context.messages.len(), 21);
 }
 
 fn current(store: &mut ProfileStore, owner: &Conversation) -> Conversation {

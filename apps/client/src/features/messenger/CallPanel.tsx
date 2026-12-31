@@ -10,6 +10,7 @@ import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
+import { speakText } from '../inspector';
 import { divider, indicator, surface } from '@mlearn/ui/surface';
 
 type Phase = 'listening' | 'transcribing' | 'waiting' | 'speaking';
@@ -73,22 +74,21 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         const reply = page.items.find(message => message.id === generation.assistantMessageId);
         if (!reply || signal.aborted) return;
         const person = latest.current.participants.find(contact => contact.id === reply.participantId);
-        const audio = await client.synthesize(reply.text, person?.voice || null);
-        if (signal.aborted) return;
-        setPhase('speaking');
-        const playing = speech.play(audio.audio, audio.mime);
-        playback.current = playing.stop;
-        const barge = new AbortController();
-        signal.addEventListener('abort', () => barge.abort(), { once: true });
-        void speech.watchForSpeech(barge.signal, playing.stop).catch(() => {});
-        const outcome = await playing.done;
-        barge.abort(); playback.current = null;
-        const characters = [...reply.text].length;
-        await client.recordSpeechDelivery(reply, {
-          deliveredChars: outcome.completed ? characters : Math.floor(characters * outcome.fraction),
-          interrupted: !outcome.completed,
-        });
-        await latest.current.refresh();
+        const speaking = new AbortController();
+        const stop = () => speaking.abort();
+        signal.addEventListener('abort', stop, { once: true });
+        const said = await speakText({ client, speech, text: reply.text, voice: person?.voice || null, signal: speaking.signal,
+          onPlaying: () => {
+            setPhase('speaking');
+            playback.current = stop;
+            void speech.watchForSpeech(speaking.signal, stop).catch(() => {});
+          } });
+        stop(); playback.current = null;
+        if (said.heard !== null) {
+          await client.recordSpeechDelivery(reply, { deliveredChars: said.heard, interrupted: !said.completed });
+          await latest.current.refresh();
+        }
+        if (said.cause) throw said.cause;
       }
     })().catch(cause => {
       if (signal.aborted) return;

@@ -1,7 +1,10 @@
 //! The backup file: a zip with the profile database, its media and, written last, a manifest with
 //! the length and digest of every file. A restore checks all of it in a staging folder first; the
 //! current profile changes only in the single transaction that replaces its database.
-use crate::{Runtime, exchange_write::now_ms, execution::Failure, material_media::asset_path};
+use crate::{
+    Runtime, exchange::ExchangeOwner, exchange_write::now_ms, execution::Failure,
+    material_media::asset_path,
+};
 use mlearn_core::{BackupCommand, BackupCounts, BackupResult, Response};
 use mlearn_storage::{ProfileStore, StorageError, check_copy, complete_copy};
 use serde::{Deserialize, Serialize};
@@ -94,6 +97,7 @@ impl BackupOwner {
     pub(crate) fn execute(
         &self,
         runtime: &Arc<Mutex<Runtime>>,
+        exchange: &ExchangeOwner,
         command: BackupCommand,
     ) -> Result<Response, Failure> {
         // A panic in an earlier run leaves only its staging folder behind, which the next clears.
@@ -102,7 +106,14 @@ impl BackupOwner {
             Err(TryLockError::Poisoned(running)) => running.into_inner(),
             Err(TryLockError::WouldBlock) => return Err(Failure::Busy),
         };
-        execute(runtime, command)
+        match command {
+            BackupCommand::Restore { .. } => {
+                exchange.around_restore(runtime, || execute(runtime, command))
+            }
+            BackupCommand::Status | BackupCommand::Create { .. } | BackupCommand::Check { .. } => {
+                execute(runtime, command)
+            }
+        }
     }
 }
 

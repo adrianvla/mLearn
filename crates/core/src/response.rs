@@ -9,6 +9,9 @@ use crate::{
 use crate::{MaterialMediaLocation, MediaCapturePlan};
 use serde::{Deserialize, Serialize};
 
+/// How long a response without audio may be.
+pub const RESPONSE_BYTES: usize = 512 * 1024;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -310,4 +313,15 @@ pub enum Response {
         code: String,
         message: String,
     },
+}
+
+impl Response {
+    pub const fn byte_limit(&self) -> usize {
+        match self {
+            Self::Speech {
+                result: crate::SpeechResult::Audio { .. },
+            } => crate::SPEECH_MESSAGE_BYTES,
+            _ => RESPONSE_BYTES,
+        }
+    }
 }

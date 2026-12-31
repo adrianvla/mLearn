@@ -1,10 +1,9 @@
 //! Execution-independent, read-only access to registered document images.
 use crate::{Runtime, catalog::Manifest};
-use mlearn_core::{DocumentResourceLocation, history::WritingTag};
+use mlearn_core::{DOCUMENT_PICTURE_BYTES, DocumentResourceLocation, history::WritingTag};
 use mlearn_document_parser::svg_in_writing;
 use std::{io::Write, path::Path};
 
-const MAX_PICTURE_BYTES: u32 = 2 * 1024 * 1024;
 /// Pictures as they are handed out in the language of their book. The book keeps its own. They are
 /// made again when they are asked for, so they are dropped when the profile is opened.
 pub(crate) const WRITTEN: &str = "document-written";
@@ -24,7 +23,7 @@ pub(crate) fn in_writing(
     let written = svg_in_writing(&bytes, writing.as_str());
     let Some((bytes, length)) = written.and_then(|bytes| {
         let length = u32::try_from(bytes.len()).ok()?;
-        (length <= MAX_PICTURE_BYTES).then_some((bytes, length))
+        (length <= DOCUMENT_PICTURE_BYTES).then_some((bytes, length))
     }) else {
         return Ok(location);
     };
@@ -78,7 +77,7 @@ impl Runtime {
                     "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/svg+xml"
                 )
                 || location.byte_length == 0
-                || location.byte_length > MAX_PICTURE_BYTES
+                || location.byte_length > DOCUMENT_PICTURE_BYTES
             {
                 return Err("Document resource is not a bounded registered image".into());
             }
@@ -193,6 +192,18 @@ mod tests {
             mime_type: "image/svg+xml".into(),
             byte_length: u32::try_from(bytes.len()).unwrap(),
         };
+        // As large as the import of a book takes in.
+        let photo = DocumentResourceLocation {
+            resource_id: "OPS/photo.png".into(),
+            path: format!("/old-profile/document-assets/{revision}/{source_id}-{}.bin", "c".repeat(64)),
+            mime_type: "image/png".into(),
+            byte_length: DOCUMENT_PICTURE_BYTES,
+            ..image.clone()
+        };
+        let photo_file = directory.join(Path::new(&photo.path).file_name().unwrap());
+        std::fs::File::create(photo_file)
+            .and_then(|file| file.set_len(photo.byte_length.into()))
+            .unwrap();
         let block = DocumentBlock {
             resource: "chapter.xhtml".into(),
             id: "image-block".into(),
@@ -208,7 +219,7 @@ mod tests {
         };
         ProfileStore::open(&root.path().join("profile.sqlite3"))
             .unwrap()
-            .import_document(&record, &[block], &[], &[source_location, image.clone()])
+            .import_document(&record, &[block], &[], &[source_location, image.clone(), photo.clone()])
             .unwrap();
         let reader = runtime.document_resource_reader().unwrap();
         let execution = std::sync::Mutex::new(runtime);
@@ -241,6 +252,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&written.path).unwrap(), expected);
         assert_eq!(written.byte_length as usize, expected.len());
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "the book keeps its picture");
+        assert_eq!(reader(&record.id, "OPS/photo.png").unwrap().byte_length, photo.byte_length);
         assert!(reader(&record.id, "chapter.xhtml").is_err());
         assert!(reader(&record.id, "unregistered.svg").is_err());
         assert!(reader("missing-source", "OPS/image.svg").is_err());

@@ -4,7 +4,7 @@ use crate::{
     guest_gate::GuestGate,
     operation_leases::{BoundedReadError, OperationLeases},
 };
-use mlearn_core::{Request, Response};
+use mlearn_core::{Request, Response, SPEECH_MESSAGE_BYTES};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
@@ -402,7 +402,9 @@ impl RuntimeExecutor {
                         .map_err(|error| Failure::Operation(error.to_string()))
                 });
             }
-            Request::Backup { command } => return self.backup.execute(&self.runtime, command),
+            Request::Backup { command } => {
+                return self.backup.execute(&self.runtime, &self.exchange, command);
+            }
             Request::Exchange { command } => {
                 let result = self.exchange.execute(&self.runtime, &self.guest, command);
                 self.exchange.wake(&self.runtime);
@@ -701,19 +703,25 @@ fn guest_bearing(request: &Request) -> bool {
     }
 }
 pub(super) fn parse(request: &str) -> Result<Request, Failure> {
-    if request.len() > 262_144 {
-        return Err(Failure::Protocol(
-            "request_too_large",
-            "Request exceeds 256 KiB".into(),
-        ));
+    let too_large = |limit: usize| {
+        let message = format!("Request exceeds {} KiB", limit / 1024);
+        Failure::Protocol("request_too_large", message)
+    };
+    if request.len() > SPEECH_MESSAGE_BYTES {
+        return Err(too_large(SPEECH_MESSAGE_BYTES));
     }
-    serde_json::from_str(request).map_err(|e| Failure::Protocol("invalid_request", e.to_string()))
+    let parsed: Request = serde_json::from_str(request)
+        .map_err(|e| Failure::Protocol("invalid_request", e.to_string()))?;
+    if request.len() > parsed.byte_limit() {
+        return Err(too_large(parsed.byte_limit()));
+    }
+    Ok(parsed)
 }
 pub(super) fn encode(result: Result<Response, Failure>) -> String {
     let response = result.unwrap_or_else(|error| error_response(&error));
     let encoded =
         serde_json::to_string(&response).expect("Runtime response types are JSON serializable");
-    if encoded.len() > 524288 {
+    if encoded.len() > response.byte_limit() {
         return r#"{"type":"error","code":"response_too_large","message":"Native response exceeds 512 KiB; select a smaller source range."}"#.into();
     }
     encoded

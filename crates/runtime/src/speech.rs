@@ -4,10 +4,12 @@
 use crate::{Runtime, execution::Failure};
 use base64::Engine;
 use mlearn_core::{
-    Response, SPEECH_AUDIO_BYTES, SPEECH_TEXT_BYTES, SpeechCommand, SpeechResult, SpeechSettings,
+    CONVERSATION_TEXT_BYTES, Response, SPEECH_AUDIO_BYTES, SPEECH_PART_BYTES, SPEECH_TEXT_BYTES,
+    SpeechCommand, SpeechResult, SpeechSettings,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Default)]
 pub(crate) struct SpeechOwner {
@@ -81,6 +83,29 @@ fn send(request: reqwest::RequestBuilder) -> Result<(String, Vec<u8>), Failure> 
     })
 }
 
+/// What is spoken now, and the rest of the text. It ends with a sentence. Only a sentence that is
+/// longer than one piece may be is cut inside.
+fn part(text: &str) -> (&str, &str) {
+    let text = text.trim_start();
+    let ends = text.split_sentence_bound_indices();
+    let mut ends = ends.map(|(start, sentence)| start + sentence.len());
+    let first = ends.next().filter(|end| *end <= SPEECH_TEXT_BYTES);
+    let end = match first {
+        Some(first) => ends
+            .take_while(|end| *end <= SPEECH_PART_BYTES)
+            .last()
+            .unwrap_or(first),
+        None => (0..=SPEECH_TEXT_BYTES)
+            .rev()
+            .find(|end| text.is_char_boundary(*end))
+            .unwrap_or(text.len()),
+    };
+    let (now, rest) = text.split_at(end);
+    // White space alone is nothing to say.
+    let rest = if rest.trim().is_empty() { "" } else { rest };
+    (now, rest)
+}
+
 fn client() -> Result<reqwest::Client, Failure> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -146,12 +171,13 @@ impl SpeechOwner {
                 }
             }
             SpeechCommand::Synthesize { text, voice } => {
-                if text.trim().is_empty() || text.len() > SPEECH_TEXT_BYTES {
+                if text.trim().is_empty() || text.len() > CONVERSATION_TEXT_BYTES {
                     return Err(Failure::Protocol(
                         "invalid_speech",
                         "Choose shorter text to speak".into(),
                     ));
                 }
+                let (text, rest) = part(&text);
                 let settings = self.settings(runtime)?;
                 let voice = voice
                     .filter(|value| !value.trim().is_empty())
@@ -176,6 +202,7 @@ impl SpeechOwner {
                     mime,
                     model: settings.synthesis_model,
                     voice,
+                    rest: rest.to_owned(),
                 }
             }
             SpeechCommand::Transcribe { audio, mime } => {
@@ -187,11 +214,12 @@ impl SpeechOwner {
                             "The recording could not be read".into(),
                         )
                     })?;
-                let extension = match mime.split(';').next().unwrap_or("") {
-                    "audio/webm" => "webm",
-                    "audio/ogg" => "ogg",
-                    "audio/wav" | "audio/x-wav" => "wav",
-                    "audio/mp4" | "audio/m4a" => "m4a",
+                // Only these names go on: the caller's own text could add lines to the request.
+                let (extension, mime) = match mime.split(';').next().unwrap_or("") {
+                    "audio/webm" => ("webm", "audio/webm"),
+                    "audio/ogg" => ("ogg", "audio/ogg"),
+                    "audio/wav" | "audio/x-wav" => ("wav", "audio/wav"),
+                    "audio/mp4" | "audio/m4a" => ("m4a", "audio/mp4"),
                     _ => {
                         return Err(Failure::Protocol(
                             "invalid_speech",
@@ -234,7 +262,7 @@ impl SpeechOwner {
                 }
                 let parsed: Transcript = serde_json::from_slice(&response)
                     .map_err(|_| failed("The voice provider returned an unreadable transcript"))?;
-                if parsed.text.len() > mlearn_core::CONVERSATION_TEXT_BYTES {
+                if parsed.text.len() > CONVERSATION_TEXT_BYTES {
                     return Err(failed("The transcript is too long"));
                 }
                 SpeechResult::Transcript {

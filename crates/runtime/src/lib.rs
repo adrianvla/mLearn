@@ -63,6 +63,8 @@ mod plan;
 mod review;
 mod source_file;
 mod speech;
+#[cfg(test)]
+mod speech_tests;
 mod watch;
 mod watch_together;
 mod watch_together_transport;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationMessage, ConversationWorld } from '@mlearn/contracts';
@@ -126,16 +126,29 @@ export function MemoryDialog({ client, conversation, people }: {
   const [open, setOpen] = useState(false);
   const [personId, setPersonId] = useState(conversation.participants[0] ?? '');
   const [items, setItems] = useState<ConversationMessage[] | null>(null);
+  const [older, setOlder] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const reading = useRef<object | null>(null);
+  const read = useCallback(async (before: number | null) => {
+    const own = reading.current = {};
+    setBusy(true); setError(null);
+    if (before === null) { setItems(null); setOlder(null); }
+    try {
+      let page = await client.conversationMemory(conversation.id, personId, before);
+      // After a long absence a page can hold nothing that this person knows.
+      while (reading.current === own && !page.items.length && page.next !== null)
+        page = await client.conversationMemory(conversation.id, personId, page.next);
+      if (reading.current !== own) return;
+      setItems(previous => [...previous ?? [], ...page.items]); setOlder(page.next);
+    } catch (cause) { if (reading.current === own) setError(failure(cause, 'This memory couldn’t be read.')); }
+    finally { if (reading.current === own) setBusy(false); }
+  }, [client, conversation.id, personId]);
   useEffect(() => {
     if (!open || !personId) return;
-    let active = true;
-    setItems(null); setError(null);
-    client.conversationMemory(conversation.id, personId).then(page => { if (active) setItems(page.items); })
-      .catch(cause => { if (active) setError(failure(cause, 'This memory couldn’t be read.')); });
-    return () => { active = false; };
-  }, [client, conversation.id, personId, open, attempt]);
+    void read(null);
+    return () => { reading.current = null; };
+  }, [open, personId, read]);
   const name = (id: string | null) => id ? personName(id, people, conversation) : 'Contact';
   return <Dialog open={open} onOpenChange={setOpen} title="What people remember"
     trigger={<Button label="What people remember" variant="quiet" size="compact" />}>
@@ -148,8 +161,8 @@ export function MemoryDialog({ client, conversation, people }: {
       <Text selectable>{message.text}</Text>
     </View>)}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      <Button label="Retry" accessibilityLabel="Retry reading memory" variant="secondary" onPress={() => setAttempt(value => value + 1)} />
-    </FailureNotice> : null}
+      <Button label="Retry" accessibilityLabel="Retry reading memory" variant="secondary" onPress={() => void read(older)} />
+    </FailureNotice> : older !== null ? <Button label="Older messages" variant="quiet" size="compact" busy={busy} onPress={() => void read(older)} /> : null}
   </Dialog>;
 }
 

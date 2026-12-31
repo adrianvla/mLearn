@@ -135,6 +135,9 @@ impl Runtime {
                     .document_resource(&source_id, &resource_id)
                     .map_err(|error| Failure::Operation(error.to_string()))?
                     .ok_or_else(|| Failure::Operation("Document image is unavailable".into()))?;
+                if location.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES {
+                    return Err(Failure::Operation("Document image is too large".into()));
+                }
                 let stored = Path::new(&location.path);
                 let name = stored
                     .file_name()

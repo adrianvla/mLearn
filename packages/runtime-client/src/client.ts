@@ -1,4 +1,5 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
+import { RESPONSE_BYTES, SPEECH_MESSAGE_BYTES } from '@mlearn/contracts';
 import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
@@ -199,7 +200,8 @@ export function createRuntimeClient(transport: Transport) {
     const raw = await send(encoded??JSON.stringify(command));
     if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
       console.info(`runtime-transport operation=${command.type} elapsed_ms=${(performance.now() - started).toFixed(3)}`);
-    if (raw.length > 524_288) throw new RuntimeError('protocol', 'Native response exceeds the message limit.');
+    const limit = command.type === 'speech' && command.command.action === 'synthesize' ? SPEECH_MESSAGE_BYTES : RESPONSE_BYTES;
+    if (raw.length > limit) throw new RuntimeError('protocol', 'Native response exceeds the message limit.');
     let value:unknown;
     try{value=JSON.parse(raw);}
     catch(error){

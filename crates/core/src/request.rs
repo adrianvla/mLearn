@@ -6,6 +6,9 @@ use crate::{
 use crate::{InspectionTrigger, PackageInstallCommand, SubtitleDirection, ThemeDocument};
 use serde::{Deserialize, Serialize};
 
+/// How long a request without audio may be.
+pub const REQUEST_BYTES: usize = 256 * 1024;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -545,4 +548,15 @@ pub enum Request {
         #[cfg_attr(feature = "typescript", ts(type = "unknown"))]
         input: serde_json::Value,
     },
+}
+
+impl Request {
+    pub const fn byte_limit(&self) -> usize {
+        match self {
+            Self::Speech {
+                command: crate::SpeechCommand::Transcribe { .. },
+            } => crate::SPEECH_MESSAGE_BYTES,
+            _ => REQUEST_BYTES,
+        }
+    }
 }

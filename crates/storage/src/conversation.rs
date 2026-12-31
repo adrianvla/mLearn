@@ -56,6 +56,7 @@ fn command_identity(command: &ConversationCommand) -> Option<&str> {
         ConversationCommand::ListContacts { .. }
         | ConversationCommand::GetContact { .. }
         | ConversationCommand::ListConversations { .. }
+        | ConversationCommand::LatestConversation
         | ConversationCommand::GetConversation { .. }
         | ConversationCommand::ReadMessages { .. }
         | ConversationCommand::ReadDraft { .. }
@@ -201,6 +202,54 @@ fn refresh(
     })
 }
 
+fn preview(
+    db: &Connection,
+    key: &ConversationId,
+) -> Result<Option<ConversationPreview>, StorageError> {
+    // Keep the timestamp's original JSON number; SQL double-to-JSON
+    // conversion otherwise rounds fractional milliseconds.
+    let last: Option<String> = db
+        .query_row(
+            "SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=?1 ORDER BY m.sequence DESC LIMIT 1",
+            [&key.0],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(last.map(|last| serde_json::from_str(&last)).transpose()?)
+}
+
+/// These conversations with what a list of them shows. One more than a page says that there is a next.
+fn listed(db: &Connection, keys: &[ConversationId]) -> Result<ConversationPage, StorageError> {
+    let shown = &keys[..keys.len().min(CONVERSATION_LIST_LIMIT)];
+    let items = shown
+        .iter()
+        .map(|key| conversation(db, key))
+        .collect::<Result<Vec<_>, _>>()?;
+    let previews = shown
+        .iter()
+        .filter_map(|key| preview(db, key).transpose())
+        .collect::<Result<Vec<_>, _>>()?;
+    let next = shown.last().filter(|_| shown.len() < keys.len()).cloned();
+    let mut pictures: Vec<ContactPicture> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for key in items.iter().flat_map(|item| &item.participants) {
+        if seen.insert(&key.0)
+            && let Some(picture) = contact(db, key)?.picture
+        {
+            pictures.push(ContactPicture {
+                contact_id: key.clone(),
+                picture,
+            });
+        }
+    }
+    Ok(ConversationPage {
+        items,
+        previews,
+        pictures,
+        next,
+    })
+}
+
 fn execute(
     db: &Connection,
     command: &ConversationCommand,
@@ -294,57 +343,19 @@ fn execute(
             if let Some(after) = after {
                 id(&after.0)?;
             }
-            // Keep the timestamp's original JSON number; SQL double-to-JSON
-            // conversion otherwise rounds fractional milliseconds.
-            let mut stmt = db.prepare("SELECT id, (SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=conversations.id ORDER BY m.sequence DESC LIMIT 1) FROM conversations WHERE json_extract(data,'$.discarded')=0 AND substr(id,1,length(?3))<>?3 AND substr(id,1,length(?4))<>?4 AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31")?;
+            let mut stmt = db.prepare(&format!("SELECT id FROM conversations WHERE {} AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31", is_chat()))?;
             let keys = stmt
-                .query_map(
-                    params![after.as_ref().map(|v| &v.0), query, EXPLANATION, crate::material_generation::PROPOSALS],
-                    |r| {
-                        Ok((
-                            ConversationId(crate::document_validation::json(r, 0, 128)?),
-                            r.get::<_, Option<String>>(1)?,
-                        ))
-                    },
-                )?
+                .query_map(params![after.as_ref().map(|v| &v.0), query], |r| {
+                    Ok(ConversationId(crate::document_validation::json(r, 0, 128)?))
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
-            let items = keys
-                .iter()
-                .take(CONVERSATION_LIST_LIMIT)
-                .map(|(key, _)| conversation(db, key))
-                .collect::<Result<Vec<_>, _>>()?;
-            let previews = keys
-                .iter()
-                .take(CONVERSATION_LIST_LIMIT)
-                .filter_map(|(_, preview)| preview.as_ref())
-                .map(|preview| serde_json::from_str::<ConversationPreview>(preview))
-                .collect::<Result<Vec<_>, _>>()?;
-            let next = if keys.len() > CONVERSATION_LIST_LIMIT {
-                items.last().map(|v| v.id.clone())
-            } else {
-                None
-            };
-            let mut pictures: Vec<ContactPicture> = Vec::new();
-            let mut seen = BTreeSet::new();
-            for key in items.iter().flat_map(|item| &item.participants) {
-                if seen.insert(&key.0)
-                    && let Some(picture) = contact(db, key)?.picture
-                {
-                    pictures.push(ContactPicture {
-                        contact_id: key.clone(),
-                        picture,
-                    });
-                }
-            }
             R::Conversations {
-                page: ConversationPage {
-                    items,
-                    previews,
-                    pictures,
-                    next,
-                },
+                page: listed(db, &keys)?,
             }
         }
+        C::LatestConversation => R::Conversations {
+            page: listed(db, latest(db, None)?.map(|(key, _)| key).as_slice())?,
+        },
         C::GetConversation { id: key } => R::Conversation {
             conversation: conversation(db, key)?,
         },
@@ -598,7 +609,7 @@ fn execute(
 
 /// The origin of an explanation, in the id only this runtime gives it. It is stored like a Thread and read by the
 /// panel it belongs to, but it is no chat: the list of conversations leaves it out.
-const EXPLANATION: &str = "explanation-";
+pub(super) const EXPLANATION: &str = "explanation-";
 
 fn admit_explanation(
     db: &Connection,

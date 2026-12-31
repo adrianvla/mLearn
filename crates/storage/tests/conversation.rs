@@ -114,6 +114,16 @@ fn explanation_admission_replays_one_actual_turn_and_reuses_edited_software_iden
         .is_err());
 }
 
+fn latest(store: &mut ProfileStore) -> ConversationId {
+    match run(store, ConversationCommand::LatestConversation) {
+        ConversationResult::Conversations { page } => {
+            assert_eq!(page.previews[0].conversation_id, page.items[0].id);
+            page.items[0].id.clone()
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn explanations_are_no_chats_whatever_they_are_called_and_stay_stored() {
     let (_dir, mut store, owner) = fixture();
@@ -128,6 +138,8 @@ fn explanations_are_no_chats_whatever_they_are_called_and_stay_stored() {
             conversation: namesake.clone(),
         },
     );
+    let generation = send(&mut store, &owner, "chat");
+    finish(&mut store, &generation);
     let explained: Vec<_> = (0..60)
         .map(|index| {
             match run(
@@ -163,6 +175,14 @@ fn explanations_are_no_chats_whatever_they_are_called_and_stay_stored() {
     assert_eq!(list(""), chats);
     assert_eq!(list("Explanation"), vec![namesake.id.clone()]);
     assert_eq!(list("Explain this selection"), Vec::new());
+    // They are not what the learner talked about last, and however many there are, they hide no chat.
+    let recent = store.recent_conversation_for_language("package").unwrap();
+    assert_eq!(recent.map(|chat| chat.id), Some(owner.id.clone()));
+    assert_eq!(latest(&mut store), owner.id);
+    let namesake = store.read_conversation(&namesake.id).unwrap();
+    let generation = send(&mut store, &namesake, "newer-chat");
+    finish(&mut store, &generation);
+    assert_eq!(latest(&mut store), namesake.id);
     // The panel still reads what was explained.
     for generation in explained {
         let context = store.conversation_generation_context(&generation.id).unwrap();

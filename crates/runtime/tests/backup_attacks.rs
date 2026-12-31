@@ -448,12 +448,16 @@ impl App {
     fn exchange(&self, command: Value) -> Value {
         self.send(json!({"type": "exchange", "command": command}))
     }
+    /// Until the end, or until the runtime says that the file has to be chosen again.
     fn import(&self, file: &Path, each: impl Fn(u64)) {
         let preview = self.exchange(json!({"action": "inspect", "path": file}));
         let source = preview["result"]["preview"]["source"].clone();
         let mut offset = json!(0);
         while !offset.is_null() {
             let reply = self.exchange(json!({"action": "import", "source": source, "language": null, "packageId": ENGLISH, "offset": offset}));
+            if reply["code"] == "exchange_stale" {
+                return;
+            }
             assert_eq!(reply["type"], "exchange", "{preview} {reply}");
             offset = reply["result"]["progress"]["next"].clone();
             each(offset.as_u64().unwrap_or(u64::MAX));
@@ -523,6 +527,7 @@ fn b01_a_restore_in_the_middle_of_an_import_loses_nothing_of_either_profile() {
     assert_eq!(restored["type"], "backup", "{restored}");
     assert_eq!((app.lost_media(), app.sound()), (0, "ok".into()));
     let now = app.items();
+    assert_eq!(now, 1, "nothing of the import reaches the restored profile");
     assert_eq!(app.restore(None)["type"], "backup");
     println!("after undo {}", app.items());
     assert_eq!(app.lost_media(), 0);

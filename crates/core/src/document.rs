@@ -2,6 +2,9 @@
 use crate::AnalyzedToken;
 use serde::{Deserialize, Serialize};
 
+/// How large a picture in a document may be: what is imported can also be shown.
+pub const DOCUMENT_PICTURE_BYTES: u32 = 8 * 1024 * 1024;
+
 macro_rules! model {
     ($name:ident { $($field:ident : $ty:ty),* $(,)? }) => {
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

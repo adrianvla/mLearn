@@ -59,6 +59,12 @@ export function createConversationClient(request: (request: Request, signal?: Ab
       if (r.kind !== 'conversations' || r.page.items.some(item => item.discarded)) throw malformed();
       ordered(r.page.items, after, r.page.next); return r.page;
     },
+    async latestConversation(signal?: AbortSignal) {
+      const r = await read({ action: 'latest_conversation' }, signal);
+      if (r.kind !== 'conversations' || r.page.items.length > 1 || r.page.items.some(item => item.discarded)) throw malformed();
+      const chat = r.page.items[0];
+      return chat ? { chat, preview: r.page.previews[0] } : null;
+    },
     async conversation(id: string) {
       const r = await read({ action: 'get_conversation', id });
       if (r.kind !== 'conversation' || r.conversation.id !== id) throw malformed();

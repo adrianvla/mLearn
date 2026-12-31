@@ -225,7 +225,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       let body = '', size = 0;
       for await (const chunk of request) {
         size += chunk.length;
-        if (size > 262144) throw new Error('QA transport request exceeds its bound');
+        // The runtime checks what each kind of request may be; the longest carries a recording.
+        if (size > 3 * 1024 * 1024) throw new Error('QA transport request exceeds its bound');
         body += chunk;
       }
       const value = JSON.parse(body);

@@ -14,6 +14,7 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate
 quick-xml = "=0.42.0"
 percent-encoding = "2"
 cssparser = "=0.37.0"
+mlearn-core = { path = "../core" }
 mlearn-language-host = { path = "../language-host" }
 mlearn-document-pdf-guest = { path = "../document-pdf-guest" }
 

@@ -4,7 +4,9 @@ use crate::{check_version, ProfileStore, StorageError};
 use mlearn_core::{AuthoredMedia, BackupCounts};
 use rusqlite::{
     backup::{Backup, StepResult},
-    params, Connection, OpenFlags, OptionalExtension,
+    params, params_from_iter,
+    types::Value,
+    Connection, OpenFlags, OptionalExtension,
 };
 use std::{collections::BTreeSet, path::Path};
 
@@ -76,7 +78,7 @@ impl ProfileStore {
     }
 
     /// Replaces everything in this profile by a checked copy, or changes nothing. Installed
-    /// languages and the school sign-in belong to this device and stay. `previous` names the copy
+    /// languages and the school accounts with their sign-in belong to this device and stay. `previous` names the copy
     /// of the replaced profile.
     pub fn replace_from(
         &mut self,
@@ -86,12 +88,12 @@ impl ProfileStore {
         // Opening checks its version before it replaces anything.
         let mut staged = ProfileStore::open(path)?;
         let plugins = self.plugin_manifests()?;
-        let mut statement = self
-            .connection
-            .prepare("SELECT id,token FROM managed_accounts")?;
+        let mut statement = self.connection.prepare(
+            "SELECT id,issuer,subject,token,policy,detail FROM managed_accounts ORDER BY rowid",
+        )?;
         let accounts = statement
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<Vec<(String, String)>, _>>()?;
+            .query_map([], |r| (0..6).map(|column| r.get(column)).collect())?
+            .collect::<Result<Vec<Vec<Value>>, _>>()?;
         drop(statement);
         let tx = staged.connection.transaction()?;
         tx.execute("DELETE FROM plugins", [])?;
@@ -101,10 +103,12 @@ impl ProfileStore {
                 params![id, manifest],
             )?;
         }
-        for (id, token) in accounts {
+        for account in accounts {
+            // A row that is there is not replaced: its assignments would go with it.
             tx.execute(
-                "UPDATE managed_accounts SET token=?2 WHERE id=?1",
-                params![id, token],
+                "INSERT INTO managed_accounts(id,issuer,subject,token,policy,detail) VALUES(?1,?2,?3,?4,?5,?6)
+                 ON CONFLICT(id) DO UPDATE SET token=excluded.token,policy=excluded.policy,detail=excluded.detail",
+                params_from_iter(account),
             )?;
         }
         // This device goes back in time. What it does from here on is another history than the one

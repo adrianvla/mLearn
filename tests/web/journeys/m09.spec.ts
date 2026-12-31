@@ -1,4 +1,5 @@
 import { test, expect, enableDeveloperMode } from './fixture';
+import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { createConversation, memory, openMessenger, sendMessage, tools } from './messenger';
 
 // PLAN M09 Review: reuse a person across a Thread and Room, integrate selected continuity,
@@ -85,4 +86,22 @@ test('M09 Rooms keep shared history, witness-limited memory and the canon bounda
   await page.getByRole('button', { name: 'Delete message', exact: true }).click();
   await expect(history.getByText('Hello Ana', { exact: true })).toHaveCount(0);
   expect(await memory(page, 'Ana')).not.toContain('Hello Ana');
+
+  // What was said long ago is one press away, not gone.
+  const client = createRuntimeBrowserClient(nativeCore);
+  const room = (await client.conversations()).items.find(chat => chat.kind === 'room')!;
+  for (let round = 0; round < 21; round++) {
+    const sent = await client.sendConversationTurn(client.prepareConversationTurn(
+      await client.conversation(room.id), room.participants[0]!, `News ${round}`, null, []));
+    await expect.poll(async () => (await client.conversationGeneration(sent.id)).status).toBe('complete');
+  }
+  await tools(page);
+  await page.getByRole('button', { name: 'What people remember', exact: true }).click();
+  const remembered = page.getByRole('dialog', { name: 'What people remember', exact: true });
+  await expect(remembered.getByText('News 20', { exact: true })).toBeVisible();
+  await expect(remembered.getByText('Ana, how is the cafe today?', { exact: true })).toHaveCount(0);
+  await remembered.getByRole('button', { name: 'Older messages', exact: true }).click();
+  await expect(remembered.getByText('Ana, how is the cafe today?', { exact: true })).toBeVisible();
+  await expect(remembered.getByText('News 20', { exact: true })).toHaveCount(1);
+  await expect(remembered.getByRole('button', { name: 'Older messages', exact: true })).toHaveCount(0);
 });

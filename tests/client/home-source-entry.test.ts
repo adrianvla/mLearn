@@ -54,7 +54,7 @@ function bundleHomeScreen() {
                 const client = {
                   snapshot: async () => ({ installedPlugins: window.installed ? [english] : [], packageIssues: [] }),
                   recentSources: async () => [], recentDocuments: async () => [],
-                  conversations: async () => ({ items: [], previews: [] }),
+                  latestConversation: async () => null,
                 };
                 const host = { available: true, client };
                 export const useRuntime = () => host;
