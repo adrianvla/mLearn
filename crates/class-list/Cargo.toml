@@ -1,0 +1,43 @@
+[package]
+name = "mlearn-class-list"
+version = "0.1.0"
+edition = "2024"
+license-file = "../../LICENSE"
+publish = false
+
+# Keep the crate's dependency resolution out of the application's Cargo.lock.
+[workspace]
+
+[[bin]]
+name = "class-list"
+path = "src/main.rs"
+
+[dependencies]
+mlearn-core = { path = "../core" }
+mlearn-language-host = { path = "../language-host" }
+clap = { version = "4", features = ["derive"] }
+csv = "1"
+encoding_rs = "0.8"
+flate2 = "1"
+quick-xml = "0.42"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+unicode-normalization = "0.1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# The interpreter runs the language package; unoptimized it is too slow to use.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+[profile.dev.package.wasmi_collections]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

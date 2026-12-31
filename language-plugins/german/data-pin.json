@@ -1,0 +1,158 @@
+{
+  "sources": [
+    {
+      "file": "gsd-train.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-train.conllu",
+      "keep": "whole",
+      "use": "building",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 19637803,
+      "sha256": "6cb1b600029292fb7bf60531a1d6d7824544791d732c0f7abae8102a2ac337bf"
+    },
+    {
+      "file": "gsd-dev.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-dev.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 904919,
+      "sha256": "01e8e674973592747ffe9a8c77fcf9d2f5936a8484e731ad4f76254318a8952c"
+    },
+    {
+      "file": "gsd-test.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-test.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 1206749,
+      "sha256": "595070aa50b706a91dc66f17c296f7a9a25cbc75269f177c27680fb1c21528ab"
+    },
+    {
+      "file": "hdt-dev.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-HDT/05a0498382b509747f9f5385cad627ee02837433/de_hdt-ud-dev.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "Annotation CC BY-SA 4.0, text for academic use",
+      "attribution": "Universal Dependencies, German HDT, release 2.19; text from heise.de",
+      "byteLength": 24548547,
+      "sha256": "4f5572e341b2333d069643215247c767a75dbbbe6977efa95091ac459e9a7231"
+    },
+    {
+      "file": "hdt-test.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-HDT/05a0498382b509747f9f5385cad627ee02837433/de_hdt-ud-test.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "Annotation CC BY-SA 4.0, text for academic use",
+      "attribution": "Universal Dependencies, German HDT, release 2.19; text from heise.de",
+      "byteLength": 24939130,
+      "sha256": "ebfc12668fdd968cc470169443216417364b1111abf6a79f2ba36df5a9976ada"
+    },
+    {
+      "file": "subtitle-frequency.txt",
+      "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/de/de_full.txt",
+      "keep": "whole",
+      "use": "building",
+      "license": "CC BY-SA 4.0",
+      "attribution": "FrequencyWords by Hermit Dave, from OpenSubtitles 2018 (opensubtitles.org, OPUS)",
+      "byteLength": 17479451,
+      "sha256": "a5fc13f4efaaf70fd9226d11295fd3cd4c2264852ee1fad22c0abaf64acec8dc"
+    },
+    {
+      "file": "dewiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/dewiktionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6b24b28d-12b115fe\"",
+      "keep": "german-lines",
+      "use": "building",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "German Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 1028327,
+        "sha256": "0616f489a22ad529375119c3253787c92ee56b2bb09676e8afefd0916b75b3c9"
+      },
+      "byteLength": 313595390,
+      "sha256": "509e57bd4a92ae2ff7723634bb38d988d3ca86f7d490495b9ffe241aed27a474"
+    },
+    {
+      "file": "enwiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6ae50298-b7baddb2\"",
+      "keep": "german-lines",
+      "use": "building",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "English Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 371793,
+        "sha256": "308124579326ba058aa93406ede36162e422e2985710d00def89eb10b517eca6"
+      },
+      "byteLength": 3082476978,
+      "sha256": "5ff2c072f8099f2d2ce484bd6957bf179f046d2ad37bc36555edf8bb84cb5291"
+    },
+    {
+      "file": "frwiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/frwiktionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6b24da4a-2d07aa36\"",
+      "keep": "german-lines",
+      "translatedFrom": "fr",
+      "use": "French dictionary",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "French Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 585659,
+        "sha256": "0e9a0cdd724df94cc4bfcab2d5ef9e8060fc6858af76dd4e12dedd8ebd33e020"
+      },
+      "byteLength": 755477046,
+      "sha256": "ae220d95994abb63b7d74746af3cf17533c1286ddb8e51dc743b699b3bc66951"
+    },
+    {
+      "file": "ruwiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/ruwiktionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6b25a37a-12b89a8e\"",
+      "keep": "german-lines",
+      "translatedFrom": "ru",
+      "use": "Russian dictionary",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "Russian Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 126206,
+        "sha256": "0c8f4751efdcd5e201108b2dd0574fd6041b6a36cdd1c105a5f71d784c478f09"
+      },
+      "byteLength": 314088078,
+      "sha256": "27f3424d94d37a7103b7704e265b3e6bc1f39909cfe5903b855886ad5c2226e9"
+    },
+    {
+      "file": "freedict-deu-fra.tar.xz",
+      "url": "https://download.freedict.org/dictionaries/deu-fra/2026.12.07/freedict-deu-fra-2026.12.07.src.tar.xz",
+      "etag": "\"3291f0-662237fa5b92f\"",
+      "keep": "whole",
+      "use": "comparing only",
+      "license": "CC BY-SA 4.0",
+      "attribution": "FreeDict deu-fra 2026.12.07 by Karl Bartel (WikDict), from Wiktionary via DBnary",
+      "byteLength": 3314160,
+      "sha256": "c8b038deaaa1ed743f7263201ad42f95b6ad565975aeabe09931dae6c082f8d0"
+    },
+    {
+      "file": "freedict-deu-rus.tar.xz",
+      "url": "https://download.freedict.org/dictionaries/deu-rus/2026.12.07/freedict-deu-rus-2026.12.07.src.tar.xz",
+      "etag": "\"19eb78-662238edb018e\"",
+      "keep": "whole",
+      "use": "comparing only",
+      "license": "CC BY-SA 4.0",
+      "attribution": "FreeDict deu-rus 2026.12.07 by Karl Bartel (WikDict), from Wiktionary via DBnary",
+      "byteLength": 1698680,
+      "sha256": "1a34bcb0a67ce4f112160d5bae7a17f55251346d8566f3964073083ba1a26003"
+    },
+    {
+      "file": "v29-de-fr-dictionary-freedict.tar.gz",
+      "url": "https://mlearn.kikan.net/language-data/v1/de-fr/dictionary-freedict-d0be57e53877.tar.gz",
+      "keep": "whole",
+      "use": "comparing only",
+      "license": "CC BY-SA 3.0",
+      "attribution": "mLearn v2.9 pack de-fr-dictionary-freedict, from FreeDict deu-fra 2025.11.23",
+      "byteLength": 12311278,
+      "sha256": "d0be57e538773a78d4c5123d7323b9e6265756ec116eb54c66e5877133b93faf"
+    }
+  ]
+}
