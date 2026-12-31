@@ -125,7 +125,16 @@ fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
 /// Cards that Review chose one after the other.
 fn study(store: &mut ProfileStore, device: &str, items: &[ReviewAdmission], at: i64) {
     let limit = items.len() as u32;
-    answer(store, device, items, ReviewMode::Finite { limit }, at);
+    answer(
+        store,
+        device,
+        items,
+        ReviewMode::Finite {
+            limit,
+            package_id: None,
+        },
+        at,
+    );
 }
 
 fn answer(

@@ -90,7 +90,7 @@ fn text(value: &str) -> Shown {
 /// The environment, as the history names it.
 fn place(mode: &ReviewMode) -> &'static str {
     match mode {
-        ReviewMode::Continuous | ReviewMode::Finite { .. } => "review",
+        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => "review",
         ReviewMode::Assessment { .. } => "assessment",
         ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }

@@ -343,7 +343,9 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   async function start(finite: boolean) {
     if (flight.current || failedCommand.current || loading || returnLock.current) return;
-    const value = await execute(client.prepareReviewStart(finite ? { kind: 'finite', limit: Number(limit) } : { kind: 'continuous' }));
+    // Opened from a language, it asks about that one.
+    const language = typeof params.packageId === 'string' && params.packageId ? { packageId: params.packageId } : {};
+    const value = await execute(client.prepareReviewStart(finite ? { kind: 'finite', limit: Number(limit), ...language } : { kind: 'continuous', ...language }));
     if (value && scope.current) router.setParams({ sessionId: value.id });
   }
   async function startAuthored(preview: AuthoredPracticePreview): Promise<boolean> {

@@ -765,14 +765,22 @@ impl Learner {
         let setting = review();
         let seed = u64::try_from(now).unwrap_or(0);
         let spare = (questions.len() < askable.all.len()).then(|| questions.clone());
-        let mut short = shortlist::shortlist(questions, seed, &mut |block| {
-            if self.is_closed() {
-                return None;
-            }
-            let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
-            let choice = self.next(askable, &probes, &setting, now, 0)?;
-            Some(shortlist::named(&choice, &probes, &places))
-        })?;
+        // Review can be about one language, so the best of each are kept.
+        let mut short = shortlist::Short::default();
+        for questions in askable.by_language(questions) {
+            let best = shortlist::shortlist(questions, seed, &mut |block| {
+                if self.is_closed() {
+                    return None;
+                }
+                let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
+                let choice = self.next(askable, &probes, &setting, now, 0)?;
+                Some(shortlist::named(&choice, &probes, &places))
+            })?;
+            short.first.extend(best.first);
+            short.spare.extend(best.spare);
+        }
+        short.first.sort_unstable();
+        short.spare.sort_unstable();
         // The spare ones go on being spare until everything is looked at again.
         short.spare = spare.unwrap_or(short.spare);
         let shorter = Arc::new(askable.with_short(short));
@@ -788,6 +796,7 @@ impl Learner {
     fn end(
         &self,
         askable: &Askable,
+        language: Option<&str>,
         shown: &BTreeSet<LinkEnd>,
         minutes: f64,
         now: i64,
@@ -797,7 +806,8 @@ impl Learner {
             let mut parts = askable.question(*at).parts.iter();
             parts.any(|part| shown.contains(&part.link))
         };
-        let later = (0..askable.all.len()).filter(is_shown);
+        let later = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
+        let later = later.filter(is_shown);
         let (probes, _) = askable.probes(later, &BTreeSet::new(), minutes);
         let choice = self.next(askable, &probes, &review(), now, 0)?;
         Some(if choice.ask.is_empty() {
@@ -828,10 +838,12 @@ impl Learner {
         }
     }
 
-    /// What Review asks next, if anything helps. The same command gets the same choice.
+    /// What Review asks next, if anything helps, about one language if it names one. The same
+    /// command gets the same choice.
     pub fn choose(
         &self,
         packages: &Packages,
+        language: Option<&str>,
         command_id: &str,
         now: i64,
     ) -> Result<Chosen, Failure> {
@@ -842,7 +854,7 @@ impl Learner {
         let until = Instant::now() + PATIENCE;
         loop {
             self.catch_up(&store)?;
-            let chosen = self.take(&store, packages, now, seed, true)?;
+            let chosen = self.take(&store, packages, language, now, seed, true)?;
             if let Some(chosen) = chosen {
                 return Ok(chosen);
             }
@@ -857,6 +869,7 @@ impl Learner {
         &self,
         store: &ProfileStore,
         packages: &Packages,
+        language: Option<&str>,
         now: i64,
         seed: u64,
         may_look: bool,
@@ -871,6 +884,7 @@ impl Learner {
         let (mut is_spare, mut is_whole) = (false, false);
         loop {
             let first = askable.short.first.iter().copied();
+            let first = first.filter(|at| askable.is_of(*at, language));
             let (probes, places) = askable.probes(first, &shown, minutes);
             let Some(choice) = self.next(&askable, &probes, &review(), now, seed) else {
                 return Ok(None);
@@ -900,8 +914,9 @@ impl Learner {
                     askable = shorter;
                     continue;
                 }
-                if askable.all.is_empty()
+                if !askable.has_any(language)
                     && let Some(package) = &askable.missing
+                    && language.is_none_or(|language| language == package)
                 {
                     return Err(Failure::Operation(format!(
                         "Review language package {package} is unavailable; install it and retry"
@@ -911,7 +926,7 @@ impl Learner {
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
                 // Only Review says why it ends.
                 let end = if may_look {
-                    self.end(&askable, &shown, minutes, now)
+                    self.end(&askable, language, &shown, minutes, now)
                 } else {
                     Some(ReviewEnd::NothingHelps)
                 };
@@ -976,17 +991,18 @@ impl Learner {
         seen.is_some_and(|seen| self.is_swept(seen, now))
     }
 
-    /// Whether Review would ask something if it was opened now. Nothing is interrupted by it, so
+    /// Whether Review of a language would ask something if it was opened now. Nothing is interrupted by it, so
     /// anything that helps is enough. The worker looks at everything, so nobody waits for that.
-    pub fn has_question(&self, now: i64) -> Result<bool, Failure> {
+    pub fn has_question(&self, language: &str, now: i64) -> Result<bool, Failure> {
         let store = self.store()?;
         self.catch_up(&store)?;
         let askable = self.askable();
-        if askable.all.is_empty() && askable.missing.is_some() {
+        let language = Some(language);
+        if !askable.has_any(language) && askable.missing.as_deref() == language {
             return Ok(false);
         }
         let packages = held(&self.0.work).packages.clone();
-        let Some(chosen) = self.take(&store, &packages, now, 0, false)? else {
+        let Some(chosen) = self.take(&store, &packages, language, now, 0, false)? else {
             self.problem()?;
             return Err(getting_ready());
         };

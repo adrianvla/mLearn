@@ -43,7 +43,10 @@ fn start(app: &RuntimeExecutor, name: &str) -> ReviewSession {
     let start = ReviewStart {
         command_id: format!("{name}-start"),
         session_id: ReviewSessionId(name.into()),
-        mode: ReviewMode::Finite { limit: 128 },
+        mode: ReviewMode::Finite {
+            limit: 128,
+            package_id: None,
+        },
     };
     review(app, &ReviewCommand::Start { start })
 }

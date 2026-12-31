@@ -188,7 +188,7 @@ pub(crate) fn admit(
                 ReviewMode::CollectionPractice { .. } | ReviewMode::AuthoredPractice { .. } => {
                     vec![ReviewAssistance::Source]
                 }
-                ReviewMode::Continuous
+                ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
                 | ReviewMode::Practice { .. }
                 | ReviewMode::Calibration { .. }
@@ -290,7 +290,7 @@ pub(crate) fn admit(
                     ReviewSessionState::Unavailable
                 }
             }
-            ReviewMode::Continuous
+            ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
@@ -302,7 +302,7 @@ pub(crate) fn admit(
             ReviewMode::CollectionPractice { .. } => (session.state
                 != ReviewSessionState::Complete)
                 .then(|| "Selected Practice work requires preparation".into()),
-            ReviewMode::Continuous
+            ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }

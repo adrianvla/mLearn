@@ -278,9 +278,17 @@ record!(CalibrationQuery {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ReviewMode {
-    Continuous,
+    Continuous {
+        /// Only what belongs to this language. Missing: everything the learner has.
+        #[serde(default, rename = "packageId", skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        package_id: Option<String>,
+    },
     Finite {
         limit: u32,
+        #[serde(default, rename = "packageId", skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        package_id: Option<String>,
     },
     Practice {
         items: Vec<PracticeItem>,
@@ -320,7 +328,7 @@ impl ReviewMode {
     #[must_use]
     pub const fn is_scheduled(&self) -> bool {
         match self {
-            Self::Continuous | Self::Finite { .. } => true,
+            Self::Continuous { .. } | Self::Finite { .. } => true,
             Self::Practice { .. }
             | Self::TargetPractice { .. }
             | Self::CollectionPractice { .. }

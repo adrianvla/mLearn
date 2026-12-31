@@ -143,7 +143,15 @@ struct Review<'a> {
 
 impl<'a> Review<'a> {
     fn start(app: &'a RuntimeExecutor, id: &str) -> Self {
-        let start = json!({"commandId": format!("start-{id}"), "sessionId": id, "mode": {"kind": "continuous"}});
+        Self::start_as(app, id, json!({"kind": "continuous"}))
+    }
+
+    fn start_in(app: &'a RuntimeExecutor, id: &str, package: &str) -> Self {
+        Self::start_as(app, id, json!({"kind": "continuous", "packageId": package}))
+    }
+
+    fn start_as(app: &'a RuntimeExecutor, id: &str, mode: Value) -> Self {
+        let start = json!({"commandId": format!("start-{id}"), "sessionId": id, "mode": mode});
         let command = json!({"kind": "start", "start": start});
         let reply = call(app, json!({"type": "review", "command": command}));
         let session = reply["commit"]["session"].clone();
@@ -879,7 +887,7 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     let packages = held(&settled.0.work).packages.clone();
     // Questions of the same worth take turns, and the name of a command decides whose it is.
     let asked = |turn: &usize| {
-        let chosen = settled.choose(&packages, &format!("start-{turn}"), now_ms());
+        let chosen = settled.choose(&packages, None, &format!("start-{turn}"), now_ms());
         let task = chosen.unwrap().admission?.task?;
         Some(match task.response_spec {
             ResponseSpec::TypedText { .. } => "typed",
@@ -907,6 +915,32 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     review.send("submit", json!({"response": response}));
     let part = saved(profile.path(), "answer/1")[0]["parts"][0].clone();
     assert_eq!((&part["got"], &part["judge"]), (&json!("wrong"), &json!("check")));
+}
+
+#[test]
+fn home_offers_review_of_the_language_that_is_learned_and_it_stays_there() {
+    let profile = NativeTestProfile::new();
+    let plugins = vec![tide_plugin(), compiled_plugin(ENGLISH)];
+    let runtime = Runtime::open(profile.path(), CodePolicy::MobileBundled, None, plugins);
+    let app = RuntimeExecutor::new(runtime.unwrap());
+    save(&app, "boat");
+    assert_eq!(next_step_of(&app, TIDE), "review");
+    assert_eq!(next_step_of(&app, ENGLISH), "defer");
+    save_grammar(&app);
+    assert_eq!(next_step_of(&app, ENGLISH), "review");
+
+    let mut review = Review::start_in(&app, "one", TIDE);
+    assert_eq!(review.session["encounter"]["packageId"], TIDE);
+    review.answer("fluent");
+    review.send("next", json!({}));
+    assert!(review.is_over(), "English still has a question");
+    assert_eq!(next_step_of(&app, TIDE), "defer");
+
+    let other = Review::start_in(&app, "two", ENGLISH);
+    assert_eq!(other.session["encounter"]["packageId"], ENGLISH);
+    // What was begun in one language is not the next step in another.
+    assert_eq!(next_step_of(&app, ENGLISH), "resume");
+    assert_eq!(next_step_of(&app, TIDE), "defer");
 }
 
 #[test]
@@ -1016,8 +1050,12 @@ fn what_another_device_says_is_unknown_is_asked_here() {
 
 /// What Home names as the next step.
 fn next_step(app: &RuntimeExecutor) -> Value {
+    next_step_of(app, TIDE)
+}
+
+fn next_step_of(app: &RuntimeExecutor, package: &str) -> Value {
     learner(app);
-    let next = json!({"type": "learning_decision", "packageId": TIDE, "outcomeId": null});
+    let next = json!({"type": "learning_decision", "packageId": package, "outcomeId": null});
     let decision = call(app, next)["decision"].clone();
     assert_eq!(decision["gettingReady"], false, "{decision}");
     decision["action"]["kind"].clone()
@@ -1140,7 +1178,7 @@ fn a_plan_that_passes_while_the_app_is_open_leaves_what_was_answered() {
     plan(&app, profile.path(), &["wave"], 14);
     let settled = learner(&app);
     let packages = held(&settled.0.work).packages.clone();
-    let chosen = |now| settled.choose(&packages, "one", now).unwrap();
+    let chosen = |now| settled.choose(&packages, None, "one", now).unwrap();
     assert_eq!(chosen(now_ms()).goals, [&format!("{TIDE}:list"), "own"]);
     let later = chosen(now_ms() + 20 * DAY);
     assert_eq!(later.goals, ["own"]);
@@ -1163,7 +1201,7 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     assert_eq!(settled.askable().mark, store.candidate_mark().unwrap());
     let packages = held(&settled.0.work).packages.clone();
     let is_asked = || {
-        let chosen = settled.take(&store, &packages, now_ms(), 1, true);
+        let chosen = settled.take(&store, &packages, None, now_ms(), 1, true);
         chosen.unwrap().map(|chosen| chosen.admission.is_some())
     };
     assert_eq!(is_asked(), None);
@@ -1209,12 +1247,12 @@ fn home_does_not_wait_for_ever_for_a_card_its_package_goes_on_refusing() {
         matches!(answer, Err(Failure::Protocol("getting_ready", _)))
     };
     refuse_all(&settled);
-    assert!(is_waiting(settled.has_question(now_ms())));
+    assert!(is_waiting(settled.has_question(TIDE, now_ms())));
     // The worker reads it again, and it is still refused.
     learner(&app);
     refuse_all(&settled);
     for _ in 0..2 {
-        assert!(!settled.has_question(now_ms()).unwrap());
+        assert!(!settled.has_question(TIDE, now_ms()).unwrap());
         assert!(held(&settled.0.work).changed.is_empty());
     }
 }
@@ -1232,12 +1270,12 @@ fn home_leaves_looking_at_everything_to_the_worker() {
     // A long list keeps only what can win, and that was nothing.
     let through = settled.askable().with_short(shortlist::Short::default());
     *settled.0.askable.write().unwrap() = Arc::new(through);
-    assert!(!settled.has_question(now_ms()).unwrap());
+    assert!(!settled.has_question(TIDE, now_ms()).unwrap());
     held(&settled.0.swept).0 -= STALE_MS;
-    let answer = settled.has_question(now_ms());
+    let answer = settled.has_question(TIDE, now_ms());
     assert!(matches!(answer, Err(Failure::Protocol("getting_ready", _))));
     learner(&app);
-    assert!(!settled.has_question(now_ms()).unwrap());
+    assert!(!settled.has_question(TIDE, now_ms()).unwrap());
 }
 
 #[test]
@@ -1355,7 +1393,7 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     missed(-DAY);
     learner(&app);
     let packages = held(&settled.0.work).packages.clone();
-    let later = settled.choose(&packages, "later", ahead + 60_000).unwrap();
+    let later = settled.choose(&packages, None, "later", ahead + 60_000).unwrap();
     assert!(later.admission.is_some());
 }
 

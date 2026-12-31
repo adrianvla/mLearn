@@ -533,7 +533,11 @@ export type SourcePracticeTarget = { targetId: string, source: SourceAnchor, };
 
 export type CalibrationQuery = { packageId: string, capability: string, filter: CollectionFilter, limit: number, };
 
-export type ReviewMode = { "kind": "continuous" } | { "kind": "finite", limit: number, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
+export type ReviewMode = { "kind": "continuous",
+/**
+ * Only what belongs to this language. Missing: everything the learner has.
+ */
+packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
 
 export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable" | "stopped";
 

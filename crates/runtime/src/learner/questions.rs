@@ -376,6 +376,24 @@ impl Askable {
         .collect()
     }
 
+    pub fn has_any(&self, language: Option<&str>) -> bool {
+        (0..self.all.len()).any(|at| self.is_of(at, language))
+    }
+
+    pub fn by_language(&self, questions: Vec<usize>) -> impl Iterator<Item = Vec<usize>> {
+        let mut each: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for at in questions {
+            let language = package_of(&self.all[at].0.candidate);
+            each.entry(language).or_default().push(at);
+        }
+        each.into_values()
+    }
+
+    /// Whether a question is about this language. No language: about any.
+    pub fn is_of(&self, at: usize, language: Option<&str>) -> bool {
+        language.is_none_or(|language| package_of(&self.all[at].0.candidate) == language)
+    }
+
     pub fn question(&self, at: usize) -> &Question {
         let (subject, place) = &self.all[at];
         &subject.told.questions[*place]

@@ -503,6 +503,13 @@ test('Word Practice validates explicit membership and preserves a prepared selec
   }
 });
 
+test('Review can be about one language', () => {
+  const started = (mode: object) => isReviewCommand({ kind: 'start', start: { commandId: 'id', sessionId: 's', mode } });
+  assert.equal(started({ kind: 'continuous', packageId: 'package' }), true);
+  assert.equal(started({ kind: 'finite', limit: 5, packageId: 'package' }), true);
+  assert.equal(started({ kind: 'continuous', packageId: '' }), false);
+});
+
 test('Review takes a question that the package checks', () => {
   const checked = { ...session, encounter: typedEncounter };
   assert.equal(isReviewResponse({ type: 'review_session', session: checked }), true);

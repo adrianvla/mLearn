@@ -166,11 +166,12 @@ function responseMatchesTask(specification: ResponseSpec, response: TaskResponse
       && specification.options.some(option => option.id === response.id);
   }
 }
+const language = (value: object) => 'packageId' in value && text(value.packageId) ? ['packageId'] : [];
 function mode(value: unknown): value is ReviewMode {
   if (!object(value)) return false;
   switch (value.kind) {
-    case 'continuous': return record(value, ['kind']);
-    case 'finite': return record(value, ['kind', 'limit']) && positive(value.limit) && value.limit <= 128;
+    case 'continuous': return record(value, ['kind', ...language(value)]);
+    case 'finite': return record(value, ['kind', 'limit', ...language(value)]) && positive(value.limit) && value.limit <= 128;
     case 'authored_practice': return record(value, ['kind', 'materialId', 'materialRevision', 'packageRevision', 'fingerprint'])
       && text(value.materialId) && !value.materialId.includes('\0') && positive(value.materialRevision)
       && text(value.packageRevision) && text(value.fingerprint, 64) && /^[a-f0-9]{64}$/.test(value.fingerprint);

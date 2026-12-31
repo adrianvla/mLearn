@@ -44,6 +44,8 @@ pub(super) struct ReviewWork {
     guest: Arc<GuestGate>,
     /// The question that was just missed again, without its guesses.
     missed: Option<MixUpQuestion>,
+    /// The only language Review may choose from.
+    language: Option<String>,
 }
 
 /// What a Review command has to save.
@@ -90,13 +92,16 @@ impl Runtime {
         }
         let now = now()?;
         let mut missed = None;
+        let mut language = None;
         match &command {
             ReviewCommand::CaptureResponse { .. } => {
                 return self.prepare_review_capture(command, cancellation);
             }
             ReviewCommand::Start { start } => match &start.mode {
-                ReviewMode::Continuous => {}
-                ReviewMode::Finite { limit } if (1..=128).contains(limit) => {}
+                ReviewMode::Continuous { package_id } => language.clone_from(package_id),
+                ReviewMode::Finite { limit, package_id } if (1..=128).contains(limit) => {
+                    language.clone_from(package_id);
+                }
                 ReviewMode::Finite { .. } => {
                     return Err(Failure::Protocol(
                         "invalid_review",
@@ -174,7 +179,8 @@ impl Runtime {
                     ));
                 }
                 match session.mode {
-                    ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                    ReviewMode::Continuous { package_id }
+                    | ReviewMode::Finite { package_id, .. } => language = package_id,
                     ReviewMode::CollectionPractice { .. } => {
                         if self
                             .store
@@ -233,6 +239,7 @@ impl Runtime {
             learner: self.learner.learner.clone(),
             guest: Arc::clone(&self.guest),
             missed,
+            language,
         }))))
     }
 
@@ -305,7 +312,7 @@ impl Runtime {
                 ReviewMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
                 }
-                ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
             }
         }
         let admissions = match ready {
@@ -383,7 +390,11 @@ impl ReviewWork {
                     ReviewCommand::Next { mutation } => &mutation.command_id,
                     _ => return Err(Failure::Operation("Invalid Review admission action".into())),
                 };
-                let chosen = self.learner.choose(&self.packages, command_id, now_ms())?;
+                let chosen = {
+                    let language = self.language.as_deref();
+                    self.learner
+                        .choose(&self.packages, language, command_id, now_ms())?
+                };
                 ReviewReady::Chosen(Box::new(chosen))
             }
         })
@@ -472,7 +483,7 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
+                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
             }
         }
         let ReviewCommand::Next { mutation } = &self.command else {

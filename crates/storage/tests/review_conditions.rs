@@ -47,7 +47,7 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         &mut store,
         "audio-session",
         &[item.clone()],
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
 
     // When the final authored reference is removed and the profile restarts.
@@ -87,7 +87,12 @@ fn pause_interrupts_only_nonterminal_audio_and_resume_retains_exact_conditions()
         let mut item = admission(&mut store, "audio");
         item.probe.direction = ReviewDirection::Audio;
         item.probe.required_media = Some(AuthoredMediaId("audio".into()));
-        let mut session = start(&mut store, "s", &[item], ReviewMode::Continuous);
+        let mut session = start(
+            &mut store,
+            "s",
+            &[item],
+            ReviewMode::Continuous { package_id: None },
+        );
         let encounter_id = session.encounter.as_ref().unwrap().id.clone();
         if matches!(
             delivery,
@@ -157,7 +162,7 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
     for (index, delivery) in [
         ReviewDelivery::Started,
@@ -218,7 +223,10 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Finite { limit: 1 },
+        ReviewMode::Finite {
+            limit: 1,
+            package_id: None,
+        },
     );
     let session = store
         .review_apply(
@@ -264,7 +272,7 @@ fn unfinished_disclosure_survives_switching_sessions() {
         &mut store,
         "one",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous,
+        ReviewMode::Continuous { package_id: None },
     );
     let original = reveal(&mut store, &original, "original-reveal");
     let peer = start(

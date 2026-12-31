@@ -14,7 +14,7 @@ fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), Storag
             selection_id,
             capabilities,
         } => Ok((selection_id, capabilities)),
-        ReviewMode::Continuous
+        ReviewMode::Continuous { .. }
         | ReviewMode::Finite { .. }
         | ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }

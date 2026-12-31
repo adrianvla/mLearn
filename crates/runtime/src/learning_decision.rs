@@ -14,8 +14,8 @@ pub(super) enum Question {
     Ready,
     Chances(LinkChanceQuery),
     Learning,
-    /// The decision without Review, and whether Review may be a part of it.
-    Decision(Box<LearningDecision>, bool),
+    /// The decision without Review, and the language that Review may ask about.
+    Decision(Box<LearningDecision>, Option<String>),
 }
 
 pub(super) struct LearnerWork {
@@ -35,10 +35,10 @@ impl LearnerWork {
             Question::Learning => Response::Learning {
                 report: self.learner.learning()?,
             },
-            Question::Decision(decision, may_ask) => {
+            Question::Decision(decision, language) => {
                 let mut decision = (**decision).clone();
-                if *may_ask {
-                    match self.learner.has_question(now_ms()) {
+                if let Some(language) = language {
+                    match self.learner.has_question(language, now_ms()) {
                         Ok(true) => {
                             let other =
                                 std::mem::replace(&mut decision.action, LearningAction::Review);
@@ -105,8 +105,11 @@ impl Runtime {
             let mut capabilities = package.manifest.capabilities.iter();
             capabilities.any(|capability| capability == "ask")
         });
-        let resume = self.store.unfinished_review().map_err(storage_failure)?;
-        let may_ask = resume.is_none() && learning_available;
+        let resume = self
+            .store
+            .unfinished_review(package_id)
+            .map_err(storage_failure)?;
+        let asks = (resume.is_none() && learning_available).then(|| package_id.to_owned());
         let mut options: Vec<_> = resume
             .map(|session_id| LearningAction::Resume { session_id })
             .into_iter()
@@ -126,7 +129,7 @@ impl Runtime {
             deadline: goal.and_then(|goal| goal.deadline),
             learning_available,
         };
-        self.ask_learner(Question::Decision(Box::new(decision), may_ask))
+        self.ask_learner(Question::Decision(Box::new(decision), asks))
     }
 
     fn immersion_options(&self, package: &str) -> Result<Vec<LearningAction>, Failure> {

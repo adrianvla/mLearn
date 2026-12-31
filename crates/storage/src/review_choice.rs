@@ -53,7 +53,7 @@ impl ProfileStore {
             ReviewCommand::Start { start } => {
                 let mut session = open_session(&tx, start)?;
                 session.total = match start.mode {
-                    ReviewMode::Finite { limit } => Some(limit),
+                    ReviewMode::Finite { limit, .. } => Some(limit),
                     _ => None,
                 };
                 session
@@ -75,8 +75,8 @@ impl ProfileStore {
             _ => return Err(StorageError::Invalid("Nothing is chosen for this".into())),
         };
         let is_open = match session.mode {
-            ReviewMode::Continuous => true,
-            ReviewMode::Finite { limit } => (1..=128).contains(&limit),
+            ReviewMode::Continuous { .. } => true,
+            ReviewMode::Finite { limit, .. } => (1..=128).contains(&limit),
             _ => false,
         };
         if !is_open {
