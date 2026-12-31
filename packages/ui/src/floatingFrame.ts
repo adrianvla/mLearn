@@ -42,3 +42,33 @@ export function floatingFrame({ window, right, line, keep, textScale }: {
     const taller = below.height >= above.height ? below : above;
     return taller.height >= readable / 2 ? taller : opposite;
 }
+
+/** The height of the one line a panel gives way to. */
+const foldedHeight = 62;
+
+/** Where a floating panel stands on a window too narrow for it to stand beside anything: next to the line, on the side
+ * with more room, and above the area that stays free. Without a readable part on either side it folds into one line
+ * while the learner writes; otherwise it takes the whole column, since it says the line itself. */
+export function narrowFrame({ window, top: inset, line, keep, writing, textScale }: {
+    readonly window: { readonly width: number; readonly height: number };
+    /** What the system takes at the top of the window. */
+    readonly top: number;
+    readonly line: Box;
+    readonly keep: Box | null;
+    readonly writing: boolean;
+    readonly textScale: number;
+}) {
+    const width = Math.min(600, window.width - 2 * edge);
+    const left = (window.width - width) / 2;
+    const first = inset + edge, last = (keep?.y ?? window.height) - edge;
+    const isInView = line.y < last && line.y + line.height > first;
+    const start = isInView ? line.y + line.height + edge : last;
+    const end = isInView ? line.y - edge : last;
+    const isAbove = end - first >= last - start;
+    const room = isAbove ? end - first : last - start;
+    const at = (height: number) => ({ left, width, height, top: isAbove ? Math.max(first, end - height) : start });
+    const readable = 200 * textScale;
+    if (room >= readable) return { ...at(Math.min(room, Math.max(readable, window.height * 0.46))), isFolded: false };
+    return writing ? { ...at(foldedHeight), isFolded: true }
+        : { left, width, top: first, height: last - first, isFolded: false };
+}

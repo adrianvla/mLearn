@@ -41,11 +41,13 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned &
   tooltip?: string;
   /** Position inside a row of buttons that share one outline. */
   joined?: 'start' | 'middle' | 'end';
+  /** The label stays on one line, for a heading of any length. */
+  singleLine?: boolean;
   /** Secondary chrome: muted until the pointer reaches it. */
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, singleLine = false, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const ground = useContext(ControlGround);
   const surface = ownSurface ?? ground;
@@ -102,7 +104,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
         {items ? <><View style={styles.items}><BulletList writing={writing} quotes={quotes} items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
-          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
+          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
         {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Words> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}

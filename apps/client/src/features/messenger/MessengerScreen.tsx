@@ -127,10 +127,17 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   // The tail scroll this screen last issued; its scroll event is not the learner leaving the tail.
   const requested = useRef<{ readonly offset: number; readonly height: number } | null>(null);
   function toTail(height = position.current.height, viewport = position.current.viewport) {
-    const offset = Math.max(0, height - viewport);
+    scrollTo(Math.max(0, height - viewport), height);
+  }
+  /** Our own scroll, which is not the learner's. The list says where it is a moment later, and may be laid out again
+   * before that. */
+  function scrollTo(offset: number, height = position.current.height) {
     requested.current = { offset, height };
+    position.current.y = Math.min(offset, Math.max(0, height - position.current.viewport));
     list.current?.scrollToOffset({ offset, animated: false });
   }
+  /** Whether the end was followed when the list was laid out last. */
+  const laidOut = useRef(following);
   const prepend = useRef<{ id: string; y: number } | null>(null);
   const rows = useRef(new Map<string, View>());
   const visibleIds = useRef<string[]>([]);
@@ -444,10 +451,15 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           maintainVisibleContentPosition={Platform.OS === 'web' ? undefined : { minIndexForVisible: 0 }}
           onLayout={event => {
             const { height } = event.nativeEvent.layout;
-            const resized = position.current.viewport !== height;
+            const before = position.current.viewport, resized = before !== height;
             position.current.viewport = height;
             // A notice or a taller composer takes its room here; the newest message stays in view above it.
             if (resized && heldAtTail) toTail();
+            // Further up, what stood just above the field stays there, such as a word that is being explained while the
+            // keyboard opens. "Latest" comes and goes while the learner scrolls, and must not move what they scroll.
+            else if (resized && before && laidOut.current === following && !prepend.current)
+              scrollTo(Math.max(0, position.current.y + before - height));
+            laidOut.current = following;
           }}
           onScroll={event => {
             const y = event.nativeEvent.contentOffset.y;
@@ -460,8 +472,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               if (following && y < tail - 1) toTail(event.nativeEvent.contentSize.height, event.nativeEvent.layoutMeasurement.height);
             }
             // Content growth can emit a scroll event without moving the view.
-            // That is not the learner leaving the live tail.
-            else if (y !== position.current.y)
+            // That is not the learner leaving the live tail. Nor is our own scroll, seen after the list or its content
+            // took another size that is not laid out here yet: the layout then finds the tail again.
+            else if (y !== position.current.y
+              && Math.abs(event.nativeEvent.layoutMeasurement.height - position.current.viewport) < 1
+              && Math.abs(event.nativeEvent.contentSize.height - position.current.height) < 1)
               setFollowing(!messenger.historyQuery && tail - y < 64);
             position.current.y = y;
           }}

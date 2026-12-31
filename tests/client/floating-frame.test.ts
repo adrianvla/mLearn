@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { floatingFrame } from '../../packages/ui/src/floatingFrame';
+import { floatingFrame, narrowFrame } from '../../packages/ui/src/floatingFrame';
 
 type Box = { x: number; y: number; width: number; height: number };
 const window = { width: 1280, height: 900 };
@@ -62,4 +62,23 @@ test('a second area, such as the field the learner writes in, stays free too, an
 test('a second area the panel does not reach changes nothing', () => {
   const line = { x: 900, y: 300, width: 30, height: 200 };
   assert.deepEqual(floatingFrame({ window, right: window.width, line, keep: { x: 600, y: 760, width: 680, height: 140 }, textScale: 1 }), place(line));
+});
+
+test('on a narrow window the panel stands next to its line, clear of the field, and folds only while the learner writes without room', () => {
+  const on = (height: number, line: Box, field: number, writing: boolean) => narrowFrame({ window: { width: 390, height }, top: 0, line,
+    keep: { x: 0, y: field, width: 390, height: height - field }, writing, textScale: 1 });
+  const low = { x: 20, y: 580, width: 200, height: 44 }, high = { x: 20, y: 100, width: 200, height: 44 };
+  for (const writing of [true, false]) for (const line of [low, high]) {
+    const frame = on(844, line, 700, writing);
+    assert.equal(frame.isFolded, false);
+    assert.ok(frame.height >= 200 && frame.top >= 12 && frame.top + frame.height <= 688);
+    assert.equal(covers(frame, line), false);
+  }
+  const tight = { x: 20, y: 140, width: 200, height: 44 };
+  const folded = on(508, tight, 243, true);
+  assert.equal(folded.isFolded, true);
+  assert.equal(covers(folded, tight), false);
+  assert.ok(folded.top + folded.height <= 231);
+  const whole = on(508, tight, 243, false);
+  assert.deepEqual([whole.isFolded, whole.top, whole.height], [false, 12, 219]);
 });

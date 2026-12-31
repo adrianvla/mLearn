@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
-import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { Keyboard, Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -17,7 +17,7 @@ import { WritingScope } from './primitives/Writing';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-import { floatingFrame } from './floatingFrame';
+import { floatingFrame, narrowFrame } from './floatingFrame';
 
 /** Closes the panel on screen: a second one takes its place, they never stack. */
 let closeShown: (() => void) | null = null;
@@ -33,8 +33,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     title: string;
     /** What the panel is called in its controls and test ids. */
     name?: 'Inspector' | 'Explanation';
-    /** Beside the source, which stays usable: a pointer window gets a fixed frame at its upper left, any other the sheet.
-     * Its size never follows its content. */
+    /** Beside the source, which stays usable: a pointer window gets a fixed frame at its upper left, any other the sheet,
+     * or a frame next to its line where the anchor names an area to keep free. Its size never follows its content. */
     floating?: boolean;
     /** Whether another panel takes this one's place as it closes; otherwise focus returns to the word. */
     handsOver?: () => boolean;
@@ -69,7 +69,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const solid = opaque || theme.shell.light;
     const insets = useSafeAreaInsets();
     // A touch device gets one bottom drawer at any width; a pointer window keeps the anchored panel.
-    const drawer = useFormFactor() !== 'desktop';
+    // A sheet would lie over the area that stays free, so there the panel stands next to its line instead.
+    const besideArea = floating && !!anchor.keepFree;
+    const drawer = useFormFactor() !== 'desktop' && !besideArea;
     const { lift, setLift } = useSourceLift();
     const [raised, setRaised] = useState(false);
     const [panelHeight, setPanelHeight] = useState(0);
@@ -87,10 +89,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // That pushes the source up, a moment later, so the line is read again with every such move. When the learner
     // scrolls instead, the panel keeps its place, also if a control appears beside the field.
     const [keep, setKeep] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+    // Whether the learner writes in that area.
+    const [writes, setWrites] = useState(false);
+    // Whether the keyboard is open for a field of the panel instead.
+    const asks = useRef(false);
+    const placedFor = useRef<number | null>(null);
     useLayoutEffect(() => {
         const area = floating ? anchor.keepFree?.() : null;
         if (!area) { setKeep(null); return; }
-        let live = true, size = '', typed = false, pushed = false;
+        // A window that got lower, as with a keyboard, pushes the source up as well.
+        let live = true, size = '', typed = false, pushed = placedFor.current !== null && placedFor.current !== height;
+        placedFor.current = height;
         const followLine = () => { if (pushed) anchor.measure(measured => { if (live) setLine(lineOf(measured)); }); };
         const measure = () => area.measureInWindow((x, y, width, height) => {
             if (!live) return;
@@ -101,11 +110,28 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
             followLine();
         });
         measure();
-        if (typeof HTMLElement === 'undefined' || !(area instanceof HTMLElement)) return () => { live = false; };
+        if (typeof HTMLElement === 'undefined' || !(area instanceof HTMLElement)) {
+            const keyboard = (isShown: boolean) => () => { setWrites(isShown && !asks.current); pushed = true; measure(); };
+            const listening = [Keyboard.addListener('keyboardDidShow', keyboard(true)), Keyboard.addListener('keyboardDidHide', keyboard(false))];
+            return () => { live = false; for (const one of listening) one.remove(); };
+        }
         const observer = new ResizeObserver(measure);
         observer.observe(area);
         const page = area.ownerDocument, own = ['wheel', 'touchmove', 'pointerdown'];
-        const rest = (event: Event) => { if (!(event.target instanceof Node && area.contains(event.target))) typed = pushed = false; };
+        let intoPanel = false;
+        const isIn = (owner: HTMLElement | null, target: EventTarget | null) => target instanceof Node && !!owner?.contains(target);
+        const rest = (event: Event) => {
+            if (event.type === 'pointerdown') intoPanel = isIn(portalNode.current, event.target);
+            if (!isIn(area, event.target)) typed = pushed = false;
+        };
+        setWrites(area.contains(page.activeElement));
+        const enter = () => { intoPanel = false; setWrites(true); };
+        // A press on the folded panel must reach it before it unfolds.
+        const leave = (event: FocusEvent) => {
+            if (!intoPanel && !isIn(area, event.relatedTarget) && !isIn(portalNode.current, event.relatedTarget)) setWrites(false);
+        };
+        area.addEventListener('focusin', enter);
+        area.addEventListener('focusout', leave);
         const write = () => { typed = true; };
         area.addEventListener('input', write);
         page.addEventListener('scroll', followLine, true);
@@ -114,6 +140,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
             live = false;
             observer.disconnect();
             area.removeEventListener('input', write);
+            area.removeEventListener('focusin', enter);
+            area.removeEventListener('focusout', leave);
             page.removeEventListener('scroll', followLine, true);
             for (const move of own) page.removeEventListener(move, rest, { capture: true });
         };
@@ -169,7 +197,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const region = desktop ? anchor.region : undefined;
     const regionX = region?.x ?? 0;
     const regionWidth = Math.min(region?.width ?? width, width - regionX);
-    const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, keep, textScale: theme.textScale }) : null;
+    const narrow = besideArea && !desktop
+        ? narrowFrame({ window: { width, height }, top: insets.top, line, keep, writing: writes, textScale: theme.textScale }) : null;
+    const isFolded = narrow?.isFolded ?? false;
+    const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, keep, textScale: theme.textScale }) : narrow;
+    const broughtBack = useRef(false);
+    const bringBack = () => { broughtBack.current = true; setWrites(false); Keyboard.dismiss(); };
+    useLayoutEffect(() => {
+        if (isFolded || !broughtBack.current) return;
+        broughtBack.current = false;
+        titleTarget.current?.focus();
+    }, [isFolded]);
     const panelWidth = frame ? frame.width : Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);
@@ -261,13 +299,15 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 {drawer ? <SheetGrabber name={name} expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View ref={header} style={[styles.header, floating && styles.floatingHeader]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
-                                            <Primitive.Title asChild>
+                                            {isFolded ? <Primitive.Title asChild><View>
+                                                <Button label={title} variant="disclosure" size="compact" singleLine accessibilityState={{ expanded: false }} onPress={bringBack} />
+                                            </View></Primitive.Title> : <Primitive.Title asChild>
                                                 <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={floating ? 1 : 2} variant={floating ? 'listTitle' : 'inspectionTitle'} tone="media">{title}</Text>
-                                            </Primitive.Title>
+                                            </Primitive.Title>}
                                         </View>
                                         <View style={[styles.headerActions, floating && styles.floatingActions]}>
                                             {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
-                                            {(floating || Platform.OS !== 'web') && headerAction ? headerAction :
+                                            {isFolded ? null : (floating || Platform.OS !== 'web') && headerAction ? headerAction :
                                                 <Primitive.Description asChild>
                                                     {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
                                                 </Primitive.Description>}
@@ -275,7 +315,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop || floating ? <Button label={`Close ${name}`} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID={`${id}-body`} onFocus={revealScrollFocus} style={[styles.scroll, (tall || floating) && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, floating && styles.floatingBody]}
+                                <ScrollView testID={`${id}-body`} onFocus={event => { asks.current = true; revealScrollFocus(event); }} onBlur={() => { asks.current = false; }}
+                                    style={[styles.scroll, (tall || floating) && styles.tallScroll, isFolded && styles.folded]} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, floating && styles.floatingBody]}
                                     scrollEventThrottle={32}
                                     onLayout={event => { const viewport = event.nativeEvent.layout.height; setBodyExtent(extent => extent.viewport === viewport ? extent : { ...extent, viewport }); }}
                                     onContentSizeChange={(_, content) => setBodyExtent(extent => extent.content === content ? extent : { ...extent, content })}
@@ -287,11 +328,11 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable writing>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
-                                {moreBelow ? <BackdropLayer testID={`${id}-more-below`} style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
+                                {moreBelow && !isFolded ? <BackdropLayer testID={`${id}-more-below`} style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
                                 {footer ? <ScrollView testID={`${id}-footer`}
                                     onFocus={revealScrollFocus}
                                     onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
-                                    style={[styles.footer, { maxHeight: Math.max(64, Math.min(maxHeight / 2, maxHeight - headerHeight - 64)) }]}
+                                    style={[styles.footer, isFolded && styles.folded, { maxHeight: Math.max(64, Math.min(maxHeight / 2, maxHeight - headerHeight - 64)) }]}
                                     contentContainerStyle={[styles.footerContent, styles.footerWrap, floating && styles.floatingFooter]} keyboardShouldPersistTaps="handled">
                                     {footer}
                                 </ScrollView> : null}
@@ -340,7 +381,9 @@ const styles = StyleSheet.create(theme => ({
     }, floatingActions: {
         marginTop: 0, gap: theme.spacing.tiny
     }, floatingBody: {
-        paddingTop: theme.spacing.compact, paddingHorizontal: theme.spacing.compact
+        paddingTop: theme.spacing.compact + theme.spacing.tiny, paddingHorizontal: theme.spacing.compact
+    }, folded: {
+        display: 'none'
     }, heading: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%'
     }, headerActions: {
