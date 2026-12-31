@@ -21,18 +21,13 @@ locally.
 | Not synced yet | Conversations, collections, view preferences, package installs, Review history recorded before the device journal existed. |
 
 A received entry never stops the ones behind it. One that cannot be applied is kept whole in
-`device_held`, listed under Sync conflicts, and applied once what it needs is here, such as a newer application. It never enters `device_journal`, which the
-previous application could not send. A Review command names the command it followed (`after`)
+`device_held`, listed under Sync conflicts, and applied once what it needs is here, such as a newer application. It never enters `device_journal`. A Review command names the command it followed (`after`)
 and applies only directly after that one: a command that arrives before its predecessor waits
 for it, and one that belongs to another device's branch never acts on this device's answers.
-The previous application names none. This version adds the predecessor when it sends such a
-command; from a device still on the previous one, the later commands of a session are kept as
-well after one was refused.
 
-Messages from a version that reads checked answers and pieces end with a space, which older
-versions ignore. An entry above the message limit travels as numbered pieces named by the
-digest of the whole. Neither is sent to an older version: such an entry waits in
-`device_withheld` with the rest of its session until the other device is updated.
+An entry above the message limit travels as numbered pieces named by the digest of the whole.
+Two devices pair only when both speak the same version of the exchange. Another one is refused
+at once, with its own reason, and nothing is paired.
 
 Every command is idempotent by its command identity, so a resend, a replayed relay blob or
 a second route never admits evidence twice.

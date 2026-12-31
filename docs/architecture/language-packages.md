@@ -27,7 +27,7 @@ Budgets: code ≤ 4 MiB. With `fresh`, each asset ≤ 8 MiB, each SQLite resourc
 
 ## Calls
 
-A package answers five calls. The types are in `crates/core/src/package.rs`, helpers for package authors in `crates/language-sdk/src/links.rs`, and what the app keeps of an answer is in [learner-history.md](learner-history.md). The app checks every reply and refuses one that breaks a rule.
+A package answers seven calls. The types are in `crates/core/src/package.rs`, helpers for package authors in `crates/language-sdk/src/links.rs`, and what the app keeps of an answer is in [learner-history.md](learner-history.md). The app checks every reply and refuses one that breaks a rule.
 
 | Call | Question | Answer |
 |---|---|---|
@@ -36,8 +36,10 @@ A package answers five calls. The types are in `crates/core/src/package.rs`, hel
 | `read` | What is in this content? | Each thing found, with its places. Several places are scattered, a place with no length is invisible. If the package is unsure, all candidates, the likeliest first |
 | `ask` | How can these links be tested? | Questions with their cue, answer and kind of response, and what each question and each help gives away. Links it cannot test are listed |
 | `check` | Was this answer right? | A result for each part |
+| `sample` | What could these values be? They come from one field of somebody else's notes | How many can be read as words, as sounds and as running text in this language, and how many of them hardly any other language would write like that |
+| `match` | Which item is each of these notes about? | The one item if that is certain, the meanings that fit, and whether the form, the sound and the meaning are known. If it is not certain, no item |
 
-`language-plugins/tide` is a small invented language without writing that answers all five. Packages for text recognition also declare the `image.ocr.*.v1` calls (profile, geometry, recognition, post-processing).
+`language-plugins/tide` is a small invented language without writing that answers the first five. A package without `sample` and `match` works, but notes from another program are not recognised as its language. Packages for text recognition also declare the `image.ocr.*.v1` calls (profile, geometry, recognition, post-processing).
 
 What a package has to keep to:
 - **A name never changes its meaning and is never used again.** The learner's history is stored under the names of links. They must not depend on array order, labels or the build. If exactly the same thing gets a new name, the new link lists the old one, and its history counts fully.

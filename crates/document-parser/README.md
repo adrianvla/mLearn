@@ -65,12 +65,11 @@ opens the document and counts its pages. Every further one answers with as many
 pages in a row as fit, and the reader keeps them until they are asked for, so a
 usual document is parsed twice and not once for each page. These calls share the
 fuel of 64 usual ones: one may do the work of many, and all of them together may
-do no more than before. Input is an immutable asset capped at 8 MiB;
-the existing SDK bounds every envelope at 256 KiB. A page text ceiling of
+do no more than before. Input is an immutable asset within the bounds of the
+host; the existing SDK bounds every envelope at 256 KiB. A page text ceiling of
 32 KiB leaves room even for worst-case JSON escaping plus page metadata.
-Each import admits at most 64 pages, 65 total attempts including the first,
-8192 objects, 512 KiB decoded page content, 2 MiB aggregate page content and
-2 MiB aggregate text. Repeated and failed page attempts consume the same
+The bounds on pages, objects and content are the `pdf_*` fields of `Limits`; an
+import has one attempt more than it may have pages. Repeated and failed page attempts consume the same
 attempt allowance; there are no automatic retries.
 
 The retained host currently grants Fresh's 32M fuel in one initial allowance.
@@ -94,17 +93,17 @@ unavailable, not fabricated.
 
 ## Native limits and fidelity
 
-`Limits::default()` gives hard ceilings; callers may lower them but cannot
-raise them. Native output is bounded independently of React:
+`Limits::default()` in `src/types.rs` gives the hard ceilings, and this text does
+not repeat its numbers; callers may lower them but cannot raise them. Native output is bounded independently of React:
 
-- Input 8 MiB; ZIP32 catalog 128 entries; 512 KiB per entry; 2 MiB aggregate
-  inflation; declared 100:1 expansion ratio. The standard ZIP library owns
+- Input, entries of the ZIP32 catalog, bytes per entry, aggregate inflation and
+  the declared expansion ratio. The standard ZIP library owns
   parsing, decompression, consistency, overlap and CRC checks. The small terminal
   footer admission guard bounds catalog allocation before that library runs.
-- XML depth 32, 20,000 events/section and 64 attributes/element. No external/custom
+- XML depth, events per section and attributes per element. No external/custom
   entities. Source resources cannot escape the archive or reference a network.
-- At most 1024 blocks, 64 KiB/block and 2 MiB canonical text; original image
-  resource bytes have a separate 2 MiB total ceiling.
+- Blocks, bytes per block and canonical text; the bytes of original image
+  resources have a separate total ceiling.
 - Authored mode CSS: at most 32 stylesheet sources / 512 KiB per chapter,
   128 writing-mode selector rules and 16 class/ID selector parts. The maintained
   CSS tokenizer parses declarations; simple compound tag/class/ID selectors,

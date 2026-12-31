@@ -77,7 +77,7 @@ Keep these concepts distinct in storage, selection, displays and diagnostics:
 | Concept | What it establishes |
 |---|---|
 | Meeting | Something was in front of the learner or deliberately looked up, under recorded conditions. It proves nothing |
-| Explicit claim | The user's statement or correction about a capability |
+| Explicit claim | The user's statement or correction about an ability |
 | Self-reported retrieval | A response about the learner's own performance on a declared attempt |
 | Validated performance | A response evaluated by an identified, actually executed validation method |
 | Prediction | A model's uncertain estimate, with its assumptions and inputs |
@@ -85,7 +85,7 @@ Keep these concepts distinct in storage, selection, displays and diagnostics:
 
 Unmeasured/Untracked is different from measured weak/Unknown. Missing observations are not failures. Selecting a curriculum does not mark its contents learned. Merely moving a pointer over text is not a deliberate lookup or assessment. Passive familiarity must never silently become demonstrated knowledge.
 
-Maintain capability-specific state. Written recognition, reading, meaning, listening, orthographic recall, pronunciation/prosody and production illustrate distinct accesses; this is not a closed universal enum. A learner may know one direction but not its reverse. Packages determine which accesses and relations are meaningful.
+Keep a state for each ability. Written recognition, reading, meaning, listening, orthographic recall, pronunciation/prosody and production illustrate distinct accesses; this is not a closed universal enum. A learner may know one direction but not its reverse. Packages determine which accesses and relations are meaningful.
 
 The newest clear evidence decides the status that is shown: what the learner said, or what they showed. A clear failure ends an earlier Known, time alone never does. A claim stays in the history either way. All ordinary surfaces consume the same native projection; Inspector, Reader, Review, Browse and Progress cannot invent conflicting thresholds or status rules.
 
@@ -103,7 +103,7 @@ Generate useful candidate probes automatically from installed package capabiliti
 
 Prefer a holistic encounter that covers compatible targets with granular outcomes. Do not create one repetitive interaction per internal graph edge. Written-form to reading/meaning/prosody and audio to lexical/orthographic recognition must remain distinct when one cue reveals the other's answer. Combine only compatible demands; defer incompatible probes or classify the subsequent activity as assisted practice.
 
-The policy can probe, teach, maintain, continue current immersion or defer. It considers expected useful capability change and information that could change a future decision, alongside effort, interruption, resource cost, uncertainty, goal relevance and dependencies. It must not be a disguised count of weak words, fixed daily quota or hand-weighted urgency score presented as calibrated ROI.
+The policy can probe, teach, maintain, continue current immersion or defer. It considers expected useful change in ability and information that could change a future decision, alongside effort, interruption, resource cost, uncertainty, goal relevance and dependencies. It must not be a disguised count of weak words, fixed daily quota or hand-weighted urgency score presented as calibrated ROI.
 
 Compare actions against realistic alternatives under the same conditions. Respect sequence completion times and resource exclusivity; do not count two mutually exclusive activities as simultaneously achievable. A diagnostic observation and the same activity's learning effect cannot be double-counted. Unknown transfer or efficacy remains an assumption, not a fabricated measurement.
 
@@ -113,7 +113,7 @@ Policy diagnostics expose the actual candidate, constraints, model version, assu
 
 ## P06. Goals, scopes and assessments
 
-Goals are supported outcome requirements and constraints: a package-defined curriculum or category, a declared communicative capability, a deadline and any specified success/reliability conditions. A free-text title such as 'get better' does not become a validated target identity. Free-form context may inform conversation without masquerading as an evaluable requirement.
+Goals are supported outcome requirements and constraints: a package-defined curriculum or category, a declared communicative ability, a deadline and any specified success/reliability conditions. A free-text title such as 'get better' does not become a validated target identity. Free-form context may inform conversation without masquerading as an evaluable requirement.
 
 Resolve scope by stable package/group identities and preserve provenance: community material, authored curriculum and authoritative assessment mappings are different. Overlapping lists must not double-count targets. A missing subgroup, withdrawn provider or incomplete outcome definition remains unresolved; do not substitute all vocabulary, another level or a convenient generic list.
 
@@ -131,11 +131,11 @@ An admitted encounter fixes its target, task, relevant content/package version, 
 
 The normal retrieval interaction is cue, retrieval attempt, reveal, response and advance. Reveal permits retrospective self-report of the attempt just made; it does not automatically invalidate that report. Consulting a definition, receiving a supplied answer, repeated exposure or failed/missing audio changes the evidence interpretation. Playback completion is not proof of human comprehension. A validator declaration is not proof that validation ran.
 
-Retain the recognizable rating interaction: visible capability/knowledge pills, efficient bulk ratings, per-capability exceptions through Adjust, and the existing `1/2/3/4` and supported `11/22/33/44` keyboard semantics. Do not hide ratings behind extra menus or flatten them to one undifferentiated grade. Preserve scope for unresolved/untested targets; a bulk command applies only to eligible targets.
+Retain the recognizable rating interaction: visible pills for abilities and Knowledge, efficient bulk ratings, exceptions for single abilities through Adjust, and the existing `1/2/3/4` and supported `11/22/33/44` keyboard semantics. Do not hide ratings behind extra menus or flatten them to one undifferentiated grade. Preserve scope for unresolved/untested targets; a bulk command applies only to eligible targets.
 
 Keyboard shortcuts operate only in the active learning context. IME composition, held keys, editable fields, selected text and modal focus must not trigger a rating. Space/reveal and Undo must not activate from unrelated settings or conversation input. Touch access must expose the same essential actions.
 
-One physical attempt may yield multiple capability observations but must be admitted, retried and corrected coherently. A retry retains its logical identity and cannot double-count answers, history or sync intent. Pending durable work is not presented as committed success. Keep the interface responsive without introducing a second chooser in the frontend or an unbounded optimistic queue.
+One physical attempt may say something about several abilities but must be admitted, retried and corrected coherently. A retry retains its logical identity and cannot double-count answers, history or sync intent. Pending durable work is not presented as committed success. Keep the interface responsive without introducing a second chooser in the frontend or an unbounded optimistic queue.
 
 Undo covers the whole session, not only the last answer. Correcting a prior response retains its original retrieval conditions and replaces/retracts that report coherently; it is not a second fresh cold-recall attempt. Once an answer has been exposed, restarting or switching presentation must not manufacture an unassisted attempt. Unsupported historical corrections remain explicit rather than reconstructing missing details.
 
@@ -169,7 +169,7 @@ Annotated text is a shared semantic pipeline for subtitles, documents, OCR outpu
 
 Keep source content dominant. Selection/hover/tap opens fast contextual inspection; returning preserves location and playback. Recognition, annotation and dictionary preparation occur as bounded native work, not a full parse or model initialization triggered by every hover. Missing optional assets degrade locally with an actionable state, not an app-wide permanent skeleton.
 
-Contextual Inspector and its deeper detail views are central learning surfaces. Keep the source form, nearby meaning, reading/pronunciation where applicable, senses, available linguistic structure, knowledge/capability state and relevant actions coherently grouped. Ordering and punctuation must be appropriate to package data and locale, not Japanese-specific separators imposed globally. Use narrow/scrolling content sensibly; keep actions and essential information reachable.
+Contextual Inspector and its deeper detail views are central learning surfaces. Keep the source form, nearby meaning, reading/pronunciation where applicable, senses, available linguistic structure, the state of its abilities and relevant actions coherently grouped. Ordering and punctuation must be appropriate to package data and locale, not Japanese-specific separators imposed globally. Use narrow/scrolling content sensibly; keep actions and essential information reachable.
 
 Moving between descendants of one inspected item must not repeatedly remount its popup or reset its content. Nested menus, knowledge details and Inspect have deliberate focus/layer ownership. On mobile the same semantic inspector may use a drawer/sheet. Do not force desktop geometry onto a phone or reimplement the feature separately.
 
@@ -219,7 +219,7 @@ Do not fork this into a separate agent product. Media encounters can inform rele
 
 ## P12. Progress and ordinary navigation
 
-Show progress tied to capability, material and evidence conditions. The learner can inspect why an item has a status and distinguish claimed, assessed, inferred and untracked knowledge. Aggregate statistics respect target identity and physical-attempt counting; chart smoothing/aggregation must not imply greater measurement precision.
+Show progress tied to ability, material and evidence conditions. The learner can inspect why an item has a status and distinguish claimed, assessed, inferred and untracked knowledge. Aggregate statistics respect target identity and physical-attempt counting; chart smoothing/aggregation must not imply greater measurement precision.
 
 Home emphasizes current activity, useful recent material and exact resumption. It can offer a relevant next action without a dashboard of arbitrary metrics. Deliberate Read, Watch, Conversation, Review, practice, material management and settings remain reachable regardless of a recommendation or optional model's readiness.
 
@@ -266,7 +266,7 @@ The full history is kept because what was on the screen, met or looked up cannot
 
 The history stays small compared with dictionaries and media. Expose storage categories and cleanup consequences so large dictionaries/media are not misdiagnosed as review history. Cleaning up never offers the history.
 
-Compression and encoding are implementation choices behind versioned formats. Do not store undocumented packed integers in miscellaneous JSON or copy every task/prompt/media payload into every per-capability observation. Preserve meaningful identities and extensions. A small structured JSON payload in SQLite or a manifest is not a violation of this requirement.
+Compression and encoding are implementation choices behind versioned formats. Do not store undocumented packed integers in miscellaneous JSON or copy every task/prompt/media payload into the observation of every ability. Preserve meaningful identities and extensions. A small structured JSON payload in SQLite or a manifest is not a violation of this requirement.
 
 Import and migrations are restart-safe and transactional at their activation boundary. Deletions and retries cannot inflate independent accounting or resurrect observations. Consistent, bounded recovery snapshots must not repeatedly duplicate regenerable multi-gigabyte assets. Detect meaningful loss independently of the same counter/write path that could be wrong; do not disable integrity checks to make a broken profile open.
 
@@ -300,7 +300,7 @@ The target is the behavior in this document and in the catalogue, not the output
 
 For retained behavior, use representative source examples and data as a differential reference after confirming their intended semantics. For an approved change, assert the new contract and document the intentional difference. Do not automatically copy either old tests or old answers. Preserve licenses and notices for reused assets/code.
 
-Explicitly excluded from normal v3 behavior: whole-profile renderer state; ad hoc mutable JSON databases; old engine/threshold compatibility aliases; selectable interface-style branches; compulsory free-form goal/budget setup; one review per internal capability by default; fake readiness or validated-assessment claims; automatic global knowledge from graph support; duplicate desktop/mobile features; unnecessary activity windows; decorative integration dashboards; another interpreter or JIT/AOT backend in this phase.
+Explicitly excluded from normal v3 behavior: whole-profile renderer state; ad hoc mutable JSON databases; old engine/threshold compatibility aliases; selectable interface-style branches; compulsory free-form goal/budget setup; one review per ability by default; fake readiness or validated-assessment claims; automatic global knowledge from graph support; duplicate desktop/mobile features; unnecessary activity windows; decorative integration dashboards; another interpreter or JIT/AOT backend in this phase.
 
 Open visual choices do not block domain implementation, but **a surface without an edited visual reference is not approved as final UI**. Open semantic choices, unavailable content or platform limitations remain explicit. An omitted legacy screen is visually rejected as a reference; an independently required catalogue feature is not automatically retired merely because its placement is not pictured. If an edited reference and the feature catalogue disagree about visible controls, ask for the maintainer's decision before claiming that surface visually complete.
 

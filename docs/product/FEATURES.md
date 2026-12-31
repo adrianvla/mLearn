@@ -1,6 +1,6 @@
 # Required product features
 
-This catalogue is normative together with [SPEC.md](SPEC.md). The specification defines semantics and constraints; these rows define user capabilities that must not disappear inside broad labels such as Reader, Review or Messenger. Delivery units refer to [the implementation plan](../implementation/PLAN.md). A unit being accepted does not complete rows assigned to later units.
+This catalogue is normative together with [SPEC.md](SPEC.md). The specification defines semantics and constraints; these rows define features that must not disappear inside broad labels such as Reader, Review or Messenger. Delivery units refer to [the implementation plan](../implementation/PLAN.md). A unit being accepted does not complete rows assigned to later units.
 
 The catalogue describes the intended product, not current implementation status. Existing code can establish the purpose of a control without making its architecture, constants or bugs requirements. [REFERENCE.md](REFERENCE.md) lists the approved pictures. The late v2 application is no reference.
 
@@ -16,7 +16,7 @@ The catalogue describes the intended product, not current implementation status.
 
 ## Source opening, continuity and shared text
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | SRC-01 | Open local content through a picker, supported drag/drop and mobile import/share | Source identity, original selected filename and access permission survive the supported reopen path; cancellation preserves saved progress; unavailable files produce a recoverable error, not a blank view | M01 |
 | SRC-02 | Resume a source from recents | Restore the correct file/content revision, position, source language and relevant tracks/view state; deduplicate repeat openings | M01 |
@@ -31,7 +31,7 @@ The catalogue describes the intended product, not current implementation status.
 
 ## Language resources and Knowledge
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | LNG-01 | Obtain a usable real language package | Desktop installs authenticated code/data; mobile uses bundled compatible code and obtains its data; installed packages remain usable offline | M01 |
 | LNG-02 | Choose and manage dictionary/definition-language resources | Supported dictionaries, package variants and providers use stable identities; missing packs never silently select another language | M02 |
@@ -43,20 +43,20 @@ The catalogue describes the intended product, not current implementation status.
 | LNG-08 | Inspect package capability/resource problems | Identify unavailable analyzer/data/model/validator and the affected operation without blocking unrelated installed features | M02 |
 | KNW-01 | Represent knowledge beyond authored cards | Targets can be observed, assessed or claimed without creating a card; authored material is not the knowledge database | M01 |
 | KNW-02 | Distinguish untracked, assessed weakness, claims and predictions | Effective display comes from one native projection; exposure and absence never masquerade as assessed performance | M01 |
-| KNW-03 | Set and withdraw explicit capability claims | Claims affect the effective view while preserving evidence-derived estimates and underlying observations | M01 |
-| KNW-04 | Inspect the basis of a capability state | Show relevant evidence/claim/provenance, model and aggregation limits rather than only a colored badge | M10 |
-| KNW-05 | Keep exclusions separate from knowledge | Ignoring/excluding material changes selection as declared, not the learner's demonstrated capability or retained evidence | M03 |
+| KNW-03 | Set and withdraw explicit claims about abilities | Claims affect the effective view while preserving evidence-derived estimates and underlying observations | M01 |
+| KNW-04 | Inspect the basis of the state of an ability | Show relevant evidence/claim/provenance, model and aggregation limits rather than only a colored badge | M10 |
+| KNW-05 | Keep exclusions separate from knowledge | Ignoring/excluding material changes selection as declared, not the learner's demonstrated ability or retained evidence | M03 |
 | KNW-06 | Inspect related linguistic entities | Identity, properties, alternative analyses and support are distinguished; homophones and dictionary siblings do not share knowledge by accident | M10 |
 | KNW-07 | Use character/writing-system knowledge where supported | Grid/list/detail, associated readings/components and learning entry points are package-driven and reuse the same Knowledge/Inspector | M10 |
 
 ## Inspector and reading aids
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | INS-01 | Inspect from text, subtitle, image text or message | Same target/context contract; popup on desktop and suitable touch presentation; individual subtitle targets are keyboard/touch/accessibility reachable with return focus; no independent lookup feature per source | M01 |
 | INS-02 | See source form and nearby meaning | Preserve selected visual hierarchy, intact package-produced senses/definitions, context and dictionary attribution; a short nearby summary must not replace the complete definition for existing consumers; do not impose one language's punctuation globally | M01 |
 | INS-03 | Inspect reading/pronunciation/prosody and morphology | Applicable structures, pronunciation alternatives, contours and uncertainty are shown; package-declared level metadata retains attribution and does not imply an official syllabus or invented frequency; absent capabilities are not fabricated | M02 |
-| INS-04 | See and adjust Knowledge using pills/controls | Visible granular states and explicit corrections use the same native commands as other knowledge surfaces; the native aggregate remains distinct from a single capability claim, and mixed/untracked capabilities must not become an all-known action | M01 |
+| INS-04 | See and adjust Knowledge using pills/controls | Visible granular states and explicit corrections use the same native commands as other knowledge surfaces; the native aggregate remains distinct from a claim about a single ability, and mixed/untracked abilities must not become an all-known action | M01 |
 | INS-05 | Open deeper linguistic/evidence details | Detail navigation preserves original source and target; no separate conflicting Inspector state | M10 |
 | INS-06 | Trigger inspection deliberately | Preserve supported immediate, delayed and modifier-assisted desktop inspection; provide touch/keyboard access without copying pointer-only semantics | M02 |
 | INS-07 | Move across popup content and nested actions | Stable anchor/identity; reserve the complete authored cue when anchoring; keep title, dismissal, readable body and all correction actions reachable at supported minimum sizes/enlarged text, using bounded independent scrolling where necessary; retain source context in compact inspection; no flicker, remounting, repeated lookup or accidental close when crossing related content | M01 |
@@ -73,7 +73,7 @@ The catalogue describes the intended product, not current implementation status.
 
 Reference entry: `src/renderer/windows/main/routes/VideoRoute.tsx`; inspect its actual player, subtitle, track, clip and sidebar consumers rather than copying the route's renderer state.
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | VID-01 | Play/pause/seek local video with usable audio and progress | Playback, duration, volume/mute and end/error states use a real player on supported hosts; no fake media stage | M01 |
 | VID-02 | Resume playback and selected source | Reopen retains position and source metadata without silently restarting or changing the source language | M01 |
@@ -93,7 +93,7 @@ Reference entry: `src/renderer/windows/main/routes/VideoRoute.tsx`; inspect its 
 
 Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resume consumers, `OcrOverlay.tsx`, `OcrWord.tsx`, `ReadingAnnotationHider.tsx` and `MagnifyingGlass.tsx`. Features below must not collapse into 'can open a PDF'.
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | RDR-01 | Read EPUB and text content | Preserve structure, source text and authored reading spans; source position survives reflow rather than depending only on a rendered page number | M05 |
 | RDR-02 | Read PDF using available text or rendered pages | Extracted text and image/OCR paths are honest about fidelity and mapping; do not OCR already usable text by default | M05 |
@@ -119,7 +119,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 
 ## Capture, authored material and collection management
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | MAT-01 | Capture from any supported source | One pipeline stores target/sense, phrase and source anchor plus selected media; Reader/Watch/Inspector/Conversation do not author incompatible records | M03 |
 | MAT-02 | Add/edit material manually | Useful fields, examples, readings, audio/images and source associations can be edited without a model; authored changes remain distinct from learner claims | M03 |
@@ -134,12 +134,12 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 
 ## Review, Practice, calibration and assessment
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | LRN-01 | Start Review | One native chooser decides what is asked next, or that nothing is worth asking. No due dates, no overdue pile; independent of a Browse filter; the admitted task and why it was chosen are inspectable | M04 |
 | LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; assistance/earlier disclosure changes evidence only as the actual conditions require | M04 |
-| LRN-03 | Rate compatible capabilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive card per capability | M04 |
-| LRN-04 | Adjust individual capability grades | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
+| LRN-03 | Rate compatible abilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive question for each ability | M04 |
+| LRN-04 | Adjust the grades of individual abilities | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
 | LRN-05 | Use rating shortcuts and single/double key sequences | Existing supported `1/2/3/4` and `11/22/33/44` semantics, Reveal and Undo are reachable without firing in inputs, IME or unrelated modals | M04 |
 | LRN-06 | Correct a recent response | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
 | LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence or duplicate after restart | M04 |
@@ -148,7 +148,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | LRN-10 | Use written, focused and audio probes | Cue/response directions and prerequisites are explicit; unavailable or failed audio is not treated as completed delivery | M04 |
 | LRN-11 | Prevent answer leakage across incompatible probes | A cue that supplies another target's answer changes admission/classification; content/revision refresh does not mutate an already displayed task | M04 |
 | LRN-12 | Practise a selected source/list/status/level | Deliberate scope remains exact, including partial knowledge; no silent expansion to all words or substitution with Review | M11 |
-| LRN-13 | Calibrate current Knowledge / Word Sync | Assess unmeasured state with bounded appropriate probes; calibration purpose and self-report limits remain distinct from instruction | M11 |
+| LRN-13 | Tell mLearn what is known by going through many words quickly (Word Sync) | A bounded choice of words that have no state yet; it stays distinct from instruction and says that it is the learner's own report | M11 |
 | LRN-14 | Inspect and practise package-defined grammar | Detail, examples, formation and relationships lead to real supported recall/production work without another knowledge store | M11 |
 | LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures actual response and assistance; recall-only fixtures do not count as scored contrast | M11 |
 | LRN-16 | Take supported fixed/timed assessments | Blueprint, timing, response/feedback policy and scoring are explicit; interruptions/resume preserve the intended conditions | M12 |
@@ -158,7 +158,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 
 ## Goals, policy, progress and retained history
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | POL-01 | Select a meaningful curriculum/outcome and subset | Stable package/group membership, overlap handling and provenance; unknown groups never broaden the target | M12 |
 | POL-02 | Add deadline and genuine constraints | Preserve actual success conditions, conjunctions/section minima and available task resources; no arbitrary goal-name/status questionnaire | M12 |
@@ -167,7 +167,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | POL-05 | Account for effort, interruption, uncertainty and information value | Do not turn usage time into a calendar, double-count actions or learning/information, or present engineering priors as observed causal effects | M13 |
 | POL-06 | Update learner predictions over time | Versioned HMM/predictor inputs and state distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
 | POL-07 | Inspect a policy/prediction decision | Explain actual inputs, constraints, assumptions and alternatives in Runtime Inspector, not generic motivational copy in the main flow | M13 |
-| PRG-01 | View activity and capability progress | Use appropriate evidence and physical-attempt counts; filtering/aggregation agree with Knowledge and material scope | M14 |
+| PRG-01 | View activity and the progress of abilities | Use appropriate evidence and physical-attempt counts; filtering/aggregation agree with Knowledge and material scope | M14 |
 | PRG-02 | Inspect recent and long-term history | Every answer and meeting can be seen with its conditions, however old it is | M14 |
 | PRG-03 | Keep the full history and show what takes space | Events are never shortened; what is worked out from them can be deleted; storage categories are shown, and cleaning up never offers the history | M14 |
 | PRG-04 | Upgrade/rebuild learner projections safely | Worked out again from the full history, in the background; no full-history fit on every interaction | M13 |
@@ -184,7 +184,7 @@ and a bounded two-row arrangement on narrow screens so its title and 44-point
 controls remain usable. Material source details and expert probe contract
 identities remain inspectable through disclosures while original context, cue,
 answer and self-report limits stay visible. These presentation changes preserve
-the capability and continuity requirements above.
+the requirements for abilities and continuity above.
 
 Material editing uses the approved reference modal without restarting the editing
 workflow between items. Compact Previous/Next controls and access to the current
@@ -200,7 +200,7 @@ The same controls must remain responsive and keyboard-accessible.
 
 Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenario/journal consumers. The later conversation behavior is a strong reference; it is not permission to import its storage/layout wholesale.
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | CON-01 | Browse contacts/People independently of chats | Create/edit/reuse an identity and start a conversation without first constructing a Room; no duplicate person per session | M07 |
 | CON-02 | Open/search saved conversations | Accessible without a working model; real history, current selection and continuation preserve context | M07 |
@@ -210,7 +210,7 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | CON-06 | Run temporary task-focused Threads | Purpose/participants can be configured and resumed; disposable continuity is default for temporary work, not an implicit persistent world | M07 |
 | CON-07 | Get contextual explanations and corrections | Feedback is associated with actual message/source and validation limits; it does not interrupt every utterance or fabricate graded proficiency | M07 |
 | CON-08 | Configure a scenario with real participant identities | Purpose, cast, situation and constraints reach the executed scenario; existing identities resolve before creating new ones | M09 |
-| CON-09 | Use optional persistent Rooms and Sea continuity | Explicit activation, durable context and coherent relationships; ordinary task-focused use does not require roleplay/social maintenance | M09 |
+| CON-09 | Use optional lasting Rooms | Starting one is explicit, what happened there stays, and relationships follow from it; ordinary task-focused use does not require roleplay/social maintenance | M09 |
 | CON-10 | Integrate a Thread deliberately | Selected continuity has attributable source mapping, no unrelated private knowledge disclosure and no accidental global learner-data deletion on discard | M09 |
 | CON-11 | Limit each participant's knowledge | Witnesses, presence, disclosures and source authority constrain memory; joining a room does not grant every past/private event | M09 |
 | CON-12 | Keep source canon and lived history separate | Content progress/spoiler boundary and alternate scenarios do not overwrite canonical source facts or prior lived interactions | M09 |
@@ -220,7 +220,7 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 
 ## Speech and agent lifecycle
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | VOI-01 | Select/test available speech input/output providers | Real local/remote availability, language/voice choice and model resources; ordinary saved content works without them | M08 |
 | VOI-02 | Speak through microphone/STT with VAD and turn control | Permission, capture, partial/final recognition, stop and recoverable failure use the actual native audio lifecycle | M08 |
@@ -237,7 +237,7 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 
 ## Integrations, collaboration and managed use
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | INT-01 | Import supported existing v2 profiles safely | Use a source copy/read-only access, preserve meaningful data/media and provenance, report unsupported mappings; no write to the live v2 folder | M16 |
 | INT-02 | Import/export Anki material and review history | Preserve source IDs and available interpretation; missing history is not invented, unrelated knowledge is not collapsed into cards | M16 |
@@ -254,13 +254,13 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | SCH-03 | Keep personal and institutional contexts separate | Authorized staff access does not extend to unrelated private conversations or personal world continuity | M20 |
 | SCH-04 | Run group human/agent speaking activities | Participant identity, floor/audio ownership and interrupted sessions are coherent; AI participants create a real interaction rather than independent private chats | M21 |
 | SCH-05 | Use missions/campaigns and reusable scenario templates | Teacher objective/constraints reach each instantiated scenario; progress and personal integration use existing Room/Thread contracts | M21 |
-| SCH-06 | Inspect formative capability evidence | Actual performance conditions and limitations are visible; generated feedback is not an automatic formal grade/certificate | M20 |
+| SCH-06 | Inspect formative evidence about abilities | Actual performance conditions and limitations are visible; generated feedback is not an automatic formal grade/certificate | M20 |
 
 ## Settings, resources, recovery and delivery
 
 These controls are implemented alongside their owning feature. M22 closes the inventory and interaction gaps; it must not postpone all settings until the end.
 
-| ID | Required capability | Acceptance condition | Unit |
+| ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | OPS-01 | Search/edit active preferences | Every setting has one native owner/default/consumer, clear scope and application timing; the legacy Interface style selector, its persisted preference and compatibility branches are excluded; the selected reference presentation is integrated without a style name or alternate variants; themes remain separate, and shared components own approved materials; dead aliases are retired | M22 |
 | OPS-02 | Apply built-in or user-defined themes | Runtime theme documents work across supported renderers, including live numeric typography, spacing and radius as well as colors; changing appearance does not migrate profiles or alter task evidence | H00 |
