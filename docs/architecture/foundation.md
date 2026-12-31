@@ -1,6 +1,6 @@
 # Foundation boundaries
 
-This is the current implementation record. It supersedes earlier design text where that text describes separate desktop/mobile frontends, lifetime exact event retention, or desktop-bundled executable language packages.
+This is the current implementation record. It supersedes earlier design text where that text describes separate desktop/mobile frontends or desktop-bundled executable language packages.
 
 ## One client, native authority
 
@@ -42,9 +42,3 @@ UniFFI-generated Swift/Kotlin remains build output. CocoaPods receives an explic
 Android preparation builds arm64-v8a and x86_64 Rust libraries, with 16 KiB page alignment. This is not certification of every third-party library on a 16 KiB device. Release/device ABI support and physical-device behavior need explicit acceptance.
 
 CI artifacts record the checked-out commit and source tree together with build logs and screenshots. Verify that evidence belongs to the code under review. Native compilation is not runtime UI acceptance on phones. Dependency audits are captured without automatic fixes; unresolved advisories require triage before distributing a production release.
-
-## Deferred deliberately
-
-The learner graph, models/HMM, rating history, summaries/checkpoints, sync, ONNX inference, real languages, package asset streaming, multi-plugin performance certification, storage import, and full product UI are not implemented. Add them as real vertical slices, not placeholder APIs that claim success.
-
-The approved future history design distinguishes session undo, observations, coarse summaries and model-versioned checkpoints. Summaries must not become fictitious review observations; outstanding sync/correction references need a separate retention policy. This is a constraint for future work, not a current implementation claim.
