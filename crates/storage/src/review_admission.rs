@@ -233,11 +233,9 @@ pub(crate) fn admit(
             Some(_) => return Err(StorageError::Invalid("Help with nothing asked".into())),
             None => {
                 let open = open_cues(db, now)?;
-                let mut is_shown = disclosed || tested.iter().any(|link| open.contains(link));
-                for link in &tested {
-                    is_shown = is_shown || was_just_shown(db, names, link, &session.id.0, now)?;
-                }
-                is_shown
+                disclosed
+                    || tested.iter().any(|link| open.contains(link))
+                    || was_just_shown(db, names, &tested, &session.id.0, now)?
             }
         };
         if is_helped {

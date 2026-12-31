@@ -103,32 +103,43 @@ pub(super) fn has(db: &Connection, key: &str) -> Result<bool, StorageError> {
         .query_row([key], |r| r.get(0))?)
 }
 
-/// Whether a solution showed this link a moment ago, on any device. An answer about the link itself
-/// says how long ago that was, so its solution only counts in the session it belongs to.
+/// Whether a solution showed one of these links a moment ago, on any device. An answer about the link
+/// itself says how long ago that was, so its solution only counts in the session it belongs to.
 pub(crate) fn was_just_shown(
     db: &Connection,
     names: &Names,
-    link: &LinkEnd,
+    links: &[&LinkEnd],
     session: &str,
     now: i64,
 ) -> Result<bool, StorageError> {
-    let (now, first) = (now * 1_000, names.links.same(link).to_string());
-    let hours = [now - FRESH_MS, now, now + FRESH_MS].map(shown_key);
-    let mut statement = db.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM about JOIN event ON event.n=about.n,
-            json_each(event.body,'$.aid') aid,json_each(aid.value,'$.gives') given
-         WHERE about.key IN (?1,?2,?3) AND given.key=?4
-         AND abs(event.body->>'$.stamp.t'-?5)<?6 AND NOT EXISTS(
-            SELECT 1 FROM result JOIN answered ON answered.id=result.id
-            WHERE result.id=event.body->>'$.from.id' AND result.link=?7
-            AND result.got NOT IN ('skip','unjudged') AND answered.session IS NOT ?8))",
+    let now = now * 1_000;
+    let mut elsewhere = db.prepare_cached(
+        "SELECT result.got FROM result JOIN answered ON answered.id=result.id
+         WHERE result.id=?1 AND result.link=?2 AND answered.session IS NOT ?3",
     )?;
-    for name in names.links.names(link) {
-        let [before, this, after] = &hours;
-        let name = name.to_string();
-        let found = params![before, this, after, name, now, FRESH_MS, first, session];
-        if statement.query_row(found, |row| row.get(0))? {
-            return Ok(true);
+    for hour in [now - FRESH_MS, now, now + FRESH_MS] {
+        for record in about(db, &shown_key(hour))? {
+            let Event::Met(met) = &record.event else {
+                continue;
+            };
+            let is_fresh = (met.stamp.t - now).abs() < FRESH_MS;
+            let Some(solution) = met.solution().filter(|_| is_fresh) else {
+                continue;
+            };
+            for link in links {
+                if !solution.gives.keys().any(|given| names.links.is_same(given, link)) {
+                    continue;
+                }
+                let first = names.links.same(link).to_string();
+                let got = elsewhere
+                    .query_row(params![met.from.id, first, session], |row| row.get(0))
+                    .optional()?
+                    .map(|got| serde_json::from_value(serde_json::Value::String(got)))
+                    .transpose()?;
+                if matches!(got, None | Some(Got::Skip | Got::Unjudged)) {
+                    return Ok(true);
+                }
+            }
         }
     }
     Ok(false)
