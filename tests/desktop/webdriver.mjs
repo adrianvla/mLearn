@@ -36,7 +36,7 @@ export async function clickControl(rpc, session, label) {
     try {
       const result = await rpc('POST', `/session/${session}/execute/async`, { script: `
     const label=arguments[0],remaining=arguments[1],done=arguments[arguments.length-1];
-    let settled=false,frame=0;
+    let settled=false,frame=0,place='',still=0;
     const finish=value=>{
       if(settled)return;
       settled=true;observer.disconnect();cancelAnimationFrame(frame);
@@ -52,12 +52,18 @@ export async function clickControl(rpc, session, label) {
               !node.disabled && node.getAttribute('aria-disabled')!=='true' &&
               !node.closest('[aria-hidden="true"]') && getComputedStyle(node).visibility!=='hidden';
           });
-        if(!control)return;
+        if(!control){still=0;return;}
         control.scrollIntoView({block:'nearest',inline:'nearest'});
         const rect=control.getBoundingClientRect(),style=getComputedStyle(control);
         const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
         if(rect.width && rect.height && style.visibility!=='hidden' &&
-          style.pointerEvents!=='none' && hit && control.contains(hit))finish(control);
+          style.pointerEvents!=='none' && hit && control.contains(hit)){
+          // The driver measures again before it presses. What has just come may still move until then,
+          // so it has to stand in the same place for three frames.
+          const now=[rect.x,rect.y,rect.width,rect.height].join();
+          still=now===place?still+1:1;place=now;
+          if(still>=3)finish(control);else check();
+        }else still=0;
       });
     };
     const observer=new MutationObserver(check);
