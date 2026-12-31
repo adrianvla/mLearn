@@ -1,6 +1,6 @@
 //! What the made-up package says: things, their links, inferences and confusions.
 //! What it claims is the same in every world; how much of it is true is not.
-use mlearn_brain::{Ability, Confusion, Inference, Map};
+use mlearn_brain::{AbilityFacts, Confusion, Inference, Map};
 use mlearn_core::history::{Dot, LinkEnd, Shown};
 use std::collections::HashMap;
 
@@ -145,7 +145,7 @@ impl Land {
                 self.kinds.push(kind.to_owned());
                 self.kinds.len() - 1
             });
-            let ability = Ability {
+            let ability = AbilityFacts {
                 kind: kind.to_owned(),
                 about: dot(name),
                 rank: Some(rank as f64 / of as f64),

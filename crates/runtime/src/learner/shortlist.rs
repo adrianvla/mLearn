@@ -81,7 +81,7 @@ pub(super) fn named(choice: &Choice, probes: &[Probe], places: &[(usize, usize)]
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{Ability, Ask, Brain, Goal, Map, Setting};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Goal, Map, Setting};
     use mlearn_core::history::{Dot, Event, EventId, LinkEnd, LinkUse, Need, Record};
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -139,7 +139,7 @@ mod tests {
         let words = 700;
         let abilities = (0..words).flat_map(|number| {
             PARTS.map(|part| {
-                let ability = Ability {
+                let ability = AbilityFacts {
                     kind: part.into(),
                     about: word(number),
                     rank: None,
@@ -205,7 +205,7 @@ mod tests {
         let everything: Vec<_> = (0..words).collect();
         let abilities = everything.iter().flat_map(|&number| {
             PARTS.map(|part| {
-                let ability = Ability {
+                let ability = AbilityFacts {
                     kind: part.into(),
                     about: word(number),
                     rank: None,

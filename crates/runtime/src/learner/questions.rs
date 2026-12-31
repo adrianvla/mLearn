@@ -6,7 +6,7 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
+use mlearn_brain::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
@@ -573,8 +573,8 @@ impl Askable {
     }
 }
 
-fn ability(kind: String, about: Dot, frequency: Option<f64>) -> Ability {
-    Ability {
+fn ability(kind: String, about: Dot, frequency: Option<f64>) -> AbilityFacts {
+    AbilityFacts {
         kind,
         about,
         rank: None,

@@ -1,7 +1,7 @@
 //! Follows one word through ten events and prints what is believed a day after each.
 //!
 //! `cargo run -p mlearn-brain --example follow`
-use mlearn_brain::{Ability, Brain, Inference, Map};
+use mlearn_brain::{AbilityFacts, Brain, Inference, Map};
 use mlearn_core::history::{Dot, Event, EventId, Lineage, LinkEnd, Record, Standing, statements};
 use serde_json::{Value, json};
 
@@ -19,7 +19,7 @@ fn map() -> Map {
     let mut map = Map::default();
     for name in [WORD, PIECE] {
         let about = name.split('/').next().unwrap_or(name);
-        let ability = Ability {
+        let ability = AbilityFacts {
             kind: "read".into(),
             about: Dot::parse(about).expect("a dot"),
             rank: Some(0.5),

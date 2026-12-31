@@ -118,7 +118,7 @@ fn needed(mut record: Record) -> Option<Record> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{Ability, Ask, Brain, Map, Probe, Setting};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Map, Probe, Setting};
     use mlearn_core::history::{Dot, EventId, LinkEnd, LinkUse, Need};
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn what_is_left_out_changes_no_chance_and_no_choice() {
-        let ability = |word: usize| Ability {
+        let ability = |word: usize| AbilityFacts {
             kind: "sense".into(),
             about: Dot::parse(&format!("x:{word}")).unwrap(),
             rank: None,

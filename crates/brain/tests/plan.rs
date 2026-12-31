@@ -1,8 +1,8 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    Ability, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, NOTHING, Probe, Setting,
-    Trait,
+    AbilityFacts, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, NOTHING, Probe,
+    Setting, Trait,
 };
 use mlearn_core::history::{
     Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
@@ -23,7 +23,7 @@ fn map() -> Map {
     let mut map = Map::default();
     for word in 0..60 {
         for kind in ["heard", "read", "found"] {
-            let ability = Ability {
+            let ability = AbilityFacts {
                 kind: kind.into(),
                 about: Dot::parse(&format!("w{word}")).expect("a dot"),
                 rank: Some(f64::from(word) / 60.0),
@@ -1062,7 +1062,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
         ("b/strong>m", "strong"),
         ("c/weak>m", "weak"),
     ] {
-        let ability = Ability {
+        let ability = AbilityFacts {
             kind: kind.into(),
             about: Dot::parse(name.split('/').next().expect("a name")).expect("a dot"),
             rank: None,

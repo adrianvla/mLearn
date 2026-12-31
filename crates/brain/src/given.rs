@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Map {
-    pub links: BTreeMap<LinkEnd, Ability>,
+    pub links: BTreeMap<LinkEnd, AbilityFacts>,
     #[serde(default)]
     pub inferences: Vec<Inference>,
     #[serde(default)]
@@ -20,7 +20,7 @@ pub struct Map {
 /// One link in one direction, as the package describes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Ability {
+pub struct AbilityFacts {
     /// The kind of link and direction. Personal numbers are kept per kind.
     pub kind: String,
     /// What it belongs to. Links about the same thing can be asked together.
