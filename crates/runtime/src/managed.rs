@@ -98,7 +98,11 @@ struct Identity {
 /// Asks the schools, one at a time. The runtime is held only around the store, so nothing else waits
 /// for a school.
 #[derive(Default)]
-pub(super) struct Schools(Mutex<()>);
+pub(super) struct Schools {
+    asking: Mutex<()>,
+    #[cfg(test)]
+    waiting: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+}
 
 fn held(runtime: &Mutex<Runtime>) -> Result<MutexGuard<'_, Runtime>, Failure> {
     runtime
@@ -107,6 +111,19 @@ fn held(runtime: &Mutex<Runtime>) -> Result<MutexGuard<'_, Runtime>, Failure> {
 }
 
 impl Schools {
+    fn ask(&self) -> Asking<'_> {
+        #[cfg(test)]
+        if self.asking.try_lock().is_err()
+            && let Some(waiting) = self.waiting.lock().unwrap().take()
+        {
+            waiting.send(()).unwrap();
+        }
+        let turn = self.asking.lock();
+        Asking {
+            _turn: turn.unwrap_or_else(PoisonError::into_inner),
+        }
+    }
+
     pub(super) fn execute(
         &self,
         runtime: &Mutex<Runtime>,
@@ -124,15 +141,17 @@ impl Schools {
                 .managed_consent(&id, detail)
                 .map_err(storage_failure)?,
             ManagedAction::Connect { issuer, token } => {
-                self.refresh(runtime, install, &Service::new(&issuer, token)?, None)?;
+                let service = Service::new(&issuer, token)?;
+                self.ask().refresh(runtime, install, &service, None)?;
             }
             ManagedAction::Sync { id } => {
+                let asking = self.ask();
                 let auth = held(runtime)?
                     .store
                     .managed_credentials(&id)
                     .map_err(storage_failure)?;
                 let service = Service::new(&auth.issuer, auth.token)?;
-                self.refresh(runtime, install, &service, Some(&id))?;
+                asking.refresh(runtime, install, &service, Some(&id))?;
             }
         }
         let accounts = held(runtime)?.store.managed_accounts();
@@ -140,7 +159,15 @@ impl Schools {
             accounts: accounts.map_err(storage_failure)?,
         })
     }
+}
 
+/// The turn to ask a school. Whoever was before may have changed the token, so a kept one is read
+/// after this.
+struct Asking<'a> {
+    _turn: MutexGuard<'a, ()>,
+}
+
+impl Asking<'_> {
     fn refresh(
         &self,
         runtime: &Mutex<Runtime>,
@@ -148,7 +175,6 @@ impl Schools {
         service: &Service,
         connected: Option<&str>,
     ) -> Result<(), Failure> {
-        let _asking = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let executor = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -215,3 +241,7 @@ impl Schools {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "managed_tests.rs"]
+mod tests;
