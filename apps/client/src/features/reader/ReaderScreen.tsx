@@ -450,7 +450,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         {/* A page image shows its own print; only what the app draws over it or beside it can have other shapes. */}
         {!imageMode || readingAnnotations.on || panel ? <WritingNotice tone={touch && imageMode ? 'media' : 'content'} /> : null}
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
-            {showRail && sourceWindow ? <PageRail entries={railEntries} docked={wide} clearance={touch ? clearance : 0}
+            {showRail && sourceWindow ? <PageRail entries={railEntries} partial={paged} docked={wide} clearance={touch ? clearance : 0}
                 disabled={reader.pending || imageMode && imageReader.pending} /> : null}
             <View style={styles.canvas} testID="reader-canvas">
                 {sourceWindow && focused && imageMode && imageReader.settings ? <ImageViewport source={sourceWindow.source}

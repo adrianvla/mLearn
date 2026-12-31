@@ -17,8 +17,10 @@ export type RailEntry = {
 };
 
 /** The pages of the source, or its passages. A turn elsewhere brings the first open one into view. */
-export function PageRail({ entries, disabled, docked, clearance }: {
+export function PageRail({ entries, partial, disabled, docked, clearance }: {
     readonly entries: readonly RailEntry[];
+    /** Only the entries around the open one are listed, and others take their place with a turn. */
+    readonly partial: boolean;
     readonly disabled: boolean;
     /** Beside the source; otherwise the rail lies over it. */
     readonly docked: boolean;
@@ -44,8 +46,9 @@ export function PageRail({ entries, disabled, docked, clearance }: {
         }
         followed.current = true;
         const { top, height } = view.current;
-        if (place < top || place + own > top + height)
-            list.current?.scrollTo({ y: Math.max(0, place - theme.spacing.small), animated: false });
+        if (place >= top && place + own <= top + height) return;
+        view.current.top = Math.max(0, place - theme.spacing.small);
+        list.current?.scrollTo({ y: view.current.top, animated: false });
     }
     useEffect(() => {
         const listed = new Set(entries.map(entry => entry.key));
@@ -53,12 +56,15 @@ export function PageRail({ entries, disabled, docked, clearance }: {
         followed.current = false;
         follow();
     }, [first, entries[0]?.key]);
-    return <ScrollView ref={list} style={[styles.rail, !docked && styles.over]} testID="reader-page-rail" scrollEventThrottle={50}
+    return <ScrollView ref={list} style={[styles.rail, partial && styles.partial, !docked && styles.over]} testID="reader-page-rail" scrollEventThrottle={50}
         contentContainerStyle={[styles.content, clearance > 0 && { paddingBottom: clearance }]}
         onLayout={event => { view.current.height = event.nativeEvent.layout.height; follow(); }}
         onScroll={event => { view.current.top = event.nativeEvent.contentOffset.y; }}>
         {entries.map(entry => <View key={entry.key} onLayout={event => {
-            heights.current.set(entry.key, event.nativeEvent.layout.height);
+            const { height } = event.nativeEvent.layout, before = heights.current.get(entry.key);
+            heights.current.set(entry.key, height);
+            // A picture that arrives above the open entry moves it.
+            if (partial && before !== undefined && before !== height) followed.current = false;
             follow();
         }}>
             <SourcePreview text={entry.text} thumbnail={entry.thumbnail} page={entry.page} ordinal={entry.ordinal}
@@ -69,6 +75,8 @@ export function PageRail({ entries, disabled, docked, clearance }: {
 
 const styles = StyleSheet.create(theme => ({
     rail: { width: 160, flexGrow: 0, flexShrink: 0, ...divider(theme, 'right') },
+    // The browser would move the list too when entries above come and go, and the open one would be lost.
+    partial: { _web: { overflowAnchor: 'none' } },
     content: { padding: theme.spacing.small, gap: theme.spacing.small },
     over: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, ...surface(theme, 'bar', { edges: ['right'] }) },
 }));

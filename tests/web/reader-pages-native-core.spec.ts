@@ -72,6 +72,11 @@ async function openBook(page: Page, native: NativeCore, file: string, look: Look
   await page.goto(`/reader?id=${source.id}`);
   return source.id;
 }
+/** The first open passage can be seen in the rail, where there is one. */
+const railFollows = (page: Page) => page.getByTestId('reader-page-rail').evaluateAll(rails => rails.every(rail => {
+  const entry = rail.querySelector('[aria-pressed="true"]')?.getBoundingClientRect(), view = rail.getBoundingClientRect();
+  return !!entry && entry.top > view.top - 1 && entry.top < view.bottom - 40;
+}));
 /** Turns to the end of the book. Every page is whole, and together they are the text of the book, once. */
 async function readThrough(page: Page) {
   const next = page.getByRole('button', { name: 'Next page', exact: true });
@@ -79,6 +84,7 @@ async function readThrough(page: Page) {
   for (;;) {
     await settled(page);
     expect(await cuts(page), `after ${turns} turns`).toEqual([]);
+    await expect.poll(() => railFollows(page), `the rail after ${turns} turns`).toBe(true);
     const now = await shown(page);
     read += now.join('');
     if (await open(page).locator('img').count()) {
@@ -282,17 +288,11 @@ test('pages turn by key, click, wheel, swipe and button, over the end of a chapt
       seen.push(await shown(page));
     }
     expect(seen.flat().join('')).toContain('Thepicture');
-    // The rail comes along, also when passages are added above the open one.
-    const rail = page.getByTestId('reader-page-rail');
-    const inRail = () => rail.evaluate(node => [...node.querySelectorAll('[aria-current], [aria-selected="true"], [aria-pressed="true"]')].some(entry => {
-      const box = entry.getBoundingClientRect(), view = node.getBoundingClientRect();
-      return box.bottom > view.top && box.top < view.bottom;
-    }));
-    await expect.poll(inRail).toBe(true);
     for (let index = turns.length - 1; index >= 0; index--) {
       await turns[index][2]();
       await expect.poll(() => shown(page), `back by ${turns[index][0]}`).toEqual(seen[index]);
       await settled(page);
+      await expect.poll(() => railFollows(page), `the rail, back by ${turns[index][0]}`).toBe(true);
     }
     // Without a way back in memory the page before is worked out from the text.
     await page.getByTestId('reader-page-rail').getByText(/^The picture/).first().click();
