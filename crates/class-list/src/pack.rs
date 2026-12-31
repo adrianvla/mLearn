@@ -496,14 +496,13 @@ impl Pack {
 
     /// The article and the rest as the teacher wrote them.
     pub fn with_article(&self, text: &str) -> (Option<String>, String) {
+        // Folding changes how long a text is, so the article ends where the folded texts are equal.
+        let ends = || text.char_indices().map(|(at, letter)| at + letter.len_utf8());
         for article in &self.articles {
-            let Some(start) = text
-                .get(..article.len())
-                .filter(|start| fold(start) == *article)
-            else {
+            let Some(end) = ends().find(|end| fold(&text[..*end]) == *article) else {
                 continue;
             };
-            let rest = &text[article.len()..];
+            let (start, rest) = text.split_at(end);
             if article.ends_with('\'') || rest.starts_with(' ') {
                 return (Some(start.to_owned()), rest.trim().to_owned());
             }
