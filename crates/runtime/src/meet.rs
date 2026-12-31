@@ -62,6 +62,40 @@ fn shown(kind: ScaffoldKind, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option
     })
 }
 
+/// What a screen draws around a word.
+#[derive(Default)]
+pub(super) struct Around {
+    sound: bool,
+    meaning: bool,
+}
+
+/// Nothing else stands there, so a report that says so is refused. Passed over, its help would
+/// count as none.
+pub(super) fn around(thing: &MetThing) -> Result<Around, Failure> {
+    let mut around = Around::default();
+    for kind in &thing.scaffolds {
+        match kind {
+            ScaffoldKind::SoundAbove => around.sound = true,
+            ScaffoldKind::MeaningBeside => around.meaning = true,
+            ScaffoldKind::Cue
+            | ScaffoldKind::Solution
+            | ScaffoldKind::SolutionBefore
+            | ScaffoldKind::Inspector
+            | ScaffoldKind::Source
+            | ScaffoldKind::ShownAgain
+            | ScaffoldKind::CardFront
+            | ScaffoldKind::Package(_)
+            | ScaffoldKind::Newer(_) => {
+                return Err(Failure::Protocol(
+                    "invalid_meeting",
+                    "This does not stand around a word".into(),
+                ));
+            }
+        }
+    }
+    Ok(around)
+}
+
 /// What was written around these words, and which links that gave away.
 pub(super) fn written_around(
     package: &Installed,
@@ -69,7 +103,8 @@ pub(super) fn written_around(
 ) -> Result<Vec<ShownScaffold>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
     for thing in things {
-        if thing.scaffolds.contains(&ScaffoldKind::SoundAbove)
+        let around = around(thing)?;
+        if around.sound
             && let Some(item) = item_of(package, thing)
         {
             let language = package.items.described()?;
@@ -77,7 +112,7 @@ pub(super) fn written_around(
             sounds.extend(links.flat_map(|link| ends(link, |shown| language.is_reading(shown))));
         }
         let found = thing.candidates.first();
-        if thing.scaffolds.contains(&ScaffoldKind::MeaningBeside)
+        if around.meaning
             && let Some(link) = found.and_then(|found| found.link.clone())
         {
             meanings.insert(link, Share::All);
@@ -136,6 +171,9 @@ impl Runtime {
         }
         if meeting.things.is_empty() || meeting.things.len() > THINGS || meeting.acts.len() > ACTS {
             return Err(refused("A meeting is about some words"));
+        }
+        for thing in &meeting.things {
+            around(thing)?;
         }
         let package = self.installed.get(&meeting.package_id);
         package.ok_or_else(|| refused("This language is not installed"))
@@ -395,6 +433,7 @@ mod tests {
         let app = open(folder.path());
         for (field, value) in [
             ("things", json!([])),
+            ("things", json!([{"place": [0, 1], "candidates": [found("wave")], "scaffolds": ["picture"]}])),
             ("packageId", json!("not.installed")),
             ("commandId", json!("")),
             ("acts", json!([{"open": {"ms": 1, "entry": 7}}])),

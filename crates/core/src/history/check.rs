@@ -100,11 +100,8 @@ fn check_shown(shown: &Shown) -> Checked {
 }
 
 fn check_scaffolds(shown: &[ShownScaffold]) -> Checked {
-    let is_named = |shown: &ShownScaffold| match &shown.scaffold.kind {
-        ScaffoldKind::Package(name) => !name.is_empty(),
-        _ => true,
-    };
-    want(shown.iter().all(is_named), "a scaffold has a name")
+    let mut kinds = shown.iter().map(|shown| &shown.scaffold.kind);
+    want(kinds.all(ScaffoldKind::is_named), "a scaffold has a name")
 }
 
 fn check_response(response: &Response) -> Checked {

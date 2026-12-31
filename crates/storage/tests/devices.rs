@@ -5,7 +5,7 @@ pub mod chat;
 pub mod support;
 use mlearn_core::history::{
     Answer, Change, Correction, Edit, Event, EventId, Got, Import, Judge, KnowledgeState, LinkEnd,
-    LinkUse, Need, Origin, Part, Releases, Said, Say, Understood,
+    LinkUse, Need, Origin, Part, Releases, Said, Say, Stamp, Understood,
 };
 use mlearn_core::*;
 use mlearn_storage::*;
@@ -1694,6 +1694,62 @@ fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
             after: None,
         };
         assert_eq!(store.evidence(&query).unwrap().items[0].environment, None);
+    }
+}
+
+/// A newer version may show help that this one has no name for. What it gave away stands beside it.
+#[test]
+fn help_of_an_unknown_kind_counts_as_help_and_is_passed_on_unchanged() {
+    let (dir, mut a, mut b, peer) = two();
+    let [said, asked, helped] = ["said", "asked", "helped"].map(link);
+    let picture = |of: &LinkEnd| {
+        json!([{"ms": 0, "scaffold": {"kind": "picture", "gives": {of.to_string(): "part"}}}])
+    };
+    let answer = |of: &LinkEnd, given: &LinkEnd| {
+        json!({"k": "answer/1", "environment": "review", "rel": releases(), "task": "q", "cue": [],
+            "scaffolds": picture(given), "parts": [{"need": of, "got": "right", "judge": "check"}]})
+    };
+    let known = json!({"k": "say/1", "environment": "watch", "rel": releases(), "cue": [],
+        "scaffolds": picture(&said), "said": {"known": said}});
+    let events = [
+        ("known", "stamp", known),
+        ("asked", "origin", answer(&asked, &said)),
+        ("helped", "origin", answer(&helped, &helped)),
+    ];
+    for (name, by, mut body) in events {
+        let make = |stamp: Stamp| {
+            body[by] = serde_json::to_value(stamp).unwrap();
+            Event::parse(&body.to_string()).unwrap()
+        };
+        let id = EventId::of("test", &[name]);
+        assert!(a
+            .record_event(&id, Clock { t: YEAR, z: 0 }, &[], make)
+            .unwrap());
+    }
+    both(&mut a, &mut b, &peer);
+    let sent = history(&dir, "a");
+    assert_eq!(sent, history(&dir, "b"));
+    let kind = r#""kind":"picture""#;
+    assert_eq!(sent.iter().filter(|row| row.contains(kind)).count(), 3);
+    for store in [&a, &b] {
+        let states = store.link_states(&[said.clone(), asked.clone(), helped.clone()]);
+        assert_eq!(
+            states.unwrap(),
+            [
+                KnowledgeState::Known,
+                KnowledgeState::InferredKnown,
+                KnowledgeState::Untracked
+            ]
+        );
+        let was_helped = |link: &LinkEnd| {
+            let query = EvidenceQuery {
+                link: link.clone(),
+                after: None,
+            };
+            let page = store.evidence(&query).unwrap();
+            matches!(page.items[0].what, EvidenceKind::Answered { helped: true, .. })
+        };
+        assert_eq!([was_helped(&asked), was_helped(&helped)], [false, true]);
     }
 }
 

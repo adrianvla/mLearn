@@ -33,6 +33,32 @@ pub enum ScaffoldKind {
     CardFront,
     /// The language package's own, by its name.
     Package(String),
+    /// One that only a newer version of mLearn knows. What it gave away counts all the same.
+    #[serde(untagged)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    Newer(NewerKind),
+}
+
+/// Its name. Only reading an event makes one, so this version never shows or saves its own.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct NewerKind(String);
+
+impl ScaffoldKind {
+    pub(super) const fn is_named(&self) -> bool {
+        match self {
+            Self::Package(name) | Self::Newer(NewerKind(name)) => !name.is_empty(),
+            Self::Cue
+            | Self::Solution
+            | Self::SolutionBefore
+            | Self::Inspector
+            | Self::Source
+            | Self::ShownAgain
+            | Self::SoundAbove
+            | Self::MeaningBeside
+            | Self::CardFront => true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

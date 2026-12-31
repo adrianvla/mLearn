@@ -45,7 +45,8 @@ or erasing in `edit/1`; hovering in `meeting/1`; pauses in `answer/1`.
   really answered, how long it took and who judged it.** A judged part needs one link,
   several together (`all`) or alternatives (`any`). A link used twice has numbered uses.
 - **A scaffold** says which links it gave away, wholly or in part, and when. The same type goes from
-  the package through the history to the brain. In Review only what was there before the answer was
+  the package through the history to the brain. An event keeps the name of a kind that only a newer
+  version knows, and what it gave away counts all the same. In Review only what was there before the answer was
   shown is help. An answer that was shown helps with the same card for an hour.
 - **A recording that was not played to its end** (`cut_short`) is no scaffold, but the answer says as
   little as one with help.

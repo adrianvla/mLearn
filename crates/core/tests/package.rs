@@ -203,6 +203,22 @@ fn a_question_never_gives_away_what_it_asks_and_nothing_is_dropped_silently() {
         page.check(&parsed(language()), &ask_everything()),
         "a question does not give away what it asks",
     );
+    for kind in ["inspector", "picture"] {
+        let mut other = question();
+        other["scaffolds"] = json!([{"kind": kind, "gives": {}}]);
+        let page: AskPage = parsed(json!({"questions": [other], "leftOut": []}));
+        refused(
+            page.check(&parsed(language()), &ask_everything()),
+            "a question shows its cue and its solution",
+        );
+        let mut other = question();
+        other["offered"] = json!([{"label": "Look", "scaffold": {"kind": kind, "gives": {}}}]);
+        let page: AskPage = parsed(json!({"questions": [other], "leftOut": []}));
+        refused(
+            page.check(&parsed(language()), &ask_everything()),
+            "an offered scaffold has the package's name",
+        );
+    }
 
     let page: AskPage = parsed(json!({"questions": [], "leftOut": []}));
     refused(

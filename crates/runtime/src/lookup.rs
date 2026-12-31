@@ -5,7 +5,7 @@ use crate::{
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork, Prepared},
     items::Met,
-    meet::{inspector, written_around},
+    meet::{around, inspector, written_around},
 };
 use mlearn_core::{
     KnownItem, LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, MetItem,
@@ -84,6 +84,7 @@ impl Runtime {
         if tap.command_id.is_empty() || tap.command_id.len() > 128 {
             return Err(Failure::Operation("Invalid command identity".into()));
         }
+        around(&tap.thing)?;
         let mut met = vec![self.met(&tap.met)?];
         if let Some(found) = tap.thing.candidates.first().cloned() {
             met.push(Met::from_outside(found.item, found.seen, found.hints)?);
@@ -233,6 +234,11 @@ mod tests {
             let mut nowhere = tap("nowhere", wave, "unknown");
             nowhere["tap"]["environment"] = json!(environment);
             assert_eq!(send(&app, &nowhere)["type"], "error");
+        }
+        for kind in ["picture", "inspector"] {
+            let mut beside = tap("beside", wave, "unknown");
+            beside["tap"]["thing"]["scaffolds"] = json!([kind]);
+            assert_eq!(send(&app, &beside)["type"], "error", "{kind}");
         }
         drop(app);
         let db = rusqlite::Connection::open(folder.path().join("profile.sqlite3")).expect("a file");

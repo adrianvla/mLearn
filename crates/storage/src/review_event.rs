@@ -225,7 +225,8 @@ fn scaffolds(
         | ScaffoldKind::SoundAbove
         | ScaffoldKind::MeaningBeside
         | ScaffoldKind::CardFront
-        | ScaffoldKind::Package(_) => Share::Part,
+        | ScaffoldKind::Package(_)
+        | ScaffoldKind::Newer(_) => Share::Part,
     };
     let gives = |kind: &ScaffoldKind| {
         let targets = encounter.targets.iter().map(|target| &target.link);
