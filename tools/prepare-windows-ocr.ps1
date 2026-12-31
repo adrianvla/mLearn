@@ -55,6 +55,7 @@ if ($Profile -eq 'generic') {
         detector = @{ path = 'PP-OCRv6_det_small.onnx'; input = 'x'; output = 'fetch_name_0' }
         recognizer = @{ path = 'PP-OCRv6_rec_small.onnx'; input = 'x'; output = 'fetch_name_0' }
     }
+    $sample = 'horizontal-mixed'
     $provenance = @{
         schemaVersion = 1
         sourceRelease = 'RapidOCR v3.9.2'
@@ -87,6 +88,7 @@ if ($Profile -eq 'generic') {
         detector = @{ path = 'detector.onnx'; input = 'x'; output = 'fetch_name_0' }
         recognizerDirectory = 'manga'
     }
+    $sample = 'vertical-ruby'
     $provenance = @{
         schemaVersion = 1
         detectorSource = 'PaddlePaddle/PP-OCRv6_medium_det@8e0f56fb2ef86b461d99cfc7ac5c137738985f61'
@@ -96,6 +98,9 @@ if ($Profile -eq 'generic') {
         purpose = 'Hosted private verification, not release license approval; no Python OCR runtime.'
     }
 }
+# What the learner's Test button lets this model read, and a line that stands in it.
+Copy-Item "tests/fixtures/ocr/vision/$sample.png" (Join-Path $models 'sample.png')
+Copy-Item "tests/fixtures/ocr/vision/$sample.txt" (Join-Path $models 'sample.txt')
 $modelProfile | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $models 'profile.json') -Encoding utf8
 $provenance | ConvertTo-Json | Set-Content (Join-Path $models 'provenance.json') -Encoding utf8
 @{

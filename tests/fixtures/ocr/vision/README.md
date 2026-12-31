@@ -13,6 +13,9 @@ PDF raster, and Devanagari. These are prerequisite probes, not a claim of manga
 recognition adequacy. Handwriting, real camera glare, perspective, photographed
 manga, complex ruby and licensed document samples still need consuming-platform QA.
 
+`horizontal-mixed.txt` and `vertical-ruby.txt` hold one line of the picture beside them. The two go into a
+published model as `sample.png` and `sample.txt`, and the model passes its test when it reads that line.
+
 `manifest.json` pins dimensions, drawn text/coordinates/font and transforms.
 `image-only.pdf` has only the original raster, so this case genuinely needs OCR.
 Ordinary PDF text extraction must precede OCR in the product.

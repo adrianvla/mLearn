@@ -45,6 +45,8 @@ fn fixture(root: &Path) -> NativeOcrProfile {
         "models",
         &[
             ("manga/weights", b"actual fixture bytes"),
+            ("sample.png", b"fixture picture"),
+            ("sample.txt", b"Open the blue book.\n"),
             (
                 "profile.json",
                 br#"{"schemaVersion":1,"executor":"paddle-manga-onnx-v1"}"#,
@@ -100,6 +102,13 @@ fn authenticated_archives_unpack_only_inventory_bytes_and_reject_tampering() {
         fs::read(output.path().join("models/manga/weights")).unwrap(),
         b"actual fixture bytes"
     );
+    let installed = NativeOcrInstallation {
+        profile: profile.clone(),
+        directory: output.path().into(),
+    };
+    let sample = installed.sample().unwrap();
+    assert_eq!(sample.text, "Open the blue book.");
+    assert_eq!(fs::read(sample.picture).unwrap(), b"fixture picture");
     fs::write(input.path().join("models.zip"), b"tampered").unwrap();
     let replacement = tempfile::tempdir().unwrap();
     assert!(unpack(input.path(), replacement.path(), &profile, None).is_err());

@@ -17,6 +17,18 @@ fn cancellation_holds_running_admission_until_guard_releases() {
     assert!(owner.reserve("next".into()).is_ok());
 }
 #[test]
+fn a_model_that_reads_another_word_does_not_pass_its_test() {
+    let read = |text: &str| vec!["42".to_owned(), text.to_owned()];
+    let right = read("Open the blue book.");
+    assert_eq!(
+        as_expected(&right, "Open the blue book."),
+        Ok("Open the blue book.")
+    );
+    let refused = as_expected(&read("Open the blue hook."), "Open the blue book.").unwrap_err();
+    assert!(refused.contains("Open the blue hook."), "{refused}");
+    assert!(as_expected(&[], "Open the blue book.").is_err());
+}
+#[test]
 fn reserved_cancellation_and_shutdown_close_admission() {
     let owner = Arc::new(OcrJobs::new());
     owner.reserve("queued".into()).unwrap();
