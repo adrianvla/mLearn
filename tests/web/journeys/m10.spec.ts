@@ -106,7 +106,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('button', { name: 'Group 1 add condition', exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 type/ }).click();
   await page.getByRole('option', { name: 'Knowledge', exact: true }).click();
-  await page.getByRole('combobox', { name: /^Condition 2 capability/ }).click();
+  await page.getByRole('combobox', { name: /^Condition 2 skill/ }).click();
   await page.getByRole('option', { name: capability.label, exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
