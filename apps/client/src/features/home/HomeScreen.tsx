@@ -16,12 +16,13 @@ import { Select } from '@mlearn/ui/select';
 import type { DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { nativeTabBar } from '../../bootstrap/tabBar';
 import { useSourceImport } from '../source-entry';
 import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
-import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
+import { LanguageScope, WritingNotice, languageName, languageOption } from '../linguistic';
 
 const sourcesLost = 'Your recent sources couldn’t be loaded.';
 const conversationLost = 'Your latest conversation couldn’t be loaded.';
@@ -48,7 +49,8 @@ export function HomeScreen() {
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const { languages, learning, choose } = useLearningLanguage(snapshot?.installedPlugins);
+  const viewPreferences = useViewPreferences();
+  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPlugins);
   const selected = learning?.id ?? '';
   const [error, setError] = useState<Failure | null>(null);
   const [conversation, setConversation] = useState<Awaited<ReturnType<typeof readConversation>>>(null);
@@ -62,6 +64,7 @@ export function HomeScreen() {
 
   function showSources(read: Awaited<ReturnType<typeof readSources>>) {
     setSnapshot(read.snapshot);
+    viewPreferences.publish(read.snapshot.viewPreferences ?? null);
     setSources(read.sources);
     setDocuments(read.documents);
     setError(null);
@@ -123,9 +126,10 @@ export function HomeScreen() {
       onPress={() => resume(source)} /></LanguageScope>;
   }
 
+  const offered = languages[0] && languageName(languages[0], languages[0].id);
   const needsPackages = !!snapshot && !busy && !languages.length;
   // An activity that needs a language says so in place rather than only greying out.
-  const languageReason = snapshot && !selected ? <Text variant="caption" muted>Needs a language package.</Text> : null;
+  const languageReason = snapshot && !selected ? <Text variant="caption" muted>{languages.length ? 'Needs a language.' : 'Needs a language package.'}</Text> : null;
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
       options={languages.map(plugin => ({ ...languageOption(plugin), testID: `language-${plugin.id}` }))}
@@ -162,6 +166,12 @@ export function HomeScreen() {
     </Row>}
   </View>}>
     {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
+    {missing ? <View style={styles.feedback}><FailureNotice testID="learning-language-missing"
+      message="The language you are learning is no longer installed.">
+      {offered ? <Button label={`Learn ${offered.label}`} quotes={offered.quotes} variant="secondary"
+        onPress={() => choose(languages[0].id)} /> : null}
+    </FailureNotice></View> : null}
+    {unsaved ? <FailureNotice message={unsaved.message} detail={unsaved.detail} /> : null}
     {snapshot?.packageIssues?.length ? <Text accessibilityRole="alert">
       Some language packages are unavailable. Open Settings to repair them.
     </Text> : null}

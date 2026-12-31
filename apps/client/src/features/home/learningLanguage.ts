@@ -1,22 +1,23 @@
-import { useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import type { PluginSummary } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
+import { useViewChoice, useViewPreferences } from '../../bootstrap/ViewPreferences';
+import { failure, type Failure } from '../failure';
 
-// What the learner is working with now, as the picker on Home always was: it is not learner state and is not saved.
-let chosen = '';
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-function choose(id: string) {
-  chosen = id;
-  listeners.forEach(listener => listener());
-}
-
-/** The installed languages and the one being learned: the learner's choice while it is installed, else the first. */
-export function useLearningLanguage(installed: readonly PluginSummary[] | undefined) {
-  const wanted = useSyncExternalStore(subscribe, () => chosen, () => '');
+/** The installed languages and the one being learned. A chosen language that is gone is `missing`: nothing takes its place
+ * until the learner chooses again. */
+export function useLearningLanguage(client: RuntimeClient | null, installed: readonly PluginSummary[] | undefined) {
+  const chosen = useViewPreferences().value?.learningLanguage ?? null;
+  const save = useViewChoice();
+  const [unsaved, setUnsaved] = useState<Failure | null>(null);
   const languages = installed?.filter(plugin => plugin.capabilities.includes('read')) ?? [];
-  const learning = languages.find(plugin => plugin.id === wanted) ?? languages[0];
-  return { languages, learning, choose };
+  const learning = chosen === null ? languages[0] : languages.find(plugin => plugin.id === chosen);
+  async function choose(id: string) {
+    if (!client) return;
+    setUnsaved(null);
+    try { await save({ learningLanguage: id }, () => client.chooseLearningLanguage(id)); }
+    catch (cause) { setUnsaved(failure(cause, 'The learning language wasn’t changed.')); }
+  }
+  return { languages, learning, missing: installed !== undefined && chosen !== null && !learning, unsaved,
+    choose: (id: string) => { void choose(id); } };
 }

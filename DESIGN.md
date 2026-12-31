@@ -845,6 +845,13 @@ is read in, unless the picture names its own.
   of note types, decks and fields can be in any language and claim none.
 - "Import 259 notes" counts what is taken in now; what still has to be checked is named beside it.
 
+## The learning language, 2026-12-31
+
+The language chosen on Home or in Settings is the same after a restart. The first language that is installed is
+chosen by itself, and installing another one changes nothing. When the chosen language is removed, Home says it in
+one line with a button for an installed language ("Learn Japanese"), and the activities that need a language wait.
+Settings says "No longer installed" where it otherwise says that the data is there, so nothing below it moves.
+
 ## Measured foundation, 2026-10-20
 
 Reference revision: `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`.

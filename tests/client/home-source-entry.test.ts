@@ -14,7 +14,12 @@ function bundleHomeScreen() {
       import React from 'react';
       import { createRoot } from 'react-dom/client';
       import { HomeScreen } from './apps/client/src/features/home/HomeScreen';
-      createRoot(document.getElementById('root')).render(<HomeScreen />);
+      import { ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
+      function App() {
+        const [value, publish] = React.useState(null);
+        return <ViewPreferencesContext.Provider value={{ value, publish }}><HomeScreen /></ViewPreferencesContext.Provider>;
+      }
+      createRoot(document.getElementById('root')).render(<App />);
     ` },
     bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
     define: { 'process.env.NODE_ENV': '"production"' },

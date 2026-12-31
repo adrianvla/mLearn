@@ -494,6 +494,14 @@ pub enum Request {
         #[serde(rename = "commandId")]
         command_id: String,
     },
+    /// The language is chosen by its package, which must be installed.
+    ChooseLearningLanguage {
+        #[serde(rename = "packageId")]
+        package_id: String,
+    },
+    ShowPageRail {
+        shown: bool,
+    },
     SaveStarCollapse {
         collapse: crate::StarCollapse,
         #[serde(rename = "expectedRevision")]

@@ -70,7 +70,7 @@ pub enum StarCollapse {
     Never,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ViewPreferences {
@@ -82,6 +82,11 @@ pub struct ViewPreferences {
     pub inline_level_scale_chosen: bool,
     #[serde(default)]
     pub star_collapse: StarCollapse,
+    /// The package of the language being learned. It stays when that package is removed, so nothing
+    /// takes its place unasked. `None` until a language was installed.
+    pub learning_language: Option<String>,
+    /// Whether a wide Reader shows its pages beside the source.
+    pub page_rail: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

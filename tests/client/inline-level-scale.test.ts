@@ -15,7 +15,7 @@ test('the real cosmetic selector updates shared annotations without learning com
       import { ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
       import { LinguisticWord } from './apps/client/src/features/linguistic/LinguisticWord';
       import { createRuntimeClient } from './packages/runtime-client/src/client';
-      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto'}, next = 0, loseReply = true;
+      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto',learningLanguage:null,pageRail:true}, next = 0, loseReply = true;
       const commands = [];
       const scales = [
         {id:'p:exam',label:'Exam',attribution:'Exam author'},

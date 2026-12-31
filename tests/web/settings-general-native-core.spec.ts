@@ -28,6 +28,51 @@ test('General names the learning language once it is installed, and Home starts 
   }
 });
 
+test('the learning language is the same after a restart, and one that is gone is never replaced silently @settings @home', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  await installPackage(page, /Japanese/);
+  await installPackage(page);
+  const home = page.getByTestId('source-language-select');
+  const learning = page.getByRole('combobox', { name: /^Learning Language: / });
+  // The first one stays, although the other sorts before it.
+  await page.goto('/');
+  await expect(home).toHaveText(/^Japanese/);
+  await home.click();
+  await page.getByRole('option', { name: /^English/ }).click();
+  await expect(home).toHaveText(/^English/);
+
+  await nativeCore.crashRestart();
+  // Every name the picker shows from the first frame on.
+  await page.addInitScript(() => {
+    const names: string[] = [];
+    Object.assign(window, { pickerNames: names });
+    const look = () => {
+      const name = document.querySelector('[data-testid="source-language-select"]')?.textContent;
+      if (name && names.at(-1) !== name) names.push(name);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.goto('/');
+  await expect(home).toHaveText(/^English/);
+  await expect(page.getByTestId('home-open-read')).toBeEnabled();
+  expect(await page.evaluate(() => (window as unknown as { pickerNames: string[] }).pickerNames)).not.toContainEqual(expect.stringMatching(/Japanese/));
+
+  const packageId = (await createRuntimeBrowserClient(nativeCore).snapshot()).viewPreferences!.learningLanguage;
+  await nativeCore.invoke('runtime_execute', { request: JSON.stringify({ type: 'remove_package', pluginId: packageId }) });
+  await page.goto('/settings');
+  await expect(learning).toHaveText('Choose a language');
+  await expect(page.getByText('No longer installed', { exact: true })).toBeVisible();
+  await page.goto('/');
+  const missing = page.getByTestId('learning-language-missing');
+  await expect(missing).toContainText('The language you are learning is no longer installed.');
+  await expect(page.getByTestId('home-open-read')).toBeDisabled();
+  await missing.getByRole('button', { name: /^Learn Japanese/ }).click();
+  await expect(missing).toHaveCount(0);
+  await expect(home).toHaveText(/^Japanese/);
+  await expect(page.getByTestId('home-open-read')).toBeEnabled();
+});
+
 test('Developer Mode is one switch for pointer, keyboard and touch @settings', async ({ page }) => {
   await page.goto('/settings');
   const developer = page.getByRole('switch', { name: 'Developer Mode', exact: true });

@@ -690,6 +690,8 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }
         | Request::SaveStarCollapse { .. }
+        | Request::ChooseLearningLanguage { .. }
+        | Request::ShowPageRail { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall
         | Request::RemovePackage { .. }
