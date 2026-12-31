@@ -44,9 +44,9 @@ impl ProfileStore {
         let is_worked_out = |told: &Told| match told {
             Told::Result { outcomes, .. } => {
                 let mut ways = outcomes.iter().map(|outcome| outcome.way);
-                ways.all(|way| way == Some(Way::Worked))
+                ways.all(|way| way == Some(Way::WorkedOut))
             }
-            Told::Joint(outcome) => outcome.way == Some(Way::Worked),
+            Told::Joint(outcome) => outcome.way == Some(Way::WorkedOut),
             Told::Given | Told::Said(_) => false,
         };
         let is_answer = |statement: &&Statement| !matches!(statement.told, Told::Said(_));

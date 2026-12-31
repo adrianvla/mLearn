@@ -237,7 +237,7 @@ pub fn response(session: &ReviewSession, quality: Option<AttemptQuality>) -> Rev
             .map(|t| ReviewGrade {
                 target_id: t.id.clone(),
                 quality,
-                method: ResponseMethod::Remembered,
+                way: history::Way::Remembered,
                 easy: false,
             })
             .collect(),

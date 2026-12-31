@@ -462,8 +462,6 @@ export type ReviewCaptureId = string;
 
 export type AttemptQuality = "missed" | "struggled" | "fluent";
 
-export type ResponseMethod = "remembered" | "worked_out";
-
 export type ReviewDirection = "written" | "focused" | "audio";
 
 export type ReviewTarget = { id: string, label: string, mnemonic: string | null,
@@ -518,6 +516,8 @@ export type Got = "wrong" | "part" | "shaky" | "right" | "skip" | "unjudged";
 
 export type Judge = "check" | "self" | "outside";
 
+export type Way = "remembered" | "worked_out" | "lucky";
+
 export type CheckedPart = { id: string, got: Got, reason: string, };
 
 export type CheckResult = { parts: Array<CheckedPart>, };
@@ -565,7 +565,7 @@ export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode:
 
 export type ReviewMutation = { commandId: string, sessionId: ReviewSessionId, expectedRevision: number, };
 
-export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, method: ResponseMethod, easy: boolean, };
+export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, way: Way, easy: boolean, };
 
 export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<ReviewGrade>, captureId?: ReviewCaptureId,
 /**

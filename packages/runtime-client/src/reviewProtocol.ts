@@ -41,9 +41,9 @@ export function isReviewConditions(value: unknown): value is ReviewConditions {
     && delivery(value.delivery);
 }
 export function isReviewGrade(value: unknown): value is ReviewGrade {
-  return record(value, ['targetId', 'quality', 'method', 'easy']) && text(value.targetId, 256)
+  return record(value, ['targetId', 'quality', 'way', 'easy']) && text(value.targetId, 256)
     && nullable(value.quality, item => member(item, ['missed', 'struggled', 'fluent']))
-    && member(value.method, ['remembered', 'worked_out']) && typeof value.easy === 'boolean'
+    && member(value.way, ['remembered', 'worked_out', 'lucky']) && typeof value.easy === 'boolean'
     && (!value.easy || value.quality === 'fluent');
 }
 const link = (value: unknown): value is string => text(value);

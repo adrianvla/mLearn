@@ -96,7 +96,7 @@ fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) ->
     let shown = review(json!({"kind": "reveal", "mutation": next(&asked, "reveal"),
         "encounterId": id, "drawn": drawn}));
     let target = &shown["encounter"]["targets"][0]["id"];
-    let grade = json!({"targetId": target, "quality": "fluent", "method": "remembered", "easy": false});
+    let grade = json!({"targetId": target, "quality": "fluent", "way": "remembered", "easy": false});
     review(json!({"kind": "submit", "mutation": next(&shown, "submit"),
         "response": {"encounterId": id, "grades": [grade], "drawn": drawn}}));
     shown["encounter"].clone()

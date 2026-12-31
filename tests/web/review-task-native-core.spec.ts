@@ -212,7 +212,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     if (!captured) throw new Error('The actual typed response was not captured');
     session = (await client.review(client.prepareReviewMutation(session, {
       kind: 'submit', response: { encounterId: typed.id, captureId: captured.id,
-        grades: typed.targets.map(target => ({ targetId: target.id, quality: 'fluent', method: 'remembered', easy: false })) },
+        grades: typed.targets.map(target => ({ targetId: target.id, quality: 'fluent', way: 'remembered', easy: false })) },
     }))).session;
     session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
     const contrast = session.encounter;

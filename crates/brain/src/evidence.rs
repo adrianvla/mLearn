@@ -32,7 +32,7 @@ pub(crate) struct Trial {
 impl Trial {
     /// Right, but by working it out or by luck.
     pub fn is_not_remembered(&self) -> bool {
-        self.right >= 1.0 && matches!(self.way, Some(Way::Worked | Way::Lucky))
+        self.right >= 1.0 && matches!(self.way, Some(Way::WorkedOut | Way::Lucky))
     }
 }
 
@@ -241,7 +241,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
             grade,
             right,
             judge: part.judge,
-            way: part.way.filter(|way| *way != Way::Recalled),
+            way: part.way.filter(|way| *way != Way::Remembered),
             options: options(response),
             took: took.map(f64::from),
         };
@@ -259,7 +259,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
                 continue;
             };
             (trial.grade, trial.right, trial.judge) = (grade, right, outcome.judge);
-            trial.way = outcome.way.filter(|way| *way != Way::Recalled);
+            trial.way = outcome.way.filter(|way| *way != Way::Remembered);
             if right < 1.0 {
                 if matches!(response, Some(Response::Made(_))) {
                     evidence.made.push(first);

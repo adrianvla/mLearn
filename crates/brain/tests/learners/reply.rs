@@ -160,9 +160,9 @@ impl Person {
         let how = match outcome.fates.as_slice() {
             _ if hasty || !outcome.right || judge == Judge::Outside => None,
             _ if outcome.guessed => self.dice.chance(0.4).then(|| says(Way::Lucky)),
-            [Fate::WorkedOut] => self.dice.chance(0.6).then(|| says(Way::Worked)),
+            [Fate::WorkedOut] => self.dice.chance(0.6).then(|| says(Way::WorkedOut)),
             [Fate::Remembered] => self.dice.chance(0.5).then_some(How {
-                way: Way::Recalled,
+                way: Way::Remembered,
                 by: WaySource::Default,
             }),
             _ => None,

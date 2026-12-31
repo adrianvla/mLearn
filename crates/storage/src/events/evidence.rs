@@ -48,7 +48,7 @@ fn answered(outcome: &Outcome, answer: &Answer, soon: bool) -> Shown {
         got: outcome.got,
         judge: outcome.judge,
         helped: outcome.help.is_some() || soon,
-        worked: matches!(outcome.way, Some(Way::Worked | Way::Lucky)),
+        worked: matches!(outcome.way, Some(Way::WorkedOut | Way::Lucky)),
         response: given(answer),
     }
 }

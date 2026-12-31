@@ -192,11 +192,15 @@ choice!(
         Outside,
     }
 );
-choice!(Way {
-    Recalled,
-    Worked,
-    Lucky
-});
+choice!(
+    /// How an answer came. Only `Remembered` says that the ability itself is there.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Way {
+        Remembered,
+        WorkedOut,
+        Lucky,
+    }
+);
 choice!(WaySource { Learner, Default });
 
 record!(

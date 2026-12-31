@@ -212,7 +212,7 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     let before = device.brain();
     let at = START + 4 * DAY;
     let part = json!({"need": "w19/heard>m", "got": "right", "judge": "check",
-        "how": {"way": "worked", "by": "learner"}});
+        "how": {"way": "worked_out", "by": "learner"}});
     device.part(at, part);
     let brain = device.brain();
     let heard = brain.chance(&link("w19/heard>m"), at + DAY);
@@ -225,7 +225,7 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     for word in [30, 32, 34] {
         device.answer(at, &json!(format!("w{}/read>m", word + 1)), "right");
         let part = json!({"need": format!("w{word}/read>m"), "got": "right", "judge": "check",
-            "how": {"way": "worked", "by": "learner"}});
+            "how": {"way": "worked_out", "by": "learner"}});
         device.part(at + 1000, part);
     }
     let after = device.brain();
@@ -596,7 +596,7 @@ fn parts_worked_out_together_leave_memory_alone_too() {
     let before = device.brain();
     let at = START + 4 * DAY;
     let part = json!({"need": {"all": ["w18/heard>m", "w19/heard>m"]}, "got": "right",
-        "judge": "check", "how": {"way": "worked", "by": "learner"}});
+        "judge": "check", "how": {"way": "worked_out", "by": "learner"}});
     device.part(at, part);
     let after = device.brain();
     for name in ["w18/heard>m", "w19/heard>m", "w17/heard>m"] {
@@ -756,7 +756,7 @@ fn working_something_out_raises_no_memory_at_any_time() {
     let before = device.brain();
     for turn in 1..6 {
         let part = json!({"need": "w30/read>m", "got": "right", "judge": "check",
-            "how": {"way": "worked", "by": "learner"}});
+            "how": {"way": "worked_out", "by": "learner"}});
         device.part(at + turn * 60_000, part);
     }
     let after = device.brain();
@@ -1080,7 +1080,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
     device.answer(START, &json!("b/strong>m"), "right");
     device.answer(START, &json!("c/weak>m"), "wrong");
     let part = json!({"need": "a/weak>m", "got": "right", "judge": "check",
-        "how": {"way": "worked", "by": "learner"}});
+        "how": {"way": "worked_out", "by": "learner"}});
     device.part(START, part);
     let (last, before) = device.records.split_last().expect("three answers");
     let mut brain = Brain::new(&map);

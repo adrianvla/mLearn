@@ -204,7 +204,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             grades: vec![ReviewGrade {
                 target_id: current.targets[0].id.clone(),
                 quality: Some(AttemptQuality::Fluent),
-                method: ResponseMethod::Remembered,
+                way: history::Way::Remembered,
                 easy: false,
             }],
             capture_id: None,
@@ -383,7 +383,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                         encounter_id: current.id.clone(), capture_id: Some(saved.id.clone()),
                         grades: vec![ReviewGrade {
                             target_id: current.targets[0].id.clone(), quality: None,
-                            method: ResponseMethod::Remembered, easy: false,
+                            way: history::Way::Remembered, easy: false,
                         }],
                         drawn: Vec::new(),
                     },
@@ -713,7 +713,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             grades: vec![ReviewGrade {
                 target_id: encounter.targets[0].id.clone(),
                 quality: Some(AttemptQuality::Missed),
-                method: ResponseMethod::Remembered,
+                way: history::Way::Remembered,
                 easy: false,
             }],
             drawn: Vec::new(),
@@ -834,7 +834,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             grades: vec![ReviewGrade {
                 target_id: part,
                 quality: Some(AttemptQuality::Fluent),
-                method: ResponseMethod::Remembered,
+                way: history::Way::Remembered,
                 easy: false,
             }],
             drawn: Vec::new(),

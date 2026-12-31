@@ -653,7 +653,7 @@ test('Review commands preserve granular untested outcomes and reject duplicate o
   // Given a response with a deliberately untested row.
   const command: ReviewCommand = { kind: 'submit',
     mutation: { commandId: 'id', sessionId: 'session', expectedRevision: 2 },
-    response: { encounterId: 'encounter', grades: [{ targetId: 'row', quality: null, method: 'worked_out', easy: false }] },
+    response: { encounterId: 'encounter', grades: [{ targetId: 'row', quality: null, way: 'worked_out', easy: false }] },
   };
   assert.equal(isReviewCommand(command), true);
   // When grades duplicate an observation or label a non-fluent result Easy.
@@ -679,7 +679,7 @@ test('prepared Review retries retain their complete identity and detached grade 
       session: { ...revealed, revision: 7, encounter: null, completed: 1, canUndo: true } } };
   }, () => 'once');
   const action: ReviewAction = { kind: 'submit', response: {
-    encounterId: 'encounter', grades: [{ targetId: 'row', quality: 'fluent', method: 'remembered', easy: true }],
+    encounterId: 'encounter', grades: [{ targetId: 'row', quality: 'fluent', way: 'remembered', easy: true }],
   } };
   const command = client.prepareReviewMutation(revealed, action);
   action.response.grades[0].quality = 'missed';
@@ -713,10 +713,10 @@ test('Review prepares and dispatches every supported action through the typed re
     { kind: 'delivery', encounterId: 'encounter', delivery: 'interrupted' },
     { kind: 'assistance', encounterId: 'encounter', assistance: 'inspector' },
     { kind: 'submit', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'struggled', method: 'worked_out', easy: false },
+      { targetId: 'row', quality: 'struggled', way: 'worked_out', easy: false },
     ] } },
     { kind: 'undo' }, { kind: 'correct', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'missed', method: 'remembered', easy: false },
+      { targetId: 'row', quality: 'missed', way: 'remembered', easy: false },
     ] } }, { kind: 'pause' }, { kind: 'resume' },
   ];
   // When prepared commands are dispatched.
@@ -784,7 +784,7 @@ test('Review fences whole stale lists without poisoning unrelated session revisi
 
 test('an answer may say how long it took, but not that it was submitted before it was given', () => {
   const submit = (extra: object) => ({ kind: 'submit', mutation: { commandId: 'c', sessionId: 's', expectedRevision: 1 },
-    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', method: 'remembered', easy: false }], ...extra } });
+    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', way: 'remembered', easy: false }], ...extra } });
   for (const [extra, valid] of [
     [{}, true], [{ ms: { answered: 900, submitted: 1500 } }, true], [{ ms: { answered: 0, submitted: 0 } }, true],
     [{ ms: { answered: 1501, submitted: 1500 } }, false], [{ ms: { answered: -1, submitted: 1500 } }, false],

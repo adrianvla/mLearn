@@ -83,7 +83,7 @@ fn review(runtime: &RuntimeExecutor, taken: &AtomicUsize, is_done: &AtomicBool) 
             "fluent"
         };
         let grades = shown["targets"].as_array().unwrap().iter().map(|target| {
-            json!({"targetId": target["id"], "quality": quality, "method": "remembered", "easy": false})
+            json!({"targetId": target["id"], "quality": quality, "way": "remembered", "easy": false})
         });
         let response = json!({"encounterId": shown["id"], "grades": grades.collect::<Vec<_>>(),
             "ms": {"answered": 2_000, "submitted": 2_500}});

@@ -163,7 +163,7 @@ impl State {
         let views = self.views(index, &trial.tree, at);
         // Not remembered, so nothing about memory may move.
         if trial.is_not_remembered() {
-            if trial.way == Some(Way::Worked) {
+            if trial.way == Some(Way::WorkedOut) {
                 self.learn_inferences(&views);
             }
             return;

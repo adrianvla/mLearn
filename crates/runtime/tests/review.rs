@@ -92,7 +92,7 @@ fn response(session: &Value) -> Value {
     json!({
         "encounterId":session["encounter"]["id"],
         "grades":session["encounter"]["targets"].as_array().unwrap().iter().map(|target| json!({
-            "targetId":target["id"],"quality":"fluent","method":"remembered","easy":false
+            "targetId":target["id"],"quality":"fluent","way":"remembered","easy":false
         })).collect::<Vec<_>>()
     })
 }

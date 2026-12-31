@@ -306,7 +306,7 @@ impl Reading<'_> {
             if self.abilities(&left).len() > 1 || partly_given {
                 told.push(Told::Joint(outcome(&left, said)));
             } else {
-                let way = said.filter(|way| *way != Way::Recalled);
+                let way = said.filter(|way| *way != Way::Remembered);
                 let way = way
                     .or_else(|| luck.get(self.names.same(self.link)).copied())
                     .or(said);
@@ -326,7 +326,7 @@ impl Reading<'_> {
         let mut luck = BTreeMap::new();
         for part in &self.parts {
             let Some(How {
-                way: way @ (Way::Worked | Way::Lucky),
+                way: way @ (Way::WorkedOut | Way::Lucky),
                 by: WaySource::Learner,
             }) = part.how
             else {
@@ -396,8 +396,8 @@ fn result(results: &[Outcome]) -> Told {
     };
     // Where nobody recorded whether there was help, there may have been.
     let unaided = |result: &&Outcome| {
-        let recalled = !matches!(result.way, Some(Way::Worked | Way::Lucky));
-        result.help.is_none() && (recalled || result.got == Got::Wrong)
+        let remembered = !matches!(result.way, Some(Way::WorkedOut | Way::Lucky));
+        result.help.is_none() && (remembered || result.got == Got::Wrong)
     };
     Told::Result {
         outcomes: judges

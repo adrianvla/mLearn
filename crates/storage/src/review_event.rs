@@ -140,14 +140,12 @@ fn verdict(
 }
 
 fn how(grade: &ReviewGrade) -> How {
-    match grade.method {
-        ResponseMethod::Remembered => How {
-            way: Way::Recalled,
-            by: WaySource::Default,
-        },
-        ResponseMethod::WorkedOut => How {
-            way: Way::Worked,
-            by: WaySource::Learner,
+    How {
+        way: grade.way,
+        // Remembered is what a rating means where the learner says nothing else.
+        by: match grade.way {
+            Way::Remembered => WaySource::Default,
+            Way::WorkedOut | Way::Lucky => WaySource::Learner,
         },
     }
 }

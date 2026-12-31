@@ -36,13 +36,13 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
     return result.handled;
   }
   useReviewKeys(!disabled, (key, at, alt) => apply(ratingKey(targets, current.current, key, at, alt || workedOut)));
-  const method = workedOut ? 'worked_out' : 'remembered';
+  const way = workedOut ? 'worked_out' : 'remembered';
   return <View style={styles.matrix} testID="review-rating">
     <Text variant="groupTitle">How did you recall it?</Text>
     <View style={styles.actions}>
       {ratingActions.map(action => <View key={action.key} style={styles.bulk}>
         <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" size={gradeSize} disabled={disabled}
-          onPress={() => submit(rateAll(targets, current.current, action, method))} />
+          onPress={() => submit(rateAll(targets, current.current, action, way))} />
       </View>)}
     </View>
     {state.expanded ? <>
@@ -53,7 +53,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
             {target.mnemonic ? <Key label={target.mnemonic.toUpperCase()} /> : null}</View>
           <Button label="Untested" variant="quiet" size="compact" disabled={disabled}
             accessibilityLabel={`${target.label}: Untested`} accessibilityState={{ selected: state.drafts[target.id]?.quality === null }}
-            onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, method, easy: false }))} />
+            onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, way, easy: false }))} />
         </View>
         <View style={styles.matrixRow}>
           {ratingActions.map(action => {
@@ -62,7 +62,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
             return <View key={action.key} style={styles.cell}><Button label={action.label} tone={action.tone} variant="pill" size="compact"
               accessibilityLabel={`${target.label}: ${action.label}`} disabled={disabled}
               accessibilityState={{ selected }}
-              onPress={() => apply(rateTarget(targets, current.current, ratingGrade(target.id, action, method)))} /></View>;
+              onPress={() => apply(rateTarget(targets, current.current, ratingGrade(target.id, action, way)))} /></View>;
           })}
         </View>
       </View>)}

@@ -40,9 +40,9 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
                         Judge::Outside => "outside",
                     });
                     match part.how.as_ref().map(|how| how.way) {
-                        Some(Way::Worked) => found.insert("worked out"),
+                        Some(Way::WorkedOut) => found.insert("worked out"),
                         Some(Way::Lucky) => found.insert("lucky"),
-                        Some(Way::Recalled) | None => false,
+                        Some(Way::Remembered) | None => false,
                     };
                 }
                 if let Some(Response::Chose { options, .. }) = &answer.resp {

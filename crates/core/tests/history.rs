@@ -76,9 +76,9 @@ fn word(outcome: &Outcome) -> String {
         Got::Skip | Got::Unjudged => panic!("nothing was judged"),
     };
     let way = match outcome.way {
-        Some(Way::Worked) => ":worked",
+        Some(Way::WorkedOut) => ":worked",
         Some(Way::Lucky) => ":lucky",
-        Some(Way::Recalled) | None => "",
+        Some(Way::Remembered) | None => "",
     };
     let help = match outcome.help {
         None => "",
@@ -110,7 +110,7 @@ fn summary(found: &[Statement]) -> Expected {
             Told::Said(_) => {}
             Told::Result { outcomes, .. } => {
                 let shown = &outcomes[0];
-                let worked = matches!(shown.way, Some(Way::Worked | Way::Lucky));
+                let worked = matches!(shown.way, Some(Way::WorkedOut | Way::Lucky));
                 out.good += usize::from(shown.got == Got::Right && shown.help.is_none() && !worked);
                 out.bad += usize::from(shown.got == Got::Wrong);
                 out.got = Some(word(shown));

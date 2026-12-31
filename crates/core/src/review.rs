@@ -1,7 +1,7 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
 use crate::{
     AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
-    history::{LinkEnd, WritingTag},
+    history::{LinkEnd, Way, WritingTag},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -36,14 +36,6 @@ pub enum AttemptQuality {
     Missed,
     Struggled,
     Fluent,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ResponseMethod {
-    Remembered,
-    WorkedOut,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -489,7 +481,7 @@ record!(ReviewMutation {
 record!(ReviewGrade {
     target_id: String,
     quality: Option<AttemptQuality>,
-    method: ResponseMethod,
+    way: Way,
     easy: bool
 });
 

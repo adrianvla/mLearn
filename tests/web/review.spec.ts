@@ -395,9 +395,9 @@ test('Close Adjust retains explicit Missed and Untested when rating from the col
   await expect(page.getByTestId('review-answer')).toHaveCount(0);
   const submission = await page.evaluate(() => window.__reviewTest.commands.find(command => command.kind === 'submit'));
   expect(submission?.response.grades).toEqual([
-    { targetId: 'reading', quality: 'missed', method: 'remembered', easy: false },
-    { targetId: 'meaning', quality: 'fluent', method: 'remembered', easy: false },
-    { targetId: 'pitch', quality: null, method: 'remembered', easy: false },
+    { targetId: 'reading', quality: 'missed', way: 'remembered', easy: false },
+    { targetId: 'meaning', quality: 'fluent', way: 'remembered', easy: false },
+    { targetId: 'pitch', quality: null, way: 'remembered', easy: false },
   ]);
 });
 
@@ -576,9 +576,9 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   expect(submissions).toHaveLength(2);
   expect(submissions[0]).toEqual(submissions[1]);
   expect(submissions[0].response.grades).toEqual([
-    { targetId: 'reading', quality: 'missed', method: 'remembered', easy: false },
-    { targetId: 'meaning', quality: 'fluent', method: 'remembered', easy: true },
-    { targetId: 'pitch', quality: null, method: 'remembered', easy: false },
+    { targetId: 'reading', quality: 'missed', way: 'remembered', easy: false },
+    { targetId: 'meaning', quality: 'fluent', way: 'remembered', easy: true },
+    { targetId: 'pitch', quality: null, way: 'remembered', easy: false },
   ]);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');

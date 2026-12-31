@@ -53,8 +53,8 @@ impl State {
         let when_right = (manages * sure / total).min(1.0);
         let when_wrong = (manages * (1.0 - sure) / (1.0 - total)).min(1.0);
         let recalled = match trial.way {
-            Some(Way::Worked | Way::Lucky) => 0.0,
-            Some(Way::Recalled) | None => when_right,
+            Some(Way::WorkedOut | Way::Lucky) => 0.0,
+            Some(Way::Remembered) | None => when_right,
         };
         if trial.right >= 1.0 {
             Proof {

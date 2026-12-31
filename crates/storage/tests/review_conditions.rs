@@ -1,6 +1,9 @@
 #[path = "support/review.rs"]
 pub mod support;
-use mlearn_core::{history::KnowledgeState, *};
+use mlearn_core::{
+    history::{self, KnowledgeState},
+    *,
+};
 use mlearn_storage::ProfileStore;
 use support::*;
 
@@ -246,7 +249,7 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         .session;
     let session = reveal(&mut store, &session, "reveal");
     let mut report = response(&session, Some(AttemptQuality::Fluent));
-    report.grades[0].method = ResponseMethod::WorkedOut;
+    report.grades[0].way = history::Way::WorkedOut;
     report.grades[1].quality = None;
     // When mixed outcomes are committed.
     let session = store

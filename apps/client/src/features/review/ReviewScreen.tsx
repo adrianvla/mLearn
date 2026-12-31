@@ -739,7 +739,7 @@ function ReviewWorkspace({ client, media, speech }: {
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
   return encounter.targets.map(target => {
     const got = encounter.capture?.feedback?.parts.find(part => part.id === target.id)?.got;
-    return { targetId: target.id, method: 'remembered', easy: false,
+    return { targetId: target.id, way: 'remembered', easy: false,
       quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }

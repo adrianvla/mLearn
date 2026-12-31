@@ -13,7 +13,7 @@ test('collapsed digits submit compatible rows and Easy remains fluent evidence',
   for (const action of ratingActions) {
     const result = ratingKey(targets, initialRating(), action.key, 10, true);
     assert.deepEqual(result.grades, targets.map(target => ({
-      targetId: target.id, quality: action.quality, easy: action.easy, method: 'worked_out',
+      targetId: target.id, quality: action.quality, easy: action.easy, way: 'worked_out',
     })));
   }
 });
@@ -23,14 +23,14 @@ test('expanded double-key All preserves explicit mixed and untested exceptions',
   assert.equal(missed.grades, null);
   const reading = ratingKey(targets, missed.state, 'r', 11, false);
   assert.equal(reading.grades, null);
-  state = rateTarget(targets, reading.state, { targetId: 'pitch', quality: null, easy: false, method: 'remembered' }).state;
+  state = rateTarget(targets, reading.state, { targetId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
   const armed = ratingKey(targets, state, '4', 20, false);
   assert.equal(armed.grades, null);
   const result = ratingKey(targets, armed.state, '4', 21, false);
   assert.deepEqual(result.grades, [
-    { targetId: 'reading', quality: 'missed', easy: false, method: 'remembered' },
-    { targetId: 'meaning', quality: 'fluent', easy: true, method: 'remembered' },
-    { targetId: 'pitch', quality: null, easy: false, method: 'remembered' },
+    { targetId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
+    { targetId: 'meaning', quality: 'fluent', easy: true, way: 'remembered' },
+    { targetId: 'pitch', quality: null, easy: false, way: 'remembered' },
   ]);
 });
 test('explicit row actions submit once all targets have an intentional outcome', () => {
@@ -44,12 +44,12 @@ test('explicit row actions submit once all targets have an intentional outcome',
 test('closing Adjust preserves explicit grades and Untested for bulk clicks and shortcuts', () => {
   let state = initialRating(true);
   state = rateTarget(targets, state, ratingGrade('reading', ratingActions[0], 'remembered')).state;
-  state = rateTarget(targets, state, { targetId: 'pitch', quality: null, easy: false, method: 'remembered' }).state;
+  state = rateTarget(targets, state, { targetId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
   const closed = { ...state, expanded: false };
   const expected = [
-    { targetId: 'reading', quality: 'missed', easy: false, method: 'remembered' },
-    { targetId: 'meaning', quality: 'fluent', easy: false, method: 'remembered' },
-    { targetId: 'pitch', quality: null, easy: false, method: 'remembered' },
+    { targetId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
+    { targetId: 'meaning', quality: 'fluent', easy: false, way: 'remembered' },
+    { targetId: 'pitch', quality: null, easy: false, way: 'remembered' },
   ];
   assert.deepEqual(rateAll(targets, closed, ratingActions[2], 'remembered'), expected);
   assert.deepEqual(ratingKey(targets, closed, '3', 20, false).grades, expected);

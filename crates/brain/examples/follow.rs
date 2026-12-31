@@ -49,7 +49,7 @@ fn check(name: &str, got: &str) -> Value {
 
 /// What happened, the day, and the event. The slip is undone by the event after it.
 fn story(slip: &EventId) -> Vec<(&'static str, i64, Value)> {
-    let worked = json!({"need": WORD, "got": "right", "judge": "check", "how": {"way": "worked", "by": "learner"}});
+    let worked = json!({"need": WORD, "got": "right", "judge": "check", "how": {"way": "worked_out", "by": "learner"}});
     let option = |at: u32| json!({"shown": {"ch": "text", "v": at.to_string()}});
     let options: Vec<Value> = (1..=4).map(option).collect();
     let chosen = json!({"need": WORD, "got": "right", "judge": "check",

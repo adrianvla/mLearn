@@ -376,7 +376,7 @@ fn assistance_worked_out_and_unlisted_results_remain_unassessed() {
         session = reveal(&mut store, &session);
         let mut response = captured_response(&session);
         if case == "worked-out" {
-            response.grades[0].method = ResponseMethod::WorkedOut;
+            response.grades[0].way = history::Way::WorkedOut;
         }
         // When a Fluent retrospective rating accompanies that captured response.
         store

@@ -30,7 +30,7 @@ export async function missUntilAsked(client: RuntimeClient, native: NativeCore):
       const { id, targets } = session.encounter;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: id }))).session;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'submit', response: { encounterId: id,
-        grades: targets.map(target => ({ targetId: target.id, quality: 'missed', method: 'remembered', easy: false })) } }))).session;
+        grades: targets.map(target => ({ targetId: target.id, quality: 'missed', way: 'remembered', easy: false })) } }))).session;
       if (session.mixUp) return session;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
     }

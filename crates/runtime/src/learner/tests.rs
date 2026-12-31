@@ -188,7 +188,7 @@ impl<'a> Review<'a> {
     fn grade(&mut self, kind: &str, quality: &str) {
         let encounter = self.session["encounter"].clone();
         let grades = encounter["targets"].as_array().unwrap().iter().map(|target| {
-            json!({"targetId": target["id"], "quality": quality, "method": "remembered", "easy": false})
+            json!({"targetId": target["id"], "quality": quality, "way": "remembered", "easy": false})
         });
         let response =
             json!({"encounterId": encounter["id"], "grades": grades.collect::<Vec<_>>()});
@@ -541,7 +541,7 @@ fn a_word_that_was_asked_but_never_recalled_is_not_called_unasked() {
         link("wave", "idea"),
         link("wave", "sign"),
     );
-    let by_hand = json!({"way": "worked", "by": "learner"});
+    let by_hand = json!({"way": "worked_out", "by": "learner"});
     let shown = json!([{"what": "hint", "ms": 0, "gives": {helped.to_string(): "all"}}]);
     for days in [30, 20, 10] {
         let at = now_ms() - days * DAY;
@@ -773,7 +773,7 @@ fn a_solution_was_shown_whether_or_not_an_answer_followed() {
         review.send("reveal", json!({"encounterId": encounter}));
         if is_passed_over {
             let target = &review.session["encounter"]["targets"][0]["id"];
-            let grades = json!([{"targetId": target, "quality": null, "method": "remembered", "easy": false}]);
+            let grades = json!([{"targetId": target, "quality": null, "way": "remembered", "easy": false}]);
             review.send(
                 "submit",
                 json!({"response": {"encounterId": encounter, "grades": grades}}),
@@ -910,7 +910,7 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     let capture = review.session["encounter"]["capture"].clone();
     assert_eq!(capture["feedback"]["parts"][0]["got"], "wrong");
     let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "fluent",
-        "method": "remembered", "easy": false});
+        "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": capture["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));
     let part = saved(profile.path(), "answer/1")[0]["parts"][0].clone();
@@ -1407,7 +1407,7 @@ fn a_wrong_option_is_saved_with_its_link_and_shows_as_a_possible_mix_up() {
     let shown = review.session["encounter"].clone();
     assert!(!shown.to_string().contains(&boat.to_string()));
     let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "missed",
-        "method": "remembered", "easy": false});
+        "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": shown["capture"]["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));
 
