@@ -25,7 +25,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
       .catch(() => { /* They stay kept and are saved at the next start. */ });
     return created;
   }, []);
-  const [windowMaterial, setWindowMaterial] = useState(false);
+  const [windowBackdrop, setWindowBackdrop] = useState(false);
   const [windowControls, setWindowControls] = useState(windowControlsWidth);
   useEffect(() => {
     let active = true;
@@ -44,14 +44,14 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     applyTheme((host.available ? host.initialTheme : undefined) ?? systemTheme(Appearance.getColorScheme()));
   }, [host]);
   useEffect(() => {
-    if (!host.available || !host.subscribeWindowMaterial) return;
+    if (!host.available || !host.subscribeWindowBackdrop) return;
     let active = true;
     let stop: (() => void) | undefined;
-    host.subscribeWindowMaterial(value => { if (active) setWindowMaterial(value); })
+    host.subscribeWindowBackdrop(value => { if (active) setWindowBackdrop(value); })
       .then(unsubscribe => { if (active) stop = unsubscribe; else unsubscribe(); })
       // Without native translucency the opaque theme background is the supported presentation;
       // the host records the platform reason in its own log.
-      .catch(() => { if (active) setWindowMaterial(false); });
+      .catch(() => { if (active) setWindowBackdrop(false); });
     return () => { active = false; stop?.(); };
   }, [host]);
   useEffect(()=>{let active=true;if(host.available)host.client.snapshot().then(s=>{if(active){applyTheme(s.theme);setViewPreferences(s.viewPreferences??null);setConnected(true);}}).catch(()=>{/* Screens expose runtime recovery beside their action. */});return()=>{active=false;};},[host]);
@@ -63,7 +63,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
   }, [connected, host]);
   const view = useMemo(() => ({ value: viewPreferences, publish: setViewPreferences }), [viewPreferences]);
   return <RuntimeContext.Provider value={host}><WindowControlsContext.Provider value={windowControls}>
-    <ViewPreferencesContext.Provider value={view}><UIProvider windowMaterial={windowMaterial}>
+    <ViewPreferencesContext.Provider value={view}><UIProvider windowBackdrop={windowBackdrop}>
     {children}<WindowChrome />
   </UIProvider></ViewPreferencesContext.Provider></WindowControlsContext.Provider></RuntimeContext.Provider>;
 }

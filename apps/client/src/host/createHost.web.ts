@@ -88,7 +88,7 @@ export function createHost(): Host {
       uri:id=>invoke<string>('authored_media_uri',{id}),
       export:id=>invoke<boolean>('export_authored_media',{id}),
     },
-    subscribeWindowMaterial: async handler => {
+    subscribeWindowBackdrop: async handler => {
       let receivedEvent = false;
       const stop = await listen<boolean>('window-material-changed', event => {
         receivedEvent = true;

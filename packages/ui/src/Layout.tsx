@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Text, type Learned } from './primitives/Text';
-import { useWindowMaterial } from './Provider';
+import { useWindowBackdrop } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
@@ -22,7 +22,7 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 700;
-  const windowMaterial = useWindowMaterial();
+  const windowBackdrop = useWindowBackdrop();
   // Keep the scroll viewport itself below desktop overlay traffic lights;
   // padding inside scrolling navigation would disappear as the user scrolls.
   // A touch screen has no window titlebar over the content: only its own safe area applies.
@@ -31,14 +31,14 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
   // The content keeps clear of a capsule only while one is mounted: a screen may hand over an element that renders nothing.
   const [docked, setDocked] = useState(false);
   const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
-  return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
-    <BackdropLayer style={styles.backdrop(windowMaterial)} />
+  return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowBackdrop)}>
+    <BackdropLayer style={styles.backdrop(windowBackdrop)} />
     {navigation ? <ScrollView
       style={styles.navigationViewport(compact)}
       contentContainerStyle={styles.navigation(compact)} keyboardShouldPersistTaps="handled">
       {navigation}
     </ScrollView> : null}
-    <View style={styles.main(!!navigation, windowMaterial)}>
+    <View style={styles.main(!!navigation, windowBackdrop)}>
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
         style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
@@ -48,7 +48,7 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
           <View style={styles.shellContent(contentInset)}>{children}</View>
         </ScrollView>
         {/* Content scrolling under the header fades out instead of meeting a hard edge. */}
-        <BackdropLayer style={styles.headerFade(!!navigation, windowMaterial)} />
+        <BackdropLayer style={styles.headerFade(!!navigation, windowBackdrop)} />
       </View>
     </View>
     <CapsulePresence.Provider value={setDocked}>{capsule}</CapsulePresence.Provider>
@@ -135,13 +135,13 @@ const styles = StyleSheet.create((theme) => ({
     flexGrow: 0, flexShrink: compact ? 1 : 0,
     ...divider(theme, compact ? 'bottom' : 'right'),
   }),
-  shell: (top: number, bottom: number, compact: boolean, windowMaterial: boolean) => ({
-    flex: 1, minHeight: 0, ...(windowMaterial && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
+  shell: (top: number, bottom: number, compact: boolean, windowBackdrop: boolean) => ({
+    flex: 1, minHeight: 0, ...(windowBackdrop && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
     paddingTop: top, paddingBottom: bottom, flexDirection: compact ? 'column' : 'row',
   }),
-  backdrop: (windowMaterial: boolean) => ({
+  backdrop: (windowBackdrop: boolean) => ({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    ...(windowMaterial ? surface(theme, 'window') : {}),
+    ...(windowBackdrop ? surface(theme, 'window') : {}),
   }),
   navigation: (compact: boolean) => ({
     width: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
@@ -150,9 +150,9 @@ const styles = StyleSheet.create((theme) => ({
     // Only the compact strip wraps; a wrapping column sizes to its widest item and loses its right inset.
     flexDirection: compact ? 'row' : 'column', flexWrap: compact ? 'wrap' : 'nowrap',
   }),
-  main: (sidebar: boolean, windowMaterial: boolean) => ({
+  main: (sidebar: boolean, windowBackdrop: boolean) => ({
     flex: 1, minWidth: 0, minHeight: 0,
-    ...(sidebar ? surface(theme, 'bar') : windowMaterial && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
+    ...(sidebar ? surface(theme, 'bar') : windowBackdrop && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
     ...(sidebar ? {} : fadeInto(theme.shell.canvas)),
   }),
   shellHeader: (sidebar: boolean, touch: boolean) => ({
@@ -160,8 +160,8 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: sidebar || touch ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
     paddingBottom: sidebar || touch ? theme.spacing.small : theme.spacing.medium,
   }),
-  headerFade: (sidebar: boolean, windowMaterial: boolean) => {
-    const behind = sidebar ? theme.surfaceRoles.bar.background : windowMaterial && theme.shell.windowTint ? null : theme.surfaceRoles.pane.background;
+  headerFade: (sidebar: boolean, windowBackdrop: boolean) => {
+    const behind = sidebar ? theme.surfaceRoles.bar.background : windowBackdrop && theme.shell.windowTint ? null : theme.surfaceRoles.pane.background;
     return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium, ...(behind ? fadeFrom(behind) : {}) };
   },
   headerViewport: (compact: boolean) => ({

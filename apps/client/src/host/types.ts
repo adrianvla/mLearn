@@ -33,7 +33,7 @@ export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeCl
   speech?: SpeechHost;
   externalCapture?: ExternalCaptureHost;
   initialTheme?: import('@mlearn/contracts').ThemeDocument;
-  subscribeWindowMaterial?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
+  subscribeWindowBackdrop?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
   /** How this system draws a writing in its own letter shapes. Missing: naming the language is enough. */
   writingFont?: FindWritingFont;
   /** Development builds: tells the host the first screen is usable, for launch tooling. */
