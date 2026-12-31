@@ -5,7 +5,10 @@ use super::{
     pen::{DESK, RELEASE, releases},
     world::Contact,
 };
-use mlearn_core::history::{Act, Aid, Met, Occurrence, Run, Share, Source};
+use mlearn_core::{
+    Environment,
+    history::{Act, Aid, Met, Occurrence, Run, Share, Source},
+};
 use std::collections::BTreeMap;
 
 impl Story<'_> {
@@ -75,7 +78,12 @@ impl Story<'_> {
         };
         let met = Met {
             stamp: self.pen.stamp(DESK, now),
-            at: if watching { "watch" } else { "reader" }.to_owned(),
+            environment: if watching {
+                Environment::Watch
+            } else {
+                Environment::Reader
+            }
+            .into(),
             from: Source {
                 id: format!("work-{}", self.dice.below(12)),
                 revision: "1".to_owned(),

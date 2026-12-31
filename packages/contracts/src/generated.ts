@@ -516,6 +516,8 @@ export type Got = "wrong" | "part" | "shaky" | "right" | "skip" | "unjudged";
 
 export type Judge = "check" | "self" | "outside";
 
+export type Environment = "review" | "practice" | "assessment" | "word_sync" | "reader" | "watch" | "messenger" | "knowledge" | "outside";
+
 export type Way = "remembered" | "worked_out" | "lucky";
 
 export type CheckedPart = { id: string, got: Got, reason: string, };
@@ -868,9 +870,9 @@ label: string | null, got: Got, };
 
 export type HistoryEntry = { id: string, at: number,
 /**
- * Where in the app: "review", "practice", "calibration", "assessment".
+ * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-place: string, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
+environment: Environment | null, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
 
 export type ProgressPage = { attempts: number,
 /**
@@ -1298,9 +1300,9 @@ export type Evidence = { id: string,
  */
 t: number,
 /**
- * The environment, such as review or inspector.
+ * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-at: string, imported: boolean, what: EvidenceKind, undone: boolean, corrected: boolean,
+environment: Environment | null, imported: boolean, what: EvidenceKind, undone: boolean, corrected: boolean,
 /**
  * The state rests on it.
  */
@@ -1316,9 +1318,9 @@ export type Tap = {
  */
 commandId: string, met: MetItem, link: LinkEnd, said: TapKind,
 /**
- * The environment the word was opened in, such as reader or watch.
+ * Where the word was opened.
  */
-at: string, cue: Array<Shown>,
+environment: Environment, cue: Array<Shown>,
 /**
  * The word it was opened from, with the help that stood around it.
  */
@@ -1346,11 +1348,7 @@ export type Meeting = {
 /**
  * A repeated command is the same meeting.
  */
-commandId: string, packageId: string,
-/**
- * The environment, such as reader or watch.
- */
-at: string, source: Source,
+commandId: string, packageId: string, environment: Environment, source: Source,
 /**
  * The letter shapes its text was really drawn in. Missing: this device claims none, as for
  * the print of a page image.

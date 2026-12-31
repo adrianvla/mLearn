@@ -11,8 +11,6 @@ use mlearn_core::{
 use rusqlite::{Connection, TransactionBehavior};
 use std::collections::BTreeSet;
 
-/// Where these answers were given.
-pub const OUTSIDE: &str = "anki";
 const KEY: char = '/';
 
 /// The name of one review: the note it belongs to and its number in the review log.

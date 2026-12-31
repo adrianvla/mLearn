@@ -67,7 +67,7 @@ pub use exchange::{
     ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
     anki_storage,
 };
-pub use imported::{OUTSIDE, Reading, review_key};
+pub use imported::{Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument, Topic};
 pub use review_admission::FRESH;

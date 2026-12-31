@@ -159,7 +159,7 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     for at in 0..answers {
         // Some words come back much more often than others.
         let word = dice.roll(cards).min(dice.roll(cards));
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {ENGLISH: "1"}, "task": "old",
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {ENGLISH: "1"}, "task": "old",
             "origin": {"key": format!("old-{at}"), "t": first + at as i64 * step}, "cue": [], "aid": [],
             "ms": {"answered": 2_000 + dice.roll(9_000)},
             "parts": [{"need": words[word][2], "judge": "self",
@@ -304,7 +304,7 @@ fn end(root: &Path) {
     let mut asked = db.prepare(sql).unwrap();
     let links = asked.query_map([], |row| row.get::<_, String>(0)).unwrap();
     let answers = links.enumerate().map(|(at, link)| {
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {ENGLISH: "1"}, "task": "end",
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {ENGLISH: "1"}, "task": "end",
             "origin": {"key": format!("end-{at}"), "t": now() - 60_000}, "cue": [], "aid": [],
             "parts": [{"need": link.unwrap(), "judge": "self", "got": "right"}]});
         match Event::parse(&answer.to_string()).unwrap() {

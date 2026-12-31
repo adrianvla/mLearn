@@ -24,7 +24,7 @@ mod worth;
 
 pub use brain::{Brain, Chance, Why, order};
 pub use choose::{Choice, NOTHING, RULE};
-pub use given::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, Setting};
+pub use given::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Moment, Probe};
 pub use learning::{Habit, Learning, Trait};
 pub use leech::{Leech, LeechReason};
 pub use mix_up::MixUp;

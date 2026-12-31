@@ -12,7 +12,7 @@ import { createVideo, expect, installPackage, test, type NativeCore } from './jo
 
 const english = 'org.mlearn.english';
 interface Met {
-  readonly at: string;
+  readonly environment: string;
   readonly from: { readonly id: string; readonly revision: string };
   readonly occ: readonly { readonly dots?: readonly string[]; readonly cand?: readonly (readonly string[])[]; readonly places: readonly [number, number][]; readonly when?: readonly [number, number] }[];
   readonly acts: readonly { readonly open?: { readonly entry: number }; readonly replay?: { readonly source: readonly [number, number] } }[];
@@ -29,7 +29,7 @@ function history(profile: string, kind: string) {
 }
 const met = (profile: string): Met[] => history(profile, 'met/1');
 /** Where words were opened, once for each time. */
-const lookedUp = (profile: string) => met(profile).flatMap(event => event.acts.filter(act => act.open).map(() => event.at));
+const lookedUp = (profile: string) => met(profile).flatMap(event => event.acts.filter(act => act.open).map(() => event.environment));
 
 test('a watched film leaves what was met, looked up and played again, and no state @watch @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
@@ -63,7 +63,7 @@ test('a watched film leaves what was met, looked up and played again, and no sta
     await expect.poll(() => met(nativeCore.profile).length).toBe(2);
 
     const [first, second] = met(nativeCore.profile);
-    expect(first.at).toBe('watch');
+    expect(first.environment).toBe('watch');
     expect(first.from.id.startsWith(`${source.id}/`)).toBe(true);
     expect(second.from.id).not.toBe(first.from.id);
     expect(second.from.revision).toBe(first.from.revision);
@@ -105,7 +105,7 @@ test('a word called Known in Watch is saved with where that was and the meaning 
     await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
 
     const [said] = history(nativeCore.profile, 'say/1');
-    expect(said.at).toBe('watch');
+    expect(said.environment).toBe('watch');
     const beside = said.aid.find((aid: { what: string }) => aid.what === 'meaning-beside');
     expect(Object.keys(beside?.gives ?? {})).toEqual([said.said.known]);
   } finally {
@@ -129,7 +129,7 @@ test('a page that was read leaves its words once, also when the reader is closed
   await page.getByRole('button', { name: 'Home', exact: true }).first().click();
   await expect.poll(() => met(nativeCore.profile).filter(event => event.acts.length).length).toBe(1);
   const meetings = met(nativeCore.profile);
-  expect(meetings.every(event => event.at === 'reader' && event.occ.length > 0)).toBe(true);
+  expect(meetings.every(event => event.environment === 'reader' && event.occ.length > 0)).toBe(true);
   expect(new Set(meetings.map(event => event.from.id)).size).toBe(meetings.length);
   const [looked] = meetings.filter(event => event.acts.length);
   expect(looked.occ.length).toBeGreaterThan(5);
@@ -152,7 +152,7 @@ test('a reply that was read leaves its words once, and what the learner wrote le
   await page.getByRole('button', { name: 'Home', exact: true }).first().click();
   await expect.poll(() => met(nativeCore.profile).length).toBe(1);
   const [reply] = met(nativeCore.profile);
-  expect(reply.at).toBe('messenger');
+  expect(reply.environment).toBe('messenger');
   expect(JSON.stringify(reply.occ)).toContain('wordnet:child');
   expect(JSON.stringify(reply.occ)).not.toContain('zebra');
   expect(reply.acts.filter(act => act.open)).toHaveLength(1);

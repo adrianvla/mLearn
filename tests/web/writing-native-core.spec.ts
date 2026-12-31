@@ -118,7 +118,7 @@ test('Reader and Watch say the language of every learned text, and so does what 
     await told(page, 'the Inspector over the film');
     await page.keyboard.press('Escape');
     await page.goto('/');
-    await expect.poll(() => events(nativeCore, 'met/1').map(met => met.at).sort()).toEqual(expect.arrayContaining(['reader', 'watch']));
+    await expect.poll(() => events(nativeCore, 'met/1').map(met => met.environment).sort()).toEqual(expect.arrayContaining(['reader', 'watch']));
     expect(new Set(events(nativeCore, 'met/1').map(met => met.writing))).toEqual(new Set([writing]));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

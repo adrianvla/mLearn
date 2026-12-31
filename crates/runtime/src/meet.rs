@@ -123,8 +123,8 @@ impl Runtime {
     fn package_met(&self, meeting: &Meeting) -> Result<&Installed, Failure> {
         let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
-        if !named(&meeting.command_id, 128) || !named(&meeting.at, 64) {
-            return Err(refused("A meeting has a command and a place"));
+        if !named(&meeting.command_id, 128) {
+            return Err(refused("A meeting has a command"));
         }
         if !named(&meeting.source.id, 2_048) || meeting.source.revision.len() > 512 {
             return Err(refused("A meeting names its source"));
@@ -191,7 +191,7 @@ impl Runtime {
         let make = |stamp| {
             Event::Met(Met {
                 stamp,
-                at: meeting.at.clone(),
+                environment: meeting.environment.into(),
                 from: meeting.source.clone(),
                 rel,
                 writing: meeting.writing.clone(),
@@ -237,7 +237,7 @@ mod tests {
     /// Two signs: the first was opened, and the meaning of the second stood beside it.
     fn meeting(command: &str) -> Value {
         json!({"type": "meet", "meeting": {
-            "commandId": command, "packageId": "example.tide", "at": "watch",
+            "commandId": command, "packageId": "example.tide", "environment": "watch",
             "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
             "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
             "things": [

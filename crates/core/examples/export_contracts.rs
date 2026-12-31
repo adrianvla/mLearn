@@ -153,6 +153,7 @@ fn main() {
         ReviewCapture::decl(),
         history::Got::decl(),
         history::Judge::decl(),
+        Environment::decl(),
         history::Way::decl(),
         package::CheckedPart::decl(),
         package::CheckResult::decl(),

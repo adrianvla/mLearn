@@ -3,13 +3,13 @@
 use super::questions::Asked;
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
-    ImportedReview, Material, ReviewDirection,
+    Environment, ImportedReview, Material, ReviewDirection,
     history::{
         Aid, Answer, Any, Event, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin,
         Part, Share, Shown, Timing, Understood,
     },
 };
-use mlearn_storage::{OUTSIDE, review_key};
+use mlearn_storage::review_key;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Stands for the recording of a card in a question. It names no file.
@@ -265,7 +265,7 @@ impl LanguageWork {
                     t: review.answered_at_ms,
                     read: read.cloned(),
                 }),
-                at: OUTSIDE.into(),
+                environment: Environment::Outside.into(),
                 rel: [(manifest.id.clone(), manifest.version.clone())].into(),
                 task: Some(question.probe.id.clone()),
                 session: None,

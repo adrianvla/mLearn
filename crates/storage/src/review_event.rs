@@ -87,19 +87,15 @@ fn text(value: &str) -> Shown {
     }
 }
 
-/// Where Review asks what the chooser took, as the history names it.
-pub(crate) const REVIEW: &str = "review";
-
-/// The environment, as the history names it.
-fn place(mode: &ReviewMode) -> &'static str {
+fn environment(mode: &ReviewMode) -> Environment {
     match mode {
-        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => REVIEW,
-        ReviewMode::Assessment { .. } => "assessment",
+        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => Environment::Review,
+        ReviewMode::Assessment { .. } => Environment::Assessment,
         ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }
         | ReviewMode::CollectionPractice { .. }
-        | ReviewMode::AuthoredPractice { .. } => "practice",
-        ReviewMode::Calibration { .. } => "calibration",
+        | ReviewMode::AuthoredPractice { .. } => Environment::Practice,
+        ReviewMode::Calibration { .. } => Environment::WordSync,
     }
 }
 
@@ -282,7 +278,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Pick(Pick {
                 stamp,
-                at: REVIEW.into(),
+                environment: Environment::Review.into(),
                 rel: chosen.releases.clone(),
                 opts: chosen.options.clone(),
                 took: chosen.took.clone(),
@@ -322,7 +318,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Met(Met {
                 stamp,
-                at: place(&session.mode).into(),
+                environment: environment(&session.mode).into(),
                 from: Source {
                     id: answer.as_str().into(),
                     revision: admission.package_revision,
@@ -396,7 +392,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
-                at: place(&session.mode).into(),
+                environment: environment(&session.mode).into(),
                 rel: releases(admission),
                 task: Some(admission.probe.id.clone()),
                 session: Some(session.id.0.clone()),
@@ -444,7 +440,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
-                at: REVIEW.into(),
+                environment: Environment::Review.into(),
                 rel: releases(&admission),
                 cue: Vec::new(),
                 aid: Vec::new(),

@@ -26,8 +26,8 @@ test('meanings of a word remain bounded typed values at transport admission',()=
 test('retry keeps the admitted tap identity and exact payload',async()=>{
  const requests:string[]=[];let attempt=0;
  const client=createRuntimeClient({commandId:()=> 'same-command',execute:async(raw)=>{requests.push(raw);if(attempt++===0)throw new Error('connection lost after commit');return JSON.stringify({type:'item',item:knownItem});}});
- const tap=client.prepareTap(metItem,'target>meaning','known',{at:'watch',thing:{place:[0,4],candidates:[],soundShown:false,meaningShown:true},cue:[{ch:'text',v:'word'}]});
- assert.equal(tap.at,'watch');assert.equal(tap.thing.meaningShown,true);
+ const tap=client.prepareTap(metItem,'target>meaning','known',{environment:'watch',thing:{place:[0,4],candidates:[],soundShown:false,meaningShown:true},cue:[{ch:'text',v:'word'}]});
+ assert.equal(tap.environment,'watch');assert.equal(tap.thing.meaningShown,true);
  await assert.rejects(client.tap(tap));assert.deepEqual(await client.tap(tap),knownItem);assert.equal(requests[0],requests[1]);
  assert.equal(tap.commandId,'same-command');assert.deepEqual(JSON.parse(requests[0]),{type:'tap',tap});
 });

@@ -1,4 +1,4 @@
-use crate::{CollectionQuery, MaterialId, history::Got};
+use crate::{CollectionQuery, Environment, MaterialId, history::Got};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -27,8 +27,8 @@ pub struct HistoryEntry {
     pub id: String,
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub at: i64,
-    /// Where in the app: "review", "practice", "calibration", "assessment".
-    pub place: String,
+    /// Missing: a newer version of mLearn saved it somewhere this one does not know.
+    pub environment: Option<Environment>,
     pub material_id: Option<MaterialId>,
     pub observations: Vec<ProgressObservation>,
 }

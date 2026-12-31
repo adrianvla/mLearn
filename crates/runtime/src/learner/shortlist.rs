@@ -81,8 +81,11 @@ pub(super) fn named(choice: &Choice, probes: &[Probe], places: &[(usize, usize)]
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{AbilityFacts, Ask, Brain, Goal, Map, Setting};
-    use mlearn_core::history::{Dot, Event, EventId, LinkEnd, LinkUse, Need, Record};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Goal, Map, Moment};
+    use mlearn_core::{
+        Environment,
+        history::{Dot, Event, EventId, LinkEnd, LinkUse, Need, Record},
+    };
     use serde_json::json;
     use std::collections::BTreeMap;
 
@@ -99,7 +102,7 @@ mod tests {
     }
 
     fn answer(number: usize, days_ago: i64, got: &str) -> Record {
-        let event = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "cue": [],
+        let event = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [],
             "aid": [], "task": "asked",
             "origin": {"by": "here", "c": number + 1, "t": NOW - days_ago * DAY, "z": 0},
             "parts": [{"need": link(number, "sense"), "got": got, "judge": "self"}]});
@@ -171,21 +174,21 @@ mod tests {
         };
         for goals in [vec![], vec![goal]] {
             for interruption in [0.0, 0.2] {
-                let setting = Setting {
-                    at: "review".into(),
+                let moment = Moment {
+                    environment: Environment::Review,
                     interruption,
                 };
                 let short = shortlist((0..words).collect(), 0, &mut |block| {
                     let (probes, places) = probes(block);
-                    let choice = brain.next(&probes, &goals, &setting, NOW, 0);
+                    let choice = brain.next(&probes, &goals, &moment, NOW, 0);
                     Some(named(&choice, &probes, &places))
                 });
                 let short = short.unwrap().first;
                 assert!(short.len() < words / 2);
                 let (few, places) = probes(&short);
                 for seed in 0..20 {
-                    let all = brain.next(&all_probes, &goals, &setting, NOW, seed);
-                    let fewer = brain.next(&few, &goals, &setting, NOW, seed);
+                    let all = brain.next(&all_probes, &goals, &moment, NOW, seed);
+                    let fewer = brain.next(&few, &goals, &moment, NOW, seed);
                     let asked = |choice: &Choice, places: &[(usize, usize)]| -> Vec<_> {
                         choice.ask.iter().map(|&at| places[at]).collect()
                     };
@@ -221,18 +224,18 @@ mod tests {
         let old = everything.iter().filter(|&&number| number % 4 > 0);
         let old = old.map(|&number| answer(number, 1 + (number * 13 % 400) as i64, "right"));
         brain.take_all(&old.collect::<Vec<_>>());
-        let setting = Setting {
-            at: "review".into(),
+        let moment = Moment {
+            environment: Environment::Review,
             interruption: 0.0,
         };
         let asked = |brain: &Brain, questions: &[usize]| {
             let (probes, places) = probes(questions);
-            let choice = brain.next(&probes, &[], &setting, NOW, 0);
+            let choice = brain.next(&probes, &[], &moment, NOW, 0);
             choice.ask.first().map(|&at| places[at].0)
         };
         let short = shortlist(everything.clone(), 0, &mut |block| {
             let (probes, places) = probes(block);
-            let choice = brain.next(&probes, &[], &setting, NOW, 0);
+            let choice = brain.next(&probes, &[], &moment, NOW, 0);
             Some(named(&choice, &probes, &places))
         });
         let short = short.unwrap();

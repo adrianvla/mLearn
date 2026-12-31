@@ -232,7 +232,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     // only the bounded Inspector body scrolls and its dismissal returns focus.
     const said = await client.evidence(query);
     expect(said.state).toBe('unknown');
-    expect(said.items[0]).toMatchObject({ what: { kind: 'said', said: 'unknown' }, at: 'reader', now: true });
+    expect(said.items[0]).toMatchObject({ what: { kind: 'said', said: 'unknown' }, environment: 'reader', now: true });
     await backend.crashRestart();
     expect(await client.evidence(query)).toEqual(said);
     for (const theme of builtInThemes) {

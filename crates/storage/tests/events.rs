@@ -26,14 +26,14 @@ fn event(stamp: Stamp, mut body: Value) -> Event {
 fn known(stamp: Stamp) -> Event {
     event(
         stamp,
-        json!({"k": "say/1", "at": "inspector", "rel": {"x": "1"}, "cue": [], "aid": [], "said": {"known": LINK}}),
+        json!({"k": "say/1", "environment": "reader", "rel": {"x": "1"}, "cue": [], "aid": [], "said": {"known": LINK}}),
     )
 }
 
 fn met(stamp: Stamp) -> Event {
     event(
         stamp,
-        json!({"k": "met/1", "at": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
+        json!({"k": "met/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
             "occ": [{"dots": ["x:a"], "places": [[0, 1], [4, 6]]}], "aid": [],
             "acts": [{"open": {"ms": 900, "entry": 0}}]}),
     )
@@ -158,7 +158,7 @@ fn answer(stamp: Stamp, got: &str, judge: &str, aid: &[&str]) -> Event {
         .iter()
         .map(|what| json!({"what": what, "ms": 0, "gives": {LINK: "part"}}));
     let help: Vec<_> = help.collect();
-    let body = json!({"k": "answer/1", "origin": stamp, "at": "review", "rel": {"x": "1"},
+    let body = json!({"k": "answer/1", "origin": stamp, "environment": "review", "rel": {"x": "1"},
         "task": "t", "cue": [], "aid": help, "resp": {"made": [{"ch": "text", "v": "typed"}]},
         "parts": [{"need": LINK, "got": got, "judge": judge}]});
     Event::parse(&body.to_string()).expect("an answer")

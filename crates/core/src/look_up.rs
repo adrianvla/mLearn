@@ -1,6 +1,6 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
-    Candidate,
+    Candidate, Environment,
     history::{Act, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
     package::{Item, Sounds},
 };
@@ -63,8 +63,8 @@ record!(
         met: MetItem,
         link: LinkEnd,
         said: TapKind,
-        /// The environment the word was opened in, such as reader or watch.
-        at: String,
+        /// Where the word was opened.
+        environment: Environment,
         cue: Vec<Shown>,
         /// The word it was opened from, with the help that stood around it.
         thing: MetThing,
@@ -92,8 +92,7 @@ record!(
         /// A repeated command is the same meeting.
         command_id: String,
         package_id: String,
-        /// The environment, such as reader or watch.
-        at: String,
+        environment: Environment,
         source: Source,
         /// The letter shapes its text was really drawn in. Missing: this device claims none, as for
         /// the print of a page image.
@@ -166,8 +165,8 @@ record!(Evidence {
     /// When it happened.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     t: i64,
-    /// The environment, such as review or inspector.
-    at: String,
+    /// Missing: a newer version of mLearn saved it somewhere this one does not know.
+    environment: Option<Environment>,
     imported: bool,
     what: EvidenceKind,
     undone: bool,

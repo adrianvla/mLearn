@@ -95,7 +95,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     const evidence = await client.evidence({ link, after: null });
     expect(evidence.state).toBe('untracked');
     expect(evidence.items).toHaveLength(1);
-    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    expect(evidence.items[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'answered', helped: true } });
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toHaveLength(0);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {

@@ -3,16 +3,16 @@ use crate::{
     ProfileStore, StorageError,
     review::{advance_revision, open_session},
     review_admission,
-    review_event::{REVIEW, Writing},
+    review_event::Writing,
     review_read,
     review_receipts::{commit, identity, receipt},
 };
 use mlearn_core::{
-    AttemptQuality, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit, ReviewEnd,
-    ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
+    AttemptQuality, Environment, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
+    ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
-use rusqlite::{OptionalExtension, TransactionBehavior};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeMap;
 
 /// What the chooser decided, with everything it decided from.
@@ -138,14 +138,15 @@ impl ProfileStore {
         }
         let mut before = self.connection.prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM result r JOIN answered a ON a.id=r.id
-             WHERE r.link=?1 AND r.got='wrong' AND a.place=?2)",
+             WHERE r.link=?1 AND r.got='wrong' AND a.environment=?2)",
         )?;
+        let review = serde_json::to_value(Environment::Review)?;
         for target in &encounter.targets {
             let missed = response.grades.iter().any(|grade| {
                 grade.target_id == target.id && grade.quality == Some(AttemptQuality::Missed)
             });
             let link = self.names.links.same(&target.link).to_string();
-            if missed && before.query_row([link.as_str(), REVIEW], |row| row.get(0))? {
+            if missed && before.query_row(params![link, review.as_str()], |row| row.get(0))? {
                 return Ok(Some(target.link.clone()));
             }
         }

@@ -118,8 +118,11 @@ fn needed(mut record: Record) -> Option<Record> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{AbilityFacts, Ask, Brain, Map, Probe, Setting};
-    use mlearn_core::history::{Dot, EventId, LinkEnd, LinkUse, Need};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Map, Moment, Probe};
+    use mlearn_core::{
+        Environment,
+        history::{Dot, EventId, LinkEnd, LinkUse, Need},
+    };
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
@@ -165,7 +168,7 @@ mod tests {
             };
             let id = save(
                 format!("answer {at}"),
-                json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "origin": stamp(0),
+                json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "origin": stamp(0),
                     "task": format!("task {}", at % 3), "session": "one", "cue": [shown(format!("cue {word}"))],
                     "aid": [{"what": "hint", "ms": 10, "gives": {link(other).to_string(): "part"}}],
                     "resp": response, "ms": {"answered": 1_500 + at * 37 % 9_000, "submitted": 12_000},
@@ -183,7 +186,7 @@ mod tests {
             if at % 17 == 0 {
                 save(
                     format!("mixed {at}"),
-                    json!({"k": "say/1", "stamp": stamp(2), "at": "review", "rel": {"x": "1"},
+                    json!({"k": "say/1", "stamp": stamp(2), "environment": "review", "rel": {"x": "1"},
                         "cue": [shown("a word".into())], "aid": [],
                         "said": {"mixed": {"on": [link(word)], "with": [link(other)]}}}),
                 );
@@ -191,7 +194,7 @@ mod tests {
             if at % 7 == 0 {
                 save(
                     format!("met {at}"),
-                    json!({"k": "met/1", "stamp": stamp(3), "at": "watch", "rel": {"x": "1"},
+                    json!({"k": "met/1", "stamp": stamp(3), "environment": "watch", "rel": {"x": "1"},
                         "from": {"id": "film", "revision": "1"}, "runs": [{"source": [0, 900], "shown": [0, 900]}],
                         "occ": [{"dots": [format!("x:{word}")], "places": [[0, 4]], "ch": "text", "when": [0, 900]}],
                         "aid": [{"what": "gloss", "ms": 5, "gives": {link(word).to_string(): "all"}}],
@@ -230,8 +233,8 @@ mod tests {
             minutes: 0.1,
         };
         let probes: Vec<_> = (0..WORDS).map(probe).collect();
-        let setting = Setting {
-            at: "review".into(),
+        let moment = Moment {
+            environment: Environment::Review,
             interruption: 0.0,
         };
         let believes = |records: &[Record]| {
@@ -241,7 +244,7 @@ mod tests {
             let chances: Vec<_> = (0..WORDS)
                 .map(|word| brain.chance(&link(word), now))
                 .collect();
-            let choice = brain.next(&probes, &[], &setting, now, 1);
+            let choice = brain.next(&probes, &[], &moment, now, 1);
             format!(
                 "{chances:?} {:?} {:?} {:?} {:?} {:?} {:?}",
                 brain.leeches(),

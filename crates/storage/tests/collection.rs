@@ -89,7 +89,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     let [answer] = found.items.as_slice() else {
         panic!("one answer")
     };
-    assert_eq!(answer.place, "review");
+    assert_eq!(answer.environment, Some(Environment::Review));
     assert_eq!(answer.observations[0].label.as_deref(), Some("Meaning"));
 }
 

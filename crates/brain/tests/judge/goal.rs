@@ -8,8 +8,8 @@ use crate::{
     bench::Learner,
     learners::{DAY, Dice, probes},
 };
-use mlearn_brain::{Goal, Map, Probe, Setting};
-use mlearn_core::history::LinkEnd;
+use mlearn_brain::{Goal, Map, Moment, Probe};
+use mlearn_core::{Environment, history::LinkEnd};
 
 const LINKS: usize = 40;
 const WEAK: f64 = 0.6;
@@ -83,8 +83,8 @@ fn study(planner: &Planner, case: &Case, seed: u64) -> Study {
         links: links.clone(),
         by: None,
     }];
-    let review = Setting {
-        at: "review".to_owned(),
+    let review = Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     };
     let mut result = Study {

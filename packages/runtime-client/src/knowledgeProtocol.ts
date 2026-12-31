@@ -1,4 +1,4 @@
-import type { EvidencePage, Got } from '@mlearn/contracts';
+import type { Environment, EvidencePage, Got } from '@mlearn/contracts';
 import { isKnowledgeState } from './watchProtocol';
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -7,6 +7,11 @@ const text = (value: unknown, max = 512): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
 const one = (value: unknown, of: readonly string[]) => typeof value === 'string' && of.includes(value);
 export const isGot = (value: unknown): value is Got => one(value, ['wrong', 'part', 'shaky', 'right', 'skip', 'unjudged']);
+const environments: Record<Environment, true> = { review: true, practice: true, assessment: true, word_sync: true, reader: true,
+  watch: true, messenger: true, knowledge: true, outside: true };
+/** Nothing if a newer version of mLearn saved it somewhere this one does not know. */
+export const isEnvironment = (value: unknown): value is Environment | null =>
+  value === null || typeof value === 'string' && Object.hasOwn(environments, value);
 function kind(value: unknown): boolean {
   if (!object(value)) return false;
   switch (value.kind) {
@@ -19,7 +24,7 @@ function kind(value: unknown): boolean {
   }
 }
 function evidence(value: unknown): boolean {
-  return object(value) && text(value.id) && Number.isSafeInteger(value.t) && typeof value.at === 'string' && kind(value.what)
+  return object(value) && text(value.id) && Number.isSafeInteger(value.t) && isEnvironment(value.environment) && kind(value.what)
     && [value.imported, value.undone, value.corrected, value.now].every(flag => typeof flag === 'boolean');
 }
 

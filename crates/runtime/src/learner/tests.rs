@@ -127,7 +127,7 @@ fn answer_as(root: &Path, name: &str, at: i64, aid: Value, link: &LinkEnd, more:
         part[key] = value.clone();
     }
     let make = |stamp: Stamp| {
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {TIDE: "1"}, "cue": [], "aid": aid,
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {TIDE: "1"}, "cue": [], "aid": aid,
             "origin": stamp, "task": "old", "parts": [part]});
         Event::parse(&answer.to_string()).unwrap()
     };
@@ -265,7 +265,7 @@ fn what_the_inspector_just_showed_is_not_asked() {
     let app = open(profile.path());
     save(&app, "boat");
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": link("boat", "idea")});
-    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
         "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": true}],
         "acts": []});
@@ -462,7 +462,7 @@ fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
     save(&app, "boat");
     let ended_after = |began: i64| {
         let found = json!({"item": "tide:sign/boat", "seen": [], "link": null});
-        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "at": "reader",
+        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "environment": "reader",
             "source": {"id": "page", "revision": "1"}, "began": began, "minutesEast": 0, "shownMs": 900,
             "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
             "things": [{"place": [0, 1], "candidates": [found], "soundShown": false, "meaningShown": false}]});
@@ -515,7 +515,7 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     assert_eq!(last(), [Some(newest), None]);
 
     let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
-    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "knowledge",
+    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "environment": "knowledge",
         "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
@@ -835,7 +835,7 @@ fn a_review_counts_as_no_meeting() {
     let app = open(profile.path());
     save(&app, "boat");
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": null});
-    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
         "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false}],
         "acts": []});
@@ -982,7 +982,7 @@ fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let tap = json!({"commandId": format!("{link} {said}"), "met": met, "link": link, "said": said,
-        "at": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
+        "environment": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(app, json!({"type": "tap", "tap": tap}));
 }
 
@@ -1586,7 +1586,7 @@ fn neither_a_large_map_nor_likely_mix_ups_move_a_number() {
         .map(|at| {
             let word = at * 7 % answered_words;
             let got = if at % 6 == 0 { "wrong" } else { "right" };
-            let answer = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [], "aid": [],
                 "origin": {"by": "here", "c": at + 1, "t": at as i64 * DAY / 5, "z": 0}, "task": "asked",
                 "parts": [{"need": format!("x:{word}/sense>end"), "got": got, "judge": "check"}]});
             Record {
@@ -1701,7 +1701,7 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     let command = json!({"commandId": "save", "distinct": true, "content": content});
     call(&app, json!({"type": "create_material", "command": command}));
     let word = json!({"item": item, "seen": [], "link": null});
-    let meeting = json!({"commandId": "met", "packageId": JAPANESE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": JAPANESE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
         "things": [{"place": [0, 3], "candidates": [word], "soundShown": true, "meaningShown": false}],
         "acts": []});
@@ -1753,7 +1753,7 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
     let copy = |link: &LinkEnd, first: i64, days_ago: i64, count: i64| {
         let answers = (first..first + count).map(|at| {
             let t = now_ms() - days_ago * DAY + at * 1_000;
-            let answer = json!({"k": "answer/1", "at": "anki", "rel": {TIDE: "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "outside", "rel": {TIDE: "1"}, "cue": [], "aid": [],
                 "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
                 "item": {"item": format!("card-{}", at % 10), "question": "old"},
                 "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});

@@ -160,7 +160,7 @@ fn a_host_learns_which_letters_the_font_of_a_writing_must_have() {
 
 fn meeting(command: &str, writing: Option<&str>) -> Value {
     let mut meeting = json!({
-        "commandId": command, "packageId": SOUTH, "at": "reader",
+        "commandId": command, "packageId": SOUTH, "environment": "reader",
         "source": {"id": "book", "revision": "1"}, "began": 1_700_000_000_000_i64,
         "minutesEast": 60, "shownMs": 4_000, "played": null, "acts": [],
         "things": [{"place": [0, 3], "soundShown": false, "meaningShown": false,

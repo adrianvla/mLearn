@@ -97,7 +97,7 @@ test('Review says whether the learner ended it or the words were just seen @revi
   await page.getByRole('button', { name: 'End Review', exact: true }).click();
   await expect(page.getByText('You ended Review.', { exact: true })).toBeVisible();
 
-  await client.meet(client.prepareMeeting({ packageId: english, at: 'reader', source: { id: 'page', revision: '1' }, began: Date.now() - 1000,
+  await client.meet(client.prepareMeeting({ packageId: english, environment: 'reader', source: { id: 'page', revision: '1' }, began: Date.now() - 1000,
     shownMs: 900, played: null, acts: [{ open: { ms: 100, entry: 0 } }],
     things: [{ place: [0, 7], candidates: [{ item: 'wordnet:harbour', seen: [], link: null }], soundShown: false, meaningShown: false }] }, randomUUID()));
   await page.getByRole('button', { name: 'Done', exact: true }).click();

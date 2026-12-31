@@ -9,7 +9,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { placeLabel, verdict } from '../results';
+import { environmentLabel, verdict } from '../results';
 import { divider } from '@mlearn/ui/surface';
 import { knowledgeState } from './knowledgeState';
 
@@ -79,7 +79,7 @@ export function KnowledgeEvidence({ client, link, label, onBack }: {
     </View>;
 }
 
-function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: { readonly item: Evidence }) {
+function Entry({ item: { id, t, environment, imported, what, undone, corrected, now } }: { readonly item: Evidence }) {
     const notes = [
         what.kind === 'answered' ? judges[what.judge] : null,
         what.kind === 'answered' && what.worked ? 'Worked out' : null,
@@ -88,7 +88,7 @@ function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: 
         undone ? 'Undone, doesn’t count' : now ? 'The state comes from this' : null,
     ].filter(Boolean);
     return <View style={styles.entry} testID={`evidence-${id}`}>
-        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {imported ? 'Imported' : placeLabel(at)}</Text>
+        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {imported ? 'Imported' : environmentLabel(environment)}</Text>
         {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
         {what.kind === 'given' ? <Text tone="media">It was shown before you answered</Text> : null}
         {what.kind === 'answered' ? <Row>

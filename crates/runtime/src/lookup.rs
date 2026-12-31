@@ -84,9 +84,6 @@ impl Runtime {
         if tap.command_id.is_empty() || tap.command_id.len() > 128 {
             return Err(Failure::Operation("Invalid command identity".into()));
         }
-        if tap.at.is_empty() || tap.at.len() > 64 {
-            return Err(Failure::Operation("A tap was made somewhere".into()));
-        }
         let mut met = vec![self.met(&tap.met)?];
         if let Some(found) = tap.thing.candidates.first().cloned() {
             met.push(Met::from_outside(found.item, found.seen, found.hints)?);
@@ -179,7 +176,7 @@ impl Runtime {
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
-                at: tap.at.clone(),
+                environment: tap.environment.into(),
                 rel: [(manifest.id.clone(), manifest.version.clone())].into(),
                 cue: tap.cue.clone(),
                 aid,
@@ -217,7 +214,7 @@ mod tests {
 
     fn tap(command: &str, link: &str, said: &str) -> Value {
         json!({"type": "tap", "tap": {"commandId": command, "met": query("wave"), "link": link,
-            "said": said, "at": "watch", "cue": [], "minutesEast": 60,
+            "said": said, "environment": "watch", "cue": [], "minutesEast": 60,
             "thing": {"place": [0, 1], "soundShown": false, "meaningShown": false,
                 "candidates": [{"item": "tide:sign/wave", "seen": [], "link": "tide:means/wave>idea"}]}}})
     }
@@ -232,9 +229,9 @@ mod tests {
         made["tap"]["thing"]["candidates"][0]["link"] = json!("tide:means/boat>idea");
         made["tap"]["thing"]["meaningShown"] = json!(true);
         assert_eq!(send(&app, &made)["type"], "item");
-        for at in ["", "a very long place ".repeat(9).as_str()] {
+        for environment in ["", "ferry"] {
             let mut nowhere = tap("nowhere", wave, "unknown");
-            nowhere["tap"]["at"] = json!(at);
+            nowhere["tap"]["environment"] = json!(environment);
             assert_eq!(send(&app, &nowhere)["type"], "error");
         }
         drop(app);
@@ -242,7 +239,7 @@ mod tests {
         let said = "SELECT body FROM event WHERE body LIKE '%say/1%'";
         let body: String = db.query_row(said, [], |row| row.get(0)).expect("one tap");
         let body: Value = serde_json::from_str(&body).expect("an event");
-        assert_eq!(body["at"], "watch");
+        assert_eq!(body["environment"], "watch");
         assert_eq!(
             body["aid"],
             json!([
@@ -314,7 +311,10 @@ mod tests {
 
     #[test]
     fn a_link_with_a_new_name_keeps_the_history_of_its_old_one() {
-        use mlearn_core::history::{Event, EventId, LinkEnd, Said, Say};
+        use mlearn_core::{
+            Environment,
+            history::{Event, EventId, LinkEnd, Said, Say},
+        };
         let folder = tempfile::tempdir().expect("a folder");
         drop(open(folder.path()));
         let path = folder.path().join("profile.sqlite3");
@@ -323,7 +323,7 @@ mod tests {
         let said = |stamp| {
             Event::Say(Say {
                 stamp,
-                at: "inspector".into(),
+                environment: Environment::Reader.into(),
                 rel: [("example.tide".into(), "0".into())].into(),
                 cue: Vec::new(),
                 aid: Vec::new(),

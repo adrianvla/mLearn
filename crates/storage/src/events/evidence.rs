@@ -2,7 +2,7 @@
 use super::views;
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{
-    Evidence, EvidenceKind, EvidencePage, EvidenceQuery, TapKind,
+    Environment, Evidence, EvidenceKind, EvidencePage, EvidenceQuery, TapKind,
     history::{
         Answer, Change, Event, EventId, Finding, Lineage, LinkEnd, Outcome, Place, Record,
         Response, Said, Standing, Statement, Way,
@@ -72,13 +72,14 @@ fn kind(finding: &Finding, event: &Event, soon: bool) -> Option<EvidenceKind> {
     }
 }
 
-fn place(event: &Event) -> (String, i64) {
-    let at = match event {
-        Event::Answer(answer) => answer.at.clone(),
-        Event::Say(say) => say.at.clone(),
-        _ => String::new(),
-    };
-    (at, views::time(event).unwrap_or(0))
+fn environment(event: &Event) -> Option<Environment> {
+    match event {
+        Event::Answer(answer) => answer.environment.known(),
+        Event::Met(met) => met.environment.known(),
+        Event::Say(say) => say.environment.known(),
+        Event::Pick(pick) => pick.environment.known(),
+        Event::Edit(_) | Event::Sync(_) | Event::Def(_) => None,
+    }
 }
 
 fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Evidence> {
@@ -104,7 +105,6 @@ fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec
             matches!(&other.event, Event::Edit(edit)
                 if edit.of == record.id && matches!(edit.change, Change::Replace { .. }))
         });
-        let (at, t) = place(&record.event);
         let counts = record.event.moment(
             |place| matches!(place, Place::Link(on) if names.is_same(on, link)),
         );
@@ -112,8 +112,8 @@ fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec
             counts,
             Evidence {
                 id: record.id.to_string(),
-                t,
-                at,
+                t: views::time(&record.event).unwrap_or(0),
+                environment: environment(&record.event),
                 imported: record.event.stamp().is_none(),
                 what,
                 undone,

@@ -75,7 +75,7 @@ fn a_language_without_writing_works_through_the_real_host() {
             continue;
         }
         right += 1;
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {"tide": "1"}, "task": question.task,
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {"tide": "1"}, "task": question.task,
             "origin": {"by": "a", "c": 1, "t": 1_700_000_000_000_i64, "z": 0}, "cue": question.cue, "aid": [],
             "parts": [{"need": question.parts[0].need, "got": result.parts[0].got, "judge": "check"}]});
         let record = [Record {

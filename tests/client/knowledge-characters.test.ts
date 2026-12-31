@@ -289,7 +289,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await expect(inspector).toHaveAttribute('data-revision', 'revision-pinned');
       await expect(inspector).toHaveAttribute('data-source', 'null');
       // Opening it is recorded as one look-up, without a text it was in.
-      assert.deepEqual(await page.evaluate('window.meetings.map(({ at, things, acts }) => [at, things.map(thing => thing.candidates[0].item), acts])'),
+      assert.deepEqual(await page.evaluate('window.meetings.map(({ environment, things, acts }) => [environment, things.map(thing => thing.candidates[0].item), acts])'),
         [['knowledge', ['opaque-b'], [{ open: { ms: 0, entry: 0 } }]]]);
       await page.getByRole('button', { name: 'Close inspection' }).click();
       await expect(metadata).toBeFocused();

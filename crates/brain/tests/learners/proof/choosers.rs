@@ -7,7 +7,7 @@ use crate::{
     },
     learners::USUAL,
 };
-use mlearn_brain::{Goal, Probe, Setting};
+use mlearn_brain::{Goal, Moment, Probe};
 use mlearn_core::history::Record;
 
 /// Asks what a goal needs, one link after the other. `lazy`: never asks.
@@ -27,7 +27,7 @@ impl Chooser for Steady {
     fn take(&mut self, _record: &Record) {
         self.turn += 1;
     }
-    fn choose(&mut self, probes: &[Probe], goals: &[Goal], _: &Setting, _: i64) -> Vec<usize> {
+    fn choose(&mut self, probes: &[Probe], goals: &[Goal], _: &Moment, _: i64) -> Vec<usize> {
         if self.lazy {
             return Vec::new();
         }

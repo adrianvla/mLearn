@@ -1,5 +1,8 @@
 //! The links of invented list entries, and what a learner says about them.
-use mlearn_core::history::{Event, EventId, LinkEnd, Said, Say};
+use mlearn_core::{
+    Environment,
+    history::{Event, EventId, LinkEnd, Said, Say},
+};
 use mlearn_storage::{Clock, ProfileStore};
 
 /// The link that stands for an ability of an entry.
@@ -18,7 +21,7 @@ pub fn say(store: &mut ProfileStore, command: &str, link: LinkEnd, known: Option
     let make = |stamp| {
         Event::Say(Say {
             stamp,
-            at: "inspector".into(),
+            environment: Environment::Reader.into(),
             rel: [("x".to_owned(), "1".to_owned())].into(),
             cue: vec![],
             aid: vec![],

@@ -37,7 +37,7 @@ fn map() -> Map {
 }
 
 fn answer(part: &Value, aid: &Value) -> Value {
-    json!({"k": "answer/1", "at": "review", "task": "read", "rel": {"made-up": "1"}, "cue": [], "aid": aid, "parts": [part]})
+    json!({"k": "answer/1", "environment": "review", "task": "read", "rel": {"made-up": "1"}, "cue": [], "aid": aid, "parts": [part]})
 }
 
 fn check(name: &str, got: &str) -> Value {
@@ -55,7 +55,7 @@ fn story(slip: &EventId) -> Vec<(&'static str, i64, Value)> {
     let chosen = json!({"need": WORD, "got": "right", "judge": "check",
         "resp": {"chose": {"options": options, "chosen": 1}}});
     let given = json!([{"what": "translation", "ms": 0, "gives": {WORD: "all"}}]);
-    let met = json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"},
+    let met = json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
         "rel": {"made-up": "1"}, "occ": [{"dots": ["word"], "places": [[0, 4]]}], "aid": [],
         "acts": [{"hover": {"ms": 100, "entry": 0, "lasted": 700}}]});
     let undo = json!({"k": "edit/1", "of": slip, "change": "undo"});

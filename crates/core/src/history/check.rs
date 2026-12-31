@@ -135,7 +135,10 @@ impl Answer {
                 )?;
             }
         }
-        want(!self.at.is_empty(), "an answer says where it happened")?;
+        want(
+            self.environment.is_named(),
+            "an answer says where it happened",
+        )?;
         want(
             self.parts.is_empty() || !self.rel.is_empty(),
             "an answer names its packages",
@@ -169,7 +172,7 @@ impl Answer {
 impl Met {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.from.id.is_empty(),
+            self.environment.is_named() && !self.from.id.is_empty(),
             "a meeting names its source",
         )?;
         check_aid(&self.aid)?;
@@ -238,7 +241,7 @@ impl Met {
 impl Say {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.rel.is_empty(),
+            self.environment.is_named() && !self.rel.is_empty(),
             "a statement says where and with what",
         )?;
         self.cue.iter().try_for_each(check_shown)?;
@@ -302,7 +305,7 @@ impl Edit {
 impl Pick {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.rule.is_empty(),
+            self.environment.is_named() && !self.rule.is_empty(),
             "a pick says where and by which rule",
         )?;
         want(

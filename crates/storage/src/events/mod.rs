@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 4;
+const RULES: u32 = 5;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -146,9 +146,6 @@ pub(crate) fn record(
     Ok(saved)
 }
 
-/// Stores the exact text of an event and brings the views up to date. `came` names the paired
-/// device it arrived from.
-/// `false`: nothing new, or it was erased before.
 /// Saves what links meant when they were used, once for each release.
 pub(crate) fn explain(db: &Connection, names: &Names, meant: &[Event]) -> Result<(), StorageError> {
     for meaning in meant {
@@ -158,6 +155,9 @@ pub(crate) fn explain(db: &Connection, names: &Names, meant: &[Event]) -> Result
     Ok(())
 }
 
+/// Stores the exact text of an event and brings the views up to date. `came` names the paired
+/// device it arrived from.
+/// `false`: nothing new, or it was erased before.
 pub(crate) fn insert(
     db: &Connection,
     names: &Names,

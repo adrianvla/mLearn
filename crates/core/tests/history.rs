@@ -191,12 +191,12 @@ fn part(need: &str, got: &str, judge: &str) -> Value {
 }
 
 fn answer(stamp: &Value, aid: &Value, parts: &Value) -> Value {
-    json!({"k": "answer/1", "origin": stamp, "at": "review", "rel": {"x": "1"}, "task": "q",
+    json!({"k": "answer/1", "origin": stamp, "environment": "review", "rel": {"x": "1"}, "task": "q",
            "cue": [{"ch": "text", "v": "a"}], "aid": aid, "parts": parts})
 }
 
 fn say(stamp: &Value, said: &Value) -> Value {
-    json!({"k": "say/1", "stamp": stamp, "at": "inspector", "rel": {"x": "1"}, "cue": [], "aid": [], "said": said})
+    json!({"k": "say/1", "stamp": stamp, "environment": "reader", "rel": {"x": "1"}, "cue": [], "aid": [], "said": said})
 }
 
 fn edit(stamp: &Value, of: &str, change: &Value) -> Value {
@@ -465,7 +465,7 @@ fn malformed_events_are_refused_with_a_reason() {
         &json!([part(LINK, "right", "check")]),
     );
     let meeting = |occ: Value| {
-        json!({"k": "met/1", "stamp": stamp("A", 1, 0), "at": "reader",
+        json!({"k": "met/1", "stamp": stamp("A", 1, 0), "environment": "reader",
         "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"}, "occ": occ, "aid": [], "acts": []})
     };
     let with = |field: &str, value: Value| {

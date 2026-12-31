@@ -12,10 +12,10 @@ test('the evidence says what happened, who judged it and what the state rests on
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { KnowledgeEvidence } from './apps/client/src/features/inspector/KnowledgeEvidence';
-            const event = { at: 'review', imported: false, undone: false, corrected: false, now: false };
+            const event = { environment: 'review', imported: false, undone: false, corrected: false, now: false };
             const answered = { kind: 'answered', got: 'right', judge: 'self', helped: false, worked: false, response: null };
             const page = { link: 'target>form', state: 'inferred_known', next: null, items: [
-                { ...event, id: 'tap', t: 5, at: 'inspector', undone: true, what: { kind: 'said', said: 'unknown' } },
+                { ...event, id: 'tap', t: 5, environment: 'reader', undone: true, what: { kind: 'said', said: 'unknown' } },
                 { ...event, id: 'typed', t: 4, now: true, corrected: true,
                     what: { ...answered, judge: 'check', response: "didn't fold" } },
                 { ...event, id: 'helped', t: 3, what: { ...answered, got: 'wrong', helped: true } },

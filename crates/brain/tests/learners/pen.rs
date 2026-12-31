@@ -1,8 +1,11 @@
 //! Writes events down: running numbers, names, and definitions the first time they are needed.
 use super::land::{Land, dot};
-use mlearn_core::history::{
-    Answer, Change, Def, Edit, EndMeaning, Event, EventId, Import, LinkEnd, Met, Origin, Record,
-    Said, Say, Shown, Stamp,
+use mlearn_core::{
+    Environment,
+    history::{
+        Answer, Change, Def, Edit, EndMeaning, Event, EventId, Import, LinkEnd, Met, Origin,
+        Record, Said, Say, Shown, Stamp,
+    },
 };
 use std::collections::{BTreeMap, HashSet};
 
@@ -72,7 +75,7 @@ impl Pen {
     pub fn say(&mut self, now: i64, said: Said) {
         let say = Say {
             stamp: self.stamp(PHONE, now),
-            at: "review".to_owned(),
+            environment: Environment::Review.into(),
             rel: releases(RELEASE),
             cue: Vec::new(),
             aid: Vec::new(),

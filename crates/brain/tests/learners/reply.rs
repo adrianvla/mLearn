@@ -4,8 +4,11 @@ use super::{
     world::Contact,
 };
 use mlearn_brain::Probe;
-use mlearn_core::history::{
-    Aid, Answer, Got, How, Judge, LinkEnd, Origin, Part, Share, Shown, Timing, Way, WaySource,
+use mlearn_core::{
+    Environment,
+    history::{
+        Aid, Answer, Got, How, Judge, LinkEnd, Origin, Part, Share, Shown, Timing, Way, WaySource,
+    },
 };
 
 /// What became of one link.
@@ -29,7 +32,7 @@ impl Person {
     pub fn encounter(
         &mut self,
         probes: &[&Probe],
-        at: &str,
+        environment: Environment,
         now: i64,
         (origin, judge): (Origin, Judge),
         release: &str,
@@ -78,7 +81,7 @@ impl Person {
         });
         let answer = Answer {
             origin,
-            at: at.to_owned(),
+            environment: environment.into(),
             rel: [("made-up".to_owned(), release.to_owned())].into(),
             task: probes.first().map(|probe| probe.task.clone()),
             session: None,

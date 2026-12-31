@@ -108,7 +108,7 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
     let make = |stamp| {
         Event::Say(Say {
             stamp,
-            at: "inspector".into(),
+            environment: Environment::Reader.into(),
             rel: releases(),
             cue: vec![],
             aid: vec![],
@@ -1669,6 +1669,34 @@ fn an_edit_of_an_item_that_was_sent_to_anki_outlives_the_next_change_there() {
     assert_eq!([meaning(&a, &id), meaning(&b, &id)], [mine.clone(), mine]);
 }
 
+/// A newer version may know more environments than this one.
+#[test]
+fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
+    let (dir, mut a, mut b, peer) = two();
+    let asked = link("ferry");
+    let make = |stamp| {
+        let answer = json!({"k": "answer/1", "origin": stamp, "environment": "ferry",
+            "rel": releases(), "task": "q", "cue": [], "aid": [],
+            "parts": [{"need": asked, "got": "right", "judge": "check"}]});
+        Event::parse(&answer.to_string()).unwrap()
+    };
+    let id = EventId::of("test", &["ferry"]);
+    assert!(a
+        .record_event(&id, Clock { t: YEAR, z: 0 }, &[], make)
+        .unwrap());
+    both(&mut a, &mut b, &peer);
+    assert_eq!(history(&dir, "a"), history(&dir, "b"));
+    for store in [&a, &b] {
+        let states = store.link_states(std::slice::from_ref(&asked)).unwrap();
+        assert_eq!(states, [KnowledgeState::InferredKnown]);
+        let query = EvidenceQuery {
+            link: asked.clone(),
+            after: None,
+        };
+        assert_eq!(store.evidence(&query).unwrap().items[0].environment, None);
+    }
+}
+
 /// Answers copied from another program, as the `n`th reading named `by` understands them.
 fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
     let answer = |at: i64| Answer {
@@ -1677,7 +1705,7 @@ fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
             t: at * YEAR,
             read: Some(Understood { n, by: by.into() }),
         }),
-        at: "anki".into(),
+        environment: Environment::Outside.into(),
         rel: releases(),
         task: Some("meaning".into()),
         session: None,

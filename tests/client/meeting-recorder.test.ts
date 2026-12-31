@@ -4,7 +4,7 @@ import { MeetingRecorder, type LookUp, type PreparedMeeting, type Scene } from '
 
 const word = (start: number, soundShown = false) => ({ soundShown, meaningShown: false, token: {
     start, end: start + 1, text: 'x', candidates: [{ item: `item-${start}`, seen: [], link: null }] } });
-const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package', at: 'watch',
+const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package', environment: 'watch',
     source: { id, revision: '1' }, played: [1000, 2000], words });
 const look = ({ words, ...text }: Scene, start = 0): LookUp => ({ ...text, word: words.find(({ token }) => token.start === start) ?? word(start) });
 function recorder() {
@@ -147,10 +147,10 @@ test('a word says where it was opened and which help has stood around it, also a
     value.show([scene('a', [translated])]);
     const openedAt = value.opened(look(scene('a')));
     const thing = { place: [0, 1], candidates: word(0).token.candidates, soundShown: false, meaningShown: true };
-    assert.deepEqual(openedAt(), { at: 'watch', thing });
+    assert.deepEqual(openedAt(), { environment: 'watch', thing });
     value.show([scene('a', [word(0, true)])]);
     value.show([]);
-    assert.deepEqual(openedAt(), { at: 'watch', thing: { ...thing, soundShown: true } });
+    assert.deepEqual(openedAt(), { environment: 'watch', thing: { ...thing, soundShown: true } });
 });
 test('a word opened from a card that shows its meaning is met with that help', () => {
     const { sent, value } = recorder();

@@ -1,11 +1,14 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    AbilityFacts, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, NOTHING, Probe,
-    Setting, Trait,
+    AbilityFacts, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, Moment, NOTHING, Probe,
+    Trait,
 };
-use mlearn_core::history::{
-    Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
+use mlearn_core::{
+    Environment,
+    history::{
+        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
+    },
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -81,7 +84,7 @@ impl Device {
     }
 
     fn full(&mut self, at: i64, parts: Value, aid: Value, resp: Option<Value>) -> EventId {
-        let mut event = json!({"k": "answer/1", "at": "review", "rel": {"p": "1"}, "task": "q",
+        let mut event = json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
             "cue": [{"ch": "t", "v": "cue"}], "aid": aid, "parts": parts});
         for part in event["parts"].as_array_mut().expect("parts") {
             if part["free"] == false {
@@ -97,7 +100,7 @@ impl Device {
     fn say(&mut self, at: i64, said: Value) -> EventId {
         self.save(
             at,
-            json!({"k": "say/1", "at": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "aid": [], "said": said}),
+            json!({"k": "say/1", "environment": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "aid": [], "said": said}),
         )
     }
 
@@ -106,7 +109,7 @@ impl Device {
         let occ: Vec<Value> = dots.iter().map(entry).collect();
         self.save(
             at,
-            json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"},
+            json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
                 "rel": {"p": "1"}, "occ": occ, "aid": [], "acts": []}),
         )
     }
@@ -141,9 +144,9 @@ fn probe(need: &str, about: &str) -> Probe {
     }
 }
 
-fn review() -> Setting {
-    Setting {
-        at: "review".into(),
+fn review() -> Moment {
+    Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     }
 }
@@ -310,7 +313,7 @@ fn meeting_and_hovering_change_nothing() {
     let before = device.brain().chance(&link("w1/read>m"), at + DAY);
     device.save(
         at,
-        json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
+        json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
             "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "aid": [],
             "acts": [{"hover": {"ms": 10, "entry": 0, "lasted": 900}}]}),
     );
@@ -420,8 +423,8 @@ fn an_interruption_must_be_worth_it() {
         .map(|word| probe(&format!("w{word}/read>m"), &format!("w{word}")))
         .collect();
     let now = START + 60 * DAY;
-    let film = Setting {
-        at: "watch".into(),
+    let film = Moment {
+        environment: Environment::Watch,
         interruption: 3.0,
     };
     assert!(!brain.next(&probes, &[], &review(), now, 1).ask.is_empty());
@@ -690,7 +693,7 @@ fn the_time_of_a_corrected_slip_says_nothing_about_speed() {
     let after = |ms: u32| {
         let mut device = Device::default();
         let timed = |word: usize, ms: u32| {
-            json!({"k": "answer/1", "at": "review", "rel": {"p": "1"}, "task": "q",
+            json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
                 "cue": [{"ch": "t", "v": "cue"}], "aid": [], "ms": {"answered": ms},
                 "parts": [{"need": format!("w{word}/read>m"), "got": "wrong", "judge": "self"}]})
         };
@@ -817,12 +820,12 @@ fn a_part_comes_along_at_any_price_only_where_nothing_is_interrupted() {
     along.minutes = 2_000.0;
     let probes = [probe("w1/read>m", "w1"), along];
     let asked = |interruption: f64| {
-        let setting = Setting {
-            at: "reader".into(),
+        let moment = Moment {
+            environment: Environment::Reader,
             interruption,
         };
         let now = START + 40 * DAY;
-        brain.next(&probes, &goal, &setting, now, 1).ask
+        brain.next(&probes, &goal, &moment, now, 1).ask
     };
     assert_eq!((asked(0.0), asked(0.01)), (vec![0, 1], vec![0]));
 }
@@ -855,8 +858,8 @@ fn review_goes_on_while_anything_helps_and_then_ends() {
     }
     println!("asked {asked}, {not_worth_its_minutes} of them not worth their minutes");
     assert!(not_worth_its_minutes > 0);
-    let film = Setting {
-        at: "watch".into(),
+    let film = Moment {
+        environment: Environment::Watch,
         interruption: 0.5,
     };
     let start = START + 13 * DAY;
@@ -954,7 +957,7 @@ fn meetings_give_the_same_choice_in_any_order_and_can_be_undone() {
     device.change(at + 2, &gone, json!("undo"));
     let unsure = device.save(
         at + 3,
-        json!({"k": "met/1", "at": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
+        json!({"k": "met/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
             "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "aid": [], "acts": []}),
     );
     device.change(at + 4, &unsure, json!({"choose": {"entry": 0, "on": [0]}}));

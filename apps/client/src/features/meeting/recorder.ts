@@ -1,4 +1,4 @@
-import type { Act, AnalyzedToken, Meeting, MetThing, Source, Tap } from '@mlearn/contracts';
+import type { Act, AnalyzedToken, Environment, Meeting, MetThing, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
 export interface SceneWord {
@@ -9,7 +9,7 @@ export interface SceneWord {
 /** A text in view: a subtitle, a passage of a page or a message. */
 export interface Scene {
     readonly packageId: string;
-    readonly at: 'watch' | 'reader' | 'messenger' | 'knowledge';
+    readonly environment: Environment;
     readonly source: Source;
     /** The writing it is drawn in, if this device has the letter shapes for it. A page image names none. */
     readonly writing?: string;
@@ -22,7 +22,7 @@ export interface Scene {
 /** A word that was opened, in its text. */
 export type LookUp = Omit<Scene, 'words'> & { readonly word: SceneWord };
 /** Where a word was opened, and the help that has stood around it there until now. */
-export type OpenedAt = Pick<Tap, 'at' | 'thing'>;
+export type OpenedAt = Pick<Tap, 'environment' | 'thing'>;
 export type PreparedMeeting = Omit<Meeting, 'commandId' | 'minutesEast'>;
 
 interface Open {
@@ -122,7 +122,7 @@ export class MeetingRecorder {
         } else {
             this.tell(begin({ ...scene, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
-        return () => ({ at: look.at, thing: thingOf(helped(word, open?.words.get(start))) });
+        return () => ({ environment: look.environment, thing: thingOf(helped(word, open?.words.get(start))) });
     }
 
     /** A stretch of the film was played again. */
@@ -180,7 +180,7 @@ export class MeetingRecorder {
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
             const at = from / WORDS;
-            commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source,
+            commands[at] = this.send({ packageId: scene.packageId, environment: scene.environment, source: scene.source,
                 ...(scene.writing && !redrawn ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
                 things: part.map(thingOf),
                 acts: [...looked, ...replays].slice(0, WORDS) }, commands[at], over);

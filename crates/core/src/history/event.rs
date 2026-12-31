@@ -2,6 +2,7 @@
 //!
 //! A missing optional field was not recorded; an empty list means there was none.
 use super::{Dot, End, EventId, Link, LinkEnd, Need, Place, WritingTag};
+use crate::SavedEnvironment;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
@@ -242,8 +243,7 @@ record!(
     /// The learner answered something.
     Answer {
         origin: Origin,
-        /// The environment, such as review, reader or watch.
-        at: String,
+        environment: SavedEnvironment,
         rel: Releases,
         /// The package's question. Missing only if nobody asked.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,7 +343,7 @@ record!(
     /// Something was in front of the learner. It never says what they know.
     Met {
         stamp: Stamp,
-        at: String,
+        environment: SavedEnvironment,
         from: Source,
         rel: Releases,
         /// In which letter shapes its text was drawn. Missing: nobody claims any.
@@ -395,7 +395,7 @@ pub enum Said {
 
 record!(Say {
     stamp: Stamp,
-    at: String,
+    environment: SavedEnvironment,
     rel: Releases,
     cue: Vec<Shown>,
     aid: Vec<Aid>,
@@ -457,7 +457,7 @@ record!(
     /// mLearn asked something, or chance decided.
     Pick {
         stamp: Stamp,
-        at: String,
+        environment: SavedEnvironment,
         rel: Releases,
         opts: Vec<PickOption>,
         took: String,

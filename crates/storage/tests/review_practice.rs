@@ -122,7 +122,9 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report() {
     );
     let db = rusqlite::Connection::open(&path).unwrap();
     let answers: String = db
-        .query_row("SELECT group_concat(place) FROM answered", [], |r| r.get(0))
+        .query_row("SELECT group_concat(environment) FROM answered", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     assert_eq!(answers, "practice");
     assert_eq!(

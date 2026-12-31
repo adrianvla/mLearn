@@ -86,7 +86,7 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
     );
 
     let part = &asked.questions[0].parts[0];
-    let answer = json!({"k": "answer/1", "at": "review", "rel": {"tide": "1"}, "task": "wave?",
+    let answer = json!({"k": "answer/1", "environment": "review", "rel": {"tide": "1"}, "task": "wave?",
         "origin": {"by": "a", "c": 1, "t": 1_700_000_000_000_i64, "z": 0},
         "cue": asked.questions[0].cue, "aid": [],
         "parts": [{"need": part.need, "got": result.parts[0].got, "judge": "check"}]});

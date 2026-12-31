@@ -1,6 +1,6 @@
 //! The forecasters and choosers that are compared.
 use super::{Chooser, Forecaster};
-use mlearn_brain::{Ask, Brain, Goal, Map, Probe, Setting};
+use mlearn_brain::{Ask, Brain, Goal, Map, Moment, Probe};
 use mlearn_core::history::{Event, Got, LinkEnd, Record};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -193,7 +193,7 @@ impl Chooser for Study {
         self.brain.borrow_mut().take(record);
         self.turn += 1;
     }
-    fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Setting, now: i64) -> Vec<usize> {
+    fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Moment, now: i64) -> Vec<usize> {
         let brain = self.brain.borrow();
         brain.next(probes, goals, at, now, self.turn).ask
     }
@@ -219,7 +219,7 @@ impl Chooser for Overdue {
     fn take(&mut self, record: &Record) {
         self.brain.take(record);
     }
-    fn choose(&mut self, probes: &[Probe], goals: &[Goal], _: &Setting, now: i64) -> Vec<usize> {
+    fn choose(&mut self, probes: &[Probe], goals: &[Goal], _: &Moment, now: i64) -> Vec<usize> {
         let wanted =
             |link: &LinkEnd| goals.is_empty() || goals.iter().any(|goal| goal.links.contains(link));
         let (mut due, mut new) = (None, None);

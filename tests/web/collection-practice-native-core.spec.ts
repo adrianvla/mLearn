@@ -144,7 +144,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const added = evidence.items.filter(item => !previous.has(item.id));
     expect(added).toHaveLength(1);
     expect(evidence.state).toBe('untracked');
-    expect(added[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    expect(added[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'answered', helped: true } });
     let lostNext = false;
     await page.route(`${backend.url}/invoke`, async route => {
       const invocation = route.request().postDataJSON();

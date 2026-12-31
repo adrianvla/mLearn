@@ -1,12 +1,12 @@
 //! What the judge asks, built only from the map and the past.
 use crate::learners::{CHECKED, Dice, probes};
-use mlearn_brain::{Map, Probe, Setting};
+use mlearn_brain::{Map, Moment, Probe};
 use mlearn_core::history::{Event, Got, Judge, LinkEnd, Record, Share};
 use std::collections::BTreeSet;
 
-pub fn checked() -> Setting {
-    Setting {
-        at: CHECKED.to_owned(),
+pub fn checked() -> Moment {
+    Moment {
+        environment: CHECKED,
         interruption: 0.0,
     }
 }

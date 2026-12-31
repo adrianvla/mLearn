@@ -641,7 +641,7 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
     let answered = link(&first.target_id, "meaning");
     let found = evidence(&store, answered.clone());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].at, "practice");
+    assert_eq!(found[0].environment, Some(Environment::Practice));
     let shown = store.link_states(&[answered]).unwrap();
     assert_eq!(shown, [KnowledgeState::Untracked]);
 }
@@ -742,11 +742,14 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let said = link("entry-000", "meaning");
     let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
     assert_eq!(shown, [KnowledgeState::Known]);
-    let places: Vec<_> = evidence(&store, said)
+    let environments: Vec<_> = evidence(&store, said)
         .into_iter()
-        .map(|one| one.at)
+        .map(|one| one.environment)
         .collect();
-    assert_eq!(places, ["calibration", "inspector"]);
+    assert_eq!(
+        environments,
+        [Some(Environment::WordSync), Some(Environment::Reader)]
+    );
     assert_eq!(
         store
             .calibration_candidates(&query)
@@ -894,7 +897,10 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
         assert_eq!(shown, [KnowledgeState::Known]);
         let found = evidence(&store, said);
-        let answer = found.iter().find(|one| one.at == "calibration").unwrap();
+        let answer = found
+            .iter()
+            .find(|one| one.environment == Some(Environment::WordSync))
+            .unwrap();
         assert!(answer.undone);
         assert!(matches!(answer.what, EvidenceKind::Answered { helped, .. } if helped == assisted));
     }

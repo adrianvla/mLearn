@@ -1,5 +1,8 @@
 //! What the language package and the app tell the brain. Every name is opaque.
-use mlearn_core::history::{Dot, LinkEnd, Need, Share};
+use mlearn_core::{
+    Environment,
+    history::{Dot, LinkEnd, Need, Share},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -92,12 +95,11 @@ pub struct Probe {
     pub minutes: f64,
 }
 
-/// Where the learner is.
+/// Where the learner is, and what asking costs there now.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Setting {
-    /// The environment, by the name events use.
-    pub at: String,
+pub struct Moment {
+    pub environment: Environment,
     /// What being interrupted here costs, in minutes, on top of answering. 0: the learner has
     /// given the time already, so whatever helps is asked and nothing has to be worth its minutes.
     pub interruption: f64,

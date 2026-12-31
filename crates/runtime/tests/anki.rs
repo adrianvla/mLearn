@@ -207,7 +207,7 @@ fn database(profile: &Path) -> Connection {
 /// Every copied answer that is saved, by its name.
 fn copied(profile: &Path) -> BTreeMap<String, Value> {
     let db = database(profile);
-    let sql = "SELECT id,body FROM event WHERE body->>'$.k'='answer/1' AND body->>'$.at'='anki'";
+    let sql = "SELECT id,body FROM event WHERE body->>'$.k'='answer/1' AND body->>'$.environment'='outside'";
     let mut statement = db.prepare(sql).unwrap();
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)));
     rows.unwrap()

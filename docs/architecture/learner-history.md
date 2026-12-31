@@ -38,6 +38,9 @@ app records them: `sync/1`; a hook or a bad question in `say/1`; choosing
 or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
 
 - **A missing field was not recorded. An empty list means there was none.** `null` is refused.
+- **The environment** says where it happened: `review`, `practice`, `assessment`, `word_sync`, `reader`,
+  `watch`, `messenger`, `knowledge`, or `outside` for another program, which the origin names. An event
+  keeps a name that only a newer version knows, and counts all the same.
 - **An answer names its links, what was shown, what help was there, what the learner
   really answered, how long it took and who judged it.** A judged part needs one link,
   several together (`all`) or alternatives (`any`). A link used twice has numbered uses.

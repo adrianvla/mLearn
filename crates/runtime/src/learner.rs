@@ -12,10 +12,10 @@ mod tests;
 use crate::{
     exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, review::storage_failure,
 };
-use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, order};
+use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order};
 use mlearn_core::{
-    ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
-    LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
+    ChanceBasis, Environment, LearningLine, LearningPause, LearningPoint, LearningReport,
+    LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, OwnHistory, ProfileStore};
@@ -711,14 +711,14 @@ impl Learner {
         &self,
         askable: &Askable,
         probes: &[Probe],
-        setting: &Setting,
+        moment: &Moment,
         now: i64,
         seed: u64,
     ) -> Option<Choice> {
         let mind = self.mind();
         let goals = askable.goals_of(probes, now);
         let brain = &mind.as_ref()?.brain;
-        Some(brain.next(probes, &goals, setting, now, seed))
+        Some(brain.next(probes, &goals, moment, now, seed))
     }
 
     /// Goes through everything that may be asked and keeps what can win.
@@ -762,7 +762,7 @@ impl Learner {
         minutes: f64,
         now: i64,
     ) -> Option<Arc<Askable>> {
-        let setting = review();
+        let moment = review();
         let seed = u64::try_from(now).unwrap_or(0);
         let spare = (questions.len() < askable.all.len()).then(|| questions.clone());
         // Review can be about one language, so the best of each are kept.
@@ -773,7 +773,7 @@ impl Learner {
                     return None;
                 }
                 let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
-                let choice = self.next(askable, &probes, &setting, now, 0)?;
+                let choice = self.next(askable, &probes, &moment, now, 0)?;
                 Some(shortlist::named(&choice, &probes, &places))
             })?;
             short.first.extend(best.first);
@@ -1134,9 +1134,9 @@ impl Learner {
 }
 
 /// The learner opened Review, so the time is given.
-fn review() -> Setting {
-    Setting {
-        at: "review".into(),
+fn review() -> Moment {
+    Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     }
 }

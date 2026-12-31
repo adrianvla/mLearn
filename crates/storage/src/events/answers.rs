@@ -15,7 +15,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
     Ok(db.execute_batch(
         "CREATE TABLE IF NOT EXISTS answered(
             id TEXT PRIMARY KEY NOT NULL, t INTEGER NOT NULL, at INTEGER NOT NULL,
-            place TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
+            environment TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
             checked INTEGER NOT NULL) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS answered_card ON answered(item,question,at);
          CREATE INDEX IF NOT EXISTS answered_t ON answered(t,id);
@@ -172,12 +172,13 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
         return Ok(());
     }
     let card = answer.item.as_ref();
+    let environment = serde_json::to_value(&answer.environment)?;
     db.prepare_cached("INSERT INTO answered VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
         .execute(params![
             id.as_str(),
             t.div_euclid(1000),
             event.moment(|_| true),
-            answer.at,
+            environment.as_str(),
             answer.session,
             card.map(|card| &card.item),
             card.map(|card| &card.question),

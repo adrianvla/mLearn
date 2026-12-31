@@ -214,7 +214,7 @@ fn main() {
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
-                at: "review".into(),
+                environment: Environment::Review.into(),
                 rel: [("en".into(), "1".into())].into(),
                 task: Some("seed".into()),
                 session: Some(format!("seed-{}", n / 50)),
@@ -301,7 +301,7 @@ fn main() {
         let on = format!("{}>{end}", link["link"].as_str().unwrap());
         let said = ["known", "unknown"][n / 8 % 2];
         let tap = json!({"type": "tap", "tap": {"commandId": format!("tap-{n}"), "met": item(word), "link": on,
-            "said": said, "at": "reader", "cue": [], "minutesEast": 60,
+            "said": said, "environment": "reader", "cue": [], "minutesEast": 60,
             "thing": {"place": [0, 4], "soundShown": false, "meaningShown": false,
                 "candidates": [{"item": format!("wordnet:{word}"), "seen": [], "link": null}]}}});
         let since = Instant::now();
@@ -309,7 +309,7 @@ fn main() {
         taps.push(since.elapsed().as_secs_f64() * 1e3);
         let things: Vec<_> = (0..60).map(|at| json!({"place": [at * 5, at * 5 + 4], "soundShown": false, "meaningShown": false,
             "candidates": [{"item": format!("wordnet:{}", words[at % words.len()]), "seen": [], "link": null}]})).collect();
-        let meet = json!({"type": "meet", "meeting": {"commandId": format!("meet-{n}"), "packageId": ENGLISH, "at": "reader",
+        let meet = json!({"type": "meet", "meeting": {"commandId": format!("meet-{n}"), "packageId": ENGLISH, "environment": "reader",
             "source": {"id": format!("book/{n}"), "revision": "1"}, "began": 1_800_000_000_000_i64 + n as i64, "minutesEast": 60,
             "shownMs": 9_000, "played": null, "things": things, "acts": []}});
         let since = Instant::now();

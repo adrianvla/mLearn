@@ -1,6 +1,6 @@
 import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { isCollectionFilter } from './collectionProtocol';
-import { isGot } from './knowledgeProtocol';
+import { isEnvironment, isGot } from './knowledgeProtocol';
 import { RuntimeError } from './errors';
 
 const categories = new Set<StorageCategory>([
@@ -19,7 +19,7 @@ function observation(value: unknown): value is ProgressObservation {
 }
 
 function entry(value: unknown): value is HistoryEntry {
-  return object(value) && text(value.id) && Number.isSafeInteger(value.at) && text(value.place)
+  return object(value) && text(value.id) && Number.isSafeInteger(value.at) && isEnvironment(value.environment)
     && (value.materialId === null || text(value.materialId))
     && Array.isArray(value.observations) && value.observations.length <= 32 && value.observations.every(observation);
 }

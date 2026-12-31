@@ -4,8 +4,11 @@ use crate::{
     bench::Learner,
     learners::{self, Kind, Player, USUAL, World, cast, probes},
 };
-use mlearn_brain::Setting;
-use mlearn_core::history::{Act, Change, Event, Judge, Need, Record, Response, Share, Way};
+use mlearn_brain::Moment;
+use mlearn_core::{
+    Environment,
+    history::{Act, Change, Event, Judge, Need, Record, Response, Share, Way},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What a history contains, by name.
@@ -111,8 +114,8 @@ fn every_history_is_readable_and_full_of_life() {
         check_records(past.iter());
         check_order(&past);
         let probe = probes::typed(player.map(), &player.map().inferences[0].to);
-        let review = Setting {
-            at: "review".to_owned(),
+        let review = Moment {
+            environment: Environment::Review,
             interruption: 0.0,
         };
         let (record, minutes) = player.answer(&[&probe], &review, player.start());

@@ -1,9 +1,12 @@
 //! The quick way, a rebuild and the plain rules over every event must agree, on every device.
 use super::{Clock, Names, create, insert, open, record, views};
-use mlearn_core::history::{
-    Answer, Change, Correction, Edit, Event, EventId, Got, ItemQuestion, Judge, KnowledgeState,
-    Lineage, LinkEnd, Need, Origin, Part, Record, Releases, Said, Say, Shown, Stamp, Standing,
-    statements,
+use mlearn_core::{
+    Environment,
+    history::{
+        Answer, Change, Correction, Edit, Event, EventId, Got, ItemQuestion, Judge, KnowledgeState,
+        Lineage, LinkEnd, Need, Origin, Part, Record, Releases, Said, Say, Shown, Stamp, Standing,
+        statements,
+    },
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -104,7 +107,7 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
     };
     Event::Answer(Answer {
         origin: Origin::Device(stamp),
-        at: "review".into(),
+        environment: Environment::Review.into(),
         rel: releases(),
         task: Some("q".into()),
         session: None,
@@ -137,7 +140,7 @@ fn say(dice: &mut Dice, stamp: Stamp) -> Event {
     };
     Event::Say(Say {
         stamp,
-        at: "inspector".into(),
+        environment: Environment::Reader.into(),
         rel: releases(),
         cue: vec![],
         aid: vec![],
@@ -318,7 +321,7 @@ const THREADS: u64 = 4;
 /// A review of another program. Both devices can import it, and differently.
 fn import(dice: &mut Dice, device: &Device) {
     let key = dice.pick(&["one", "two", "three"]);
-    let event = json!({"k": "answer/1", "at": "anki", "rel": {"x": "1"}, "task": "card", "cue": [],
+    let event = json!({"k": "answer/1", "environment": "outside", "rel": {"x": "1"}, "task": "card", "cue": [],
         "origin": {"key": key, "t": START + dice.pick(&[0, DAY, 9 * DAY])},
         "item": {"item": dice.pick(&["card-a", "card-b"]), "question": "front"},
         "parts": [{"need": dice.pick(&["x:a>e", "x:b>e"]), "got": dice.pick(&["right", "wrong"]),
@@ -384,7 +387,7 @@ fn say_known(device: &Device, id: &str, t: i64) -> EventId {
         let said = Said::Known(link("x:a>e"));
         Event::Say(Say {
             stamp,
-            at: "inspector".into(),
+            environment: Environment::Reader.into(),
             rel: releases(),
             cue: vec![],
             aid: vec![],
@@ -425,7 +428,7 @@ fn an_event_of_a_newer_version_is_kept_and_passed_on_but_not_read() {
 fn two_texts_under_one_id_give_the_same_one_on_both_devices() {
     let id = EventId::of("import", &["anki", "9"]);
     let text = |on: &str| -> String {
-        let event: Value = json!({"k": "answer/1", "origin": {"key": "anki:9", "t": START}, "at": "anki",
+        let event: Value = json!({"k": "answer/1", "origin": {"key": "anki:9", "t": START}, "environment": "outside",
             "rel": {"x": "1"}, "task": "card", "cue": [],
             "parts": [{"need": on, "got": "right", "judge": "outside"}]});
         event.to_string()
@@ -497,7 +500,7 @@ const MINUTE: i64 = 60_000;
 fn give(device: &Device, name: &str, at: i64, got: Got) -> EventId {
     let id = EventId::of("give", &[name]);
     let make = |stamp| {
-        let event = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "task": "q", "cue": [],
+        let event = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "task": "q", "cue": [],
             "aid": [], "origin": stamp, "parts": [{"need": "x:a>e", "got": got, "judge": "self"}]});
         Event::parse(&event.to_string()).expect("an answer")
     };

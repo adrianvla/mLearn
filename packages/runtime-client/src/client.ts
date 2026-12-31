@@ -389,7 +389,7 @@ export function createRuntimeClient(transport: Transport) {
         throw new RuntimeError('protocol','Malformed or mismatched evidence.');
       return response.page;
     },
-    prepareTap(met:MetItem,link:string,said:TapKind,{at,thing,cue}:Pick<Tap,'at'|'thing'|'cue'>):Tap{return {commandId:transport.commandId(),met,link,said,at,cue,thing,minutesEast:0-new Date().getTimezoneOffset()};},
+    prepareTap(met:MetItem,link:string,said:TapKind,{environment,thing,cue}:Pick<Tap,'environment'|'thing'|'cue'>):Tap{return {commandId:transport.commandId(),met,link,said,environment,cue,thing,minutesEast:0-new Date().getTimezoneOffset()};},
     /** The same command again is the same meeting. */
     prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>,commandId=transport.commandId()):Meeting{return {...meeting,commandId,minutesEast:0-new Date().getTimezoneOffset()};},
     async meet(meeting:Meeting){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
