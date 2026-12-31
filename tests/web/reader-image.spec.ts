@@ -2,6 +2,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { chooseMoreAction } from './inspector-knowledge';
+import { openReaderControl } from './reader-controls';
 import type { DocumentWindow, ImageReaderSettings, OcrCorrection, OcrEvidence, OcrPage, OcrProvider, OcrRecovery, OcrRegion, OcrRequest, SourceAnchor } from '@mlearn/contracts';
 import { builtInThemes, initialTheme, resolveTheme } from '../../packages/theme/src/theme';
 
@@ -27,14 +28,6 @@ declare global { interface Window {
 
 // These are real exported controls/pixels/geometry with substituted native IPC.
 // Recognition quality and persistence are verified separately through real hosts.
-/** Text shows View options in its toolbar, page images in the status strip; narrow windows keep it in More. */
-async function openReaderSettings(page: Page) {
-  const button = page.getByRole('button', { name: 'View options', exact: true });
-  if (await button.isVisible()) { await button.click(); return; }
-  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'More reader controls', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'View options' }).click();
-}
-
 async function openVocabulary(page: Page) {
   await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
   const panel = page.getByTestId('reader-side-panel');
@@ -45,14 +38,14 @@ async function openVocabulary(page: Page) {
 async function readerOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
   if (await panel.isVisible()) return panel;
-  await openReaderSettings(page);
+  await openReaderControl(page, 'View options');
   await expect(panel).toBeVisible();
   return panel;
 }
 
 async function pageTools(page: Page) {
   const tools = page.getByTestId('reader-page-tools');
-  if (!await tools.isVisible()) await openReaderSettings(page);
+  if (!await tools.isVisible()) await openReaderControl(page, 'View options');
   await expect(tools).toBeVisible();
   return tools;
 }

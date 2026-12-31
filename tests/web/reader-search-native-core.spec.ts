@@ -6,25 +6,12 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { closeInspector, openSavedCard } from './inspector-knowledge';
+import { openReaderControl } from './reader-controls';
 
 async function openOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (await panel.isVisible()) return panel;
-  // Narrow toolbars keep View options in More.
-  const button = page.getByRole('button', { name: 'View options', exact: true });
-  if (await button.isVisible()) await button.click();
-  else {
-    await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'View options' }).click();
-  }
+  if (!await panel.isVisible()) await openReaderControl(page, 'View options');
   return panel;
-}
-async function openAppearance(page: Page) {
-  // Narrow toolbars keep Appearance in More.
-  const button = page.getByRole('button', { name: 'Themes & Settings', exact: true });
-  if (await button.isVisible()) return button.click();
-  await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Themes & Settings' }).click();
 }
 async function savePosition(page: Page) {
   await (await openOptions(page)).getByRole('button', { name: 'Save position', exact: true }).click();
@@ -70,7 +57,7 @@ for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint rec
       else await route.continue();
     });
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await openAppearance(page);
+    await openReaderControl(page, 'Themes & Settings');
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
     await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
@@ -135,7 +122,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
 
     // A real appearance change is dirty while native checkpoints are unavailable.
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await openAppearance(page);
+    await openReaderControl(page, 'Themes & Settings');
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
     await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();

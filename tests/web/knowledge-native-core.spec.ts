@@ -7,19 +7,12 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
+import { openReaderControl } from './reader-controls';
 import { colouringAbility, mainLink, named } from './words';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (!await panel.isVisible()) {
-    // Narrow toolbars keep View options in More.
-    const button = page.getByRole('button', { name: 'View options', exact: true });
-    if (await button.isVisible()) await button.click();
-    else {
-      await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'View options' }).click();
-    }
-  }
+  if (!await panel.isVisible()) await openReaderControl(page, 'View options');
   await panel.getByRole('button', { name: 'Save position', exact: true }).click();
 }
 
