@@ -209,7 +209,6 @@ pub struct Snapshot {
     pub view_preferences: Option<ViewPreferences>,
     pub code_policy: String,
     pub catalog_configured: bool,
-    pub available_plugins: Vec<PluginSummary>,
     pub installed_plugins: Vec<PluginSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub package_issues: Vec<PackageIssue>,

@@ -432,7 +432,6 @@ impl Runtime {
                         ),
                         code_policy: self.policy.label().into(),
                         catalog_configured: self.catalog.is_some(),
-                        available_plugins: vec![],
                         installed_plugins: self
                             .installed
                             .values()

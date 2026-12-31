@@ -104,7 +104,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
               protocolVersion: 1, revision: 1, theme, installedPlugins: [
                 { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
-              ], availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true,
+              ], codePolicy: 'desktop', catalogConfigured: true,
             } });
             case 'collection':
             case 'refresh_material_collection':

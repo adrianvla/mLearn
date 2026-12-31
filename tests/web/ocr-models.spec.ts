@@ -64,7 +64,7 @@ async function start(page: Page, offline = false) {
           if (command !== 'runtime_execute') throw new Error(`Unexpected native action ${command}`);
           const request = JSON.parse(String(args.request));
           if (request.type === 'snapshot') return JSON.stringify({ type: 'snapshot', snapshot: {
-            protocolVersion: 1, revision: 1, theme, installedPlugins: [], availablePlugins: [],
+            protocolVersion: 1, revision: 1, theme, installedPlugins: [], 
             codePolicy: 'desktop-downloaded', catalogConfigured: true, packageIssues: [],
           } });
           if (request.type === 'next_change') {

@@ -108,7 +108,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           if (request.type === 'snapshot') return JSON.stringify({ type: 'snapshot', snapshot: {
             protocolVersion: 1, revision: 1,
             theme,
-            installedPlugins: [], availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true,
+            installedPlugins: [], codePolicy: 'desktop', catalogConfigured: true,
           } });
           if (request.type === 'review_sessions') return JSON.stringify({ type: 'review_sessions', sessions: state.session ? [state.session] : [] });
           if (request.type === 'recent_sources') return JSON.stringify({ type: 'sources', sources: [] });

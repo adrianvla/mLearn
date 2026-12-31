@@ -246,7 +246,7 @@ test('a failed package install is reported once, in its package row, with one Re
       canStart: true, canReplay: false, start: () => {}, replay: () => {}, cancel: async () => {}, retryRead: () => {}, retryRefresh: () => {},
     };
     const snapshot = { protocolVersion: 1, revision: 1, theme: {}, codePolicy: 'desktop-downloaded', catalogConfigured: true,
-      availablePlugins: [], installedPlugins: [] };
+      installedPlugins: [] };
     const client = { availablePackages: async () => [english] };
     createRoot(document.getElementById('root')).render(
       <LanguagePackageInstall client={client} snapshot={snapshot} install={install} onRemoved={async () => {}} />);
