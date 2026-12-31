@@ -1,6 +1,5 @@
 import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useState, type PropsWithChildren } from 'react';
 import { Appearance } from 'react-native';
-import { languages } from '@mlearn/texts';
 import { systemTheme } from '@mlearn/theme';
 import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
@@ -14,8 +13,6 @@ import { findWritingFontsWith } from '@mlearn/ui/writing';
 import type { ViewPreferences } from '@mlearn/contracts';
 import { ViewPreferencesContext } from './ViewPreferences';
 
-/** Until the learner can choose one: English, or the language a development build names. */
-const language = languages.find(known => known === process.env.EXPO_PUBLIC_MLEARN_LANGUAGE) ?? 'en';
 const RuntimeContext = createContext<Host | null>(null);
 const WindowControlsContext = createContext(0);
 export function RuntimeProvider({ children }: PropsWithChildren) {
@@ -66,7 +63,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
   }, [connected, host]);
   const view = useMemo(() => ({ value: viewPreferences, publish: setViewPreferences }), [viewPreferences]);
   return <RuntimeContext.Provider value={host}><WindowControlsContext.Provider value={windowControls}>
-    <ViewPreferencesContext.Provider value={view}><UIProvider windowBackdrop={windowBackdrop} language={language}>
+    <ViewPreferencesContext.Provider value={view}><UIProvider windowBackdrop={windowBackdrop}>
     {children}<WindowChrome />
   </UIProvider></ViewPreferencesContext.Provider></WindowControlsContext.Provider></RuntimeContext.Provider>;
 }
