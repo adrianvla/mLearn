@@ -17,7 +17,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'media
   | 'capsule';
 export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
 /** `large` sizes a pill up for tablet widths. */
-export type ButtonSize = 'default' | 'compact' | 'row' | 'large';
+/** `column`: one of equal columns in a row. The column gives the width, so the button keeps next to none of it for itself. */
+export type ButtonSize = 'default' | 'compact' | 'row' | 'large' | 'column';
 export type ButtonSurface = 'content' | 'media';
 
 const mediaControl = (variant: ButtonVariant, surface: ButtonSurface) =>
@@ -85,7 +86,7 @@ export default StyleSheet.create(theme => ({
     const radius = variant === 'preview' ? height / 2 : theme.radius;
     // Segments share one track, so their labels keep only a small inset to fit side by side.
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly || variant === 'segment' ? theme.spacing.small
-        : variant === 'link' ? theme.spacing.tiny : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
+        : variant === 'link' ? theme.spacing.tiny : variant === 'status' ? theme.spacing.small * 0.75 : size === 'column' ? theme.spacing.tiny / 2 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's look at the control's shape; the role, not the button, owns fill and outline.
     // Quiet icons (the Inspector's More menu, the player bar, the subtitle arrows, header actions, a dialog's close)
     // have no fill at rest; their hover and press surface still apply. One that is on is brighter, not filled.
@@ -119,6 +120,8 @@ export default StyleSheet.create(theme => ({
       alignItems: 'center',
       flexDirection: 'row', gap: size === 'row' ? theme.spacing.compact : variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
       maxWidth: variant === 'option' ? undefined : '100%',
+      // As tall as the column with the longest word.
+      ...(size === 'column' ? { flexGrow: 1 } : {}),
       ...look,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
@@ -134,6 +137,7 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'pill' ? {
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
           ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 6 } : {}),
+          ...(size === 'column' ? { minHeight: touchLayout ? 44 : 28 } : {}),
           ...(size === 'large' ? { minHeight: 56, paddingVertical: 8 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),
@@ -148,9 +152,11 @@ export default StyleSheet.create(theme => ({
       : variant === 'option' && surface === 'media' && size !== 'compact' ? 'inspectionBody'
       : variant === 'disclosure' || variant === 'option' ? size === 'compact' ? 'compactAction' : 'action'
       : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' || variant === 'link' ? 'detail'
-      : variant === 'pill' ? size === 'compact' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
+      : variant === 'pill' ? size === 'compact' || size === 'column' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],
     ...(variant === 'link' ? { textDecorationLine: 'underline' as const } : {}),
+    // A word that is longer than the column breaks inside it.
+    ...(size === 'column' ? { textAlign: 'center' as const, minWidth: 0, _web: { overflowWrap: 'anywhere' as const } } : {}),
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),

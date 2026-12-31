@@ -17,7 +17,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   readonly focused?: boolean;
   readonly onSubmit: (grades: ReviewGrade[]) => void;
 }) {
-  const gradeSize = useWindowDimensions().width >= tabletWidth ? 'large' : 'default';
+  const wide = useWindowDimensions().width >= tabletWidth;
   // One target has nothing to adjust: its grade is the whole answer.
   const adjustable = targets.length > 1;
   const [state, setState] = useState(() => initialRating(focused && adjustable));
@@ -39,9 +39,9 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   const method = workedOut ? 'worked_out' : 'remembered';
   return <View style={styles.matrix} testID="review-rating">
     <Text variant="groupTitle">How did you recall it?</Text>
-    <View style={styles.actions}>
-      {ratingActions.map(action => <View key={action.key} style={styles.bulk}>
-        <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" size={gradeSize} disabled={disabled}
+    <View style={styles.columns(wide)}>
+      {ratingActions.map(action => <View key={action.key} style={styles.column}>
+        <Button label={action.label} accessibilityLabel={state.expanded ? `All ${action.label}` : undefined} tone={action.tone} variant="pill" size={wide ? 'large' : 'column'} disabled={disabled}
           onPress={() => submit(rateAll(targets, current.current, action, method))} />
       </View>)}
     </View>
@@ -55,11 +55,11 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
             accessibilityLabel={`${target.label}: Untested`} accessibilityState={{ selected: state.drafts[target.id]?.quality === null }}
             onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, method, easy: false }))} />
         </View>
-        <View style={styles.matrixRow}>
+        <View style={styles.columns(wide)}>
           {ratingActions.map(action => {
             const grade = state.drafts[target.id];
             const selected = grade?.quality === action.quality && grade.easy === action.easy;
-            return <View key={action.key} style={styles.cell}><Button label={action.label} tone={action.tone} variant="pill" size="compact"
+            return <View key={action.key} style={styles.column}><Button label={action.label} tone={action.tone} variant="pill" size="column"
               accessibilityLabel={`${target.label}: ${action.label}`} disabled={disabled}
               accessibilityState={{ selected }}
               onPress={() => apply(rateTarget(targets, current.current, ratingGrade(target.id, action, method)))} /></View>;
@@ -77,11 +77,10 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
 }
 const styles = StyleSheet.create(theme => ({
   matrix: { gap: theme.spacing.small, width: '100%', minWidth: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, alignItems: 'stretch' },
-  bulk: { flexGrow: 1, flexBasis: '45%', minWidth: 120 },
-  matrixRow: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
+  // The grades and every row of the matrix stand in the same equal columns, however wide a word is.
+  columns: (wide: boolean) => ({ flexDirection: 'row', gap: wide ? theme.spacing.small : theme.spacing.tiny, alignItems: 'stretch' }),
   targetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
   targetLabel: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny, flexShrink: 1, minWidth: 0 },
-  cell: { flex: 1, minWidth: 0 },
+  column: { flex: 1, minWidth: 0 },
   target: { gap: theme.spacing.small, paddingTop: theme.spacing.small, ...divider(theme, 'top') },
 }));
