@@ -95,6 +95,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [writes, setWrites] = useState(false);
     // Whether the keyboard is open for a field of the panel instead.
     const asks = useRef(false);
+    // Where the source's own header ends.
+    const [headerEnd, setHeaderEnd] = useState(0);
     const placedFor = useRef<number | null>(null);
     useLayoutEffect(() => {
         const area = floating ? anchor.keepFree?.() : null;
@@ -103,14 +105,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         let live = true, size = '', typed = false, pushed = placedFor.current !== null && placedFor.current !== height;
         placedFor.current = height;
         const followLine = () => { if (pushed) anchor.measure(measured => { if (live) setLine(lineOf(measured)); }); };
-        const measure = () => area.measureInWindow((x, y, width, height) => {
-            if (!live) return;
-            setKeep({ x, y, width, height });
-            const next = `${width} ${height}`;
-            pushed ||= typed && size !== next;
-            size = next;
-            followLine();
-        });
+        const measure = () => {
+            anchor.sourceHeader?.()?.measureInWindow((_x, y, _width, height) => { if (live) setHeaderEnd(y + height); });
+            area.measureInWindow((x, y, width, height) => {
+                if (!live) return;
+                setKeep({ x, y, width, height });
+                const next = `${width} ${height}`;
+                pushed ||= typed && size !== next;
+                size = next;
+                followLine();
+            });
+        };
         measure();
         if (typeof HTMLElement === 'undefined' || !(area instanceof HTMLElement)) {
             const keyboard = (isShown: boolean) => () => { setWrites(isShown && !asks.current); pushed = true; measure(); };
@@ -202,7 +207,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const regionX = region?.x ?? 0;
     const regionWidth = Math.min(region?.width ?? width, width - regionX);
     const narrow = besideArea && !desktop
-        ? narrowFrame({ window: { width, height }, top: insets.top, line, keep, writing: writes, textScale: theme.textScale }) : null;
+        ? narrowFrame({ window: { width, height }, top: insets.top, headerEnd, line, keep, writing: writes, textScale: theme.textScale }) : null;
     const isFolded = narrow?.isFolded ?? false;
     const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, keep, textScale: theme.textScale }) : narrow;
     const broughtBack = useRef(false);

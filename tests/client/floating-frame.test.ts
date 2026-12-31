@@ -82,3 +82,13 @@ test('on a narrow window the panel stands next to its line, clear of the field, 
   const whole = on(508, tight, 243, false);
   assert.deepEqual([whole.isFolded, whole.top, whole.height], [false, 12, 219]);
 });
+
+test('the folded panel leaves the header of the source free as well, wherever the line stands between it and the field', () => {
+  const headerEnd = 64, field = { x: 0, y: 243, width: 390, height: 265 };
+  for (let y = headerEnd; y + 44 <= field.y; y += 1) {
+    const line = { x: 20, y, width: 200, height: 44 };
+    const frame = narrowFrame({ window: { width: 390, height: 508 }, top: 0, headerEnd, line, keep: field, writing: true, textScale: 1 });
+    assert.equal(frame.isFolded, true);
+    assert.ok(frame.top >= headerEnd && !covers(frame, line) && frame.top + frame.height <= field.y, `a line at ${y}: ${frame.top}`);
+  }
+});

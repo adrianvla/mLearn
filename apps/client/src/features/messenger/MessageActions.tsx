@@ -54,11 +54,12 @@ export function ReplyRecovery({ actions, message, conversation, detail }: Reply 
     ? <FailureNotice message="This reply couldn’t be generated." detail={detail}>{retry}</FailureNotice> : retry;
 }
 
-export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, keepFree, onReply, onTrace }: Reply & {
+export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, keepFree, sourceHeader, onReply, onTrace }: Reply & {
   /** The message on screen, which its explanation leaves uncovered. */
   readonly row: () => View | null;
   /** What it leaves free as well: the field below the messages. */
   readonly keepFree: () => View | null;
+  readonly sourceHeader: () => View | null;
   readonly packageVersion: string | null; readonly retryable: boolean;
   readonly onReply: () => void; readonly onTrace?: () => void;
 }) {
@@ -85,11 +86,12 @@ export function MessageActions({ actions, message, conversation, packageVersion,
     ? messageAnchor(message, conversation.packageId, packageVersion, { start: 0, end: new TextEncoder().encode(message.text).length })
     : null;
   const trigger = useRef<View>(null);
-  const place = useRef({ row, keepFree });
-  place.current = { row, keepFree };
+  const place = useRef({ row, keepFree, sourceHeader });
+  place.current = { row, keepFree, sourceHeader };
   const anchor = useMemo<TextAnchor>(() => ({ x: 0, y: 0, width: 0, height: 0,
     measure: publish => place.current.row()?.measureInWindow((x, y, width, height) => publish({ x, y, width, height })),
     keepFree: () => place.current.keepFree(),
+    sourceHeader: () => place.current.sourceHeader(),
     restoreFocus: () => trigger.current?.focus() }), []);
   const explanation = useExplanation({ client: actions.client, source, onOpen: () => setOpen(false) });
   const main = <>

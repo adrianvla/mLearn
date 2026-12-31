@@ -4,6 +4,7 @@ import type { LevelScaleChoice } from './levelFor';
 import type { WordMaterial } from './primitives/DocumentSurface';
 
 type Box = { x: number; y: number; width: number; height: number };
+type Area = { readonly measureInWindow: (publish: (x: number, y: number, width: number, height: number) => void) => void };
 /** `line` is the whole line or column of the text the word stands in, where the renderer knows it. */
 export type TextBounds = Box & { line?: Box };
 export type TextAnchor = TextBounds & {
@@ -13,7 +14,9 @@ export type TextAnchor = TextBounds & {
     /** Horizontal content area the inspection panel stays within, e.g. beside a docked sidebar. */
     region?: { readonly x: number; readonly width: number };
     /** Beside the source, what a floating panel leaves free as well, such as the field the learner writes in. */
-    keepFree?: () => { readonly measureInWindow: (publish: (x: number, y: number, width: number, height: number) => void) => void } | null;
+    keepFree?: () => Area | null;
+    /** The source's own header above the text, which a panel next to its line on a narrow window leaves free as well. */
+    sourceHeader?: () => Area | null;
 };
 export type InspectionMode = 'click' | 'immediate' | 'delayed' | 'modifier';
 /** Accepted display values for a document/WebView, not a second theme owner. */

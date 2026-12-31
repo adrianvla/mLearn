@@ -100,6 +100,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const router = useRouter();
   const navigation = useNavigation();
   const { width } = useWindowDimensions();
+  const { theme: { spacing } } = useUnistyles();
   const insets = useSafeAreaInsets();
   const wide = width >= 760;
   // Touch: the list's destinations are at the thumb, in its capsule.
@@ -123,24 +124,42 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   // An explanation leaves the field and Send free while the learner writes.
   const composer = useRef<View>(null);
   const keepFree = () => composer.current;
+  // Everything above the messages.
+  const header = useRef<View>(null);
+  const sourceHeader = () => header.current;
   const position = useRef({ y: 0, height: 0, viewport: 0 });
-  // The tail scroll this screen last issued; its scroll event is not the learner leaving the tail.
-  const requested = useRef<{ readonly offset: number; readonly height: number } | null>(null);
+  // The scroll this screen last issued; its scroll event is not the learner leaving the tail.
+  const requested = useRef<{ readonly offset: number; readonly height: number; readonly isToTail: boolean } | null>(null);
   function toTail(height = position.current.height, viewport = position.current.viewport) {
-    scrollTo(Math.max(0, height - viewport), height);
+    scrollTo(Math.max(0, height - viewport), height, true);
   }
   /** Our own scroll, which is not the learner's. The list says where it is a moment later, and may be laid out again
    * before that. */
-  function scrollTo(offset: number, height = position.current.height) {
-    requested.current = { offset, height };
+  function scrollTo(offset: number, height = position.current.height, isToTail = false) {
+    requested.current = { offset, height, isToTail };
     position.current.y = Math.min(offset, Math.max(0, height - position.current.viewport));
     list.current?.scrollToOffset({ offset, animated: false });
+  }
+  /** Takes back as much of a push from `from` as moved the word that is looked up under the header. */
+  function keepInspected(from: number) {
+    const word = inspection?.anchor;
+    const pushed = position.current.y - from;
+    if (!word || pushed <= 0) return;
+    header.current?.measureInWindow((_x, top, _width, height) => word.measure(({ y }) => {
+      const hidden = Math.min(pushed, top + height + spacing.small - y);
+      if (hidden > 0) scrollTo(Math.max(0, position.current.y - hidden));
+    }));
   }
   /** Whether the end was followed when the list was laid out last. */
   const laidOut = useRef(following);
   const prepend = useRef<{ id: string; y: number } | null>(null);
   const rows = useRef(new Map<string, View>());
   const visibleIds = useRef<string[]>([]);
+  // The message whose word is looked up. It keeps its analysis out of view too, as for a moment when the keyboard opens:
+  // without it the word is drawn anew, and its panel holds on to one that is gone.
+  const inspected = useRef<string | null>(null);
+  const locator = inspection?.sourceAnchor?.locator;
+  inspected.current = locator?.kind === 'message' ? locator.messageId : null;
   const [inView, setInView] = useState<readonly string[]>([]);
   const meetings = useMeetings(client);
   const writing = useDrawnWriting(useLanguageLook(messenger.conversation?.packageId).writing);
@@ -178,7 +197,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   });
   const visibleChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<ConversationMessage>[] }) => {
     const ids = viewableItems.filter(item => item.isViewable).map(item => item.item.id);
-    visibleIds.current = ids; setInView(ids); messenger.setVisibleMessages(ids);
+    visibleIds.current = ids; setInView(ids);
+    const kept = inspected.current;
+    messenger.setVisibleMessages(kept && !ids.includes(kept) ? [kept, ...ids] : ids);
   }).current;
   function restorePrepend() {
     const previous = prepend.current;
@@ -404,6 +425,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       </ControlCapsule> : null}
     </View> : null}
     {wide || !rail ? <LanguageScope packageId={chat?.packageId}><View style={styles.main}>
+      <View ref={header} collapsable={false}>
       <View style={styles.header(wide ? 0 : windowControlsWidth)}>
         {!wide ? <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
         {chat ? <Avatar pictures={chat.participants.map(pictureOf)} size={32} /> : null}
@@ -440,6 +462,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         onRetry={() => messenger.reload('people')} /></View> : null}
       {messenger.error && messenger.origin === 'header' ? <View style={styles.notice}><ActionFeedback actions={actions} origin="header" /></View> : null}
       {messenger.pending ? <Text accessibilityLiveRegion="polite">Loading conversation…</Text> : null}
+      </View>
       {chat ? <>
         {/* RN Web retains an empty render window until idle work runs. Remount at
             the empty boundary until its list initializes newly arrived rows eagerly. */}
@@ -451,7 +474,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           maintainVisibleContentPosition={Platform.OS === 'web' ? undefined : { minIndexForVisible: 0 }}
           onLayout={event => {
             const { height } = event.nativeEvent.layout;
-            const before = position.current.viewport, resized = before !== height;
+            const before = position.current.viewport, resized = before !== height, from = position.current.y;
             position.current.viewport = height;
             // A notice or a taller composer takes its room here; the newest message stays in view above it.
             if (resized && heldAtTail) toTail();
@@ -459,6 +482,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             // keyboard opens. "Latest" comes and goes while the learner scrolls, and must not move what they scroll.
             else if (resized && before && laidOut.current === following && !prepend.current)
               scrollTo(Math.max(0, position.current.y + before - height));
+            if (resized && before) keepInspected(from);
             laidOut.current = following;
           }}
           onScroll={event => {
@@ -469,7 +493,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             // Our tail scroll lands at its offset, or short of it when it was issued before the list
             // measured its viewport; then finish it with the measured extent instead of unfollowing.
             if (pending && Math.abs(y - Math.min(pending.offset, pending.height - event.nativeEvent.layoutMeasurement.height)) < 1) {
-              if (following && y < tail - 1) toTail(event.nativeEvent.contentSize.height, event.nativeEvent.layoutMeasurement.height);
+              if (pending.isToTail && following && y < tail - 1) toTail(event.nativeEvent.contentSize.height, event.nativeEvent.layoutMeasurement.height);
             }
             // Content growth can emit a scroll event without moving the view.
             // That is not the learner leaving the live tail. Nor is our own scroll, seen after the list or its content
@@ -520,7 +544,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                       { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor }));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
-                      anchor: { ...anchor, keepFree, ...(wide ? { region: { x: railWidth, width: width - railWidth } } : {}) },
+                      anchor: { ...anchor, keepFree, sourceHeader, ...(wide ? { region: { x: railWidth, width: width - railWidth } } : {}) },
                       // The message stays in view above the Inspector, so its sentence is not repeated there.
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });
                   }} />}
@@ -550,7 +574,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
                 <MessageActions key={`${message.id}:${message.revision}`} actions={actions} message={message} conversation={chat}
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
-                  row={() => rows.current.get(message.id) ?? null} keepFree={keepFree}
+                  row={() => rows.current.get(message.id) ?? null} keepFree={keepFree} sourceHeader={sourceHeader}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
                   onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></View>
               {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}

@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 
 type NativeCore = Awaited<ReturnType<typeof startRuntimeBrowserQa>>;
-export const test = base.extend<{ nativeCore: NativeCore }>({
-  nativeCore: async ({ page }, use, info) => {
+export const test = base.extend<{ nativeCore: NativeCore; replyText: string | undefined }>({
+  /** What the provider answers, if not its own short sentence. */
+  replyText: [undefined, { option: true }],
+  nativeCore: async ({ page, replyText }, use, info) => {
     const native = await startRuntimeBrowserQa({
-      profile: `.mlearn/m03-m07/m07-messenger/browser-${randomUUID()}`,
+      profile: `.mlearn/m03-m07/m07-messenger/browser-${randomUUID()}`, responseText: replyText,
     });
     try {
       await attachRuntimeBrowserQa(page, native.url);

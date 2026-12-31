@@ -508,9 +508,47 @@ test('on a phone the explanation, its word and the message field are all free, a
     await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
     await composer.fill('');
     await page.setViewportSize({ width: 390, height: 844 });
-    await press(analyses.nth(message));
+    // The list is laid out anew after the keyboard; the key does not depend on where the button is meanwhile.
+    await analyses.nth(message).press('Enter');
     await expect(word).toHaveCount(0);
   }
+});
+
+test.describe('with a reply of several lines', () => {
+  test.use({ replyText: 'Children walked home along the shore, because the last train had already left. They were tired but happy, and nobody spoke until the old bridge.' });
+  test('while the learner writes with the keyboard open, the header, the explained word and the field are free, whichever line the word is in @messenger @inspector', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    await openNativeConversation(page, nativeCore);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const composer = page.getByRole('textbox', { name: 'Message', exact: true }), panel = page.getByTestId('explanation-panel');
+    await composer.fill('Where did they go?');
+    await composer.press('Enter');
+    const analysis = page.getByRole('button', { name: 'Show analysis', exact: true });
+    await expect(analysis).toBeEnabled();
+    await analysis.click();
+    const header = ['Chats and contacts', 'Call', 'Conversation actions'].map(name => page.getByRole('button', { name, exact: true }));
+    for (const text of ['shore', 'tired', 'bridge']) {
+      const word = page.getByRole('button', { name: new RegExp(`^${text}: `) });
+      await word.click();
+      await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
+      await expect(panel.getByText('Generated on this device', { exact: true })).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 508 });
+      for (const count of [0, 1, 3, 5, 1]) {
+        await composer.fill(Array.from({ length: count }, (_, at) => `Line ${at}`).join('\n'));
+        await expect(composer).toBeFocused();
+        await expect.poll(async () => {
+          const [shown, room, inspected, ...others] = await Promise.all([panel, page.getByTestId('conversation-history'), word, composer, ...header].map(item => item.boundingBox()));
+          const covered = [inspected, ...others].filter(box => shown!.y < box!.y + box!.height && box!.y < shown!.y + shown!.height).length;
+          return { covered, isWhole: inspected!.y >= room!.y && inspected!.y + inspected!.height <= room!.y + room!.height };
+        }, `${text}, ${count} lines`).toEqual({ covered: 0, isWhole: true });
+      }
+      await composer.fill('');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await panel.getByRole('button', { name: 'Close Explanation', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
+    }
+  });
 });
 
 test('an explanation goes with its word when a longer reply pushes the messages up, and stays while the learner scrolls @messenger @inspector', async ({ page, nativeCore }) => {
