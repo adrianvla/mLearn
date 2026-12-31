@@ -205,6 +205,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // A drawer gives its popover the full width; a panel beside the word centres it over the control that opened it.
     const popoverWidth = Math.min(360, panelWidth - 2 * theme.spacing.medium);
     const [popoverLeft, setPopoverLeft] = useState<number | null>(null);
+    const [popoverHeight, setPopoverHeight] = useState(0);
     const popoverShown = !!popover;
     useLayoutEffect(() => {
         const frame = panel.current;
@@ -242,8 +243,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     maxHeight,
                                     // The tall detent is a height, not a limit: short content still fills the drawer.
                                     height: floating || drawer && (raised || expanded) ? maxHeight : undefined,
-                                    minHeight: popover ? Math.min(maxHeight,
-                                        headerHeight + footerHeight + (desktop ? 240 : 340) * theme.textScale) : undefined,
+                                    // The popover lies over the entry; the panel grows only for one that would not fit there.
+                                    minHeight: popover ? Math.min(maxHeight, headerHeight + footerHeight + popoverHeight) : undefined,
                                 },
                                 frame ? { position: 'absolute', left: frame.left, top: frame.top } : anchored ? {
                                     position: 'absolute',
@@ -298,6 +299,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 {popover ? <ScrollView onFocus={revealScrollFocus} style={[styles.popover(solid), { bottom: footerHeight,
                                     maxHeight: Math.max(80, maxHeight - headerHeight - footerHeight) },
                                     popoverLeft === null ? null : { left: popoverLeft, right: 'auto', width: popoverWidth }]}
+                                    onContentSizeChange={(_, content) => setPopoverHeight(content)}
                                     contentContainerStyle={styles.popoverContent} keyboardShouldPersistTaps="handled">
                                     {popover}
                                 </ScrollView> : null}

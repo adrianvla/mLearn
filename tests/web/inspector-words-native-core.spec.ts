@@ -216,6 +216,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     expect((await client.sendToAnki(null)).sent.sent).toBe(1);
     await text.getByRole('button', { name: /^bridge: / }).click();
     await expect(card).toBeVisible();
+    const pressedAt = await stored.boundingBox();
     await stored.click();
     await expect(panel.getByTestId('card-word')).toHaveText('bridge');
     await expect(stored).toHaveAttribute('aria-expanded', 'true');
@@ -227,6 +228,9 @@ test('a saved word shows its card, and the store that holds it, from the footer 
       return Math.abs(shown.x + shown.width / 2 - opener.x - opener.width / 2);
     };
     await expect.poll(offCentre(stored), 'the card of the store stands over its pill').toBeLessThanOrEqual(2);
+    // The card lies over the entry, so the pill stays under the pointer that pressed it.
+    await page.mouse.move(0, 0);
+    await expect.poll(() => stored.boundingBox(), 'the pressed pill stays').toEqual(pressedAt);
     // Nothing was reviewed over there yet, so there is nothing to tell.
     await expect(panel.getByTestId('card-interval')).toHaveCount(0);
     await page.keyboard.press('Escape');
