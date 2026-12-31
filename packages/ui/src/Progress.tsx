@@ -1,7 +1,7 @@
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { indicator, surface, type IndicatorTone } from './primitives/Surface';
+import { indicator, shape, surface, type IndicatorTone } from './primitives/Surface';
 import { Text } from './primitives/Text';
 
 /** Read-only native progress; an unknown total leaves the current value absent. */
@@ -32,8 +32,8 @@ export function Proportions({ parts, testID }: { readonly parts: readonly Part[]
 
 const styles = StyleSheet.create(theme => ({
   proportions: { gap: theme.spacing.small },
-  bar: { flexDirection: 'row', height: 10, gap: 2 },
-  part: (count: number, tone: IndicatorTone) => ({ flexGrow: count, flexBasis: 0, minWidth: 10, ...indicator(theme, tone, { round: true }) }),
+  bar: { flexDirection: 'row', height: 10, overflow: 'hidden', ...shape(theme, 'control', { capsule: true }) },
+  part: (count: number, tone: IndicatorTone) => ({ flexGrow: count, flexBasis: 0, minWidth: 10, ...indicator(theme, tone) }),
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny },
   key: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny * 1.5 },
   dot: (tone: IndicatorTone) => ({ width: 8, height: 8, ...indicator(theme, tone, { round: true }) }),
