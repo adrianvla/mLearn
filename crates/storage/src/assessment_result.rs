@@ -45,14 +45,19 @@ fn result(
     let mut answers = BTreeMap::new();
     let mut last = started;
     for row in db
-        .prepare("SELECT json_extract(e.projection,'$.targetId'),a.t,a.quality,
+        .prepare("SELECT e.projection,a.t,a.quality,
             (SELECT min(r.right) FROM result r WHERE r.id=a.id),
             EXISTS(SELECT 1 FROM result r WHERE r.id=a.id AND r.got IN ('skip','unjudged'))
             FROM answered a JOIN review_encounters e ON e.answer=a.id WHERE e.session_id=?1 ORDER BY a.at")?
         .query_map([&session_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, Option<u8>>(2)?,
             row.get::<_, Option<bool>>(3)?, row.get::<_, bool>(4)?)))?
     {
-        let (target_id, at, quality, checked, skipped) = row?;
+        let (encounter, at, quality, checked, skipped) = row?;
+        let ReviewSubject::Target { target_id } =
+            serde_json::from_str::<ReviewEncounter>(&encounter)?.subject
+        else {
+            return Err(StorageError::Invalid("An assessment asks about entries of a list".into()));
+        };
         last = last.max(at);
         // One missed part makes the item incorrect. In a checked run only what the package
         // checked without help counts.
