@@ -1,12 +1,13 @@
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { hueInk, pill as pillLook } from './primitives/Surface';
+import { hueInk, pill as pillLook, stateInk } from './primitives/Surface';
 import { Words, type Learned } from './primitives/Text';
 
 export type BadgeState = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
 
-/** Static metadata or a state, distinct from actionable Knowledge pills. A state takes its theme pill color. */
+/** Static metadata on a tint, or a state. A state is only its word in its colour: on a surface it would look like the
+ * action that brings it about. */
 export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'content', selectable = false, size = 'default', writing, quotes }: Learned & {
   readonly label: string;
   readonly color?: string | null;
@@ -17,26 +18,26 @@ export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'c
   readonly size?: 'default' | 'compact';
 }) {
   const { theme } = useUnistyles();
-  const pills = tone === 'media' ? theme.media.pills : theme.pills;
-  const pill = state ? pills[state] : variant === 'reading' ? pills.neutral : null;
+  const reading = variant === 'reading' ? (tone === 'media' ? theme.media.pills : theme.pills).neutral : null;
   const look = color ? pillLook(theme, { hue: color, palette: tone })
-    : pill ? pillLook(theme, { tone: state ?? 'neutral', palette: tone })
+    : state ? null
+    : reading ? pillLook(theme, { tone: 'neutral', palette: tone })
     : pillLook(theme, { quiet: variant === 'partOfSpeech' ? 'metadata' : tone === 'media' ? 'media' : 'content' });
   // Package hues are valid hex colors, not contrast-certified ink: the ink keeps the hue but reads at 4.5:1 on its pill.
-  const foreground = color ? hueInk(theme, color, tone) : (pill ? pill.text
+  const foreground = color ? hueInk(theme, color, tone) : state ? stateInk(theme, state, tone) : (reading ? reading.text
     : variant === 'label' && tone === 'content' ? theme.colors.text : theme.media.text);
-  return <View style={[styles.root(variant, size === 'compact'), styles.look(look)]}>
+  return <View style={[styles.root(variant, size === 'compact', look !== null), look && styles.look(look)]}>
     <Words writing={writing} quotes={quotes} selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</Words>
   </View>;
 }
 const styles = StyleSheet.create(theme => ({
-  root: (variant: 'reading' | 'label' | 'partOfSpeech', compact: boolean) => ({
+  root: (variant: 'reading' | 'label' | 'partOfSpeech', compact: boolean, tinted: boolean) => ({
     maxWidth: '100%',
     // A reading and the labels beside it form one row of equal-height pills.
     minHeight: variant === 'partOfSpeech' || compact ? undefined : theme.typography.inspectionReading.lineHeight + theme.spacing.tiny * 2,
     justifyContent: 'center',
     paddingVertical: compact ? 5 : variant === 'partOfSpeech' ? theme.spacing.tiny * 0.75 : theme.spacing.tiny,
-    paddingHorizontal: compact ? 10 : variant === 'partOfSpeech' ? theme.spacing.small * 0.75 : theme.spacing.compact,
+    paddingHorizontal: !tinted ? 0 : compact ? 10 : variant === 'partOfSpeech' ? theme.spacing.small * 0.75 : theme.spacing.compact,
   }),
   // The look crosses into a stylesheet so its web sheen is applied.
   look: (look: ReturnType<typeof pillLook>) => look,

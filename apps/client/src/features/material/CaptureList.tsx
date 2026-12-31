@@ -40,7 +40,7 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
-const cardName = ({ storage }: SavedCard) => storage ? `In ${storage.label}` : 'mLearn';
+const cardName = ({ storage }: SavedCard) => storage?.label ?? 'mLearn';
 
 /** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
  * one, and otherwise as Material. */

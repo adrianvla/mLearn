@@ -11,6 +11,8 @@ import { saveCard } from './learner-history';
 
 const english = 'org.mlearn.english';
 const japanese = 'org.mlearn.japanese';
+/** German words, long ones too, in the package that takes any words. */
+const german = { package: 'example.german', name: 'german', label: 'Deutsch', words: [['Haltestelle', 'stop'], ['Straßenbahnhaltestelle', 'tram stop']] };
 const clientOf = (native: NativeCore) =>
   createRuntimeClient({ commandId: randomUUID, execute: request => native.invoke('runtime_execute', { request }) });
 
@@ -195,6 +197,34 @@ for (const width of [390, 1280]) test(`the action that keeps a word is called Sa
   await expect(save).toHaveCount(0);
 });
 
+/** What makes a control look like one: a fill, a sheen, an outline or a shadow of its own. */
+const shapeOf = (target: Locator) => target.evaluate(node => [node, ...node.querySelectorAll('*')].flatMap(part => {
+  const { backgroundColor, backgroundImage, borderTopWidth, boxShadow } = getComputedStyle(part);
+  return [backgroundColor === 'rgba(0, 0, 0, 0)' ? '' : backgroundColor, backgroundImage === 'none' ? '' : backgroundImage,
+    borderTopWidth === '0px' ? '' : borderTopWidth, boxShadow === 'none' ? '' : boxShadow].filter(Boolean);
+}));
+
+for (const [width, language, packageId, line, word] of [[390, 'English', english, 'The bridge is quiet.', 'bridge'], [1280, 'English', english, 'The bridge is quiet.', 'bridge'],
+  [390, 'Japanese', japanese, '橋を見る。', '橋'], [1280, 'Japanese', japanese, '橋を見る。', '橋'],
+  [390, 'Deutsch', german.package, 'Straßenbahnhaltestelle', 'Straßenbahnhaltestelle'], [1280, 'Deutsch', german.package, 'Straßenbahnhaltestelle', 'Straßenbahnhaltestelle']] as const)
+  test(`the state of a word is a label and never has the shape of a button, for ${language} at ${width}px @inspector @reader @knowledge`, async ({ page, nativeCore }, info) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    if (packageId === german.package) await nativeCore.offerStandIn(german);
+    await installPackage(page, language);
+    const text = await read(page, nativeCore, info, packageId, `${line}\n`);
+    await text.getByRole('button', { name: new RegExp(`^${word}: `) }).click();
+    const known = page.getByTestId('inspector-footer').getByRole('button', { name: 'Known', exact: true });
+    // The action is one word behind an arrow, on a surface that can be pressed.
+    await expect(known).toHaveText('Known');
+    await expect(known.locator('svg path')).toHaveAttribute('d', /^M5 12h14/);
+    expect(await shapeOf(known)).not.toEqual([]);
+    await known.click();
+    const state = page.getByTestId('knowledge-state');
+    await expect(state).toHaveText('Known');
+    expect(await shapeOf(state)).toEqual([]);
+  });
+
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
@@ -205,7 +235,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     const inspector = page.getByTestId('inspector-panel');
     const footer = page.getByTestId('inspector-footer');
     const card = footer.getByRole('button', { name: 'mLearn', exact: true });
-    const stored = footer.getByRole('button', { name: 'In Anki', exact: true });
+    const stored = footer.getByRole('button', { name: 'Anki', exact: true });
     const panel = inspector.getByTestId('inspector-card');
     const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
     await text.getByRole('button', { name: /^bridge: / }).click();

@@ -542,7 +542,7 @@ test('the examples of a deck have the shapes of the language chosen or proposed 
     const languageOf = (name: string) => deck(name).getByRole('combobox', { name: /^Language of/ });
     await expect(languageOf('卓')).toHaveText(/South/);
     await expect(languageOf('棚')).toHaveText(/North/);
-    await expect(deck('卓').getByTestId('anki-note-type-state')).toHaveText('Check this');
+    await expect(deck('卓').getByTestId('anki-note-type-state')).toHaveText('Not sure');
     await given(page, '門', writing, 'the deck South is proposed for');
     await given(page, '门', 'zh-Hans', 'the deck North is proposed for');
     await expect(languageOf('箱')).toHaveText('Choose a language');

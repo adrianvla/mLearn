@@ -575,7 +575,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         if (mode === 'actions') {
           await page.getByRole('button', { name: 'Save word0', exact: true }).click();
           // The capture state names the connected destination that holds the word, whichever it is.
-          await expect(page.getByText('In Notebook', { exact: true })).toBeVisible();
+          await expect(page.getByText('Notebook', { exact: true })).toBeVisible();
           await page.getByRole('button', { name: 'Open saved word0', exact: true }).click();
           const state = await page.evaluate(() => Reflect.get(window, 'captureState')());
           assert.equal(state.openedMaterialId, 'saved-command-0');

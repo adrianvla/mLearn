@@ -42,7 +42,7 @@ export function languageValue(setup: AnkiSetup, options: readonly LanguageOption
 export function layoutState(layout: AnkiLayout): { readonly label: string; readonly state: BadgeState } {
   switch (layout.state) {
     // Its notes come in as they are now. What is unsure stands beside the field.
-    case 'unsure': return layout.importable ? { label: 'Ready', state: 'positive' } : { label: 'Check this', state: 'warning' };
+    case 'unsure': return layout.importable ? { label: 'Ready', state: 'positive' } : { label: 'Not sure', state: 'warning' };
     case 'ready': return { label: 'Ready', state: 'positive' };
     case 'waiting': return { label: `Waits for ${layout.setup.language?.name ?? 'its language'}`, state: 'info' };
     case 'left_out': return { label: 'Left out', state: 'neutral' };

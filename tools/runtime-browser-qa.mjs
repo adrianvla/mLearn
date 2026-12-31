@@ -280,6 +280,19 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   } catch (error) { await core.stop(); await closeServer(catalog); throw error; }
   const url = `http://127.0.0.1:${server.address().port}`;
+  /** Puts a package that no catalog on disk names beside the real ones. */
+  const offer = async (manifest, module, assets) => {
+    const directory = path.resolve('target/plugin-cdn');
+    const artifact = async (bytes, folder, extension) => {
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      const relative = `${folder}/${sha256}.${extension}`;
+      await writeFile(path.join(directory, relative), bytes);
+      return { path: relative, sha256, byteLength: bytes.length };
+    };
+    const files = await Promise.all(Object.entries(assets).map(async ([name, text]) => [name, await artifact(Buffer.from(text), 'data', 'json')]));
+    standIns.push({ ...manifest, code: await artifact(await readFile(`target/wasm32-unknown-unknown/release/${module}.wasm`), 'modules', 'wasm'),
+      assets: Object.fromEntries(files) });
+  };
   return {
     url, profile, catalogUrl: trust.url,
     get pid() { return core.child.pid; },
@@ -294,22 +307,13 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     /** What the host answers when it is asked for the font of a writing. */
     setWritingFont(font) { writingFont = font; },
     /** Offers an invented language beside the real packages: `language` is the asset of language-plugins/standin. */
-    async offerStandIn(language) {
-      const directory = path.resolve('target/plugin-cdn');
-      const artifact = async (bytes, folder, extension) => {
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const relative = `${folder}/${sha256}.${extension}`;
-        // Only a catalog makes a file a package, and no catalog on disk names this one.
-        await writeFile(path.join(directory, relative), bytes);
-        return { path: relative, sha256, byteLength: bytes.length };
-      };
-      standIns.push({ id: language.package, displayName: language.label, version: '1', abiVersion: 1,
-        // A package names a writing and its sample letters together, or neither.
-        ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
-        capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match'],
-        code: await artifact(await readFile('target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm'), 'modules', 'wasm'),
-        assets: { 'language.json': await artifact(Buffer.from(JSON.stringify(language)), 'data', 'json') } });
-    },
+    offerStandIn: language => offer({ id: language.package, displayName: language.label, version: '1', abiVersion: 1,
+      // A package names a writing and its sample letters together, or neither.
+      ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
+      capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match'] }, 'mlearn_example_standin', { 'language.json': JSON.stringify(language) }),
+    /** Offers language-plugins/tide, a sign language without a script, a sound or a word. */
+    offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 1,
+      capabilities: ['describe', 'links', 'read', 'ask', 'check'] }, 'mlearn_example_tide', {}),
     pickNext(file) { nextPick = path.resolve(file); },
     releasedPicks,
     pluginCalls: () => core.calls,

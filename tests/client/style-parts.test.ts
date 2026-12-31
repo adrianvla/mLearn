@@ -7,7 +7,7 @@ import type { InteractionState } from '../../packages/ui/src/primitives/Interact
 import {
   chainHandlers, compose, interactionFeedback, interactionFlags, pressMotion, tooltipContent, type StyleFragment,
 } from '../../packages/ui/src/primitives/StylePart';
-import { surfaceInteraction, surfaceState, pill } from '../../packages/ui/src/primitives/Surface';
+import { surfaceInteraction, surfaceState, stateInk, pill } from '../../packages/ui/src/primitives/Surface';
 
 const theme = resolveTheme(initialTheme);
 const flagNames: readonly (keyof InteractionState)[] = ['hovered', 'pressed', 'focused', 'disabled'];
@@ -120,6 +120,18 @@ test('a known word drawn on media reads at 4.5:1 on every media backdrop in ever
     const backdrops = [[0, 0, 0], over(resolved.media.panel, [255, 255, 255]), brightOverlay(resolved)];
     for (const backdrop of backdrops) {
       assert.ok(contrast(ink, backdrop) >= 4.5, `${document.id} known-word ink over ${backdrop.map(Math.round)}`);
+    }
+  }
+});
+
+test('a state that is only a word reads at 4.5:1 wherever it can stand, in every theme', () => {
+  for (const document of builtInThemes) {
+    const resolved = resolveTheme(document);
+    const grounds = { content: [parseHex(resolved.surfaceRoles.page.background), parseHex(resolved.colors.surface)],
+      media: [[0, 0, 0], over(resolved.media.panel, [255, 255, 255]), brightOverlay(resolved)] };
+    for (const palette of ['content', 'media'] as const) for (const tone of ['neutral', 'info', 'positive', 'negative', 'warning'] as const) {
+      const ink = (stateInk(resolved, tone, palette).match(/\d+/g) ?? []).map(Number);
+      for (const ground of grounds[palette]) assert.ok(contrast(ink, ground ?? []) >= 4.5, `${document.id} ${palette} ${tone} on ${ground?.map(Math.round)}: ${contrast(ink, ground ?? [])}`);
     }
   }
 });

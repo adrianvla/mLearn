@@ -4,6 +4,8 @@ const cueArrow = 'M12 10.1976C11.9771 10.1821 11.9537 10.1669 11.93 10.152L6.943
 // One portable, stroke-based family for chrome. Icons never own hit targets.
 const paths = {
   arrowLeft: 'M19 12H5m6-6-6 6 6 6',
+  // In front of a state it says "make it so".
+  arrowRight: 'M5 12h14m-6-6 6 6-6 6',
   home: 'm3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z',
   chevronDown: 'm6 9 6 6 6-6',
   chevronRight: 'm9 6 6 6-6 6',
@@ -39,7 +41,6 @@ const paths = {
   // The app's own initials: a card kept here.
   mlearn: 'M3 18V9.5M3 12a2.75 2.75 0 0 1 5.5 0v6m0-6a2.75 2.75 0 0 1 5.5 0v6M17.5 5v13H22',
   check: 'm5 12 4 4L19 6',
-  checkCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-14 0 3 3 7-7',
   plusCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM7 12h10M12 7v10',
   plus: 'M5 12h14M12 5v14',
   minus: 'M5 12h14',

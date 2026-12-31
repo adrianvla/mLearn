@@ -2,7 +2,7 @@ import type { ResolvedTheme, SurfaceLook, SurfaceRole } from '@mlearn/theme';
 import { webRole, type WordLook } from './DocumentSurface';
 import { byFlag, interactionFeedback, type StylePart, type SurfaceLayer } from './StylePart';
 import type { InteractionState } from './InteractionState';
-import { black, contrast, css, legibleOn, mix, parseHex, white } from './Contrast';
+import { black, contrast, css, layer, legibleOn, mix, parseHex, white } from './Contrast';
 
 export type SurfaceEdge = 'top' | 'bottom' | 'left' | 'right';
 
@@ -204,6 +204,17 @@ export function hueInk(theme: ResolvedTheme, color: string, palette?: 'content' 
   const toward = contrast(white, top) >= contrast(black, top) ? white : black;
   const weakest = contrast(toward, top) <= contrast(toward, bottom) ? top : bottom;
   return css(legibleOn(toward === white ? mix(hue, white, 0.7) : hue, toward, weakest));
+}
+
+/** The ink of a state that is only a word: its tone, moved until it reads on the weakest ground it can stand on. */
+export function stateInk(theme: ResolvedTheme, tone: PillTone, palette?: 'content' | 'media') {
+  const media = palette === 'media';
+  const ink = parseHex((media ? theme.media.pills : theme.pills)[tone].text) ?? black;
+  // On media the weakest is the light falloff at the top of the glass, over a white page.
+  const grounds = media ? [mix(white, layer(theme.surfaceRoles.overlay.fills.dense, white), 0.08), layer(theme.media.panel, black)]
+    : [layer(theme.surfaceRoles.page.background, white), layer(theme.colors.surface, white)];
+  const weakest = grounds.reduce((a, b) => contrast(ink, a) <= contrast(ink, b) ? a : b);
+  return css(legibleOn(ink, contrast(white, weakest) >= contrast(black, weakest) ? white : black, weakest));
 }
 
 /** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */

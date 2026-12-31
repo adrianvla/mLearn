@@ -363,7 +363,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const claimedKnown = stateOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? 'Loading entry…';
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" surface="media" size={narrow ? 'compact' : 'default'}
-        label="Known" icon="checkCircle"
+        label="Known" icon="arrowRight"
         accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known')}
         disabled={busy || !wordLink}
         onPress={() => {
@@ -402,11 +402,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     </View>
                     <Row><Text tone="media">{activeCapability.label}</Text><StateLabel state={knowledgeState(activeState)} /></Row>
                     <Row>
-                        <Button size="compact" label="Known" accessibilityLabel={`Claim ${activeCapability.label} known`}
+                        <Button size="compact" label="Known" icon="arrowRight" accessibilityLabel={`Claim ${activeCapability.label} known`}
                             variant="pill" tone="positive" surface="media" disabled={busy}
                             accessibilityState={{ selected: activeState === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
-                        <Button size="compact" label="Unknown" accessibilityLabel={`Claim ${activeCapability.label} unknown`}
+                        <Button size="compact" label="Unknown" icon="arrowRight" accessibilityLabel={`Claim ${activeCapability.label} unknown`}
                             variant="pill" tone="negative" surface="media" disabled={busy}
                             accessibilityState={{ selected: activeState === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
