@@ -714,6 +714,7 @@ pub struct Lexicon<'a> {
     there: OnceCell<Vocabulary>,
     used: Cell<usize>,
     worked: Cell<usize>,
+    most_work: usize,
 }
 
 impl<'a> Lexicon<'a> {
@@ -728,6 +729,16 @@ impl<'a> Lexicon<'a> {
             there: OnceCell::new(),
             used: Cell::new(0),
             worked: Cell::new(0),
+            most_work: MAX_WORK,
+        }
+    }
+
+    /// For notes of other people: many small questions in one call. The host ends a call that costs too
+    /// much, and the app asks again in halves; a refusal of our own would end the whole import.
+    pub fn for_notes(self) -> Self {
+        Self {
+            most_work: usize::MAX,
+            ..self
         }
     }
 
@@ -744,7 +755,7 @@ impl<'a> Lexicon<'a> {
     pub fn work(&self, cost: usize) -> Result<(), String> {
         let worked = self.worked.get() + cost;
         self.worked.set(worked);
-        if worked > MAX_WORK {
+        if worked > self.most_work {
             return Err(TOO_MUCH.into());
         }
         Ok(())

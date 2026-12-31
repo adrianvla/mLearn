@@ -2,6 +2,7 @@
 //! two pieces, compounds, fixed expressions and grammar rules.
 mod analyses;
 mod ask;
+mod catalog;
 mod choose;
 mod clauses;
 mod clock;
@@ -14,6 +15,7 @@ mod links;
 #[cfg(any(target_arch = "wasm32", test))]
 mod memory;
 mod names;
+mod notes;
 mod packs;
 mod proper;
 mod read;
@@ -49,6 +51,8 @@ pub fn answer(
         "read" => output(&read::read(&input(value)?, &lexicon)?),
         "ask" => output(&ask::ask(&input(value)?, &lexicon)?),
         "check" => output(&mlearn_language_sdk::links::check(&input(value)?)?),
+        "sample" => output(&notes::sample(&input(value)?, &lexicon.for_notes())?),
+        "match" => output(&notes::matched(&input(value)?, &lexicon.for_notes())?),
         _ => Err("Not a call of the German package".into()),
     }?;
     if answer.get().len() > links::MAX_ANSWER {

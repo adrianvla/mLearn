@@ -1,6 +1,6 @@
 # German language package
 
-Answers `describe`, `links`, `read`, `ask` and `check` (`crates/core/src/package.rs`). What the words mean comes
+Answers all seven calls of `crates/core/src/package.rs`. What the words mean comes
 from dictionary packs (`dictionary-packs/FORMAT.md`), one Wasm for all of them. It runs as a persistent guest;
 nothing in the app knows about it yet.
 

@@ -92,7 +92,10 @@ fn without_a_pack_only_the_meaning_is_missing() {
     }
     let ask = json!({"item": TISCH, "own": null, "links": [], "options": null});
     let asked = call(&fixture, "ask", ask).unwrap();
-    assert_eq!(asked["questions"][0]["parts"][1]["ability"], "de:gender");
+    assert_eq!(
+        asked["questions"][0]["parts"][1]["ability"],
+        "org.mlearn.german:gender"
+    );
     let rule = item(&fixture, "de:rule/dative");
     assert_eq!(rule.shown[0].v, "Dative");
     item(&fixture, "de:expression/es gibt");
@@ -553,7 +556,9 @@ fn what_was_seen_decides_the_main_links() {
             &fixture,
             json!({"of": "items", "items": [TISCH], "seen": seen}),
         );
-        page.items[0].main["de:reading"].link.to_string()
+        page.items[0].main["org.mlearn.german:reading"]
+            .link
+            .to_string()
     };
     assert_eq!(main(json!([])), "de:reading/Tisch%2Fnoun%2Fder/tɪʃ");
     let seen = json!(["de:form/Tisch", "de:sound/tiːʃ"]);

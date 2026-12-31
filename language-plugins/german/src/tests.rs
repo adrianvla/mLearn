@@ -9,6 +9,7 @@ use mlearn_language_sdk::{
 };
 use std::{cell::Cell, collections::BTreeMap};
 
+mod notes;
 mod packs;
 mod proper;
 
@@ -1122,7 +1123,7 @@ fn questions_are_asked_and_checked_through_the_shared_calls() {
         .questions
         .iter()
         .flat_map(|q| &q.parts)
-        .find(|part| part.ability.as_deref() == Some("de:gender"));
+        .find(|part| part.ability.as_deref() == Some("org.mlearn.german:gender"));
     assert!(gender.is_some());
     let meaning = page
         .questions
@@ -1130,7 +1131,7 @@ fn questions_are_asked_and_checked_through_the_shared_calls() {
         .find(|q| {
             q.parts
                 .iter()
-                .any(|p| p.ability.as_deref() == Some("de:meaning"))
+                .any(|p| p.ability.as_deref() == Some("org.mlearn.german:meaning"))
         })
         .unwrap();
     let link = meaning.parts[0].id.clone();

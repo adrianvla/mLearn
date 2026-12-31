@@ -4,6 +4,7 @@
 //! learner reads from the table of texts.
 use crate::{
     analyses::Class,
+    catalog::{self, PACKAGE},
     lexicon::{Entry, Lexicon, Meant, Pattern, Piece, fold, work},
     names::{self, MeaningName, Owner, Owners},
     packs::{File, Pack, PackItem, PackMeaning, PackText, Packs, State},
@@ -233,10 +234,14 @@ fn kinds(texts: &Texts) -> Result<Vec<LinkKind>, String> {
     all.collect()
 }
 
+pub fn ability_id(name: &str) -> String {
+    format!("{PACKAGE}:{name}")
+}
+
 pub fn abilities(texts: &Texts) -> Result<Vec<Ability>, String> {
     let all = ABILITIES.iter().map(|(id, kind, asked)| {
         Ok(Ability {
-            id: format!("{NAME}:{id}"),
+            id: ability_id(id),
             label: texts.say(&["ability.", id].concat()),
             kind: (*kind).into(),
             end: end(asked)?,
@@ -262,7 +267,7 @@ pub fn describe(packs: &Packs) -> Result<Description, String> {
         label: texts.say(&["situation.", id].concat()),
         ways: ways
             .iter()
-            .map(|way| way.iter().map(|a| format!("{NAME}:{a}")).collect())
+            .map(|way| way.iter().map(|a| ability_id(a)).collect())
             .collect(),
     });
     let bridges = BRIDGES.iter().map(|id| BridgeKind {
@@ -284,7 +289,7 @@ pub fn describe(packs: &Packs) -> Result<Description, String> {
         bridges: bridges.collect(),
         level_scales: None,
         text_coloring: None,
-        catalog: None,
+        catalog: Some(catalog::description(texts)?),
     })
 }
 
@@ -841,8 +846,8 @@ fn finish(out: &mut Built) {
 
 fn listed(kind: &str, links: &[ItemLink], main: &BTreeMap<String, LinkEnd>) -> Listed {
     Listed {
-        kind: format!("{NAME}:{kind}"),
-        scopes: vec![format!("{NAME}:dictionary")],
+        kind: catalog::kind_id(kind),
+        scopes: vec![catalog::dictionary_id()],
         levels: Vec::new(),
         unasked: shared::unasked(links, main, &[], &crate::ask::visible),
     }
@@ -1191,6 +1196,11 @@ fn key_of_expression(
         }
     }
     Ok(None)
+}
+
+/// Whether the dictionary has a fixed expression with exactly this name.
+pub fn has_expression(name: &str, lexicon: &Lexicon<'_>) -> Result<bool, String> {
+    Ok(name.contains(' ') && key_of_expression(name, &[], lexicon)?.is_some())
 }
 
 /// An item that is only a form with its meanings.
@@ -1597,7 +1607,7 @@ fn page(after: Option<&str>, limit: u32, lexicon: &Lexicon<'_>) -> Result<LinksP
 }
 
 fn main_of<'a>(item: &'a Item, ability: &str) -> Option<&'a LinkEnd> {
-    item.main.get(&format!("{NAME}:{ability}"))
+    item.main.get(&ability_id(ability))
 }
 
 /// Items near this one: its parts, words of the same base, words written or sounding the same,

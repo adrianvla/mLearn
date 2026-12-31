@@ -84,7 +84,7 @@ def main(path: Path, files: list[Path], chosen: dict[str, Path]) -> None:
     old = ask_host([{"call": "links", "input": {"of": "items", "items": some, "seen": []}} for some in OLD])
     unopened = [line["input"]["items"][0] for line in opened if "error" in line]
     main_links = {one["item"]: one["main"] for line in opened if "ok" in line for one in line["ok"]["items"]}
-    meanings = {item: main["de:meaning"] for item, main in main_links.items() if "de:meaning" in main}
+    meanings = {item: main["org.mlearn.german:meaning"] for item, main in main_links.items() if "org.mlearn.german:meaning" in main}
     ask_host([{"call": "links", "input": {"of": "around", "item": item, "after": None}} for item in items])
     asked = ask_host(questions(items, meanings, seed))
     checks, parts = [], []
