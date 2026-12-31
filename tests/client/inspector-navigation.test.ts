@@ -69,7 +69,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             channels: [], kinds: [], situations: [],
             abilities: [{ id: 'meaning', label: 'Meaning', kind: 'meaning', end: 'meaning' },
               { id: 'written', label: 'Written recognition', kind: 'written', end: 'text' }] }),
-          prepareTap: (met, link, said, cue) => ({ commandId: 'claim-' + command++, met, link, said, cue }),
+          prepareTap: (met, link, said, from) => ({ commandId: 'claim-' + command++, met, link, said, ...from }),
           // A held claim stays in flight until the test releases it, as a slow native write would.
           tap: change => window.failClaim
             ? (window.failClaim = false, Promise.reject(new Error('claim refused')))
@@ -96,6 +96,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], hints: ['its own'], link: null }],
             initialTargetId: 'alternative',
             sourceAnchor: changed ? { ...source, sourceId: 'replacement' } : source,
+            openedAt: () => ({ at: 'watch', thing: { place: [0, 8], candidates: [], soundShown: false, meaningShown: true } }),
             anchor, packageRevision: revision
           }), [changed]);
           return <><button onClick={() => setChanged(true)}>Replace source</button>
@@ -253,6 +254,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims, [{ commandId: 'claim-0', said: 'known', link: 'alternative-meaning>meaning',
               met: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'], hints: ['its own'] },
+              at: 'watch', thing: { place: [0, 8], candidates: [], soundShown: false, meaningShown: true },
               cue: [{ ch: 'text', v: 'original phrase' }] }]);
           } else if (scenario === 'closedDuringClaim') {
             // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),

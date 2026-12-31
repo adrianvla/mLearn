@@ -462,7 +462,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         builder.onLoad({ filter: /.*/, namespace: 'capture-owner' }, () => ({
           loader: 'ts', resolveDir: resolve('.'), contents: `
             export { cueAnchor, displayedText, emptyMaterial } from './apps/client/src/features/material/content';
-            export { CaptureList } from './apps/client/src/features/material/CaptureList';
+            export { CaptureList, cardHelp } from './apps/client/src/features/material/CaptureList';
             export { SourceCapture } from './apps/client/src/features/material/SourceCapture';
             export { useSourcePractice } from './apps/client/src/features/material/useSourcePractice';
             export { useCandidateMeanings } from './apps/client/src/features/material/useCandidateMeanings';
@@ -483,6 +483,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export const Row = View;
             export const Panel = View;
             export const Platform = { OS: 'web' };
+            export const AppState = { addEventListener: () => ({ remove() {} }) };
             export { levelFor } from './packages/ui/src/levelFor';
             export { isKnown, isUnknown, spokenState } from './packages/ui/src/wordColor';
             export const useRuntime = () => ({ available: false });

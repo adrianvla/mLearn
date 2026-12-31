@@ -502,8 +502,8 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     assert_eq!(last(), [Some(newest), None]);
 
     let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
-    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "inspector",
-        "cue": [], "aid": [], "minutesEast": 0});
+    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "knowledge",
+        "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
     assert!(said.said && said.got == Got::Wrong && said.at > right);
@@ -848,12 +848,16 @@ fn a_review_counts_as_no_meeting() {
     assert_eq!(counted(), before);
 }
 
+fn unhelped() -> Value {
+    json!({"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false})
+}
+
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
     let item = link.link.as_str().replace("means", "sign");
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let tap = json!({"commandId": format!("{link} {said}"), "met": met, "link": link, "said": said,
-        "at": "inspector", "cue": [], "aid": [], "minutesEast": 0});
+        "at": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(app, json!({"type": "tap", "tap": tap}));
 }
 

@@ -16,6 +16,7 @@ import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap,
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
+import type { Help, OpenedAt } from '../meeting';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
@@ -39,7 +40,11 @@ export type Inspection = {
     initialTargetId?: string;
     showContext?: boolean;
     onChanged?: () => Promise<void>;
+    /** Where it was opened and what stood around it there, read when the learner says something about it. */
+    openedAt: () => OpenedAt;
 };
+/** A word a screen wants to open, with the help it is drawn with there. */
+export type InspectedWord = Omit<Inspection, 'openedAt'> & Help;
 type InspectorProps = {
     inspection: Inspection;
     packageId: string;
@@ -266,8 +271,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             ? [] : [...history, nextTargetId].slice(-16));
     }
     const { writing: drawn } = useDrawnWriting(useLanguageLook(packageId).writing);
-    const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said,
-        [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }]));
+    const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said, {
+        ...inspection.openedAt(), cue: [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }] }));
     async function commit(change: Tap) {
         const owner = scope.current;
         setBusy(true);

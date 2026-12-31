@@ -10,8 +10,8 @@ import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
-import type { Inspection } from '../inspector';
-import { CaptureList, emptyMaterial, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
+import type { InspectedWord } from '../inspector';
+import { CaptureList, cardHelp, emptyMaterial, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { documentAnchor } from './documentFlow';
 import { imageAnalysisWindow, imageAnchor, imageContext } from './imageFlow';
@@ -86,7 +86,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     readonly languageRecovery?: ReactNode;
     readonly pages?: readonly ImageReaderPage[];
     readonly onAnalyze?: (page: OcrPage, offset: number) => Promise<void>;
-    readonly onInspect: (inspection: Inspection) => void;
+    readonly onInspect: (inspection: InspectedWord) => void;
     readonly onLocate: (anchor: SourceAnchor) => void;
     readonly onClose: () => void;
 }) {
@@ -154,7 +154,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
                 const word = visible.find(value => value.candidate.key === candidate.key);
                 const sourceAnchor = candidate.content.source;
                 if (!word || !sourceAnchor) return;
-                onInspect({ sourceForm: candidate.content.phrase, context: candidate.content.context,
+                onInspect({ ...cardHelp(candidate), sourceForm: candidate.content.phrase, context: candidate.content.context,
                     words: word.found, packageRevision: word.packageRevision, sourceAnchor, showContext: true,
                     anchor: { ...anchor, restoreFocus: () => {
                         if (visibleKeys.current.has(candidate.key)) anchor.restoreFocus();

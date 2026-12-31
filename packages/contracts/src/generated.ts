@@ -1290,9 +1290,13 @@ export type Tap = {
  */
 commandId: string, met: MetItem, link: LinkEnd, said: TapKind,
 /**
- * The environment, such as inspector or watch.
+ * The environment the word was opened in, such as reader or watch.
  */
-at: string, cue: Array<Shown>, aid: Array<Aid>, minutesEast: number, };
+at: string, cue: Array<Shown>,
+/**
+ * The word it was opened from, with the help that stood around it.
+ */
+thing: MetThing, minutesEast: number, };
 
 export type MetThing = {
 /**

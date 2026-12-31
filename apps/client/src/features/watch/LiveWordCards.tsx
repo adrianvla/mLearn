@@ -8,7 +8,7 @@ import { DictionaryCard } from '@mlearn/ui/dictionary-card';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import type { Inspection } from '../inspector';
+import type { InspectedWord } from '../inspector';
 import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -37,7 +37,7 @@ export function LiveWordCards({ client, batch, ready, room, source, cueKey, onIn
     readonly room: number;
     readonly source: SourceRecord;
     readonly cueKey: string;
-    readonly onInspect: (inspection: Inspection) => void;
+    readonly onInspect: (inspection: InspectedWord) => void;
     /** The items whose meaning is in view. */
     readonly onShown: (items: ReadonlySet<string>) => void;
     readonly focusFallback: RefObject<View | null>;
@@ -124,7 +124,7 @@ export function LiveWordCards({ client, batch, ready, room, source, cueKey, onIn
     const sourceIdentity = JSON.stringify([batch.sourceId, batch.subtitleRevision, batch.packageRevision]);
     const current = useRef<string | null>(sourceIdentity); current.current = sourceIdentity;
     useEffect(() => () => { current.current = null; }, []);
-    async function inspect(card: Card, anchor: Inspection['anchor']) {
+    async function inspect(card: Card, anchor: InspectedWord['anchor']) {
         const captured = card.sourceAnchor;
         const locator = captured.locator;
         if (locator.kind !== 'video') return;
@@ -134,6 +134,7 @@ export function LiveWordCards({ client, batch, ready, room, source, cueKey, onIn
             const position = await client.cuePosition(captured.sourceId, locator.subtitleRevision, cueIndex);
             if (current.current !== sourceIdentity) return;
             onInspect({ sourceForm: card.sourceForm, context: card.context, words: card.alternatives,
+                soundShown: card.result.state === 'available' && !!card.result.summary.sound, meaningShown: true,
                 initialTargetId: card.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }

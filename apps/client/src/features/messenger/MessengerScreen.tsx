@@ -21,7 +21,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
-import { lookUpScene, messageScene, useMeetings } from '../meeting';
+import { lookUpScene, messageScene, reads, useMeetings } from '../meeting';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -540,10 +540,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
-                    meetings.opened(lookUpScene('messenger', messenger.analysis.packageId, writing,
-                      { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor }));
+                    const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
+                      soundShown: reads(token), meaningShown: false };
+                    const openedAt = meetings.opened(lookUpScene('messenger', messenger.analysis.packageId, writing, word));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
-                    setInspection({ sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
+                    setInspection({ ...word, openedAt,
                       anchor: { ...anchor, keepFree, sourceHeader, ...(wide ? { region: { x: railWidth, width: width - railWidth } } : {}) },
                       // The message stays in view above the Inspector, so its sentence is not repeated there.
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });

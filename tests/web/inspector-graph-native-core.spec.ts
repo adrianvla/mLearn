@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector, openSavedCard } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
 import { anHourLater } from './journeys/fixture';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
@@ -59,7 +59,7 @@ test('Inspector related words refresh native states without transferring Knowled
 
     // When the same Inspector saves a tap, its already-open related words are
     // read again, so what was said about one of them elsewhere shows as well.
-    await client.tap(client.prepareTap(nearWord, bridge.to, 'known', []));
+    await client.tap(client.prepareTap(nearWord, bridge.to, 'known', fromList));
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
@@ -110,14 +110,14 @@ test('Inspector related words refresh native states without transferring Knowled
       await page.setViewportSize({ width: 390, height: 900 });
       await page.screenshot({ path: info.outputPath('graph-native-stopped-390.png') });
       await page.setViewportSize({ width: 1080, height: 900 });
-      await client.tap(client.prepareTap(nearWord, bridge.to, 'unknown', []));
+      await client.tap(client.prepareTap(nearWord, bridge.to, 'unknown', fromList));
       await graph.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect(graph.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
       await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
       release();
       await completion;
       await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
-      await client.tap(client.prepareTap(nearWord, bridge.to, 'known', []));
+      await client.tap(client.prepareTap(nearWord, bridge.to, 'known', fromList));
       await graph.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     } finally {

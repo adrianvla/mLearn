@@ -7,7 +7,7 @@ import { emptyMaterial } from '../../../apps/client/src/features/material/conten
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startSyncRelay } from '../../../tools/sync-relay.mjs';
 import { test, expect, anHourLater, installPackage, attachNativeCore, type NativeCore } from './fixture';
-import { closeInspector } from '../inspector-knowledge';
+import { closeInspector, fromList } from '../inspector-knowledge';
 import { testedLink } from '../words';
 
 const packageId = 'org.mlearn.english';
@@ -167,14 +167,14 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     const link = found.link;
     const word = { packageId, expectedRevision: null, item: found.item, seen: found.seen, hints: found.hints };
     const untapped = await a.evidence({ link, after: null });
-    await a.tap(a.prepareTap(word, link, 'known', []));
+    await a.tap(a.prepareTap(word, link, 'known', fromList));
     await syncNow(a, b);
     const onPhone = await b.material(created.id);
     await b.removeMaterial({ commandId: randomUUID(), id: onPhone.id, expectedRevision: onPhone.revision });
     const kept = await a.material(created.id);
     await a.updateMaterial(a.prepareMaterialEdit(kept, { ...kept.content, notes: 'edited offline' }, false));
-    await a.tap(a.prepareTap(word, link, 'unknown', []));
-    await b.tap(b.prepareTap(word, link, 'withdraw', []));
+    await a.tap(a.prepareTap(word, link, 'unknown', fromList));
+    await b.tap(b.prepareTap(word, link, 'withdraw', fromList));
     await syncNow(a, b);
     await expect(a.material(created.id)).rejects.toThrow();
     await expect(b.material(created.id)).rejects.toThrow();

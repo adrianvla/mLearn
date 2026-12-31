@@ -715,8 +715,9 @@ mod tests {
         }
         let link = target.main.values().next().unwrap().clone();
         let tap = serde_json::json!({"type": "tap", "tap": {
-            "commandId": "known-before", "link": link, "said": "known", "at": "inspector",
-            "cue": [], "aid": [], "minutesEast": 0,
+            "commandId": "known-before", "link": link, "said": "known", "at": "knowledge",
+            "cue": [], "minutesEast": 0,
+            "thing": {"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false},
             "met": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
         }});
         let tapped = call(&executor, serde_json::from_value(tap).unwrap());

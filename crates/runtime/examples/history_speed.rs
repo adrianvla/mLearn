@@ -298,7 +298,9 @@ fn main() {
         let on = format!("{}>{end}", link["link"].as_str().unwrap());
         let said = ["known", "unknown"][n / 8 % 2];
         let tap = json!({"type": "tap", "tap": {"commandId": format!("tap-{n}"), "met": item(word), "link": on,
-            "said": said, "at": "reader", "cue": [], "aid": [], "minutesEast": 60}});
+            "said": said, "at": "reader", "cue": [], "minutesEast": 60,
+            "thing": {"place": [0, 4], "soundShown": false, "meaningShown": false,
+                "candidates": [{"item": format!("wordnet:{word}"), "seen": [], "link": null}]}}});
         let since = Instant::now();
         send(&app, &tap);
         taps.push(since.elapsed().as_secs_f64() * 1e3);

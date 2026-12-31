@@ -7,8 +7,10 @@ import { Text } from '@mlearn/ui/text';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { LanguageScope } from '../linguistic';
+import { LanguageScope, useLanguageLook } from '../linguistic';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import { Inspector, type Inspection } from '../inspector';
+import { lookUpScene, openedAt, reads } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
 
@@ -28,6 +30,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
   const originKey = JSON.stringify([materialId, proposalId, reviewSessionId, reviewEncounterId]);
   const [snapshot, setSnapshot] = useState<{ key: string; value: Original } | null>(null);
   const original = snapshot?.key === originKey ? snapshot.value : null;
+  const writing = useDrawnWriting(useLanguageLook(original?.anchor.packageId).writing);
   const scope = useRef<object | null>(null);
   const [batch, setBatch] = useState<ConversationAnalysisBatch | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
@@ -78,9 +81,12 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
           annotations={batch?.annotations.filter(value => value.messageId === original.message.id) ?? []}
           onInspect={(token, anchor) => {
             if (!batch || !analyzed) return;
-            setInspection({
-              sourceForm: token.displayText ?? token.text, words: token.candidates, context: original.message.text,
+            const word = { sourceForm: token.displayText ?? token.text, words: token.candidates,
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
+              soundShown: reads(token), meaningShown: false };
+            const opened = openedAt(lookUpScene('messenger', batch.packageId, writing, word));
+            setInspection({
+              ...word, context: original.message.text, openedAt: () => opened,
               packageRevision: batch.packageRevision, anchor, showContext: true,
             });
           }} />

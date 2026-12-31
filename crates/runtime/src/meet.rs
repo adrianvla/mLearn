@@ -1,7 +1,7 @@
 //! What was in front of the learner, looked up and replayed. It never says what they know.
 use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
 use mlearn_core::{
-    Candidate, Meeting,
+    Candidate, Meeting, MetThing,
     history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Span},
     package::{Item, ItemLink},
 };
@@ -41,74 +41,74 @@ fn ends<'a>(
         })
 }
 
-/// Everything that showed a part of a word, and which links that gave away.
-struct Help<'a> {
-    package: &'a Installed,
-    meeting: &'a Meeting,
-    meant: Vec<Event>,
+/// The item as it was looked up for this text. Nothing is worked out for a meeting, so an
+/// item that is not at hand any more is left out.
+fn item_of(package: &Installed, thing: &MetThing) -> Option<Arc<Item>> {
+    let found = thing.candidates.first()?;
+    package.items.at_hand(&Seen {
+        item: found.item.clone(),
+        seen: found.seen.clone(),
+        hints: found.hints.clone(),
+    })
 }
 
-impl Help<'_> {
-    /// The item as it was looked up for this text. Nothing is worked out for a meeting, so an
-    /// item that is not at hand any more is left out.
-    fn item(&self, entry: usize) -> Option<Arc<Item>> {
-        let found = self.meeting.things.get(entry)?.candidates.first()?;
-        self.package.items.at_hand(&Seen {
-            item: found.item.clone(),
-            seen: found.seen.clone(),
-            hints: found.hints.clone(),
-        })
-    }
+fn aid(what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
+    (!gives.is_empty()).then(|| Aid {
+        what: what.into(),
+        ms,
+        gives,
+    })
+}
 
-    fn aid(&mut self, what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
-        (!gives.is_empty()).then(|| Aid {
-            what: what.into(),
-            ms,
-            gives,
-        })
-    }
-
-    fn all(&mut self) -> Vec<Aid> {
-        let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
-        for (entry, thing) in self.meeting.things.iter().enumerate() {
-            if thing.sound_shown
-                && let Some(item) = self.item(entry)
-            {
-                let links = main_links(&item);
-                sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
-            }
-            let link = thing
-                .candidates
-                .first()
-                .and_then(|found| found.link.clone());
-            if thing.meaning_shown
-                && let Some(link) = link
-            {
-                meanings.insert(link, Share::All);
-            }
-        }
-        let mut aids = vec![
-            self.aid("sound-above", 0, sounds),
-            self.aid("meaning-beside", 0, meanings),
-        ];
-        let manifest = &self.package.manifest;
-        for act in &self.meeting.acts {
-            let Act::Open { ms, entry } = act else {
-                continue;
-            };
-            let Some(item) = self.item(*entry) else {
-                continue;
-            };
+/// What was written around these words, and which links that gave away.
+pub(super) fn written_around(package: &Installed, things: &[MetThing]) -> Vec<Aid> {
+    let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
+    for thing in things {
+        if thing.sound_shown
+            && let Some(item) = item_of(package, thing)
+        {
             let links = main_links(&item);
-            let meant = links
-                .iter()
-                .map(|link| link.definition(&manifest.id, &manifest.version));
-            self.meant.extend(meant);
-            let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
-            aids.push(self.aid("inspector", i64::from(*ms), gives));
+            sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
         }
-        aids.into_iter().flatten().collect()
+        let found = thing.candidates.first();
+        if thing.meaning_shown
+            && let Some(link) = found.and_then(|found| found.link.clone())
+        {
+            meanings.insert(link, Share::All);
+        }
     }
+    let aids = [
+        aid("sound-above", 0, sounds),
+        aid("meaning-beside", 0, meanings),
+    ];
+    aids.into_iter().flatten().collect()
+}
+
+/// The open Inspector shows the whole item.
+pub(super) fn inspector(item: &Item, ms: i64) -> Option<Aid> {
+    let links = main_links(item);
+    let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
+    aid("inspector", ms, gives)
+}
+
+/// Everything that showed a part of a word, and what the links of the opened words are.
+fn help(package: &Installed, meeting: &Meeting) -> (Vec<Aid>, Vec<Event>) {
+    let mut aids = written_around(package, &meeting.things);
+    let mut meant = Vec::new();
+    let manifest = &package.manifest;
+    for act in &meeting.acts {
+        let Act::Open { ms, entry } = act else {
+            continue;
+        };
+        let thing = meeting.things.get(*entry);
+        let Some(item) = thing.and_then(|thing| item_of(package, thing)) else {
+            continue;
+        };
+        let links = main_links(&item).into_iter();
+        meant.extend(links.map(|link| link.definition(&manifest.id, &manifest.version)));
+        aids.extend(inspector(&item, i64::from(*ms)));
+    }
+    (aids, meant)
 }
 
 fn event_of(meeting: &Meeting) -> EventId {
@@ -152,13 +152,7 @@ impl Runtime {
 
     pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
         let package = self.package_met(meeting)?;
-        let mut help = Help {
-            package,
-            meeting,
-            meant: Vec::new(),
-        };
-        let aid = help.all();
-        let meant = help.meant;
+        let (aid, meant) = help(package, meeting);
         let occ = meeting.things.iter().map(|thing| {
             let (dots, cand) = match thing.candidates.as_slice() {
                 [found] => (dots(found), Vec::new()),

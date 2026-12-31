@@ -1,4 +1,4 @@
-import type { Act, AnalyzedToken, Meeting, Source } from '@mlearn/contracts';
+import type { Act, AnalyzedToken, Meeting, MetThing, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
 export interface SceneWord {
@@ -19,6 +19,10 @@ export interface Scene {
     readonly played: [number, number] | null;
     readonly words: readonly SceneWord[];
 }
+/** A word that was opened, in its text. */
+export type LookUp = Omit<Scene, 'words'> & { readonly word: SceneWord };
+/** Where a word was opened, and the help that has stood around it there until now. */
+export type OpenedAt = Pick<Tap, 'at' | 'thing'>;
 export type PreparedMeeting = Omit<Meeting, 'commandId' | 'minutesEast'>;
 
 interface Open {
@@ -40,10 +44,19 @@ const STEP_MS = 1000;
 /** As many words as one meeting takes. */
 const WORDS = 1024;
 
-const keyOf = ({ packageId, source }: Scene) => JSON.stringify([packageId, source.id, source.revision]);
+const keyOf = ({ packageId, source }: Pick<Scene, 'packageId' | 'source'>) => JSON.stringify([packageId, source.id, source.revision]);
 
 const begin = (scene: Scene, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
     ({ scene, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
+
+const thingOf = ({ token, soundShown, meaningShown }: SceneWord): MetThing =>
+    ({ place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown });
+
+/** What helped once has helped. */
+const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord => ({ token: word.token,
+    soundShown: word.soundShown || !!before?.soundShown, meaningShown: word.meaningShown || !!before?.meaningShown });
+
+export const openedAt = ({ at, word }: LookUp): OpenedAt => ({ at, thing: thingOf(word) });
 
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
 type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
@@ -82,11 +95,10 @@ export class MeetingRecorder {
             if (redrawn || scene.writing !== open.scene.writing) { open.scene = scene; open.changed = true; }
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
-                const soundShown = before?.soundShown || word.soundShown;
-                const meaningShown = before?.meaningShown || word.meaningShown;
-                open.changed ||= soundShown !== before?.soundShown || meaningShown !== before.meaningShown
+                const now = helped(word, before);
+                open.changed ||= now.soundShown !== before?.soundShown || now.meaningShown !== before.meaningShown
                     || word.token.candidates.length !== before.token.candidates.length;
-                open.words.set(word.token.start, { token: word.token, soundShown, meaningShown });
+                open.words.set(word.token.start, now);
             }
         }
         this.keepSoon();
@@ -98,17 +110,26 @@ export class MeetingRecorder {
     }
 
     /** A word was looked up, in a text that is in view or somewhere else. */
-    opened({ start, ...scene }: Scene & { readonly start: number }) {
+    opened(look: LookUp): () => OpenedAt {
+        const { word, ...scene } = look;
+        const start = word.token.start;
         const open = this.open.get(keyOf(scene));
-        const word = scene.words.find(({ token }) => token.start === start);
         if (open) {
-            if (word && !open.words.has(start)) open.words.set(start, word);
+            const before = open.words.get(start);
+            open.words.set(start, helped(before ? { ...word, token: before.token } : word, before));
             open.opened.push({ ms: this.now() - open.began, start });
             open.changed = true;
             this.keep();
-        } else if (word) {
-            this.tell(begin(scene, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
+        } else {
+            this.tell(begin({ ...scene, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
+        return this.openedAt(look);
+    }
+
+    /** The same without a look-up, for a panel that comes back with its text. */
+    openedAt(look: LookUp): () => OpenedAt {
+        const open = this.open.get(keyOf(look));
+        return () => openedAt({ ...look, word: helped(look.word, open?.words.get(look.word.token.start)) });
     }
 
     /** A stretch of the film was played again. */
@@ -168,9 +189,7 @@ export class MeetingRecorder {
             const at = from / WORDS;
             commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source,
                 ...(scene.writing && !redrawn ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
-                things: part.map(({ token, soundShown, meaningShown }) => ({
-                    place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown,
-                })),
+                things: part.map(thingOf),
                 acts: [...looked, ...replays].slice(0, WORDS) }, commands[at], over);
         }
         return true;

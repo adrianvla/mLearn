@@ -21,8 +21,8 @@ import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvi
 import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
-import { Inspector, type Inspection } from '../inspector';
-import { cueScene, lookUpScene, useMeetings } from '../meeting';
+import { Inspector, type InspectedWord, type Inspection } from '../inspector';
+import { cueHelp, cueScene, lookUpScene, useMeetings } from '../meeting';
 import { Transcript } from './Transcript';
 import { LiveWordCards } from './LiveWordCards';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -129,10 +129,10 @@ function WatchWorkspace() {
     const [playerAudioTracks, setPlayerAudioTracks] = useState(0);
     useEffect(() => { setHovered(new Set()); }, [id]);
     // The Inspector stays over the video, beside a docked transcript or vocabulary sidebar.
-    const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
-    function inspect(value: Inspection) {
-        setInspection(withRegion(value));
-        if (window) meetings.opened(lookUpScene('watch', window.source.packageId, writing, value));
+    const withRegion = <Value extends Pick<Inspection, 'anchor'>>(value: Value): Value => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
+    function inspect(value: InspectedWord) {
+        if (!window) return;
+        setInspection(withRegion({ ...value, openedAt: meetings.opened(lookUpScene('watch', window.source.packageId, writing, value)) }));
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
@@ -220,8 +220,9 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), words: token.candidates,
-                packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
+            const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
+            setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
+                packageRevision: batch.packageRevision, openedAt: meetings.openedAt(lookUpScene('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);
@@ -1039,7 +1040,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.candidates, anchor,
+                                        inspect({ ...cueHelp(token, meanings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.candidates, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, placeIn(window.source, cue, latest.current.position)),
                                             packageRevision: batch?.packageRevision });
                                     }} />

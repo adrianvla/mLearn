@@ -18,8 +18,8 @@ import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { usePageRail } from '../../bootstrap/ViewPreferences';
-import { Inspector, type Inspection } from '../inspector';
-import { lookUpScene, passageScene, regionScene, useMeetings } from '../meeting';
+import { Inspector, type InspectedWord, type Inspection } from '../inspector';
+import { lookUpScene, passageHelp, passageScene, reads, regionScene, useMeetings } from '../meeting';
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
@@ -255,13 +255,14 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 return tokens.length ? [passageScene(source, source.packageId, writing, passage, tokens, authored, annotations)] : [];
             }));
     }, [meetings, focused, imageMode, reader.window, reader.batch, reader.inView, imageReader.pages, imageReader.settings, annotations, writing]);
-    function inspect(value: Inspection) {
-        if (source) meetings.opened(lookUpScene('reader', source.packageId, writing, value));
+    function inspect(value: InspectedWord) {
+        if (!source) return;
+        const openedAt = meetings.opened(lookUpScene('reader', source.packageId, writing, value));
         // The Inspector stays over the page, beside the page rail and any open side panel.
         // Only the wide layout docks the rail and panel; narrow layouts overlay them.
         const left = wide && showRail ? 160 : 0;
         const right = wide && panel ? Math.min(360, viewport.width * 0.4) : 0;
-        setInspection({ ...value, anchor: { ...value.anchor, ...(wide ? { region: { x: left, width: viewport.width - left - right } } : {}) } });
+        setInspection({ ...value, openedAt, anchor: { ...value.anchor, ...(wide ? { region: { x: left, width: viewport.width - left - right } } : {}) } });
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
@@ -473,7 +474,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                             || item.batch.packageId !== sourceWindow.source.packageId
                             || item.batch.packageVersion !== sourceWindow.source.packageVersion) return;
                         reader.onPosition(item.descriptor.position, true);
-                        inspect({ sourceForm: token.displayText ?? token.text, context: imageContext(item.page, region), words: token.candidates, anchor,
+                        inspect({ soundShown: (imageReader.settings?.showAnnotations ?? false) && reads(token), meaningShown: false,
+                            sourceForm: token.displayText ?? token.text, context: imageContext(item.page, region), words: token.candidates, anchor,
                             sourceAnchor: imageAnchor(sourceWindow.source, item.page, item.descriptor.pageIndex, region, token),
                             packageRevision: item.batch.packageRevision });
                     }} /> : sourceWindow && focused && !imageMode && textLayout.known ? <DocumentViewport window={sourceWindow} batch={reader.batch}
@@ -494,7 +496,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                             && item.tokens.some(token => token.start === start));
                         const token = block?.tokens.find(item => item.start === start);
                         if (!batch || !block || !token?.candidates.length || reader.pending) return;
-                        inspect({ sourceForm: token.displayText ?? token.text, context: block.text, words: token.candidates, anchor,
+                        const authored = sourceWindow.blocks.find(item => item.resource === resource && item.id === blockId)?.readings ?? [];
+                        inspect({ ...passageHelp(token, authored, annotations), sourceForm: token.displayText ?? token.text, context: block.text, words: token.candidates, anchor,
                             sourceAnchor: documentAnchor(sourceWindow.source, block, token), packageRevision: batch.packageRevision });
                     }} /> : <View style={styles.empty}>
                     {reader.error ? <>

@@ -15,8 +15,9 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
-import type { Inspection } from '../inspector';
-import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
+import type { InspectedWord } from '../inspector';
+import { reads, type Help } from '../meeting';
+import { cardHelp, cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
 
@@ -36,7 +37,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   onSeek: (positionMs: number) => number | null;
   analysis: AnalysisBatch | null;
   onAnalysis: (analysis: AnalysisBatch | null) => void;
-  onInspect: (inspection: Inspection) => void;
+  onInspect: (inspection: InspectedWord) => void;
   hovered: ReadonlySet<string>;
   vocabulary: boolean;
   onVocabularyChange: (vocabulary: boolean) => void;
@@ -148,13 +149,13 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
 
   const prepared = analysis?.sourceId === source.id && analysis.subtitleRevision === source.subtitleRevision
     && analysis.packageId === source.packageId && analysis.packageVersion === source.packageVersion ? analysis : null;
-  async function inspect(cue: Cue, token: AnalyzedToken, anchor: TextAnchor) {
+  async function inspect(cue: Cue, token: AnalyzedToken, anchor: TextAnchor, help: Help) {
     if (!source.subtitleRevision) return;
     const owner = generation.current;
     try {
       const position = await client.cuePosition(source.id, source.subtitleRevision, cue.index);
       if (current.current !== identity || owner !== generation.current) return;
-      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, words: token.candidates, anchor,
+      onInspect({ ...help, sourceForm: token.displayText ?? token.text, context: cue.text, words: token.candidates, anchor,
         sourceAnchor: cueAnchor(source, cue, token, position), packageRevision: prepared?.packageRevision,
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
@@ -265,7 +266,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       {navigationError?.cueIndex === cue.index ? <FailureNotice message={navigationError.failure.message} detail={navigationError.failure.detail} /> : null}
       <AnnotatedText rawText={cue.text} variant="body" inspectionMode={source.inspectionTrigger}
         analysis={prepared?.cues.find(value => value.cue.index === cue.index && value.cue.text === cue.text) ?? null}
-        annotations={prepared?.annotations ?? []} onInspect={(token, anchor) => void inspect(cue, token, anchor)} />
+        annotations={prepared?.annotations ?? []} onInspect={(token, anchor) => void inspect(cue, token, anchor, { soundShown: reads(token), meaningShown: false })} />
     </View>) : null}
     {!vocabulary ? dictionaryFeedback : null}
     {!vocabulary && !sourceError ? <SourceCapture client={client} source={source} onChanged={() => setCaptureRefresh(value => value + 1)} /> : null}
@@ -279,7 +280,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         if (analyzed && token) void inspect(analyzed.cue, token, { ...anchor, restoreFocus: () => {
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();
-        } });
+        } }, cardHelp(candidate));
       }}
       onLocate={vocabulary ? candidate => {
         const locator = candidate.content.source?.locator;

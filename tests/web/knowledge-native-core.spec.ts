@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector, openSavedCard } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
 import { colouringAbility, mainLink, named } from './words';
 
 async function savePosition(page: Page) {
@@ -213,7 +213,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await evidence.getByRole('button', { name: 'Stop loading evidence', exact: true }).click();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-stopped.png') });
       const word = named(packageId, claimed.summary.targetId);
-      await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', []));
+      await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', fromList));
       await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
       await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
       await expect(events).toHaveCount(2);

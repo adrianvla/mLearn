@@ -20,13 +20,14 @@ interface Met {
 }
 
 /** What the history of a profile holds, read beside the running app. */
-function met(profile: string): Met[] {
+function history(profile: string, kind: string) {
   const db = new DatabaseSync(path.join(profile, 'profile.sqlite3'), { readOnly: true });
   try {
     return db.prepare('SELECT body FROM event ORDER BY n').all()
-      .map(row => JSON.parse(String(row.body))).filter(event => event.k === 'met/1');
+      .map(row => JSON.parse(String(row.body))).filter(event => event.k === kind);
   } finally { db.close(); }
 }
+const met = (profile: string): Met[] => history(profile, 'met/1');
 
 test('a watched film leaves what was met, looked up and played again, and no state @watch @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
@@ -74,6 +75,37 @@ test('a watched film leaves what was met, looked up and played again, and no sta
     // Meeting and looking up say nothing about what the learner knows.
     const word = await client.lookUp({ packageId: english, expectedRevision: null, item: String((first.occ[0].dots ?? first.occ[0].cand?.[0])?.[0]), seen: [] });
     expect(word.states).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a word called Known in Watch is saved with where that was and the meaning that stood beside it @watch @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-tap-'));
+  try {
+    const video = path.join(directory, 'words.webm');
+    const subtitles = path.join(directory, 'words.srt');
+    await createVideo(video);
+    await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog\n');
+    await installPackage(page);
+    const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+    const { source } = await client.openSource(video, english);
+    await client.attachSubtitles(source.id, subtitles);
+    await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
+    const line = page.getByTestId('subtitle-window');
+    await expect(line.getByText('cat', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
+    await expect(page.getByTestId('live-word-cards').getByRole('button', { name: / · cat$/ })).toBeVisible();
+    await line.getByText('cat', { exact: true }).click();
+    const inspector = page.getByTestId('inspector-panel');
+    await inspector.getByRole('button', { name: 'Known', exact: true }).click();
+    await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
+
+    const [said] = history(nativeCore.profile, 'say/1');
+    expect(said.at).toBe('watch');
+    const beside = said.aid.find((aid: { what: string }) => aid.what === 'meaning-beside');
+    expect(Object.keys(beside?.gives ?? {})).toEqual([said.said.known]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
