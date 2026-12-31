@@ -158,6 +158,10 @@ fn a_released_bulk_edit_keeps_its_receipt_but_not_its_text_after_a_restart() {
         page.items[0].outcome,
         Some(MaterialBulkOutcome::Removed { .. })
     ));
+    // Taking the removal back finds what it removed, once.
+    let brought = [(); 2].map(|()| store.undo_material_bulk(&remove.command_id).unwrap().1);
+    assert_eq!(brought, [1, 0]);
+    assert_eq!(store.material(&original.id).unwrap().content, original.content);
     let (receipt, admitted) = store.begin_material_bulk(&edit).unwrap();
     assert!(!admitted);
     assert_eq!(receipt.phase, MaterialBulkPhase::Cancelled);
@@ -269,6 +273,37 @@ fn selected_material_id(entry: &CollectionSelectionEntry) -> &MaterialId {
         CollectionItemId::Material { id } => id,
         CollectionItemId::Target { .. } => panic!("Expected authored Material"),
     }
+}
+
+#[test]
+fn an_item_without_words_is_listed_by_the_name_of_its_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    let image = AuthoredMedia {
+        id: AuthoredMediaId("frame".into()),
+        kind: MaterialMediaKind::Image,
+        name: "harbour.png".into(),
+        mime_type: "image/png".into(),
+        byte_length: 9,
+    };
+    store.register_authored_media(&image).unwrap();
+    let mut create = capture("frame");
+    create.content.phrase = String::new();
+    create.content.attachments = vec![MaterialAttachment {
+        media_id: image.id.clone(),
+        segment: None,
+        audio_binding: None,
+    }];
+    let item = saved(store.create_material(&create).unwrap());
+    let remove = MaterialBulkStart {
+        command_id: "remove".into(),
+        selection_id: select_materials(&mut store, "select").id,
+        action: MaterialBulkAction::Remove,
+    };
+    store.begin_material_bulk(&remove).unwrap();
+    store.apply_material_bulk_item("remove", &item.id.0, None).unwrap();
+    let page = store.material_bulk_page("remove", None).unwrap();
+    assert_eq!(page.items[0].label, image.name);
 }
 
 #[test]
@@ -594,6 +629,8 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
         action: MaterialBulkAction::Add { distinct: false },
     };
     store.begin_material_bulk(&command).unwrap();
+    let open = store.material_bulk_page("add-target", None).unwrap();
+    assert_eq!(open.items[0].label, "語");
     let mut content = original.content.clone();
     content.source = None;
     let mut foreign = content.clone();
