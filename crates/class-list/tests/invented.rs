@@ -597,6 +597,29 @@ fn without_a_pack_two_meanings_of_one_word_are_not_certain() {
 }
 
 #[test]
+fn an_article_is_found_however_its_apostrophe_is_written() {
+    let metadata = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 1, "id": "org.example.inv-fr",
+        "version": "1", "language": "inv", "meaningLanguage": "fr", "meaningLanguageName": "français",
+        "words": {"package": "org.example.invented", "release": "1"}});
+    let item = json!({"meanings": [{"name": "m0", "texts": [{"text": "école", "article": "l'"}]},
+        {"name": "m1", "texts": [{"text": "lac", "article": "le"}]}]});
+    let entries = [("metadata", metadata), ("item/inv:sen", item)];
+    let bytes = entries.map(|(key, value)| (key.to_owned(), value.to_string().into_bytes()));
+    let pack = Pack::new(bytes.to_vec(), Notation::default()).unwrap();
+    for (text, article, rest) in [
+        ("l'école", Some("l'"), "école"),
+        ("L’école", Some("L’"), "école"),
+        ("l\u{02bc}e\u{301}cole", Some("l\u{02bc}"), "e\u{301}cole"),
+        ("Le lac", Some("Le"), "lac"),
+        ("leçon", None, "leçon"),
+        ("le", None, "le"),
+    ] {
+        let found = pack.with_article(text);
+        assert_eq!((found.0.as_deref(), found.1.as_str()), (article, rest), "{text}");
+    }
+}
+
+#[test]
 fn own_words_go_into_a_pack_of_the_school() {
     let big = pack();
     let list = read(LIST, Some(&big), None);

@@ -707,15 +707,19 @@ export type MaterialBulkStart = { commandId: string, selectionId: CollectionSele
 
 export type MaterialBulkPhase = "running" | "completed" | "failed" | "cancelled" | "interrupted";
 
-export type MaterialBulkStatus = { command: MaterialBulkStart, phase: MaterialBulkPhase, total: number, processed: number, succeeded: number, duplicates: number, failed: number, resultsAvailable: boolean, message: string | null, };
+export type MaterialBulkStatus = { command: MaterialBulkStart, phase: MaterialBulkPhase, total: number, processed: number, succeeded: number, duplicates: number, failed: number,
+/**
+ * Of a removal: how many items were brought back.
+ */
+restored: number, resultsAvailable: boolean, message: string | null, };
 
-export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", message: string, };
+export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "restored", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", message: string, };
 
 export type MaterialBulkItem = { entry: CollectionSelectionEntry, label: string, outcome: MaterialBulkOutcome | null, };
 
 export type MaterialBulkPage = { items: Array<MaterialBulkItem>, next: string | null, };
 
-export type MaterialBulkCommand = { "kind": "start", command: MaterialBulkStart, } | { "kind": "retry", commandId: string, } | { "kind": "status", commandId: string, } | { "kind": "jobs" } | { "kind": "cancel", commandId: string, } | { "kind": "results", commandId: string, after: string | null, } | { "kind": "release", commandId: string, };
+export type MaterialBulkCommand = { "kind": "start", command: MaterialBulkStart, } | { "kind": "retry", commandId: string, } | { "kind": "status", commandId: string, } | { "kind": "jobs" } | { "kind": "cancel", commandId: string, } | { "kind": "results", commandId: string, after: string | null, } | { "kind": "release", commandId: string, } | { "kind": "undo", commandId: string, };
 
 export type MaterialQuery = { after: MaterialId | null, query: string, sourceId: string | null, includeExcluded: boolean, };
 

@@ -70,7 +70,7 @@ export function CollectionBulkConfirmation({ bulk }: { readonly bulk: Collection
       <Text variant="caption">This replaces the chosen field on every selected item. Empty text clears that field.</Text>
     </> : null}
     {proposal?.action.kind === 'exclude' ? <Text>Keeps Knowledge and learner evidence.</Text> : null}
-    {proposal?.action.kind === 'remove' ? <Text>Deletes authored content. No undo. Active reviews and learner evidence are kept.</Text> : null}
+    {proposal?.action.kind === 'remove' ? <Text>You can undo this under Select items for 30 days, until you clear its results. Active reviews and learner evidence are kept.</Text> : null}
     <Row><Button label="Cancel change" variant="secondary" onPress={() => bulk.setProposal(null)} />
       <Button label="Apply bulk change" tone={proposal?.action.kind === 'remove' ? 'negative' : 'neutral'} onPress={bulk.apply} /></Row>
   </Dialog>;
@@ -86,7 +86,7 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
       <Text accessibilityLiveRegion="polite">{submission.pending ? `Submitting ${bulkLabel(submission.command.action)}…` : 'Submission not confirmed.'}</Text>
       {submission.error ? <FailureNotice message={submission.error.message} detail={submission.error.detail} /> : null}
       <Row>{submission.pending ? <Button label="Cancel bulk operation" variant="secondary" size="compact"
-        disabled={controlling} onPress={() => void bulk.control(submission.command.commandId, false)} />
+        disabled={controlling} onPress={() => void bulk.control(submission.command.commandId, 'cancel')} />
         : <Button label="Retry bulk submission" variant="secondary" size="compact"
           onPress={() => void bulk.run(submission.command, submission.retry)} />}</Row>
     </Stack> : null}
@@ -106,11 +106,13 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
       {current.message ? <Text accessibilityRole="alert">{current.message}</Text> : null}
       <Row>{current.phase === 'running' ? submission?.pending && submission.command.commandId === current.command.commandId
         ? null : <Button label="Cancel bulk operation" variant="secondary" size="compact"
-          disabled={controlling} onPress={() => void bulk.control(current.command.commandId, false)} /> : <>
+          disabled={controlling} onPress={() => void bulk.control(current.command.commandId, 'cancel')} /> : <>
+        {current.command.action.kind === 'remove' && current.restored < current.succeeded ? <Button label="Undo removal" variant="secondary"
+          size="compact" disabled={!!submission || controlling} onPress={() => void bulk.control(current.command.commandId, 'undo')} /> : null}
         {current.failed > 0 || current.processed < current.total ? <Button label="Retry unfinished items" variant="secondary"
           size="compact" disabled={!!submission || controlling} onPress={() => void bulk.run(current.command, true)} /> : null}
         <Button label="Clear bulk results" variant="quiet" size="compact" disabled={!!submission || controlling}
-          onPress={() => void bulk.control(current.command.commandId, true)} />
+          onPress={() => void bulk.control(current.command.commandId, 'release')} />
       </>}</Row>
       {page?.items.map(item => <Stack key={item.entry.item.kind === 'material' ? item.entry.item.id : item.entry.item.targetId}>
         <Text>{item.label}</Text>
@@ -118,10 +120,10 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
           : item.outcome.state === 'failed' ? <FailureNotice message="This item wasn’t changed." detail={item.outcome.message} />
           : item.outcome.state === 'duplicate' ? <Text variant="caption">Existing Material: {item.outcome.materialIds.join(', ')}</Text>
           : item.outcome.state === 'removed' ? <Text variant="caption">Removed · revision {item.outcome.committedRevision}</Text>
-          : <Row><Text variant="caption">{item.outcome.reused ? 'Reused' : 'Saved'} · revision {item.outcome.committedRevision}</Text>
+          : <Row><Text variant="caption">{item.outcome.state === 'restored' ? 'Brought back' : item.outcome.reused ? 'Reused' : 'Saved'} · revision {item.outcome.committedRevision}</Text>
             <Button label="Open Material" variant="quiet" size="compact"
               onPress={() => {
-                if (item.outcome?.state === 'saved') router.push({ pathname: '../materials', params: { id: item.outcome.materialId } });
+                if (item.outcome?.state === 'saved' || item.outcome?.state === 'restored') router.push({ pathname: '../materials', params: { id: item.outcome.materialId } });
               }} /></Row>}
       </Stack>)}
       <Row><Button label="First bulk result page" variant="secondary" size="compact"

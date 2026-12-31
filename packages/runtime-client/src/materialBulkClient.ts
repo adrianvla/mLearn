@@ -57,6 +57,10 @@ export function createMaterialBulkClient(execute: (request: Request) => Promise<
       if (status.phase === 'running') throw malformed();
       return status;
     },
+    /** Brings back what a bulk removal removed. */
+    undoMaterialBulk(commandId: string) {
+      return control({ kind: 'undo', commandId }, commandId);
+    },
     async materialBulkJobs() {
       const response = await read({ kind: 'jobs' });
       if (response.type !== 'material_bulk_jobs') throw malformed();

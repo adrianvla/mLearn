@@ -54,6 +54,14 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
   await expect(totals.getByLabel(`${checks} skill checks`, { exact: true })).toBeVisible();
   await expect(totals.getByLabel(`${Math.round(correct / checks * 100)}% correct`, { exact: true })).toBeVisible();
   expect((await results.getByTestId('proportion').nth(1).boundingBox())?.width).toBeGreaterThanOrEqual(10);
+  // One shape: the parts touch with straight edges, and only the whole bar has round ends.
+  const parts = await results.getByTestId('proportion').evaluateAll(shown => shown.map(part => {
+    const { left, right } = part.getBoundingClientRect();
+    return { left, right, radius: getComputedStyle(part).borderRadius, bar: getComputedStyle(part.parentElement!).borderRadius };
+  }));
+  expect(parts.slice(1).map((part, at) => Math.round((part.left - parts[at]!.right) * 10) / 10)).toEqual(parts.slice(1).map(() => 0));
+  expect(new Set(parts.map(part => part.radius))).toEqual(new Set(['0px']));
+  expect(parseFloat(parts[0]!.bar)).toBeGreaterThan(5);
   await page.getByRole('button', { name: 'Next page', exact: true }).click();
   await expect(page.getByTestId('progress-entry')).toHaveCount(11);
   expect(await results.innerText()).toBe(shown);

@@ -1245,6 +1245,82 @@ fn a_record_of_an_unknown_kind_is_kept_whole_and_listed() {
 }
 
 #[test]
+fn a_waiting_change_is_named_by_what_it_is() {
+    for (kind, named) in [
+        (EntryKind::Event, DeviceConflictKind::Knowledge),
+        (EntryKind::AnkiLayout, DeviceConflictKind::Material),
+        (EntryKind::MaterialPut, DeviceConflictKind::Material),
+    ] {
+        let (_dir, _a, mut b, peer) = two();
+        let entry = JournalEntry {
+            kind,
+            command_id: "unreadable".into(),
+            payload: json!({}),
+            clock: 1,
+        };
+        b.receive_entry(&peer, &entry).unwrap();
+        let waiting = b.device_conflicts().unwrap();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].kind, named, "{kind:?}");
+    }
+}
+
+#[test]
+fn where_an_import_came_from_goes_to_other_devices_and_not_back() {
+    let (dir, mut a, mut b, peer) = two();
+    import(&mut a, "anki:note:1", "river", "meaning", 100).unwrap();
+    send(&a, &mut b, &peer);
+    let origins = |store: &ProfileStore, peer: &str| {
+        let entries = single(&take(store, peer, false)).into_iter();
+        let entries = entries.map(|m| serde_json::from_slice::<Vec<Value>>(&m).unwrap());
+        entries.filter(|m| m[0]["kind"] == "exchange_origin").count()
+    };
+    assert_eq!(origins(&b, &peer), 0, "sent back to where it came from");
+    let c = open(&dir, "c");
+    assert_eq!(origins(&b, &pair(&b, &c, 4)), 1);
+}
+
+#[test]
+fn a_removal_that_was_taken_back_is_undone_on_every_device_in_any_order() {
+    let (dir, mut a, mut b, peer) = two();
+    a.register_authored_media(&picture()).unwrap();
+    let id = material_id(&admission(&mut a, "lantern"));
+    illustrate(&mut a, &id, "illustrated", true);
+    both(&mut a, &mut b, &peer);
+    let whole = a.material(&id).unwrap().content;
+
+    remove(&mut a, &id, "gone");
+    a.restore_material("back", &id).unwrap();
+    let mut entries = single(&take(&a, &peer, false));
+    entries.reverse();
+    entries.extend(entries.clone());
+    give(&mut b, &peer, &entries);
+    for store in [&a, &b] {
+        assert_eq!(store.material(&id).unwrap().content, whole);
+        assert!(store.device_conflicts().unwrap().is_empty());
+    }
+
+    // Removed again, on the other device, and an edit made here meanwhile does not bring it back.
+    remove(&mut b, &id, "gone again");
+    edit(&mut a, &id, "late", |v| v.notes = "late".into());
+    both(&mut a, &mut b, &peer);
+    assert!(a.material(&id).is_err() && b.material(&id).is_err());
+    // A device that never had it learns everything backwards.
+    let mut c = open(&dir, "c");
+    let other = pair(&a, &c, 4);
+    let mut entries = single(&take(&a, &other, false));
+    entries.reverse();
+    give(&mut c, &other, &entries);
+    assert!(c.material(&id).is_err());
+    a.restore_material("back again", &id).unwrap();
+    send(&a, &mut c, &other);
+    send(&a, &mut b, &peer);
+    for store in [&a, &b, &c] {
+        assert_eq!(store.material(&id).unwrap().content.notes, "late");
+    }
+}
+
+#[test]
 fn unpairing_and_pairing_again_doubles_and_loses_nothing() {
     let (dir, mut a, mut b, peer) = two();
     let item = admission(&mut a, "river");
@@ -1422,7 +1498,11 @@ fn random_use_of_three_devices_ends_the_same_everywhere() {
                     tap(&mut s[d], &target, &tag, now * 1000, said);
                 }
                 1 if here => edit(&mut s[d], &id, &tag, |v| v.notes = tag.clone()),
-                2 if here && r.below(6) == 0 => remove(&mut s[d], &id, &tag),
+                2 if here && r.below(3) == 0 => remove(&mut s[d], &id, &tag),
+                // Refused where the item never was.
+                2 if !here => {
+                    let _ = s[d].restore_material(&tag, &id);
+                }
                 3 => {
                     let modified = r.below(5) as i64;
                     let (note, text) = (format!("anki:note:{i}"), format!("text {modified}"));

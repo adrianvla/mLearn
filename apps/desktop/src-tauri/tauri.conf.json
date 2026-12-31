@@ -17,8 +17,9 @@
         "hiddenTitle": true,
         "transparent": true,
         "create": false,
-        "width": 1080,
+        "width": 1280,
         "height": 800,
+        "preventOverflow": true,
         "minWidth": 420,
         "minHeight": 560
       }

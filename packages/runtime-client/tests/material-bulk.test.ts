@@ -7,7 +7,7 @@ const command: MaterialBulkStart = {
   commandId: 'bulk-one', selectionId: 'selection-one', action: { kind: 'exclude', excluded: true },
 };
 const progress: MaterialBulkStatus = {
-  command, phase: 'running', total: 2, processed: 1, succeeded: 1, duplicates: 0, failed: 0,
+  command, phase: 'running', total: 2, processed: 1, succeeded: 1, duplicates: 0, failed: 0, restored: 0,
   resultsAvailable: true, message: null,
 };
 const entry = {

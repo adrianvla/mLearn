@@ -104,6 +104,27 @@ impl MaterialBulkOwner {
                     .map_err(storage)?;
                 Ok(Response::MaterialBulkStatus { status })
             }
+            MaterialBulkCommand::Undo { command_id } => {
+                let mut brought = 0;
+                loop {
+                    // The lock is given back after each part, so a look-up waits for no large undo.
+                    let (status, count) = runtime
+                        .lock()
+                        .map_err(|_| poisoned())?
+                        .store
+                        .undo_material_bulk(&command_id)
+                        .map_err(storage)?;
+                    brought += count;
+                    if count == 0 && brought == 0 && status.restored < status.succeeded {
+                        return Err(Failure::Operation(
+                            "The content of these items is no longer kept".into(),
+                        ));
+                    }
+                    if count == 0 {
+                        return Ok(Response::MaterialBulkStatus { status });
+                    }
+                }
+            }
             MaterialBulkCommand::Status { command_id } => {
                 let status = runtime
                     .lock()
@@ -276,7 +297,11 @@ impl Transfer<'_> {
             Self::current_package(&runtime, selected)?;
             runtime.language_work(
                 &selected.package_id,
-                LanguageAction::LookUp(crate::items::Met { item, seen: vec![], hints: vec![] }),
+                LanguageAction::LookUp(crate::items::Met {
+                    item,
+                    seen: vec![],
+                    hints: vec![],
+                }),
                 self.cancellation(),
             )?
         };
@@ -587,6 +612,38 @@ mod tests {
         }
         let replay = status(call(&executor, MaterialBulkCommand::Start { command }));
         assert_eq!(replay, completed);
+    }
+
+    #[test]
+    fn a_bulk_removal_is_undone_after_a_restart_and_only_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let profile = directory.path().join("profile");
+        let executor = open(&profile);
+        let (materials, selection) = seed(&executor, 3);
+        let command = MaterialBulkStart {
+            command_id: "remove-selected".into(),
+            selection_id: selection.id,
+            action: MaterialBulkAction::Remove,
+        };
+        call(&executor, MaterialBulkCommand::Start { command });
+        drop(executor);
+        let executor = open(&profile);
+        for _ in 0..2 {
+            let reply = executor.execute(
+                r#"{"type":"material_bulk","command":{"kind":"undo","commandId":"remove-selected"}}"#,
+            );
+            let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(reply["status"]["restored"], 3, "{reply}");
+        }
+        for removed in &materials {
+            let id = removed.id.clone();
+            let Response::Material { material } = request(&executor, Request::Material { id })
+            else {
+                panic!("the item is still gone")
+            };
+            assert_eq!(material.content, removed.content);
+            assert_eq!(material.revision, removed.revision + 2);
+        }
     }
 
     #[test]

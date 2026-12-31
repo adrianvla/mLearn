@@ -78,6 +78,8 @@ pub struct MaterialBulkStatus {
     pub succeeded: u32,
     pub duplicates: u32,
     pub failed: u32,
+    /// Of a removal: how many items were brought back.
+    pub restored: u32,
     pub results_available: bool,
     pub message: Option<String>,
 }
@@ -94,6 +96,13 @@ pub enum MaterialBulkOutcome {
         reused: bool,
     },
     Removed {
+        #[serde(rename = "materialId")]
+        material_id: MaterialId,
+        #[serde(rename = "committedRevision")]
+        committed_revision: u32,
+    },
+    /// Removed, and brought back since.
+    Restored {
         #[serde(rename = "materialId")]
         material_id: MaterialId,
         #[serde(rename = "committedRevision")]
@@ -151,6 +160,11 @@ pub enum MaterialBulkCommand {
         after: Option<String>,
     },
     Release {
+        #[serde(rename = "commandId")]
+        command_id: String,
+    },
+    /// Brings back what a removal removed.
+    Undo {
         #[serde(rename = "commandId")]
         command_id: String,
     },

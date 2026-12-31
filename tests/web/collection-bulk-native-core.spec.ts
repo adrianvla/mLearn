@@ -132,6 +132,17 @@ test('bulk controls recover a held receipt and preserve revision checks through 
     expect((await client.materialBulkStatus(removed.command.commandId)).succeeded).toBe(3);
     expect((await client.materialBulkResults(removed.command.commandId)).items.map(item => item.label).sort())
       .toEqual(saved.map(material => material.content.phrase).sort());
+
+    // The removal is undone from the screen, also after the restart, and offered only once.
+    await page.reload();
+    await page.getByRole('button', { name: 'Select items', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo removal', exact: true }).click();
+    await expect(page.getByText('3 of 3 items', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo removal', exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Brought back ·/)).toHaveCount(3);
+    await page.getByText(/^Brought back ·/).first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('bulk-undo-phone.png') });
+    for (const material of saved) expect((await client.material(material.id)).content.notes).toBe('shared authored note');
   } finally {
     releaseHeld();
     try { await page.unrouteAll({ behavior: 'wait' }); }

@@ -44,6 +44,7 @@ export function isMaterialBulkStart(value: unknown): value is MaterialBulkStart 
 export function isMaterialBulkStatus(value: unknown): value is MaterialBulkStatus {
   if (!object(value) || !isMaterialBulkStart(value.command) || !uint(value.total) || value.total === 0
     || !uint(value.processed) || !uint(value.succeeded) || !uint(value.duplicates) || !uint(value.failed)
+    || !uint(value.restored) || value.restored > value.succeeded
     || value.processed > value.total || value.succeeded + value.duplicates + value.failed !== value.processed
     || typeof value.resultsAvailable !== 'boolean'
     || !(value.message === null || text(value.message, 2048))) return false;
@@ -73,6 +74,10 @@ function item(value: unknown): boolean {
       return uint(outcome.committedRevision, 4294967295)
         && entry.item.kind === 'material' && outcome.materialId === entry.item.id
         && typeof entry.materialRevision === 'number' && outcome.committedRevision === entry.materialRevision + 1;
+    case 'restored':
+      return uint(outcome.committedRevision, 4294967295)
+        && entry.item.kind === 'material' && outcome.materialId === entry.item.id
+        && typeof entry.materialRevision === 'number' && outcome.committedRevision > entry.materialRevision + 1;
     case 'duplicate':
       return entry.item.kind === 'target' && list(outcome.materialIds, 3, id => text(id, 512))
         && outcome.materialIds.length > 0 && new Set(outcome.materialIds).size === outcome.materialIds.length;

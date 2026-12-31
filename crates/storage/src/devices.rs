@@ -37,6 +37,8 @@ pub enum EntryKind {
     Event,
     MaterialPut,
     MaterialRemove,
+    /// The learner took a removal back. It brings the whole item, which may be gone elsewhere.
+    MaterialRestore,
     /// Where an imported item came from, sent from the imports themselves.
     ExchangeOrigin,
     /// How the learner wants the notes of a type in a deck to be read.
@@ -72,9 +74,11 @@ impl EntryKind {
     fn conflict(self) -> DeviceConflictKind {
         match self {
             Self::Event => DeviceConflictKind::Knowledge,
-            Self::MaterialPut | Self::MaterialRemove | Self::ExchangeOrigin | Self::AnkiLayout => {
-                DeviceConflictKind::Material
-            }
+            Self::MaterialPut
+            | Self::MaterialRemove
+            | Self::MaterialRestore
+            | Self::ExchangeOrigin
+            | Self::AnkiLayout => DeviceConflictKind::Material,
         }
     }
 }
@@ -356,22 +360,28 @@ impl ProfileStore {
 
     pub fn device_conflicts(&self) -> Result<Vec<DeviceConflict>, StorageError> {
         let mut stmt = self.connection.prepare(
-            "SELECT kind,reason,datetime(at,'unixepoch') FROM (
-                SELECT kind,reason,at,rowid AS position FROM device_conflicts
+            "SELECT kind,reason,datetime(at,'unixepoch'),waits FROM (
+                SELECT kind,reason,at,rowid AS position,0 AS waits FROM device_conflicts
                 UNION ALL
-                SELECT CASE WHEN kind IN ('material_put','material_remove') THEN 'material' ELSE 'other' END,
-                    reason,at,sequence FROM device_held WHERE kind<>'exchange_origin')
+                SELECT kind,reason,at,sequence,1 FROM device_held WHERE kind<>?1)
              ORDER BY at DESC,position DESC LIMIT 20",
         )?;
         let rows = stmt
-            .query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?))
+            .query_map([EntryKind::ExchangeOrigin.name()?], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             })?
-            .collect::<Result<Vec<(String, String, String)>, _>>()?;
+            .collect::<Result<Vec<(String, String, String, bool)>, _>>()?;
         rows.into_iter()
-            .map(|(kind, reason, at)| {
+            .map(|(kind, reason, at, waits)| {
+                let kind = Value::String(kind);
                 Ok(DeviceConflict {
-                    kind: serde_json::from_value(Value::String(kind))?,
+                    kind: if waits {
+                        // Only a later version knows what a kind without a name here is.
+                        serde_json::from_value(kind)
+                            .map_or(DeviceConflictKind::Other, EntryKind::conflict)
+                    } else {
+                        serde_json::from_value(kind)?
+                    },
                     reason: serde_json::from_value(Value::String(reason))?,
                     at,
                 })
@@ -479,8 +489,9 @@ impl ProfileStore {
             return Ok((DeviceCursor::Events(end), batch));
         }
         let from = self.position(peer, relay, "origins")?;
-        let origins = "SELECT rowid,origin FROM exchange_origins WHERE rowid>?1 ORDER BY rowid";
-        let (end, batch) = self.part(origins, params![from], |row| {
+        let origins = "SELECT rowid,origin FROM exchange_origins
+             WHERE rowid>?2 AND came IS NOT ?1 ORDER BY rowid";
+        let (end, batch) = self.part(origins, params![peer, from], |row| {
             let origin: String = row.get(1)?;
             Ok(JournalEntry {
                 kind: EntryKind::ExchangeOrigin,
@@ -808,12 +819,12 @@ impl ProfileStore {
         }
         match entry.kind {
             EntryKind::Event => self.receive_event(peer, entry),
-            EntryKind::MaterialPut | EntryKind::MaterialRemove => {
+            EntryKind::MaterialPut | EntryKind::MaterialRemove | EntryKind::MaterialRestore => {
                 self.receive_material(entry, peer)
             }
             EntryKind::ExchangeOrigin => {
                 serde_json::from_value::<SentOrigin>(entry.payload.clone())?
-                    .receive(&self.connection)
+                    .receive(&self.connection, peer)
             }
             EntryKind::AnkiLayout => self.receive_layout(entry, peer),
         }
@@ -837,8 +848,9 @@ impl ProfileStore {
         Ok(())
     }
 
-    /// Removal is a tombstone: it wins over any edit, and an edit never resurrects it.
-    /// Concurrent edits keep the newest by device clock.
+    /// Removal is a tombstone: it wins over any edit, and an edit never resurrects it. Only the
+    /// learner taking it back does; between those two the later clock counts. Concurrent edits
+    /// keep the newest by device clock.
     fn receive_material(&mut self, entry: &JournalEntry, peer: &str) -> Result<(), StorageError> {
         let origin = Some((entry.clock, peer));
         let tx = self
@@ -862,7 +874,17 @@ impl ProfileStore {
                 .checked_add(1)
                 .ok_or_else(|| StorageError::Invalid("Material revision exhausted".into()))
         };
+        let is_followed_by = |kind: EntryKind| -> Result<bool, StorageError> {
+            Ok(tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM device_journal
+                    WHERE target=?1 AND kind=?2 AND (clock,command_id)>(?3,?4))",
+                params![target, kind.name()?, entry.clock, entry.command_id],
+                |r| r.get(0),
+            )?)
+        };
         match entry.kind {
+            EntryKind::MaterialRemove if is_followed_by(EntryKind::MaterialRestore)? => {}
+            EntryKind::MaterialRestore if is_followed_by(EntryKind::MaterialRemove)? => {}
             EntryKind::MaterialRemove => match current {
                 Some(revision) => {
                     // Edits made here that the remover had not seen yet are lost to the tombstone;
@@ -909,14 +931,30 @@ impl ProfileStore {
                 }
                 None => {}
             },
-            EntryKind::MaterialPut => {
-                let put: MaterialPut = serde_json::from_value(entry.payload.clone())?;
+            EntryKind::MaterialPut | EntryKind::MaterialRestore => {
+                let mut put: MaterialPut = serde_json::from_value(entry.payload.clone())?;
                 if put.id != id {
                     return Err(StorageError::Invalid(
                         "Material entry does not match its item".into(),
                     ));
                 }
-                if removed {
+                if removed && entry.kind == EntryKind::MaterialRestore {
+                    if !newest(&tx, &target, origin, &entry.command_id)? {
+                        // An edit that arrived while the item was gone is later than the restore.
+                        let edit: String = tx.query_row(
+                            "SELECT payload FROM device_journal WHERE target=?1 AND kind<>?2
+                             ORDER BY clock DESC,command_id DESC LIMIT 1",
+                            params![target, EntryKind::MaterialRemove.name()?],
+                            |r| r.get(0),
+                        )?;
+                        put = serde_json::from_str(&edit)?;
+                    }
+                    await_media(&tx, &put.content, &put.media)?;
+                    crate::material_removal::bring_back(&tx, &id.0, &put.content, put.excluded)?;
+                    if let Some(origin) = &put.exchange {
+                        origin.applied(&tx, &id.0, peer)?;
+                    }
+                } else if removed {
                     // The tombstone already won; the edit is kept as journal history and listed as lost.
                     record_conflict(
                         &tx,
@@ -948,7 +986,7 @@ impl ProfileStore {
                         }
                     }
                     if let Some(origin) = &put.exchange {
-                        origin.applied(&tx, &id.0)?;
+                        origin.applied(&tx, &id.0, peer)?;
                     }
                 }
             }

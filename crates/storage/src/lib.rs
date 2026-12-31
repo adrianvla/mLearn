@@ -138,6 +138,7 @@ impl ProfileStore {
             transaction.pragma_update(None, "user_version", SCHEMA)?;
         }
         let names = events::open(&transaction)?;
+        material_removal::forget_old(&transaction)?;
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
         let mut store = Self { connection, names };

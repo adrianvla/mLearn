@@ -2,7 +2,7 @@ use crate::{
     ProfileStore, StorageError, collection_selection,
     material::{create_in_transaction, update_in_transaction},
     material_read::read_material,
-    material_removal::remove_in_transaction,
+    material_removal::{forget_old, remove_in_transaction, restore_in_transaction},
     material_validation::bounded,
 };
 use mlearn_core::*;
@@ -19,6 +19,7 @@ struct ReleasedSummary {
     succeeded: u32,
     duplicates: u32,
     failed: u32,
+    restored: u32,
     message: Option<String>,
 }
 
@@ -31,6 +32,7 @@ impl From<MaterialBulkStatus> for ReleasedSummary {
             succeeded: status.succeeded,
             duplicates: status.duplicates,
             failed: status.failed,
+            restored: status.restored,
             message: status.message,
         }
     }
@@ -46,6 +48,7 @@ impl ReleasedSummary {
             succeeded: self.succeeded,
             duplicates: self.duplicates,
             failed: self.failed,
+            restored: self.restored,
             message: self.message,
             results_available: false,
         }
@@ -163,7 +166,9 @@ fn commit_result(
         ));
     }
     let state = match outcome {
-        MaterialBulkOutcome::Saved { .. } | MaterialBulkOutcome::Removed { .. } => {
+        MaterialBulkOutcome::Saved { .. }
+        | MaterialBulkOutcome::Removed { .. }
+        | MaterialBulkOutcome::Restored { .. } => {
             current.succeeded += 1;
             "succeeded"
         }
@@ -297,6 +302,7 @@ impl ProfileStore {
             succeeded: 0,
             duplicates: 0,
             failed: 0,
+            restored: 0,
             results_available: true,
             message: None,
         };
@@ -334,9 +340,10 @@ impl ProfileStore {
         status(&self.connection, command_id)
     }
 
+    /// The newest first: it is the one the learner may want to take back.
     pub fn material_bulk_jobs(&self) -> Result<Vec<MaterialBulkStatus>, StorageError> {
         let mut statement = self.connection.prepare(
-            "SELECT document FROM material_bulk_jobs WHERE retained=1 ORDER BY command_id LIMIT 8",
+            "SELECT document FROM material_bulk_jobs WHERE retained=1 ORDER BY rowid DESC LIMIT 8",
         )?;
         let documents = statement.query_map([], |row| row.get::<_, String>(0))?;
         documents
@@ -682,6 +689,59 @@ impl ProfileStore {
         write_status(&tx, &current)?;
         tx.commit()?;
         Ok(current)
+    }
+
+    /// Brings back the next part of what this removal removed, and says how many items that were.
+    /// Zero means that nothing is left which can still be brought back.
+    pub fn undo_material_bulk(
+        &mut self,
+        command_id: &str,
+    ) -> Result<(MaterialBulkStatus, u32), StorageError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut current = status(&tx, command_id)?;
+        if current.phase == MaterialBulkPhase::Running {
+            return Err(StorageError::Conflict);
+        }
+        forget_old(&tx)?;
+        let removed = {
+            let mut statement = tx.prepare(
+                "SELECT r.item_id,m.revision FROM material_bulk_results r
+                 LEFT JOIN materials m ON m.id=r.item_id
+                 LEFT JOIN material_removals g ON g.id=r.item_id
+                 WHERE r.command_id=?1 AND json_extract(r.outcome,'$.state')='removed'
+                   AND (m.id IS NOT NULL OR g.content IS NOT NULL)
+                 ORDER BY r.item_id LIMIT 64",
+            )?;
+            statement
+                .query_map([command_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<Result<Vec<(String, Option<u32>)>, _>>()?
+        };
+        let mut brought = 0;
+        for (item_id, here) in removed {
+            let revision = match here {
+                // Another device brought it back already.
+                Some(revision) => revision,
+                None => {
+                    let undo = Sha256::digest(serde_json::to_vec(&(command_id, &item_id))?);
+                    restore_in_transaction(&tx, &format!("bulk-undo-{undo:x}"), &item_id)?
+                }
+            };
+            let outcome = MaterialBulkOutcome::Restored {
+                material_id: MaterialId(item_id.clone()),
+                committed_revision: revision,
+            };
+            tx.execute(
+                "UPDATE material_bulk_results SET outcome=?3 WHERE command_id=?1 AND item_id=?2",
+                params![command_id, item_id, serde_json::to_string(&outcome)?],
+            )?;
+            brought += 1;
+        }
+        current.restored += brought;
+        write_status(&tx, &current)?;
+        tx.commit()?;
+        Ok((current, brought))
     }
 
     pub fn finish_material_bulk(
