@@ -82,7 +82,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     }
     expect(session.encounter?.direction, `presented before: ${seen.join(', ')}`).toBe('audio');
     expect(session.encounter?.requiredMedia).not.toBeNull();
-    await expect(page.getByText('Authored audio', { exact: true })).toBeVisible();
+    await expect(page.getByText('Your audio', { exact: true })).toBeVisible();
     // A recording that cannot be read is one plain sentence with Retry; raw detail stays behind Details.
     // Actual playback is checked in the native desktop app.
     await expect(page.getByText('This audio couldn’t be played.', { exact: true })).toBeVisible();

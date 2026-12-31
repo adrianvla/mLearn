@@ -97,7 +97,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       if (!owner.current) { await picked.release(); return; }
       onStage(stageFile(picked.path, picked.name, picked.kind, null, picked.release));
       if (replaceMediaId !== null) onRemoveAttachment(replaceMediaId);
-      setNotice(replaceMediaId !== null ? 'Replacement staged. Save this Material to keep it.' : `${picked.name} staged. Save this Material to keep it.`);
+      setNotice(replaceMediaId !== null ? 'The replacement is added. Save this Material to keep it.' : `${picked.name} is added. Save this Material to keep it.`);
     } catch (cause) {
       if (owner.current) setError(failure(cause, 'This file couldn’t be added.'));
     } finally {
@@ -116,7 +116,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       const result = await host.capture(request, controller.signal);
       if (!owner.current) { await result.release(); return; }
       onStage(stageFile(result.file.path, result.file.name, result.file.kind, result.file.segment, result.release));
-      setNotice(`${result.file.name} staged. Save this Material to keep it.`);
+      setNotice(`${result.file.name} is added. Save this Material to keep it.`);
     } catch (cause) {
       if (owner.current) {
         if (cause instanceof RuntimeError && cause.code === 'cancelled') setNotice('Capture cancelled.');

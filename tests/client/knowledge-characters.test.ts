@@ -246,8 +246,8 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       // When selecting the package-declared kind, both the server request and
       // frozen-selection query must include it alongside the existing filter.
       await page.getByRole('button', { name: 'Fixture compound filter' }).click();
-      await page.getByLabel('Knowledge entity kind').selectOption('unit-v9');
-      await expect(page.getByLabel('Knowledge entity kind')).toHaveValue('unit-v9');
+      await page.getByLabel('Kind').selectOption('unit-v9');
+      await expect(page.getByLabel('Kind')).toHaveValue('unit-v9');
       await expect(page.getByTestId('knowledge-target-opaque-b')).toBeVisible();
       const scoped = await page.evaluate<{
         request: CollectionQuery;
@@ -302,7 +302,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await page.getByRole('button', { name: 'Next page', exact: true }).click();
       await expect(page.getByTestId('knowledge-target-opaque-c')).toBeVisible();
       assert.equal(await page.evaluate('window.requests.at(-1).after'), 'opaque-cursor');
-      await page.getByLabel('Knowledge entity kind').selectOption('entry-v4');
+      await page.getByLabel('Kind').selectOption('entry-v4');
       await expect(page.getByTestId('knowledge-target-opaque-d')).toBeVisible();
       assert.equal(await page.evaluate('window.requests.at(-1).after'), null);
       assert.equal(await page.getByTestId('knowledge-target-opaque-c').count(), 0);
@@ -313,19 +313,19 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await page.evaluate(`window.holdNextCollection = true;
         window.collectionEntered = new Promise(resolve => { window.signalCollectionEntered = resolve; });
         void 0;`);
-      await page.getByLabel('Knowledge entity kind').focus();
-      await page.getByLabel('Knowledge entity kind').selectOption('unit-v9');
+      await page.getByLabel('Kind').focus();
+      await page.getByLabel('Kind').selectOption('unit-v9');
       await page.evaluate('window.collectionEntered');
       try {
-        await expect(page.getByLabel('Knowledge entity kind')).toBeVisible();
-        await expect(page.getByLabel('Knowledge entity kind')).toBeFocused();
+        await expect(page.getByLabel('Kind')).toBeVisible();
+        await expect(page.getByLabel('Kind')).toBeFocused();
       } finally {
         await page.evaluate('window.rejectHeldCollection()');
       }
       await expectFailure(page, 'Your Knowledge list couldn’t be loaded.', 'Collection fixture unavailable');
-      await page.getByLabel('Knowledge entity kind').selectOption('');
+      await page.getByLabel('Kind').selectOption('');
       await expect(page.getByTestId('knowledge-target-opaque-a')).toBeVisible();
-      await expect(page.getByLabel('Knowledge entity kind')).toHaveValue('');
+      await expect(page.getByLabel('Kind')).toHaveValue('');
     } finally {
       await browser.close();
     }

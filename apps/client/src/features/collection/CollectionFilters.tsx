@@ -144,7 +144,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     ...(catalog?.scopes.length ? [{ value: 'scope' as const, label: 'Package scope' }] : []),
     ...(catalog?.levels.length ? [{ value: 'level' as const, label: 'Level' }] : []),
     ...(catalog?.capabilities.length ? [{ value: 'capability' as const, label: 'Knowledge' }] : []),
-    ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: 'Entity kind' }] : []),
+    ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: 'Kind' }] : []),
     ...(sources.length ? [{ value: 'source' as const, label: 'Recent Material source' }] : []),
   ];
   function render(node: Draft, remove?: () => void): ReactNode {
@@ -169,7 +169,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
               if (level) set({ ...predicate, scaleId: level.scaleId, level: level.level }); }} />;
         }
         case 'capability': return <>
-          <Select label={`${prefix} capability`} value={predicate.capability} size="compact"
+          <Select label={`${prefix} skill`} value={predicate.capability} size="compact"
             options={catalog?.capabilities.map(item => ({ value: item.id, label: item.label })) ?? []}
             onValueChange={capability => set({ ...predicate, capability })} />
           <Select label={`${prefix} Knowledge state`} value={predicate.states[0]} options={states} size="compact"

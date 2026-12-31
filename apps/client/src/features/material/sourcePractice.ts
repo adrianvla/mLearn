@@ -58,7 +58,7 @@ export async function prepareSourcePractice(
     selected.push({ targetId: candidate.content.targetId, source });
   }
   if (!selected.length || packageId === null || packageRevision === null)
-    throw new Error('No eligible source words are available for Word Practice.');
+    throw new Error('There are no words here for Word Practice.');
   const items = await client.sourcePractice(packageId, packageRevision, selected, signal);
   if (signal.aborted) throw new Error('Word Practice preparation stopped.');
   return client.prepareReviewStart({ kind: 'target_practice', items, assistance: ['source'] });

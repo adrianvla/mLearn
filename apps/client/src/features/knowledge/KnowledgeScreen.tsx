@@ -294,7 +294,7 @@ export function KnowledgeScreen() {
         const selected = option.find(item => item === value);
         if (selected) { setAfter(null); setSort(selected); }
       }} />
-      {description?.catalog?.kinds.length ? <Select label="Knowledge entity kind" value={entityKind}
+      {description?.catalog?.kinds.length ? <Select label="Kind" value={entityKind}
         size="compact"
         options={[{ value: '', label: 'All types' }, ...description.catalog.kinds.map(kind => ({ value: kind.id, label: kind.label }))]}
         onValueChange={value => { setAfter(null); setEntityKind(value); }} /> : null}

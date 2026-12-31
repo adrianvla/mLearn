@@ -69,8 +69,8 @@ export function CollectionBulkConfirmation({ bulk }: { readonly bulk: Collection
         maxLength={bulk.field === 'phrase' || bulk.field === 'sound' ? 2048 : 32768} />
       <Text variant="caption">This replaces the chosen field on every selected item. Empty text clears that field.</Text>
     </> : null}
-    {proposal?.action.kind === 'exclude' ? <Text>Keeps Knowledge and learner evidence.</Text> : null}
-    {proposal?.action.kind === 'remove' ? <Text>You can undo this under Select items for 30 days, until you clear its results. Active reviews and learner evidence are kept.</Text> : null}
+    {proposal?.action.kind === 'exclude' ? <Text>What you know and what you answered is kept.</Text> : null}
+    {proposal?.action.kind === 'remove' ? <Text>You can undo this under Select items for 30 days, until you clear its results. Reviews that are open and what you answered are kept.</Text> : null}
     <Row><Button label="Cancel change" variant="secondary" onPress={() => bulk.setProposal(null)} />
       <Button label="Apply bulk change" tone={proposal?.action.kind === 'remove' ? 'negative' : 'neutral'} onPress={bulk.apply} /></Row>
   </Dialog>;

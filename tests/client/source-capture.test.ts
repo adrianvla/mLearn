@@ -586,7 +586,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         if (mode === 'availability') {
           await page.getByRole('button', { name: 'Retry availability', exact: true }).click();
         }
-        await page.getByRole('button', { name: 'Capture all eligible in this view', exact: true }).click();
+        await page.getByRole('button', { name: 'Save all for review', exact: true }).click();
         if (mode !== 'availability') {
           await expect(page.getByRole('alert')).toHaveText('These words weren’t saved.');
           await expect(page.getByRole('button', { name: 'Retry availability', exact: true })).toHaveCount(0);

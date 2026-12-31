@@ -223,7 +223,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const primary = tone === 'media' ? 'media' : 'primary';
   const secondary = tone === 'media' ? 'media' : 'secondary';
   const actions = presentation === 'actions';
-  const batchActions = <Row>{candidates.length ? <Button label={captureAllLabel} accessibilityLabel="Capture all eligible in this view"
+  const batchActions = <Row>{candidates.length ? <Button label={captureAllLabel}
       variant={secondary} size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} /> : null}
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>

@@ -189,7 +189,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
         <Button label="Generate text proposals" variant="secondary" disabled={pending || controlling || !!uncertain.current}
           onPress={start} />
       </> : null}
-      {pending ? <Text accessibilityLiveRegion="polite">Reading generation receipt…</Text> : null}
+      {pending ? <Text accessibilityLiveRegion="polite">Checking what was written…</Text> : null}
       {report ? <View style={styles.stack} testID="material-generation-report">
         <Text variant="section">{report.label}</Text>
         <Text accessibilityLiveRegion="polite">{report.generation.status.replaceAll('_', ' ')}

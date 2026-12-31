@@ -86,7 +86,7 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
       }
       await route.continue();
     });
-    const bulk = page.getByRole('button', { name: 'Capture all eligible in this view', exact: true });
+    const bulk = page.getByRole('button', { name: 'Save all for review', exact: true });
     await bulk.click();
     const vocabulary = page.getByRole('dialog', { name: 'Vocabulary' });
     await expect(vocabulary.getByRole('button', { name: /^Retry failed captures \(\d+\)$/ })).toBeVisible();
@@ -129,7 +129,7 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
       results[results.length - 1] = { state: 'failed', commandId: last.commandId, message: 'Capture was interrupted' } as never;
       await route.fulfill({ response, json: { ...envelope, value: JSON.stringify(value) } });
     });
-    await page.getByRole('button', { name: 'Capture all eligible in this view', exact: true }).click();
+    await page.getByRole('button', { name: 'Save all for review', exact: true }).click();
     const harbourVocabulary = page.getByRole('dialog', { name: 'Vocabulary' });
     await expect(harbourVocabulary.getByRole('button', { name: 'Retry failed captures (1)', exact: true })).toBeVisible();
     expect(await harbourVocabulary.innerText()).not.toMatch(/interrupted|HTTP|fetch/i);

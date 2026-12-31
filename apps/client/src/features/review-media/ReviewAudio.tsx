@@ -41,7 +41,7 @@ function EncounterAudio({ ref, encounter, media, mediaId, disabled = false, onDe
       // Recover that interruption before admitting another playback attempt.
       initialDelivery: attempt === 0 || initialDelivery.current === 'started' ? initialDelivery.current : 'pending',
       uri: id => {
-        if (media === null) return Promise.reject(new RuntimeError('unavailable', 'Authored audio is unavailable on this host.'));
+        if (media === null) return Promise.reject(new RuntimeError('unavailable', 'Your audio can’t be played on this device.'));
         return media.uri(id);
       },
       onDelivery: (id, value) => callback.current(id, value),
@@ -53,7 +53,7 @@ function EncounterAudio({ ref, encounter, media, mediaId, disabled = false, onDe
   }, [encounter.id, mediaId, media, attempt]);
   const currentOwner = owner.current;
   return <View>
-    <Text variant="caption" muted>Authored audio</Text>
+    <Text variant="caption" muted>Your audio</Text>
     {(state.kind === 'ready' || state.kind === 'playing') ? <>
       <AttachmentPlayer key={attempt} uri={state.uri} label="Review audio" height={64} disabled={disabled}
         onPlaybackEvent={event => { void currentOwner?.playback(event); }} />

@@ -16,7 +16,7 @@ export function limitRow(limit: EvidenceLimit): { readonly label: string; readon
     case 'unavailable_group': return { label: limit.label, value: 'Not in this package, nothing concluded' };
     case 'claims_are_not_measurements':
       return { label: 'Marked by you', value: `${plural(limit.count, 'item', 'items')}, not measured` };
-    case 'unmeasured': return { label: 'Unmeasured', value: `${plural(limit.count, 'item', 'items')}, state open` };
+    case 'unmeasured': return { label: 'Without data', value: `${plural(limit.count, 'item', 'items')}, state open` };
     case 'self_graded': return { label: 'Grading', value: 'Self-graded after seeing the answer' };
     case 'sample': return { label: limit.section,
       value: `${limit.drawn.toLocaleString()} of ${limit.pool.toLocaleString()} asked, ${(limit.pool - limit.drawn).toLocaleString()} untested` };

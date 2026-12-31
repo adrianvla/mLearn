@@ -244,7 +244,7 @@ test('packaged characters retain their identity from Knowledge through Material 
         await page.setViewportSize({ width, height: 900 });
         await page.goto(`/knowledge?packageId=${packageId}`);
         if (width < 700) await page.getByRole('button', { name: 'View options', exact: true }).click();
-        await page.getByRole('combobox', { name: /^Knowledge entity kind:/ }).click();
+        await page.getByRole('combobox', { name: /^Kind:/ }).click();
         await page.getByRole('option', { name: kind.label, exact: true }).click();
         await expect(page.getByText('13,108 entries', { exact: true })).toBeVisible();
         await page.getByRole('combobox', { name: /^Knowledge layout:/ }).click();
