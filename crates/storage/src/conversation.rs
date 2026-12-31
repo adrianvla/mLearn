@@ -329,7 +329,7 @@ fn execute(
                 before == saved
             };
             saved.revision = next(*expected_revision)?;
-            db.execute("INSERT INTO conversation_contacts VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data", params![saved.id.0, serde_json::to_string(&saved)?])?;
+            write_contact(db, &saved)?;
             // A picture is not part of what a reply was made from.
             if same_person {
                 crate::conversation_generation::advance_contact(db, &saved.id, saved.revision)?;
@@ -658,6 +658,16 @@ fn admit_explanation(
     )
 }
 
+fn write_contact(db: &Connection, contact: &Contact) -> Result<(), StorageError> {
+    let picture = contact.picture.as_ref().map(|id| &id.0);
+    db.execute(
+        "INSERT INTO conversation_contacts(id,data,picture) VALUES(?1,?2,?3)
+         ON CONFLICT(id) DO UPDATE SET data=excluded.data,picture=excluded.picture",
+        params![contact.id.0, serde_json::to_string(contact)?, picture],
+    )?;
+    Ok(())
+}
+
 pub(super) fn assistant(db: &Connection) -> Result<ContactId, StorageError> {
     let participant = ContactId(CONVERSATION_EXPLANATION_CONTACT_ID.into());
     let exists: bool = db.query_row(
@@ -681,10 +691,7 @@ pub(super) fn assistant(db: &Connection) -> Result<ContactId, StorageError> {
             voice: String::new(),
             picture: None,
         };
-        db.execute(
-            "INSERT INTO conversation_contacts VALUES(?1,?2)",
-            params![participant.0, serde_json::to_string(&assistant)?],
-        )?;
+        write_contact(db, &assistant)?;
     }
     Ok(participant)
 }
