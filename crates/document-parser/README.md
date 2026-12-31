@@ -11,7 +11,6 @@ parse(bytes: &[u8], format: Format, limits: Limits) -> Result<Document, Error>
 parse_file(path: &Path, format: Format, limits: Limits) -> Result<Document, Error>
 parse_cancellable(bytes: &[u8], format: Format, limits: Limits,
                   control: &ParseControl) -> Result<Document, Error>
-resolve_anchor(document: &Document, anchor: &Anchor) -> Result<&str, Error>
 
 PdfReader::open(bytes: &[u8], limits: Limits, control: ParseControl)
     -> Result<PdfReader, Error>

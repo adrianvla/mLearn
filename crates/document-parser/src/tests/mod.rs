@@ -11,7 +11,6 @@ const TEXT: &[u8] = include_bytes!("../../../../tests/fixtures/reader/journey.tx
 #[derive(Deserialize)]
 struct Expected {
     blocks: Vec<ExpectedBlock>,
-    restore: ExpectedRestore,
     pdf: ExpectedPdf,
 }
 #[derive(Deserialize)]
@@ -20,15 +19,6 @@ struct ExpectedBlock {
     id: String,
     text: String,
     readings: Vec<Reading>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExpectedRestore {
-    href: String,
-    block_id: String,
-    start: ByteOffset,
-    end: ByteOffset,
-    quote: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

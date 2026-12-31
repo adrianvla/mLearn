@@ -97,35 +97,6 @@ pub struct Block {
     pub image: Option<String>,
     pub writing_mode: Option<WritingMode>,
 }
-/// Persistable location for the probe; not a shipped SourceLocator variant.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Anchor {
-    pub content_revision: String,
-    pub parser_revision: String,
-    pub resource: String,
-    pub block_id: String,
-    pub span: Span,
-}
-/// Resolve a revision-bound selection without matching another identical quote.
-///
-/// # Errors
-/// Rejects changed source/parser revisions, missing nodes and invalid UTF-8 spans.
-pub fn resolve_anchor<'a>(document: &'a Document, anchor: &Anchor) -> Result<&'a str, Error> {
-    if document.content_revision != anchor.content_revision
-        || document.parser_revision != anchor.parser_revision
-    {
-        return Err(invalid("anchor revision changed"));
-    }
-    let block = document
-        .blocks
-        .iter()
-        .find(|block| block.resource == anchor.resource && block.id == anchor.block_id)
-        .ok_or_else(|| invalid("anchor source block missing"))?;
-    block
-        .text
-        .get(anchor.span.start.0..anchor.span.end.0)
-        .ok_or_else(|| invalid("anchor selection is not a valid UTF-8 span"))
-}
 /// Original spine item identity and its authored source attributes.
 #[derive(Debug, Serialize)]
 pub struct SpineItem {

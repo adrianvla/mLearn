@@ -10,13 +10,6 @@
     {"href":"EPUB/return.xhtml","id":"bridge-one","text":"The small bridge is quiet.","readings":[]},
     {"href":"EPUB/return.xhtml","id":"bridge-two","text":"The small bridge is quiet.","readings":[]}
   ],
-  "restore": {
-    "href":"EPUB/return.xhtml",
-    "blockId":"bridge-two",
-    "start":4,
-    "end":16,
-    "quote":"small bridge"
-  },
   "pdf": {
     "pageCount":3,
     "page0Text":"Start here. Return to the small bridge.\nThe same bridge is still here.",
