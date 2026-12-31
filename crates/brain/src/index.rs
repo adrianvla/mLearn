@@ -1,7 +1,7 @@
 //! The package's names as small numbers, so that a long history stays quick to go through.
 use crate::given::{Ask, Map};
 use crate::math::{exp, ln};
-use mlearn_core::history::{All, Any, Dot, Lineage, LinkEnd, LinkUse, Need, Share};
+use mlearn_core::history::{All, Any, Dot, Lineage, LinkEnd, LinkUse, Need, Share, given_away};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) type LinkId = usize;
@@ -178,10 +178,9 @@ impl Index {
     }
 
     pub fn tree(&self, ask: &Ask) -> Tree {
-        let gives: BTreeMap<&LinkEnd, Share> = ask
-            .gives
-            .iter()
-            .map(|(link, share)| (self.names.same(link), *share))
+        let gives: BTreeMap<&LinkEnd, Share> = given_away(&ask.scaffolds)
+            .into_iter()
+            .map(|(link, share)| (self.names.same(link), share))
             .collect();
         self.grow(&ask.need, &gives, &self.unheard(ask))
     }

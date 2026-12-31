@@ -303,7 +303,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
         await writeFile(path.join(directory, relative), bytes);
         return { path: relative, sha256, byteLength: bytes.length };
       };
-      standIns.push({ id: language.package, displayName: language.label, version: '1', abiVersion: 1,
+      standIns.push({ id: language.package, displayName: language.label, version: '1', abiVersion: 2,
         // A package names a writing and its sample letters together, or neither.
         ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
         capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match'],

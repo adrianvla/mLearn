@@ -7,7 +7,8 @@ use mlearn_brain::Probe;
 use mlearn_core::{
     Environment,
     history::{
-        Aid, Answer, Got, How, Judge, LinkEnd, Origin, Part, Share, Shown, Timing, Way, WaySource,
+        Answer, Got, How, Judge, LinkEnd, Origin, Part, Scaffold, ScaffoldKind, Share, Shown,
+        ShownScaffold, Timing, Way, WaySource, given_away,
     },
 };
 
@@ -38,9 +39,12 @@ impl Person {
         release: &str,
     ) -> (Answer, f64) {
         let mut gives = Gives::new();
-        for (link, share) in probes.iter().flat_map(|probe| &probe.ask.gives) {
-            let known = gives.entry(link.clone()).or_insert(*share);
-            *known = (*known).max(*share);
+        for (link, share) in probes
+            .iter()
+            .flat_map(|probe| given_away(&probe.ask.scaffolds))
+        {
+            let known = gives.entry(link.clone()).or_insert(share);
+            *known = (*known).max(share);
         }
         let hasty = judge == Judge::Learner && self.nature.rates > 0.9;
         let (mut parts, mut ms, mut minutes) = (Vec::new(), 0, Vec::new());
@@ -62,16 +66,13 @@ impl Person {
             [only] => only.resp.take(),
             _ => None,
         };
-        let aid = Aid {
-            what: "help".to_owned(),
+        let help = (!gives.is_empty()).then(|| ShownScaffold {
             ms: -200,
-            gives,
-        };
-        let aid = if aid.gives.is_empty() {
-            Vec::new()
-        } else {
-            vec![aid]
-        };
+            scaffold: Scaffold {
+                kind: ScaffoldKind::Package("help".to_owned()),
+                gives,
+            },
+        });
         let paused = !hasty && self.dice.chance(0.01);
         let cue = probes.iter().map(|probe| Shown {
             ch: "prompt".to_owned(),
@@ -86,7 +87,8 @@ impl Person {
             task: probes.first().map(|probe| probe.task.clone()),
             session: None,
             cue: cue.collect(),
-            aid: (judge != Judge::Outside).then_some(aid),
+            scaffolds: (judge != Judge::Outside).then(|| help.into_iter().collect()),
+            cut_short: false,
             resp,
             ms: (judge != Judge::Outside).then_some(Timing {
                 answered: ms,

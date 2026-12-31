@@ -1132,14 +1132,6 @@ span?: [number, number],
  */
 writing?: WritingTag, };
 
-export type Share = "part" | "all";
-
-export type Aid = { what: string,
-/**
- * After the start of the event; negative for what came before.
- */
-ms: number, gives: { [key in LinkEnd]?: Share }, };
-
 export type Timing = { answered: number, submitted?: number, };
 
 export type EndMeaning = { dot: Dot, shown: Array<Shown>, };

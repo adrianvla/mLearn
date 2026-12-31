@@ -78,7 +78,7 @@ impl Pen {
             environment: Environment::Review.into(),
             rel: releases(RELEASE),
             cue: Vec::new(),
-            aid: Vec::new(),
+            scaffolds: Vec::new(),
             said,
         };
         self.write(Event::Say(say));

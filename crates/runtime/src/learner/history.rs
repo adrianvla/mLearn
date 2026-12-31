@@ -85,7 +85,7 @@ fn needed(mut record: Record) -> Option<Record> {
         Event::Say(say) => {
             say.rel = Releases::new();
             say.cue = Vec::new();
-            say.aid = Vec::new();
+            say.scaffolds = Vec::new();
         }
         // What a solution showed long ago gives nothing away any more.
         Event::Met(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
@@ -124,7 +124,6 @@ mod tests {
         history::{Dot, EventId, LinkEnd, LinkUse, Need},
     };
     use serde_json::{Value, json};
-    use std::collections::BTreeMap;
 
     const DAY: i64 = 86_400_000;
     const WORDS: usize = 12;
@@ -170,7 +169,7 @@ mod tests {
                 format!("answer {at}"),
                 json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "origin": stamp(0),
                     "task": format!("task {}", at % 3), "session": "one", "cue": [shown(format!("cue {word}"))],
-                    "aid": [{"what": "hint", "ms": 10, "gives": {link(other).to_string(): "part"}}],
+                    "scaffolds": [{"ms": 10, "scaffold": {"kind": {"package": "hint"}, "gives": {link(other).to_string(): "part"}}}],
                     "resp": response, "ms": {"answered": 1_500 + at * 37 % 9_000, "submitted": 12_000},
                     "away": [[200, 400]], "item": {"item": "card", "question": "one"},
                     "parts": [{"need": link(word), "got": got, "judge": if at % 2 == 0 { "check" } else { "self" },
@@ -187,7 +186,7 @@ mod tests {
                 save(
                     format!("mixed {at}"),
                     json!({"k": "say/1", "stamp": stamp(2), "environment": "review", "rel": {"x": "1"},
-                        "cue": [shown("a word".into())], "aid": [],
+                        "cue": [shown("a word".into())], "scaffolds": [],
                         "said": {"mixed": {"on": [link(word)], "with": [link(other)]}}}),
                 );
             }
@@ -197,7 +196,7 @@ mod tests {
                     json!({"k": "met/1", "stamp": stamp(3), "environment": "watch", "rel": {"x": "1"},
                         "from": {"id": "film", "revision": "1"}, "runs": [{"source": [0, 900], "shown": [0, 900]}],
                         "occ": [{"dots": [format!("x:{word}")], "places": [[0, 4]], "ch": "text", "when": [0, 900]}],
-                        "aid": [{"what": "gloss", "ms": 5, "gives": {link(word).to_string(): "all"}}],
+                        "scaffolds": [{"ms": 5, "scaffold": {"kind": {"package": "gloss"}, "gives": {link(word).to_string(): "all"}}}],
                         "acts": [{"open": {"ms": 5, "entry": 0}}]}),
                 );
             }
@@ -225,7 +224,7 @@ mod tests {
                     of: link(word),
                     number: None,
                 }),
-                gives: BTreeMap::new(),
+                scaffolds: Vec::new(),
                 options: 0,
                 lures: Vec::new(),
             },

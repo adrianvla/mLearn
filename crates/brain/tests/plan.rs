@@ -7,11 +7,11 @@ use mlearn_brain::{
 use mlearn_core::{
     Environment,
     history::{
-        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
+        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Scaffold, ScaffoldKind, Share,
+        Standing, statements,
     },
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 const DAY: i64 = 86_400_000;
 const START: i64 = 1_700_000_000_000;
@@ -83,9 +83,9 @@ impl Device {
         self.full(at, json!([part]), json!([]), None)
     }
 
-    fn full(&mut self, at: i64, parts: Value, aid: Value, resp: Option<Value>) -> EventId {
+    fn full(&mut self, at: i64, parts: Value, scaffolds: Value, resp: Option<Value>) -> EventId {
         let mut event = json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
-            "cue": [{"ch": "t", "v": "cue"}], "aid": aid, "parts": parts});
+            "cue": [{"ch": "t", "v": "cue"}], "scaffolds": scaffolds, "parts": parts});
         for part in event["parts"].as_array_mut().expect("parts") {
             if part["free"] == false {
                 part.as_object_mut().expect("a part").remove("free");
@@ -100,7 +100,7 @@ impl Device {
     fn say(&mut self, at: i64, said: Value) -> EventId {
         self.save(
             at,
-            json!({"k": "say/1", "environment": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "aid": [], "said": said}),
+            json!({"k": "say/1", "environment": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "scaffolds": [], "said": said}),
         )
     }
 
@@ -110,7 +110,7 @@ impl Device {
         self.save(
             at,
             json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
-                "rel": {"p": "1"}, "occ": occ, "aid": [], "acts": []}),
+                "rel": {"p": "1"}, "occ": occ, "scaffolds": [], "acts": []}),
         )
     }
 
@@ -128,7 +128,7 @@ impl Device {
 fn ask(need: &str) -> Ask {
     Ask {
         need: serde_json::from_value(json!(need)).expect("a need"),
-        gives: BTreeMap::new(),
+        scaffolds: Vec::new(),
         options: 0,
         lures: Vec::new(),
     }
@@ -141,6 +141,13 @@ fn probe(need: &str, about: &str) -> Probe {
         ask: ask(need),
         shows: Vec::new(),
         minutes: 0.2,
+    }
+}
+
+fn giving(name: &str, share: Share) -> Scaffold {
+    Scaffold {
+        kind: ScaffoldKind::Inspector,
+        gives: [(link(name), share)].into(),
     }
 }
 
@@ -273,7 +280,7 @@ fn help_proves_only_what_it_did_not_give_away() {
         let mut device = Device::default();
         let gives = share.map_or(
             json!([]),
-            |share| json!([{"what": "note", "ms": 0, "gives": {"w1/read>m": share}}]),
+            |share| json!([{"ms": 0, "scaffold": {"kind": {"package": "note"}, "gives": {"w1/read>m": share}}}]),
         );
         device.full(START, need.clone(), gives, None);
         device
@@ -314,7 +321,7 @@ fn meeting_and_hovering_change_nothing() {
     device.save(
         at,
         json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
-            "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "aid": [],
+            "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "scaffolds": [],
             "acts": [{"hover": {"ms": 10, "entry": 0, "lasted": 900}}]}),
     );
     assert_eq!(device.brain().chance(&link("w1/read>m"), at + DAY), before);
@@ -343,7 +350,7 @@ fn the_same_events_give_the_same_numbers_in_any_order() {
     device.change(at + 6, &slip, fixed);
     let erased = device.answer(at + 7, &json!("w7/read>m"), "wrong");
     device.change(at + 8, &erased, json!("erase"));
-    let helped = json!([{"what": "hint", "ms": 0, "gives": {"w8/read>m": "part"}}]);
+    let helped = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"w8/read>m": "part"}}}]);
     let part = json!([{"need": "w8/read>m", "got": "right", "judge": "check"}]);
     device.full(at + 9, part, helped, None);
 
@@ -436,7 +443,7 @@ fn fitting_parts_are_asked_together_and_a_spoiler_is_not() {
     let brain = Device::default().brain();
     let (read, heard) = (probe("w1/read>m", "w1"), probe("w1/heard>m", "w1"));
     let mut telling = heard.clone();
-    telling.ask.gives.insert(link("w1/read>m"), Share::All);
+    telling.ask.scaffolds.push(giving("w1/read>m", Share::All));
     let next = |probes: &[Probe]| brain.next(probes, &[], &review(), START, 1).ask;
     assert_eq!(next(&[read.clone(), heard]), [0, 1]);
     assert_eq!(next(&[read, telling]).len(), 1);
@@ -613,7 +620,7 @@ fn parts_worked_out_together_leave_memory_alone_too() {
 fn an_alternative_that_was_given_away_proves_none_of_the_others() {
     let mut device = Device::default();
     let need = json!({"any": ["w1/read>m", "w1/heard>m", "w1/found>m"]});
-    let gives = json!([{"what": "hint", "ms": 0, "gives": {"w1/read>m": "all"}}]);
+    let gives = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"w1/read>m": "all"}}}]);
     let part = json!([{"need": need, "got": "right", "judge": "check"}]);
     device.full(START, part, gives, None);
     let brain = device.brain();
@@ -694,7 +701,7 @@ fn the_time_of_a_corrected_slip_says_nothing_about_speed() {
         let mut device = Device::default();
         let timed = |word: usize, ms: u32| {
             json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
-                "cue": [{"ch": "t", "v": "cue"}], "aid": [], "ms": {"answered": ms},
+                "cue": [{"ch": "t", "v": "cue"}], "scaffolds": [], "ms": {"answered": ms},
                 "parts": [{"need": format!("w{word}/read>m"), "got": "wrong", "judge": "self"}]})
         };
         for word in 0..5 {
@@ -737,7 +744,7 @@ fn a_hint_between_two_parts_counts_for_the_later_one() {
     let parts = json!([
         {"need": "w1/read>m", "got": "right", "judge": "check", "ms": 1_000},
         {"need": any, "got": "right", "judge": "check", "ms": 5_000}]);
-    let hint = json!([{"what": "hint", "ms": 3_000, "gives": {"w1/read>m": "all"}}]);
+    let hint = json!([{"ms": 3_000, "scaffold": {"kind": {"package": "hint"}, "gives": {"w1/read>m": "all"}}}]);
     device.full(START, parts, hint, None);
     let brain = device.brain();
     let answers = |name: &str| brain.chance(&link(name), START + DAY).why.answers;
@@ -958,7 +965,7 @@ fn meetings_give_the_same_choice_in_any_order_and_can_be_undone() {
     let unsure = device.save(
         at + 3,
         json!({"k": "met/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
-            "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "aid": [], "acts": []}),
+            "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "scaffolds": [], "acts": []}),
     );
     device.change(at + 4, &unsure, json!({"choose": {"entry": 0, "on": [0]}}));
     device.change(at + 5, &unsure, json!({"choose": {"entry": 0, "on": [1]}}));
@@ -989,9 +996,9 @@ fn more_help_and_other_names_spoil_a_question_too() {
     let brain = Brain::new(&map);
     let asked = |given: &str, share: Share| {
         let mut read = probe("w1/read>m", "w1");
-        read.ask.gives.insert(link("w1/read>m"), Share::Part);
+        read.ask.scaffolds.push(giving("w1/read>m", Share::Part));
         let mut heard = probe("w1/heard>m", "w1");
-        heard.ask.gives.insert(link(given), share);
+        heard.ask.scaffolds.push(giving(given, share));
         brain
             .next(&[read, heard], &[], &review(), START, 1)
             .ask

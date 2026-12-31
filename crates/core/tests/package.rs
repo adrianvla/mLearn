@@ -44,7 +44,7 @@ fn question() -> Value {
         "links": [{"link": "tide:wave=sea", "kind": "means", "ends": {
             "sign": {"dot": "tide:wave", "shown": [{"ch": "hands", "v": "clip:wave"}]},
             "idea": {"dot": "tide:sea", "shown": [{"ch": "hands", "v": "picture:sea"}]}}}],
-        "gives": {}, "reveals": {"tide:wave=sea>sign": "all"}, "help": [],
+        "scaffolds": [{"kind": "solution", "gives": {"tide:wave=sea>sign": "all"}}], "offered": [],
         "response": {"kind": "self_report"}, "attribution": "Invented", "limitations": "None"})
 }
 
@@ -88,7 +88,7 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
     let part = &asked.questions[0].parts[0];
     let answer = json!({"k": "answer/1", "environment": "review", "rel": {"tide": "1"}, "task": "wave?",
         "origin": {"by": "a", "c": 1, "t": 1_700_000_000_000_i64, "z": 0},
-        "cue": asked.questions[0].cue, "aid": [],
+        "cue": asked.questions[0].cue, "scaffolds": [],
         "parts": [{"need": part.need, "got": result.parts[0].got, "judge": "check"}]});
     let record = Record {
         id: mlearn_core::history::EventId::of("test", &["wave"]),
@@ -197,7 +197,7 @@ fn a_place_in_text_never_cuts_a_character() {
 #[test]
 fn a_question_never_gives_away_what_it_asks_and_nothing_is_dropped_silently() {
     let mut given = question();
-    given["gives"] = json!({"tide:wave=sea>idea": "all"});
+    given["scaffolds"] = json!([{"kind": "cue", "gives": {"tide:wave=sea>idea": "all"}}]);
     let page: AskPage = parsed(json!({"questions": [given], "leftOut": []}));
     refused(
         page.check(&parsed(language()), &ask_everything()),

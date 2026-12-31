@@ -188,7 +188,9 @@ impl Person {
 
     /// The real chance that a checked answer is right.
     pub fn real(&self, ask: &Ask, now: i64) -> f64 {
-        let leaves = self.leaves(ask, &ask.gives, now);
+        let given = mlearn_core::history::given_away(&ask.scaffolds).into_iter();
+        let given = given.map(|(link, share)| (link.clone(), share)).collect();
+        let leaves = self.leaves(ask, &given, now);
         let met = chance_met(&ask.need, &leaves);
         let mixed = match leaves.as_slice() {
             [only] => only.mixes.map_or(0.0, |(_, often)| often),

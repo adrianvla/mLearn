@@ -36,8 +36,8 @@ fn map() -> Map {
     map
 }
 
-fn answer(part: &Value, aid: &Value) -> Value {
-    json!({"k": "answer/1", "environment": "review", "task": "read", "rel": {"made-up": "1"}, "cue": [], "aid": aid, "parts": [part]})
+fn answer(part: &Value, scaffolds: &Value) -> Value {
+    json!({"k": "answer/1", "environment": "review", "task": "read", "rel": {"made-up": "1"}, "cue": [], "scaffolds": scaffolds, "parts": [part]})
 }
 
 fn check(name: &str, got: &str) -> Value {
@@ -54,9 +54,9 @@ fn story(slip: &EventId) -> Vec<(&'static str, i64, Value)> {
     let options: Vec<Value> = (1..=4).map(option).collect();
     let chosen = json!({"need": WORD, "got": "right", "judge": "check",
         "resp": {"chose": {"options": options, "chosen": 1}}});
-    let given = json!([{"what": "translation", "ms": 0, "gives": {WORD: "all"}}]);
+    let given = json!([{"ms": 0, "scaffold": {"kind": {"package": "translation"}, "gives": {WORD: "all"}}}]);
     let met = json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
-        "rel": {"made-up": "1"}, "occ": [{"dots": ["word"], "places": [[0, 4]]}], "aid": [],
+        "rel": {"made-up": "1"}, "occ": [{"dots": ["word"], "places": [[0, 4]]}], "scaffolds": [],
         "acts": [{"hover": {"ms": 100, "entry": 0, "lasted": 700}}]});
     let undo = json!({"k": "edit/1", "of": slip, "change": "undo"});
     let right = json!({"need": WORD, "got": "right", "judge": "check"});

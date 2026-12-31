@@ -17,12 +17,7 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
     for record in past {
         match &record.event {
             Event::Answer(answer) => {
-                for share in answer
-                    .aid
-                    .iter()
-                    .flatten()
-                    .flat_map(|aid| aid.gives.values())
-                {
+                for share in answer.given_away(None).values() {
                     found.insert(match share {
                         Share::Part => "half a hint",
                         Share::All => "given away",

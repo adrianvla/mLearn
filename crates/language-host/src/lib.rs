@@ -19,3 +19,4 @@ impl CodePolicy {
         match self { Self::MobileBundled => "mobile-bundled", Self::DesktopDownloaded => "desktop-downloaded" }
     }
 }
+pub use mlearn_language_sdk::ABI_VERSION;

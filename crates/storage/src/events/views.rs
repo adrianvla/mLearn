@@ -3,7 +3,7 @@ use super::{Names, read};
 use crate::{StorageError, candidates::marked, review_admission::FRESH};
 use mlearn_core::history::{
     Answer, Change, Dot, Edit, Event, EventId, Finding, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
-    Said, Standing, Statement, statements,
+    Said, ScaffoldKind, Standing, Statement, statements,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
@@ -328,18 +328,20 @@ pub(super) fn time(event: &Event) -> Option<i64> {
     }
 }
 
-/// The help of an answer that was shown a moment before its question.
-pub(crate) const SHOWN_BEFORE: &str = "answer-before";
-
 /// What the events say about a link, oldest first. An answer that was shown a moment ago takes the
 /// worth from a right one. Whoever misses it all the same does not know it.
 pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Statement> {
     let mut cold = records.to_vec();
     let mut is_shown = false;
     for record in &mut cold {
-        if let Event::Answer(Answer { aid: Some(aid), .. }) = &mut record.event {
-            is_shown |= aid.iter().any(|aid| aid.what == SHOWN_BEFORE);
-            aid.retain(|aid| aid.what != SHOWN_BEFORE);
+        if let Event::Answer(Answer {
+            scaffolds: Some(scaffolds),
+            ..
+        }) = &mut record.event
+        {
+            let all = scaffolds.len();
+            scaffolds.retain(|shown| shown.scaffold.kind != ScaffoldKind::SolutionBefore);
+            is_shown |= scaffolds.len() < all;
         }
     }
     if is_shown {

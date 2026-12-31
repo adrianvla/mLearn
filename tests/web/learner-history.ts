@@ -58,7 +58,7 @@ export async function learnForMonths(client: RuntimeClient, native: NativeCore, 
     for (let at = 0; at < answers; at += 1) {
       const month = at / answers;
       const luck = createHash('sha256').update(`luck-${at}`).digest()[0] / 256;
-      const body = { k: 'answer/1', environment: 'review', rel: { [english]: '1' }, cue: [], aid: [],
+      const body = { k: 'answer/1', environment: 'review', rel: { [english]: '1' }, cue: [], scaffolds: [],
         origin: { by: 'earlier', c: at + 1, t: Math.round(from + month * (until - from)), z: 0 }, task: 'asked',
         parts: [{ need: links[at % links.length], got: luck < 0.45 + 0.5 * month ? 'right' : 'wrong', judge: 'check' }] };
       save.run(createHash('sha256').update(`earlier-${at}`).digest('hex').slice(0, 32), JSON.stringify(body));

@@ -251,7 +251,7 @@ impl Brain {
     fn spoils(&self, one: &Probe, other: &Probe) -> bool {
         let names = &self.index.names;
         let shown = |probe: &Probe, link: &LinkEnd| {
-            let given = probe.ask.gives.iter();
+            let given = probe.ask.scaffolds.iter().flat_map(|shown| &shown.gives);
             let mine = given.filter(|(of, _)| names.is_same(of, link));
             mine.map(|(_, share)| *share).max()
         };

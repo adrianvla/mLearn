@@ -5,9 +5,9 @@ use crate::{
     events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
-    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
-    LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, SOLUTION, Said, Say, Share, Shown,
-    Source, Way, WaySource, WritingTag,
+    Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
+    LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, Said, Say, Scaffold, ScaffoldKind,
+    Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -193,47 +193,49 @@ fn judged(
         .collect()
 }
 
-/// The help that was there before the answer, and how much of the answer it gave away. `given` is
-/// what Review was told was shown a moment ago; any other mode only knows it of the question.
-fn aid(
-    encounter: &ReviewEncounter,
-    before: &ReviewConditions,
-    given: Option<&[LinkEnd]>,
-) -> Vec<Aid> {
-    let conditions = match &encounter.capture {
+/// What the card was like when it was answered.
+fn conditions<'a>(
+    encounter: &'a ReviewEncounter,
+    before: &'a ReviewConditions,
+) -> &'a ReviewConditions {
+    match &encounter.capture {
         Some(capture) => &capture.conditions,
         None => before,
-    };
-    let mut help: Vec<_> = conditions
-        .assistance
-        .iter()
+    }
+}
+
+/// The scaffolds that were there before the answer, and how much of it they gave away. `given` is
+/// what Review was told was shown a moment ago; any other mode only knows it of the question.
+fn scaffolds(
+    encounter: &ReviewEncounter,
+    conditions: &ReviewConditions,
+    given: Option<&[LinkEnd]>,
+) -> Vec<ShownScaffold> {
+    let assistance = conditions.assistance.iter();
+    let mut all: Vec<_> = assistance
         .map(|assistance| match assistance {
-            ReviewAssistance::Inspector => ("inspector", Share::All),
-            ReviewAssistance::PriorDisclosure => (events::SHOWN_BEFORE, Share::All),
-            ReviewAssistance::Source => ("source", Share::Part),
-            ReviewAssistance::RepeatedExposure => ("again", Share::Part),
+            ReviewAssistance::Inspector => (ScaffoldKind::Inspector, Share::All),
+            ReviewAssistance::PriorDisclosure => (ScaffoldKind::SolutionBefore, Share::All),
+            ReviewAssistance::Source => (ScaffoldKind::Source, Share::Part),
+            ReviewAssistance::RepeatedExposure => (ScaffoldKind::ShownAgain, Share::Part),
         })
         .collect();
     if encounter.capture.is_some() && conditions.revealed {
-        help.push(("answer", Share::All));
+        all.push((ScaffoldKind::Solution, Share::All));
     }
-    if !matches!(
-        conditions.delivery,
-        ReviewDelivery::NotRequired | ReviewDelivery::Completed
-    ) {
-        help.push(("not-heard-to-the-end", Share::Part));
-    }
-    let gives = |what: &str, share| {
+    let gives = |kind: &ScaffoldKind, share| {
         let targets = encounter.targets.iter().map(|target| &target.link);
-        let given = given.filter(|_| what == events::SHOWN_BEFORE);
+        let given = given.filter(|_| *kind == ScaffoldKind::SolutionBefore);
         let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
         helped.map(|link| (link.clone(), share)).collect()
     };
-    help.into_iter()
-        .map(|(what, share)| Aid {
-            what: what.into(),
+    all.into_iter()
+        .map(|(kind, share)| ShownScaffold {
             ms: 0,
-            gives: gives(what, share),
+            scaffold: Scaffold {
+                gives: gives(&kind, share),
+                kind,
+            },
         })
         .collect()
 }
@@ -327,10 +329,12 @@ impl Writing<'_> {
                 writing,
                 runs: Vec::new(),
                 occ: Vec::new(),
-                aid: vec![Aid {
-                    what: SOLUTION.into(),
+                scaffolds: vec![ShownScaffold {
                     ms: 0,
-                    gives: links.map(|link| (link, Share::All)).collect(),
+                    scaffold: Scaffold {
+                        kind: ScaffoldKind::Solution,
+                        gives: links.map(|link| (link, Share::All)).collect(),
+                    },
                 }],
                 acts: Vec::new(),
                 lost: None,
@@ -387,7 +391,13 @@ impl Writing<'_> {
         let shown: Option<Vec<LinkEnd>> = shown
             .map(|given| serde_json::from_str(&given))
             .transpose()?;
-        let help = aid(encounter, &before(self.db, encounter)?, shown.as_deref());
+        let before = before(self.db, encounter)?;
+        let conditions = conditions(encounter, &before);
+        let help = scaffolds(encounter, conditions, shown.as_deref());
+        let cut_short = !matches!(
+            conditions.delivery,
+            ReviewDelivery::NotRequired | ReviewDelivery::Completed
+        );
         let pick = pick.map(|id| EventId::parse(&id)).transpose()?;
         let make = |stamp| {
             Event::Answer(Answer {
@@ -397,7 +407,8 @@ impl Writing<'_> {
                 task: Some(admission.probe.id.clone()),
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
-                aid: Some(help),
+                scaffolds: Some(help),
+                cut_short,
                 resp: given(encounter, admission, &response.drawn),
                 ms: response.ms.clone(),
                 away: None,
@@ -443,7 +454,7 @@ impl Writing<'_> {
                 environment: Environment::Review.into(),
                 rel: releases(&admission),
                 cue: Vec::new(),
-                aid: Vec::new(),
+                scaffolds: Vec::new(),
                 said: Said::Mixed {
                     on: vec![asked.link.clone()],
                     with,

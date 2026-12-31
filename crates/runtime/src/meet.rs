@@ -2,7 +2,10 @@
 use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
 use mlearn_core::{
     Candidate, Meeting, MetThing,
-    history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Shown, Span},
+    history::{
+        Act, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Scaffold, ScaffoldKind, Share,
+        Shown, ShownScaffold, Span,
+    },
     package::{Item, ItemLink},
 };
 use mlearn_storage::Clock;
@@ -52,11 +55,10 @@ fn item_of(package: &Installed, thing: &MetThing) -> Option<Arc<Item>> {
     })
 }
 
-fn aid(what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
-    (!gives.is_empty()).then(|| Aid {
-        what: what.into(),
+fn shown(kind: ScaffoldKind, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<ShownScaffold> {
+    (!gives.is_empty()).then(|| ShownScaffold {
         ms,
-        gives,
+        scaffold: Scaffold { kind, gives },
     })
 }
 
@@ -64,7 +66,7 @@ fn aid(what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
 pub(super) fn written_around(
     package: &Installed,
     things: &[MetThing],
-) -> Result<Vec<Aid>, Failure> {
+) -> Result<Vec<ShownScaffold>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
     for thing in things {
         if thing.sound_shown
@@ -81,23 +83,26 @@ pub(super) fn written_around(
             meanings.insert(link, Share::All);
         }
     }
-    let aids = [
-        aid("sound-above", 0, sounds),
-        aid("meaning-beside", 0, meanings),
+    let all = [
+        shown(ScaffoldKind::SoundAbove, 0, sounds),
+        shown(ScaffoldKind::MeaningBeside, 0, meanings),
     ];
-    Ok(aids.into_iter().flatten().collect())
+    Ok(all.into_iter().flatten().collect())
 }
 
 /// The open Inspector shows the whole item.
-pub(super) fn inspector(item: &Item, ms: i64) -> Option<Aid> {
+pub(super) fn inspector(item: &Item, ms: i64) -> Option<ShownScaffold> {
     let links = main_links(item);
     let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
-    aid("inspector", ms, gives)
+    shown(ScaffoldKind::Inspector, ms, gives)
 }
 
 /// Everything that showed a part of a word, and what the links of the opened words are.
-fn help(package: &Installed, meeting: &Meeting) -> Result<(Vec<Aid>, Vec<Event>), Failure> {
-    let mut aids = written_around(package, &meeting.things)?;
+fn scaffolds(
+    package: &Installed,
+    meeting: &Meeting,
+) -> Result<(Vec<ShownScaffold>, Vec<Event>), Failure> {
+    let mut all = written_around(package, &meeting.things)?;
     let mut meant = Vec::new();
     let manifest = &package.manifest;
     for act in &meeting.acts {
@@ -110,9 +115,9 @@ fn help(package: &Installed, meeting: &Meeting) -> Result<(Vec<Aid>, Vec<Event>)
         };
         let links = main_links(&item).into_iter();
         meant.extend(links.map(|link| link.definition(&manifest.id, &manifest.version)));
-        aids.extend(inspector(&item, i64::from(*ms)));
+        all.extend(inspector(&item, i64::from(*ms)));
     }
-    Ok((aids, meant))
+    Ok((all, meant))
 }
 
 fn event_of(meeting: &Meeting) -> EventId {
@@ -156,7 +161,7 @@ impl Runtime {
 
     pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
         let package = self.package_met(meeting)?;
-        let (aid, meant) = help(package, meeting)?;
+        let (scaffolds, meant) = scaffolds(package, meeting)?;
         let occ = meeting.things.iter().map(|thing| {
             let (dots, cand) = match thing.candidates.as_slice() {
                 [found] => (dots(found), Vec::new()),
@@ -197,7 +202,7 @@ impl Runtime {
                 writing: meeting.writing.clone(),
                 runs: run.into_iter().collect(),
                 occ,
-                aid,
+                scaffolds,
                 acts: meeting.acts.clone(),
                 lost: None,
                 quiet: None,
@@ -281,15 +286,15 @@ mod tests {
             )
             .expect("one meeting");
         let body: Value = serde_json::from_str(&body).expect("an event");
-        let aid = body["aid"].as_array().expect("help");
-        let what: Vec<_> = aid
+        let shown = body["scaffolds"].as_array().expect("help");
+        let kinds: Vec<_> = shown
             .iter()
-            .map(|aid| aid["what"].as_str().unwrap())
+            .map(|shown| shown["scaffold"]["kind"].as_str().unwrap())
             .collect();
-        assert_eq!(what, ["meaning-beside", "inspector"]);
-        assert_eq!(aid[0]["gives"], json!({"tide:means/boat>idea": "all"}));
+        assert_eq!(kinds, ["meaning_beside", "inspector"]);
+        assert_eq!(shown[0]["scaffold"]["gives"], json!({"tide:means/boat>idea": "all"}));
         assert_eq!(
-            aid[1]["gives"],
+            shown[1]["scaffold"]["gives"],
             json!({"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"})
         );
     }
@@ -306,7 +311,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 1,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 2,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
@@ -339,8 +344,8 @@ mod tests {
             .query_row("SELECT body FROM event", [], |row| row.get(0))
             .expect("one meeting");
         let body: Value = serde_json::from_str(&body).expect("an event");
-        let given = json!([{"what": "sound-above", "ms": 0, "gives": {"bells:read/tower>sound": "all"}}]);
-        assert_eq!(body["aid"], given);
+        let given = json!([{"ms": 0, "scaffold": {"kind": "sound_above", "gives": {"bells:read/tower>sound": "all"}}}]);
+        assert_eq!(body["scaffolds"], given);
     }
 
     #[test]

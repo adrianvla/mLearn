@@ -87,7 +87,6 @@ mod tests {
         history::{Dot, Event, EventId, LinkEnd, LinkUse, Need, Record},
     };
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     const DAY: i64 = 86_400_000;
     const NOW: i64 = 1_800_000_000_000;
@@ -103,7 +102,7 @@ mod tests {
 
     fn answer(number: usize, days_ago: i64, got: &str) -> Record {
         let event = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [],
-            "aid": [], "task": "asked",
+            "scaffolds": [], "task": "asked",
             "origin": {"by": "here", "c": number + 1, "t": NOW - days_ago * DAY, "z": 0},
             "parts": [{"need": link(number, "sense"), "got": got, "judge": "self"}]});
         Record {
@@ -121,7 +120,7 @@ mod tests {
                     of: link(number, part),
                     number: None,
                 }),
-                gives: BTreeMap::new(),
+                scaffolds: Vec::new(),
                 options: 0,
                 lures: Vec::new(),
             },

@@ -106,7 +106,7 @@ export async function anHourLater(native: NativeCore, last: 'met/1' | 'answer/1'
   try {
     // What was on a page is saved when the learner leaves it.
     const saved = db.prepare(`SELECT count(*) AS count FROM event
-      WHERE json_extract(body,'$.k')=? AND json_extract(body,'$.aid[0].what') IS NOT 'solution'`);
+      WHERE json_extract(body,'$.k')=? AND json_extract(body,'$.scaffolds[0].scaffold.kind') IS NOT 'solution'`);
     await expect.poll(() => saved.get(last)?.count).toBeGreaterThan(0);
     db.exec(`UPDATE event SET body=json_set(body,'$.stamp.t',json_extract(body,'$.stamp.t')-3700000)
         WHERE json_extract(body,'$.k')='met/1';

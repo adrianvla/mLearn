@@ -100,9 +100,13 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
         raw: None,
     });
     let parts = parts.collect();
-    let aid = match dice.below(4) {
-        0 => json!([{"what": "hint", "ms": 0, "gives": {"x:a>e": "part"}}]),
-        1 => json!([{"what": "hint", "ms": 0, "gives": {"x:new>e": "all"}}]),
+    let scaffolds = match dice.below(4) {
+        0 => {
+            json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"x:a>e": "part"}}}])
+        }
+        1 => {
+            json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"x:new>e": "all"}}}])
+        }
         _ => json!([]),
     };
     Event::Answer(Answer {
@@ -117,7 +121,8 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
             span: None,
             writing: None,
         }],
-        aid: Some(serde_json::from_value(aid).expect("help")),
+        scaffolds: Some(serde_json::from_value(scaffolds).expect("help")),
+        cut_short: false,
         resp: None,
         ms: None,
         away: None,
@@ -143,7 +148,7 @@ fn say(dice: &mut Dice, stamp: Stamp) -> Event {
         environment: Environment::Reader.into(),
         rel: releases(),
         cue: vec![],
-        aid: vec![],
+        scaffolds: vec![],
         said,
     })
 }
@@ -390,7 +395,7 @@ fn say_known(device: &Device, id: &str, t: i64) -> EventId {
             environment: Environment::Reader.into(),
             rel: releases(),
             cue: vec![],
-            aid: vec![],
+            scaffolds: vec![],
             said,
         })
     };
@@ -501,7 +506,7 @@ fn give(device: &Device, name: &str, at: i64, got: Got) -> EventId {
     let id = EventId::of("give", &[name]);
     let make = |stamp| {
         let event = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "task": "q", "cue": [],
-            "aid": [], "origin": stamp, "parts": [{"need": "x:a>e", "got": got, "judge": "self"}]});
+            "scaffolds": [], "origin": stamp, "parts": [{"need": "x:a>e", "got": got, "judge": "self"}]});
         Event::parse(&event.to_string()).expect("an answer")
     };
     let clock = Clock {

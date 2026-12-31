@@ -6,7 +6,7 @@ mod kept;
 mod views;
 pub(crate) use answers::given;
 pub(crate) use views::{
-    SHOWN_BEFORE, abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
+    abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
 };
 
 #[cfg(test)]

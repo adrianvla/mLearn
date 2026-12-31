@@ -111,7 +111,7 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
             environment: Environment::Reader.into(),
             rel: releases(),
             cue: vec![],
-            aid: vec![],
+            scaffolds: vec![],
             said: said(on),
         })
     };
@@ -1676,7 +1676,7 @@ fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
     let asked = link("ferry");
     let make = |stamp| {
         let answer = json!({"k": "answer/1", "origin": stamp, "environment": "ferry",
-            "rel": releases(), "task": "q", "cue": [], "aid": [],
+            "rel": releases(), "task": "q", "cue": [], "scaffolds": [],
             "parts": [{"need": asked, "got": "right", "judge": "check"}]});
         Event::parse(&answer.to_string()).unwrap()
     };
@@ -1710,7 +1710,8 @@ fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
         task: Some("meaning".into()),
         session: None,
         cue: vec![],
-        aid: Some(vec![]),
+        scaffolds: Some(vec![]),
+        cut_short: false,
         resp: None,
         ms: None,
         away: None,

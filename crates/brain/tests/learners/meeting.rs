@@ -7,7 +7,7 @@ use super::{
 };
 use mlearn_core::{
     Environment,
-    history::{Act, Aid, Met, Occurrence, Run, Share, Source},
+    history::{Act, Met, Occurrence, Run, Scaffold, ScaffoldKind, Share, ShownScaffold, Source},
 };
 use std::collections::BTreeMap;
 
@@ -71,11 +71,13 @@ impl Story<'_> {
             });
         }
         let end = occ.len() as i64 * 5_000;
-        let aid = Aid {
-            what: "translation".to_owned(),
+        let translation = (!gives.is_empty()).then(|| ShownScaffold {
             ms: 0,
-            gives,
-        };
+            scaffold: Scaffold {
+                kind: ScaffoldKind::MeaningBeside,
+                gives,
+            },
+        });
         let met = Met {
             stamp: self.pen.stamp(DESK, now),
             environment: if watching {
@@ -95,11 +97,7 @@ impl Story<'_> {
                 shown: (0, end as u32),
             }],
             occ,
-            aid: if aid.gives.is_empty() {
-                Vec::new()
-            } else {
-                vec![aid]
-            },
+            scaffolds: translation.into_iter().collect(),
             acts,
             lost: self.dice.chance(0.1).then(|| "window".to_owned()),
             quiet: Some(self.dice.below(4) as u32),

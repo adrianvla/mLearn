@@ -822,7 +822,7 @@ fn each_side_of_a_card_counts_for_what_it_shows() {
             Some(alike) => alike.iter().map(tests).collect(),
             None => BTreeSet::from([tests(need)]),
         };
-        let helped = answer["aid"].as_array().is_some_and(|aid| !aid.is_empty());
+        let helped = answer["scaffolds"].as_array().is_some_and(|shown| !shown.is_empty());
         // A word in kana shows how it sounds by itself, so nothing more is given away.
         if *form != note.values[1] {
             let side = sides.entry(ord).or_default();
@@ -913,8 +913,8 @@ fn the_reading_of_the_note_decides_what_was_heard() {
                     .map(|link| link.as_str().unwrap().to_owned()),
             ),
         }
-        for aid in answer["aid"].as_array().unwrap() {
-            links.extend(aid["gives"].as_object().unwrap().keys().cloned());
+        for shown in answer["scaffolds"].as_array().unwrap() {
+            links.extend(shown["scaffold"]["gives"].as_object().unwrap().keys().cloned());
         }
         for link in links {
             if link.contains("heard/") || link.contains("reading/") {
@@ -1701,7 +1701,7 @@ fn stub(described: &Value) -> BundledPlugin {
     // The name of the call begins at byte 15 of what it is given.
     let code = wat::parse_str(format!(
         r#"(module (memory (export "memory") 32) {data}
-        (func (export "mlearn_abi_version") (result i32) i32.const 1)
+        (func (export "mlearn_abi_version") (result i32) i32.const 2)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
@@ -1721,7 +1721,7 @@ fn stub(described: &Value) -> BundledPlugin {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(&code))
     };
-    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 1,
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 2,
         "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
@@ -2176,7 +2176,7 @@ fn a_hint_on_the_front_leaves_the_help_open() {
     let answers = copied(profile.path());
     assert_eq!(answers.len(), made.reviews());
     for answer in answers.values() {
-        assert!(answer.get("aid").is_none(), "{answer}");
+        assert!(answer.get("scaffolds").is_none(), "{answer}");
     }
     // So they set no state, however many of them were right.
     assert_eq!(states(profile.path()), BTreeMap::new());

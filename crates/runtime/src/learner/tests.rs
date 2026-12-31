@@ -120,14 +120,14 @@ fn answered(root: &Path, name: &str, link: &LinkEnd, at: i64, got: &str) {
 }
 
 /// The same with the help there was, and with more about how it was answered.
-fn answer_as(root: &Path, name: &str, at: i64, aid: Value, link: &LinkEnd, more: Value) {
+fn answer_as(root: &Path, name: &str, at: i64, scaffolds: Value, link: &LinkEnd, more: Value) {
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
     let mut part = json!({"need": link, "got": "right", "judge": "self"});
     for (key, value) in more.as_object().unwrap() {
         part[key] = value.clone();
     }
     let make = |stamp: Stamp| {
-        let answer = json!({"k": "answer/1", "environment": "review", "rel": {TIDE: "1"}, "cue": [], "aid": aid,
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {TIDE: "1"}, "cue": [], "scaffolds": scaffolds,
             "origin": stamp, "task": "old", "parts": [part]});
         Event::parse(&answer.to_string()).unwrap()
     };
@@ -542,7 +542,7 @@ fn a_word_that_was_asked_but_never_recalled_is_not_called_unasked() {
         link("wave", "sign"),
     );
     let by_hand = json!({"way": "worked_out", "by": "learner"});
-    let shown = json!([{"what": "hint", "ms": 0, "gives": {helped.to_string(): "all"}}]);
+    let shown = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {helped.to_string(): "all"}}}]);
     for days in [30, 20, 10] {
         let at = now_ms() - days * DAY;
         let name = format!("{days}");
@@ -746,8 +746,8 @@ fn a_miss_counts_although_its_answer_was_just_shown() {
         let mut practice = Review { app: &app, session };
         assert_eq!(practice.links(), [asked.clone()]);
         practice.answer("missed");
-        let helps = saved(path, "answer/1").pop().unwrap()["aid"].clone();
-        assert_eq!(helps[0]["what"], "answer-before", "the help stays named");
+        let helps = saved(path, "answer/1").pop().unwrap()["scaffolds"].clone();
+        assert_eq!(helps[0]["scaffold"]["kind"], "solution_before", "the help stays named");
         assert_eq!(state(), "unknown", "elsewhere: {is_elsewhere}");
         assert_eq!(grounds(&app, &asked).1["got"], "wrong");
         let query = json!({"link": asked, "after": null});
@@ -1586,7 +1586,7 @@ fn neither_a_large_map_nor_likely_mix_ups_move_a_number() {
         .map(|at| {
             let word = at * 7 % answered_words;
             let got = if at % 6 == 0 { "wrong" } else { "right" };
-            let answer = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [], "scaffolds": [],
                 "origin": {"by": "here", "c": at + 1, "t": at as i64 * DAY / 5, "z": 0}, "task": "asked",
                 "parts": [{"need": format!("x:{word}/sense>end"), "got": got, "judge": "check"}]});
             Record {
@@ -1716,8 +1716,8 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     review.answer("fluent");
     let saved = saved(profile.path(), "answer/1");
     assert_eq!(
-        saved[0]["aid"],
-        json!([{"what": "answer-before", "ms": 0, "gives": {given[0].to_string(): "all"}}])
+        saved[0]["scaffolds"],
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {given[0].to_string(): "all"}}}])
     );
 
     // Neither what the learner sees nor the brain takes the sound for proven.
@@ -1753,7 +1753,7 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
     let copy = |link: &LinkEnd, first: i64, days_ago: i64, count: i64| {
         let answers = (first..first + count).map(|at| {
             let t = now_ms() - days_ago * DAY + at * 1_000;
-            let answer = json!({"k": "answer/1", "environment": "outside", "rel": {TIDE: "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "outside", "rel": {TIDE: "1"}, "cue": [], "scaffolds": [],
                 "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
                 "item": {"item": format!("card-{}", at % 10), "question": "old"},
                 "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});

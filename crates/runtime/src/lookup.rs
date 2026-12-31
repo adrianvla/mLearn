@@ -171,15 +171,15 @@ impl Runtime {
             t: now_ms(),
             z: tap.minutes_east,
         };
-        let mut aid = written_around(package, std::slice::from_ref(&tap.thing))?;
-        aid.extend(inspector(item, 0));
+        let mut scaffolds = written_around(package, std::slice::from_ref(&tap.thing))?;
+        scaffolds.extend(inspector(item, 0));
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
                 environment: tap.environment.into(),
                 rel: [(manifest.id.clone(), manifest.version.clone())].into(),
                 cue: tap.cue.clone(),
-                aid,
+                scaffolds,
                 said,
             })
         };
@@ -241,11 +241,11 @@ mod tests {
         let body: Value = serde_json::from_str(&body).expect("an event");
         assert_eq!(body["environment"], "watch");
         assert_eq!(
-            body["aid"],
+            body["scaffolds"],
             json!([
-                {"what": "meaning-beside", "ms": 0, "gives": {"tide:means/boat>idea": "all"}},
-                {"what": "inspector", "ms": 0,
-                    "gives": {"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"}}
+                {"ms": 0, "scaffold": {"kind": "meaning_beside", "gives": {"tide:means/boat>idea": "all"}}},
+                {"ms": 0, "scaffold": {"kind": "inspector",
+                    "gives": {"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"}}}
             ])
         );
     }
@@ -326,7 +326,7 @@ mod tests {
                 environment: Environment::Reader.into(),
                 rel: [("example.tide".into(), "0".into())].into(),
                 cue: Vec::new(),
-                aid: Vec::new(),
+                scaffolds: Vec::new(),
                 said: Said::Known(before.clone()),
             })
         };

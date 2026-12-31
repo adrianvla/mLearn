@@ -120,7 +120,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
             ["meaning", "reading"].map(|ability| (tested(name, ability).to_string(), "all".into()));
         let gives: serde_json::Map<_, _> = gives.into_iter().collect();
         assert_eq!(
-            solution["aid"][0]["gives"],
+            solution["scaffolds"][0]["scaffold"]["gives"],
             serde_json::Value::Object(gives)
         );
     }

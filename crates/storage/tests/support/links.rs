@@ -24,7 +24,7 @@ pub fn say(store: &mut ProfileStore, command: &str, link: LinkEnd, known: Option
             environment: Environment::Reader.into(),
             rel: [("x".to_owned(), "1".to_owned())].into(),
             cue: vec![],
-            aid: vec![],
+            scaffolds: vec![],
             said,
         })
     };

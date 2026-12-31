@@ -1,7 +1,7 @@
 //! What the events say about one link or one dot. These rules can improve later
 //! without touching an event.
 use super::{
-    Act, Aid, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Met,
+    Act, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Met,
     Need, Occurrence, Place, Said, Share, Way, WaySource,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -355,23 +355,14 @@ impl Reading<'_> {
             .collect()
     }
 
-    /// Help that came before this part was answered, or whose order is not known.
-    fn aids(&self, part: &Counted<'_>) -> impl Iterator<Item = &Aid> {
-        let ms = part.ms.map(i64::from);
-        let aids = self.answer.aid.as_deref().unwrap_or_default();
-        aids.iter()
-            .filter(move |aid| ms.is_none_or(|ms| aid.ms <= ms))
-    }
-
     /// How much of a link was given away. A link that only a correction names counts as
     /// helped if there was any help, because nobody recorded what it gave for that link.
     fn share(&self, part: &Counted<'_>, link: &LinkUse) -> Option<Share> {
-        let told = self
-            .aids(part)
-            .flat_map(|aid| &aid.gives)
-            .filter(|(of, _)| self.names.is_same(of, &link.of))
-            .map(|(_, share)| *share)
-            .max();
+        let given = self.answer.given_away(part.ms);
+        let mine = given
+            .into_iter()
+            .filter(|(of, _)| self.names.is_same(of, &link.of));
+        let told = mine.map(|(_, share)| share).max();
         let is_new = part.corrected.is_some_and(|was| {
             !was.is_some_and(|was| {
                 was.uses()
@@ -379,14 +370,14 @@ impl Reading<'_> {
                     .any(|old| self.names.is_same(&old.of, &link.of))
             })
         });
-        told.or_else(|| (is_new && self.aids(part).next().is_some()).then_some(Share::Part))
+        told.or_else(|| (is_new && self.answer.is_helped(part.ms)).then_some(Share::Part))
     }
 
     fn help(&self, part: &Counted<'_>, links: &[&LinkUse]) -> Option<Option<Share>> {
         let share = links.iter().filter_map(|link| self.share(part, link)).max();
         share
             .map(Some)
-            .or_else(|| self.answer.aid.is_none().then_some(None))
+            .or_else(|| self.answer.scaffolds.is_none().then_some(None))
     }
 }
 

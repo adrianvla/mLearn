@@ -341,8 +341,6 @@ fn main() {
         history::LinkEnd::decl(),
         history::WritingTag::decl(),
         history::Shown::decl(),
-        history::Share::decl(),
-        history::Aid::decl(),
         history::Timing::decl(),
         history::EndMeaning::decl(),
         history::KnowledgeState::decl(),

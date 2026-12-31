@@ -1,7 +1,6 @@
 //! Questions, built only from what a package would say.
 use mlearn_brain::{Ask, Inference, Map, Probe};
-use mlearn_core::history::{All, Any, LinkEnd, LinkUse, Need, Share};
-use std::collections::BTreeMap;
+use mlearn_core::history::{All, Any, LinkEnd, LinkUse, Need, Scaffold, ScaffoldKind, Share};
 
 fn one(link: &LinkEnd) -> Need {
     Need::Link(LinkUse {
@@ -23,7 +22,7 @@ fn probe(map: &Map, first: &LinkEnd, task: &str, need: Need, minutes: f64) -> Pr
         about: ability.about.clone(),
         ask: Ask {
             need,
-            gives: BTreeMap::new(),
+            scaffolds: Vec::new(),
             options: 0,
             lures: Vec::new(),
         },
@@ -47,7 +46,10 @@ pub fn choice(map: &Map, link: &LinkEnd, options: u32, lures: Vec<LinkEnd>) -> P
 
 /// Help on screen gives away `share` of `link`.
 pub fn with_help(mut probe: Probe, link: &LinkEnd, share: Share) -> Probe {
-    probe.ask.gives.insert(link.clone(), share);
+    probe.ask.scaffolds.push(Scaffold {
+        kind: ScaffoldKind::Package("help".to_owned()),
+        gives: [(link.clone(), share)].into(),
+    });
     probe
 }
 

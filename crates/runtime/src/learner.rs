@@ -358,9 +358,10 @@ impl Mind {
                         Some(_) => met.from.id.as_str(),
                         None => record.id.as_str(),
                     };
-                    for aid in &met.aid {
-                        let given = aid.gives.iter().filter(|(_, share)| **share == Share::All);
-                        let at = met.stamp.t.saturating_add(aid.ms);
+                    for shown in &met.scaffolds {
+                        let given = shown.scaffold.gives.iter();
+                        let given = given.filter(|(_, share)| **share == Share::All);
+                        let at = met.stamp.t.saturating_add(shown.ms);
                         self.shown
                             .extend(given.map(|(link, _)| (at, link.clone(), of.into())));
                     }
@@ -1145,8 +1146,9 @@ fn review() -> Moment {
 fn given_away(probes: &[Probe], choice: &Choice) -> Vec<LinkEnd> {
     let asked = choice.ask.iter().map(|&at| &probes[at].ask);
     let links = asked.flat_map(|ask| {
+        let given = mlearn_core::history::given_away(&ask.scaffolds);
         let uses = ask.need.uses().into_iter().map(|link| &link.of);
-        uses.filter(|link| ask.gives.get(link) == Some(&Share::All))
+        uses.filter(move |link| given.get(link) == Some(&Share::All))
     });
     links.cloned().collect()
 }

@@ -16,7 +16,7 @@ interface Met {
   readonly from: { readonly id: string; readonly revision: string };
   readonly occ: readonly { readonly dots?: readonly string[]; readonly cand?: readonly (readonly string[])[]; readonly places: readonly [number, number][]; readonly when?: readonly [number, number] }[];
   readonly acts: readonly { readonly open?: { readonly entry: number }; readonly replay?: { readonly source: readonly [number, number] } }[];
-  readonly aid: readonly { readonly what: string; readonly gives: Record<string, string> }[];
+  readonly scaffolds: readonly { readonly scaffold: { readonly kind: string; readonly gives: Record<string, string> } }[];
 }
 
 /** What the history of a profile holds, read beside the running app. */
@@ -70,8 +70,8 @@ test('a watched film leaves what was met, looked up and played again, and no sta
     expect(first.occ.map(entry => entry.places)).toEqual([[[0, 3]], [[4, 7]]]);
     expect(first.occ[0].when).toEqual([0, 10_000]);
     expect(first.acts.map(act => act.open?.entry)).toEqual([0]);
-    expect(first.aid.map(aid => aid.what)).toEqual(['inspector']);
-    expect(Object.keys(first.aid[0].gives).length).toBeGreaterThan(0);
+    expect(first.scaffolds.map(shown => shown.scaffold.kind)).toEqual(['inspector']);
+    expect(Object.keys(first.scaffolds[0].scaffold.gives).length).toBeGreaterThan(0);
     const replay = second.acts.find(act => act.replay)?.replay;
     expect(replay?.source.map(ms => Math.round(ms / 1000))).toEqual([22, 25]);
     // Meeting and looking up say nothing about what the learner knows.
@@ -106,8 +106,8 @@ test('a word called Known in Watch is saved with where that was and the meaning 
 
     const [said] = history(nativeCore.profile, 'say/1');
     expect(said.environment).toBe('watch');
-    const beside = said.aid.find((aid: { what: string }) => aid.what === 'meaning-beside');
-    expect(Object.keys(beside?.gives ?? {})).toEqual([said.said.known]);
+    const beside = said.scaffolds.find((shown: { scaffold: { kind: string } }) => shown.scaffold.kind === 'meaning_beside');
+    expect(Object.keys(beside?.scaffold.gives ?? {})).toEqual([said.said.known]);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -156,7 +156,7 @@ test('a reply that was read leaves its words once, and what the learner wrote le
   expect(JSON.stringify(reply.occ)).toContain('wordnet:child');
   expect(JSON.stringify(reply.occ)).not.toContain('zebra');
   expect(reply.acts.filter(act => act.open)).toHaveLength(1);
-  expect(reply.aid.map(aid => aid.what)).toContain('inspector');
+  expect(reply.scaffolds.map(shown => shown.scaffold.kind)).toContain('inspector');
   const word = await client.lookUp({ packageId: english, expectedRevision: null, item: 'wordnet:child', seen: [] });
   expect(word.states).toEqual([]);
 });
@@ -186,7 +186,7 @@ test('a word that Watch opens again for a saved card was looked up again @watch 
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
     await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['watch', 'watch']);
     const again = met(nativeCore.profile).filter(event => event.acts.some(act => act.open)).at(-1);
-    expect(again?.aid.map(aid => aid.what)).toContain('inspector');
+    expect(again?.scaffolds.map(shown => shown.scaffold.kind)).toContain('inspector');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

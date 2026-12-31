@@ -1,7 +1,7 @@
 //! What the language package and the app tell the brain. Every name is opaque.
 use mlearn_core::{
     Environment,
-    history::{Dot, LinkEnd, Need, Share},
+    history::{Dot, LinkEnd, Need, Scaffold},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -68,9 +68,9 @@ pub struct Confusion {
 #[serde(deny_unknown_fields)]
 pub struct Ask {
     pub need: Need,
-    /// What is on screen while it is asked, by the links it gives away.
+    /// What is on screen while it is asked.
     #[serde(default)]
-    pub gives: BTreeMap<LinkEnd, Share>,
+    pub scaffolds: Vec<Scaffold>,
     /// How many options there are to choose from. 0: the learner makes the answer.
     #[serde(default)]
     pub options: u32,

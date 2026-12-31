@@ -219,7 +219,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
             .or_insert_with_key(|link| statements(link, &index.names, &about));
     }
     let mut single = BTreeSet::new();
-    let is_mixed = parts.len() > 1 && answer.aid.as_ref().is_some_and(|aid| !aid.is_empty());
+    let is_mixed = parts.len() > 1 && answer.is_helped(None);
     for (number, part) in parts.iter().enumerate() {
         let Some((grade, right)) = graded(part.got) else {
             continue;

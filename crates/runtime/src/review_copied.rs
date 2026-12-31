@@ -5,8 +5,8 @@ use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
     Environment, ImportedReview, Material, ReviewDirection,
     history::{
-        Aid, Answer, Any, Event, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin,
-        Part, Share, Shown, Timing, Understood,
+        Answer, Any, Event, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin, Part,
+        Scaffold, ScaffoldKind, Share, Shown, ShownScaffold, Timing, Understood,
     },
 };
 use mlearn_storage::review_key;
@@ -19,7 +19,7 @@ const RECORDING: &str = "front";
 struct Tested<'a> {
     question: &'a Asked,
     need: Need,
-    aid: Option<Vec<Aid>>,
+    scaffolds: Option<Vec<ShownScaffold>>,
 }
 
 fn link(question: &Asked) -> Option<&LinkEnd> {
@@ -88,16 +88,14 @@ impl Questions<'_> {
         let only = |text: &str| texts.iter().all(|line| says(text, line));
         let in_sentence = !phrase.is_empty() && texts.iter().any(|line| line.contains(phrase));
         let help = |gives: BTreeMap<LinkEnd, Share>| {
-            let aid = Aid {
-                what: "front".into(),
+            let front = (!gives.is_empty()).then(|| ShownScaffold {
                 ms: 0,
-                gives,
-            };
-            if aid.gives.is_empty() {
-                Vec::new()
-            } else {
-                vec![aid]
-            }
+                scaffold: Scaffold {
+                    kind: ScaffoldKind::CardFront,
+                    gives,
+                },
+            });
+            front.into_iter().collect::<Vec<_>>()
         };
         let seen = |question: &Asked| {
             let mut targets = question
@@ -122,11 +120,11 @@ impl Questions<'_> {
         };
         // Nobody knows whether a hint was opened, so nobody knows whether there was help.
         let has_hint = has("hint");
-        let known = |question, need, aid| {
+        let known = |question, need, scaffolds| {
             Some(Tested {
                 question,
                 need,
-                aid: (!has_hint).then_some(aid),
+                scaffolds: (!has_hint).then_some(scaffolds),
             })
         };
         match (has_phrase, has_meaning, has_sound) {
@@ -163,7 +161,7 @@ impl Questions<'_> {
                 Some(Tested {
                     question: all.into_iter().next()?,
                     need: self.any(&links),
-                    aid: None,
+                    scaffolds: None,
                 })
             }
         }
@@ -240,7 +238,7 @@ impl LanguageWork {
             let Tested {
                 question,
                 need,
-                aid,
+                scaffolds,
             } = questions.tested(material, review.front.as_deref())?;
             let raw = serde_json::json!({
                 "rating": review.rating, "days": review.interval_days, "card": review.card,
@@ -270,7 +268,8 @@ impl LanguageWork {
                 task: Some(question.probe.id.clone()),
                 session: None,
                 cue: review.front.clone().unwrap_or_default(),
-                aid,
+                scaffolds,
+                cut_short: false,
                 resp: None,
                 ms: (review.duration_ms > 0).then_some(Timing {
                     answered: review.duration_ms,

@@ -190,13 +190,13 @@ fn part(need: &str, got: &str, judge: &str) -> Value {
     json!({"need": need, "got": got, "judge": judge})
 }
 
-fn answer(stamp: &Value, aid: &Value, parts: &Value) -> Value {
+fn answer(stamp: &Value, scaffolds: &Value, parts: &Value) -> Value {
     json!({"k": "answer/1", "origin": stamp, "environment": "review", "rel": {"x": "1"}, "task": "q",
-           "cue": [{"ch": "text", "v": "a"}], "aid": aid, "parts": parts})
+           "cue": [{"ch": "text", "v": "a"}], "scaffolds": scaffolds, "parts": parts})
 }
 
 fn say(stamp: &Value, said: &Value) -> Value {
-    json!({"k": "say/1", "stamp": stamp, "environment": "reader", "rel": {"x": "1"}, "cue": [], "aid": [], "said": said})
+    json!({"k": "say/1", "stamp": stamp, "environment": "reader", "rel": {"x": "1"}, "cue": [], "scaffolds": [], "said": said})
 }
 
 fn edit(stamp: &Value, of: &str, change: &Value) -> Value {
@@ -267,15 +267,15 @@ fn time_alone_never_changes_a_state() {
 
 #[test]
 fn help_and_near_misses_never_set_a_state() {
-    let helped = json!([{"what": "sentence", "ms": 0, "gives": {LINK: "part"}}]);
+    let helped = json!([{"ms": 0, "scaffold": {"kind": {"package": "sentence"}, "gives": {LINK: "part"}}}]);
     let known = ("known", say(&stamp("A", 1, 0), &json!({"known": LINK})));
-    for (aid, got) in [
+    for (scaffolds, got) in [
         (&helped, "right"),
         (&helped, "wrong"),
         (&json!([]), "part"),
         (&json!([]), "shaky"),
     ] {
-        let later = answer(&stamp("A", 2, DAY), aid, &json!([part(LINK, got, "check")]));
+        let later = answer(&stamp("A", 2, DAY), scaffolds, &json!([part(LINK, got, "check")]));
         assert_eq!(
             state(&[("later", later.clone())]),
             KnowledgeState::Untracked,
@@ -303,7 +303,7 @@ fn an_answer_whose_help_is_unknown_sets_no_state() {
             state(&[("copied", copied.clone())]),
             KnowledgeState::Untracked
         );
-        copied.as_object_mut().unwrap().remove("aid");
+        copied.as_object_mut().unwrap().remove("scaffolds");
         assert_eq!(
             state(&[("copied", copied)]),
             KnowledgeState::Untracked,
@@ -314,10 +314,10 @@ fn an_answer_whose_help_is_unknown_sets_no_state() {
 
 #[test]
 fn help_after_the_answer_was_given_does_not_count() {
-    let aid = json!([{"what": "inspector", "ms": 5000, "gives": {LINK: "all"}}]);
+    let inspected = json!([{"ms": 5000, "scaffold": {"kind": "inspector", "gives": {LINK: "all"}}}]);
     let mut event = answer(
         &stamp("A", 1, 0),
-        &aid,
+        &inspected,
         &json!([part(LINK, "right", "check")]),
     );
     event["ms"] = json!({"answered": 2000});
@@ -466,7 +466,7 @@ fn malformed_events_are_refused_with_a_reason() {
     );
     let meeting = |occ: Value| {
         json!({"k": "met/1", "stamp": stamp("A", 1, 0), "environment": "reader",
-        "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"}, "occ": occ, "aid": [], "acts": []})
+        "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"}, "occ": occ, "scaffolds": [], "acts": []})
     };
     let with = |field: &str, value: Value| {
         let mut event = good.clone();

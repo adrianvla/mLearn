@@ -9,7 +9,7 @@ use crate::{
 use mlearn_brain::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
-    history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
+    history::{Dot, Event, LinkEnd, LinkUse, Need, Scaffold, ScaffoldKind, Share},
     package::{Bridge, Description, LinksRequest},
 };
 use mlearn_storage::{Candidate, Planned, ProfileStore};
@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 4;
+const TOLD: u32 = 5;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -413,15 +413,21 @@ impl Askable {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
         for at in questions {
             let question = self.question(at);
-            let mut gives: BTreeMap<_, _> = question
-                .gives
-                .iter()
+            let given = question.gives.iter();
+            let mut scaffolds = vec![Scaffold {
+                kind: ScaffoldKind::Cue,
+                gives: given.map(|link| (link.clone(), Share::All)).collect(),
+            }];
+            let parts = question.parts.iter().map(|part| &part.link);
+            let before: BTreeMap<_, _> = parts
+                .filter(|link| shown.contains(*link))
                 .map(|link| (link.clone(), Share::All))
                 .collect();
-            for part in &question.parts {
-                if shown.contains(&part.link) {
-                    gives.insert(part.link.clone(), Share::All);
-                }
+            if !before.is_empty() {
+                scaffolds.push(Scaffold {
+                    kind: ScaffoldKind::SolutionBefore,
+                    gives: before,
+                });
             }
             // One cue is one encounter: two of them could each give the answer to both.
             let Ok(about) = Dot::parse(&question.probe) else {
@@ -437,7 +443,7 @@ impl Askable {
                             of: part.link.clone(),
                             number: None,
                         }),
-                        gives: gives.clone(),
+                        scaffolds: scaffolds.clone(),
                         options: question.options,
                         lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
