@@ -10,7 +10,7 @@ import { useInteractionState, type InteractionState } from '@mlearn/ui/interacti
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
-import { interactionFeedback } from '@mlearn/ui/capability';
+import { interactionFeedback } from '@mlearn/ui/style-part';
 import { surface } from '@mlearn/ui/surface';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));

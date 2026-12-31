@@ -2,7 +2,7 @@ import { Image, Platform, Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
-import { compose, interactionFeedback, pressMotion } from './primitives/Capability';
+import { compose, interactionFeedback, pressMotion } from './primitives/StylePart';
 import { indicator, surface, surfaceInteraction } from './primitives/Surface';
 import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';

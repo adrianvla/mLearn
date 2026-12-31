@@ -3,7 +3,7 @@ import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
 import { extendedHit, pointerLayout } from './primitives/PointerLayout';
 import { pill, shape, surface as roleSurface, surfaceInteraction } from './primitives/Surface';
-import { compose, interactionFeedback, pressMotion } from './primitives/Capability';
+import { compose, interactionFeedback, pressMotion } from './primitives/StylePart';
 import { black, css, layer, legibleOn, parseHex, white } from './primitives/Contrast';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'

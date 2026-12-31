@@ -1,5 +1,5 @@
 import type { ResolvedTheme } from '@mlearn/theme';
-import { compose, interactionFeedback, pressMotion } from '../../../packages/ui/src/primitives/Capability';
+import { compose, interactionFeedback, pressMotion } from '../../../packages/ui/src/primitives/StylePart';
 import { surfaceInteraction } from '../../../packages/ui/src/primitives/Surface';
 
 declare const theme: ResolvedTheme;

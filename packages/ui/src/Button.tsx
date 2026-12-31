@@ -9,7 +9,7 @@ import { BackdropLayer } from './primitives/BackdropLayer';
 import { ControlGround } from './primitives/ControlGround';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
-import { chainHandlers, tooltipContent } from './primitives/Capability';
+import { chainHandlers, tooltipContent } from './primitives/StylePart';
 import { useFormFactor } from './primitives/FormFactor';
 import { Words, type Learned } from './primitives/Text';
 import type { InWriting } from './primitives/Writing';

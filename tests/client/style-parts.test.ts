@@ -6,7 +6,7 @@ import { contrast, parseHex } from '../../packages/ui/src/primitives/Contrast';
 import type { InteractionState } from '../../packages/ui/src/primitives/InteractionState';
 import {
   chainHandlers, compose, interactionFeedback, interactionFlags, pressMotion, tooltipContent, type StyleFragment,
-} from '../../packages/ui/src/primitives/Capability';
+} from '../../packages/ui/src/primitives/StylePart';
 import { surfaceInteraction, surfaceState, pill } from '../../packages/ui/src/primitives/Surface';
 
 const theme = resolveTheme(initialTheme);
@@ -44,7 +44,7 @@ test('press motion follows the pressed flag in every state, a forced disabled pr
     { transform: [{ scale: 0.99 }] });
 });
 
-test('the surface capability shows the role or pill hover while hovered or pressed, a press with no hover included', () => {
+test('the surface style part shows the role or pill hover while hovered or pressed, a press with no hover included', () => {
   const pressed = { _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } };
   const expected = (state: InteractionState, hover: StyleFragment): StyleFragment => {
     // A touch press, or a forced Pressed in the gallery, has no hover: it still needs a surface.
@@ -175,7 +175,7 @@ test('a control that is open rests set in and still answers the pointer and a pr
   }
 });
 
-test('the control capabilities own disjoint style keys in every state, so their order cannot change a result', () => {
+test('the control style parts own disjoint style keys in every state, so their order cannot change a result', () => {
   for (const state of everyState) {
     const surface = surfaceInteraction(theme, state, { pill: { tone: 'negative' } }).style;
     const motion = pressMotion(state).style;
@@ -194,7 +194,7 @@ test('compose layers later fragments over earlier ones and merges their web styl
   assert.deepEqual(compose(), {});
 });
 
-test('chained handlers run the capability first, then the caller with the event', () => {
+test('chained handlers run the style part first, then the caller with the event', () => {
   const calls: string[] = [];
   const handlers = chainHandlers(
     { onHoverIn: () => calls.push('own hover'), onBlur: () => calls.push('own blur') },

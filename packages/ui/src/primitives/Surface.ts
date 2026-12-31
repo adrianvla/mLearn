@@ -1,6 +1,6 @@
 import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme';
 import { webRole, type WordMaterial } from './DocumentSurface';
-import { byFlag, interactionFeedback, type Capability, type SurfaceLayer } from './Capability';
+import { byFlag, interactionFeedback, type StylePart, type SurfaceLayer } from './StylePart';
 import type { InteractionState } from './InteractionState';
 import { black, contrast, css, legibleOn, mix, parseHex, white } from './Contrast';
 
@@ -103,14 +103,14 @@ type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolea
   /** A control whose fill is a data colour, such as a switch that is on: hover brightens the fill it has. */
   | { readonly filled: true };
 
-/** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
+/** The surface style part of a control: while it shows hover, its role's hover change, or a tinted pill's;
  * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
  * disabled, an accent control takes the neutral control material so it no longer reads as the emphasised action.
  * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
-  material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
+  material: InteractionMaterial): StylePart<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
-  material: InteractionMaterial): Capability<SurfaceStateStyle> {
+  material: InteractionMaterial): StylePart<SurfaceStateStyle> {
   const hovered: SurfaceStateStyle = 'filled' in material ? { _web: { filter: 'brightness(1.12)' } } : 'role' in material ? surfaceState(theme, material.role,
       material.selected && materialFor(theme, material.role, material.media).selectedHover ? 'selectedHover' : 'hover', material.media)
     : pill(theme, { ...material.pill, hovered: true });

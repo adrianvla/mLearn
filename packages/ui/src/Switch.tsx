@@ -2,7 +2,7 @@ import { useRef, type KeyboardEvent } from 'react';
 import { Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { compose, interactionFeedback, pressMotion, tooltipContent } from './primitives/Capability';
+import { compose, interactionFeedback, pressMotion, tooltipContent } from './primitives/StylePart';
 import { useInteractionState, type InteractionState } from './primitives/InteractionState';
 import { indicator, shape, surface, surfaceInteraction } from './primitives/Surface';
 import { useTooltip } from './primitives/Tooltip';
