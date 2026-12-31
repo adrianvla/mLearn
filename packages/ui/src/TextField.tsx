@@ -108,11 +108,11 @@ const styles = StyleSheet.create((theme) => ({
     ...surface(theme, 'control') },
   composer: (media: boolean) => ({ flexDirection: 'row', alignItems: 'flex-end', ...surface(theme, 'control', { media }) }),
   trailing: { padding: theme.spacing.tiny },
-  // A field is already the lightest fill, so the control role's hover wash would not show; the card role's also changes the outline.
+  // A field is already the lightest fill, so the control role's hover wash would not show; the tile role's also changes the outline.
   // Pressed sets the field in; disabled fades it. Focus keeps the field's own ring below.
   state: (hovered: boolean, pressed: boolean, disabled: boolean, media: boolean) => {
     const shown = { hovered, pressed, focused: false, disabled };
-    return compose(surfaceInteraction(theme, shown, media ? { role: 'control', media } : { role: 'card' }).style, interactionFeedback(theme, shown).style);
+    return compose(surfaceInteraction(theme, shown, media ? { role: 'control', media } : { role: 'tile' }).style, interactionFeedback(theme, shown).style);
   },
   // The ring sits on whichever element draws the field's border.
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },

@@ -9,7 +9,7 @@ import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { ActivityCard } from '@mlearn/ui/activity-card';
+import { ActivityTile } from '@mlearn/ui/activity-tile';
 import { logoSource } from '@mlearn/ui/brand';
 import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
@@ -96,7 +96,7 @@ export function HomeScreen() {
   }
   const openRead = () => router.push({ pathname: '/reader', params: { packageId: selected } });
   const openWatch = () => router.push({ pathname: '/watch', params: { packageId: selected } });
-  // "Open document" and "Open video" open the picker in one press; the card itself leads to every way in.
+  // "Open document" and "Open video" open the picker in one press; the tile itself leads to every way in.
   const pickDocument = () => void sourceImport.openDocument();
   const pickVideo = () => void sourceImport.openVideo();
   const openReview = () => router.push({ pathname: '/review', params: selected ? { packageId: selected } : {} });
@@ -183,27 +183,27 @@ export function HomeScreen() {
       {host.available && selected ? <NextStep key={selected} client={host.client} packageId={selected} outcomeId={null} origin="home" /> : null}
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
+          <ActivityTile title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
             action={touch ? opener('Open document', pickDocument, busy || !selected, 'home-open-read') : undefined}>
             {documents[0] ? documentRow(documents[0]) : null}
             {languageReason}
             {touch ? null : <Button testID="home-open-read" label="Open document" icon="book"
               variant="secondary" size="compact" disabled={busy || !selected}
               busy={sourceImport.opening === 'document'} onPress={pickDocument} />}
-          </ActivityCard>
+          </ActivityTile>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
+          <ActivityTile title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
             action={touch ? opener('Open video', pickVideo, busy || !selected, 'home-open-watch') : undefined}>
             {sources[0] ? videoRow(sources[0]) : null}
             {languageReason}
             {touch ? null : <Button testID="home-open-watch" label="Open video" icon="video"
               variant="secondary" size="compact" disabled={busy || !selected}
               busy={sourceImport.opening === 'video'} onPress={pickVideo} />}
-          </ActivityCard>
+          </ActivityTile>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Messenger" icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
+          <ActivityTile title="Messenger" icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
             action={touch ? opener('Conversation', () => router.push('/messenger'), false, 'home-open-conversation') : undefined}>
             {conversation ? <LanguageScope packageId={conversation.chat.packageId}><Button testID="home-continue-conversation" label={conversation.chat.title}
               accessibilityLabel={`Continue ${conversation.chat.title}`} variant="navigation" size="row"
@@ -218,21 +218,21 @@ export function HomeScreen() {
             </FailureNotice> : null}
             {touch ? null : <Button testID="home-open-conversation" label="Conversation" icon="conversation"
               variant="secondary" size="compact" onPress={() => router.push('/messenger')} />}
-          </ActivityCard>
+          </ActivityTile>
         </View>
         <View style={styles.activity(columns, paired)}>
-          <ActivityCard title="Review" icon="clock" testID="home-open-review" onPress={openReview} dense={touch}
+          <ActivityTile title="Review" icon="clock" testID="home-open-review" onPress={openReview} dense={touch}
             action={touch && !paired ? opener('Open Review', openReview) : undefined}>
             {touch ? null : <Button label="Open Review" icon="clock" variant="secondary" size="compact" onPress={openReview} />}
-          </ActivityCard>
+          </ActivityTile>
         </View>
         <View style={styles.activity(columns, paired)}>
-          <ActivityCard title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
+          <ActivityTile title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
             action={touch && !paired ? opener('Open Word Sync', openSync, !selected) : undefined}>
             {languageReason}
             {touch ? null : <Button label="Open Word Sync" icon="sync" variant="secondary" size="compact"
               disabled={!selected} onPress={openSync} />}
-          </ActivityCard>
+          </ActivityTile>
         </View>
       </View>
       {documents.length > 1 || sources.length > 1 ? <View style={styles.recent}>

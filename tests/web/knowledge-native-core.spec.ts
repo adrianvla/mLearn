@@ -128,7 +128,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
         await page.getByRole('textbox', { name: 'Search Knowledge', exact: true }).fill(draft);
         await page.getByRole('button', { name: 'Home', exact: true }).click();
-        // The activity card leads to the entry screen; its Open action goes straight to the picker.
+        // The activity tile leads to the entry screen; its Open action goes straight to the picker.
         await page.getByRole('button', { name: kind === 'document' ? 'Read' : 'Watch', exact: true }).press('Enter');
         await expect(page.getByRole('heading', {
           name: kind === 'document' ? 'Open a document' : 'Open a video', exact: true,

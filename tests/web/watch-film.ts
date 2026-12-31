@@ -7,7 +7,7 @@ import { expect, installPackage, execute, createVideo, type NativeCore } from '.
 export const packageId = 'org.mlearn.english';
 export const player = (page: Page) => page.getByLabel('Local video player', { exact: true });
 export const line = (page: Page) => page.getByTestId('subtitle-window');
-export const cards = (page: Page) => page.getByTestId('live-word-cards').getByRole('button', { name: / · / });
+export const nearbyWords = (page: Page) => page.getByTestId('nearby-words').getByRole('button', { name: / · / });
 
 export async function box(target: Locator) {
   const found = await target.boundingBox();

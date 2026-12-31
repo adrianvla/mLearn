@@ -41,7 +41,7 @@ tester.run('no-own-shadow', noOwnShadow, {
 
 tester.run('no-own-surface', noOwnSurface, {
   valid: [
-    `const style = { ...surface(theme, 'card'), padding: 8 };`,
+    `const style = { ...surface(theme, 'tile'), padding: 8 };`,
     `const style = { ...divider(theme, 'top'), gap: 4 };`,
     `const style = { backgroundColor: 'transparent', borderWidth: 0, _web: { backdropFilter: 'none' } };`,
     `const style = { borderRadius: undefined, filter: 'brightness(1.08)' };`,

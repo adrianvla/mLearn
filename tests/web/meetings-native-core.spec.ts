@@ -98,7 +98,7 @@ test('a word called Known in Watch is saved with where that was and the meaning 
     const line = page.getByTestId('subtitle-window');
     await expect(line.getByText('cat', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
-    await expect(page.getByTestId('live-word-cards').getByRole('button', { name: / · cat$/ })).toBeVisible();
+    await expect(page.getByTestId('nearby-words').getByRole('button', { name: / · cat$/ })).toBeVisible();
     await line.getByText('cat', { exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Known', exact: true }).click();

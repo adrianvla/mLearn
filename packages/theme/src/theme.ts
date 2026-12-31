@@ -74,7 +74,7 @@ export function resolveTheme(document: ThemeDocument) {
       windowFilter: builtInPalette && lightSurface ? 'blur(8px) saturate(0.82) contrast(0.92) brightness(1.04)' : undefined,
       canvas },
     surfaces: { glass: lightSurface ? '#FFFFFF80' : '#82828233',
-      card: lightSurface ? '#FFFFFF40' : `${document.colors.text.slice(0, 7)}04`, secondary, authored },
+      inset: lightSurface ? '#FFFFFF40' : `${document.colors.text.slice(0, 7)}04`, secondary, authored },
     // Light success keeps 4.5:1 on the light pane (#CACACB).
     feedback: { success: lightSurface ? '#1F5E14' : '#58C333' },
     source: { selection: `${document.colors.accent.slice(0, 7)}33` },
@@ -108,7 +108,7 @@ export function resolveTheme(document: ThemeDocument) {
       badge: '#FFFFFF20',
       metadata: '#565656',
       pills: mediaPills,
-      // An AI explanation says which part is which by colour: the ink outlines and names the card, the fill tints it.
+      // An AI explanation says which part is which by colour: the ink outlines and names the tile, the fill tints it.
       // The fills also darken, so the inks keep 4.5:1 with a white page behind the glass.
       explanation: {
         translation: { ink: '#5BA6F0', fill: '#0A223A80' },
@@ -138,7 +138,7 @@ export function resolveTheme(document: ThemeDocument) {
       reviewCue: textRole(40, 56),
       reviewExample: textRole(24, 36),
       reviewFocused: textRole(20, 30),
-      // Tablet widths: the card holds the same hierarchy at a larger size.
+      // Tablet widths: the tile holds the same hierarchy at a larger size.
       reviewCueTablet: textRole(56, 72),
       reviewExampleTablet: textRole(32, 46),
       reviewFocusedTablet: textRole(28, 40),
@@ -227,7 +227,7 @@ interface BaseTheme {
     readonly quiet: string; readonly backdrop: string; readonly choiceHover: string; readonly selectedHover: string };
   readonly source: { readonly selection: string };
   readonly shell: { readonly light: boolean; readonly canvas: string; readonly windowTint?: string; readonly windowFilter?: string };
-  readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
+  readonly surfaces: { readonly glass: string; readonly inset: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
     readonly explanation: Readonly<Record<'translation' | 'meaning' | 'grammar', { readonly ink: string; readonly fill: string }>>;
@@ -255,13 +255,13 @@ function surfaceRoles(theme: BaseTheme) {
     /** Docked headers, toolbars and column heads that sit on a pane or page. */
     bar: { background: theme.colors.surface, border: theme.colors.border, edged: true },
     /** A selectable or grouped item on a page: activity, source row, panel, source preview. Its corner is the 12 px previews keep. */
-    card: { background: theme.surfaces.glass, border: theme.colors.border, radius: theme.radius + 4,
+    tile: { background: theme.surfaces.glass, border: theme.colors.border, radius: theme.radius + 4,
       fills: { opaque: theme.colors.surface }, hover: { background: theme.surfaces.secondary, border: theme.controls.outline, shadow: lifted },
       selected: { border: theme.colors.accent, borderWidth: 2 },
       // Under the pointer the selection keeps its outline and gains a halo.
       selectedHover: { border: theme.colors.accent, shadow: `0 0 0 3px ${theme.colors.accent.slice(0, 7)}59` } },
-    /** A quiet grouping inside a card or pane: tiles, fact lists, previews, notices. */
-    inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius,
+    /** A quiet grouping inside a tile or pane: tiles, fact lists, previews, notices. */
+    inset: { background: theme.surfaces.inset, border: theme.colors.border, radius: theme.radius,
       media: { background: theme.media.footer, border: theme.media.border, radius: theme.radius } },
     /** Floats above its trigger on the content theme: menus, selects, dialogs. */
     raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating,
@@ -303,7 +303,7 @@ function surfaceRoles(theme: BaseTheme) {
       media: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' } },
     /** Translucent media look for large panels over a source: the Inspector, media overlays. */
     overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
-      // A dimmed card over video becomes dense under the pointer or focus, so its text reads at 4.5:1 on any frame.
+      // A dimmed word preview over video becomes dense under the pointer or focus, so its text reads at 4.5:1 on any frame.
       hover: { background: theme.media.denseTranslucentPanel },
       falloff: 'linear-gradient(180deg, #FFFFFF14 0%, #FFFFFF05 40%, #FFFFFF00 70%)' },
     /** A docked bar inside an overlay panel, such as the Inspector's action footer. */

@@ -28,13 +28,13 @@ function NeedsFixture({ entry, variant, message }: { readonly entry: CatalogEntr
   </View>;
 }
 
-function VariantCard({ entry, variant, fixture }: { readonly entry: CatalogEntry; readonly variant: Variant; readonly fixture?: GalleryFixture }) {
+function VariantTile({ entry, variant, fixture }: { readonly entry: CatalogEntry; readonly variant: Variant; readonly fixture?: GalleryFixture }) {
   const { settings } = useGallerySettings();
   const Rendered = entry.component!;
   const media = fixture?.stage === 'media' || stagedOnMedia(variant.props);
   return <RenderBoundary key={`${variant.key}:${settings.scheme}:${settings.state}:${settings.textScale}`}
     fallback={error => <NeedsFixture entry={entry} variant={variant.label} message={error.message} />}>
-    <View style={styles.card} testID={`gallery-ok:${entry.id}`}>
+    <View style={styles.tile} testID={`gallery-ok:${entry.id}`}>
       <Text variant="detail" muted numberOfLines={2}>{variant.label}</Text>
       <View testID={fixture?.empty ? 'gallery-stage-empty' : 'gallery-stage'}
         style={[media ? styles.mediaStage : styles.stage(settings.surface), fixture?.height ? { height: fixture.height } : null]}>
@@ -62,7 +62,7 @@ export function ComponentSection({ entry }: { readonly entry: CatalogEntry }) {
     <View style={styles.grid}>
       {entry.problem || !entry.component
         ? <NeedsFixture entry={entry} message={entry.problem ?? 'Not renderable.'} />
-        : variants.map(variant => <VariantCard key={variant.key} entry={entry} variant={variant} fixture={fixture} />)}
+        : variants.map(variant => <VariantTile key={variant.key} entry={entry} variant={variant} fixture={fixture} />)}
     </View>
   </View>;
 }
@@ -74,7 +74,7 @@ const styles = StyleSheet.create(theme => ({
     ...divider(theme, 'top') },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
-  card: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny },
+  tile: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny },
   stage: (stage: 0 | 1 | 2) => ({
     minHeight: 64, padding: theme.spacing.compact, overflow: 'hidden', justifyContent: 'center',
     // Each stage is outlined like an inset and filled with the look a component may sit on.

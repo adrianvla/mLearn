@@ -1,4 +1,4 @@
 import type { GalleryFixture } from '../src/fixtures';
 
-/** A live word card over video. */
+/** A nearby word over video. */
 export default { stage: 'media' } satisfies GalleryFixture;

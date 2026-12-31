@@ -16,7 +16,7 @@ export type GalleryFixture = {
   readonly height?: number;
   /** `media`: the component is only drawn over video or the media panel, so every variant is staged there. */
   readonly stage?: 'media';
-  /** Why the component draws nothing on web (a native-only accessory); the gallery check then accepts an empty card. */
+  /** Why the component draws nothing on web (a native-only accessory); the gallery check then accepts an empty tile. */
   readonly empty?: string;
   /** Renders each variant through a harness, e.g. to hold the open state of an overlay. */
   readonly render?: (Component: ComponentType<Record<string, unknown>>, props: Record<string, unknown>) => ReactNode;

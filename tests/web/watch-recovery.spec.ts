@@ -159,7 +159,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     await expect(page.getByTestId('subtitle-window').getByTestId('annotated-text')).toBeVisible();
     await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
-    const overlay = page.getByTestId('live-word-cards');
+    const overlay = page.getByTestId('nearby-words');
     await expect(overlay.getByText('No words to look up in this line.', { exact: true })).toBeVisible();
   });
 

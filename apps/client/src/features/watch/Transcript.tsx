@@ -17,7 +17,7 @@ import { failure, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { InspectedWord } from '../inspector';
 import { reads, type Help } from '../meeting';
-import { cardHelp, cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
+import { tileHelp, cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
 
@@ -284,7 +284,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         if (analyzed && token) void inspect(analyzed.cue, token, { ...anchor, restoreFocus: () => {
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();
-        } }, cardHelp(candidate));
+        } }, tileHelp(candidate));
       }}
       onLocate={vocabulary ? candidate => {
         const locator = candidate.content.source?.locator;

@@ -53,9 +53,9 @@ test('M23 touch layout: Home hub, control capsule and an Inspector drawer that k
     for (const name of ['Plan', 'Knowledge', 'Material', 'Settings'])
       await expectTouchTargetOnScreen(destinations.getByRole('button', { name, exact: true }), name);
     for (const name of ['Read', 'Watch', 'Messenger', 'Review', 'Word Sync']) {
-      const card = await box(phone.getByRole('button', { name, exact: true }), `${name} activity`);
-      expect(card.y, `${name} activity top`).toBeGreaterThanOrEqual(0);
-      expect(card.y + card.height, `${name} activity clears the capsule`).toBeLessThanOrEqual(capsule.y);
+      const tile = await box(phone.getByRole('button', { name, exact: true }), `${name} activity`);
+      expect(tile.y, `${name} activity top`).toBeGreaterThanOrEqual(0);
+      expect(tile.y + tile.height, `${name} activity clears the capsule`).toBeLessThanOrEqual(capsule.y);
     }
 
     // A collection keeps the same capsule: the way back leads it and the current collection is marked.

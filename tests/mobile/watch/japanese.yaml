@@ -68,11 +68,11 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: '.*[Yy]esterday.* · .+'
     timeout: 60000
-- takeScreenshot: native-japanese-live-dictionary-cards
+- takeScreenshot: native-japanese-nearby-words
 - tapOn: '.*[Yy]esterday.* · .+'
 - runFlow:
     file: japanese-inspector.yaml
-- takeScreenshot: native-japanese-live-card-inspector
+- takeScreenshot: native-japanese-nearby-word-inspector
 - tapOn: Close Inspector
 - tapOn: Hide live word translator
 - tapOn: More
@@ -102,7 +102,7 @@ appId: net.kikan.mlearn.v3dev
     clearState: false
     permissions: {}
 # The newest video sits immediately above Open video. Anchor below its row:
-# searching down from Read can scroll past the Watch card in one gesture.
+# searching down from Read can scroll past the Watch tile in one gesture.
 - scrollUntilVisible:
     element: Open document
     direction: UP

@@ -1,6 +1,6 @@
 // Fails when a component exported from @mlearn/ui is missing from the UI gallery
 // or crashes there. Exports the gallery for web, renders it in Chromium and
-// compares the rendered cards with the components the TypeScript extractor found.
+// compares the rendered tiles with the components the TypeScript extractor found.
 // `--no-build` reuses an existing apps/ui-gallery/dist.
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -50,9 +50,9 @@ function missingSurfaces(root) {
     const style = getComputedStyle(element);
     const role = style.getPropertyValue('--mlearn-surface').trim();
     const icon = !element.textContent.trim() && element.querySelector('svg');
-    const card = element.closest('[data-testid^="gallery-ok:"]');
+    const tile = element.closest('[data-testid^="gallery-ok:"]');
     const name = element.getAttribute('aria-label') || element.textContent.trim().slice(0, 60) || element.tagName;
-    const owner = card ? `${card.dataset.testid} ${card.firstElementChild.textContent}` : 'gallery';
+    const owner = tile ? `${tile.dataset.testid} ${tile.firstElementChild.textContent}` : 'gallery';
     if (!role) problems.push(`${owner}: ${name} missing surface`);
     // An icon control is filled, unless its surface declares the approved quiet rest (fill only on hover and press).
     else if (icon && (role !== 'control' || style.backgroundColor === 'rgba(0, 0, 0, 0)'
@@ -62,7 +62,7 @@ function missingSurfaces(root) {
   return problems;
 }
 
-// Runs in Chromium. A rendered card must show its component: text in a visible colour, an SVG
+// Runs in Chromium. A rendered tile must show its component: text in a visible colour, an SVG
 // with real paint, an image or canvas, or a filled leaf (a bar, a dot). An invalid colour, a
 // missing child or an empty list draws nothing and is reported, as is content that lies outside the stage, which clips it. A fixture that renders nothing
 // on web by design declares it (`empty` in its fixture), which marks the stage `gallery-stage-empty`.
@@ -83,11 +83,11 @@ function emptyStages(root) {
     // React Native Web paints an Image as the background of an empty box.
     return element.childElementCount === 0 && (!transparent(style.backgroundColor) || style.backgroundImage.includes('url('));
   };
-  return [...root.querySelectorAll('[data-testid^="gallery-ok:"]')].flatMap(card => {
-    const stage = card.querySelector('[data-testid^="gallery-stage"]');
+  return [...root.querySelectorAll('[data-testid^="gallery-ok:"]')].flatMap(tile => {
+    const stage = tile.querySelector('[data-testid^="gallery-stage"]');
     if (!stage || stage.dataset.testid === 'gallery-stage-empty') return [];
     const frame = stage.getBoundingClientRect();
-    return [...stage.querySelectorAll('*')].some(element => shows(element, frame)) ? [] : [`${card.dataset.testid} ${card.firstElementChild.textContent}: renders nothing`];
+    return [...stage.querySelectorAll('*')].some(element => shows(element, frame)) ? [] : [`${tile.dataset.testid} ${tile.firstElementChild.textContent}: renders nothing`];
   });
 }
 
@@ -103,12 +103,12 @@ try {
   await page.setContent(empty);
   const emptyExamples = await page.locator('body').evaluate(emptyStages);
   if (JSON.stringify(emptyExamples) !== JSON.stringify(['gallery-ok:Example label: renders nothing', 'gallery-ok:Outside label: renders nothing']))
-    throw new Error(`Empty card examples: ${JSON.stringify(emptyExamples)}`);
+    throw new Error(`Empty tile examples: ${JSON.stringify(emptyExamples)}`);
   // Exercise the same browser check on allowed and forbidden examples. A
   // parent surface must not cover up a missing one on a nested target.
   const reset = ':where(*) { --mlearn-surface: initial; --mlearn-rest: initial }';
   const svg = '<svg width="8" height="8"></svg>';
-  await page.setContent(`<style>${reset}</style><div style="--mlearn-surface:card">
+  await page.setContent(`<style>${reset}</style><div style="--mlearn-surface:tile">
     <button style="--mlearn-surface:control">Allowed</button>
     <button>Button</button><span role="link">Link</span><div onclick="void 0">Press</div>
     <button aria-label="Quiet icon" style="--mlearn-surface:control;--mlearn-rest:quiet;background:transparent">${svg}</button>
@@ -128,16 +128,16 @@ try {
   await page.addStyleTag({ content: reset });
   failures.push(...await page.locator('body').evaluate(missingSurfaces));
   failures.push(...await page.locator('body').evaluate(emptyStages));
-  const cards = await page.$$eval('[data-testid^="gallery-ok:"], [data-testid^="gallery-failed:"]', elements =>
+  const tiles = await page.$$eval('[data-testid^="gallery-ok:"], [data-testid^="gallery-failed:"]', elements =>
     elements.map(element => ({ id: element.getAttribute('data-testid'), text: element.textContent ?? '' })));
-  const rendered = new Set(cards.filter(card => card.id.startsWith('gallery-ok:')).map(card => card.id.slice('gallery-ok:'.length)));
+  const rendered = new Set(tiles.filter(tile => tile.id.startsWith('gallery-ok:')).map(tile => tile.id.slice('gallery-ok:'.length)));
   const failed = new Map();
-  for (const card of cards.filter(card => card.id.startsWith('gallery-failed:'))) {
-    const id = card.id.slice('gallery-failed:'.length);
-    if (!failed.has(id)) failed.set(id, card.text.replace(/^Needs fixture/, '').trim());
+  for (const tile of tiles.filter(tile => tile.id.startsWith('gallery-failed:'))) {
+    const id = tile.id.slice('gallery-failed:'.length);
+    if (!failed.has(id)) failed.set(id, tile.text.replace(/^Needs fixture/, '').trim());
   }
   for (const id of expected) {
-    if (!rendered.has(id) && !failed.has(id)) failures.push(`missing: ${id} is exported but has no gallery card`);
+    if (!rendered.has(id) && !failed.has(id)) failures.push(`missing: ${id} is exported but has no gallery tile`);
   }
   for (const [id, message] of failed) failures.push(`crashed: ${id}: ${message}`);
   for (const message of pageErrors) failures.push(`page error: ${message}`);

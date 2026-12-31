@@ -14,7 +14,7 @@ name: Home activities remain reachable after narrow layout and restart
       enabled: true
     timeout: 60000
 - assertVisible: Open document
-# Open document now opens the picker (e50d4b64); the Read card itself opens the import entry.
+# Open document now opens the picker (e50d4b64); the Read tile itself opens the import entry.
 - tapOn: Read
 - assertVisible: Open a document
 - extendedWaitUntil:

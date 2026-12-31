@@ -17,13 +17,13 @@ import { useSentence } from './sentence';
 import type { Explanation } from './useExplanation';
 
 type Part = 'translation' | 'meaning' | 'grammar';
-const Card = ({ part, title, children }: PropsWithChildren<{ readonly part: Part; readonly title: string }>) =>
-  <View style={styles.card(part)} testID={`explanation-${part}`}>
+const Tile = ({ part, title, children }: PropsWithChildren<{ readonly part: Part; readonly title: string }>) =>
+  <View style={styles.tile(part)} testID={`explanation-${part}`}>
     <Text variant="explanationHeading" tone={part} accessibilityRole="header">{title}</Text>
     {children}
   </View>;
 
-/** The explanation of a word beside its source. Whatever it is doing is said in the footer, so its cards stay in place. */
+/** The explanation of a word beside its source. Whatever it is doing is said in the footer, so its tiles stay in place. */
 export function ExplanationPanel({ client, explanation, source, anchor, handsOver }: {
   readonly client: RuntimeClient;
   readonly explanation: Explanation;
@@ -61,21 +61,21 @@ export function ExplanationPanel({ client, explanation, source, anchor, handsOve
             onPress={explanation.stop} />}
       </>}
     </View>}>
-    <Card part="translation" title="Translation">
+    <Tile part="translation" title="Translation">
       <View style={styles.sentence}><AnnotatedText variant="inspectionBody" rawText={source.text} analysis={sentence}
         annotations={sentence.annotations} packageId={source.packageId} marked={{ start: selectionStart, end: selectionEnd }} /></View>
       {regions.translation ? <View style={styles.translated}>
         <Text selectable variant="explanationTranslation" tone="media">{regions.translation}</Text></View> : null}
-    </Card>
-    {regions.explanation ? <Card part="meaning" title="Explanation">
+    </Tile>
+    {regions.explanation ? <Tile part="meaning" title="Explanation">
       <Text selectable tone="media">{regions.explanation}</Text>
-    </Card> : null}
-    {regions.grammar.length ? <Card part="grammar" title="Main grammar points">
+    </Tile> : null}
+    {regions.grammar.length ? <Tile part="grammar" title="Main grammar points">
       {regions.grammar.map((item, index) => <View key={`${index}:${item.point}`} style={styles.point} testID="explanation-grammar-point">
         <Text selectable variant="listTitle" tone="media">{item.point}</Text>
         <Text selectable variant="caption" tone="media" muted>{item.note}</Text>
       </View>)}
-    </Card> : null}
+    </Tile> : null}
     {state === 'complete' ? <TextField testID="source-explanation-question" variant="composer" label="Question about this explanation"
       placeholder="Ask a question" value={question} onChangeText={setQuestion} maxLength={2048} onSubmitEditing={ask}
       trailing={<Button label="Ask" icon="send" iconOnly variant="mediaSelect" size="compact" disabled={!question.trim()} onPress={ask} />} /> : null}
@@ -83,11 +83,11 @@ export function ExplanationPanel({ client, explanation, source, anchor, handsOve
 }
 
 const styles = StyleSheet.create(theme => ({
-  card: (part: Part) => ({ ...surface(theme, part), padding: theme.spacing.compact, gap: theme.spacing.small }),
+  tile: (part: Part) => ({ ...surface(theme, part), padding: theme.spacing.compact, gap: theme.spacing.small }),
   sentence: { ...surface(theme, 'inset', { media: true }), paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.small },
   translated: { ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.small },
   point: { ...surface(theme, 'inset', { media: true }), ...divider(theme, 'left', 'grammar'), padding: theme.spacing.small, gap: theme.spacing.tiny },
-  // As tall as its button in every state, so the cards above never move.
+  // As tall as its button in every state, so the tiles above never move.
   status: { flex: 1, minWidth: 0, minHeight: theme.controls.height.touch + 2 * theme.spacing.tiny, paddingVertical: theme.spacing.tiny, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center',
     gap: theme.spacing.small, paddingHorizontal: theme.spacing.small },
 }));

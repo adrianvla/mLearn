@@ -23,7 +23,7 @@ import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
 import { cueHelp, cueScene, lookUpScene, useMeetings } from '../meeting';
 import { Transcript } from './Transcript';
-import { LiveWordCards } from './LiveWordCards';
+import { NearbyWords } from './NearbyWords';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -121,7 +121,7 @@ function WatchWorkspace() {
     const [toolbarHeight, setToolbarHeight] = useState(0);
     const [stageHeight, setStageHeight] = useState(0);
     const [overlayHeight, setOverlayHeight] = useState(0);
-    const [cardsTop, setCardsTop] = useState(0);
+    const [nearbyWordsTop, setNearbyWordsTop] = useState(0);
     const { theme } = useUnistyles();
     const [window, setWindow] = useState<SourceWindow | null>(null);
     const [batch, setBatch] = useState<AnalysisBatch | null>(null);
@@ -175,7 +175,7 @@ function WatchWorkspace() {
     const sidebarInset = (transcriptOpen || playbackOpen) && web && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
     const sourceCovered = transcriptOpen && (!vocabulary || sidebarInset === 0);
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
-    const [liveWordsOpen, setLiveWordsOpen] = useState(false);
+    const [nearbyWordsOpen, setNearbyWordsOpen] = useState(false);
     const [captureOpen, setCaptureOpen] = useState(false);
     const captureEditor = useRef<MaterialEditorHandle>(null);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
@@ -292,7 +292,7 @@ function WatchWorkspace() {
         setTranscriptBatch(null);
         setPlaybackOpen(false);
         setSynchronizationOpen(false);
-        setLiveWordsOpen(false);
+        setNearbyWordsOpen(false);
         setCaptureOpen(false);
         setSubtitleCapture(null);
         void current.ready.then(async () => {
@@ -356,7 +356,7 @@ function WatchWorkspace() {
         return () => {
             active = false;
             departure.current = null;
-            setLiveWordsOpen(false);
+            setNearbyWordsOpen(false);
             if (focused.current === owner) focused.current = null;
             const owned = session.current;
             void owned?.cancel().catch(e => {
@@ -741,7 +741,7 @@ function WatchWorkspace() {
             onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />
     ) : null;
-    // Over the strip's lower edge, as in the pictures: the band's own padding brings the cards back under the strip.
+    // Over the strip's lower edge, as in the pictures: the band's own padding brings the words back under the strip.
     const overlayTop = insets.top + toolbarHeight + (web && toolbarHeight ? -theme.spacing.small : theme.spacing.small);
     const renderSynchronizationControls = (focusTarget?: () => View | null) => window && synchronizationOpen && window.source.subtitleRevision ? (
         <MediaOverlay variant="synchronization" closeLabel="Hide synchronization"
@@ -774,7 +774,7 @@ function WatchWorkspace() {
             onPress={() => void changeSource(repeatable, settingFailure.reanalyze, settingFailure.from)} /> : null}
     </FailureNotice> : null;
     const capsuleNotice = settingPlace === 'capsule' ? <View style={styles.feedback}>{settingNotice}</View> : null;
-    const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
+    const nearbyWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
         : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
         : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
     // A subtitle capture starts from the cue as read, which needs its analysis.
@@ -811,9 +811,9 @@ function WatchWorkspace() {
                     ) : null}
                     {window && host.available ? (
                         <Button label="Live word translator" icon="translatedSubtitles" iconOnly size="compact" variant="mediaSelect"
-                            disabled={!!liveWordsUnavailable} accessibilityHint={liveWordsUnavailable ?? undefined}
-                            accessibilityState={{ selected: liveWordsOpen && !liveWordsUnavailable }}
-                            onPress={() => setLiveWordsOpen(value => !value)} />
+                            disabled={!!nearbyWordsUnavailable} accessibilityHint={nearbyWordsUnavailable ?? undefined}
+                            accessibilityState={{ selected: nearbyWordsOpen && !nearbyWordsUnavailable }}
+                            onPress={() => setNearbyWordsOpen(value => !value)} />
                     ) : null}
                     {window && host.available ? <>
                       <Dialog open={captureOpen} title="Capture source" focusTarget={() => moreTrigger.current}
@@ -920,13 +920,13 @@ function WatchWorkspace() {
                       </Dialog>
                     </> : null}
     </>;
-    const showLiveWords = liveWordsOpen && batch && window && host.available && !sourceCovered;
+    const showNearbyWords = nearbyWordsOpen && batch && window && host.available && !sourceCovered;
     const togetherPanel = togetherShown && host.available && (together.session || together.error) ? <WatchTogetherPanel
         together={together} sourceId={id} copyText={host.copyText} focusTarget={() => moreTrigger.current}
         onHide={() => setTogetherShown(false)} onOpenCopy={() => router.push({ pathname: '/watch' })}
         onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
-    const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
-    const cardRoom = insets.top + toolbarHeight + stageHeight - overlayTop - cardsTop
+    const overlayInset = showNearbyWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
+    const nearbyWordsRoom = insets.top + toolbarHeight + stageHeight - overlayTop - nearbyWordsTop
         - subtitleInset - theme.spacing.large - theme.spacing.small - (cues.length ? subtitleHeight : 0)
         - (settingPlace === 'film' ? settingNoticeHeight + theme.spacing.small : 0);
     const title = window ? displayTitle(window.source) : recorded?.title;
@@ -994,15 +994,15 @@ function WatchWorkspace() {
                 {analysisNotice}
                 <WritingNotice tone="media" />
             </View>
-            {showLiveWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
+            {showNearbyWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
                 style={[styles.overlays(viewport.width - sidebarInset < 720),
                      { top: overlayTop, right: sidebarInset + 10 }]}>
-            {showLiveWords && batch ? <View style={styles.liveWords} onLayout={event => setCardsTop(event.nativeEvent.layout.y)}>
-                <LiveWordCards key={JSON.stringify([id, batch.subtitleRevision, batch.packageId, batch.packageVersion, batch.packageRevision])}
-                     client={host.client} batch={batch} ready={analyzed === analysisKey && !analysisPending} room={cardRoom}
+            {showNearbyWords && batch ? <View style={styles.nearbyWords} onLayout={event => setNearbyWordsTop(event.nativeEvent.layout.y)}>
+                <NearbyWords key={JSON.stringify([id, batch.subtitleRevision, batch.packageId, batch.packageVersion, batch.packageRevision])}
+                     client={host.client} batch={batch} ready={analyzed === analysisKey && !analysisPending} room={nearbyWordsRoom}
                      source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
-                     onClose={() => setLiveWordsOpen(false)} onInspect={value => {
+                     onClose={() => setNearbyWordsOpen(false)} onInspect={value => {
                         checkpoint();
                         inspect(value);
                      }} onShown={setMeanings} />
@@ -1090,7 +1090,7 @@ const styles = StyleSheet.create(theme => ({
         justifyContent: compact ? 'flex-start' : 'flex-end',
         alignItems: compact ? 'stretch' : 'flex-start',
     }),
-    liveWords: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+    nearbyWords: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
     synchronization: (compact: boolean) => ({
         alignSelf: compact ? 'flex-end' : 'flex-start', flexShrink: 0, maxWidth: '100%',
         alignItems: 'flex-end', gap: theme.spacing.small,

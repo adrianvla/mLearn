@@ -72,7 +72,7 @@
       "count": 11
     }
   },
-  "packages/ui/src/ActivityCard.tsx": {
+  "packages/ui/src/ActivityTile.tsx": {
     "mlearn/no-platform-split": {
       "count": 1
     }
@@ -90,11 +90,6 @@
   "packages/ui/src/Dialog.tsx": {
     "mlearn/no-platform-split": {
       "count": 9
-    }
-  },
-  "packages/ui/src/DictionaryCard.tsx": {
-    "mlearn/no-platform-split": {
-      "count": 1
     }
   },
   "packages/ui/src/InlineWordControl.native.tsx": {
@@ -181,6 +176,11 @@
     }
   },
   "packages/ui/src/TextFieldAccessory.ios.tsx": {
+    "mlearn/no-platform-split": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/WordPreview.tsx": {
     "mlearn/no-platform-split": {
       "count": 1
     }

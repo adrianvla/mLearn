@@ -19,6 +19,6 @@ npm run check:gallery                    # CI: lint:ui and check:deps ratchets, 
   `GalleryFixture` (`props`, `axes`, `omit`, `variants`, `cap`, `height`, `render`).
 - **Toggles**: theme, surface level 0-2 (canvas, navigation, content), text scale, and a
   forced interaction state through `InteractionStateOverride` from `@mlearn/ui/interaction-state`.
-- A component that throws shows a red "Needs fixture" card with the error.
+- A component that throws shows a red "Needs fixture" tile with the error.
 - `mlearn/interaction-state` (ESLint, `tools/eslint/`) rejects hover/press/focus handlers that set
   component state outside `packages/ui/src/primitives`; use `useInteractionState` so the gallery can force it.

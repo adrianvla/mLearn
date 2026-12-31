@@ -4,7 +4,7 @@
   "private": true,
   "exports": {
     "./button": "./src/Button.tsx",
-    "./activity-card": "./src/ActivityCard.tsx",
+    "./activity-tile": "./src/ActivityTile.tsx",
     "./source-row": "./src/SourceRow.tsx",
     "./source-preview": "./src/SourcePreview.tsx",
     "./icon": "./src/Icon.tsx",
@@ -36,7 +36,7 @@
     "./reading-segments": "./src/readingSegments.ts",
     "./word-color": "./src/wordColor.ts",
     "./context-panel": "./src/ContextPanel.tsx",
-    "./dictionary-card": "./src/DictionaryCard.tsx",
+    "./word-preview": "./src/WordPreview.tsx",
     "./media-overlay": "./src/MediaOverlay.tsx",
     "./failure-notice": "./src/FailureNotice.tsx",
     "./form-factor": "./src/primitives/FormFactor.ts",

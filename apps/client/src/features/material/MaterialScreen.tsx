@@ -60,7 +60,7 @@ export function MaterialScreen() {
   const [viewOptions, setViewOptions] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const columns = Math.max(1, Math.floor((gridWidth + theme.spacing.medium) / (280 + theme.spacing.medium)));
-  const cardWidth = gridWidth ? (gridWidth - (columns - 1) * theme.spacing.medium) / columns : undefined;
+  const tileWidth = gridWidth ? (gridWidth - (columns - 1) * theme.spacing.medium) / columns : undefined;
   const host = useRuntime();
   const router = useRouter();
   const focused = useIsFocused();
@@ -348,9 +348,9 @@ export function MaterialScreen() {
     setSearch(''); setQuery(''); setFilter({ kind: 'all', filters: [] });
     setSourceOnly(false); setAssigned(false); setAfter(null);
   };
-  // Cards of all languages mix them, so there only a single installed language is certain.
+  // Material of all languages mixes them, so there only a single installed language is certain.
   const language = collectionPackageId ?? (packages.length === 1 ? packages[0].id : null);
-  const cards = page?.items.flatMap(item => item.kind === 'material' ? [{ packageId: item.material.content.packageId,
+  const shownMaterial = page?.items.flatMap(item => item.kind === 'material' ? [{ packageId: item.material.content.packageId,
     text: [item.material.content.sound, item.material.content.phrase, item.material.content.meaning, item.material.content.context].join(' ') }] : []) ?? [];
   return <LanguageScope packageId={language}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
@@ -391,7 +391,7 @@ export function MaterialScreen() {
         <Row>{listControls}</Row>
       </> : <Row>{listControls}{viewControls}{filters}</Row>}
       <CollectionSelectionStatus state={selection} bulk={bulk} />
-      <WritingNotice of={cards} />
+      <WritingNotice of={shownMaterial} />
       </View>
       {opening?.trigger === null && !editor ? openStatus(opening.id) : null}
       {editor ? <MaterialEditor key={editor.key} ref={editorActions} client={host.client}
@@ -450,7 +450,7 @@ export function MaterialScreen() {
       <View style={styles.gridInset}>
       <View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
         {page?.items.map(item => item.kind === 'material' ? <View key={item.material.id}
-          testID={`material-card-${item.material.id}`} style={{ width: cardWidth ?? '100%', minWidth: 0 }}>
+          testID={`material-tile-${item.material.id}`} style={{ width: tileWidth ?? '100%', minWidth: 0 }}>
         <LanguageScope packageId={item.material.content.packageId}><Panel inset="spacious">
           {assignments.has(item.material.id) ? <Row>
             <Badge label={`Managed by ${assignments.get(item.material.id)?.institution}`} variant="label" state="info" />

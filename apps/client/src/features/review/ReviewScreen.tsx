@@ -756,6 +756,6 @@ const styles = StyleSheet.create(theme => ({
   // The card never claims more than its share of a short window, so Pause, Undo and Sessions stay on screen.
   face: (tablet: boolean, windowHeight: number) => ({
     minHeight: tablet ? Math.min(440, Math.round(windowHeight * cardHeightShare)) : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
-    padding: tablet ? theme.spacing.section : theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'card'),
+    padding: tablet ? theme.spacing.section : theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'tile'),
   } as const),
 }));

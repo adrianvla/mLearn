@@ -213,7 +213,7 @@ test('failed opening retries that record without discarding the existing draft o
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('This Material couldn’t be opened.');
   await expect(page.getByTestId('material-notes')).toHaveValue('Unsaved notes');
-  await expect(page.getByTestId('material-card-material-0')).toBeAttached();
+  await expect(page.getByTestId('material-tile-material-0')).toBeAttached();
   await expect(page.getByRole('button', { name: 'Retry Material list', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Retry opening Material', exact: true }).click();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
@@ -255,7 +255,7 @@ test('list recovery preserves an open draft and repeats only the list request @m
   await page.evaluate(() => { window.__materialTest.failList = true; });
   await page.getByRole('button', { name: 'Material', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Your Material list couldn’t be loaded.');
-  await expect(page.getByTestId('material-card-material-1')).toBeAttached();
+  await expect(page.getByTestId('material-tile-material-1')).toBeAttached();
   await page.getByRole('button', { name: 'Retry Material list', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByTestId('material-notes')).toHaveValue('Draft survives list recovery');

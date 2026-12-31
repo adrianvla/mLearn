@@ -7,7 +7,7 @@ import { indicator, surface, surfaceInteraction } from './primitives/Surface';
 import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';
 
-/** A source preview is itself the navigation target, not a second action card. */
+/** A source preview is itself the navigation target, not a second action tile. */
 export function SourcePreview({ text, thumbnail, page, ordinal = null, selected, marked = false, disabled, onPress }: {
   readonly text: string;
   readonly thumbnail?: SourceThumbnail;
@@ -40,11 +40,11 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
 
 const styles = StyleSheet.create(theme => ({
   preview: { minHeight: 44, minWidth: 44, overflow: 'hidden', position: 'relative',
-    ...surface(theme, 'card') },
+    ...surface(theme, 'tile') },
   // An image page sits centred on the reader's own dark canvas, whatever its shape.
   frame: { flexGrow: 1, minHeight: 44, justifyContent: 'center', ...surface(theme, 'stage') },
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
-  // Every text passage is the same page-shaped card, so the rail reads as pages.
+  // Every text passage is the same page-shaped tile, so the rail reads as pages.
   copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
   // Glass over the page: the shared translucent media look with the standard border.
   counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
@@ -55,9 +55,9 @@ const styles = StyleSheet.create(theme => ({
     ...surface(theme, 'popover', { layer: 'backdrop', fill: 'dense' }) },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, ...indicator(theme, 'accent', { round: true }) },
-  selected: surface(theme, 'card', { state: 'selected' }),
+  selected: surface(theme, 'tile', { state: 'selected' }),
   interaction: (selected: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
     const state = { hovered, pressed, focused, disabled };
-    return compose(surfaceInteraction(theme, state, { role: 'card', selected }).style, pressMotion(state).style, interactionFeedback(theme, state).style);
+    return compose(surfaceInteraction(theme, state, { role: 'tile', selected }).style, pressMotion(state).style, interactionFeedback(theme, state).style);
   },
 }));

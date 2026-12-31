@@ -43,10 +43,10 @@ export function SourceRow({ title, detail, meta, icon, progress, disabled = fals
 const styles = StyleSheet.create(theme => ({
   row: { minHeight: 72, minWidth: 0, flexDirection: 'row', alignItems: 'center',
     gap: theme.spacing.compact, padding: theme.spacing.small + theme.spacing.tiny / 2,
-    ...surface(theme, 'card') },
+    ...surface(theme, 'tile') },
   info: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   metadata: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
-  hover: surface(theme, 'card', { state: 'hover' }),
+  hover: surface(theme, 'tile', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
     outlineColor: theme.colors.accent, outlineOffset: 2 } },
   disabled: { opacity: 0.5 },

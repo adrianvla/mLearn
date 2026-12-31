@@ -10,7 +10,7 @@ No fixes or visual changes were made when the baselines were recorded.
    magnifier), inset highlight, focus ring, text-on-media shadow, the dark floor
    and scrim tints now written as literals, and the level-star palette as package
    or theme data. Popover shadow (`0 8px 24px #00000040`, copied in Menu, Select,
-   ContextPanel) and the accent focus ring (ActivityCard, SourceRow, SourcePreview,
+   ContextPanel) and the accent focus ring (ActivityTile, SourceRow, SourcePreview,
    TextField) are the first two.
 2. **Material type.** One theme type per surface material (glass, solid, card,
    popover, media panel): background, border, backdrop and elevation together,
@@ -37,7 +37,7 @@ dependency-cruiser baseline: 0 (the one recorded violation, `primitives/Tooltip.
 - apps/client/src/features/reader/ImageCanvas.tsx (1)
 - apps/client/src/host/MediaPlayer.web.tsx (1)
 - apps/ui-gallery/fixtures/DocumentFigure.gallery.tsx (1)
-- packages/ui/src/ActivityCard.tsx (1)
+- packages/ui/src/ActivityTile.tsx (1)
 - packages/ui/src/Button.styles.ts (1)
 - packages/ui/src/Menu.tsx (1)
 - packages/ui/src/primitives/Tooltip.tsx (1)
@@ -48,7 +48,7 @@ dependency-cruiser baseline: 0 (the one recorded violation, `primitives/Tooltip.
 - packages/ui/src/InlineWordControl.native.tsx (6)
 - packages/ui/src/ContextPanel.tsx (2)
 - packages/ui/src/SourceImage.tsx (2)
-- packages/ui/src/ActivityCard.tsx (1)
+- packages/ui/src/ActivityTile.tsx (1)
 - packages/ui/src/Badge.tsx (1)
 - packages/ui/src/Button.styles.ts (1)
 - packages/ui/src/InlineWordControl.web.tsx (1)
@@ -65,7 +65,7 @@ dependency-cruiser baseline: 0 (the one recorded violation, `primitives/Tooltip.
 - packages/ui/src/ContextPanel.tsx (4)
 - packages/ui/src/MediaOverlay.tsx (4)
 - apps/client/src/features/material/MaterialEditor.tsx (3)
-- packages/ui/src/ActivityCard.tsx (3)
+- packages/ui/src/ActivityTile.tsx (3)
 - packages/ui/src/Layout.tsx (3)
 - packages/ui/src/Menu.tsx (3)
 - packages/ui/src/TextField.tsx (3)
@@ -80,7 +80,7 @@ dependency-cruiser baseline: 0 (the one recorded violation, `primitives/Tooltip.
 - apps/client/src/features/reader/useSourceAnchor.ts (1)
 - apps/client/src/features/review/useReviewKeys.web.ts (1)
 - packages/ui/src/Button.styles.ts (1)
-- packages/ui/src/DictionaryCard.tsx (1)
+- packages/ui/src/WordPreview.tsx (1)
 - packages/ui/src/InlineWordControl.native.tsx (1)
 - packages/ui/src/InlineWordControl.web.tsx (1)
 - packages/ui/src/InlineWordElement.web.tsx (1)

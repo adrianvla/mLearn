@@ -90,7 +90,7 @@ test('the narrow Inspector tray never covers the inspected cue @watch @inspector
 });
 
 for (const width of [1200, 500, 320] as const) {
-test(`focused live word card fits the ${width}px overlay when its close control appears @watch @inspector @material`, async ({ page, nativeCore }, info) => {
+test(`focused nearby word fits the ${width}px overlay when its close control appears @watch @inspector @material`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-layout-'));
   try {
@@ -162,19 +162,19 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     await dismiss.hover();
     await page.getByRole('button', { name: 'Home', exact: true }).focus();
     await page.screenshot({ path: info.outputPath('hovered-synchronization.png') });
-    // Without live cards, flex row's default start alignment must not move
+    // Without nearby words, flex row's default start alignment must not move
     // synchronization away from the source's right edge on wide windows.
     expect(nextCue.x).toBeGreaterThan(sourceOverlays.x + sourceOverlays.width / 2);
     await dismiss.click();
     await expect(synchronization).toBeHidden();
     await toggleTranslator();
-    const overlay = page.getByTestId('live-word-cards');
-    const cards = overlay.getByRole('button', { name: / · / });
-    // At 320 px the notice about the video leaves room for three whole cards above the subtitle, or four where the font is lower.
-    await expect(cards.nth(width === 320 ? 2 : 3)).toBeVisible();
-    // A card that does not fit is only known once it was measured, and leaves then.
+    const overlay = page.getByTestId('nearby-words');
+    const words = overlay.getByRole('button', { name: / · / });
+    // At 320 px the notice about the video leaves room for three whole words above the subtitle, or four where the font is lower.
+    await expect(words.nth(width === 320 ? 2 : 3)).toBeVisible();
+    // A word that does not fit is only known once it was measured, and leaves then.
     await expect.poll(async () => {
-      const [lowest, subtitle] = await Promise.all([cards.last().boundingBox(), page.getByTestId('subtitle-window').boundingBox()]);
+      const [lowest, subtitle] = await Promise.all([words.last().boundingBox(), page.getByTestId('subtitle-window').boundingBox()]);
       return !!lowest && !!subtitle && lowest.y + lowest.height <= subtitle.y;
     }).toBe(true);
     if (width < 720) {
@@ -182,20 +182,20 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(close).toBeEnabled();
       await expect(close).toBeInViewport({ ratio: 1 });
     }
-    // OCR readability must not replace the reference's translucent video cards.
-    const look = await cards.first().evaluate(node => getComputedStyle(node).backgroundColor);
+    // OCR readability must not replace the reference's translucent words over video.
+    const look = await words.first().evaluate(node => getComputedStyle(node).backgroundColor);
     const channels = look.match(/\d+(?:\.\d+)?/g)?.map(Number);
     expect(channels).toHaveLength(4);
     expect(channels?.[3]).toBeLessThanOrEqual(0.6);
-    const last = cards.last();
+    const last = words.last();
     await last.focus();
     await expect(overlay.getByRole('button', { name: 'Hide live word translator', exact: true })).toBeEnabled();
     await expect(overlay.getByRole('button', { name: 'Hide live word translator', exact: true }))
       .toBeInViewport({ ratio: 1 });
     const container = await overlay.boundingBox();
     const focused = await last.boundingBox();
-    if (!container || !focused) throw new Error('Focused live word card is not laid out');
-    await page.screenshot({ path: info.outputPath('focused-live-card.png') });
+    if (!container || !focused) throw new Error('Focused nearby word is not laid out');
+    await page.screenshot({ path: info.outputPath('focused-nearby-word.png') });
     expect(focused.x).toBeGreaterThanOrEqual(container.x);
     expect(focused.x + focused.width).toBeLessThanOrEqual(container.x + container.width);
     if (width === 1200) {

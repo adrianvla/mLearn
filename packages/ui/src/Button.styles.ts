@@ -96,7 +96,7 @@ export default StyleSheet.create(theme => ({
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
         ? roleSurface(theme, 'control', { state: 'selected', flat: true, media, ...(borderless ? { outline: false } : {}) })
-      : variant === 'preview' ? roleSurface(theme, 'card', { capsule: true, flat: true })
+      : variant === 'preview' ? roleSurface(theme, 'tile', { capsule: true, flat: true })
       // A disclosure is an object you open: it keeps the control's fill and edge at rest.
       : variant === 'select' || variant === 'secondary' || variant === 'disclosure' ? roleSurface(theme, 'control', { flat: true, media })
       : variant === 'primary' ? roleSurface(theme, 'accent', { flat: true })
@@ -179,7 +179,7 @@ export default StyleSheet.create(theme => ({
   interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, iconOnly: boolean, selected: boolean, open: boolean, hitPad: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
     const state = { hovered, pressed, focused, disabled };
     const media = mediaControl(variant, surface);
-    // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
+    // A word preview is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
     const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
     return compose(
       surfaceInteraction(theme, surfaceState, (variant === 'quiet' || variant === 'link') && !media && (iconOnly || !filled(variant, tone)) ? { role: 'quiet' }

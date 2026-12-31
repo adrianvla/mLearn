@@ -27,8 +27,8 @@ export type CaptureCandidate = {
   /** The dictionary form, where the text has another one. */
   readonly headword?: { readonly text: string; readonly presentation: AnalyzedToken['presentation'] | null };
 };
-/** The help a card of this list gives about its word. */
-export const cardHelp = ({ headword, presentation, content }: CaptureCandidate): Help =>
+/** The help a tile of this list gives about its word. */
+export const tileHelp = ({ headword, presentation, content }: CaptureCandidate): Help =>
   ({ soundShown: reads(headword ?? { presentation }), meaningShown: !!content.meaning });
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
@@ -67,7 +67,7 @@ export function UnavailableFlashcard({ reason, tone }: { readonly reason: string
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
-export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'cards', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = 'Save all for review' }: {
+export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'tiles', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
   readonly onOpenMaterial?: (id: string) => void;
@@ -75,7 +75,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   readonly tone?: 'content' | 'media';
   readonly onInspect?: (candidate: CaptureCandidate, anchor: TextAnchor) => void;
   readonly onLocate?: (candidate: CaptureCandidate) => void;
-  readonly presentation?: 'cards' | 'actions';
+  readonly presentation?: 'tiles' | 'actions';
   readonly header?: ReactNode;
   readonly disabled?: boolean;
   readonly renderMenu?: (actions: ComponentProps<typeof Menu>['actions']) => ReactNode;
@@ -227,7 +227,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       variant={secondary} size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} /> : null}
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
-    {actions ? null : header ? <View style={styles.cardHeader(Platform.OS === 'web' && width >= dialogSidebarBreakpoint)}>
+    {actions ? null : header ? <View style={styles.header(Platform.OS === 'web' && width >= dialogSidebarBreakpoint)}>
       {header}<View style={styles.batchActions}>{batchActions}</View>
     </View> : <View style={styles.batchActions}>{batchActions}</View>}
     {candidates.map(candidate => {
@@ -273,7 +273,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         disabled={disabled || pending} onPress={() => {
           if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, targetId: candidate.content.targetId }, !excluded));
         }} /> : null;
-      const content = <View style={actions ? styles.action : styles.card}>
+      const content = <View style={actions ? styles.action : styles.tile}>
         {!actions ? <><View style={styles.wordHeading}>
         {onInspect ? <LinguisticWord text={candidate.headword?.text ?? candidate.surface ?? candidate.content.phrase}
           presentation={candidate.headword ? candidate.headword.presentation : candidate.presentation} variant="listTitle" labelled
@@ -321,7 +321,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           </View>
         </View> : null}
       </View>;
-      return <LanguageScope key={candidate.key} packageId={candidate.content.packageId}>{actions ? <View>{content}</View> : <Panel inset="compact" look="card"
+      return <LanguageScope key={candidate.key} packageId={candidate.content.packageId}>{actions ? <View>{content}</View> : <Panel inset="compact" look="tile"
         onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>}</LanguageScope>;
     })}
     {/* A footer capture reports its failure beside the word's action above. */}
@@ -338,8 +338,8 @@ const styles = StyleSheet.create(theme => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, minWidth: 0 },
   list: { gap: theme.spacing.compact, minWidth: 0 },
   batchActions: { alignSelf: 'flex-end' },
-  // One header band: it continues the sidebar title's surface look above the darker card list.
-  cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
+  // One header band: it continues the sidebar title's surface look above the darker list of tiles.
+  header: (wide: boolean) => ({ gap: theme.spacing.compact,
     ...(wide ? surface(theme, 'bar', { edges: ['bottom'] }) : {}),
     paddingHorizontal: wide ? theme.spacing.medium : 0,
     paddingBottom: wide ? theme.spacing.medium : 0,
@@ -347,7 +347,7 @@ const styles = StyleSheet.create(theme => ({
     marginHorizontal: wide ? -theme.spacing.medium : 0,
     marginTop: wide ? -theme.spacing.medium : 0,
     marginBottom: wide ? theme.spacing.medium + theme.spacing.tiny : 0 }),
-  card: { gap: theme.spacing.small },
+  tile: { gap: theme.spacing.small },
   wordHeading: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small },
   meaning: { flex: 1, minWidth: 0 },
 }));

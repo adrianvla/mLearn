@@ -491,7 +491,7 @@ test('Material says once for all cards that this device has no font @material', 
       meaning, context: '', notes: '', examples: [], source: null, attachments: [] }));
   }
   await page.goto('/materials');
-  await expect(page.getByTestId(/^material-card-/)).toHaveCount(3);
+  await expect(page.getByTestId(/^material-tile-/)).toHaveCount(3);
   await expect(page.getByTestId('writing-notice').first()).toBeVisible();
   await expect(page.getByTestId('writing-notice')).toHaveCount(1);
 });
@@ -613,7 +613,7 @@ test('an imported card has the shapes of its language in Material, Vocabulary, I
     await expect(page.getByText(/^2 added/)).toBeVisible({ timeout: 60_000 });
 
     await page.goto('/materials');
-    await expect(page.getByTestId(/^material-card-/)).toHaveCount(2);
+    await expect(page.getByTestId(/^material-tile-/)).toHaveCount(2);
     const cards = [['門', writing, south], ['门', 'zh-Hans', north.package]] as const;
     for (const [letter, tag] of cards) await given(page, letter, tag, 'the cards');
     // Before the Inspector: what was just looked up is not asked.

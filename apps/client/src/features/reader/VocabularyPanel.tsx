@@ -11,7 +11,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
 import type { InspectedWord } from '../inspector';
-import { CaptureList, cardHelp, emptyMaterial, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
+import { CaptureList, tileHelp, emptyMaterial, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { documentAnchor } from './documentFlow';
 import { imageAnalysisWindow, imageAnchor, imageContext } from './imageFlow';
@@ -107,12 +107,12 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     const visibleKeys = useRef(new Set<string>());
     visibleKeys.current = new Set(visible.map(word => word.candidate.key));
     const scope = JSON.stringify([source.id, source.contentRevision, source.packageId, source.packageVersion]);
-    // One package revision analyzed this view; its entries supply each card's nearby meaning.
+    // One package revision analyzed this view; its entries supply each word's nearby meaning.
     const packageRevision = visible[0]?.packageRevision ?? null;
     const meanings = useCandidateMeanings(packageRevision && ready ? words => client.targetSummaries(source.packageId, packageRevision, words) : null,
         JSON.stringify([source.packageId, packageRevision]), visible.map(word => word.candidate));
-    const cards = visible.map(word => meanings.resolve(word.candidate) ?? word.candidate);
-    const practice = useSourcePractice(client, cards, scope, sessionId => {
+    const candidates = visible.map(word => meanings.resolve(word.candidate) ?? word.candidate);
+    const practice = useSourcePractice(client, candidates, scope, sessionId => {
         router.push({ pathname: '../review', params: { sessionId } });
     });
     const more = (pages ?? []).filter(item => item.page && imageAnalysisWindow(item.page, item.analysisOffset).next !== null);
@@ -149,12 +149,12 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
             }} />)}
     </View>;
     return <View style={styles.panel} testID="reader-side-panel">
-        <CaptureList client={client} candidates={cards} presentation="cards" header={header}
+        <CaptureList client={client} candidates={candidates} presentation="tiles" header={header}
             onInspect={(candidate, anchor: TextAnchor) => {
                 const word = visible.find(value => value.candidate.key === candidate.key);
                 const sourceAnchor = candidate.content.source;
                 if (!word || !sourceAnchor) return;
-                onInspect({ ...cardHelp(candidate), sourceForm: candidate.content.phrase, context: candidate.content.context,
+                onInspect({ ...tileHelp(candidate), sourceForm: candidate.content.phrase, context: candidate.content.context,
                     words: word.found, packageRevision: word.packageRevision, sourceAnchor, showContext: true,
                     anchor: { ...anchor, restoreFocus: () => {
                         if (visibleKeys.current.has(candidate.key)) anchor.restoreFocus();

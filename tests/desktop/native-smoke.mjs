@@ -387,14 +387,14 @@ try {
     node=>({label:node.getAttribute('aria-label'),height:node.getBoundingClientRect().height,viewport:innerHeight}));`);
   assert.ok(inlineLayout.length > 0);
   assert.ok(inlineLayout.every(word=>word.height > 0 && word.height < word.viewport), JSON.stringify(inlineLayout));
-  await observeSourceView('!!document.querySelector(\'[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])\')');
+  await observeSourceView('!!document.querySelector(\'[data-testid="nearby-words"] button:not([aria-label="Hide live word translator"])\')');
   await click('Live word translator');
-  await observedSourceView('Live dictionary cards must come from the actual source analysis');
-  const liveCards = await script(`return Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])'),
+  await observedSourceView('Nearby words must come from the actual source analysis');
+  const nearbyWords = await script(`return Array.from(document.querySelectorAll('[data-testid="nearby-words"] button:not([aria-label="Hide live word translator"])'),
     node=>({label:node.getAttribute('aria-label'),width:node.getBoundingClientRect().width}));`);
-  assert.ok(liveCards.length > 0 && liveCards.length <= 6, JSON.stringify(liveCards));
-  assert.ok(liveCards.every(card=>card.width > 0));
-  await click(liveCards[0].label);
+  assert.ok(nearbyWords.length > 0 && nearbyWords.length <= 6, JSON.stringify(nearbyWords));
+  assert.ok(nearbyWords.every(word=>word.width > 0));
+  await click(nearbyWords[0].label);
   await click('Inspect');
   // Dictionary source lives in the Inspector's More menu; choosing it again must find it marked current.
   await click('More actions');
@@ -402,9 +402,9 @@ try {
   await click('More actions');
   await click('Dictionary source, current');
   await closeInspector();
-  await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
+  await observeSourceView('!document.querySelector(\'[data-testid="nearby-words"]\')');
   await click('Live word translator');
-  await observedSourceView('The selected live dictionary action must close its cards');
+  await observedSourceView('The selected live dictionary action must close its words');
   assert.equal(await script(`return document.querySelector('[aria-label="Live word translator"]').getAttribute('aria-pressed')`), 'false',
     'A closed translator must announce that it is off');
   await click('Children: untracked');await text('child');await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
@@ -1002,7 +1002,7 @@ try {
   assert.equal(contourStyle.color,contourStyle.sourceColor,'Late-mounted contour glyphs must use the active content palette');
   assert.ok(contourStyle.height > 0 && contourStyle.height < contourStyle.viewport,JSON.stringify(contourStyle));
   const yesterday = await script('return document.querySelector(\'[data-testid="dialog-surface"] button[aria-label^="昨日:"]\').getAttribute("aria-label");');
-  // Transcript's cards show the level too, so only the Inspector's own readings tell that its entry has arrived.
+  // Transcript's tiles show the level too, so only the Inspector's own readings tell that its entry has arrived.
   await observeSourceView('document.querySelectorAll(\'[data-testid="inspector-panel"] [data-testid="pronunciation-reading"]\').length>=2');
   await click(yesterday);
   await observedSourceView('The Inspector must show both pitch patterns of the word');await text('JLPT N5');
@@ -1055,25 +1055,25 @@ try {
     await observeSourceView(`(()=>{
       const rail=document.querySelector('[data-testid="watch-source-overlays"]');
       const captions=document.querySelector('[data-testid="subtitle-window"]');
-      const card=document.querySelector('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])');
-      return !!rail&&!!captions&&!!card&&captions.getBoundingClientRect().height>0&&
+      const word=document.querySelector('[data-testid="nearby-words"] button:not([aria-label="Hide live word translator"])');
+      return !!rail&&!!captions&&!!word&&captions.getBoundingClientRect().height>0&&
         captions.getBoundingClientRect().top>=rail.getBoundingClientRect().bottom;
     })()`);
     await click('Live word translator');await watchAction('Subtitle synchronization');
     await observedSourceView('Measured source overlays must not cover enlarged captions');
     await screenshot('native-japanese-enlarged-source-overlays');
     await observeSourceView(`(()=>{
-      const panel=document.querySelector('[data-testid="live-word-cards"]');
-      const cards=panel?.querySelectorAll('button:not([aria-label="Hide live word translator"])');
-      const last=cards?.[cards.length-1];
+      const panel=document.querySelector('[data-testid="nearby-words"]');
+      const words=panel?.querySelectorAll('button:not([aria-label="Hide live word translator"])');
+      const last=words?.[words.length-1];
       if(!last||document.activeElement!==last)return false;
-      const card=last.getBoundingClientRect(),bounds=panel.getBoundingClientRect();
-      return card.left>=bounds.left&&card.right<=bounds.right&&card.bottom<=bounds.bottom&&
+      const word=last.getBoundingClientRect(),bounds=panel.getBoundingClientRect();
+      return word.left>=bounds.left&&word.right<=bounds.right&&word.bottom<=bounds.bottom&&
         !panel.querySelector('[aria-label="Hide live word translator"]').disabled;
     })()`);
-    await script(`Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])')).at(-1).focus();return true;`);
-    await observedSourceView('The last card shown must be whole and its focus must reveal the close control in the narrow rail');
-    await screenshot('native-japanese-focused-auxiliary-card');
+    await script(`Array.from(document.querySelectorAll('[data-testid="nearby-words"] button:not([aria-label="Hide live word translator"])')).at(-1).focus();return true;`);
+    await observedSourceView('The last word shown must be whole and its focus must reveal the close control in the narrow rail');
+    await screenshot('native-japanese-focused-nearby-word');
   } catch (error) {
     // The outer handler measures after the window is restored; keep the narrow state here.
     await screenshot('native-japanese-narrow-failure').catch(() => {});

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
 import { test, expect, execute } from './journeys/fixture';
-import { box, cards, film, line, open, packageId, player, seek } from './watch-film';
+import { box, film, line, nearbyWords, open, packageId, player, seek } from './watch-film';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 
@@ -72,12 +72,12 @@ test.describe('Watch as in its pictures', () => {
     expect(Math.max(...await page.evaluate(() => Reflect.get(window, '__noticeOverlap') as number[]))).toBeLessThanOrEqual(1);
   });
 
-  // inspector.md, Weaknesses 1: the one language guest refused the cards' question while it analyzed the line.
-  test('word cards ask for meanings only after the line is analyzed @watch', async ({ page, nativeCore }) => {
+  // inspector.md, Weaknesses 1: the one language guest refused the question of the nearby words while it analyzed the line.
+  test('nearby words ask for meanings only after the line is analyzed @watch', async ({ page, nativeCore }) => {
     const sourceId = await film(page, nativeCore, directory);
     await open(page, sourceId);
     await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
-    await expect(cards(page)).toHaveCount(3);
+    await expect(nearbyWords(page)).toHaveCount(3);
     const order: string[] = [];
     let release = () => {};
     const released = new Promise<void>(resolve => { release = () => { order.push('analyzed'); resolve(); }; });
@@ -97,38 +97,38 @@ test.describe('Watch as in its pictures', () => {
     await (await saved).finished();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     release();
-    await expect(cards(page)).toHaveCount(6);
+    await expect(nearbyWords(page)).toHaveCount(6);
     expect(order).toEqual(['analyzed', 'asked']);
     await expect(page.getByRole('button', { name: 'Retry live word lookup', exact: true })).toHaveCount(0);
   });
 
   for (const [width, height] of [[1280, 900], [390, 844], [390, 520]] as const)
-    test(`word cards stand in one column above the subtitle, newest line first, at ${width}x${height} @watch`, async ({ page, nativeCore }) => {
+    test(`nearby words stand in one column above the subtitle, newest line first, at ${width}x${height} @watch`, async ({ page, nativeCore }) => {
       const sourceId = await film(page, nativeCore, directory);
       await page.setViewportSize({ width, height });
       await open(page, sourceId);
       await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
-      await expect(cards(page).first()).toBeVisible();
-      const first = await cards(page).first().getAttribute('aria-label');
+      await expect(nearbyWords(page).first()).toBeVisible();
+      const first = await nearbyWords(page).first().getAttribute('aria-label');
       await seek(page, 30);
       await expect(line(page).getByText('book', { exact: true })).toBeVisible();
-      await expect.poll(() => cards(page).first().getAttribute('aria-label')).not.toBe(first);
-      if (height > 800) await expect(cards(page)).toHaveCount(6);
-      const places = async () => Promise.all((await cards(page).all()).map(box));
+      await expect.poll(() => nearbyWords(page).first().getAttribute('aria-label')).not.toBe(first);
+      if (height > 800) await expect(nearbyWords(page)).toHaveCount(6);
+      const places = async () => Promise.all((await nearbyWords(page).all()).map(box));
       await page.mouse.move(width / 2, height - 5);
       const rest = await places();
       const subtitle = await box(line(page));
-      for (const [index, card] of rest.entries()) {
-        expect(card.x).toBe(rest[0].x);
-        expect(card.x + card.width).toBeLessThanOrEqual(width);
-        expect(card.y + card.height).toBeLessThanOrEqual(subtitle.y);
-        if (index) expect(card.y).toBeGreaterThanOrEqual(rest[index - 1].y + rest[index - 1].height);
+      for (const [index, word] of rest.entries()) {
+        expect(word.x).toBe(rest[0].x);
+        expect(word.x + word.width).toBeLessThanOrEqual(width);
+        expect(word.y + word.height).toBeLessThanOrEqual(subtitle.y);
+        if (index) expect(word.y).toBeGreaterThanOrEqual(rest[index - 1].y + rest[index - 1].height);
       }
-      // The band appears behind the cards, across the width, and they stand still.
-      const overlay = page.getByTestId('live-word-cards');
+      // The band appears behind the words, across the width, and they stand still.
+      const overlay = page.getByTestId('nearby-words');
       const band = () => overlay.evaluate(node => getComputedStyle(node.firstElementChild ?? node).backgroundColor);
       expect(await band()).toBe('rgba(0, 0, 0, 0)');
-      await cards(page).first().hover();
+      await nearbyWords(page).first().hover();
       await expect.poll(band).not.toBe('rgba(0, 0, 0, 0)');
       expect(await places()).toEqual(rest);
       expect((await box(overlay)).width).toBeGreaterThan(width - 40);

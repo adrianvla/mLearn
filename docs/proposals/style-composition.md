@@ -9,7 +9,7 @@ maintainer decides whether the rest of `@mlearn/ui` follows.
 Every interactive component decides on its own what hover, press, focus and
 disabled do to its style. Button had a five-entry style array
 (`hovered && !blocked && styles.hover(...)`, `pressed && styles.pressed`, ...),
-TextField, SourceRow, ActivityCard, SourcePreview and Layout's Panel each keep a
+TextField, SourceRow, ActivityTile, SourcePreview and Layout's Panel each keep a
 similar chain, and the focus ring and press scale are copied between them. The
 rules ("a disabled control shows no hover", "focus wins over hover") live in
 boolean expressions that differ slightly per file, and nothing fails when a new
@@ -104,7 +104,7 @@ They fall short for interaction state:
 - **Cross-cutting rules.** "Disabled masks hover" must be repeated as compound
   variants in each stylesheet; a style part states it once (`shownState`).
 - **Reuse.** Variant groups live inside one stylesheet. The focus ring, press
-  motion and role hover are needed by Button, TextField, SourceRow, ActivityCard,
+  motion and role hover are needed by Button, TextField, SourceRow, ActivityTile,
   Panel and others; variants would copy them per component, which is today's
   defect.
 - **Exhaustiveness.** A variant group may omit values ("no requirement to specify
@@ -124,7 +124,7 @@ a variant-selected base, then style part layers.
    is a record over `ForcedState`. No visual change (before/after captures of all
    Button gallery states in both themes and of the Inspector).
 2. Next, one component per commit, comparing gallery forced states before and
-   after: TextField (3 state chains), SourceRow, ActivityCard, SourcePreview,
+   after: TextField (3 state chains), SourceRow, ActivityTile, SourcePreview,
    Layout's Panel (press scale 0.99 becomes `pressMotion(state, 0.99)`), and the
    host media player. The inventory on 2026-12-20 is 8 hand-rolled
    `hovered|pressed|focused && styles.*` chains in 6 files.

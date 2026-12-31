@@ -66,7 +66,7 @@ function pressedInside(event: GestureResponderEvent) {
 
 export function Panel({ children, inset = 'standard', look = 'glass', onPress, accessibilityLabel, testID }: PropsWithChildren<{
   readonly inset?: 'standard' | 'compact' | 'spacious';
-  readonly look?: 'glass' | 'solid' | 'card';
+  readonly look?: 'glass' | 'solid' | 'tile';
   /** The panel's own action; controls inside it keep theirs. */
   readonly onPress?: () => void;
   readonly accessibilityLabel?: string;
@@ -175,11 +175,11 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: inset === 'none' ? 0 : theme.spacing.medium,
     paddingBottom: theme.spacing.large, alignItems: 'center' }),
   shellContent: (inset: 'standard' | 'none') => ({ width: '100%', maxWidth: inset === 'none' ? undefined : 1184, gap: inset === 'none' ? 0 : theme.spacing.comfortable }),
-  panel: (inset: 'standard' | 'compact' | 'spacious', look: 'glass' | 'solid' | 'card') => ({
-    ...surface(theme, 'card', look === 'glass' ? {} : { fill: 'opaque' }),
-    padding: inset === 'compact' ? look === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
+  panel: (inset: 'standard' | 'compact' | 'spacious', look: 'glass' | 'solid' | 'tile') => ({
+    ...surface(theme, 'tile', look === 'glass' ? {} : { fill: 'opaque' }),
+    padding: inset === 'compact' ? look === 'tile' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
-  panelHover: surface(theme, 'card', { state: 'hover' }),
+  panelHover: surface(theme, 'tile', { state: 'hover' }),
   panelPressed: { transform: [{ scale: 0.99 }] },
   stack: { gap: theme.spacing.compact },
   section: { gap: theme.spacing.small },

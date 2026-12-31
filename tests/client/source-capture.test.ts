@@ -421,7 +421,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           const first = attempts++ === 0;
           if (first && mode === 'before') throw new Error('Rejected before commit');
           const results = await capture(batch);
-          if (first && (mode === 'after' || mode === 'cards')) throw new Error('Committed but reply rejected');
+          if (first && (mode === 'after' || mode === 'tiles')) throw new Error('Committed but reply rejected');
           return results;
         };
         const candidates = ['word0', 'word1'].map((phrase, index) => ({
@@ -446,7 +446,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         }
         createRoot(document.getElementById('root')).render(React.createElement(CaptureList, {
           client, candidates: mode === 'actions' ? candidates.slice(0, 1) : candidates,
-          presentation: mode === 'cards' ? 'cards' : mode === 'actions' ? 'actions' : 'rows',
+          presentation: mode === 'tiles' ? 'tiles' : mode === 'actions' ? 'actions' : 'rows',
           onOpenMaterial: id => { openedMaterialId = id; }
         }));
       };
@@ -462,7 +462,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         builder.onLoad({ filter: /.*/, namespace: 'capture-owner' }, () => ({
           loader: 'ts', resolveDir: resolve('.'), contents: `
             export { cueAnchor, displayedText, emptyMaterial } from './apps/client/src/features/material/content';
-            export { CaptureList, cardHelp } from './apps/client/src/features/material/CaptureList';
+            export { CaptureList, tileHelp } from './apps/client/src/features/material/CaptureList';
             export { SourceCapture } from './apps/client/src/features/material/SourceCapture';
             export { useSourcePractice } from './apps/client/src/features/material/useSourcePractice';
             export { useCandidateMeanings } from './apps/client/src/features/material/useCandidateMeanings';
@@ -525,7 +525,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of ['before', 'after', 'availability', 'cards', 'actions', 'transcript', 'vocabulary-focus', 'dictionary'] as const) await t.test(mode, async () => {
+    for (const mode of ['before', 'after', 'availability', 'tiles', 'actions', 'transcript', 'vocabulary-focus', 'dictionary'] as const) await t.test(mode, async () => {
       const page = await browser.newPage();
       page.setDefaultTimeout(3000);
       const errors: string[] = [];

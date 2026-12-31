@@ -7,7 +7,7 @@ import { PronunciationReading } from './PronunciationReading';
 import type { TextAnchor, TextBounds } from './InlineWord.types';
 
 /** Compact dictionary content with the same focus/anchor contract as source words. */
-export function DictionaryCard({ meaning, reading, contours = [], onActivate, focusFallback }: {
+export function WordPreview({ meaning, reading, contours = [], onActivate, focusFallback }: {
     readonly meaning: string;
     readonly reading: string;
     /** Package prosody for the entry; drawn only when exactly one alternative matches the shown reading. */
@@ -20,7 +20,7 @@ export function DictionaryCard({ meaning, reading, contours = [], onActivate, fo
     const contour = matching.length === 1 ? matching[0] : null;
     const measure = (publish: (bounds: TextBounds) => void) =>
         ref.current?.measureInWindow((x, y, width, height) => publish({ x, y, width, height }));
-    const card = <Button ref={ref} label={meaning} detail={contour ? undefined : reading} detailWriting variant="dictionary" size="compact"
+    const preview = <Button ref={ref} label={meaning} detail={contour ? undefined : reading} detailWriting variant="dictionary" size="compact"
         accessibilityLabel={`${meaning} · ${reading}`}
         onPress={() => measure(bounds => onActivate({
             ...bounds, measure, restoreFocus: () => {
@@ -32,14 +32,14 @@ export function DictionaryCard({ meaning, reading, contours = [], onActivate, fo
                 }
             },
         }))} />;
-    if (!contour) return card;
-    return <View style={styles.card}>
-        {card}
+    if (!contour) return preview;
+    return <View style={styles.root}>
+        {preview}
         <View style={styles.reading}><PronunciationReading contour={contour} pill compact /></View>
     </View>;
 }
 
 const styles = StyleSheet.create(theme => ({
-    card: { gap: theme.spacing.tiny },
+    root: { gap: theme.spacing.tiny },
     reading: { alignSelf: 'flex-start', paddingHorizontal: theme.spacing.tiny },
 }));

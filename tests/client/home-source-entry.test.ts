@@ -91,7 +91,7 @@ function bundleHomeScreen() {
                 export const Text = ({ children }) => <span>{children}</span>;
                 export const Button = ({ label, accessibilityLabel, testID, disabled, onPress }) =>
                   <button aria-label={accessibilityLabel ?? label} data-testid={testID} disabled={disabled} onClick={onPress}>{label}</button>;
-                export const ActivityCard = ({ title, children, disabled, onPress }) =>
+                export const ActivityTile = ({ title, children, disabled, onPress }) =>
                   <section aria-label={title}><button aria-label={'Open ' + title + ' activity'} disabled={disabled} onClick={onPress}>{title}</button>{children}</section>;
                 export const SourceRow = ({ title }) => <div>{title}</div>;
                 export const Select = ({ label, options, value, onValueChange }) =>

@@ -65,7 +65,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     </View>}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
-      <View style={styles.card}><Panel inset="spacious" look="solid">
+      <View style={styles.tile}><Panel inset="spacious" look="solid">
         <Text variant="entryTitle" accessibilityRole="header" align="center">
           {kind === 'document' ? 'Open a document' : 'Open a video'}
         </Text>
@@ -128,6 +128,6 @@ const styles = StyleSheet.create(theme => ({
   }),
   scroll: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.large },
-  card: { width: '100%', maxWidth: 600 },
+  tile: { width: '100%', maxWidth: 600 },
   actions: { alignItems: 'center' },
 }));

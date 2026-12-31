@@ -407,12 +407,12 @@ receipts merely because the pane changes shape.
  The approved Watch reference has distinct header, list canvas and card
  materials (sampled solid RGB regions: 40/40/40, 26/26/26 and 47/47/47).
  The native candidate incorrectly uses its surface color for both header and
- canvas. Use the existing surface/background/card roles, not a route palette:
+ canvas. Use the existing surface/background/tile roles, not a route palette:
  Dialog owns the full-width pane and body inset; CaptureList groups its
  caller-supplied controls with batch actions above a full-width divider and
  the reference's 32px list separation. Both Watch and Reader supply their
  existing controls without moving capture state or command ownership.
- Panel's card material places its existing tint over the surface role rather
+ Panel's tile look places its existing tint over the surface role rather
  than directly over whichever canvas happens to contain it. This preserves
  the measured card fill when the sidebar canvas darkens, including native
  rendering, while retaining custom-theme color/alpha values. Compact cards
@@ -422,7 +422,7 @@ receipts merely because the pane changes shape.
  the agent's reference-based default after the placement question timed out,
  not maintainer approval. Menu owns trigger/focus/keyboard/touch semantics
  through the pinned RN Primitives menu; feature code supplies the two actions.
- Panel's card material places its existing tint over the surface role rather
+ Panel's tile look places its existing tint over the surface role rather
  than directly over whichever canvas happens to contain it. This preserves
  the measured card fill when the sidebar canvas darkens, including native
  rendering, while retaining custom-theme color/alpha values. Compact cards
@@ -591,8 +591,8 @@ activities rather than leaving only Watch/Reader cards and header shortcuts.
 Keep Material, Settings and package management reachable. Do not copy absent
 Learning Plan/Statistics/Evaluate backends or fabricate a learning-progress
 summary. Existing source/document resume, import, cancellation and error actions
-remain real controls. Shared ActivityCard owns the icon/header anatomy,
-row fill, main action, hover material and whole-card keyboard focus.
+remain real controls. Shared ActivityTile owns the icon/header anatomy,
+row fill, main action, hover look and whole-tile keyboard focus.
 Its web main action is a sibling stretched button, never a parent of preview
 buttons. React Native Web Views create stacking contexts, so the independent
 content region, not a deeply nested button, must rise above that action.
@@ -1034,9 +1034,9 @@ source/revision/package-bound native batch supplies at most six distinct
 targets; bounded history expires after the reference's 30-second lifetime and
 is released on source/package/focus changes. Narrow layouts preserve reachable
 cards and controls rather than clipping the media or Inspector.
-Layout: Live word cards - only cards that fit whole above the subtitle are
+Layout: Nearby words - only words that fit whole above the subtitle are
 shown; nothing scrolls. The shared overlay owns the band and close control that
-appear on hover, and keeps their room at rest so the cards never move.
+appear on hover, and keeps their room at rest so the words never move.
 
 `Button` owns action, selection, busy/disabled and icon-only states, including
 compact media and Knowledge variants. The selected reference's text ghost

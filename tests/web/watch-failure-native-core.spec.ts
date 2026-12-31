@@ -194,7 +194,7 @@ for (const [size, use] of [['1280x900', { viewport: { width: 1280, height: 900 }
       await expect(alerts(page)).toHaveCount(0);
       await broken(page, 'inspect_targets');
       await bar(page).getByRole('button', { name: 'Live word translator', exact: true }).click();
-      await read('the word cards', 'Meanings for these words couldn’t be looked up.', 'Retry live word lookup');
+      await read('the nearby words', 'Meanings for these words couldn’t be looked up.', 'Retry live word lookup');
     });
   });
 

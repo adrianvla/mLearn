@@ -79,7 +79,7 @@ test('the form in the text names the word, and its first sense is told whole @in
   await expect(inspector.getByText(/tallest living quadruped/)).toHaveCount(1);
 });
 
-test('a word card gives the meaning of the form in the text, as the Inspector does @inspector @reader @watch @material', async ({ page, nativeCore }, info) => {
+test('a word tile gives the meaning of the form in the text, as the Inspector does @inspector @reader @watch @material', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -95,7 +95,7 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   await showVocabulary.click();
   await expect.soft(vocabulary.getByText(verb, { exact: true })).toBeVisible();
 
-  // Watch reads the same word cards, in the line on screen and in its Vocabulary.
+  // Watch reads the same word tiles, in the line on screen and in its Vocabulary.
   await mkdir(info.outputDir, { recursive: true });
   const video = path.join(info.outputDir, 'Harbour.webm');
   const subtitles = path.join(info.outputDir, 'Harbour.srt');
@@ -108,9 +108,9 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   const line = page.getByTestId('subtitle-window');
   await expect(line.getByText('walked', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
-  const live = page.getByTestId('live-word-cards');
+  const live = page.getByTestId('nearby-words');
   await expect.soft(live.getByText(/^use one's feet to advance/)).toBeVisible();
-  // The next line has the same word in another form, so its card changes with it.
+  // The next line has the same word in another form, so its tile changes with it.
   await page.getByLabel('Local video player', { exact: true }).evaluate((player: HTMLVideoElement) => { player.currentTime = 5; });
   await expect(line.getByText('walk', { exact: true })).toBeVisible();
   await expect.soft(live.getByText('the act of traveling by foot', { exact: true })).toBeVisible();

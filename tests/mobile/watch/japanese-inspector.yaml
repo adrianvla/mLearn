@@ -1,6 +1,6 @@
 appId: net.kikan.mlearn.v3dev
 ---
-# The same real entry must render from subtitles, transcript and live cards.
+# The same real entry must render from subtitles, transcript and nearby words.
 # The paused media layer is hidden while Inspector owns the native surface.
 - extendedWaitUntil:
     visible: 'JLPT N5.*'

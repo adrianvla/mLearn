@@ -6,7 +6,7 @@ import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 import { shape, surface } from './primitives/Surface';
 
-export function ActivityCard({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, action, dense = false, children }: PropsWithChildren<{
+export function ActivityTile({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, action, dense = false, children }: PropsWithChildren<{
   readonly title: string;
   readonly accessibilityLabel?: string;
   readonly testID?: string;
@@ -14,7 +14,7 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
   readonly icon: IconName;
   readonly onPress: () => void;
   readonly disabled?: boolean;
-  /** The card's own control at the end of its heading row, instead of a row of its own. */
+  /** The tile's own control at the end of its heading row, instead of a row of its own. */
   readonly action?: ReactNode;
   /** Hub density: several activities fit one phone screen. */
   readonly dense?: boolean;
@@ -35,9 +35,9 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
     style={web ? styles.stretchedAction : styles.nativeAction}>
     {web ? null : header}
   </Pressable>;
-  // Web stretches the card's target under a plain heading; native keeps the heading itself as the target.
+  // Web stretches the tile's target under a plain heading; native keeps the heading itself as the target.
   const heading = web ? header : press;
-  return <View style={[styles.card(dense), !blocked && (hovered || pressed) && styles.hover,
+  return <View style={[styles.tile(dense), !blocked && (hovered || pressed) && styles.hover,
     !blocked && focused && styles.focus]}>
     {web ? press : null}
     {action ? <View style={styles.headingRow}><View style={styles.copy}>{heading}</View>
@@ -47,13 +47,13 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
 }
 
 const styles = StyleSheet.create(theme => ({
-  card: (dense: boolean) => ({ flexGrow: 1, minWidth: 0, position: 'relative', padding: dense ? theme.spacing.compact : theme.spacing.medium,
-    gap: dense ? theme.spacing.small : theme.spacing.compact, ...surface(theme, 'card') }),
+  tile: (dense: boolean) => ({ flexGrow: 1, minWidth: 0, position: 'relative', padding: dense ? theme.spacing.compact : theme.spacing.medium,
+    gap: dense ? theme.spacing.small : theme.spacing.compact, ...surface(theme, 'tile') }),
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-  // Like the content region, the heading action is lifted above the card's own stretched target.
+  // Like the content region, the heading action is lifted above the tile's own stretched target.
   action: { flexShrink: 0, _web: { zIndex: 2 } },
   stretchedAction: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 1, ...surface(theme, 'bare'), ...shape(theme, 'card') },
+    zIndex: 1, ...surface(theme, 'bare'), ...shape(theme, 'tile') },
   // Native sibling stacking does not lift descendant controls above an overlay.
   // Keep the header action separate so every preview/import retains its target.
   nativeAction: { minHeight: 44, justifyContent: 'center', ...surface(theme, 'bare') },
@@ -65,7 +65,7 @@ const styles = StyleSheet.create(theme => ({
   // region, not a descendant button that cannot escape its ancestors.
   content: { gap: theme.spacing.compact, _web: { zIndex: 2 } },
   disabledHeader: { opacity: 0.5 },
-  hover: surface(theme, 'card', { state: 'hover' }),
+  hover: surface(theme, 'tile', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
     outlineColor: theme.colors.accent, outlineOffset: 2 } },
 }));
