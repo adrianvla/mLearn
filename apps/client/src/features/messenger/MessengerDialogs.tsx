@@ -116,9 +116,9 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
   </Dialog>;
 }
 
-export function ConversationEditor({ actions, conversation, people, languages, languageNotice, onSaved, trigger }: {
+export function ConversationEditor({ actions, conversation, people, languages, startLanguage, languageNotice, onSaved, trigger }: {
   readonly actions: Actions; readonly conversation: Conversation | null; readonly people: readonly Contact[];
-  readonly languages: readonly PluginSummary[]; readonly trigger: ReactElement;
+  readonly languages: readonly PluginSummary[]; readonly startLanguage: string; readonly trigger: ReactElement;
   /** Why no conversation can be started, with the way out; it takes the place of the form. */
   readonly languageNotice?: (close: () => void) => ReactNode;
   readonly onSaved: (conversation: Conversation) => Promise<void>;
@@ -127,7 +127,7 @@ export function ConversationEditor({ actions, conversation, people, languages, l
   const [title, setTitle] = useState(conversation?.title ?? '');
   const [purpose, setPurpose] = useState(conversation?.purpose ?? '');
   const [chosenPackage, setPackageId] = useState(conversation?.packageId ?? '');
-  const packageId = chosenPackage || (languages[0]?.id ?? '');
+  const packageId = chosenPackage || startLanguage;
   const [participants, setParticipants] = useState<string[]>(conversation?.participants ?? []);
   const [kind, setKind] = useState<'thread' | 'room'>(conversation?.kind === 'room' ? 'room' : 'thread');
   const [absent, setAbsent] = useState<string[]>(conversation?.absent ?? []);

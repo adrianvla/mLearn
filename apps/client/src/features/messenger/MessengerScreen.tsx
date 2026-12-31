@@ -234,7 +234,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   }, [focusMessageId, messenger.messages.some(message => message.id === focusMessageId)]);
   function select(id: string) { void messenger.select(id); setRail(false); setFollowing(true); setInspection(null); }
   async function openCreated(value: Conversation) { messenger.refreshLists(); await messenger.select(value.id); setRail(false); setFollowing(true); }
-  const directPackage = directLanguage || (languages[0]?.id ?? '');
+  const directPackage = directLanguage || messenger.startLanguage;
   function messagePerson(contact: Contact) {
     if (!directPackage) return;
     const command = client.prepareConversation({ kind: 'direct', title: contact.name, purpose: '',
@@ -315,7 +315,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   }
   const details = chat ? <ConversationEditor key={`details:${chat.id}`} actions={actions} conversation={chat}
     people={[...messenger.participants, ...messenger.contacts.filter(contact => !messenger.participants.some(person => person.id === contact.id))]}
-    languages={languages} onSaved={openCreated}
+    languages={languages} startLanguage={messenger.startLanguage} onSaved={openCreated}
     trigger={<Button label="Conversation details" icon="settings" variant="quiet" size="compact" disabled={messenger.busy} />} /> : null;
   const composerField = chat ? <TextField testID="conversation-composer" label="Message" placeholder={language && wide ? `Message in ${language}…` : 'Message…'} variant="composer" multiline value={messenger.draft?.text ?? ''}
             trailing={active ? <Button label="Stop" icon="stop" iconOnly variant="quiet" size="compact"
@@ -345,7 +345,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           onPress={() => router.dismissTo('/')} />}
         <View style={styles.grow}><Text variant="heading">{tab === 'chats' ? 'Chats' : 'Contacts'}</Text></View>
         {tab === 'chats' ? <ConversationEditor key={`new:${messenger.id}`} actions={actions} conversation={null}
-          people={messenger.contacts} languages={languages} languageNotice={languageNotice} onSaved={openCreated}
+          people={messenger.contacts} languages={languages} startLanguage={messenger.startLanguage} languageNotice={languageNotice} onSaved={openCreated}
           trigger={<Button label="New Thread" icon="plus" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} />
           : <ContactEditor actions={actions} contact={null} picture={null} media={media} onSaved={messenger.contactChanged}
             trigger={<Button label="New contact" icon="plus" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} />}
@@ -382,7 +382,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               {filtered ? <Button label={messenger.listQuery.trim() ? 'Clear search' : 'Show all conversations'} variant="secondary" size="compact"
                 onPress={() => { messenger.setListQuery(''); setFilter('all'); }} /> : null}
               {noConversations ? <ConversationEditor actions={actions} conversation={null}
-                people={messenger.contacts} languages={languages} languageNotice={languageNotice} onSaved={openCreated}
+                people={messenger.contacts} languages={languages} startLanguage={messenger.startLanguage} languageNotice={languageNotice} onSaved={openCreated}
                 trigger={<Button label="Start a conversation" variant="secondary" size="compact" disabled={messenger.busy} />} /> : null}</View> : null}
         </> : <>
           {contacts.map(contact => <View key={contact.id} style={styles.person}>

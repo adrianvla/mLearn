@@ -155,6 +155,7 @@ function bundleKnowledgeScreen() {
                 `; break;
               case '../linguistic':
                 contents = `export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
+                export { openingLanguage } from './apps/client/src/features/linguistic/openingLanguage';
                 ${common}
                   export const LanguageScope = ({ children }) => <>{children}</>;
                   export const WritingNotice = () => null;

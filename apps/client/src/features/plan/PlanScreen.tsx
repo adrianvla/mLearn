@@ -13,7 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
-import { LanguageScope, languageOption } from '../linguistic';
+import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
@@ -40,7 +40,9 @@ export function PlanScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
   const [packages, setPackages] = useState<PluginSummary[] | null>(null);
-  const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
+  const [opening, setOpening] = useState('');
+  const [chosen, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
+  const packageId = chosen || opening;
   const [description, setDescription] = useState<{ packageId: string; value: Description } | null>(null);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
   const [outcomeId, setOutcomeId] = useState('');
@@ -66,7 +68,7 @@ export function PlanScreen() {
       if (!live) return;
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('links'));
       setPackages(languages); setGoals(stored);
-      setPackageId(previous => previous || languages[0]?.id || '');
+      setOpening(openingLanguage(snapshot, languages));
     }, (cause: unknown) => { if (live) setError(failure(cause, 'Your Plan couldn’t be loaded.')); });
     return () => { live = false; };
   }, [client, reload]));

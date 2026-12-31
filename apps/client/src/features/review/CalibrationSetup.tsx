@@ -8,7 +8,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { CollectionFilters } from '../collection';
-import { LanguageScope, languageOption } from '../linguistic';
+import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 
 type CalibrationMode = Extract<ReviewMode, { kind: 'calibration' }>;
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -51,7 +51,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       if (owner.current !== scope) return;
       const available = snapshot.installedPlugins.filter(item => item.capabilities.includes('ask'));
       setPackages(available);
-      if (!packageId) { setPackageId(available[0]?.id ?? ''); return; }
+      if (!packageId) { setPackageId(openingLanguage(snapshot, available)); return; }
       const language = await client.describeLanguage(packageId);
       if (owner.current !== scope) return;
       setDescription(language);

@@ -14,7 +14,7 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, useMeetings } from '../meeting';
-import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, useLanguageLook } from '../linguistic';
+import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, openingLanguage, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
@@ -41,7 +41,9 @@ export function KnowledgeScreen() {
   const touch = useFormFactor() !== 'desktop';
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [languagesLoaded, setLanguagesLoaded] = useState(false);
-  const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
+  const [opening, setOpening] = useState('');
+  const [chosen, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
+  const packageId = chosen || opening;
   const appliedRoutePackage = useRef(params.packageId);
   const openReview = () => router.push({ pathname: '/review', params: packageId ? { packageId } : {} });
   // Progress may cover every language; Words always shows one.
@@ -84,6 +86,11 @@ export function KnowledgeScreen() {
     setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind('');
     setPackageId(params.packageId);
   }, [params.packageId, packageId]);
+  // Without a choice made here, the screen follows the language being learned, and filters belong to a language.
+  useEffect(() => {
+    if (chosen) return;
+    setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind('');
+  }, [opening, chosen]);
   const collectionQuery = useMemo<CollectionQuery>(() => ({
     packageId, surface: 'knowledge', filter: { kind: 'all', filters: [
       { kind: 'text', text: query }, filter,
@@ -106,7 +113,7 @@ export function KnowledgeScreen() {
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
       setPackages(languages); setLanguagesLoaded(true);
       // An explicit unavailable scope stays selected until the user replaces it.
-      setPackageId(previous => previous || languages[0]?.id || '');
+      setOpening(openingLanguage(snapshot, languages));
       setPreparation(status);
     }).catch((cause: unknown) => {
       if (owner.current === scope) setError(failure(cause, 'Your languages couldn’t be loaded.'));

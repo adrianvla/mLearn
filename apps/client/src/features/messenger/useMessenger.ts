@@ -4,6 +4,7 @@ import type { ConversationAnalysisBatch, Contact, ContactPicture, Conversation, 
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
 import { failure, type Failure } from '../failure';
+import { openingLanguage } from '../linguistic';
 
 /** `refused` says what the runtime did not accept, when sending the same again cannot help. */
 type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
@@ -21,6 +22,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [chatNext, setChatNext] = useState<string | null>(null);
   // Null until they were read, so that none installed is told apart from not known yet.
   const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
+  const [startLanguage, setStartLanguage] = useState('');
   const [lost, setLost] = useState<Partial<Record<Loaded, Failure>>>({});
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -73,7 +75,9 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     const left = new AbortController();
     const { signal } = left;
     client.snapshot(signal).then(value => {
-      if (!signal.aborted) { setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'))); settle('languages'); }
+      if (signal.aborted) return;
+      const installed = value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
+      setLanguages(installed); setStartLanguage(openingLanguage(value, installed)); settle('languages');
     }).catch(cause => { if (!signal.aborted) settle('languages', failure(cause, 'Your languages couldn’t be loaded.')); });
     return () => left.abort();
   }, [client, focused, languageAttempt, settle]);
@@ -340,7 +344,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setVisible(previous => JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids);
   }, []);
   return {
-    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, lost, conversation, messages, older, draft, generation,
+    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, startLanguage, lost, conversation, messages, older, draft, generation,
     analysis, analysisError, pending, busy, error, origin, retry, needsProvider, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),

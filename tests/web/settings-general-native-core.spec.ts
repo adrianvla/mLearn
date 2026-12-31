@@ -35,6 +35,11 @@ test('the learning language is the same after a restart, and one that is gone is
   const home = page.getByTestId('source-language-select');
   const learning = page.getByRole('combobox', { name: /^Learning Language: / });
   // The first one stays, although the other sorts before it.
+  for (const [path, picker] of [['/knowledge', 'Knowledge language'], ['/plan', 'Language'], ['/materials', 'New Material language'],
+    ['/review?activity=calibration', 'Word Sync language']] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('combobox', { name: new RegExp(`^${picker}: `) })).toHaveText(/^Japanese/);
+  }
   await page.goto('/');
   await expect(home).toHaveText(/^Japanese/);
   await home.click();

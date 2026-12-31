@@ -26,7 +26,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { LanguageScope, WritingNotice, languageOption, useWritingOf } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption, openingLanguage, useWritingOf } from '../linguistic';
 import { MissingSource, isSourceMissing } from '../source-entry';
 
 const orders = [
@@ -80,7 +80,9 @@ export function MaterialScreen() {
   const page = result?.state === 'ready' ? result.page : null;
   const assignments = useMemo(() => new Map(page?.assignments?.map(item => [item.materialId, item] as const)), [page]);
   const [packages, setPackages] = useState<PluginSummary[]>([]);
-  const [packageId, setPackageId] = useState('');
+  const [startLanguage, setStartLanguage] = useState('');
+  const [chosen, setPackageId] = useState('');
+  const packageId = packages.some(item => item.id === chosen) ? chosen : startLanguage;
   const [editor, setEditor] = useState<{ key: string; content: MaterialContent; material?: Material; trigger: string | null;
     items: readonly { value: string; language: string; label: string }[]; window: MaterialWindow | null; returnToOrigin: boolean } | null>(null);
   const editorActions = useRef<MaterialEditorHandle>(null);
@@ -153,7 +155,7 @@ export function MaterialScreen() {
       if (signal.aborted) return;
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
-      setPackageId(previous => languages.some(item => item.id === previous) ? previous : languages[0]?.id || '');
+      setStartLanguage(openingLanguage(snapshot, languages));
     }).catch((cause: unknown) => {
       if (!signal.aborted) setError(failure(cause, 'Your Material list couldn’t be loaded.'));
     }).finally(() => { if (!signal.aborted) setPending(false); });
