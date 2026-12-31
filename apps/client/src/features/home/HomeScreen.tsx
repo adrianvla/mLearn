@@ -32,11 +32,6 @@ async function readSources(client: RuntimeClient, signal?: AbortSignal) {
   const sources = await client.recentSources(signal);
   return { snapshot, sources, documents: await client.recentDocuments(signal) };
 }
-async function readConversation(client: RuntimeClient, signal?: AbortSignal) {
-  const page = await client.conversations('', null, signal);
-  const chat = page.items[0];
-  return chat ? { chat, preview: page.previews.find(item => item.conversationId === chat.id) } : null;
-}
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -53,7 +48,7 @@ export function HomeScreen() {
   const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPlugins);
   const selected = learning?.id ?? '';
   const [error, setError] = useState<Failure | null>(null);
-  const [conversation, setConversation] = useState<Awaited<ReturnType<typeof readConversation>>>(null);
+  const [conversation, setConversation] = useState<Awaited<ReturnType<RuntimeClient['latestConversation']>>>(null);
   const [conversationPending, setConversationPending] = useState(false);
   const [conversationError, setConversationError] = useState<Failure | null>(null);
   // The activities are drawn once, when every local answer about them is there or has failed: what can be pressed never
@@ -76,14 +71,14 @@ export function HomeScreen() {
     if (!host.available) return;
     setConversationPending(true);
     setConversationError(null);
-    void readConversation(host.client).then(setConversation, (cause: unknown) => setConversationError(failure(cause, conversationLost)))
+    void host.client.latestConversation().then(setConversation, (cause: unknown) => setConversationError(failure(cause, conversationLost)))
       .finally(() => setConversationPending(false));
   }
   useFocusEffect(useCallback(() => {
     if (!host.available) return;
     const left = new AbortController();
     const { signal } = left;
-    void Promise.allSettled([readSources(host.client, signal), readConversation(host.client, signal)]).then(([recent, latest]) => {
+    void Promise.allSettled([readSources(host.client, signal), host.client.latestConversation(signal)]).then(([recent, latest]) => {
       if (signal.aborted) return;
       if (recent.status === 'fulfilled') showSources(recent.value);
       else setError(failure(recent.reason, sourcesLost));

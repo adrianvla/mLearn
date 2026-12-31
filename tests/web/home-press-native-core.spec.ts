@@ -9,7 +9,7 @@ import { createVideo, expect, installPackage, test, type NativeCore } from './jo
 
 type Kinds = readonly string[];
 /** What Home draws its activities from, once all of it is there. */
-const first: Kinds = ['snapshot', 'recent_sources', 'recent_documents', 'list_conversations'];
+const first: Kinds = ['snapshot', 'recent_sources', 'recent_documents', 'latest_conversation'];
 /** What is filled in later. */
 const later: Kinds = ['describe_language', 'learning_decision', 'learner_ready'];
 
@@ -132,16 +132,20 @@ for (const [device, use, widths] of [
       await client.openSource(film, packageId);
       const person = await client.saveConversationContact(client.prepareConversationContact(
         { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
-      await client.createConversation(client.prepareConversation(
-        { kind: 'thread', title: 'The weather', purpose: 'Small talk', packageId, participants: [person.id] }));
+      // The newer one counts, wherever its id stands.
+      for (const [id, title] of [['a-first', 'The harvest'], ['b-second', 'The weather']] as const) {
+        const command = client.prepareConversation({ kind: 'thread', title, purpose: 'Small talk', packageId, participants: [person.id] });
+        command.conversation.id = id;
+        await client.createConversation(command);
+      }
       const step = () => expect(next.getByRole('button', { name: 'Open activity', exact: true })).toBeVisible();
-      await press(async () => { await step(); await expect(page.getByTestId('home-continue-conversation')).toBeVisible(); });
+      await press(async () => { await step(); await expect(page.getByRole('button', { name: 'Continue The weather', exact: true })).toBeVisible(); });
       // An answer that fails counts as there. The language of a title that nobody could read brings the notice as well.
       await press(async () => {
         await step();
         await expect(page.getByRole('button', { name: 'Retry conversation preview', exact: true })).toBeVisible();
         await expect(page.getByTestId('writing-notice')).toBeVisible();
-      }, ['list_conversations', 'describe_language']);
+      }, ['latest_conversation', 'describe_language']);
       await press(() => expect(page.getByRole('button', { name: 'Retry sources', exact: true })).toBeVisible(), ['recent_sources']);
       await press(() => expect(next.getByRole('button', { name: 'Retry the next action', exact: true })).toBeVisible(), ['learning_decision']);
 

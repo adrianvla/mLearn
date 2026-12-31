@@ -339,6 +339,8 @@ pub enum ConversationCommand {
         after: Option<ConversationId>,
         query: String,
     },
+    /// The chat that was used last, as a page of one, or an empty page.
+    LatestConversation,
     GetConversation {
         id: ConversationId,
     },

@@ -14,20 +14,41 @@ pub(super) fn now_ms() -> Result<f64, StorageError> {
     Ok(elapsed.as_secs_f64() * 1000.0)
 }
 
+/// Which rows of `conversations` the learner has as chats. What helps with something else is stored
+/// like a Thread and has its own place on the screen.
+pub(super) fn is_chat() -> String {
+    let helpers = [crate::conversation::EXPLANATION, crate::material_generation::PROPOSALS];
+    let others = helpers.map(|start| {
+        format!(" AND substr(conversations.id,1,{})<>'{start}'", start.len())
+    });
+    format!("json_extract(conversations.data,'$.discarded')=0{}", others.concat())
+}
+
+/// The chat that was used last, and whether anything was said in it. One in which nothing was said
+/// comes after all others.
+pub(super) fn latest(
+    db: &Connection,
+    package_id: Option<&str>,
+) -> Result<Option<(ConversationId, bool)>, StorageError> {
+    let sql = format!(
+        "SELECT id,(SELECT m.rowid FROM conversation_messages m WHERE m.conversation_id=conversations.id
+            AND json_extract(m.data,'$.status')='complete' ORDER BY m.sequence DESC LIMIT 1) AS said
+         FROM conversations WHERE {} AND (?1 IS NULL OR json_extract(data,'$.packageId')=?1)
+         ORDER BY said DESC,rowid DESC LIMIT 1",
+        is_chat()
+    );
+    let found = db.query_row(&sql, [package_id], |row| {
+        Ok((ConversationId(row.get(0)?), row.get::<_, Option<i64>>(1)?.is_some()))
+    });
+    Ok(found.optional()?)
+}
+
 impl crate::ProfileStore {
     /// An existing transcript is an offline continuation, not permission to send.
     pub fn recent_conversation_for_language(&self, package_id: &str) -> Result<Option<Conversation>, StorageError> {
-        let key = self.connection.query_row(
-            "WITH recent AS MATERIALIZED (
-                SELECT rowid AS touched,conversation_id,data FROM conversation_messages ORDER BY rowid DESC LIMIT 32
-             )
-             SELECT c.id FROM recent r JOIN conversations c ON c.id=r.conversation_id
-             WHERE json_extract(c.data,'$.discarded')=0 AND json_extract(c.data,'$.packageId')=?1
-               AND json_extract(r.data,'$.status')='complete'
-             ORDER BY r.touched DESC LIMIT 1",
-            [package_id], |row| Ok(ConversationId(row.get(0)?)),
-        ).optional()?;
-        key.as_ref().map(|id| conversation(&self.connection, id)).transpose()
+        let latest = latest(&self.connection, Some(package_id))?;
+        let spoken = latest.filter(|(_, spoken)| *spoken);
+        spoken.map(|(id, _)| conversation(&self.connection, &id)).transpose()
     }
 
     pub fn read_conversation_message(
