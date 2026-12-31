@@ -56,6 +56,12 @@ export interface Transport {
   readonly reviewValidation?: ReviewValidationTransport;
 }
 
+/** A school or the package catalog may take long to answer, so nothing waits behind them. */
+function waitsForNetwork(command: Request): boolean {
+  return command.type === 'available_packages'
+    || command.type === 'managed' && (command.action.kind === 'connect' || command.action.kind === 'sync');
+}
+
 export function createRuntimeClient(transport: Transport) {
   let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
   type DisplayRead={readonly command:Request;readonly waitForGuest:boolean;readonly epoch:number;readonly queuedAt:number;readonly resolve:(value:Response)=>void;readonly reject:(reason:unknown)=>void};
@@ -179,6 +185,7 @@ export function createRuntimeClient(transport: Transport) {
     if(command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'||command.type==='source_window'||command.type==='document_window'
       ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source'))return displayRead(command);
     if(signal?.aborted)throw cancelled();
+    if(waitsForNetwork(command))return execute(command);
     if(pending>=8)throw new RuntimeError('busy','Native request queue is full; retry the action.');
     // A queued lookup must not acquire the replacement source's native epoch.
     // Durable claims/checkpoints remain admitted across source cancellation.

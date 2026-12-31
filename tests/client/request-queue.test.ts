@@ -34,6 +34,21 @@ test('asking whether the learner is ready holds up nothing, and is asked once fo
   assert.equal(await again, false);
 });
 
+test('a school and a package catalog that take long hold up nothing', async () => {
+  const { client, calls, types } = held();
+  const synced = client.managed({ kind: 'sync', id: 'north' });
+  const packages = client.availablePackages();
+  const learning = client.learning();
+  await settled();
+  assert.deepEqual(types(), ['managed', 'available_packages', 'learning']);
+  calls[2].answer({ type: 'learning', report: null });
+  assert.equal(await learning, null);
+  calls[1].answer({ type: 'packages', plugins: [] });
+  assert.deepEqual(await packages, []);
+  calls[0].answer({ type: 'managed', accounts: [] });
+  assert.deepEqual(await synced, []);
+});
+
 test('a read that nobody waits for any more leaves the queue and is never sent', async () => {
   const { client, calls, types } = held();
   const first = client.learning();

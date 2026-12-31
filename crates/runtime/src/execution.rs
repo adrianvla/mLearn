@@ -1,7 +1,7 @@
 use crate::Runtime;
 use crate::{
     guest::{GuestOutput, GuestWork, Prepared},
-    guest_gate::GuestGate,
+    guest_gate::{GuestGate, GuestGuard},
     operation_leases::{BoundedReadError, OperationLeases},
 };
 use mlearn_core::{Request, Response, SPEECH_MESSAGE_BYTES};
@@ -116,6 +116,7 @@ pub struct RuntimeExecutor {
     collections: crate::collection::CollectionOwner,
     bulk: crate::material_bulk::MaterialBulkOwner,
     speech: crate::speech::SpeechOwner,
+    schools: crate::managed::Schools,
     together: crate::watch_together::WatchTogetherOwner,
     devices: crate::devices::Devices,
     exchange: crate::exchange::ExchangeOwner,
@@ -167,6 +168,7 @@ impl RuntimeExecutor {
             collections: crate::collection::CollectionOwner::default(),
             bulk: crate::material_bulk::MaterialBulkOwner::default(),
             speech: crate::speech::SpeechOwner::default(),
+            schools: crate::managed::Schools::default(),
             together: crate::watch_together::WatchTogetherOwner::default(),
             devices: crate::devices::Devices::default(),
             exchange: crate::exchange::ExchangeOwner::default(),
@@ -345,9 +347,13 @@ impl RuntimeExecutor {
             let ready = self.learner.is_ready();
             return encode(Ok(Response::LearnerReady { ready }));
         }
-        let _permit = match self.admit() {
-            Ok(permit) => permit,
-            Err(error) => return encode(Err(error)),
+        // A school may take long to answer, so it takes the place of no other call either.
+        let _permit = match request {
+            Ok(Request::Managed { .. }) => None,
+            _ => match self.admit() {
+                Ok(permit) => Some(permit),
+                Err(error) => return encode(Err(error)),
+            },
         };
         let result = request.and_then(|request| self.execute_request(request));
         if matches!(result, Ok(Response::PackageRemoved { .. })) {
@@ -385,6 +391,10 @@ impl RuntimeExecutor {
             }
             Request::Speech { command } => {
                 return self.speech.execute(&self.runtime, command);
+            }
+            Request::Managed { action } => {
+                let install = |plugin_id: &str| self.install_own(plugin_id);
+                return self.schools.execute(&self.runtime, &install, action);
             }
             Request::Devices { command } => {
                 let result = self.devices.execute(&self.runtime, command);
@@ -426,26 +436,7 @@ impl RuntimeExecutor {
             || self.cancellation.load(Ordering::Relaxed),
             |(cancellation, _)| cancellation.epoch,
         );
-        // Reserve the single install identity before waiting for guest admission.
-        // Status/cancel never take that guest lock or wait behind a transfer.
-        let (request, install) = if matches!(
-            request,
-            Request::InstallPlugin { .. } | Request::InstallPackage { .. }
-        ) {
-            let prepared = self
-                .runtime
-                .lock()
-                .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
-                .prepare(request, epoch)?;
-            match prepared {
-                Prepared::Immediate(response) => return Ok(*response),
-                work @ Prepared::Work(_) => (None, Some(work)),
-            }
-        } else {
-            (Some(request), None)
-        };
-        let install_prepared_at = started.map(|start| start.elapsed()).unwrap_or_default();
-        let admission = if install.is_some() || request.as_ref().is_some_and(guest_bearing) {
+        let admission = if guest_bearing(&request) {
             // Background refresh must not queue behind a user action. Foreground
             // lookup/claims wait for current analysis without owning Runtime;
             // the shared three-call permit still bounds all waiting workers.
@@ -453,12 +444,10 @@ impl RuntimeExecutor {
                 self.guest.lock_cancellable(cancellation, wake)?
             } else if matches!(
                 request,
-                Some(
-                    Request::AnalyzeSource { .. }
-                        | Request::AnalyzeTranscript { .. }
-                        | Request::InspectTargets { .. }
-                        | Request::TargetSummaries { .. }
-                )
+                Request::AnalyzeSource { .. }
+                    | Request::AnalyzeTranscript { .. }
+                    | Request::InspectTargets { .. }
+                    | Request::TargetSummaries { .. }
             ) {
                 self.guest.try_lock()?
             } else {
@@ -473,15 +462,11 @@ impl RuntimeExecutor {
         if let Some((cancellation, _)) = scoped {
             cancellation.check()?;
         }
-        let prepared = if let Some(install) = install {
-            install
-        } else {
+        let prepared = {
             let mut runtime = self
                 .runtime
                 .lock()
                 .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?;
-            let request =
-                request.ok_or_else(|| Failure::Operation("Missing prepared request".into()))?;
             match scoped {
                 Some((cancellation, _)) => {
                     cancellation.check()?;
@@ -497,8 +482,8 @@ impl RuntimeExecutor {
             };
             eprintln!(
                 "runtime-work owner=executor capability={capability:?} phase=prepare admission_us={} preparation_us={}",
-                admitted_at.saturating_sub(install_prepared_at).as_micros(),
-                (started.elapsed().saturating_sub(admitted_at) + install_prepared_at).as_micros()
+                admitted_at.as_micros(),
+                started.elapsed().saturating_sub(admitted_at).as_micros()
             );
         }
         match prepared {
@@ -512,46 +497,63 @@ impl RuntimeExecutor {
                 }
                 Ok(*response)
             }
-            Prepared::Work(work) => {
-                let guest_started = started.map(|_| Instant::now());
-                let output = work.run();
-                if let Some(guest_started) = guest_started {
-                    eprintln!(
-                        "runtime-work owner=executor capability={:?} phase=guest elapsed_us={} success={}",
-                        work.capability(),
-                        guest_started.elapsed().as_micros(),
-                        output.is_ok()
-                    );
-                }
-                drop(admission);
-                let completion_started = started.map(|_| Instant::now());
-                let result = (|| {
-                    let mut output = output?;
-                    // Real guest results and their Arc owners remain outside the Runtime guard.
-                    #[cfg(test)]
-                    crate::watch::source_execution_tests::hold_guest_result(work.capability());
-                    self.publish(&work, &mut output)
-                })();
-                let result = self
-                    .runtime
-                    .lock()
-                    .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
-                    .and_then(|mut runtime| runtime.finish_work(&work, result));
-                if matches!(work, GuestWork::Install { .. }) {
-                    self.exchange.wake(&self.runtime);
-                }
-                if let Some(completion_started) = completion_started {
-                    // Includes authoritative Knowledge projection and durable completion.
-                    eprintln!(
-                        "runtime-work owner=executor capability={:?} phase=completion elapsed_us={} success={}",
-                        work.capability(),
-                        completion_started.elapsed().as_micros(),
-                        result.is_ok()
-                    );
-                }
-                result
-            }
+            Prepared::Work(work) => self.run(&work, admission),
         }
+    }
+    /// A package that the app needs without anybody having asked for it.
+    fn install_own(&self, plugin_id: &str) -> Result<(), Failure> {
+        let prepared = {
+            let runtime = self
+                .runtime
+                .lock()
+                .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?;
+            runtime.prepare_install(runtime.installs.own_command(plugin_id.into()))?
+        };
+        match prepared {
+            Prepared::Immediate(_) => Ok(()),
+            Prepared::Work(work) => self.run(&work, None).map(|_| ()),
+        }
+    }
+    fn run(&self, work: &GuestWork, admission: Option<GuestGuard<'_>>) -> Result<Response, Failure> {
+        let started = std::env::var_os("MLEARN_PLUGIN_METRICS")
+            .is_some()
+            .then(Instant::now);
+        let output = work.run();
+        if let Some(started) = started {
+            eprintln!(
+                "runtime-work owner=executor capability={:?} phase=guest elapsed_us={} success={}",
+                work.capability(),
+                started.elapsed().as_micros(),
+                output.is_ok()
+            );
+        }
+        drop(admission);
+        let completion_started = started.map(|_| Instant::now());
+        let result = (|| {
+            let mut output = output?;
+            // Real guest results and their Arc owners remain outside the Runtime guard.
+            #[cfg(test)]
+            crate::watch::source_execution_tests::hold_guest_result(work.capability());
+            self.publish(work, &mut output)
+        })();
+        let result = self
+            .runtime
+            .lock()
+            .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
+            .and_then(|mut runtime| runtime.finish_work(work, result));
+        if matches!(work, GuestWork::Install { .. }) {
+            self.exchange.wake(&self.runtime);
+        }
+        if let Some(completion_started) = completion_started {
+            // Includes authoritative Knowledge projection and durable completion.
+            eprintln!(
+                "runtime-work owner=executor capability={:?} phase=completion elapsed_us={} success={}",
+                work.capability(),
+                completion_started.elapsed().as_micros(),
+                result.is_ok()
+            );
+        }
+        result
     }
     fn publish(&self, work: &GuestWork, output: &mut GuestOutput) -> Result<Response, Failure> {
         let completion = {
@@ -569,7 +571,11 @@ impl RuntimeExecutor {
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {
-        Request::Devices { .. }
+        // An installation takes the guest by itself, once the package has arrived.
+        Request::InstallPlugin { .. }
+        | Request::InstallPackage { .. }
+        | Request::Managed { .. }
+        | Request::Devices { .. }
         | Request::Speech { .. }
         | Request::WatchTogether { .. }
         | Request::Exchange { .. }
@@ -602,12 +608,9 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::Related { .. }
         | Request::InspectTargets { .. }
         | Request::TargetSummaries { .. }
-        | Request::InvokePlugin { .. }
-        | Request::InstallPlugin { .. }
-        | Request::InstallPackage { .. } => true,
+        | Request::InvokePlugin { .. } => true,
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
-        | Request::Managed { .. }
         | Request::PlanGoals
         | Request::StorageUsage
         | Request::Progress { .. }

@@ -306,7 +306,6 @@ impl Runtime {
     fn metadata(&mut self, request: Request) -> Result<Response, execution::Failure> {
         use execution::Failure;
         match request {
-            Request::Managed { action } => self.managed(action),
             request @ (Request::PlanGoals
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }

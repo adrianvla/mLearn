@@ -3,6 +3,7 @@ use crate::{
     analysis::AnalysisInput,
     catalog::CatalogClient,
     execution::{Cancellation, Failure},
+    guest_gate::GuestGate,
 };
 use mlearn_core::{AnalyzedToken, DictionaryResult, Response, SourceRecord};
 use serde_json::Value;
@@ -19,6 +20,7 @@ pub(super) enum GuestWork {
     Install {
         root: PathBuf,
         catalog: Arc<CatalogClient>,
+        guest: Arc<GuestGate>,
         plugin_id: String,
         transfer: crate::packages::InstallTransfer,
     },
@@ -198,10 +200,11 @@ impl GuestWork {
             Self::Install {
                 root,
                 catalog,
+                guest,
                 plugin_id,
                 transfer,
             } => Ok(GuestOutput::Installed(Some(crate::packages::install(
-                root, catalog, plugin_id, transfer,
+                root, catalog, guest, plugin_id, transfer,
             )?))),
             Self::Catalog(catalog) => Ok(GuestOutput::Catalog(catalog.manifests()?)),
         }

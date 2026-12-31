@@ -1,10 +1,13 @@
 //! A learner supplies an institution-issued access token. UserInfo and both
 //! management resources are pinned to that issuer; no policy-supplied redirects.
-use crate::{Runtime, execution::Failure, guest::Prepared, review::storage_failure};
+use crate::{Runtime, execution::Failure, review::storage_failure};
 use mlearn_core::{ManagedAction, Response};
 use mlearn_storage::managed::{Credentials, Policy};
 use reqwest::{Client, Url};
-use std::time::Duration;
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 
 fn denied() -> Failure {
     Failure::Protocol("invalid_request", "Managed access denied".into())
@@ -92,35 +95,60 @@ struct Identity {
     role: String,
 }
 
-impl Runtime {
-    pub(super) fn managed(&mut self, action: ManagedAction) -> Result<Response, Failure> {
+/// Asks the schools, one at a time. The runtime is held only around the store, so nothing else waits
+/// for a school.
+#[derive(Default)]
+pub(super) struct Schools(Mutex<()>);
+
+fn held(runtime: &Mutex<Runtime>) -> Result<MutexGuard<'_, Runtime>, Failure> {
+    runtime
+        .lock()
+        .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
+}
+
+impl Schools {
+    pub(super) fn execute(
+        &self,
+        runtime: &Mutex<Runtime>,
+        install: &dyn Fn(&str) -> Result<(), Failure>,
+        action: ManagedAction,
+    ) -> Result<Response, Failure> {
         match action {
             ManagedAction::List => (),
-            ManagedAction::Disconnect { id } => self
+            ManagedAction::Disconnect { id } => held(runtime)?
                 .store
                 .disconnect_managed(&id)
                 .map_err(storage_failure)?,
-            ManagedAction::Consent { id, detail } => self
+            ManagedAction::Consent { id, detail } => held(runtime)?
                 .store
                 .managed_consent(&id, detail)
                 .map_err(storage_failure)?,
             ManagedAction::Connect { issuer, token } => {
-                self.refresh_managed(Service::new(&issuer, token)?, None)?
+                self.refresh(runtime, install, &Service::new(&issuer, token)?, None)?;
             }
             ManagedAction::Sync { id } => {
-                let auth = self
+                let auth = held(runtime)?
                     .store
                     .managed_credentials(&id)
                     .map_err(storage_failure)?;
-                self.refresh_managed(Service::new(&auth.issuer, auth.token)?, Some(&auth.subject))?;
+                let service = Service::new(&auth.issuer, auth.token)?;
+                self.refresh(runtime, install, &service, Some(&id))?;
             }
         }
+        let accounts = held(runtime)?.store.managed_accounts();
         Ok(Response::Managed {
-            accounts: self.store.managed_accounts().map_err(storage_failure)?,
+            accounts: accounts.map_err(storage_failure)?,
         })
     }
 
-    fn refresh_managed(&mut self, service: Service, expected: Option<&str>) -> Result<(), Failure> {
+    fn refresh(
+        &self,
+        runtime: &Mutex<Runtime>,
+        install: &dyn Fn(&str) -> Result<(), Failure>,
+        service: &Service,
+        connected: Option<&str>,
+    ) -> Result<(), Failure> {
+        let _asking = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let executor = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -129,41 +157,45 @@ impl Runtime {
         if identity.role != "learner"
             || identity.sub.is_empty()
             || identity.sub.len() > 256
-            || expected.is_some_and(|s| s != identity.sub)
             || identity.iss != service.base.as_str().trim_end_matches('/')
         {
             return Err(denied());
         }
-        let policy: Policy = executor.block_on(service.call("management/policy", None))?;
-        policy.validate().map_err(|_| denied())?;
         let auth = Credentials {
             issuer: identity.iss,
             subject: identity.sub,
             token: service.token.clone(),
         };
+        let id = auth.id();
+        if connected.is_some_and(|connected| connected != id) {
+            return Err(denied());
+        }
+        let policy: Policy = executor.block_on(service.call("management/policy", None))?;
+        policy.validate().map_err(|_| denied())?;
         // The existing trusted catalog, platform origin policy, installer and
         // Wasm limits are authoritative. Never accept code or keys from policy.
         for plugin_id in &policy.required {
-            if self.installed.contains_key(plugin_id) {
-                continue;
-            }
-            let command = self.installs.own_command(plugin_id.clone());
-            if let Prepared::Work(work) = self.prepare_install(command)? {
-                let result = work.run().and_then(|mut output| {
-                    self.complete(&work, &mut output)
-                        .map(|(response, _)| response)
-                });
-                self.finish_work(&work, result)?;
-            }
-            if !self.installed.contains_key(plugin_id) {
-                return Err(Failure::Operation("Required package unavailable".into()));
+            if !held(runtime)?.installed.contains_key(plugin_id) {
+                install(plugin_id)?;
             }
         }
-        self.store
-            .apply_managed(&auth, &policy)
-            .map_err(storage_failure)?;
-        let id = auth.id();
-        let events = self.store.managed_queue(&id).map_err(storage_failure)?;
+        let events = {
+            let mut runtime = held(runtime)?;
+            let installed = &runtime.installed;
+            if !policy.required.iter().all(|id| installed.contains_key(id)) {
+                return Err(Failure::Operation("Required package unavailable".into()));
+            }
+            let accounts = runtime.store.managed_accounts().map_err(storage_failure)?;
+            // The learner may have left this school while it answered.
+            if connected.is_some() && !accounts.iter().any(|account| account.id == id) {
+                return Ok(());
+            }
+            runtime
+                .store
+                .apply_managed(&auth, &policy)
+                .map_err(storage_failure)?;
+            runtime.store.managed_queue(&id).map_err(storage_failure)?
+        };
         if !events.is_empty() {
             let body = serde_json::to_string(&events).map_err(|_| denied())?;
             let accepted: Vec<String> =
@@ -175,7 +207,8 @@ impl Runtime {
             {
                 return Err(denied());
             }
-            self.store
+            held(runtime)?
+                .store
                 .acknowledge_managed(&id, &events)
                 .map_err(storage_failure)?;
         }

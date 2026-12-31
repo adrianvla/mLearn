@@ -41,6 +41,9 @@ impl Runtime {
                 "Task control requires the shared native executor".into(),
             )),
             Request::Conversation { command } => self.prepare_conversation(command, cancellation),
+            Request::Managed { .. } => Err(Failure::Operation(
+                "A school requires the shared native executor".into(),
+            )),
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
@@ -524,7 +527,6 @@ impl Runtime {
                 Ok(Prepared::Immediate(Box::new(response?)))
             }
             request @ (Request::Collection { .. }
-            | Request::Managed { .. }
             | Request::PlanGoals
             | Request::StorageUsage
             | Request::Progress { .. }
@@ -666,6 +668,7 @@ impl Runtime {
                 Ok(Prepared::Work(GuestWork::Install {
                     root: self.root.clone(),
                     catalog,
+                    guest: std::sync::Arc::clone(&self.guest),
                     plugin_id,
                     transfer,
                 }))

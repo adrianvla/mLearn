@@ -4,6 +4,7 @@ use crate::{
     catalog::{self, Artifact, CatalogClient, Manifest},
     execution::Cancellation,
     guest::{LanguageAction, LanguageWork},
+    guest_gate::GuestGate,
 };
 use mlearn_core::{
     PackageInstallCommand, PackageInstallPhase, PackageInstallStatus, PluginSummary, Response,
@@ -375,9 +376,11 @@ pub(super) fn write_blob(root: &Path, artifact: &Artifact, bytes: &[u8]) -> Resu
     std::fs::rename(temporary, path).map_err(|e| e.to_string())
 }
 /// Downloads and compilation have no Runtime/storage access. Activation is a separate commit.
+/// The guest is taken only to try the package that has arrived.
 pub(super) fn install(
     root: &Path,
     catalog: &CatalogClient,
+    guest: &GuestGate,
     id: &str,
     transfer: &InstallTransfer,
 ) -> Result<Installed, String> {
@@ -402,6 +405,8 @@ pub(super) fn install(
             .map_err(|e| e.to_string())?;
     }
     transfer.validating()?;
+    let _guest = guest.lock().map_err(|error| error.to_string())?;
+    transfer.check()?;
     let compiled = Arc::new(compile(root, &manifest, &code)?);
     transfer.check()?;
     compiled.validate()?;
