@@ -109,7 +109,7 @@ impl Device {
         let occ: Vec<Value> = dots.iter().map(entry).collect();
         self.save(
             at,
-            json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
+            json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
                 "rel": {"p": "1"}, "occ": occ, "scaffolds": [], "acts": []}),
         )
     }
@@ -320,7 +320,7 @@ fn meeting_and_hovering_change_nothing() {
     let before = device.brain().chance(&link("w1/read>m"), at + DAY);
     device.save(
         at,
-        json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
+        json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
             "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "scaffolds": [],
             "acts": [{"hover": {"ms": 10, "entry": 0, "lasted": 900}}]}),
     );
@@ -964,7 +964,7 @@ fn meetings_give_the_same_choice_in_any_order_and_can_be_undone() {
     device.change(at + 2, &gone, json!("undo"));
     let unsure = device.save(
         at + 3,
-        json!({"k": "met/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
+        json!({"k": "meeting/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
             "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "scaffolds": [], "acts": []}),
     );
     device.change(at + 4, &unsure, json!({"choose": {"entry": 0, "on": [0]}}));

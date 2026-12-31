@@ -207,7 +207,8 @@ pub(crate) fn insert(
         match &event {
             Event::Answer(_) => answers::refresh(db, names, id)?,
             Event::Edit(edit) => answers::refresh(db, names, &edit.of)?,
-            Event::Met(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
+            Event::Meeting(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+            }
         }
         let changed = !views::changes(db, id)?.is_empty();
         let record = Record {
@@ -288,7 +289,7 @@ fn is_erased(db: &Connection, id: &EventId, event: Option<&Event>) -> Result<boo
             ..
         })) => return Ok(false),
         Some(Event::Edit(edit)) => &edit.of,
-        Some(Event::Met(met))
+        Some(Event::Meeting(met))
             if met.solution().is_some() && views::has(db, &views::erased_key(&met.from.id))? =>
         {
             return Ok(true);

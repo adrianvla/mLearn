@@ -1332,7 +1332,7 @@ candidates: Array<Candidate>,
  */
 scaffolds: Array<ScaffoldKind>, };
 
-export type Meeting = {
+export type MeetingReport = {
 /**
  * A repeated command is the same meeting.
  */
@@ -1405,7 +1405,7 @@ export type Request = { "type": "devices", command: DeviceCommand, } | { "type":
 /**
  * The words as the text gave them: the form that stands there decides the meaning.
  */
-words: Array<Candidate>, } | { "type": "target_summaries", packageId: string, packageRevision: string, words: Array<Candidate>, } | { "type": "evidence", query: EvidenceQuery, } | { "type": "meet", meeting: Meeting, } | { "type": "keep_meeting", meeting: Meeting, } | { "type": "save_kept_meetings" } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
+words: Array<Candidate>, } | { "type": "target_summaries", packageId: string, packageRevision: string, words: Array<Candidate>, } | { "type": "evidence", query: EvidenceQuery, } | { "type": "meet", meeting: MeetingReport, } | { "type": "keep_meeting", meeting: MeetingReport, } | { "type": "save_kept_meetings" } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
 /**
  * Return to the active language's own scale; `scale_id` must then be null.
  */

@@ -138,7 +138,7 @@ impl Brain {
                 self.define(def);
                 None
             }
-            Event::Met(met) => {
+            Event::Meeting(met) => {
                 let edits = self.edits.get(&record.id).map_or(&[][..], Vec::as_slice);
                 let at = record.event.moment(|_| true);
                 self.meetings.take(&record.id, met, at, edits);

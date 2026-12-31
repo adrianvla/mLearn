@@ -3,7 +3,7 @@ use super::land::{Land, dot};
 use mlearn_core::{
     Environment,
     history::{
-        Answer, Change, Def, Edit, EndMeaning, Event, EventId, Import, LinkEnd, Met, Origin,
+        Answer, Change, Def, Edit, EndMeaning, Event, EventId, Import, LinkEnd, Meeting, Origin,
         Record, Said, Say, Shown, Stamp,
     },
 };
@@ -68,8 +68,8 @@ impl Pen {
         id
     }
 
-    pub fn met(&mut self, met: Met) {
-        self.write(Event::Met(met));
+    pub fn met(&mut self, met: Meeting) {
+        self.write(Event::Meeting(met));
     }
 
     pub fn say(&mut self, now: i64, said: Said) {

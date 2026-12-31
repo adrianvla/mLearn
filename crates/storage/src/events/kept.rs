@@ -1,7 +1,7 @@
 //! Meetings that are not over yet. They are no history: one becomes an event when it ends, or
 //! when the app starts again after it was ended in the middle of one.
 use crate::{ProfileStore, StorageError};
-use mlearn_core::{Meeting, history::EventId};
+use mlearn_core::{MeetingReport, history::EventId};
 use rusqlite::{Connection, params};
 
 pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
@@ -21,7 +21,7 @@ pub(super) fn drop(db: &Connection, id: &EventId) -> Result<(), StorageError> {
 impl ProfileStore {
     /// Keeps a meeting as far as it went, in place of what was kept of it before. One that was
     /// already saved stays as it is.
-    pub fn keep_meeting(&self, id: &EventId, meeting: &Meeting) -> Result<(), StorageError> {
+    pub fn keep_meeting(&self, id: &EventId, meeting: &MeetingReport) -> Result<(), StorageError> {
         self.connection
             .prepare_cached(
                 "INSERT INTO kept_meeting(id,body)
@@ -32,7 +32,7 @@ impl ProfileStore {
         Ok(())
     }
 
-    pub fn kept_meetings(&self) -> Result<Vec<Meeting>, StorageError> {
+    pub fn kept_meetings(&self) -> Result<Vec<MeetingReport>, StorageError> {
         let mut kept = self
             .connection
             .prepare("SELECT body FROM kept_meeting ORDER BY id")?;

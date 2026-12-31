@@ -1,4 +1,4 @@
-import type { Act, AnalyzedToken, Environment, Meeting, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
+import type { Act, AnalyzedToken, Environment, MeetingReport, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
 export interface SceneWord {
@@ -22,7 +22,7 @@ export interface Scene {
 export type LookUp = Omit<Scene, 'words'> & { readonly word: SceneWord };
 /** Where a word was opened, and the help that has stood around it there until now. */
 export type OpenedAt = Pick<Tap, 'environment' | 'thing'>;
-export type PreparedMeeting = Omit<Meeting, 'commandId' | 'minutesEast'>;
+export type PreparedMeeting = Omit<MeetingReport, 'commandId' | 'minutesEast'>;
 
 interface Open {
     scene: Scene;

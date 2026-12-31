@@ -2,10 +2,10 @@
 //! conversations brought up what it belongs to. It decides what is worth asking and never what
 //! is believed.
 use crate::evidence::{ordered, undone};
-use mlearn_core::history::{Change, Dot, EventId, Met, Occurrence, Record};
+use mlearn_core::history::{Change, Dot, EventId, Meeting, Occurrence, Record};
 use std::collections::{BTreeSet, HashMap};
 
-struct Meeting {
+struct Counted {
     at: i64,
     entries: Vec<Occurrence>,
     is_undone: bool,
@@ -14,17 +14,17 @@ struct Meeting {
 /// Everything that was in front of the learner, counted. The order it arrived in is lost.
 #[derive(Default)]
 pub(crate) struct Meetings {
-    each: HashMap<EventId, Meeting>,
+    each: HashMap<EventId, Counted>,
     times: HashMap<Dot, u32>,
     all: u32,
 }
 
 impl Meetings {
-    pub fn take(&mut self, id: &EventId, met: &Met, at: i64, edits: &[Record]) {
+    pub fn take(&mut self, id: &EventId, met: &Meeting, at: i64, edits: &[Record]) {
         if self.each.contains_key(id) {
             return;
         }
-        let meeting = Meeting {
+        let meeting = Counted {
             at,
             entries: met.occ.clone(),
             is_undone: false,

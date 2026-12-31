@@ -80,8 +80,8 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
       await closeInspector(page);
     }
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
-    await expect.poll(() => kinds(here, 'met/1').length).toBe(1);
-    expect(kinds(here, 'met/1')[0].acts?.filter(act => 'open' in act)).toHaveLength(6);
+    await expect.poll(() => kinds(here, 'meeting/1').length).toBe(1);
+    expect(kinds(here, 'meeting/1')[0].acts?.filter(act => 'open' in act)).toHaveLength(6);
 
     // Reads a page and looks a word up.
     const book = await a.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), packageId);
@@ -90,7 +90,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     await expect(inspector).toBeVisible();
     await closeInspector(page);
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
-    await expect.poll(() => kinds(here, 'met/1').filter(event => event.environment === 'reader').length).toBeGreaterThan(0);
+    await expect.poll(() => kinds(here, 'meeting/1').filter(event => event.environment === 'reader').length).toBeGreaterThan(0);
 
     // Reviews an hour later. Each card is asked in one direction, because the answer shows the other
     // one. One of the first answers was a slip, noticed three answers later.

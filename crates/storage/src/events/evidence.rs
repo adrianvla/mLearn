@@ -75,7 +75,7 @@ fn kind(finding: &Finding, event: &Event, soon: bool) -> Option<EvidenceKind> {
 fn environment(event: &Event) -> Option<Environment> {
     match event {
         Event::Answer(answer) => answer.environment.known(),
-        Event::Met(met) => met.environment.known(),
+        Event::Meeting(met) => met.environment.known(),
         Event::Say(say) => say.environment.known(),
         Event::Pick(pick) => pick.environment.known(),
         Event::Edit(_) | Event::Sync(_) | Event::Def(_) => None,

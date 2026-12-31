@@ -55,7 +55,7 @@ fn story(slip: &EventId) -> Vec<(&'static str, i64, Value)> {
     let chosen = json!({"need": WORD, "got": "right", "judge": "check",
         "resp": {"chose": {"options": options, "chosen": 1}}});
     let given = json!([{"ms": 0, "scaffold": {"kind": {"package": "translation"}, "gives": {WORD: "all"}}}]);
-    let met = json!({"k": "met/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
+    let met = json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
         "rel": {"made-up": "1"}, "occ": [{"dots": ["word"], "places": [[0, 4]]}], "scaffolds": [],
         "acts": [{"hover": {"ms": 100, "entry": 0, "lasted": 700}}]});
     let undo = json!({"k": "edit/1", "of": slip, "change": "undo"});

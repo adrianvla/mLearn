@@ -56,7 +56,7 @@ fn links(event: &Event) -> Vec<&LinkEnd> {
             let uses = parts.iter().flat_map(|part| part.need.uses());
             uses.map(|link| &link.of).collect()
         }
-        Event::Edit(_) | Event::Met(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+        Event::Edit(_) | Event::Meeting(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
             Vec::new()
         }
     }
@@ -65,7 +65,7 @@ fn links(event: &Event) -> Vec<&LinkEnd> {
 fn keys(event: &Event) -> BTreeSet<String> {
     let mut keys: BTreeSet<_> = links(event).into_iter().map(link_key).collect();
     match event {
-        Event::Met(met) => {
+        Event::Meeting(met) => {
             let dots = |entry: &'_ mlearn_core::history::Occurrence| {
                 let all = entry.dots.iter().chain(entry.cand.iter().flatten());
                 all.map(dot_key).collect::<Vec<_>>()
@@ -109,7 +109,7 @@ pub(crate) fn was_just_shown(
     )?;
     for hour in [now - FRESH_MS, now, now + FRESH_MS] {
         for record in about(db, &shown_key(hour))? {
-            let Event::Met(met) = &record.event else {
+            let Event::Meeting(met) = &record.event else {
                 continue;
             };
             let is_fresh = (met.stamp.t - now).abs() < FRESH_MS;
@@ -205,7 +205,7 @@ fn raise(db: &Connection, id: &EventId, event: &Event) -> Result<(), StorageErro
                 corrected(event, &change.event);
             }
         }
-        Event::Met(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
+        Event::Meeting(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
     }
     let mut statement = db.prepare_cached(
         "INSERT INTO last VALUES(?1,?2) ON CONFLICT(place) DO UPDATE SET at=max(at,excluded.at)",
@@ -230,7 +230,7 @@ pub(super) fn touched(
             &edit.of
         }
         Event::Answer(_) | Event::Say(_) => id,
-        Event::Met(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+        Event::Meeting(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
             return Ok(BTreeSet::new());
         }
     };

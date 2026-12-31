@@ -50,7 +50,7 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
                     }
                 }
             }
-            Event::Met(met) => {
+            Event::Meeting(met) => {
                 for act in &met.acts {
                     match act {
                         Act::Hover { .. } => found.insert("hover"),

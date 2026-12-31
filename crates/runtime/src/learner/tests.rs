@@ -688,7 +688,7 @@ fn what_an_answer_showed_is_known_on_every_device() {
         review.answer("missed");
         drop(other);
         let db = rusqlite::Connection::open(there.path().join("profile.sqlite3")).unwrap();
-        for (kind, at) in [("answer/1", "$.origin.t"), ("met/1", "$.stamp.t")] {
+        for (kind, at) in [("answer/1", "$.origin.t"), ("meeting/1", "$.stamp.t")] {
             let sql = "UPDATE event SET body=json_set(body,?2,json_extract(body,?2)+?3) WHERE body->>'$.k'=?1";
             db.execute(sql, rusqlite::params![kind, at, ahead]).unwrap();
         }
@@ -811,7 +811,7 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     let at = Clock { t: now_ms(), z: 0 };
     let id = EventId::of("test", &["erase"]);
     assert!(from.record_event(&id, at, &[], make).unwrap());
-    let kinds = ["answer/1", "met/1"];
+    let kinds = ["answer/1", "meeting/1"];
     assert_eq!(kinds.map(|kind| saved(there.path(), kind).len()), [0, 0]);
     let again = Review::start(&app, "three");
     assert!(!again.is_over(), "{}", again.session);
@@ -857,7 +857,7 @@ fn a_review_counts_as_no_meeting() {
     assert_eq!(before[0].met, 1);
     let mut review = Review::start(&app, "one");
     review.answer("missed");
-    assert_eq!(saved(profile.path(), "met/1").len(), 2);
+    assert_eq!(saved(profile.path(), "meeting/1").len(), 2);
     assert_eq!(counted(), before);
 }
 

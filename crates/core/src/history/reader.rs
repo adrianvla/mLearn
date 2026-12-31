@@ -1,7 +1,7 @@
 //! What the events say about one link or one dot. These rules can improve later
 //! without touching an event.
 use super::{
-    Act, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Met,
+    Act, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Meeting,
     Need, Occurrence, Place, Said, Share, Way, WaySource,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -412,7 +412,7 @@ pub fn meetings(dot: &Dot, names: &Lineage<Dot>, records: &[Record]) -> Meetings
     let changes = changes(records);
     let mut total = Meetings::default();
     for record in records {
-        let Event::Met(met) = &record.event else {
+        let Event::Meeting(met) = &record.event else {
             continue;
         };
         let edits = changes.get(&record.id).map_or(&[][..], Vec::as_slice);
@@ -440,7 +440,7 @@ fn chosen<'a>(changes: &[&'a Change], at: usize) -> &'a [usize] {
     last.unwrap_or_default()
 }
 
-fn add(total: &mut Meetings, met: &Met, entries: &BTreeSet<usize>) {
+fn add(total: &mut Meetings, met: &Meeting, entries: &BTreeSet<usize>) {
     total.met += entries.len();
     for act in &met.acts {
         match act {

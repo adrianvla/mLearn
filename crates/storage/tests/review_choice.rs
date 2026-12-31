@@ -112,7 +112,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
         };
         store.review_apply(&command, 102).unwrap();
     }
-    let (solutions, answers) = (events(&path, "met/1"), events(&path, "answer/1"));
+    let (solutions, answers) = (events(&path, "meeting/1"), events(&path, "answer/1"));
     assert_eq!((solutions.len(), answers.len()), (2, 2));
     for (((name, _), solution), answer) in asked.iter().zip(&solutions).zip(&answers) {
         assert_eq!(solution["from"]["id"], answer["id"]);

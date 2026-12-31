@@ -6,8 +6,8 @@ use crate::{
 };
 use mlearn_core::history::{
     Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
-    LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, Said, Say, Scaffold, ScaffoldKind,
-    Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
+    LinkUse, Meeting, Need, Origin, Part, Pick, Releases, Response, Said, Say, Scaffold,
+    ScaffoldKind, Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -323,7 +323,7 @@ impl Writing<'_> {
         };
         let links = shown.into_iter().chain(admission.probe.given_away);
         let make = |stamp| {
-            Event::Met(Met {
+            Event::Meeting(Meeting {
                 stamp,
                 environment: environment(&session.mode).into(),
                 from: Source {

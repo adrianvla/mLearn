@@ -88,10 +88,10 @@ fn needed(mut record: Record) -> Option<Record> {
             say.scaffolds = Vec::new();
         }
         // What a solution showed long ago gives nothing away any more.
-        Event::Met(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
+        Event::Meeting(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
             return None;
         }
-        Event::Met(met) => {
+        Event::Meeting(met) => {
             met.rel = Releases::new();
             met.runs = Vec::new();
             met.acts = Vec::new();
@@ -193,7 +193,7 @@ mod tests {
             if at % 7 == 0 {
                 save(
                     format!("met {at}"),
-                    json!({"k": "met/1", "stamp": stamp(3), "environment": "watch", "rel": {"x": "1"},
+                    json!({"k": "meeting/1", "stamp": stamp(3), "environment": "watch", "rel": {"x": "1"},
                         "from": {"id": "film", "revision": "1"}, "runs": [{"source": [0, 900], "shown": [0, 900]}],
                         "occ": [{"dots": [format!("x:{word}")], "places": [[0, 4]], "ch": "text", "when": [0, 900]}],
                         "scaffolds": [{"ms": 5, "scaffold": {"kind": {"package": "gloss"}, "gives": {link(word).to_string(): "all"}}}],

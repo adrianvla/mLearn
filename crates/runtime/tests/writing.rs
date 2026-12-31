@@ -184,7 +184,7 @@ fn a_meeting_keeps_its_writing_also_if_the_app_ends_in_the_middle_of_it() {
     let app = open(folder.path());
     call(&app, &json!({"type": "save_kept_meetings"}));
     drop(app);
-    let met = events(folder.path(), "met/1");
+    let met = events(folder.path(), "meeting/1");
     let writings: Vec<_> = met.iter().map(|met| met.get("writing")).collect();
     assert_eq!(writings, [Some(&json!("zh-Hant")), None, Some(&json!("zh-Hant"))]);
 }
@@ -196,7 +196,7 @@ fn a_writing_that_is_not_well_formed_goes_nowhere() {
     let refused = json!({"type": "meet", "meeting": meeting("odd", Some("zh_hant"))});
     assert_eq!(ask(&app, &refused)["type"], "error");
     drop(app);
-    assert!(events(folder.path(), "met/1").is_empty());
+    assert!(events(folder.path(), "meeting/1").is_empty());
 
     let describe = |package: BundledPlugin| {
         let folder = tempfile::tempdir().unwrap();

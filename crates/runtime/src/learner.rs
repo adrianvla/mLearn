@@ -353,7 +353,7 @@ impl Mind {
                 Event::Say(say) => {
                     self.has_new |= say.said.on().iter().any(|link| !self.knows(link));
                 }
-                Event::Met(met) => {
+                Event::Meeting(met) => {
                     let of = match met.solution() {
                         Some(_) => met.from.id.as_str(),
                         None => record.id.as_str(),
@@ -373,8 +373,9 @@ impl Mind {
             }
         }
         // A solution is no text that was met, so nothing is counted from it.
-        records
-            .retain(|record| !matches!(&record.event, Event::Met(met) if met.solution().is_some()));
+        records.retain(
+            |record| !matches!(&record.event, Event::Meeting(met) if met.solution().is_some()),
+        );
         self.brain.take_all(&records);
         // By the time it is here: the clock of another device can be far ahead.
         let now = now_ms();

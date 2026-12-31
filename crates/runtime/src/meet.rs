@@ -1,9 +1,9 @@
 //! What was in front of the learner, looked up and replayed. It never says what they know.
-use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
+use crate::{Installed, Runtime, execution::Failure, items::Met};
 use mlearn_core::{
-    Candidate, Meeting, MetThing,
+    Candidate, MeetingReport, MetThing,
     history::{
-        Act, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Scaffold, ScaffoldKind, Share,
+        Act, Dot, Event, EventId, LinkEnd, Meeting, Occurrence, Run, Scaffold, ScaffoldKind, Share,
         Shown, ShownScaffold, Span,
     },
     package::{Item, ItemLink},
@@ -48,7 +48,7 @@ fn ends<'a>(
 /// item that is not at hand any more is left out.
 fn item_of(package: &Installed, thing: &MetThing) -> Option<Arc<Item>> {
     let found = thing.candidates.first()?;
-    package.items.at_hand(&Seen {
+    package.items.at_hand(&Met {
         item: found.item.clone(),
         seen: found.seen.clone(),
         hints: found.hints.clone(),
@@ -100,7 +100,7 @@ pub(super) fn inspector(item: &Item, ms: i64) -> Option<ShownScaffold> {
 /// Everything that showed a part of a word, and what the links of the opened words are.
 fn scaffolds(
     package: &Installed,
-    meeting: &Meeting,
+    meeting: &MeetingReport,
 ) -> Result<(Vec<ShownScaffold>, Vec<Event>), Failure> {
     let mut all = written_around(package, &meeting.things)?;
     let mut meant = Vec::new();
@@ -120,12 +120,12 @@ fn scaffolds(
     Ok((all, meant))
 }
 
-fn event_of(meeting: &Meeting) -> EventId {
+fn event_of(meeting: &MeetingReport) -> EventId {
     EventId::of("command", &[&meeting.command_id])
 }
 
 impl Runtime {
-    fn package_met(&self, meeting: &Meeting) -> Result<&Installed, Failure> {
+    fn package_met(&self, meeting: &MeetingReport) -> Result<&Installed, Failure> {
         let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
         if !named(&meeting.command_id, 128) {
@@ -141,7 +141,7 @@ impl Runtime {
         package.ok_or_else(|| refused("This language is not installed"))
     }
 
-    pub(super) fn keep_meeting(&self, meeting: &Meeting) -> Result<(), Failure> {
+    pub(super) fn keep_meeting(&self, meeting: &MeetingReport) -> Result<(), Failure> {
         self.package_met(meeting)?;
         let kept = self.store.keep_meeting(&event_of(meeting), meeting);
         kept.map_err(|error| Failure::Operation(error.to_string()))
@@ -159,7 +159,7 @@ impl Runtime {
         refused
     }
 
-    pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
+    pub(super) fn meet(&mut self, meeting: &MeetingReport) -> Result<(), Failure> {
         let package = self.package_met(meeting)?;
         let (scaffolds, meant) = scaffolds(package, meeting)?;
         let occ = meeting.things.iter().map(|thing| {
@@ -194,7 +194,7 @@ impl Runtime {
             z: meeting.minutes_east,
         };
         let make = |stamp| {
-            Event::Met(Met {
+            Event::Meeting(Meeting {
                 stamp,
                 environment: meeting.environment.into(),
                 from: meeting.source.clone(),
@@ -280,7 +280,7 @@ mod tests {
         let db = rusqlite::Connection::open(&path).expect("the file");
         let body: String = db
             .query_row(
-                "SELECT body FROM event WHERE body LIKE '%met/1%'",
+                "SELECT body FROM event WHERE body LIKE '%meeting/1%'",
                 [],
                 |r| r.get(0),
             )

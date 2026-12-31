@@ -7,7 +7,9 @@ use super::{
 };
 use mlearn_core::{
     Environment,
-    history::{Act, Met, Occurrence, Run, Scaffold, ScaffoldKind, Share, ShownScaffold, Source},
+    history::{
+        Act, Meeting, Occurrence, Run, Scaffold, ScaffoldKind, Share, ShownScaffold, Source,
+    },
 };
 use std::collections::BTreeMap;
 
@@ -78,7 +80,7 @@ impl Story<'_> {
                 gives,
             },
         });
-        let met = Met {
+        let met = Meeting {
             stamp: self.pen.stamp(DESK, now),
             environment: if watching {
                 Environment::Watch

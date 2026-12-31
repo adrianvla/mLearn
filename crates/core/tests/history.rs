@@ -465,7 +465,7 @@ fn malformed_events_are_refused_with_a_reason() {
         &json!([part(LINK, "right", "check")]),
     );
     let meeting = |occ: Value| {
-        json!({"k": "met/1", "stamp": stamp("A", 1, 0), "environment": "reader",
+        json!({"k": "meeting/1", "stamp": stamp("A", 1, 0), "environment": "reader",
         "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"}, "occ": occ, "scaffolds": [], "acts": []})
     };
     let with = |field: &str, value: Value| {

@@ -37,8 +37,8 @@ pub type Span = (i64, i64);
 pub enum Event {
     #[serde(rename = "answer/1")]
     Answer(Answer),
-    #[serde(rename = "met/1")]
-    Met(Met),
+    #[serde(rename = "meeting/1")]
+    Meeting(Meeting),
     #[serde(rename = "say/1")]
     Say(Say),
     #[serde(rename = "edit/1")]
@@ -297,7 +297,7 @@ record!(
     }
 );
 
-impl Met {
+impl Meeting {
     /// Which links the solution of a question gave away. Its meeting is named after the answer
     /// to that question, which may never have come.
     #[must_use]
@@ -329,7 +329,7 @@ pub enum Act {
 
 record!(
     /// Something was in front of the learner. It never says what they know.
-    Met {
+    Meeting {
         stamp: Stamp,
         environment: SavedEnvironment,
         from: Source,
@@ -505,7 +505,7 @@ impl Event {
                 Origin::Device(stamp) => Some(stamp),
                 Origin::Import(_) => None,
             },
-            Self::Met(Met { stamp, .. })
+            Self::Meeting(Meeting { stamp, .. })
             | Self::Say(Say { stamp, .. })
             | Self::Edit(Edit { stamp, .. })
             | Self::Pick(Pick { stamp, .. })
@@ -520,7 +520,7 @@ impl Event {
                 Origin::Device(stamp) => Some(stamp),
                 Origin::Import(_) => None,
             },
-            Self::Met(Met { stamp, .. })
+            Self::Meeting(Meeting { stamp, .. })
             | Self::Say(Say { stamp, .. })
             | Self::Edit(Edit { stamp, .. })
             | Self::Pick(Pick { stamp, .. })
@@ -541,7 +541,7 @@ impl Event {
                 .collect(),
             Self::Say(say) => say.said.on().iter().cloned().map(Place::Link).collect(),
             Self::Edit(edit) => vec![Place::Event(edit.of.clone())],
-            Self::Met(_) | Self::Pick(_) | Self::Sync(_) | Self::Def(_) => Vec::new(),
+            Self::Meeting(_) | Self::Pick(_) | Self::Sync(_) | Self::Def(_) => Vec::new(),
         }
     }
 
@@ -555,7 +555,7 @@ impl Event {
             }) => import.t,
             Self::Def(_) => 0,
             Self::Answer(_)
-            | Self::Met(_)
+            | Self::Meeting(_)
             | Self::Say(_)
             | Self::Edit(_)
             | Self::Pick(_)

@@ -88,8 +88,8 @@ record!(
     }
 );
 record!(
-    /// Things that were in front of the learner for a while.
-    Meeting {
+    /// Things that were in front of the learner for a while, as the app reports them.
+    MeetingReport {
         /// A repeated command is the same meeting.
         command_id: String,
         package_id: String,

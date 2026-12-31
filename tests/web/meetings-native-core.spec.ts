@@ -11,7 +11,7 @@ import { openNativeConversation } from './messenger-native-fixture';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 const english = 'org.mlearn.english';
-interface Met {
+interface Meeting {
   readonly environment: string;
   readonly from: { readonly id: string; readonly revision: string };
   readonly occ: readonly { readonly dots?: readonly string[]; readonly cand?: readonly (readonly string[])[]; readonly places: readonly [number, number][]; readonly when?: readonly [number, number] }[];
@@ -27,7 +27,7 @@ function history(profile: string, kind: string) {
       .map(row => JSON.parse(String(row.body))).filter(event => event.k === kind);
   } finally { db.close(); }
 }
-const met = (profile: string): Met[] => history(profile, 'met/1');
+const met = (profile: string): Meeting[] => history(profile, 'meeting/1');
 /** Where words were opened, once for each time. */
 const lookedUp = (profile: string) => met(profile).flatMap(event => event.acts.filter(act => act.open).map(() => event.environment));
 

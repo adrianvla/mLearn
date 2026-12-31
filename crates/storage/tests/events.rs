@@ -33,7 +33,7 @@ fn known(stamp: Stamp) -> Event {
 fn met(stamp: Stamp) -> Event {
     event(
         stamp,
-        json!({"k": "met/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
+        json!({"k": "meeting/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
             "occ": [{"dots": ["x:a"], "places": [[0, 1], [4, 6]]}], "scaffolds": [],
             "acts": [{"open": {"ms": 900, "entry": 0}}]}),
     )

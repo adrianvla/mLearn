@@ -1,7 +1,7 @@
 //! The one check every event passes, whether made here, imported or received.
 use super::{
-    Act, Answer, Change, Choice, Def, END_OF_TIME, Edit, Event, MAX_EVENT_BYTES, Met, Origin, Pick,
-    Refused, Response, Said, Say, ScaffoldKind, Shown, ShownScaffold, Stamp, Understood,
+    Act, Answer, Change, Choice, Def, END_OF_TIME, Edit, Event, MAX_EVENT_BYTES, Meeting, Origin,
+    Pick, Refused, Response, Said, Say, ScaffoldKind, Shown, ShownScaffold, Stamp, Understood,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -62,7 +62,7 @@ impl Event {
         }
         match self {
             Self::Answer(answer) => answer.check(),
-            Self::Met(met) => met.check(),
+            Self::Meeting(met) => met.check(),
             Self::Say(say) => say.check(),
             Self::Edit(edit) => edit.check(),
             Self::Pick(pick) => pick.check(),
@@ -173,7 +173,7 @@ impl Answer {
     }
 }
 
-impl Met {
+impl Meeting {
     fn check(&self) -> Checked {
         want(
             self.environment.is_named() && !self.from.id.is_empty(),
@@ -288,10 +288,10 @@ impl Edit {
                 parts.iter().all(|part| part.was <= answer.parts.len()),
                 "no such part",
             ),
-            (Change::Replace { .. }, Event::Met(_) | Event::Say(_) | Event::Pick(_)) => {
+            (Change::Replace { .. }, Event::Meeting(_) | Event::Say(_) | Event::Pick(_)) => {
                 want(false, "only an answer has parts")
             }
-            (Change::Choose { entry, on }, Event::Met(met)) => {
+            (Change::Choose { entry, on }, Event::Meeting(met)) => {
                 let candidates = met.occ.get(*entry).map_or(0, |entry| entry.cand.len());
                 want(on.iter().all(|&n| n < candidates), "no such candidate")
             }
@@ -300,7 +300,7 @@ impl Edit {
             }
             (
                 Change::Undo | Change::Erase,
-                Event::Answer(_) | Event::Met(_) | Event::Say(_) | Event::Pick(_),
+                Event::Answer(_) | Event::Meeting(_) | Event::Say(_) | Event::Pick(_),
             ) => Ok(()),
         }
     }

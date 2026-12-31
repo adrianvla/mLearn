@@ -296,7 +296,7 @@ test('the place stays through a new window and a new text size, and only the ope
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
     const met = () => {
       const db = new DatabaseSync(path.join(nativeCore.profile, 'profile.sqlite3'), { readOnly: true });
-      try { return new Set(db.prepare("SELECT json_extract(body,'$.from.id') AS id FROM event WHERE json_extract(body,'$.k')='met/1'").all().map(row => String(row.id))); }
+      try { return new Set(db.prepare("SELECT json_extract(body,'$.from.id') AS id FROM event WHERE json_extract(body,'$.k')='meeting/1'").all().map(row => String(row.id))); }
       finally { db.close(); }
     };
     // All of the first spread, and nothing that never stood on an open page.

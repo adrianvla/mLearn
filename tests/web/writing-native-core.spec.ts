@@ -118,8 +118,8 @@ test('Reader and Watch say the language of every learned text, and so does what 
     await told(page, 'the Inspector over the film');
     await page.keyboard.press('Escape');
     await page.goto('/');
-    await expect.poll(() => events(nativeCore, 'met/1').map(met => met.environment).sort()).toEqual(expect.arrayContaining(['reader', 'watch']));
-    expect(new Set(events(nativeCore, 'met/1').map(met => met.writing))).toEqual(new Set([writing]));
+    await expect.poll(() => events(nativeCore, 'meeting/1').map(met => met.environment).sort()).toEqual(expect.arrayContaining(['reader', 'watch']));
+    expect(new Set(events(nativeCore, 'meeting/1').map(met => met.writing))).toEqual(new Set([writing]));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -240,8 +240,8 @@ test('a language that could not be read is asked for again, says so meanwhile, a
     await told(page, 'the text after the answer');
     await expect(notice).toHaveCount(0);
     await page.goto('/');
-    await expect.poll(() => events(nativeCore, 'met/1').length).toBe(1);
-    expect('writing' in events(nativeCore, 'met/1')[0]).toBe(false);
+    await expect.poll(() => events(nativeCore, 'meeting/1').length).toBe(1);
+    expect('writing' in events(nativeCore, 'meeting/1')[0]).toBe(false);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -302,8 +302,8 @@ test('without a font for the language the app says so beside the text, and the h
     // Once for the whole screen, although the title stands there twice.
     await expect(page.getByTestId('learning-next-action').getByText('海')).toBeVisible();
     await expect(page.getByTestId('writing-notice')).toHaveCount(1);
-    await expect.poll(() => events(nativeCore, 'met/1').length).toBeGreaterThan(0);
-    expect(events(nativeCore, 'met/1').some(met => 'writing' in met)).toBe(false);
+    await expect.poll(() => events(nativeCore, 'meeting/1').length).toBeGreaterThan(0);
+    expect(events(nativeCore, 'meeting/1').some(met => 'writing' in met)).toBe(false);
     const client = createRuntimeBrowserClient(nativeCore);
     const person = await client.saveConversationContact(client.prepareConversationContact(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));

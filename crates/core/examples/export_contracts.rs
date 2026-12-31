@@ -371,7 +371,7 @@ fn main() {
         TapKind::decl(),
         Tap::decl(),
         MetThing::decl(),
-        Meeting::decl(),
+        MeetingReport::decl(),
         history::Source::decl(),
         history::Act::decl(),
         KnowledgeKey::decl(),
