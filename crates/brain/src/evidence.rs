@@ -1,7 +1,7 @@
 //! What one saved event says, read by the rules of the core and never by rules of its own.
 use crate::curve::Grade;
 use crate::index::{Index, LinkId, Tree};
-use crate::trouble::weight;
+use crate::mix_up::weight;
 use mlearn_core::history::{
     All, Answer, Any, Change, Event, EventId, Got, Judge, LinkEnd, Need, Outcome, Place, Record,
     Response, Said, Share, Statement, Told, Way, statements,

@@ -244,7 +244,7 @@ mod tests {
             let choice = brain.next(&probes, &[], &setting, now, 1);
             format!(
                 "{chances:?} {:?} {:?} {:?} {:?} {:?} {:?}",
-                brain.troubles(now),
+                brain.leeches(),
                 brain.learning(),
                 brain.mix_ups(),
                 choice.options,

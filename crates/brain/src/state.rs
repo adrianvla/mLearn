@@ -4,9 +4,9 @@ use crate::evidence::{Evidence, Slip, Trial};
 use crate::habits::{Habits, Number, Pull};
 use crate::index::{Index, LinkId, Tree};
 use crate::math::{chance, days, ln, logit, sane};
+use crate::mix_up::weight;
 use crate::pause::Pauses;
 use crate::proof::Proof;
-use crate::trouble::weight;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share, Way};
 use std::{

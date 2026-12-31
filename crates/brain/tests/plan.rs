@@ -1,7 +1,7 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    Ability, Ask, Brain, Cause, Goal, Inference, Map, NOTHING, Pair, Probe, Setting, Trait,
+    Ability, Ask, Brain, Goal, Inference, LeechReason, Map, NOTHING, Pair, Probe, Setting, Trait,
 };
 use mlearn_core::history::{
     Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
@@ -511,8 +511,11 @@ fn a_mix_up_is_found_and_named_as_the_cause() {
         (&link("w1/read>m"), &link("w2/read>m"))
     );
     assert!(first.chance > 0.5);
-    let trouble = &brain.troubles(START + 30 * DAY)[0];
-    assert!(matches!(&trouble.cause, Cause::MixUp { .. }), "{trouble:?}");
+    let leech = &brain.leeches()[0];
+    assert!(
+        matches!(&leech.reason, LeechReason::MixUp { .. }),
+        "{leech:?}"
+    );
 }
 
 #[test]
