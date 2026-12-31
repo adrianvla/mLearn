@@ -211,8 +211,8 @@ impl World {
         }
     }
 
-    /// How often a pair that the package lists really makes this world's people fail.
-    pub fn listed_pair(self) -> f64 {
+    /// How often a confusion that the package lists really makes this world's people fail.
+    pub fn listed_confusion(self) -> f64 {
         match self {
             Self::Amber | Self::Cobalt => 0.0,
             Self::Birch | Self::Ember => 0.12,

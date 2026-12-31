@@ -125,9 +125,9 @@ impl Player {
 
     /// Every pair this learner really takes for each other.
     pub fn mixed(&self) -> Vec<(LinkEnd, LinkEnd)> {
-        let listed = self.land.map.pairs.iter();
-        let listed = listed.filter(|_| self.world.listed_pair() > 0.0);
-        let listed = listed.map(|pair| (pair.one.clone(), pair.other.clone()));
+        let listed = self.land.map.confusions.iter();
+        let listed = listed.filter(|_| self.world.listed_confusion() > 0.0);
+        let listed = listed.map(|confusion| (confusion.one.clone(), confusion.other.clone()));
         self.planted().into_iter().chain(listed).collect()
     }
 }

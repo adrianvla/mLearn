@@ -77,13 +77,16 @@ impl Brain {
     pub fn new(map: &Map) -> Self {
         let index = Index::new(map);
         let state = State::new(&index);
-        let pairs = map.pairs.iter().filter_map(|pair| {
-            let (one, other) = (index.names.same(&pair.one), index.names.same(&pair.other));
+        let confusions = map.confusions.iter().filter_map(|confusion| {
+            let (one, other) = (
+                index.names.same(&confusion.one),
+                index.names.same(&confusion.other),
+            );
             let key = (one.min(other).clone(), one.max(other).clone());
-            Some((key, pair.confuses?.clamp(0.0, 0.9)))
+            Some((key, confusion.confuses?.clamp(0.0, 0.9)))
         });
         Self {
-            confuses: pairs.collect(),
+            confuses: confusions.collect(),
             index,
             log: Vec::new(),
             places: HashMap::new(),

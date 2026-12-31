@@ -1,7 +1,8 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    Ability, Ask, Brain, Goal, Inference, LeechReason, Map, NOTHING, Pair, Probe, Setting, Trait,
+    Ability, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, NOTHING, Probe, Setting,
+    Trait,
 };
 use mlearn_core::history::{
     Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
@@ -551,9 +552,9 @@ fn the_learners_own_word_counts_at_once_and_can_be_taken_back() {
 }
 
 #[test]
-fn a_warned_pair_needs_less_proof() {
+fn a_warned_confusion_needs_less_proof() {
     let mut warned = map();
-    warned.pairs.push(Pair {
+    warned.confusions.push(Confusion {
         one: link("w2/found>m"),
         other: link("w1/found>m"),
         kind: "alike".into(),

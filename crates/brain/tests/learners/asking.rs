@@ -74,7 +74,7 @@ impl Story<'_> {
     }
 
     fn lure(&mut self, land: &Land, at: usize) -> LinkEnd {
-        let listed = land.pairs.get(&at).copied();
+        let listed = land.confusions.get(&at).copied();
         let mixed = self
             .person
             .nature

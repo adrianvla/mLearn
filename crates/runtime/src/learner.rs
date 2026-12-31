@@ -204,8 +204,8 @@ fn fingerprint(map: &Map) -> u64 {
         (&inference.to, &inference.from, &inference.kind).hash(&mut hash);
         inference.helps.map(f64::to_bits).hash(&mut hash);
     }
-    for pair in &map.pairs {
-        pair.confuses.map(f64::to_bits).hash(&mut hash);
+    for confusion in &map.confusions {
+        confusion.confuses.map(f64::to_bits).hash(&mut hash);
     }
     map.renamed.hash(&mut hash);
     hash.finish()

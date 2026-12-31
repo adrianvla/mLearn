@@ -122,7 +122,12 @@ impl Person {
             _ if at == other => Some((one, often)),
             _ => None,
         });
-        let listed = || Some((*self.land.pairs.get(&at)?, self.world.listed_pair()));
+        let listed = || {
+            Some((
+                *self.land.confusions.get(&at)?,
+                self.world.listed_confusion(),
+            ))
+        };
         own.or_else(listed)
             .filter(|&(other, often)| often > 0.0 && self.traces[other].seen)
     }

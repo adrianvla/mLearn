@@ -1,6 +1,6 @@
-//! What the made-up package says: things, their links, inferences and pairs.
+//! What the made-up package says: things, their links, inferences and confusions.
 //! What it claims is the same in every world; how much of it is true is not.
-use mlearn_brain::{Ability, Inference, Map, Pair};
+use mlearn_brain::{Ability, Confusion, Inference, Map};
 use mlearn_core::history::{Dot, LinkEnd, Shown};
 use std::collections::HashMap;
 
@@ -23,7 +23,7 @@ pub struct Land {
     pub things: Vec<Vec<usize>>,
     /// Positions of rules, which are only needed together with something else.
     pub rules: Vec<usize>,
-    pub pairs: HashMap<usize, usize>,
+    pub confusions: HashMap<usize, usize>,
     /// Links that had another name in an earlier release.
     pub old: HashMap<usize, LinkEnd>,
     index: HashMap<LinkEnd, usize>,
@@ -93,7 +93,7 @@ impl Land {
                 land.inference(&name("ear>sense"), &[related], "akin", claim);
             }
             if word % 10 == 9 {
-                land.pair(&format!("t{}/ear>sense", word - 1), &name("ear>sense"));
+                land.confusion(&format!("t{}/ear>sense", word - 1), &name("ear>sense"));
             }
         }
         for word in (3..words).step_by(20) {
@@ -116,7 +116,7 @@ impl Land {
             let parts = [name("hand>form"), name("spot>place"), name("brow>mark")];
             land.inference(&name("whole>sign"), &parts, "parts", Some(0.5));
             if sign % 10 == 9 {
-                land.pair(&format!("s{}/whole>sense", sign - 1), &name("whole>sense"));
+                land.confusion(&format!("s{}/whole>sense", sign - 1), &name("whole>sense"));
             }
         }
         land
@@ -129,7 +129,7 @@ impl Land {
             kinds: Vec::new(),
             things: Vec::new(),
             rules: Vec::new(),
-            pairs: HashMap::new(),
+            confusions: HashMap::new(),
             old: HashMap::new(),
             index: HashMap::new(),
         }
@@ -184,12 +184,12 @@ impl Land {
         });
     }
 
-    fn pair(&mut self, one: &str, other: &str) {
+    fn confusion(&mut self, one: &str, other: &str) {
         let (one, other) = (end(one), end(other));
         let (a, b) = (self.index[&one], self.index[&other]);
-        self.pairs.insert(a, b);
-        self.pairs.insert(b, a);
-        self.map.pairs.push(Pair {
+        self.confusions.insert(a, b);
+        self.confusions.insert(b, a);
+        self.map.confusions.push(Confusion {
             one,
             other,
             kind: "alike".to_owned(),

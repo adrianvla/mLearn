@@ -6,7 +6,7 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Goal, Inference, Map, Pair, Probe, RULE};
+use mlearn_brain::{Ability, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
@@ -526,7 +526,7 @@ impl Askable {
                 kind: kind.clone(),
                 helps: bridge.helps,
             });
-            map.pairs.push(Pair {
+            map.confusions.push(Confusion {
                 one: from.clone(),
                 other: to.clone(),
                 kind,

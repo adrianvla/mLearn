@@ -11,7 +11,7 @@ pub struct Map {
     #[serde(default)]
     pub inferences: Vec<Inference>,
     #[serde(default)]
-    pub pairs: Vec<Pair>,
+    pub confusions: Vec<Confusion>,
     /// Two names for the same link, across releases.
     #[serde(default)]
     pub renamed: Vec<(LinkEnd, LinkEnd)>,
@@ -51,7 +51,7 @@ pub struct Inference {
 /// Two links that are easily taken for each other.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Pair {
+pub struct Confusion {
     pub one: LinkEnd,
     pub other: LinkEnd,
     pub kind: String,
