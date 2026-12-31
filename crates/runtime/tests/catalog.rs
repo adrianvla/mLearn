@@ -18,7 +18,11 @@ mod readiness {
         io::{Read, Write},
         net::{TcpListener, TcpStream},
         path::PathBuf,
-        sync::{Arc, Mutex, mpsc},
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicU32, Ordering},
+            mpsc,
+        },
         thread,
     };
 
@@ -184,7 +188,12 @@ mod readiness {
         serde_json::from_str(&runtime.execute(&request.to_string())).unwrap()
     }
     fn install(runtime: &mut Runtime, id: &str) -> Value {
-        call(runtime, json!({"type":"install_plugin","pluginId":id}))
+        static INSTALLS: AtomicU32 = AtomicU32::new(0);
+        let command = format!("install-{}", INSTALLS.fetch_add(1, Ordering::Relaxed));
+        call(
+            runtime,
+            json!({"type":"install_package","command":{"pluginId":id,"commandId":command}}),
+        )
     }
     fn hello(runtime: &mut Runtime) -> Value {
         call(

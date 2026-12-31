@@ -587,8 +587,7 @@ impl RuntimeExecutor {
 fn guest_bearing(request: &Request) -> bool {
     match request {
         // An installation takes the guest by itself, once the package has arrived.
-        Request::InstallPlugin { .. }
-        | Request::InstallPackage { .. }
+        Request::InstallPackage { .. }
         | Request::Managed { .. }
         | Request::Devices { .. }
         | Request::Speech { .. }

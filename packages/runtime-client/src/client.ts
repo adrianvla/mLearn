@@ -442,9 +442,6 @@ export function createRuntimeClient(transport: Transport) {
       if (response.type !== 'saved') throw new RuntimeError('protocol', 'Missing settings commit receipt.');
       return response.revision;
     },
-    async installPlugin(pluginId: string) {
-      return installPackage(prepareInstall(pluginId));
-    },
     async invokePlugin(pluginId: string, capability: string, input: unknown): Promise<unknown> {
       const response = await request({ type: 'invoke_plugin', pluginId, capability, input });
       if (response.type !== 'plugin_result') throw new RuntimeError('protocol', 'Missing plugin result.');

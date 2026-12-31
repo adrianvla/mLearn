@@ -50,7 +50,9 @@ fn mobile_does_not_attempt_executable_downloads() {
     let mut runtime =
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
     let reply: serde_json::Value = serde_json::from_str(
-        &runtime.execute(r#"{"type":"install_plugin","pluginId":"anything"}"#),
+        &runtime.execute(
+            r#"{"type":"install_package","command":{"pluginId":"anything","commandId":"install"}}"#,
+        ),
     )
     .unwrap();
     assert_eq!(reply["type"], "error");

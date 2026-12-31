@@ -489,10 +489,6 @@ impl Runtime {
                 LanguageAction::Invoke { capability, input },
                 cancellation,
             ),
-            Request::InstallPlugin { plugin_id } => {
-                let command = self.installs.own_command(plugin_id);
-                self.prepare_install(command)
-            }
             Request::InstallPackage { command } => {
                 if command.command_id.starts_with("native:") {
                     return Err(Failure::Operation(

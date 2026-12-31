@@ -318,7 +318,7 @@ export function SettingsScreen() {
       <Row>
         {snapshot?.codePolicy === 'desktop-downloaded' && <Button label="Install SDK example" variant="secondary" disabled={!snapshot.catalogConfigured || busy} onPress={() => void perform('plugin', async () => {
           if (!host.available) return;
-          await host.client.installPlugin('example.hello'); await refresh();
+          await host.client.installPackage(host.client.prepareInstall('example.hello')); await refresh();
         })} />}
         <Button label="Run hello" disabled={!installed || busy || !name.trim()} onPress={() => void perform('plugin', async () => {
           if (!host.available) return;

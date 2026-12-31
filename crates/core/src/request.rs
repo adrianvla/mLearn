@@ -525,10 +525,6 @@ pub enum Request {
         #[serde(rename = "commandId")]
         command_id: String,
     },
-    InstallPlugin {
-        #[serde(rename = "pluginId")]
-        plugin_id: String,
-    },
     InstallPackage {
         command: PackageInstallCommand,
     },
