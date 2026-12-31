@@ -16,7 +16,8 @@ import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
-import { useDeveloperMode, usePageRail } from '../../bootstrap/presentationPreferences';
+import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
+import { usePageRail } from '../../bootstrap/ViewPreferences';
 import { Inspector, type Inspection } from '../inspector';
 import { lookUpScene, passageScene, regionScene, useMeetings } from '../meeting';
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
@@ -82,7 +83,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const departure = useRef<object | null>(null);
     const [thumbnails, setThumbnails] = useState<Record<string, SourceThumbnail>>({});
     const [panel, setPanel] = useState<ReaderPanel | null>(null);
-    const [railOpen, setRailOpen] = usePageRail();
+    const [railOpen, setRailOpen] = usePageRail(client);
+    /** The rail choice that could not be saved. */
+    const [railUnsaved, setRailUnsaved] = useState<boolean | null>(null);
+    const showPages = (open: boolean) => { setRailUnsaved(null); void setRailOpen(open).catch(() => setRailUnsaved(open)); };
     const [narrowRailOpen, setNarrowRailOpen] = useState(false);
     const [navigationFailed, setNavigationFailed] = useState(false);
     const [cropMode, setCropMode] = useState(false);
@@ -271,6 +275,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : imageLookupFailed ? { ...notices.lookupFailed, onAction: imageReader.retryLookup }
         : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
+        : railUnsaved !== null ? { ...notices.railFailed, onAction: () => showPages(railUnsaved) }
         : null;
     // A failure stays until it is resolved, so what is read keeps clear of it.
     const clearance = capsule + (strip ? noticeHeight + theme.spacing.small : 0);
@@ -365,7 +370,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         writingMode: source?.appearance.writingMode ?? 'auto', imageReader: imageMode ? imageReader : null,
         previousDisabled: imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous,
         nextDisabled: imageMode ? imageNavigationDisabled('next') : reader.pending || !next,
-        onRail: () => { if (wide) setRailOpen(!railOpen); else { setPanel(null); setNarrowRailOpen(value => !value); } },
+        onRail: () => { if (wide) showPages(!railOpen); else { setPanel(null); setNarrowRailOpen(value => !value); } },
         onHome: () => router.dismissTo('/'),
         onWritingMode: (writingMode: DocumentAppearance['writingMode']) => changeAppearance({ writingMode }),
         onAppearance: () => { setNarrowRailOpen(false); togglePanel('appearance'); },

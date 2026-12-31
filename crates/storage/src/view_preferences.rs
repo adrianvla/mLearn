@@ -19,20 +19,44 @@ fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
 
 impl ProfileStore {
     pub fn view_preferences(&self) -> Result<ViewPreferences, StorageError> {
-        let (revision, inline_level_scale, chosen, collapse): (u32, Option<String>, bool, String) =
-            self.connection.query_row(
-                "SELECT revision,inline_level_scale,inline_level_scale_chosen,star_collapse FROM view_preferences WHERE id=1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )?;
-        let value = ViewPreferences {
-            revision,
-            inline_level_scale,
-            inline_level_scale_chosen: chosen,
-            star_collapse: serde_json::from_value(serde_json::Value::String(collapse))?,
-        };
+        let (collapse, mut value) = self.connection.query_row(
+            "SELECT revision,inline_level_scale,inline_level_scale_chosen,learning_language,page_rail,star_collapse FROM view_preferences WHERE id=1",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, String>(5)?,
+                    ViewPreferences {
+                        revision: row.get(0)?,
+                        inline_level_scale: row.get(1)?,
+                        inline_level_scale_chosen: row.get(2)?,
+                        star_collapse: StarCollapse::default(),
+                        learning_language: row.get(3)?,
+                        page_rail: row.get(4)?,
+                    },
+                ))
+            },
+        )?;
+        value.star_collapse = serde_json::from_value(serde_json::Value::String(collapse))?;
         validate_scale(value.inline_level_scale.as_deref())?;
         Ok(value)
+    }
+
+    /// Setting the same value again changes nothing, so neither this nor the page rail needs a
+    /// receipt or the revision that guards the level marks.
+    pub fn save_learning_language(&mut self, package_id: &str) -> Result<(), StorageError> {
+        self.connection.execute(
+            "UPDATE view_preferences SET learning_language=?1 WHERE id=1",
+            [package_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_page_rail(&mut self, shown: bool) -> Result<(), StorageError> {
+        self.connection.execute(
+            "UPDATE view_preferences SET page_rail=?1 WHERE id=1",
+            [shown],
+        )?;
+        Ok(())
     }
 
     /// No language execution, Knowledge mutation or scheduler admission occurs here.

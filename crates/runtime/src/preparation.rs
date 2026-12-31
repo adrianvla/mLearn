@@ -573,7 +573,9 @@ impl Runtime {
             | Request::SaveKeptMeetings
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }
-            | Request::SaveStarCollapse { .. }) => {
+            | Request::SaveStarCollapse { .. }
+            | Request::ChooseLearningLanguage { .. }
+            | Request::ShowPageRail { .. }) => {
                 Ok(Prepared::Immediate(Box::new(self.metadata(request)?)))
             }
         }

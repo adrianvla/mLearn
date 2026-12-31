@@ -147,7 +147,7 @@ export function SettingsScreen() {
     await refresh();
     setEditing(false);
   }
-  const { languages, learning, choose } = useLearningLanguage(snapshot?.installedPlugins);
+  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPlugins);
   const learningReady = learning !== undefined && !snapshot?.packageIssues?.some(issue => issue.packageId === learning.id);
   const installed = snapshot?.installedPlugins.find((plugin) => plugin.id === 'example.hello');
   const canSave = host.available && snapshot !== null && !busy;
@@ -217,16 +217,18 @@ export function SettingsScreen() {
         <SettingRow label="Learning Language" description={<Text variant="detail" muted>
           {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
           <View style={styles.learningPlace(compact)}><View style={styles.learning}>
-            {snapshot && !learning ? <Button label="Get a language" variant="select" icon="chevronRight" iconPosition="trailing"
+            {snapshot && !languages.length ? <Button label="Get a language" variant="select" icon="chevronRight" iconPosition="trailing"
               onPress={() => router.setParams({ section: 'plugins' })} />
-              : <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
-                placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
+              : <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning && !missing}
+                placeholder={missing ? 'Choose a language' : host.available && !loadError ? 'Loading…' : 'Unavailable'}
                 options={languages.map(plugin => languageOption(plugin, 'Unnamed language'))}
                 onValueChange={choose} />}
             {/* It has its place before the languages are known, so the settings below stay under a finger. */}
             <View style={styles.installed}>
-              {learningReady ? <Text variant="detail" tone="success" selectable={false} numberOfLines={1}>Language data installed</Text> : null}
+              {learningReady ? <Text variant="detail" tone="success" selectable={false} numberOfLines={1}>Language data installed</Text>
+                : missing ? <Text variant="detail" muted numberOfLines={1} accessibilityRole="alert">No longer installed</Text> : null}
             </View>
+            {unsaved ? <FailureNotice size="row" message={unsaved.message} detail={unsaved.detail} /> : null}
           </View></View>
         </SettingRow>
       </Section> : null}
