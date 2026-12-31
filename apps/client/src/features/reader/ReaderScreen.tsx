@@ -23,7 +23,7 @@ import { lookUpScene, passageScene, regionScene, useMeetings } from '../meeting'
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
-import { useImageReader } from './useImageReader';
+import { useImageReader, type PageLookup } from './useImageReader';
 import { usePageLayout } from './usePageLayout';
 import { ImageViewport } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
@@ -287,7 +287,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // Recognition that isn't set up is a state of the reader, reported in the strip; it never covers the page.
     const recognitionSetup = imageMode && imageReader.recognition === 'not_installed' ? notices.recognitionNotInstalled
         : imageMode && imageReader.recognition === 'unavailable' ? notices.recognitionUnavailable : null;
-    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.lookupFailed);
+    const lookupIs = (lookup: PageLookup) => imageMode && imageReader.pages.some(item => item.lookup === lookup);
+    const imageLookup = lookupIs('failed') ? notices.lookupFailed : lookupIs('too_much_text') ? notices.tooMuchText : null;
     // While the shown spread is being recognized the strip reports only that
     // progress; a failure returns once recognition settles.
     const languageUpdated = !!source && reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
@@ -298,7 +299,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : recognitionSetup ? { ...recognitionSetup, onAction: recognitionSettings }
         : imageMode && imageReader.recognition === 'failed' ? { ...notices.recognitionFailed, onAction: imageReader.retry }
         : imageMode && imageReader.recognition === 'stopped' ? { ...notices.recognitionStopped, onAction: imageReader.retry }
-        : imageLookupFailed ? { ...notices.lookupFailed, onAction: imageReader.retryLookup }
+        : imageLookup ? { ...imageLookup, onAction: imageReader.retryLookup }
         : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : textLayout.failed ? { ...notices.settingsFailed, onAction: textLayout.failed.retry }
@@ -323,7 +324,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
                 : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : notices.lookupFailed.message
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
-                    : imageLookupFailed ? notices.lookupFailed.message
+                    : imageLookup ? imageLookup.message
                     : 'Text recognized, but no words were found with the current language.' : null}
             languageRecovery={imageMode && imageReader.outdated && !imageReader.recognizing
                 && imageReader.provider?.packageId === source.packageId ? <>
@@ -333,7 +334,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             </> : recognizedWithoutWords ? languageUpdated
                 ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
                     onPress={() => void reader.setLanguage(source.packageId)} />
-                : imageLookupFailed ? null : <ReaderSourceLanguage source={source} reader={reader} /> : null}
+                : imageLookup ? null : <ReaderSourceLanguage source={source} reader={reader} /> : null}
             pages={imageMode ? imageReader.pages : undefined} onAnalyze={imageReader.analyze}
             onInspect={inspect} onClose={() => setPanel(null)}
             onLocate={anchor => {

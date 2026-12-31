@@ -26,6 +26,7 @@ async function whenReleased<T>(running: { readonly settled: Promise<void> } | nu
     }
 }
 
+export type PageLookup = 'fine' | 'failed' | 'too_much_text';
 export type ImageReaderPage = {
     readonly descriptor: ImagePageDescriptor;
     /** Missing: the host could not deliver the picture, and the canvas treats the page like one it cannot draw. */
@@ -34,12 +35,10 @@ export type ImageReaderPage = {
     readonly batch: OcrAnalysisBatch | null;
     readonly analyzing: boolean;
     readonly analysisOffset: number;
-    readonly error: string;
-    readonly lookupFailed: boolean;
+    readonly lookup: PageLookup;
 };
 export type RecognitionState = 'idle' | 'working' | 'stopped' | 'not_installed' | 'unavailable' | 'failed';
 type ImageHost = Pick<Extract<ReturnType<typeof useRuntime>, { available: true }>, 'client' | 'ocr'>;
-const tooLarge = 'This area has too much text to look up at once. Select a smaller crop.';
 
 /** Native owners retain work/evidence. React retains only the visible spread,
  * unsubmitted controls and one action identity for an uncertain transport retry.
@@ -147,7 +146,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         update(page.resourceId, item => ({ ...item,
             batch: item.page?.ocrRevision === page.ocrRevision && item.analysisOffset === offset ? item.batch : null,
             analyzing: selected.ids.length > 0,
-            analysisOffset: offset, error: selected.total && !selected.ids.length ? tooLarge : '', lookupFailed: false }));
+            analysisOffset: offset, lookup: selected.total && !selected.ids.length ? 'too_much_text' : 'fine' }));
         if (!selected.ids.length) return;
         try {
             const batch = await host.client.analyzeOcr(page, selected.ids);
@@ -156,14 +155,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     ? { ...item, batch, analyzing: false } : item);
         } catch {
             if (scope.current === owner && analyses.current.get(page.resourceId) === token)
-                update(page.resourceId, item => ({ ...item, analyzing: false, error: notices.lookupFailed.message, lookupFailed: true }));
+                update(page.resourceId, item => ({ ...item, analyzing: false, lookup: 'failed' }));
         }
     }
     async function receive(raw: OcrPage, original = false) {
         if (!host) return;
         const owner = scope.current;
         analyses.current.delete(raw.resourceId);
-        update(raw.resourceId, item => ({ ...item, page: raw, batch: null, analyzing: canInterpret && !original, error: '', lookupFailed: false }));
+        update(raw.resourceId, item => ({ ...item, page: raw, batch: null, analyzing: canInterpret && !original, lookup: 'fine' }));
         try {
             const interpreted = canInterpret && !original ? await host.client.postprocessOcr(raw) : raw;
             if (!owner || scope.current !== owner) return;
@@ -171,7 +170,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             await analyze(interpreted);
         } catch {
             if (scope.current === owner)
-                update(raw.resourceId, item => ({ ...item, error: notices.lookupFailed.message, lookupFailed: true, analyzing: false }));
+                update(raw.resourceId, item => ({ ...item, lookup: 'failed', analyzing: false }));
         }
     }
     useEffect(() => {
@@ -198,7 +197,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                         const page = original ?? await host.client.readOcr(source.id, descriptor.resourceId);
                         if (page && page.contentRevision !== source.contentRevision)
                             throw new RuntimeError('protocol', 'Cached recognition belongs to a different source revision.');
-                        loaded.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '', lookupFailed: false });
+                        loaded.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, lookup: 'fine' });
                     }
                 }
                 return loaded;
@@ -311,7 +310,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     const descriptor = await host.client.imagePage(source.id, target);
                     const uri = await spreadPicture(descriptor.resourceId, spread, target === targets.at(-1));
                     const page = await host.client.readOcr(source.id, descriptor.resourceId);
-                    spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '', lookupFailed: false });
+                    spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, lookup: 'fine' });
                 }
                 return spread;
             });
@@ -366,6 +365,6 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             else setReload(value => value + 1);
         },
         pictures, rereadPictures: () => { reread.current = true; setPageReload(value => value + 1); },
-        retryLookup: () => { for (const item of pages) if (item.lookupFailed && item.page) void receive(item.page, item.page === frozen); },
+        retryLookup: () => { for (const item of pages) if (item.lookup === 'failed' && item.page) void receive(item.page, item.page === frozen); },
     };
 }

@@ -15,7 +15,7 @@ declare global { interface Window {
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
   /** What arrives broken: a picture that is none, no picture at all, or no answer to a word lookup. */
-  __imageFaults?: { picture?: string; undelivered?: string; lookup?: boolean };
+  __imageFaults?: { picture?: string; undelivered?: string; lookup?: boolean; longText?: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
@@ -116,7 +116,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       originals.set(resourceId, canvas.toDataURL('image/png'));
       recognized.set(resourceId, { sourceId: source.source.id, contentRevision: source.source.contentRevision,
         resourceId, ocrRevision: 1, provider, width: pageWidth, height: 1200, crop: null,
-        regions: [{ id: `line-${index}`, text, quad: { topLeft: { x, y }, topRight: { x: right, y },
+        regions: [{ id: `line-${index}`, text: window.__imageFaults?.longText ? text.repeat(700) : text, quad: { topLeft: { x, y }, topRight: { x: right, y },
           bottomRight: { x: right, y: bottom }, bottomLeft: { x, y: bottom } },
           candidates: [{ text, confidence: 0.9 }], language: 'ja-JP', orientation: vertical ? orientation : 'horizontal', readingOf: null },
         ...(reading ? [reading] : [])] });
@@ -1065,6 +1065,15 @@ test('a failed word lookup on a page is said while Vocabulary is closed, and Ret
   await notice.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
   await expect(notice).toHaveCount(0);
+});
+
+test('an area with too much text says so and what to do, although there is nothing to retry @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageFaults = { longText: true }; });
+  await start(page, false, null, false, false, darkQuartz(), 'untracked', false);
+  const notice = page.getByTestId('reader-status-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Too much text to look up at once. Select a smaller area.');
+  await expect(notice.getByRole('button')).toHaveCount(0);
 });
 
 for (const touch of [false, true]) {
