@@ -25,7 +25,7 @@ const LEFT_CHECK_MS = 2_000;
 const OPEN_AT_ONCE = 3;
 
 function Doubt({ why }: { readonly why: string }) {
-  return <Row tight><Badge label="Check" state="warning" size="compact" /><Text variant="detail" muted>{why}</Text></Row>;
+  return <Row><Badge label={why} state="warning" size="compact" /></Row>;
 }
 
 /** One note type: its language, and each field with a few real values and what it is. */
