@@ -14,7 +14,11 @@ fn main() -> Result<(), String> {
     if args.get(3).is_some_and(|s| s == "restore") {
         let root = std::path::absolute(&args[0]).map_err(|e| e.to_string())?;
         let started = std::time::Instant::now();
-        let models = mlearn_runtime::native_ocr::NativeOcrModels::new(&root, Some(trust))?;
+        let models = mlearn_runtime::native_ocr::NativeOcrModels::new(
+            &root,
+            Some(trust),
+            &mlearn_runtime::Changes::default(),
+        )?;
         let lease = models.admit("org.mlearn.paddle-manga.onnx.v1")?;
         let report = serde_json::json!({"elapsedMs":started.elapsed().as_secs_f64()*1000.0,"profileRevision":lease.installation().profile.revision()?});
         std::fs::write(

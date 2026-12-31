@@ -239,7 +239,7 @@ function WatchWorkspace() {
     const together = useWatchTogether(host.available ? host.client : null, routeFocused, window ? {
         sourceId: window.source.id, rate: window.source.playbackRate,
         positionMs: () => latest.current.position,
-        follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
+        follow: state => controller.current?.follow(state) ?? null,
     } : null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     const unopened = !!error && !window;
@@ -454,6 +454,7 @@ function WatchWorkspace() {
         latest.current = {
             position: positionMs, duration: durationMs
         };
+        together.keepUp();
         if (mounted.current) {
             setPosition(positionMs);
             if (checkpoint)
@@ -1018,6 +1019,7 @@ function WatchWorkspace() {
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);
+                            together.keepUp();
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
                     <StillWhilePressed>{cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}

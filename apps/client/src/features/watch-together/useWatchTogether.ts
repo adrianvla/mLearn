@@ -9,7 +9,8 @@ export type SharedPlayer = {
   readonly sourceId: string;
   readonly rate: number;
   positionMs(): number;
-  follow(state: PlaybackState): Promise<boolean>;
+  /** Nothing while the player is not there yet; it catches up once it is. */
+  follow(state: PlaybackState): Promise<boolean> | null;
 };
 
 const DRIFT_MS = 1500;
@@ -36,6 +37,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   const [pending, setPending] = useState<'create' | 'join' | 'leave' | null>(null);
   const [needsPlay, setNeedsPlay] = useState(false);
   const latest = useRef<WatchTogetherSession | null>(null);
+  const toldAt = useRef(0);
   const shown = useRef(presented(null));
   const playerRef = useRef(player);
   playerRef.current = player;
@@ -47,6 +49,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
 
   const present = useCallback((next: WatchTogetherSession | null) => {
     latest.current = next;
+    toldAt.current = performance.now();
     const key = presented(next);
     if (key !== shown.current) { shown.current = key; setSession(next); }
   }, []);
@@ -59,19 +62,30 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
     const drifted = shared.playing && !shared.own && Math.abs(current.positionMs() - shared.positionMs) > DRIFT_MS;
     const catchUp = resync.current;
     if (key === applied.current && !catchUp && !drifted) return;
+    if (shared.own && !catchUp) { applied.current = key; return; }
+    const following = current.follow({ playing: shared.playing, positionMs: shared.positionMs });
+    if (!following) return;
     applied.current = key;
     resync.current = false;
-    if (shared.own && !catchUp) return;
-    void current.follow({ playing: shared.playing, positionMs: shared.positionMs })
-      .then(started => setNeedsPlay(!started));
+    void following.then(started => setNeedsPlay(!started));
   }, []);
+  /** The player arrived or moved on: where the room is now follows from where it was. */
+  const keepUp = useCallback(() => {
+    const told = latest.current;
+    if (!told?.playback) return;
+    const { playback, source } = told;
+    const passed = playback.playing ? (performance.now() - toldAt.current) * playback.playbackRate : 0;
+    const positionMs = Math.min(playback.positionMs + passed, source.durationMs || Infinity);
+    reconcile({ ...told, playback: { ...playback, positionMs } });
+  }, [reconcile]);
 
   const inSession = session !== null;
   useEffect(() => {
     if (!client || !focused) return;
-    return followSessionState(() => client.watchTogetherState(), {
+    return followSessionState(client, {
       state: next => { present(next); reconcile(next); },
       failed: cause => setError(together(cause, 'Watch Together stopped responding.')),
+      recovered: () => setError(null),
     });
   }, [client, focused, inSession, present, reconcile]);
 
@@ -132,7 +146,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   }, [client, present]);
 
   return {
-    session, error, pending, needsPlay, publish, leave,
+    session, error, pending, needsPlay, publish, leave, keepUp,
     create: (sourceId: string) => enter('create', value => value.createWatchTogether(sourceId)),
     join: (roomCode: string) => enter('join', value => value.joinWatchTogether(roomCode)),
   };

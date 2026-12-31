@@ -1,89 +1,72 @@
-import { test, mock } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
-import { enterSession, followSessionState, leaveSession, SESSION_READ_MS } from '../../apps/client/src/features/watch-together/sessionReads.ts';
+import { enterSession, followSessionState, leaveSession } from '../../apps/client/src/features/watch-together/sessionReads.ts';
 
 const session = { roomCode: 'ABC234' } as WatchTogetherSession;
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
 
-function reads(answers: Array<WatchTogetherSession | null | Error>) {
-  const seen: Array<WatchTogetherSession | null> = [];
-  const failures: unknown[] = [];
-  let calls = 0;
-  const read = async () => {
-    const answer = answers[Math.min(calls++, answers.length - 1)];
-    if (answer instanceof Error) throw answer;
-    return answer;
+/** A runtime that says when something changed, and answers each read with the next of these. */
+function runtime(answers: readonly (WatchTogetherSession | null | Error)[]) {
+  const seen: (WatchTogetherSession | null)[] = [], failures: unknown[] = [];
+  let reads = 0, count = 0, recovered = 0;
+  let told: (count: number) => void = () => undefined;
+  return {
+    seen, failures, reads: () => reads, recovered: () => recovered,
+    change: () => { told(++count); return settled(); },
+    client: {
+      nextChange: (_topic: string, after: number | null) => after !== count ? Promise.resolve(count)
+        : new Promise<number>(resolve => { told = resolve; }),
+      watchTogetherState: async () => {
+        const answer = answers[reads++] ?? null;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    },
+    handlers: { state: (next: WatchTogetherSession | null) => { seen.push(next); },
+      failed: (cause: unknown) => { failures.push(cause); }, recovered: () => { recovered++; } },
   };
-  return { read, seen, failures, calls: () => calls,
-    handlers: { state: (next: WatchTogetherSession | null) => { seen.push(next); }, failed: (cause: unknown) => { failures.push(cause); } } };
 }
 
 test('no session state is read before the learner creates or joins a room', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    leaveSession();
-    const probe = reads([new RuntimeError('unknown_command', 'unsupported')]);
-    const stop = followSessionState(probe.read, probe.handlers);
-    for (let tick = 0; tick < 4; tick += 1) { mock.timers.tick(SESSION_READ_MS); await settled(); }
-    stop();
-    assert.equal(probe.calls(), 0);
-    assert.deepEqual(probe.failures, []);
-    assert.deepEqual(probe.seen, []);
-  } finally { mock.timers.reset(); }
+  leaveSession();
+  const room = runtime([session]);
+  followSessionState(room.client, room.handlers);
+  await room.change();
+  assert.equal(room.reads(), 0);
 });
 
-test('session reads repeat while a session exists and stop once it ends', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    enterSession();
-    const probe = reads([session, new RuntimeError('busy', 'busy'), session, null]);
-    followSessionState(probe.read, probe.handlers);
-    await settled();
-    for (let tick = 0; tick < 6; tick += 1) { mock.timers.tick(SESSION_READ_MS); await settled(); }
-    assert.equal(probe.calls(), 4);
-    assert.deepEqual(probe.seen, [session, session, null]);
-    assert.deepEqual(probe.failures, []);
+test('a session is read when it changed, also after a failed read, and no longer once it ends', async () => {
+  enterSession();
+  const room = runtime([session, new RuntimeError('watch_together_unreachable', 'down'), session, null]);
+  followSessionState(room.client, room.handlers);
+  await settled();
+  assert.equal(room.reads(), 1);
+  await room.change();
+  assert.equal(room.failures.length, 1);
+  await room.change();
+  assert.equal(room.recovered(), 1);
+  await room.change();
+  await room.change();
+  assert.deepEqual(room.seen, [session, session, null]);
+  assert.equal(room.reads(), 4);
 
-    // Once the runtime reports no session, another screen does not start reading again.
-    const later = reads([session]);
-    followSessionState(later.read, later.handlers);
-    await settled();
-    assert.equal(later.calls(), 0);
-  } finally { mock.timers.reset(); }
+  // Once the runtime reports no session, another screen does not start reading again.
+  const later = runtime([session]);
+  followSessionState(later.client, later.handlers);
+  await settled();
+  assert.equal(later.reads(), 0);
 });
 
-test('stopping releases the pending read and drops an answer that arrives afterwards', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    enterSession();
-    const probe = reads([session]);
-    const stop = followSessionState(probe.read, probe.handlers);
-    await settled();
-    stop();
-    for (let tick = 0; tick < 4; tick += 1) { mock.timers.tick(SESSION_READ_MS); await settled(); }
-    assert.equal(probe.calls(), 1);
-
-    let answer: (value: WatchTogetherSession) => void = () => undefined;
-    const late = reads([]);
-    const stopLate = followSessionState(() => new Promise(resolve => { answer = resolve; }), late.handlers);
-    stopLate();
-    answer(session);
-    await settled();
-    assert.deepEqual(late.seen, []);
-  } finally { mock.timers.reset(); }
-});
-
-test('a failed read is reported once and not retried', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    enterSession();
-    const probe = reads([new RuntimeError('watch_together_unreachable', 'down')]);
-    followSessionState(probe.read, probe.handlers);
-    await settled();
-    for (let tick = 0; tick < 4; tick += 1) { mock.timers.tick(SESSION_READ_MS); await settled(); }
-    assert.equal(probe.calls(), 1);
-    assert.equal(probe.failures.length, 1);
-  } finally { mock.timers.reset(); }
+test('stopping ends the waiting and drops an answer that arrives afterwards', async () => {
+  enterSession();
+  const room = runtime([session, session]);
+  const stop = followSessionState(room.client, room.handlers);
+  await settled();
+  stop();
+  await room.change();
+  assert.equal(room.reads(), 1);
+  assert.deepEqual(room.seen, [session]);
+  leaveSession();
 });

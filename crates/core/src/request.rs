@@ -415,6 +415,12 @@ pub enum Request {
     Progress {
         query: crate::ProgressQuery,
     },
+    /// Waits a moment for the next change of the topic after this many. Without a number it answers
+    /// at once with how many there were.
+    NextChange {
+        topic: crate::Topic,
+        after: Option<u32>,
+    },
     /// Waits a moment until what may be asked is worked out.
     LearnerReady,
     /// How likely each link is managed now, in the same order.

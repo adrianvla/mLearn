@@ -279,7 +279,7 @@ export function SettingsScreen() {
         </>}
       </Section> : null}
       {section === 'components' ? <Section title="OCR models">
-        {!host.available ? unavailable : host.ocrModels ? <OcrModels models={host.ocrModels} />
+        {!host.available ? unavailable : host.ocrModels ? <OcrModels client={host.client} models={host.ocrModels} />
           : <Text muted>Text recognition is built into this device.</Text>}
       </Section> : null}
       {section === 'storage' ? host.available ? <StorageHistory client={host.client} /> : unavailable : null}

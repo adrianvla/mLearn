@@ -1,5 +1,6 @@
 use crate::Runtime;
 use crate::{
+    changes::Changes,
     guest::{GuestOutput, GuestWork, Prepared},
     guest_gate::{GuestGate, GuestGuard},
     operation_leases::{BoundedReadError, OperationLeases},
@@ -126,6 +127,7 @@ pub struct RuntimeExecutor {
     admitted: AtomicUsize,
     cancellation: Arc<AtomicU64>,
     learner: crate::learner::Learner,
+    changes: Changes,
 }
 impl RuntimeExecutor {
     #[cfg(test)]
@@ -160,21 +162,23 @@ impl RuntimeExecutor {
 
     pub fn new(runtime: Runtime) -> Self {
         let cancellation = runtime.cancellation_handle();
+        let changes = runtime.changes();
         let executor = Self {
             learner: runtime.learner.learner.clone(),
             guest: Arc::clone(&runtime.guest),
             runtime: Arc::new(Mutex::new(runtime)),
             conversations: crate::conversation_execution::ConversationOwner::default(),
-            collections: crate::collection::CollectionOwner::default(),
+            collections: crate::collection::CollectionOwner::new(&changes),
             bulk: crate::material_bulk::MaterialBulkOwner::default(),
             speech: crate::speech::SpeechOwner::default(),
             schools: crate::managed::Schools::default(),
-            together: crate::watch_together::WatchTogetherOwner::default(),
-            devices: crate::devices::Devices::default(),
-            exchange: crate::exchange::ExchangeOwner::default(),
+            together: crate::watch_together::WatchTogetherOwner::configured(&changes),
+            devices: crate::devices::Devices::new(&changes),
+            exchange: crate::exchange::ExchangeOwner::new(&changes),
             backup: crate::backup::BackupOwner::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
+            changes,
             cancellation,
         };
         executor.exchange.wake(&executor.runtime);
@@ -212,6 +216,7 @@ impl RuntimeExecutor {
         for lease in self.operations.cancel_all()?.into_iter().flatten() {
             self.guest.notify_operation(&lease.wake);
         }
+        self.changes.release();
         Ok(())
     }
     /// Signal one read and join its real cleanup, independently of heavy permits.
@@ -347,9 +352,19 @@ impl RuntimeExecutor {
             let ready = self.learner.is_ready();
             return encode(Ok(Response::LearnerReady { ready }));
         }
-        // A school may take long to answer, so it takes the place of no other call either.
+        if let Ok(Request::NextChange { topic, after }) = request {
+            let count = self.changes.next(topic, after);
+            return encode(Ok(Response::Change { topic, count }));
+        }
+        // A school may take long to answer, and the state of a room is in memory, so they take the
+        // place of no other call either.
         let _permit = match request {
-            Ok(Request::Managed { .. }) => None,
+            Ok(
+                Request::Managed { .. }
+                | Request::WatchTogether {
+                    command: mlearn_core::WatchTogetherCommand::State,
+                },
+            ) => None,
             _ => match self.admit() {
                 Ok(permit) => Some(permit),
                 Err(error) => return encode(Err(error)),
@@ -615,6 +630,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::StorageUsage
         | Request::Progress { .. }
         | Request::LearnerReady
+        | Request::NextChange { .. }
         | Request::LinkChances { .. }
         | Request::Learning
         | Request::LearningDecision { .. }

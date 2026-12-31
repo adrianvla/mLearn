@@ -1,11 +1,12 @@
 //! A one-use local invitation. Discovery carries no credential or learner data.
 use crate::{
     Runtime,
+    changes::{Changes, Watched},
     device_files::{self, Files},
     execution::Failure,
 };
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
-use mlearn_core::{DeviceCommand, DeviceStatus, Response};
+use mlearn_core::{DeviceCommand, DeviceStatus, Response, Topic};
 use mlearn_storage::{JournalEntry, StorageError, device_messages};
 use ring::{
     aead,
@@ -413,8 +414,8 @@ fn admit(runtime: &Profile, peer: &str, value: &Value) -> io::Result<()> {
         .map_err(io::Error::other)
 }
 
-#[derive(Default)]
 pub(crate) struct Devices {
+    changes: Changes,
     invitation: Mutex<Option<Invitation>>,
     met: Met,
     files: Arc<Files>,
@@ -423,7 +424,15 @@ struct Invitation {
     port: u16,
     pin: Option<String>,
     cancel: tokio::sync::oneshot::Sender<()>,
+    ended: Arc<Watched<bool>>,
     worker: std::thread::JoinHandle<io::Result<()>>,
+}
+/// Says that the invitation is over, however its worker ends.
+struct Ending(Arc<Watched<bool>>);
+impl Drop for Ending {
+    fn drop(&mut self) {
+        *self.0.lock() = true;
+    }
 }
 impl Drop for Devices {
     fn drop(&mut self) {
@@ -444,6 +453,14 @@ fn refused(status: &mut DeviceStatus, error: &io::Error) {
     status.other_version = error.kind() == io::ErrorKind::Unsupported;
 }
 impl Devices {
+    pub(crate) fn new(changes: &Changes) -> Self {
+        Self {
+            changes: changes.clone(),
+            invitation: Mutex::default(),
+            met: Met::default(),
+            files: Arc::default(),
+        }
+    }
     pub(crate) fn execute(
         &self,
         runtime: &Profile,
@@ -460,7 +477,7 @@ impl Devices {
     fn handle(&self, runtime: &Profile, command: DeviceCommand) -> io::Result<DeviceStatus> {
         let mut slot = self.invitation.try_lock().map_err(|_| invalid())?;
         let mut status = DeviceStatus::default();
-        if slot.as_ref().is_some_and(|i| i.worker.is_finished()) {
+        if slot.as_ref().is_some_and(|i| *i.ended.lock()) {
             let ended = slot.take().ok_or_else(invalid)?.worker.join();
             if let Err(error) = ended.map_err(|_| invalid())? {
                 refused(&mut status, &error);
@@ -544,7 +561,10 @@ impl Devices {
                 let runtime = Arc::clone(runtime);
                 let met = Arc::clone(&self.met);
                 let files = Arc::clone(&self.files);
+                let ended = Arc::new(Watched::new(&self.changes, Topic::Devices, false));
+                let ending = Ending(Arc::clone(&ended));
                 let worker = std::thread::Builder::new().spawn(move || {
+                    let _ending = ending;
                     let network = network()?;
                     let done = network.block_on(async {
                         let listener = tokio::net::TcpListener::from_std(listener)?;
@@ -567,6 +587,7 @@ impl Devices {
                     port,
                     pin,
                     cancel,
+                    ended,
                     worker,
                 });
             }

@@ -82,6 +82,7 @@ fn owner(relay: &Arc<ScriptedRelay>) -> WatchTogetherOwner {
     WatchTogetherOwner::new(
         Some(relay.clone() as Arc<dyn Transport>),
         vec![Duration::from_millis(1); 3],
+        &Changes::default(),
     )
 }
 fn session(response: Result<Response, Failure>) -> Option<WatchTogetherSession> {
@@ -238,7 +239,7 @@ fn unknown_room_unconfigured_relay_and_leave_are_explicit() {
     let invalid = owner.execute(WatchTogetherCommand::Join { room_code: "a!".into() }, &library("video-abc"));
     assert!(matches!(invalid, Err(Failure::Protocol("invalid_request", _))));
 
-    let unconfigured = WatchTogetherOwner::new(None, vec![]);
+    let unconfigured = WatchTogetherOwner::new(None, vec![], &Changes::default());
     let refused = unconfigured.execute(WatchTogetherCommand::Join { room_code: "HARB0UR".into() }, &library("video-abc"));
     assert!(matches!(refused, Err(Failure::Protocol("watch_together_unavailable", _))));
 

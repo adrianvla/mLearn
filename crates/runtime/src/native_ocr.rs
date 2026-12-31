@@ -1,9 +1,10 @@
 //! Desktop-only authenticated native OCR artifacts. These never enter Wasmi.
 use crate::{
+    changes::Changes,
     catalog::{Artifact, CatalogClient, CatalogTrust, copy_artifact, copy_content, signed_payload},
     packages::{InstallOwner, InstallStart, InstallTransfer},
 };
-use mlearn_core::{PackageInstallPhase, PluginSummary, Response};
+use mlearn_core::{PackageInstallPhase, PluginSummary, Response, Topic};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -156,14 +157,14 @@ impl NativeOcrLease {
     }
 }
 impl NativeOcrModels {
-    pub fn new(root: &Path, trust: Option<CatalogTrust>) -> Result<Self, String> {
+    pub fn new(root: &Path, trust: Option<CatalogTrust>, changes: &Changes) -> Result<Self, String> {
         let root = fs::canonicalize(root)
             .map_err(|e| e.to_string())?
             .join("native-ocr");
         let owner = Self {
             root,
             trust,
-            installs: InstallOwner::default(),
+            installs: InstallOwner::new(changes, Topic::RecognitionModels),
             snapshot: Mutex::new(None),
             mutations: Mutex::new(()),
         };
@@ -319,7 +320,7 @@ impl NativeOcrModels {
         }
     }
     pub fn status(&self) -> Result<Response, String> {
-        self.installs.current_status().map_err(|e| e.to_string())
+        Ok(self.installs.current_status())
     }
     pub fn cancel_install(&self) -> Result<Response, String> {
         let Response::PackageInstallStatus { status } = self.status()? else {

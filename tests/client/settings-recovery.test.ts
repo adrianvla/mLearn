@@ -121,12 +121,12 @@ test('managed accounts: a malformed address is answered beside Connect and Disco
 });
 
 test('devices: an invitation the other device closed without pairing tells the host why', { timeout: 30000 }, async () => {
-  const { page, errors, close } = await mount(`
+  const { page, errors, close } = await mount(`${goesOn}
     import { Devices } from './apps/client/src/features/settings/Devices';
     const base = { port: null, address: null, pin: null, failed: false, nearby: [], peers: [], relay: null, conflicts: [], warnLimit: false };
     let state = base;
-    window.closeInvitation = () => { state = { ...base, failed: true }; };
-    const client = { devices: async command => {
+    const client = { nextChange, devices: async command => {
+      if (window.now === 'closed') state = { ...base, failed: true };
       if (command.kind === 'receive') state = { ...base, port: 4100, address: '192.168.1.2:4100', pin: '12345678' };
       return state;
     } };
@@ -136,7 +136,7 @@ test('devices: an invitation the other device closed without pairing tells the h
     await page.getByRole('button', { name: 'Show pairing PIN', exact: true }).click();
     await expect(page.getByTestId('device-pin')).toHaveText('12345678');
     // The phone used the PIN wrongly: the runtime closes the one-use invitation.
-    await page.evaluate(() => Reflect.get(window, 'closeInvitation')());
+    await change(page, 'closed');
     await expect(page.getByRole('alert')).toHaveText('That PIN was used or has expired. Show a new PIN to try again.');
     await expect(page.getByRole('button', { name: 'Show pairing PIN', exact: true })).toBeVisible();
     assert.deepEqual(errors, []);
@@ -289,6 +289,50 @@ test('Devices says which version problem stopped a sync and how far a clock is o
     await expect(page.getByText(/ab12cd34|UTC/)).toHaveCount(0);
     assert.deepEqual(errors, []);
   } finally { await close(); }
+});
+
+/** What goes on by itself: the page sets `window.now` and says with `window.change()` that something changed. */
+const goesOn = `
+  let count = 0;
+  const waiting = new Set();
+  window.change = now => { window.now = now; count++; for (const answer of waiting) answer(count); waiting.clear(); };
+  const nextChange = (topic, after) => after !== count ? Promise.resolve(count) : new Promise(resolve => waiting.add(resolve));
+`;
+const change = (page: Page, now: string) => page.evaluate(now => Reflect.get(window, 'change')(now), now);
+
+test('what goes on by itself is followed past a read that failed, and nobody has to press Retry', { timeout: 60000 }, async () => {
+  const pages = [
+    { name: 'Devices', going: '12345678', failed: 'Connection failed. Check both devices and try again.', done: 'iPhone', source: `
+      import { Devices } from './apps/client/src/features/settings/Devices';
+      const closed = { name: 'Desk', port: null, address: null, pin: null, failed: false, otherVersion: false, nearby: [], peers: [], relay: null, conflicts: [], warnLimit: false };
+      const now = {
+        going: () => ({ ...closed, port: 5000, address: '192.168.1.2:5000', pin: '12345678' }),
+        failed: () => { throw new Error('lost'); },
+        done: () => ({ ...closed, peers: [{ id: 'ab12cd34'.repeat(8), name: 'iPhone', lastSync: '2026-12-24 15:51:16', clockAhead: null, unconfirmed: false }] }),
+      };
+      const client = { nextChange, devices: async () => now[window.now]() };
+      createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
+    { name: 'Anki', going: 'Updating 2 notes…', failed: 'The note types couldn’t be read.', done: 'Updating 1 note…', source: `
+      import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
+      const kind = { noteType: '1', noteTypeName: 'Basic', decks: [{ id: '1', name: 'Words' }], fieldNames: ['Front'], notes: 2, findings: [],
+        setup: { leftOut: true, language: null, fields: {} }, state: 'left_out', importable: false, examples: [] };
+      const left = left => ({ source: null, layouts: [kind], read: 2, total: 2, left });
+      const now = { going: () => left(2), failed: () => { throw new Error('lost'); }, done: () => left(1) };
+      const client = { nextChange, availablePackages: async () => [], ankiLayouts: async () => now[window.now]() };
+      createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source={null} packages={[]} />);` },
+  ];
+  for (const { name, going, failed, done, source } of pages) {
+    const { page, errors, close } = await mount(`window.now = 'going';${goesOn}${source}`);
+    try {
+      await expect(page.getByText(going, { exact: true }), name).toBeVisible();
+      await change(page, 'failed');
+      await expect(page.getByRole('alert'), name).toContainText(failed);
+      await change(page, 'done');
+      await expect(page.getByText(done, { exact: true }), name).toBeVisible();
+      await expect(page.getByRole('alert'), name).toHaveCount(0);
+      assert.deepEqual(errors, []);
+    } finally { await close(); }
+  }
 });
 
 test('a Settings page that could not be read says so with Retry, and Retry reads it', { timeout: 60000 }, async () => {

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationGeneration } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -18,12 +18,7 @@ const phaseLabel: Record<Phase, string> = {
   listening: 'Listening…', transcribing: 'Understanding…', waiting: 'Replying…', speaking: 'Speaking',
 };
 
-function wait(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Call ended', 'AbortError')); }, { once: true });
-  });
-}
+const isWriting = ({ status }: ConversationGeneration) => status === 'pending' || status === 'streaming';
 
 /** A spoken conversation in place of the composer. Each heard utterance becomes a normal
  * message; each reply is spoken and its actually heard portion is recorded. */
@@ -65,10 +60,14 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         if (!participantId) throw new Error('Nobody in this conversation is present to answer.');
         setPhase('waiting');
         let generation = await latest.current.say(participantId, transcript.text);
-        while (generation.status === 'pending' || generation.status === 'streaming') {
-          await wait(400, signal);
-          generation = await client.conversationGeneration(generation.id);
-        }
+        let problem: unknown;
+        await follow(client, 'answers', () => client.conversationGeneration(generation.id), {
+          signal,
+          told: current => { generation = current; return isWriting(current) ? undefined : 'done'; },
+          failed: cause => { problem = cause; },
+        });
+        if (signal.aborted) return;
+        if (isWriting(generation)) throw problem;
         if (generation.status !== 'complete') throw new Error(generation.error ?? `Reply ${generation.status}`);
         const page = await client.conversationMessages(conversation.id);
         const reply = page.items.find(message => message.id === generation.assistantMessageId);

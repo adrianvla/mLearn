@@ -5,6 +5,7 @@ use crate::{
     Runtime,
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::{Reader, Readers, cut},
+    changes::Changes,
     exchange_export::Written,
     exchange_source::{Issues, StagedMedia},
     exchange_write::{card_of, now_ms},
@@ -12,7 +13,7 @@ use crate::{
 };
 use mlearn_core::{
     ExchangeFormat, ExchangeIssueReason, ExchangeTally, ImportedReview, MaterialAudioBinding,
-    MaterialContent, MaterialId, MaterialMediaImport, MaterialMediaKind,
+    MaterialContent, MaterialId, MaterialMediaImport, MaterialMediaKind, Topic,
     history::Understood,
     package::{MAX_NOTE_BYTES, NoteMatch, NoteText},
 };
@@ -541,6 +542,7 @@ struct Signal {
 type Task = (LayoutKey, String);
 
 struct Shared {
+    changes: Changes,
     signal: Mutex<Signal>,
     /// How often each of these could not be worked out.
     failed: Mutex<BTreeMap<Task, u32>>,
@@ -559,10 +561,11 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Default for Background {
-    fn default() -> Self {
+impl Background {
+    pub fn new(changes: &Changes) -> Self {
         Self {
             shared: Arc::new(Shared {
+                changes: changes.clone(),
                 signal: Mutex::default(),
                 failed: Mutex::default(),
                 changed: Condvar::new(),
@@ -657,7 +660,7 @@ fn follow(shared: &Shared, runtime: &Weak<Mutex<Runtime>>) {
             };
             let _alone = held(&shared.working);
             match shared.step(&runtime) {
-                Ok(true) => {}
+                Ok(true) => shared.changes.tell(Topic::AnkiNotes),
                 Ok(false) => break,
                 Err(error) => {
                     // What was not worked out is tried again the next time something changes.

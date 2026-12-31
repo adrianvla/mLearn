@@ -217,6 +217,7 @@ fn installed_fixture() -> (tempfile::TempDir, NativeOcrModels) {
             url: "http://127.0.0.1:7780/catalog.json".into(),
             public_key: STANDARD.encode(key.verifying_key().to_bytes()),
         }),
+        &Changes::default(),
     )
     .unwrap();
     (root, models)
@@ -254,7 +255,7 @@ fn cancelled_native_installation_cannot_start_extraction_or_activation() {
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let profile = fixture(input.path());
-    let owner = InstallOwner::default();
+    let owner = InstallOwner::new(&Changes::default(), Topic::RecognitionModels);
     let command = owner.own_command(profile.id.clone());
     let InstallStart::Started(transfer) = owner.begin(command.clone()).unwrap() else {
         panic!("fresh install must start");

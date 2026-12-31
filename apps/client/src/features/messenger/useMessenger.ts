@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { ConversationAnalysisBatch, Contact, ContactPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
 import { failure, type Failure } from '../failure';
 import { openingLanguage } from '../linguistic';
@@ -148,30 +148,28 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     if (!activeGenerationId || !id) return;
     const generationId = activeGenerationId;
     const owned = scope.current;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Native owns streaming. Only an active generation schedules bounded status
-    // reads; hidden/unmounted conversations release this subscription.
-    async function refresh() {
-      try {
-        const [value, page, chat] = await Promise.all([
-          client.conversationGeneration(generationId), client.conversationMessages(id, null, historyQuery), client.conversation(id),
-        ]);
-        if (!active || scope.current !== owned) return;
+    const left = new AbortController();
+    void follow(client, 'answers', () => Promise.all([
+      client.conversationGeneration(generationId), client.conversationMessages(id, null, historyQuery), client.conversation(id),
+    ]), {
+      signal: left.signal,
+      told: ([value, page, chat]) => {
+        if (scope.current !== owned) return 'done';
         setGeneration(value); setConversation(chat);
-        if (!['pending', 'streaming'].includes(value.status)) setListAttempt(attempt => attempt + 1);
         setMessages(previous => mergeMessagePage(previous, followingTail.current
           ? page.items : page.items.filter(item => previous.some(message => message.id === item.id))));
-        if (['pending', 'streaming'].includes(value.status)) timer = setTimeout(() => void refresh(), 600);
-      } catch (cause) {
-        if (active && scope.current === owned) {
-          setOrigin('composer'); setError(failure(cause, 'The reply’s progress couldn’t be read.'));
-          setRetry({ origin: 'composer', run: async () => { setGenerationAttempt(value => value + 1); } });
-        }
-      }
-    }
-    void refresh();
-    return () => { active = false; if (timer) clearTimeout(timer); };
+        if (['pending', 'streaming'].includes(value.status)) return;
+        setListAttempt(attempt => attempt + 1);
+        return 'done';
+      },
+      failed: cause => {
+        if (scope.current !== owned) return;
+        setOrigin('composer'); setError(failure(cause, 'The reply’s progress couldn’t be read.'));
+        setRetry({ origin: 'composer', run: async () => { setGenerationAttempt(value => value + 1); } });
+      },
+      recovered: () => { if (scope.current === owned) { setError(null); setRetry(null); } },
+    });
+    return () => left.abort();
   }, [client, id, activeGenerationId, historyQuery, generationAttempt]);
 
   const visibleMessages = visibleMessageBatch(messages, visible);

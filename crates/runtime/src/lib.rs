@@ -11,6 +11,7 @@ mod backup_tests;
 mod calls;
 mod capture;
 pub mod catalog;
+mod changes;
 mod collection;
 mod conversation;
 mod conversation_execution;
@@ -71,11 +72,12 @@ mod watch;
 mod watch_together;
 mod watch_together_transport;
 pub use backup::ProfileProblem;
+pub use changes::Changes;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
 pub use execution::RuntimeExecutor;
 use mlearn_core::PROTOCOL_VERSION;
-use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot};
+use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot, Topic};
 use mlearn_language_host::{CodeOrigin, CodePolicy, CompiledPlugin};
 use mlearn_storage::{ProfileStore, StorageError};
 pub use operation_leases::BoundedReadError;
@@ -118,6 +120,7 @@ pub struct Runtime {
     policy: CodePolicy,
     catalog: Option<Arc<CatalogClient>>,
     installs: Arc<packages::InstallOwner>,
+    changes: Changes,
     installed: BTreeMap<String, Installed>,
     package_issues: BTreeMap<String, String>,
     analysis_cache: std::collections::VecDeque<(String, Vec<Vec<mlearn_core::AnalyzedToken>>)>,
@@ -153,6 +156,9 @@ impl Runtime {
         backup::settle(&mut store).map_err(|error| error.to_string())?;
         let catalog = trust.map(CatalogClient::new).transpose()?.map(Arc::new);
         let guest = Arc::default();
+        let changes = Changes::default();
+        let told = changes.clone();
+        store.on_change(move |topic| told.tell(topic));
         let mut runtime = Self {
             learner: learner::LearnerWorker::start(root, Arc::clone(&guest)),
             guest,
@@ -161,7 +167,8 @@ impl Runtime {
             root: root.into(),
             policy,
             catalog,
-            installs: Arc::new(packages::InstallOwner::default()),
+            installs: Arc::new(packages::InstallOwner::new(&changes, Topic::PackageInstall)),
+            changes,
             installed: BTreeMap::new(),
             package_issues: BTreeMap::new(),
             analysis_cache: std::collections::VecDeque::new(),
@@ -266,6 +273,10 @@ impl Runtime {
             .view_preferences()
             .map_err(|e| execution::Failure::Operation(e.to_string()))?;
         Ok(Response::ViewPreferences { preferences })
+    }
+    /// Who tells that something changed, for owners that a host keeps beside the runtime.
+    pub fn changes(&self) -> Changes {
+        self.changes.clone()
     }
     pub fn cancellation_handle(&self) -> Arc<std::sync::atomic::AtomicU64> {
         self.cancellation.clone()

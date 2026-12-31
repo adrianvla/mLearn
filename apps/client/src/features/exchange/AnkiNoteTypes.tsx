@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AnkiLayout, AnkiLayouts, AnkiSetup, ExchangeTally } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -22,7 +22,6 @@ import {
 const OTHER = 'other';
 const chooseFirst = 'Choose a language first.';
 const unread = 'The note types couldn’t be read.';
-const LEFT_CHECK_MS = 2_000;
 /** With more note types to check than this, each is opened by hand, and how much waits is said above the list. */
 const OPEN_AT_ONCE = 3;
 
@@ -167,17 +166,19 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
     }, () => { /* Without a catalog only installed languages and a typed name are offered. */ });
     return () => left.abort();
   }, [client]);
-  // The background tells nobody when it is done, so what is left is asked for while something is.
-  const left = value?.left ?? 0;
+  // What is left is worked out in the background.
+  const hasLeft = !!value?.left;
   useEffect(() => {
-    if (!left || busy) return;
+    if (!hasLeft || busy) return;
     const gone = new AbortController();
-    const timer = setTimeout(() => {
-      client.ankiLayouts(source, gone.signal).then(found => { if (!gone.signal.aborted) setValue(found); },
-        cause => { if (!gone.signal.aborted) setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) }); });
-    }, LEFT_CHECK_MS);
-    return () => { clearTimeout(timer); gone.abort(); };
-  }, [client, source, value, left, busy]);
+    void follow(client, 'anki_notes', () => client.ankiLayouts(source, gone.signal), {
+      signal: gone.signal,
+      told: found => { setValue(found); return found.left ? undefined : 'done'; },
+      failed: cause => setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) }),
+      recovered: () => setError(null),
+    });
+    return () => gone.abort();
+  }, [client, source, hasLeft, busy]);
 
   async function save(place: string, change: () => Promise<AnkiLayouts>) {
     if (busy) return;
@@ -238,7 +239,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
       startsOpen={startsOpen && waits(layout)} packages={packages} installable={installable} busy={busy !== null} unsaved={unsavedAt(layout)}
       onChange={(setup, place) => void save(placeKey(layout, place), () => client.setUpAnki(source, layout, setup))}
       onSplit={() => void save(placeKey(layout, 'actions'), () => client.splitAnki(source, layout))} />)}
-    {source === null ? left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{`Updating ${notes(left)}…`}</Text> : null : <View style={styles.actions}>
+    {source === null ? value.left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{`Updating ${notes(value.left)}…`}</Text> : null : <View style={styles.actions}>
       <Row>
         <Button label={stopped?.canRetry ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} variant={isMain ? 'primary' : 'secondary'} busy={busy === 'import'}
           disabled={busy !== null || !ready || stopped?.canRetry === false} accessibilityHint={ready ? undefined : 'Check a note type first.'} onPress={() => void take()} />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { AppState } from 'react-native';
 import type { PackageInstallCommand, PackageInstallStatus } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
 import { forgetLanguages } from '../linguistic';
 
@@ -57,28 +57,25 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
     const runtime = client;
     generation.current++;
     setReady(false);
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function readStatus() {
-      try {
-        // A returning focus reuses the outstanding read rather than queuing another.
-        const read = reading.current ?? { request: runtime.currentPackageInstall(), generation: generation.current };
-        reading.current = read;
-        let value: PackageInstallStatus | null;
-        try { value = await read.request; }
-        finally { if (reading.current === read) reading.current = null; }
-        if (!active) return;
-        if (read.generation !== generation.current) {
-          void readStatus();
-          return;
-        }
+    const left = new AbortController();
+    // A returning focus reuses the outstanding read rather than queuing another, and what was read before an action of
+    // the learner is read again.
+    async function readStatus(): Promise<PackageInstallStatus | null> {
+      const read = reading.current ?? { request: runtime.currentPackageInstall(), generation: generation.current };
+      reading.current = read;
+      let value: PackageInstallStatus | null;
+      try { value = await read.request; }
+      finally { if (reading.current === read) reading.current = null; }
+      return left.signal.aborted || read.generation === generation.current ? value : readStatus();
+    }
+    void follow(runtime, 'package_install', readStatus, {
+      signal: left.signal,
+      failed: cause => setReadError(failure(cause, 'This install’s progress couldn’t be read.')),
+      told: value => {
         setReadError(null);
         setReady(true);
         // An earlier read may still describe the previous job during admission.
-        if (pending.current && current.current && value?.command.commandId !== current.current.commandId) {
-          timer = setTimeout(() => void readStatus(), 500);
-          return;
-        }
+        if (pending.current && current.current && value?.command.commandId !== current.current.commandId) return;
         if (value) {
           if (current.current?.commandId !== value.command.commandId) {
             setInstallError(null);
@@ -95,17 +92,10 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
           setStatus(null);
         } else {
           setReadError({ message: 'This install’s progress is unknown. Check its status before starting another.', detail: null });
-          return;
         }
-        if (value?.phase === 'downloading' || value?.phase === 'validating') {
-          timer = setTimeout(() => void readStatus(), 500);
-        }
-      } catch (cause: unknown) {
-        if (active) setReadError(failure(cause, 'This install’s progress couldn’t be read.'));
-      }
-    }
-    void readStatus();
-    return () => { active = false; if (timer) clearTimeout(timer); };
+      },
+    });
+    return () => left.abort();
   }, [client, enabled, foreground, readVersion, refreshInstalled]));
 
   async function submit(prepared: PackageInstallCommand) {

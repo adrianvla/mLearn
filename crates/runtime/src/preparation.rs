@@ -41,6 +41,9 @@ impl Runtime {
                 "Task control requires the shared native executor".into(),
             )),
             Request::Conversation { command } => self.prepare_conversation(command, cancellation),
+            Request::NextChange { .. } => Err(Failure::Operation(
+                "Waiting requires the shared native executor".into(),
+            )),
             Request::Managed { .. } => Err(Failure::Operation(
                 "A school requires the shared native executor".into(),
             )),
@@ -504,9 +507,9 @@ impl Runtime {
             Request::RemovePackage { plugin_id } => Ok(Prepared::Immediate(Box::new(
                 self.remove_package(&plugin_id)?,
             ))),
-            Request::CurrentPackageInstall => Ok(Prepared::Immediate(Box::new(
-                self.installs.current_status()?,
-            ))),
+            Request::CurrentPackageInstall => {
+                Ok(Prepared::Immediate(Box::new(self.installs.current_status())))
+            }
             Request::CancelPackageInstall { command_id } => Ok(Prepared::Immediate(Box::new(
                 self.installs.status(&command_id, true)?,
             ))),
@@ -597,7 +600,7 @@ impl Runtime {
         }
         self.policy
             .authorize(mlearn_language_host::CodeOrigin::Download)?;
-        if self.installs.active()? {
+        if self.installs.active() {
             return Err(Failure::Busy);
         }
         if !self

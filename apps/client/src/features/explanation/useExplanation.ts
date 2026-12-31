@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConversationGeneration, ConversationRetry, SourceAnchor } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
 import { explanationRequest } from './answer';
 
@@ -12,7 +12,8 @@ type Flight = {
   cancelled: boolean;
   generation: ConversationGeneration | null;
   stop: ReturnType<RuntimeClient['prepareConversationStop']> | null;
-  wake: (() => void) | null;
+  /** Aborted once nobody follows the answer any more. */
+  readonly left: AbortController;
 };
 const running = (generation: ConversationGeneration | null) =>
   generation?.status === 'pending' || generation?.status === 'streaming';
@@ -72,7 +73,7 @@ export function useExplanation({ client, source, onOpen }: {
   }
   function cancel(flight: Flight): Promise<void> {
     flight.cancelled = true;
-    flight.wake?.();
+    flight.left.abort();
     if (flight.cancellation) return flight.cancellation;
     if (displayed.current === flight) setStopping(true);
     uncertain.current ??= flight;
@@ -134,34 +135,31 @@ export function useExplanation({ client, source, onOpen }: {
       await cancel(flight);
       return;
     }
-    while (!flight.cancelled) {
-      const [current, page] = await Promise.all([
-        client.conversationGeneration(admitted.id),
-        client.conversationMessages(admitted.conversationId),
-      ]);
-      if (flight.cancelled || !mounted.current || active.current !== flight) return;
-      const message = page.items.find(item => item.id === admitted.assistantMessageId);
-      if (!message) throw new Error('The saved explanation response is unavailable.');
-      flight.generation = current;
-      setGeneration(current);
-      setAnswer(message.text);
-      if (!running(current)) {
+    await follow(client, 'answers', () => Promise.all([
+      client.conversationGeneration(admitted.id),
+      client.conversationMessages(admitted.conversationId),
+    ]), {
+      signal: flight.left.signal,
+      told: ([current, page]) => {
+        if (!mounted.current || active.current !== flight) return 'done';
+        const message = page.items.find(item => item.id === admitted.assistantMessageId);
+        if (!message) throw new Error('The saved explanation response is unavailable.');
+        flight.generation = current;
+        setGeneration(current);
+        setAnswer(message.text);
+        if (running(current)) return;
         if (current.status !== 'complete' && current.status !== 'cancelled')
           fail({ message: 'This explanation didn’t finish.', detail: current.error ?? null });
-        return;
-      }
-      // This is bounded progress sampling across the common native command
-      // transport, not a retry of generation or a token-by-token IPC stream.
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(() => { flight.wake = null; resolve(); }, 350);
-        flight.wake = () => { clearTimeout(timer); flight.wake = null; resolve(); };
-      });
-    }
+        return 'done';
+      },
+      failed: report,
+      recovered: () => setError(null),
+    });
   }
   async function begin(admit: () => Promise<ConversationGeneration>) {
     if (active.current) return;
     const flight: Flight = { admit, sourceIdentity, admission: null, cancellation: null,
-      cancelled: false, generation: null, stop: null, wake: null };
+      cancelled: false, generation: null, stop: null, left: new AbortController() };
     active.current = flight;
     displayed.current = flight;
     setPending(true);

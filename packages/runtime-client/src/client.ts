@@ -21,9 +21,11 @@ import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
 import { RuntimeError } from './errors';
 export { RuntimeError } from './errors';
+export { follow } from './follow';
+export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';
 export { isOcrPage, isOcrProvider, isOcrRect, isOcrResponse } from './ocrProtocol';
-import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord, ViewPreferences } from '@mlearn/contracts';
+import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, Topic, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord, ViewPreferences } from '@mlearn/contracts';
 
 function isViewPreferences(view: ViewPreferences): boolean {
   return Number.isInteger(view.revision) && view.revision >= 0 && view.revision <= 4294967295
@@ -225,6 +227,13 @@ export function createRuntimeClient(transport: Transport) {
     if(!isWatchResponse(response))throw new RuntimeError('protocol','Malformed bounded native response.');
     return response;
   }
+  /** Waits a moment for a change of this topic. It only waits, so nothing waits behind it. */
+  async function nextChange(topic: Topic, after: number | null): Promise<number> {
+    const response = await execute({ type: 'next_change', topic, after });
+    if (response.type !== 'change' || response.topic !== topic || !Number.isInteger(response.count) || response.count < 0)
+      throw new RuntimeError('protocol', 'Malformed answer about a change.');
+    return response.count;
+  }
   function prepareInstall(pluginId:string):PackageInstallCommand {
     return {pluginId,commandId:transport.commandId()};
   }
@@ -241,6 +250,7 @@ export function createRuntimeClient(transport: Transport) {
     return response.status;
   }
   return {
+    nextChange,
     ...createCollectionClient(request, () => transport.commandId(), execute),
     ...createConversationClient(request, () => transport.commandId(), execute),
     ...createSpeechClient(request, () => transport.commandId()),

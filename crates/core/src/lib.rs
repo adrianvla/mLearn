@@ -1,4 +1,5 @@
 mod backup;
+mod change;
 mod collection;
 mod conversation;
 mod decision;
@@ -28,6 +29,7 @@ mod storage_usage;
 mod watch;
 mod watch_together;
 pub use backup::*;
+pub use change::*;
 pub use collection::*;
 pub use conversation::*;
 pub use decision::*;

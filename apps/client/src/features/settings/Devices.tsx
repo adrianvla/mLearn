@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DeviceCommand, DeviceConflict, DeviceStatus } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Row, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { SettingField } from '@mlearn/ui/text-field';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 
 const conflictKind: Record<DeviceConflict['kind'], string> = {
   knowledge: 'Knowledge', material: 'Material', review: 'Review', other: 'Other change',
@@ -51,22 +51,26 @@ export function Devices({ client }: { client: RuntimeClient }) {
   }, [client, reload]);
   const open = state?.port ?? null;
   const connecting = !!address && (!!peer || pin.length === 8);
+  const invited = useRef<DeviceStatus['peers']>([]);
   useEffect(() => {
     if (open === null) return;
-    let active = true;
+    const left = new AbortController();
     // The other device completes the invitation; follow it until it closes or expires.
-    const follow = setTimeout(() => {
-      void client.devices({ kind: 'status' }).then(s => {
-        if (!active) return;
-        // A pairing that went through adds a peer or records its sync; anything else closed unused.
-        const paired = s.peers.some(p => state?.peers.find(o => o.id === p.id)?.lastSync !== p.lastSync);
+    void follow(client, 'devices', () => client.devices({ kind: 'status' }), {
+      signal: left.signal,
+      told: s => {
         setOtherVersion(s.otherVersion);
-        if (state?.address && !s.address && !paired) setSpent(true);
         setState(s);
-      }).catch(() => { if (active) setFailed(true); });
-    }, 1000);
-    return () => { active = false; clearTimeout(follow); };
-  }, [client, open, state]);
+        if (s.address) return;
+        // A pairing that went through adds a peer or records its sync; anything else closed unused.
+        if (!s.peers.some(p => invited.current.find(o => o.id === p.id)?.lastSync !== p.lastSync)) setSpent(true);
+        return 'done';
+      },
+      failed: () => setFailed(true),
+      recovered: () => setFailed(false),
+    });
+    return () => left.abort();
+  }, [client, open]);
   async function run(command: DeviceCommand) {
     setBusy(command.kind);
     setFailed(false);
@@ -75,6 +79,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
     setSearched(false);
     try {
       const next = await client.devices(command);
+      invited.current = next.peers;
       setState(next);
       setOtherVersion(next.otherVersion);
       if (command.kind === 'discover') setSearched(true);

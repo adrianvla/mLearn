@@ -2,27 +2,26 @@ use crate::execution::Failure;
 use crate::{
     Installed,
     catalog::{self, Artifact, CatalogClient, Manifest},
+    changes::{Changes, Watched},
     execution::Cancellation,
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    PackageInstallCommand, PackageInstallPhase, PackageInstallStatus, PluginSummary, Response,
+    PackageInstallCommand, PackageInstallPhase, PackageInstallStatus, PluginSummary, Response, Topic,
 };
 use mlearn_language_host::{AssetMap, CompiledPlugin, Resource, Resources};
-use std::sync::{
-    Mutex,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{path::Path, sync::Arc};
 
-#[derive(Default)]
 pub(super) struct InstallOwner {
-    current: Mutex<Option<Arc<InstallEntry>>>,
+    current: Watched<Option<Arc<InstallEntry>>>,
     own_sequence: AtomicU64,
+    changes: Changes,
+    topic: Topic,
 }
 struct InstallEntry {
-    record: Mutex<InstallRecord>,
+    record: Watched<InstallRecord>,
     epoch: Arc<AtomicU64>,
     cancelled: tokio::sync::watch::Sender<bool>,
 }
@@ -40,36 +39,23 @@ pub(super) enum InstallStart {
 }
 
 impl InstallOwner {
-    pub fn current_status(&self) -> Result<Response, Failure> {
-        let current = self
-            .current
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
-        let status = current
-            .as_ref()
-            .map(|entry| {
-                entry
-                    .record
-                    .lock()
-                    .map(|record| record.status.clone())
-                    .map_err(|_| Failure::Operation("Package install lock poisoned".into()))
-            })
-            .transpose()?;
-        Ok(Response::PackageInstallStatus { status })
+    pub fn new(changes: &Changes, topic: Topic) -> Self {
+        Self {
+            current: Watched::new(changes, topic, None),
+            own_sequence: AtomicU64::default(),
+            changes: changes.clone(),
+            topic,
+        }
+    }
+    pub fn current_status(&self) -> Response {
+        let current = self.current.lock();
+        let status = current.as_ref().map(|entry| entry.record.lock().status.clone());
+        Response::PackageInstallStatus { status }
     }
     /// Whether a package transfer or validation is in progress.
-    pub fn active(&self) -> Result<bool, Failure> {
-        let current = self
-            .current
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
-        current.as_ref().map_or(Ok(false), |entry| {
-            entry
-                .record
-                .lock()
-                .map(|record| record.active)
-                .map_err(|_| Failure::Operation("Package install lock poisoned".into()))
-        })
+    pub fn active(&self) -> bool {
+        let current = self.current.lock();
+        current.as_ref().is_some_and(|entry| entry.record.lock().active)
     }
     /// An install that the app starts by itself, without a command from outside.
     pub fn own_command(&self, plugin_id: String) -> PackageInstallCommand {
@@ -92,14 +78,10 @@ impl InstallOwner {
             ));
         }
         let mut current = self
-            .current
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+            .current.lock();
         if let Some(entry) = current.as_ref() {
             let record = entry
-                .record
-                .lock()
-                .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+                .record.lock();
             if record.status.command.command_id == command.command_id {
                 if record.status.command.plugin_id != command.plugin_id {
                     return Err(Failure::Operation(
@@ -134,17 +116,21 @@ impl InstallOwner {
             }
         }
         let entry = Arc::new(InstallEntry {
-            record: Mutex::new(InstallRecord {
-                status: PackageInstallStatus {
-                    command,
-                    phase: PackageInstallPhase::Downloading,
-                    downloaded_bytes: 0,
-                    total_bytes: None,
-                    message: None,
+            record: Watched::new(
+                &self.changes,
+                self.topic,
+                InstallRecord {
+                    status: PackageInstallStatus {
+                        command,
+                        phase: PackageInstallPhase::Downloading,
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                        message: None,
+                    },
+                    active: true,
+                    plugin: None,
                 },
-                active: true,
-                plugin: None,
-            }),
+            ),
             epoch: Arc::new(AtomicU64::new(0)),
             cancelled: tokio::sync::watch::channel(false).0,
         });
@@ -153,14 +139,10 @@ impl InstallOwner {
     }
     pub fn status(&self, command_id: &str, cancel: bool) -> Result<Response, Failure> {
         let current = self
-            .current
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+            .current.lock();
         let status = if let Some(entry) = current.as_ref() {
             let record = entry
-                .record
-                .lock()
-                .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+                .record.lock();
             if record.status.command.command_id == command_id {
                 if cancel && record.active {
                     entry.epoch.store(1, Ordering::Relaxed);
@@ -180,9 +162,7 @@ impl InstallTransfer {
     pub fn command(&self) -> Result<PackageInstallCommand, Failure> {
         Ok(self
             .entry
-            .record
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?
+            .record.lock()
             .status
             .command
             .clone())
@@ -217,9 +197,7 @@ impl InstallTransfer {
     pub fn total_bytes(&self, total: usize) -> Result<(), String> {
         self.check()?;
         self.entry
-            .record
-            .lock()
-            .map_err(|_| "Package install lock poisoned")?
+            .record.lock()
             .status
             .total_bytes = Some(u32::try_from(total).map_err(|_| "Package size overflow")?);
         Ok(())
@@ -228,26 +206,26 @@ impl InstallTransfer {
         self.check()?;
         let mut record = self
             .entry
-            .record
-            .lock()
-            .map_err(|_| "Package install lock poisoned")?;
+            .record.lock();
         let next = record
             .status
             .downloaded_bytes
             .checked_add(u32::try_from(bytes).map_err(|_| "Package size overflow")?)
             .ok_or("Package size overflow")?;
-        if record.status.total_bytes.is_none_or(|total| next > total) {
-            return Err("Package exceeds authenticated size".into());
+        let total = record.status.total_bytes.filter(|total| next <= *total);
+        let total = total.ok_or("Package exceeds authenticated size")?;
+        let percent = |bytes: u32| u64::from(bytes) * 100 / u64::from(total.max(1));
+        if percent(next) == percent(record.status.downloaded_bytes) {
+            record.quietly().status.downloaded_bytes = next;
+        } else {
+            record.status.downloaded_bytes = next;
         }
-        record.status.downloaded_bytes = next;
         Ok(())
     }
     pub fn validating(&self) -> Result<(), String> {
         self.check()?;
         self.entry
-            .record
-            .lock()
-            .map_err(|_| "Package install lock poisoned")?
+            .record.lock()
             .status
             .phase = PackageInstallPhase::Validating;
         Ok(())
@@ -260,9 +238,7 @@ impl InstallTransfer {
         // acknowledged first cannot publish a guest or replace the installed owner.
         let mut record = self
             .entry
-            .record
-            .lock()
-            .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+            .record.lock();
         self.check()?;
         let result = activate()?;
         if let Response::Installed { plugin } = &result.0 {
@@ -278,9 +254,7 @@ impl InstallTransfer {
             Err(error) => {
                 let mut record = self
                     .entry
-                    .record
-                    .lock()
-                    .map_err(|_| Failure::Operation("Package install lock poisoned".into()))?;
+                    .record.lock();
                 let cancelled = self.check().is_err();
                 record.status.phase = if cancelled {
                     PackageInstallPhase::Cancelled
@@ -303,19 +277,16 @@ impl InstallTransfer {
 }
 impl Drop for InstallTransfer {
     fn drop(&mut self) {
-        match self.entry.record.lock() {
-            Ok(mut record) if record.active => {
-                record.active = false;
-                record.status.phase = if *self.entry.cancelled.borrow() {
-                    PackageInstallPhase::Cancelled
-                } else {
-                    PackageInstallPhase::Failed
-                };
-                record.status.message =
-                    Some("Package installation interrupted before activation".into());
-            }
-            Ok(_) => {}
-            Err(error) => eprintln!("Package install cleanup: {error}"),
+        let mut record = self.entry.record.lock();
+        if record.active {
+            record.active = false;
+            record.status.phase = if *self.entry.cancelled.borrow() {
+                PackageInstallPhase::Cancelled
+            } else {
+                PackageInstallPhase::Failed
+            };
+            record.status.message =
+                Some("Package installation interrupted before activation".into());
         }
     }
 }

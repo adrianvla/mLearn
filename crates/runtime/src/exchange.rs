@@ -6,6 +6,7 @@ use crate::{
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::Readers,
     anki_work::{Background, Worked, Worker, current},
+    changes::Changes,
     exchange_anki::{self, StagedAnki},
     exchange_archive,
     exchange_export::Written,
@@ -61,7 +62,6 @@ struct Staged {
     contents: Contents,
 }
 
-#[derive(Default)]
 pub(crate) struct ExchangeOwner {
     staged: Mutex<Option<Staged>>,
     pulling: Mutex<Option<Pulling>>,
@@ -264,6 +264,14 @@ impl StagedAnki {
 }
 
 impl ExchangeOwner {
+    pub(crate) fn new(changes: &Changes) -> Self {
+        Self {
+            staged: Mutex::default(),
+            pulling: Mutex::default(),
+            background: Background::new(changes),
+        }
+    }
+
     /// A package came or went, or notes were taken in: something may have to be read again.
     pub(crate) fn wake(&self, runtime: &Arc<Mutex<Runtime>>) {
         self.background.wake(runtime);

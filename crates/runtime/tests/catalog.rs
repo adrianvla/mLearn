@@ -483,7 +483,22 @@ mod readiness {
             )["status"]["phase"],
             "downloading"
         );
+        // Whoever waits hears of it until it is done, and hears nothing twice.
+        let changes = |after: Value| {
+            let wait = json!({"type":"next_change","topic":"package_install","after":after});
+            execute(&executor, wait)["count"].clone()
+        };
+        let mut seen = changes(Value::Null);
         drop(retry_gate);
+        loop {
+            let status = execute(&executor, json!({"type":"current_package_install"}));
+            if status["status"]["phase"] == "succeeded" {
+                break;
+            }
+            let next = changes(seen.clone());
+            assert_ne!(next, seen, "nothing changed any more: {status}");
+            seen = next;
+        }
         let installed = worker.join().unwrap();
         assert_eq!(installed["type"], "installed", "{installed}");
         assert_eq!(installed["plugin"]["version"], candidate.version);

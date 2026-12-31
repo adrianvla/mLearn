@@ -383,6 +383,7 @@ fn main() {
         PackageInstallCommand::decl(),
         PackageInstallPhase::decl(),
         PackageInstallStatus::decl(),
+        Topic::decl(),
         Snapshot::decl(),
         Request::decl(),
         Response::decl(),
