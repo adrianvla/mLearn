@@ -114,7 +114,7 @@ impl Model {
     pub fn new(map: &Map, part: Part) -> Self {
         let mut map = map.clone();
         if part == Part::Personal {
-            map.routes.clear();
+            map.inferences.clear();
         }
         Self {
             brain: Brain::new(&map),

@@ -286,12 +286,12 @@ impl Brain {
         let Some(info) = self.index.links.get(link) else {
             return Vec::new();
         };
-        let routes = info.routes.iter().map(|&at| &self.index.routes[at]);
-        let ready = routes.filter(|route| {
-            let mut from = route.from.iter();
+        let inferences = info.inferences.iter().map(|&at| &self.index.inferences[at]);
+        let ready = inferences.filter(|inference| {
+            let mut from = inference.from.iter();
             from.all(|&from| self.state.record(from).is_some_and(|own| own.weight > 0.0))
         });
-        let links: BTreeSet<_> = ready.flat_map(|route| &route.from).collect();
+        let links: BTreeSet<_> = ready.flat_map(|inference| &inference.from).collect();
         links
             .into_iter()
             .map(|&from| self.index.links[from].name.clone())

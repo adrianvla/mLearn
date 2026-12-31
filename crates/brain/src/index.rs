@@ -69,17 +69,17 @@ pub(crate) struct Info {
     pub about: Option<Dot>,
     pub rank: Option<f64>,
     pub frequency: Option<f64>,
-    /// Positions in `Index::routes`.
-    pub routes: Vec<usize>,
+    /// Positions in `Index::inferences`.
+    pub inferences: Vec<usize>,
 }
 
-pub(crate) struct Way {
+pub(crate) struct IndexedInference {
     pub kind: usize,
     pub from: Vec<LinkId>,
 }
 
-/// A kind of route, with the package's starting strength where it gives one.
-pub(crate) struct RouteKind {
+/// A kind of inference, with the package's starting strength where it gives one.
+pub(crate) struct InferenceKind {
     pub name: String,
     pub helps: f64,
 }
@@ -87,8 +87,8 @@ pub(crate) struct RouteKind {
 pub(crate) struct Index {
     pub names: Lineage<LinkEnd>,
     pub kinds: Vec<String>,
-    pub route_kinds: Vec<RouteKind>,
-    pub routes: Vec<Way>,
+    pub inference_kinds: Vec<InferenceKind>,
+    pub inferences: Vec<IndexedInference>,
     pub links: Vec<Info>,
     ids: HashMap<LinkEnd, LinkId>,
     /// How many links of each kind the package lists.
@@ -108,8 +108,8 @@ impl Index {
         let mut index = Self {
             names,
             kinds,
-            route_kinds: route_kinds(map),
-            routes: Vec::new(),
+            inference_kinds: inference_kinds(map),
+            inferences: Vec::new(),
             links: Vec::new(),
             ids: HashMap::new(),
             alike: Vec::new(),
@@ -128,18 +128,18 @@ impl Index {
             info.frequency = ability.frequency.filter(is_share);
         }
         index.usual = usual(&index.links);
-        for route in &map.routes {
-            let to = index.id(&route.to);
-            let from = route.from.iter().map(|link| index.id(link)).collect();
+        for inference in &map.inferences {
+            let to = index.id(&inference.to);
+            let from = inference.from.iter().map(|link| index.id(link)).collect();
             let kind = index
-                .route_kinds
+                .inference_kinds
                 .iter()
-                .position(|kind| kind.name == route.kind);
-            index.routes.push(Way {
+                .position(|kind| kind.name == inference.kind);
+            index.inferences.push(IndexedInference {
                 kind: kind.unwrap_or(0),
                 from,
             });
-            index.links[to].routes.push(index.routes.len() - 1);
+            index.links[to].inferences.push(index.inferences.len() - 1);
         }
         index
     }
@@ -157,7 +157,7 @@ impl Index {
             about: None,
             rank: None,
             frequency: None,
-            routes: Vec::new(),
+            inferences: Vec::new(),
         });
         self.ids.insert(first, self.links.len() - 1);
         self.links.len() - 1
@@ -235,14 +235,14 @@ fn usual(links: &[Info]) -> Option<f64> {
 }
 
 /// The starting strength of a kind is the average the package gives. Unknown counts as 0.
-fn route_kinds(map: &Map) -> Vec<RouteKind> {
+fn inference_kinds(map: &Map) -> Vec<InferenceKind> {
     let mut found: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
-    for route in &map.routes {
-        let (sum, count) = found.entry(&route.kind).or_default();
-        *sum += route.helps.unwrap_or(0.0);
+    for inference in &map.inferences {
+        let (sum, count) = found.entry(&inference.kind).or_default();
+        *sum += inference.helps.unwrap_or(0.0);
         *count += 1.0;
     }
-    let kind = |(name, (sum, count)): (&str, (f64, f64))| RouteKind {
+    let kind = |(name, (sum, count)): (&str, (f64, f64))| InferenceKind {
         name: name.to_owned(),
         helps: sum / count,
     };

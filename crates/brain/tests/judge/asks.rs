@@ -68,6 +68,6 @@ pub fn check(map: &Map, asked: &[LinkEnd], all: &[LinkEnd], dice: &mut Dice) -> 
             }
             probes::joint(map, &[link, other])
         }
-        _ => probes::either(map, pick(dice, &map.routes)),
+        _ => probes::either(map, pick(dice, &map.inferences)),
     }
 }

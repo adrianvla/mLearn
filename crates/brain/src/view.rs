@@ -14,7 +14,7 @@ pub(crate) struct View {
     /// How unsure the personal numbers leave the logit of `remembers`.
     pub doubt: f64,
     pub pull: Pull,
-    pub route_pull: Pull,
+    pub inference_pull: Pull,
     pub paced: Option<(Elapsed, Shares)>,
 }
 
@@ -56,14 +56,14 @@ impl State {
             own.plain.after(days(own.plain_last, now))
         });
         let (remembers, pull, paced, doubt) = self.remembered(index, link, now);
-        let (works_out, route_pull) = self.worked_out(index, link, now);
+        let (works_out, inference_pull) = self.worked_out(index, link, now);
         View {
             plain: sane(plain),
             remembers,
             works_out,
             doubt,
             pull,
-            route_pull,
+            inference_pull,
             paced,
         }
     }
@@ -153,14 +153,14 @@ impl State {
             return (0.0, Vec::new());
         };
         let mut ways = Vec::new();
-        for route in info.routes.iter().map(|&at| &index.routes[at]) {
-            let answered = route.from.iter().map(|&from| {
+        for inference in info.inferences.iter().map(|&at| &index.inferences[at]) {
+            let answered = inference.from.iter().map(|&from| {
                 let weight = self.record(from).map_or(0.0, |own| own.weight.min(1.0));
                 weight * self.remembered(index, from, now).0
             });
             let ready: f64 = answered.product();
             if ready > 0.0 {
-                let number = Number::Route(route.kind);
+                let number = Number::Inference(inference.kind);
                 let works = chance(self.habits.get(number));
                 ways.push((self.habits.at(number), ready, works));
             }

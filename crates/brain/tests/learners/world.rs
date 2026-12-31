@@ -16,15 +16,15 @@ pub enum World {
     /// Pieces help more than the package says; the way through other links helps less.
     Birch,
     /// Time does nothing. Only other things of the same kind that had to be learned (again)
-    /// push a memory out. Spacing does not matter. No route helps, whatever the package says.
+    /// push a memory out. Spacing does not matter. No inference helps, whatever the package says.
     Cobalt,
     /// A memory is there or it is not. It arrives by luck and disappears at a random moment,
     /// later after more successes. While it is there, 6% of answers still fail for no reason.
-    /// Spacing does not matter. Routes help about as often as the package says.
+    /// Spacing does not matter. Inferences help about as often as the package says.
     Dune,
     /// Part of a memory fades within weeks and part never does. The lasting part grows with
     /// the number of different days it was used on; more use on one day adds nothing.
-    /// Routes help a lot, and even related things help a little.
+    /// Inferences help a lot, and even related things help a little.
     Ember,
 }
 
@@ -193,8 +193,8 @@ impl World {
         trace.size = trace.size.max(until);
     }
 
-    /// How often a kind of route really works for someone who manages all it needs.
-    pub fn route(self, kind: &str) -> f64 {
+    /// How often a kind of inference really works for someone who manages all it needs.
+    pub fn inference(self, kind: &str) -> f64 {
         let (through, built, akin, parts) = match self {
             Self::Amber => (0.75, 0.1, 0.0, 0.8),
             Self::Birch => (0.3, 0.55, 0.0, 0.2),

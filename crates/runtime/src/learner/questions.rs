@@ -6,7 +6,7 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, RULE, Route};
+use mlearn_brain::{Ability, Ask, Goal, Inference, Map, Pair, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
@@ -472,7 +472,7 @@ impl Askable {
             }
             for (kind, _) in &language.bridges {
                 if let Some(link) = usual(&format!("{kind}>way")) {
-                    map.routes.push(Route {
+                    map.inferences.push(Inference {
                         to: link.clone(),
                         from: vec![link],
                         kind: kind.clone(),
@@ -503,7 +503,7 @@ impl Askable {
                 map.links.insert(link, ability);
             }
         }
-        // The order decides which number a way gets, so it must not depend on this device.
+        // The order decides which number an inference gets, so it must not depend on this device.
         let mut bridges = BTreeMap::new();
         for subject in &self.subjects {
             let package = package_of(&subject.candidate);
@@ -520,7 +520,7 @@ impl Askable {
             }
         }
         for ((to, from, kind), bridge) in bridges {
-            map.routes.push(Route {
+            map.inferences.push(Inference {
                 to: to.clone(),
                 from: vec![from.clone()],
                 kind: kind.clone(),

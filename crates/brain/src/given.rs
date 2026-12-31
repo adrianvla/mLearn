@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 pub struct Map {
     pub links: BTreeMap<LinkEnd, Ability>,
     #[serde(default)]
-    pub routes: Vec<Route>,
+    pub inferences: Vec<Inference>,
     #[serde(default)]
     pub pairs: Vec<Pair>,
     /// Two names for the same link, across releases.
@@ -38,10 +38,10 @@ pub struct Ability {
 /// A way to work one link out from others. All of `from` is needed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Route {
+pub struct Inference {
     pub to: LinkEnd,
     pub from: Vec<LinkEnd>,
-    /// The kind of route. How well it works is learned per kind.
+    /// The kind of inference. How well it works is learned per kind.
     pub kind: String,
     /// How often it works for someone who manages all of `from`. Missing: unknown, counts as 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]

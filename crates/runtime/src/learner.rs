@@ -200,9 +200,9 @@ fn fingerprint(map: &Map) -> u64 {
         (link, &ability.kind, &ability.about).hash(&mut hash);
         ability.frequency.map(f64::to_bits).hash(&mut hash);
     }
-    for route in &map.routes {
-        (&route.to, &route.from, &route.kind).hash(&mut hash);
-        route.helps.map(f64::to_bits).hash(&mut hash);
+    for inference in &map.inferences {
+        (&inference.to, &inference.from, &inference.kind).hash(&mut hash);
+        inference.helps.map(f64::to_bits).hash(&mut hash);
     }
     for pair in &map.pairs {
         pair.confuses.map(f64::to_bits).hash(&mut hash);

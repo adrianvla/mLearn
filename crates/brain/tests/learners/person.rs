@@ -99,11 +99,11 @@ impl Person {
     fn works_out(&self, at: usize, now: i64) -> f64 {
         let wits = self.nature.wits[usize::from(now >= self.turn)];
         let fails: f64 = self.land.spots[at]
-            .routes
+            .inferences
             .iter()
             .map(|(kind, from)| {
                 let ready: f64 = from.iter().map(|&at| self.remembers(at, now)).product();
-                1.0 - (self.world.route(kind) * wits).min(0.95) * ready
+                1.0 - (self.world.inference(kind) * wits).min(0.95) * ready
             })
             .product();
         1.0 - fails

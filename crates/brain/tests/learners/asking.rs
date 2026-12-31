@@ -90,13 +90,13 @@ impl Story<'_> {
     }
 
     fn either(&mut self, land: &Land, at: usize) -> Option<Probe> {
-        let (kind, from) = land.spots[at].routes.first()?;
-        let route = mlearn_brain::Route {
+        let (kind, from) = land.spots[at].inferences.first()?;
+        let inference = mlearn_brain::Inference {
             to: land.spots[at].link.clone(),
             from: from.iter().map(|&at| land.spots[at].link.clone()).collect(),
             kind: kind.clone(),
             helps: None,
         };
-        Some(probes::either(&land.map, &route))
+        Some(probes::either(&land.map, &inference))
     }
 }

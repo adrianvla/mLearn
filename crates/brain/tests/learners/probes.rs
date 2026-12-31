@@ -1,5 +1,5 @@
 //! Questions, built only from what a package would say.
-use mlearn_brain::{Ask, Map, Probe, Route};
+use mlearn_brain::{Ask, Inference, Map, Probe};
 use mlearn_core::history::{All, Any, LinkEnd, LinkUse, Need, Share};
 use std::collections::BTreeMap;
 
@@ -57,7 +57,7 @@ pub fn joint(map: &Map, links: &[LinkEnd]) -> Probe {
 }
 
 /// The link itself or the way around it.
-pub fn either(map: &Map, route: &Route) -> Probe {
-    let any = vec![one(&route.to), all(&route.from)];
-    probe(map, &route.to, "either", Need::Any(Any { any }), 0.25)
+pub fn either(map: &Map, inference: &Inference) -> Probe {
+    let any = vec![one(&inference.to), all(&inference.from)];
+    probe(map, &inference.to, "either", Need::Any(Any { any }), 0.25)
 }

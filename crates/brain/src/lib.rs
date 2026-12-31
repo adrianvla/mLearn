@@ -23,6 +23,6 @@ mod worth;
 
 pub use brain::{Brain, Chance, Why, order};
 pub use choose::{Choice, NOTHING, RULE};
-pub use given::{Ability, Ask, Goal, Map, Pair, Probe, Route, Setting};
+pub use given::{Ability, Ask, Goal, Inference, Map, Pair, Probe, Setting};
 pub use learning::{Habit, Learning, Trait};
 pub use trouble::{Cause, MixUp, Trouble};

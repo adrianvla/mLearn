@@ -1,7 +1,7 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    Ability, Ask, Brain, Cause, Goal, Map, NOTHING, Pair, Probe, Route, Setting, Trait,
+    Ability, Ask, Brain, Cause, Goal, Inference, Map, NOTHING, Pair, Probe, Setting, Trait,
 };
 use mlearn_core::history::{
     Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
@@ -31,7 +31,7 @@ fn map() -> Map {
             map.links
                 .insert(link(&format!("w{word}/{kind}>m")), ability);
         }
-        map.routes.push(Route {
+        map.inferences.push(Inference {
             to: link(&format!("w{word}/read>m")),
             from: vec![link(&format!("w{}/read>m", (word + 1) % 60))],
             kind: "part".into(),
@@ -231,7 +231,9 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     let works = |brain: &Brain| {
         let habits = brain.learning().now;
         let habit = habits.iter().find(|habit| habit.about == Trait::WorksOut);
-        habit.map(|habit| habit.value).expect("one kind of route")
+        habit
+            .map(|habit| habit.value)
+            .expect("one kind of inference")
     };
     assert!(works(&after) > works(&before));
 }
@@ -249,7 +251,7 @@ fn only_real_answers_travel_and_only_one_step() {
         "w9 would need a guess about w10"
     );
     let mut alone = map();
-    alone.routes.clear();
+    alone.inferences.clear();
     let mut without = Brain::new(&alone);
     without.take_all(&device.records);
     let same = without.chance(&link("w10/read>m"), START + DAY);
@@ -865,7 +867,7 @@ fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
     for ability in map.links.values_mut() {
         ability.rank = None;
     }
-    map.routes.clear();
+    map.inferences.clear();
     let next = |map: &Map, records: &[Record]| {
         let mut brain = Brain::new(map);
         brain.take_all(records);
@@ -907,7 +909,7 @@ fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
 #[test]
 fn a_goal_needs_each_of_its_links_on_the_day_and_what_is_met_until_then() {
     let mut map = map();
-    map.routes.clear();
+    map.inferences.clear();
     for ability in map.links.values_mut() {
         ability.rank = None;
     }
@@ -1064,7 +1066,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
         };
         map.links.insert(link(name), ability);
     }
-    map.routes.push(Route {
+    map.inferences.push(Inference {
         to: link("a/weak>m"),
         from: vec![link("b/strong>m")],
         kind: "part".into(),

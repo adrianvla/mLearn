@@ -59,12 +59,12 @@ fn of_kind(player: &Player, kinds: &[&str]) -> Vec<LinkEnd> {
 #[test]
 fn links_between_items_change_no_chance_of_any_answer() {
     let cast = learners::cast();
-    let routes = spread(cast.len(), |at| {
+    let inferences = spread(cast.len(), |at| {
         let (world, kind) = cast[at];
         let mut player = Player::new(world, kind, 1, learners::USUAL);
         let map = player.map().clone();
         let mut alone = map.clone();
-        alone.routes.clear();
+        alone.inferences.clear();
         let (mut brain, mut without) = (Brain::new(&map), Brain::new(&alone));
         for record in player.past() {
             if let Event::Answer(answer) = &record.event {
@@ -89,11 +89,14 @@ fn links_between_items_change_no_chance_of_any_answer() {
         }
         let habits = |brain: &Brain| brain.learning().now;
         let learned = habits(&brain).into_iter();
-        let (routes, others): (Vec<_>, Vec<_>) =
+        let (inferences, others): (Vec<_>, Vec<_>) =
             learned.partition(|habit| habit.about == Trait::WorksOut);
         assert_eq!(others, habits(&without), "{world:?} {kind:?}");
         let start = Brain::new(&map).learning().now;
-        routes.iter().any(|habit| !start.contains(habit))
+        inferences.iter().any(|habit| !start.contains(habit))
     });
-    assert!(routes.contains(&true), "the routes are still learned");
+    assert!(
+        inferences.contains(&true),
+        "the inferences are still learned"
+    );
 }

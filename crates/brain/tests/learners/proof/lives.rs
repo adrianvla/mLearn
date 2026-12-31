@@ -110,7 +110,7 @@ fn every_history_is_readable_and_full_of_life() {
         let past = player.past();
         check_records(past.iter());
         check_order(&past);
-        let probe = probes::typed(player.map(), &player.map().routes[0].to);
+        let probe = probes::typed(player.map(), &player.map().inferences[0].to);
         let review = Setting {
             at: "review".to_owned(),
             interruption: 0.0,

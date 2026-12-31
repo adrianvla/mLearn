@@ -1,7 +1,7 @@
 //! Follows one word through ten events and prints what is believed a day after each.
 //!
 //! `cargo run -p mlearn-brain --example follow`
-use mlearn_brain::{Ability, Brain, Map, Route};
+use mlearn_brain::{Ability, Brain, Inference, Map};
 use mlearn_core::history::{Dot, Event, EventId, Lineage, LinkEnd, Record, Standing, statements};
 use serde_json::{Value, json};
 
@@ -27,7 +27,7 @@ fn map() -> Map {
         };
         map.links.insert(link(name), ability);
     }
-    map.routes.push(Route {
+    map.inferences.push(Inference {
         to: link(WORD),
         from: vec![link(PIECE)],
         kind: "part".into(),
