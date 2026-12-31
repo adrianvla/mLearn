@@ -11,7 +11,6 @@ import { closeInspector, fromList } from '../inspector-knowledge';
 import { testedLink } from '../words';
 
 const packageId = 'org.mlearn.english';
-const client = (core: NativeCore) => createRuntimeBrowserClient(core);
 
 async function pairWithPin(host: Page, guest: Page, hostClient: RuntimeClient, capture?: string) {
   await host.goto('/settings?section=devices');
@@ -60,8 +59,8 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     await attachNativeCore(phone, guest);
     await installPackage(page);
     await installPackage(phone);
-    const a = client(nativeCore);
-    const b = client(guest);
+    const a = createRuntimeBrowserClient(nativeCore);
+    const b = createRuntimeBrowserClient(guest);
 
     // Desktop: capture from a book, start Review, reveal, then pause.
     const book = await a.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), packageId);
