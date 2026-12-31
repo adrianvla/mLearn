@@ -14,9 +14,10 @@ CREATE TABLE materials(
 CREATE TABLE authored_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
 -- Files that received items use and another device still has to send.
 CREATE TABLE awaited_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
--- media_id is in one of the two tables above.
+-- The item is there, or was removed and can still be restored. media_id is in one of the two
+-- tables above.
 CREATE TABLE material_assets(
-            material_id TEXT NOT NULL REFERENCES materials(id),
+            material_id TEXT NOT NULL,
             media_id TEXT NOT NULL,
             PRIMARY KEY(material_id,media_id));
 CREATE TABLE capture_exclusions(
@@ -127,7 +128,10 @@ CREATE TABLE collection_selection_entries(
             item_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
             material_revision INTEGER,
             PRIMARY KEY(selection_id,item_id));
-CREATE TABLE material_removals(id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
+-- An item that was removed. While content is kept here the removal can be taken back.
+CREATE TABLE material_removals(
+            id TEXT PRIMARY KEY,revision INTEGER NOT NULL,removed_at INTEGER,
+            excluded INTEGER,content TEXT);
 CREATE TABLE material_bulk_jobs(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,
             selection_id TEXT NOT NULL REFERENCES collection_selections(id),
@@ -250,6 +254,7 @@ CREATE INDEX materials_target ON materials(package_id,target_id,id);
 CREATE INDEX materials_exact ON materials(exact_identity,id);
 CREATE INDEX materials_capture ON materials(capture_identity,id);
 CREATE INDEX materials_source ON materials(source_id,id);
+CREATE INDEX material_removals_kept ON material_removals(removed_at) WHERE content IS NOT NULL;
 CREATE INDEX material_assets_media ON material_assets(media_id,material_id);
 CREATE INDEX review_encounter_work ON review_encounters(session_id,work_id);
 CREATE INDEX review_work_material ON review_work(json_extract(admission,'$.materialId'),session_id);

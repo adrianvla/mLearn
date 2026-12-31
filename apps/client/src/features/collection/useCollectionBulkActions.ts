@@ -117,26 +117,30 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
     } finally { if (submitting.current === operation) submitting.current = null; }
   }
 
-  async function control(commandId: string, release: boolean) {
+  async function control(commandId: string, kind: 'cancel' | 'release' | 'undo') {
     const scope = owner.current;
     if (!scope || !client || controlling) return;
     setControlling(true); setError(null);
-    // Invalidate an older status read before admitting cancellation/release.
+    // Invalidate an older status read before admitting the change.
     request.current++;
     setLoading(false);
     try {
-      if (release) await client.releaseMaterialBulk(commandId);
-      else await client.cancelMaterialBulk(commandId);
+      switch (kind) {
+        case 'cancel': await client.cancelMaterialBulk(commandId); break;
+        case 'release': await client.releaseMaterialBulk(commandId); break;
+        case 'undo': await client.undoMaterialBulk(commandId); break;
+      }
       if (owner.current === scope) {
-        if (!release) {
+        if (kind === 'cancel') {
           if (submitting.current?.commandId === commandId) submitting.current = null;
           setSubmission(previous => previous?.command.commandId === commandId ? null : previous);
         }
         latestChanged.current();
-        await load(release ? '' : commandId);
+        await load(kind === 'release' ? '' : commandId);
       }
     } catch (cause) {
-      if (owner.current === scope) setError(failure(cause, 'This bulk change couldn’t be stopped or cleared.'));
+      if (owner.current === scope) setError(failure(cause, kind === 'undo' ? 'These items couldn’t be brought back.'
+        : 'This bulk change couldn’t be stopped or cleared.'));
     } finally { if (owner.current === scope) setControlling(false); }
   }
 

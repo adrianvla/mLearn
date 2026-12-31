@@ -122,10 +122,33 @@ fn removing_material_releases_only_its_own_media_reference() {
     store
         .remove_material(&MaterialRemove {
             command_id: "remove-two".into(),
-            id: two.id,
+            id: two.id.clone(),
             expected_revision: two.revision,
         })
         .unwrap();
+    // Both can still be restored, so the bytes stay until that time has passed.
+    assert!(store.unreferenced_authored_media(128).unwrap().is_empty());
+    drop(store);
+    let path = directory.path().join("profile");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let month = 30 * 24 * 60 * 60;
+    let ago = "UPDATE material_removals SET removed_at=removed_at-?1";
+    db.execute(ago, [month - 60]).unwrap();
+    let mut store = ProfileStore::open(&path).unwrap();
+    store.restore_material("restore-two", &two.id).unwrap();
+    db.execute(ago, [60]).unwrap();
+    store
+        .remove_material(&MaterialRemove {
+            command_id: "remove-again".into(),
+            id: two.id.clone(),
+            expected_revision: two.revision + 2,
+        })
+        .unwrap();
+    assert!(store.unreferenced_authored_media(128).unwrap().is_empty());
+    db.execute(ago, [month]).unwrap();
+    drop(store);
+    let mut store = ProfileStore::open(&path).unwrap();
+    assert!(store.restore_material("too late", &two.id).is_err());
     assert_eq!(
         store.unreferenced_authored_media(128).unwrap(),
         vec![asset.clone()]
