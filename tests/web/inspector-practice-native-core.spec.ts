@@ -8,7 +8,7 @@ import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runti
 import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
 import { openKnowledge } from './inspector-knowledge';
 
-test('Inspector Practice retries its exact canonical admission with honest assistance and source return @inspector @practice @reader @review @knowledge', async ({ page }, info) => {
+test('Inspector Practice retries its exact canonical admission with honest help and source return @inspector @practice @reader @review @knowledge', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('inspector-practice-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -79,7 +79,7 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
     expect(session.mode.kind).toBe('target_practice');
-    expect(session.encounter?.conditions.assistance).toEqual(['inspector']);
+    expect(session.encounter?.conditions.scaffolds).toEqual(['inspector']);
     expect(session.encounter?.source?.sourceId).toBe(document.source.id);
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link, ability } = testedLink(session.encounter);
@@ -101,7 +101,7 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     expect(evidence.state).toBe('untracked');
     expect(evidence.items).toHaveLength(1);
     // The Inspector had just shown the meaning, so the answer is listed and proves nothing.
-    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'given' } });
+    expect(evidence.items[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'given' } });
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
     release();

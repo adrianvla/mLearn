@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { ScaffoldKind } from '@mlearn/contracts';
 import { MeetingRecorder, type LookUp, type PreparedMeeting, type Scene } from '../../apps/client/src/features/meeting/recorder';
 
-const word = (start: number, soundShown = false) => ({ soundShown, meaningShown: false, token: {
+const word = (start: number, ...scaffolds: ScaffoldKind[]) => ({ scaffolds, token: {
     start, end: start + 1, text: 'x', candidates: [{ item: `item-${start}`, seen: [], link: null }] } });
-const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package', at: 'watch',
+const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package', environment: 'watch',
     source: { id, revision: '1' }, played: [1000, 2000], words });
 const look = ({ words, ...text }: Scene, start = 0): LookUp => ({ ...text, word: words.find(({ token }) => token.start === start) ?? word(start) });
 function recorder() {
@@ -29,7 +30,7 @@ test('a text is one meeting with every word that came into view and what was don
     clock.now += 400;
     value.show([scene('a', [word(4), word(2)])]);
     clock.now += 400;
-    value.show([scene('a', [word(4, true), word(6)])]);
+    value.show([scene('a', [word(4, 'sound_above'), word(6)])]);
     value.opened(look(scene('a', [word(4)]), 4));
     value.replayed([500, 1800]);
     value.replayed([100, 500]);
@@ -39,7 +40,7 @@ test('a text is one meeting with every word that came into view and what was don
     assert.equal(sent.length, 1);
     const [meeting] = sent;
     assert.deepEqual([meeting.began, meeting.shownMs, meeting.played], [10_000, 1000, [1000, 2000]]);
-    assert.deepEqual(meeting.things.map(met => [met.place[0], met.soundShown]), [[2, false], [4, true], [6, false]]);
+    assert.deepEqual(meeting.things.map(met => [met.place[0], met.scaffolds]), [[2, []], [4, ['sound_above']], [6, []]]);
     assert.deepEqual(meeting.acts, [{ open: { ms: 800, entry: 1 } }, { replay: { ms: 800, source: [100, 1800] } }]);
 });
 test('a meeting says in which writing its text was drawn, also if the system says later that it could', () => {
@@ -143,21 +144,21 @@ test('a text that stays in view is kept as far as it went, and ends under the sa
 });
 test('a word says where it was opened and which help has stood around it, also after its text left', () => {
     const { value } = recorder();
-    const translated = { ...word(0), meaningShown: true };
+    const translated = word(0, 'meaning_beside');
     value.show([scene('a', [translated])]);
     const openedAt = value.opened(look(scene('a')));
-    const thing = { place: [0, 1], candidates: word(0).token.candidates, soundShown: false, meaningShown: true };
-    assert.deepEqual(openedAt(), { at: 'watch', thing });
-    value.show([scene('a', [word(0, true)])]);
+    const thing = { place: [0, 1], candidates: word(0).token.candidates, scaffolds: ['meaning_beside'] };
+    assert.deepEqual(openedAt(), { environment: 'watch', thing });
+    value.show([scene('a', [word(0, 'sound_above')])]);
     value.show([]);
-    assert.deepEqual(openedAt(), { at: 'watch', thing: { ...thing, soundShown: true } });
+    assert.deepEqual(openedAt(), { environment: 'watch', thing: { ...thing, scaffolds: ['meaning_beside', 'sound_above'] } });
 });
 test('a word opened from a card that shows its meaning is met with that help', () => {
     const { sent, value } = recorder();
-    const card = { ...look(scene('old')), word: { ...word(0), meaningShown: true } };
-    assert.equal(value.opened(card)().thing.meaningShown, true);
+    const card = { ...look(scene('old')), word: word(0, 'meaning_beside') };
+    assert.deepEqual(value.opened(card)().thing.scaffolds, ['meaning_beside']);
     value.show([scene('a')]);
     value.opened({ ...card, source: scene('a').source });
     value.show([]);
-    assert.deepEqual(sent.map(meeting => meeting.things.map(met => met.meaningShown)), [[true], [true]]);
+    assert.deepEqual(sent.map(meeting => meeting.things.map(met => met.scaffolds)), [[['meaning_beside']], [['meaning_beside']]]);
 });

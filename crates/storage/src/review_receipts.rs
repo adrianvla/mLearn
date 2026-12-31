@@ -11,7 +11,7 @@ pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
         | ReviewCommand::CaptureResponse { mutation, .. }
         | ReviewCommand::Reveal { mutation, .. }
         | ReviewCommand::Delivery { mutation, .. }
-        | ReviewCommand::Assistance { mutation, .. }
+        | ReviewCommand::Scaffold { mutation, .. }
         | ReviewCommand::Submit { mutation, .. }
         | ReviewCommand::Undo { mutation }
         | ReviewCommand::Correct { mutation, .. }
@@ -50,16 +50,39 @@ pub(crate) fn receipt(
     .transpose()
 }
 
+/// `touched` orders sessions by last use; a sequence, unlike the clock, never ties.
+pub(crate) fn save(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
+    let is_open = match session.state {
+        ReviewSessionState::Active
+        | ReviewSessionState::Paused
+        | ReviewSessionState::Unavailable => true,
+        ReviewSessionState::Complete | ReviewSessionState::Stopped => false,
+    };
+    let asked = session.encounter.as_ref();
+    let language = session.mode.language();
+    let language = language.or(asked.map(|encounter| &encounter.package_id));
+    db.execute(
+        "INSERT INTO review_sessions(id,projection,touched,is_open,is_asking,package_id)
+         VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions),?3,?4,?5)
+         ON CONFLICT(id) DO UPDATE SET projection=excluded.projection,touched=excluded.touched,
+            is_open=excluded.is_open,is_asking=excluded.is_asking,package_id=excluded.package_id",
+        params![
+            session.id.0,
+            serde_json::to_string(session)?,
+            is_open,
+            asked.is_some(),
+            language
+        ],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn commit(
     db: &Connection,
     command: &ReviewCommand,
     session: &ReviewSession,
 ) -> Result<ReviewCommit, StorageError> {
-    // `touched` orders sessions by last use; a sequence, unlike the clock, never ties.
-    db.execute(
-        "UPDATE review_sessions SET projection=?2,touched=(SELECT max(touched)+1 FROM review_sessions) WHERE id=?1",
-        params![session.id.0, serde_json::to_string(session)?],
-    )?;
+    save(db, session)?;
     // A card keeps its state from the moment it was answered while the answer is corrected.
     let shown = session.encounter.as_ref();
     if let Some(encounter) = shown.filter(|encounter| !encounter.correction) {

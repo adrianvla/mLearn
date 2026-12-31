@@ -4,8 +4,11 @@ use crate::{
     bench::Learner,
     learners::{Bent, Contact, DAY, Dice, Kind, Player, Trace, USUAL, World, probes},
 };
-use mlearn_brain::Setting;
-use mlearn_core::history::{Event, Got, Judge, Response};
+use mlearn_brain::Moment;
+use mlearn_core::{
+    Environment,
+    history::{Event, Got, Judge, Response},
+};
 use std::collections::BTreeSet;
 
 #[test]
@@ -43,8 +46,8 @@ fn the_ear_learner_cannot_read() {
         let mut player = Player::new(world, Kind::Ear, 1, USUAL);
         player.past();
         let start = player.start();
-        let check = Setting {
-            at: "check".to_owned(),
+        let check = Moment {
+            environment: Environment::Assessment,
             interruption: 0.0,
         };
         let share = |kinds: &[&str]| {

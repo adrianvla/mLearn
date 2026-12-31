@@ -4,7 +4,7 @@ use super::PACKAGE;
 use super::links::{self, WRITING};
 use mlearn_core::{
     ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
-    history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
+    history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Scaffold, ScaffoldKind, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
         ItemLink, Listed, Question,
@@ -160,12 +160,20 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
                     }),
                 }],
                 links: vec![unit.clone()],
-                gives: both()
-                    .into_iter()
-                    .filter(|(given, _)| given != link)
-                    .collect(),
-                reveals: both(),
-                help: Vec::new(),
+                scaffolds: vec![
+                    Scaffold {
+                        kind: ScaffoldKind::Cue,
+                        gives: both()
+                            .into_iter()
+                            .filter(|(given, _)| given != link)
+                            .collect(),
+                    },
+                    Scaffold {
+                        kind: ScaffoldKind::Solution,
+                        gives: both(),
+                    },
+                ],
+                offered: Vec::new(),
                 // The other sentence is wrong and belongs to nothing else that is asked.
                 stands_for: match &response {
                     ResponseSpec::ChoiceId { .. } => [("1".into(), link.clone())].into(),

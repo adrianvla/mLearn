@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -68,17 +68,24 @@ const sourceKindLabel = {
 const longAnswer = 48;
 
 /** Why an answer counts as assisted, in the learner's words. */
-const assistanceLabel: Record<ReviewAssistance, string> = {
-  inspector: 'looked up', source: 'source checked', prior_disclosure: 'answer seen before', repeated_exposure: 'seen just now',
-};
+function scaffoldLabel(kind: ScaffoldKind): string | null {
+  if (typeof kind !== 'string') return 'package' in kind ? null : kind satisfies never;
+  switch (kind) {
+    case 'inspector': return 'looked up';
+    case 'source': return 'source checked';
+    case 'solution_before': return 'answer seen before';
+    case 'shown_again': return 'seen just now';
+    case 'cue': case 'solution': case 'sound_above': case 'meaning_beside': case 'card_front': return null;
+  }
+}
 // Practice the learner chose is admitted as source-assisted: they picked it with its answer in view, before any source opens.
-function assistanceReason(kind: ReviewAssistance, mode: ReviewMode): string {
-  if (kind !== 'source') return assistanceLabel[kind];
+function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string | null {
+  if (kind !== 'source') return scaffoldLabel(kind);
   switch (mode.kind) {
     case 'collection_practice': return 'chosen by you';
     case 'authored_practice': return 'your own Material';
     case 'continuous': case 'finite': case 'practice': case 'target_practice': case 'calibration': case 'assessment':
-      return assistanceLabel[kind];
+      return scaffoldLabel(kind);
   }
 }
 
@@ -375,7 +382,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const active = scope.current;
     try {
       // Persist changed retrieval conditions before opening any source content.
-      const marked = await mutate({ kind: 'assistance', encounterId: encounter.id, assistance: 'source' });
+      const marked = await mutate({ kind: 'scaffold', encounterId: encounter.id, scaffold: 'source' });
       if (!marked || scope.current !== active) return;
       const result = await client.returnReviewSource(value.id, encounter.id);
       if (active && scope.current === active) {
@@ -694,8 +701,8 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.correction ? <Row>
               <Button label={`Keep ${ratingLabel(encounter.kept ?? [])}`} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
             </Row> : null}
-            {encounter.conditions.assistance.length ? <Text testID="review-assistance" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.assistance
-              .map(kind => assistanceReason(kind, session.mode)))].join(' · ')}</Text> : null}
+            {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>Assisted{[...new Set(encounter.conditions.scaffolds
+              .flatMap(kind => scaffoldReason(kind, session.mode) ?? []))].map(reason => ` · ${reason}`).join('')}</Text> : null}
             {saving}{saveFailure}
             {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
@@ -739,7 +746,7 @@ function ReviewWorkspace({ client, media, speech }: {
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
   return encounter.targets.map(target => {
     const got = encounter.capture?.feedback?.parts.find(part => part.id === target.id)?.got;
-    return { targetId: target.id, method: 'remembered', easy: false,
+    return { targetId: target.id, way: 'remembered', easy: false,
       quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }

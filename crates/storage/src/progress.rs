@@ -4,7 +4,10 @@ use crate::{
     material_validation::bounded,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, Row, params_from_iter,
+    types::{Type, Value},
+};
 use sha2::{Digest, Sha256};
 
 const PAGE: usize = 16;
@@ -82,6 +85,13 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
     })
 }
 
+fn environment(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Environment>> {
+    let saved = serde_json::from_value::<SavedEnvironment>(row.get::<_, String>(at)?.into());
+    let refused =
+        |error| rusqlite::Error::FromSqlConversionFailure(at, Type::Text, Box::new(error));
+    Ok(saved.map_err(refused)?.known())
+}
+
 fn items(
     db: &Connection,
     scope: &Scope,
@@ -96,7 +106,7 @@ fn items(
     values.extend([Value::Integer(t), Value::Text(id)]);
     let mut entries = db
         .prepare(&format!(
-            "SELECT ans.id,ans.t,ans.place,ans.item FROM answered ans
+            "SELECT ans.id,ans.t,ans.environment,ans.item FROM answered ans
              WHERE (ans.t,ans.id)<(?{},?{}){matching} ORDER BY ans.t DESC,ans.id DESC LIMIT {}",
             at + 1,
             at + 2,
@@ -106,7 +116,7 @@ fn items(
             Ok(HistoryEntry {
                 id: r.get(0)?,
                 at: r.get(1)?,
-                place: r.get(2)?,
+                environment: environment(r, 2)?,
                 material_id: r.get::<_, Option<String>>(3)?.map(MaterialId),
                 observations: Vec::new(),
             })

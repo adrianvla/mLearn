@@ -1,7 +1,7 @@
 //! What the events say about one link or one dot. These rules can improve later
 //! without touching an event.
 use super::{
-    Act, Aid, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Met,
+    Act, Answer, Change, Dot, Event, EventId, Got, How, Judge, Lineage, LinkEnd, LinkUse, Meeting,
     Need, Occurrence, Place, Said, Share, Way, WaySource,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,8 +24,9 @@ pub struct Outcome {
     pub help: Option<Option<Share>>,
 }
 
+/// What one answer or statement comes down to for one link.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Told {
+pub enum Finding {
     Said(Said),
     /// The weakest result of each judge, the most reliable judge first, and the unaided
     /// one that counts as evidence, if there is one.
@@ -45,7 +46,7 @@ pub struct Statement {
     pub id: EventId,
     /// The moment it counts. Only for the order; "how long ago" uses the event's own time.
     pub at: i64,
-    pub told: Told,
+    pub finding: Finding,
 }
 
 /// How often a dot was in front of the learner. It never changes what they know.
@@ -120,11 +121,11 @@ pub fn statements(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) 
     let mut found = Vec::new();
     for record in records {
         let edits = changes.get(&record.id).map_or(&[][..], Vec::as_slice);
-        let told = match &record.event {
+        let findings = match &record.event {
             Event::Say(say) if !is_gone(edits) => {
                 let about = say.said.on().iter().any(|on| names.is_same(on, link));
                 if about {
-                    vec![Told::Said(say.said.clone())]
+                    vec![Finding::Said(say.said.clone())]
                 } else {
                     Vec::new()
                 }
@@ -135,20 +136,20 @@ pub fn statements(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) 
                 link,
                 names,
             }
-            .told(),
+            .findings(),
             _ => Vec::new(),
         };
         let at = order(
             record,
             |place| matches!(place, Place::Link(on) if names.is_same(on, link)),
         );
-        found.extend(told.into_iter().map(|told| (at, told)));
+        found.extend(findings.into_iter().map(|finding| (at, finding)));
     }
     found.sort_by(|one, other| one.0.cmp(&other.0));
-    let statement = |((at, _, _, id), told): (Order<'_>, Told)| Statement {
+    let statement = |((at, _, _, id), finding): (Order<'_>, Finding)| Statement {
         id: id.clone(),
         at,
-        told,
+        finding,
     };
     found.into_iter().map(statement).collect()
 }
@@ -192,11 +193,13 @@ pub fn settled(id: &EventId, names: &Lineage<LinkEnd>, records: &[Record]) -> Op
     })
 }
 
-fn right(told: &[Statement]) -> Option<bool> {
-    told.iter().find_map(|statement| match &statement.told {
-        Told::Result { clear, .. } => clear.map(|(_, got)| got == Got::Right),
-        _ => None,
-    })
+fn right(statements: &[Statement]) -> Option<bool> {
+    statements
+        .iter()
+        .find_map(|statement| match &statement.finding {
+            Finding::Result { clear, .. } => clear.map(|(_, got)| got == Got::Right),
+            _ => None,
+        })
 }
 
 fn is_gone(changes: &[&Change]) -> bool {
@@ -276,9 +279,9 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn told(&self) -> Vec<Told> {
+    fn findings(&self) -> Vec<Finding> {
         let luck = self.luck();
-        let (mut results, mut told, mut given) = (Vec::new(), Vec::new(), false);
+        let (mut results, mut findings, mut given) = (Vec::new(), Vec::new(), false);
         for part in &self.parts {
             let uses = part.need.uses();
             let mine = |link: &&&LinkUse| self.names.is_same(&link.of, self.link);
@@ -304,9 +307,9 @@ impl Reading<'_> {
             let said = part.how.map(|how| how.way);
             let partly_given = part.got == Got::Part && left.len() < uses.len();
             if self.abilities(&left).len() > 1 || partly_given {
-                told.push(Told::Joint(outcome(&left, said)));
+                findings.push(Finding::Joint(outcome(&left, said)));
             } else {
-                let way = said.filter(|way| *way != Way::Recalled);
+                let way = said.filter(|way| *way != Way::Remembered);
                 let way = way
                     .or_else(|| luck.get(self.names.same(self.link)).copied())
                     .or(said);
@@ -314,11 +317,11 @@ impl Reading<'_> {
             }
         }
         if !results.is_empty() {
-            told.insert(0, result(&results));
+            findings.insert(0, result(&results));
         } else if given {
-            told.push(Told::Given);
+            findings.push(Finding::Given);
         }
-        told
+        findings
     }
 
     /// "Worked out" and "lucky", said by the learner, hold for that link in the whole answer.
@@ -326,7 +329,7 @@ impl Reading<'_> {
         let mut luck = BTreeMap::new();
         for part in &self.parts {
             let Some(How {
-                way: way @ (Way::Worked | Way::Lucky),
+                way: way @ (Way::WorkedOut | Way::Lucky),
                 by: WaySource::Learner,
             }) = part.how
             else {
@@ -352,23 +355,14 @@ impl Reading<'_> {
             .collect()
     }
 
-    /// Help that came before this part was answered, or whose order is not known.
-    fn aids(&self, part: &Counted<'_>) -> impl Iterator<Item = &Aid> {
-        let ms = part.ms.map(i64::from);
-        let aids = self.answer.aid.as_deref().unwrap_or_default();
-        aids.iter()
-            .filter(move |aid| ms.is_none_or(|ms| aid.ms <= ms))
-    }
-
     /// How much of a link was given away. A link that only a correction names counts as
     /// helped if there was any help, because nobody recorded what it gave for that link.
     fn share(&self, part: &Counted<'_>, link: &LinkUse) -> Option<Share> {
-        let told = self
-            .aids(part)
-            .flat_map(|aid| &aid.gives)
-            .filter(|(of, _)| self.names.is_same(of, &link.of))
-            .map(|(_, share)| *share)
-            .max();
+        let given = self.answer.given_away(part.ms);
+        let mine = given
+            .into_iter()
+            .filter(|(of, _)| self.names.is_same(of, &link.of));
+        let told = mine.map(|(_, share)| share).max();
         let is_new = part.corrected.is_some_and(|was| {
             !was.is_some_and(|was| {
                 was.uses()
@@ -376,19 +370,19 @@ impl Reading<'_> {
                     .any(|old| self.names.is_same(&old.of, &link.of))
             })
         });
-        told.or_else(|| (is_new && self.aids(part).next().is_some()).then_some(Share::Part))
+        told.or_else(|| (is_new && self.answer.is_helped(part.ms)).then_some(Share::Part))
     }
 
     fn help(&self, part: &Counted<'_>, links: &[&LinkUse]) -> Option<Option<Share>> {
         let share = links.iter().filter_map(|link| self.share(part, link)).max();
         share
             .map(Some)
-            .or_else(|| self.answer.aid.is_none().then_some(None))
+            .or_else(|| self.answer.scaffolds.is_none().then_some(None))
     }
 }
 
 /// The weakest result of each judge, and the weakest unaided one of the most reliable judge.
-fn result(results: &[Outcome]) -> Told {
+fn result(results: &[Outcome]) -> Finding {
     let judges = [Judge::Check, Judge::Learner, Judge::Outside];
     let weakest = |judge: Judge, only: &dyn Fn(&&Outcome) -> bool| {
         let mine = results.iter().filter(|result| result.judge == judge);
@@ -396,10 +390,10 @@ fn result(results: &[Outcome]) -> Told {
     };
     // Where nobody recorded whether there was help, there may have been.
     let unaided = |result: &&Outcome| {
-        let recalled = !matches!(result.way, Some(Way::Worked | Way::Lucky));
-        result.help.is_none() && (recalled || result.got == Got::Wrong)
+        let remembered = !matches!(result.way, Some(Way::WorkedOut | Way::Lucky));
+        result.help.is_none() && (remembered || result.got == Got::Wrong)
     };
-    Told::Result {
+    Finding::Result {
         outcomes: judges
             .iter()
             .filter_map(|judge| weakest(*judge, &|_| true))
@@ -418,7 +412,7 @@ pub fn meetings(dot: &Dot, names: &Lineage<Dot>, records: &[Record]) -> Meetings
     let changes = changes(records);
     let mut total = Meetings::default();
     for record in records {
-        let Event::Met(met) = &record.event else {
+        let Event::Meeting(met) = &record.event else {
             continue;
         };
         let edits = changes.get(&record.id).map_or(&[][..], Vec::as_slice);
@@ -446,7 +440,7 @@ fn chosen<'a>(changes: &[&'a Change], at: usize) -> &'a [usize] {
     last.unwrap_or_default()
 }
 
-fn add(total: &mut Meetings, met: &Met, entries: &BTreeSet<usize>) {
+fn add(total: &mut Meetings, met: &Meeting, entries: &BTreeSet<usize>) {
     total.met += entries.len();
     for act in &met.acts {
         match act {

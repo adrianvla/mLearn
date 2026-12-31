@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_core::{ResponseSpec, package::Question};
+use mlearn_core::{ResponseSpec, history::ScaffoldKind, package::Question};
 
 #[test]
 fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
@@ -8,7 +8,10 @@ fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
         panic!("three questions")
     };
     let form = LinkEnd::parse("en:grammar/past-simple-negative>form").unwrap();
-    assert_eq!(contrast.gives.get(&form), Some(&Share::All));
+    assert_eq!(
+        contrast.given_away(&ScaffoldKind::Cue).get(&form),
+        Some(&Share::All)
+    );
     let judged = |question: &Question, response: Value| -> Got {
         let result: mlearn_core::package::CheckResult = call(
             "check",
@@ -81,9 +84,12 @@ fn grammar_tests_only_the_requested_end_and_reveals_both_ends() {
             };
             assert_eq!(part.id, link.to_string());
             assert_eq!(part.ability.as_deref(), Some(ability));
-            assert!(!q.gives.contains_key(link));
+            assert!(!q.given_away(&ScaffoldKind::Cue).contains_key(link));
             for end in item.main.values() {
-                assert_eq!(q.reveals.get(end), Some(&Share::All));
+                assert_eq!(
+                    q.given_away(&ScaffoldKind::Solution).get(end),
+                    Some(&Share::All)
+                );
             }
         }
     }

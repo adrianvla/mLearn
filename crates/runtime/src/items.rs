@@ -239,7 +239,7 @@ pub(crate) mod tests {
         let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
         let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
         let manifest = serde_json::json!({
-            "id": "example.tide", "version": "1", "abiVersion": 1, "assets": {},
+            "id": "example.tide", "version": "1", "abiVersion": 2, "assets": {},
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": {"path": "tide.wasm", "byteLength": code.len(),
                 "sha256": format!("{:x}", sha2::Sha256::digest(&code))},

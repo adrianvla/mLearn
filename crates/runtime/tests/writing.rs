@@ -23,7 +23,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
     let language = language.to_string().into_bytes();
     let sha256 = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
     let mut manifest = json!({
-        "id": id, "version": "1", "abiVersion": 1,
+        "id": id, "version": "1", "abiVersion": 2,
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "standin.wasm", "byteLength": code.len(), "sha256": sha256(&code)},
         "assets": {"language.json": {"path": "language.json", "byteLength": language.len(),
@@ -96,7 +96,7 @@ fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) ->
     let shown = review(json!({"kind": "reveal", "mutation": next(&asked, "reveal"),
         "encounterId": id, "drawn": drawn}));
     let target = &shown["encounter"]["targets"][0]["id"];
-    let grade = json!({"targetId": target, "quality": "fluent", "method": "remembered", "easy": false});
+    let grade = json!({"targetId": target, "quality": "fluent", "way": "remembered", "easy": false});
     review(json!({"kind": "submit", "mutation": next(&shown, "submit"),
         "response": {"encounterId": id, "grades": [grade], "drawn": drawn}}));
     shown["encounter"].clone()
@@ -160,10 +160,10 @@ fn a_host_learns_which_letters_the_font_of_a_writing_must_have() {
 
 fn meeting(command: &str, writing: Option<&str>) -> Value {
     let mut meeting = json!({
-        "commandId": command, "packageId": SOUTH, "at": "reader",
+        "commandId": command, "packageId": SOUTH, "environment": "reader",
         "source": {"id": "book", "revision": "1"}, "began": 1_700_000_000_000_i64,
         "minutesEast": 60, "shownMs": 4_000, "played": null, "acts": [],
-        "things": [{"place": [0, 3], "soundShown": false, "meaningShown": false,
+        "things": [{"place": [0, 3], "scaffolds": [],
             "candidates": [{"item": item(SOUTH), "seen": [], "link": format!("south:written/{WORD}>sense")}]}],
     });
     if let Some(writing) = writing {
@@ -184,7 +184,7 @@ fn a_meeting_keeps_its_writing_also_if_the_app_ends_in_the_middle_of_it() {
     let app = open(folder.path());
     call(&app, &json!({"type": "save_kept_meetings"}));
     drop(app);
-    let met = events(folder.path(), "met/1");
+    let met = events(folder.path(), "meeting/1");
     let writings: Vec<_> = met.iter().map(|met| met.get("writing")).collect();
     assert_eq!(writings, [Some(&json!("zh-Hant")), None, Some(&json!("zh-Hant"))]);
 }
@@ -196,7 +196,7 @@ fn a_writing_that_is_not_well_formed_goes_nowhere() {
     let refused = json!({"type": "meet", "meeting": meeting("odd", Some("zh_hant"))});
     assert_eq!(ask(&app, &refused)["type"], "error");
     drop(app);
-    assert!(events(folder.path(), "met/1").is_empty());
+    assert!(events(folder.path(), "meeting/1").is_empty());
 
     let describe = |package: BundledPlugin| {
         let folder = tempfile::tempdir().unwrap();

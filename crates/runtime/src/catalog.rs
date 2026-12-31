@@ -1,6 +1,6 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use mlearn_language_host::{ExecutionPolicy, ResourceKind};
+use mlearn_language_host::{ABI_VERSION, ExecutionPolicy, ResourceKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -75,7 +75,7 @@ impl Manifest {
         }) {
             return Err("Invalid sample letters".into());
         }
-        if self.version.is_empty() || self.version.len() > 128 || self.abi_version != 1 {
+        if self.version.is_empty() || self.version.len() > 128 || self.abi_version != ABI_VERSION {
             return Err("Unsupported plugin version/ABI".into());
         }
         if self.capabilities.is_empty()

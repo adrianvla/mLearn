@@ -120,14 +120,14 @@ fn answered(root: &Path, name: &str, link: &LinkEnd, at: i64, got: &str) {
 }
 
 /// The same with the help there was, and with more about how it was answered.
-fn answer_as(root: &Path, name: &str, at: i64, aid: Value, link: &LinkEnd, more: Value) {
+fn answer_as(root: &Path, name: &str, at: i64, scaffolds: Value, link: &LinkEnd, more: Value) {
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
     let mut part = json!({"need": link, "got": "right", "judge": "self"});
     for (key, value) in more.as_object().unwrap() {
         part[key] = value.clone();
     }
     let make = |stamp: Stamp| {
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {TIDE: "1"}, "cue": [], "aid": aid,
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {TIDE: "1"}, "cue": [], "scaffolds": scaffolds,
             "origin": stamp, "task": "old", "parts": [part]});
         Event::parse(&answer.to_string()).unwrap()
     };
@@ -188,7 +188,7 @@ impl<'a> Review<'a> {
     fn grade(&mut self, kind: &str, quality: &str) {
         let encounter = self.session["encounter"].clone();
         let grades = encounter["targets"].as_array().unwrap().iter().map(|target| {
-            json!({"targetId": target["id"], "quality": quality, "method": "remembered", "easy": false})
+            json!({"targetId": target["id"], "quality": quality, "way": "remembered", "easy": false})
         });
         let response =
             json!({"encounterId": encounter["id"], "grades": grades.collect::<Vec<_>>()});
@@ -265,9 +265,9 @@ fn what_the_inspector_just_showed_is_not_asked() {
     let app = open(profile.path());
     save(&app, "boat");
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": link("boat", "idea")});
-    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": true}],
+        "things": [{"place": [0, 1], "candidates": [word], "scaffolds": ["meaning_beside"]}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
     let review = Review::start(&app, "one");
@@ -462,10 +462,10 @@ fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
     save(&app, "boat");
     let ended_after = |began: i64| {
         let found = json!({"item": "tide:sign/boat", "seen": [], "link": null});
-        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "at": "reader",
+        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "environment": "reader",
             "source": {"id": "page", "revision": "1"}, "began": began, "minutesEast": 0, "shownMs": 900,
             "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
-            "things": [{"place": [0, 1], "candidates": [found], "soundShown": false, "meaningShown": false}]});
+            "things": [{"place": [0, 1], "candidates": [found], "scaffolds": []}]});
         call(&app, json!({"type": "meet", "meeting": meeting}));
         learner(&app);
         let review = Review::start(&app, &format!("after-{began}"));
@@ -515,7 +515,7 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     assert_eq!(last(), [Some(newest), None]);
 
     let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
-    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "knowledge",
+    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "environment": "knowledge",
         "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
@@ -541,8 +541,8 @@ fn a_word_that_was_asked_but_never_recalled_is_not_called_unasked() {
         link("wave", "idea"),
         link("wave", "sign"),
     );
-    let by_hand = json!({"way": "worked", "by": "learner"});
-    let shown = json!([{"what": "hint", "ms": 0, "gives": {helped.to_string(): "all"}}]);
+    let by_hand = json!({"way": "worked_out", "by": "learner"});
+    let shown = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {helped.to_string(): "all"}}}]);
     for days in [30, 20, 10] {
         let at = now_ms() - days * DAY;
         let name = format!("{days}");
@@ -688,7 +688,7 @@ fn what_an_answer_showed_is_known_on_every_device() {
         review.answer("missed");
         drop(other);
         let db = rusqlite::Connection::open(there.path().join("profile.sqlite3")).unwrap();
-        for (kind, at) in [("answer/1", "$.origin.t"), ("met/1", "$.stamp.t")] {
+        for (kind, at) in [("answer/1", "$.origin.t"), ("meeting/1", "$.stamp.t")] {
             let sql = "UPDATE event SET body=json_set(body,?2,json_extract(body,?2)+?3) WHERE body->>'$.k'=?1";
             db.execute(sql, rusqlite::params![kind, at, ahead]).unwrap();
         }
@@ -746,8 +746,8 @@ fn a_miss_counts_although_its_answer_was_just_shown() {
         let mut practice = Review { app: &app, session };
         assert_eq!(practice.links(), [asked.clone()]);
         practice.answer("missed");
-        let helps = saved(path, "answer/1").pop().unwrap()["aid"].clone();
-        assert_eq!(helps[0]["what"], "answer-before", "the help stays named");
+        let helps = saved(path, "answer/1").pop().unwrap()["scaffolds"].clone();
+        assert_eq!(helps[0]["scaffold"]["kind"], "solution_before", "the help stays named");
         assert_eq!(state(), "unknown", "elsewhere: {is_elsewhere}");
         assert_eq!(grounds(&app, &asked).1["got"], "wrong");
         let query = json!({"link": asked, "after": null});
@@ -773,7 +773,7 @@ fn a_solution_was_shown_whether_or_not_an_answer_followed() {
         review.send("reveal", json!({"encounterId": encounter}));
         if is_passed_over {
             let target = &review.session["encounter"]["targets"][0]["id"];
-            let grades = json!([{"targetId": target, "quality": null, "method": "remembered", "easy": false}]);
+            let grades = json!([{"targetId": target, "quality": null, "way": "remembered", "easy": false}]);
             review.send(
                 "submit",
                 json!({"response": {"encounterId": encounter, "grades": grades}}),
@@ -811,7 +811,7 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     let at = Clock { t: now_ms(), z: 0 };
     let id = EventId::of("test", &["erase"]);
     assert!(from.record_event(&id, at, &[], make).unwrap());
-    let kinds = ["answer/1", "met/1"];
+    let kinds = ["answer/1", "meeting/1"];
     assert_eq!(kinds.map(|kind| saved(there.path(), kind).len()), [0, 0]);
     let again = Review::start(&app, "three");
     assert!(!again.is_over(), "{}", again.session);
@@ -835,9 +835,9 @@ fn a_review_counts_as_no_meeting() {
     let app = open(profile.path());
     save(&app, "boat");
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": null});
-    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false}],
+        "things": [{"place": [0, 1], "candidates": [word], "scaffolds": []}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
     let counted = || {
@@ -857,7 +857,7 @@ fn a_review_counts_as_no_meeting() {
     assert_eq!(before[0].met, 1);
     let mut review = Review::start(&app, "one");
     review.answer("missed");
-    assert_eq!(saved(profile.path(), "met/1").len(), 2);
+    assert_eq!(saved(profile.path(), "meeting/1").len(), 2);
     assert_eq!(counted(), before);
 }
 
@@ -910,7 +910,7 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     let capture = review.session["encounter"]["capture"].clone();
     assert_eq!(capture["feedback"]["parts"][0]["got"], "wrong");
     let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "fluent",
-        "method": "remembered", "easy": false});
+        "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": capture["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));
     let part = saved(profile.path(), "answer/1")[0]["parts"][0].clone();
@@ -974,7 +974,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
 }
 
 fn unhelped() -> Value {
-    json!({"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false})
+    json!({"place": [0, 0], "candidates": [], "scaffolds": []})
 }
 
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
@@ -982,7 +982,7 @@ fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let tap = json!({"commandId": format!("{link} {said}"), "met": met, "link": link, "said": said,
-        "at": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
+        "environment": "knowledge", "cue": [], "minutesEast": 0, "thing": unhelped()});
     call(app, json!({"type": "tap", "tap": tap}));
 }
 
@@ -1407,7 +1407,7 @@ fn a_wrong_option_is_saved_with_its_link_and_shows_as_a_possible_mix_up() {
     let shown = review.session["encounter"].clone();
     assert!(!shown.to_string().contains(&boat.to_string()));
     let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "missed",
-        "method": "remembered", "easy": false});
+        "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": shown["capture"]["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));
 
@@ -1510,7 +1510,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         probe: name.into(),
         cue: name.into(),
         parts: vec![part],
-        gives: Vec::new(),
+        given_away: Vec::new(),
         options: 0,
         stand_for: Vec::new(),
         shows: Vec::new(),
@@ -1586,7 +1586,7 @@ fn neither_a_large_map_nor_likely_mix_ups_move_a_number() {
         .map(|at| {
             let word = at * 7 % answered_words;
             let got = if at % 6 == 0 { "wrong" } else { "right" };
-            let answer = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "cue": [], "scaffolds": [],
                 "origin": {"by": "here", "c": at + 1, "t": at as i64 * DAY / 5, "z": 0}, "task": "asked",
                 "parts": [{"need": format!("x:{word}/sense>end"), "got": got, "judge": "check"}]});
             Record {
@@ -1701,9 +1701,9 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     let command = json!({"commandId": "save", "distinct": true, "content": content});
     call(&app, json!({"type": "create_material", "command": command}));
     let word = json!({"item": item, "seen": [], "link": null});
-    let meeting = json!({"commandId": "met", "packageId": JAPANESE, "at": "watch", "began": now_ms(),
+    let meeting = json!({"commandId": "met", "packageId": JAPANESE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 3], "candidates": [word], "soundShown": true, "meaningShown": false}],
+        "things": [{"place": [0, 3], "candidates": [word], "scaffolds": ["sound_above"]}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
 
@@ -1716,8 +1716,8 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     review.answer("fluent");
     let saved = saved(profile.path(), "answer/1");
     assert_eq!(
-        saved[0]["aid"],
-        json!([{"what": "answer-before", "ms": 0, "gives": {given[0].to_string(): "all"}}])
+        saved[0]["scaffolds"],
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {given[0].to_string(): "all"}}}])
     );
 
     // Neither what the learner sees nor the brain takes the sound for proven.
@@ -1753,7 +1753,7 @@ fn copied_answers_wait_for_the_worker_and_the_learners_own_do_not() {
     let copy = |link: &LinkEnd, first: i64, days_ago: i64, count: i64| {
         let answers = (first..first + count).map(|at| {
             let t = now_ms() - days_ago * DAY + at * 1_000;
-            let answer = json!({"k": "answer/1", "at": "anki", "rel": {TIDE: "1"}, "cue": [], "aid": [],
+            let answer = json!({"k": "answer/1", "environment": "outside", "rel": {TIDE: "1"}, "cue": [], "scaffolds": [],
                 "origin": {"key": format!("copy-{at}"), "t": t}, "task": "old",
                 "item": {"item": format!("card-{}", at % 10), "question": "old"},
                 "parts": [{"need": link, "got": if at % 3 == 0 { "wrong" } else { "right" }, "judge": "outside"}]});

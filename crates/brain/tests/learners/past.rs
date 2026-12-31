@@ -6,8 +6,9 @@ use super::{
     world::DAY,
 };
 use mlearn_brain::Probe;
-use mlearn_core::history::{
-    Answer, Change, Correction, Event, EventId, Got, Judge, LinkEnd, Origin, Said,
+use mlearn_core::{
+    Environment,
+    history::{Answer, Change, Correction, Event, EventId, Got, Judge, LinkEnd, Origin, Said},
 };
 
 pub const ORIGIN: i64 = 1_699_999_200_000 / DAY * DAY;
@@ -116,7 +117,9 @@ impl<'a> Story<'a> {
         let release = if outside { OLD_RELEASE } else { RELEASE };
         let asked: Vec<&Probe> = probes.iter().collect();
         let how = (origin, judge);
-        let (mut answer, _) = self.person.encounter(&asked, "review", now, how, release);
+        let (mut answer, _) = self
+            .person
+            .encounter(&asked, Environment::Review, now, how, release);
         self.done += 1;
         let links = |answer: &Answer| -> Vec<LinkEnd> {
             let uses = answer.parts.iter().flat_map(|part| part.need.uses());

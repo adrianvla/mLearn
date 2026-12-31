@@ -1,6 +1,6 @@
 use super::*;
 use mlearn_core::{
-    history::{Got, Share, Shown},
+    history::{Got, ScaffoldKind, Share, Shown},
     package::{CheckRequest, Question},
     ResponseSpec,
 };
@@ -111,9 +111,9 @@ fn what_gives_another_part_away_is_another_question() {
     );
     // Reading the form gave the spelling away, and the answer shows the rest.
     let spelling = LinkEnd::parse(&parts(recall)[0]).unwrap();
-    assert_eq!(read.gives.get(&spelling), Some(&Share::All));
+    assert_eq!(read.given_away(&ScaffoldKind::Cue).get(&spelling), Some(&Share::All));
     let meaning = LinkEnd::parse(&parts(read)[0]).unwrap();
-    assert_eq!(read.reveals.get(&meaning), Some(&Share::All));
+    assert_eq!(read.given_away(&ScaffoldKind::Solution).get(&meaning), Some(&Share::All));
     let left: Vec<_> = page.left_out.iter().map(ToString::to_string).collect();
     assert_eq!(left.len(), 2, "without a recording: {left:?}");
     assert!(
@@ -152,8 +152,9 @@ fn a_card_asks_about_its_own_reading_and_about_no_other() {
             json!({"id": "m1", "form": "魚", "sound": sound, "meaning": "fish", "audio": "clip"});
         let page = asked(json!({"item": "jmdict:10", "own": own, "links": []}));
         let named = page.questions.iter().flat_map(|question| {
-            let given = question.gives.keys().map(ToString::to_string);
-            parts(question).into_iter().chain(given)
+            let given = question.given_away(&ScaffoldKind::Cue).into_keys();
+            let given = given.map(|link| link.to_string());
+            parts(question).into_iter().chain(given.collect::<Vec<_>>())
         });
         let named = named.filter(|link| link.contains("reading/") || link.contains("heard/"));
         named.collect::<BTreeSet<_>>()
@@ -199,7 +200,7 @@ fn kana_words_do_not_test_visible_readings_even_with_an_alternative() {
     let visible = LinkEnd::parse("ja:reading/ネコ/ねこ>sound").unwrap();
     let page = asked(json!({"item":"jmdict:5","links":[]}));
     assert!(page.left_out.contains(&visible));
-    assert_eq!(page.questions[0].gives.get(&visible), Some(&Share::All));
+    assert_eq!(page.questions[0].given_away(&ScaffoldKind::Cue).get(&visible), Some(&Share::All));
     assert_eq!(text(&page.questions[0].answer), "cat");
 }
 
@@ -221,7 +222,7 @@ fn only_requested_links_are_tested_and_revealed() {
     assert_eq!(parts(q), [meaning]);
     assert_eq!(q.response, ResponseSpec::SelfReport);
     assert_eq!(text(&q.answer), "bridge");
-    assert!(!q.reveals.contains_key(&LinkEnd::parse(&reading).unwrap()));
+    assert!(!q.given_away(&ScaffoldKind::Solution).contains_key(&LinkEnd::parse(&reading).unwrap()));
 }
 
 #[test]

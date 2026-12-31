@@ -42,7 +42,7 @@ fn tide() -> BundledPlugin {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
-        "id": TIDE, "version": "1", "abiVersion": 1, "assets": {},
+        "id": TIDE, "version": "1", "abiVersion": 2, "assets": {},
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
@@ -107,10 +107,10 @@ impl App {
 }
 
 fn meeting(package: &str, place: &Value, found: &Value) -> Value {
-    json!({"type": "meet", "meeting": {"commandId": "met", "packageId": package, "at": "watch",
+    json!({"type": "meet", "meeting": {"commandId": "met", "packageId": package, "environment": "watch",
         "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
         "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
-        "things": [{"place": place, "candidates": [found], "soundShown": false, "meaningShown": false}],
+        "things": [{"place": place, "candidates": [found], "scaffolds": []}],
         "acts": [{"open": {"ms": 900, "entry": 0}}]}})
 }
 

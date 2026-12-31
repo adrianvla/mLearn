@@ -89,7 +89,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     assert_eq!(evidence["type"], "evidence");
     let items = evidence["page"]["items"].as_array().unwrap();
     assert_eq!(items.len(), 1, "{evidence}");
-    assert_eq!(items[0]["at"], "practice");
+    assert_eq!(items[0]["environment"], "practice");
     // Practice of chosen cards does not count the source sentence as help.
     assert_eq!(items[0]["what"]["helped"], false);
     assert_eq!(

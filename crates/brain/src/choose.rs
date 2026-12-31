@@ -4,7 +4,7 @@
 //! learner has given the time already: the best use of a minute comes first, and it goes on
 //! while anything still helps.
 use crate::brain::Brain;
-use crate::given::{Goal, Probe, Setting};
+use crate::given::{Goal, Moment, Probe};
 use crate::math::days;
 use crate::worth::{Want, Worth};
 use mlearn_core::history::{LinkEnd, Need, PickOption};
@@ -42,7 +42,7 @@ struct Encounter {
     minutes: f64,
 }
 
-impl Setting {
+impl Moment {
     /// Whether asking takes the learner away from something else.
     fn interrupts(&self) -> bool {
         self.interruption > 0.0
@@ -66,7 +66,7 @@ impl Brain {
         &self,
         probes: &[Probe],
         goals: &[Goal],
-        setting: &Setting,
+        moment: &Moment,
         now: i64,
         seed: u64,
     ) -> Choice {
@@ -77,8 +77,8 @@ impl Brain {
         }
         let mut found: Vec<Encounter> = groups
             .into_values()
-            .filter_map(|group| self.together(probes, &group, &wanted, setting, now))
-            .filter(|encounter| !setting.interrupts() || encounter.gain() > 0.0)
+            .filter_map(|group| self.together(probes, &group, &wanted, moment, now))
+            .filter(|encounter| !moment.interrupts() || encounter.gain() > 0.0)
             .collect();
         found.sort_by(|a, b| {
             b.rate()
@@ -151,7 +151,7 @@ impl Brain {
         probes: &[Probe],
         group: &[usize],
         wanted: &Wanted,
-        setting: &Setting,
+        moment: &Moment,
         now: i64,
     ) -> Option<Encounter> {
         let mut each: Vec<(usize, Saved)> = group
@@ -174,7 +174,7 @@ impl Brain {
             // Asking the same link twice adds nothing.
             let new = more.iter().filter(|(link, _)| !saved.contains_key(*link));
             let adds: f64 = new.map(|(_, worth)| worth.saves).sum();
-            let least = if setting.interrupts() {
+            let least = if moment.interrupts() {
                 probes[at].minutes
             } else {
                 0.0
@@ -191,12 +191,12 @@ impl Brain {
             }
         }
         if !ask.is_empty() {
-            let spare = total(&saved) - setting.interruption;
+            let spare = total(&saved) - moment.interruption;
             for &at in group {
                 let fits = |&other: &usize| self.fits(&probes[at], &probes[other]);
                 let with = minutes + probes[at].minutes;
                 // It costs its time as well, but never so much that interrupting does not pay.
-                let is_affordable = !setting.interrupts() || with < spare;
+                let is_affordable = !moment.interrupts() || with < spare;
                 if !ask.contains(&at) && ask.iter().all(fits) && is_affordable {
                     ask.push(at);
                     minutes = with;
@@ -205,11 +205,11 @@ impl Brain {
         }
         ask.sort_unstable();
         let waiting: f64 = saved.values().map(|worth| worth.waiting).sum();
-        let is_urgent = !setting.interrupts() || waiting > setting.interruption;
+        let is_urgent = !moment.interrupts() || waiting > moment.interruption;
         (is_urgent && !ask.is_empty()).then(|| Encounter {
             ask,
             saves: total(&saved),
-            interruption: setting.interruption,
+            interruption: moment.interruption,
             minutes,
         })
     }
@@ -251,7 +251,7 @@ impl Brain {
     fn spoils(&self, one: &Probe, other: &Probe) -> bool {
         let names = &self.index.names;
         let shown = |probe: &Probe, link: &LinkEnd| {
-            let given = probe.ask.gives.iter();
+            let given = probe.ask.scaffolds.iter().flat_map(|shown| &shown.gives);
             let mine = given.filter(|(of, _)| names.is_same(of, link));
             mine.map(|(_, share)| *share).max()
         };

@@ -3,7 +3,7 @@
 use mlearn_core::{
     choice_mix,
     history::{
-        Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown, WritingTag,
+        Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Scaffold, ScaffoldKind, Share, Shown, WritingTag,
     },
     package::{
         Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
@@ -378,9 +378,17 @@ fn question(
         answer,
         parts: asked,
         links,
-        gives,
-        reveals,
-        help: Vec::new(),
+        scaffolds: vec![
+            Scaffold {
+                kind: ScaffoldKind::Cue,
+                gives,
+            },
+            Scaffold {
+                kind: ScaffoldKind::Solution,
+                gives: reveals,
+            },
+        ],
+        offered: Vec::new(),
         response,
         stands_for,
         attribution: subject.attribution.into(),

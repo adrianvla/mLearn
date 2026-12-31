@@ -120,6 +120,45 @@ fn only_authorized_assignment_observations_survive_the_outbound_projection() {
 }
 
 #[test]
+fn a_lesson_is_listed_with_its_school_and_a_withdrawn_permission_empties_the_queue() {
+    for withdrawn in ["completion", "performance"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+        let school = connection("https://one.invalid");
+        store.apply_managed(&school, &policy()).unwrap();
+        let query = CollectionQuery {
+            package_id: None,
+            surface: CollectionSurface::Material,
+            filter: CollectionFilter::All { filters: vec![] },
+            sort: CollectionSort::Default,
+            after: None,
+        };
+        let CollectionResult::Ready { page } = store.collection(&query).unwrap() else {
+            panic!("the items of the learner")
+        };
+        let lessons = page.assignments.unwrap();
+        let named: Vec<_> = lessons.iter().map(|one| (&*one.institution, &*one.title)).collect();
+        assert_eq!(named, [("College", "One")]);
+
+        let mut item = admission(&mut store, "lesson");
+        item.source = None;
+        item.subject = ReviewSubject::Material {
+            material_id: lessons[0].material_id.clone(),
+            material_revision: 1,
+        };
+        complete(&mut store, &item, "lesson");
+        assert_eq!(store.managed_queue(&school.id()).unwrap().len(), 1);
+        let mut less = policy();
+        match withdrawn {
+            "completion" => less.completion = false,
+            _ => less.performance = false,
+        }
+        store.apply_managed(&school, &less).unwrap();
+        assert!(store.managed_queue(&school.id()).unwrap().is_empty(), "{withdrawn}");
+    }
+}
+
+#[test]
 fn a_restore_keeps_the_schools_of_this_device_with_their_sign_in() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();

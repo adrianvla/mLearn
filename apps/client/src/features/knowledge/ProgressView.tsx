@@ -12,7 +12,7 @@ import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { divider } from '@mlearn/ui/surface';
 import { failure, type Failure } from '../failure';
-import { placeLabel, verdict } from '../results';
+import { environmentLabel, verdict } from '../results';
 import { LearningView } from './LearningView';
 
 /** The Knowledge view progress can be narrowed to: its language, search and filters. */
@@ -106,7 +106,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
       {page.items.map(entry => <View key={entry.id} testID="progress-entry" style={styles.entry(compact)}>
         <View style={styles.when(compact)}><Text variant="caption" muted>{when(entry)}</Text></View>
         <View style={styles.what}>
-          <Text variant="listTitle">{placeLabel(entry.place)}</Text>
+          <Text variant="listTitle">{environmentLabel(entry.environment)}</Text>
           <View style={styles.outcomes}>
             {outcomes(entry).map(outcome => <Badge key={outcome.label} size="compact" state={outcome.state}
               label={outcome.count > 1 ? `${outcome.label} ×${outcome.count}` : outcome.label} />)}

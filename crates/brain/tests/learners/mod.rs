@@ -28,8 +28,11 @@ pub use world::{Bent, Contact, DAY, Trace, World};
 
 use crate::bench::Learner;
 use land::Land;
-use mlearn_brain::{Ask, Map, Probe, Setting};
-use mlearn_core::history::{Event, Judge, LinkEnd, Origin, Record};
+use mlearn_brain::{Ask, Map, Moment, Probe};
+use mlearn_core::{
+    Environment,
+    history::{Event, Judge, LinkEnd, Origin, Record},
+};
 use past::{ORIGIN, Story};
 use pen::{PHONE, Pen, RELEASE};
 use person::Person;
@@ -38,7 +41,7 @@ use std::{cell::RefCell, rc::Rc};
 /// How long `Stopped` and `Abroad` are away, in days.
 pub const BREAK: i64 = 182;
 /// Answers given in this environment are always checked.
-pub const CHECKED: &str = "check";
+pub const CHECKED: Environment = Environment::Assessment;
 pub const USUAL: Size = Size {
     words: 45,
     days: 240,
@@ -125,9 +128,9 @@ impl Player {
 
     /// Every pair this learner really takes for each other.
     pub fn mixed(&self) -> Vec<(LinkEnd, LinkEnd)> {
-        let listed = self.land.map.pairs.iter();
-        let listed = listed.filter(|_| self.world.listed_pair() > 0.0);
-        let listed = listed.map(|pair| (pair.one.clone(), pair.other.clone()));
+        let listed = self.land.map.confusions.iter();
+        let listed = listed.filter(|_| self.world.listed_confusion() > 0.0);
+        let listed = listed.map(|confusion| (confusion.one.clone(), confusion.other.clone()));
         self.planted().into_iter().chain(listed).collect()
     }
 }
@@ -157,19 +160,20 @@ impl Learner for Player {
         std::mem::take(&mut pen.written)
     }
 
-    fn answer(&mut self, probes: &[&Probe], at: &Setting, now: i64) -> (Record, f64) {
+    fn answer(&mut self, probes: &[&Probe], at: &Moment, now: i64) -> (Record, f64) {
         assert!(!probes.is_empty(), "an encounter asks something");
         let mut life = self.life.borrow_mut();
         let Life { person, pen, .. } = &mut *life;
         let has_options = probes.iter().any(|probe| probe.ask.options > 0);
         let rates = person.nature.rates;
-        let judge = if at.at == CHECKED || has_options || !person.dice.chance(rates) {
+        let judge = if at.environment == CHECKED || has_options || !person.dice.chance(rates) {
             Judge::Check
         } else {
             Judge::Learner
         };
         let origin = Origin::Device(pen.stamp(PHONE, now));
-        let (answer, minutes) = person.encounter(probes, &at.at, now, (origin, judge), RELEASE);
+        let (answer, minutes) =
+            person.encounter(probes, at.environment, now, (origin, judge), RELEASE);
         (Pen::record(Event::Answer(answer)), minutes)
     }
 

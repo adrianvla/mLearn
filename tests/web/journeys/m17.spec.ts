@@ -116,7 +116,7 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     expect((await a.evidence(tested)).items).toEqual([]);
     await b.review(b.prepareReviewMutation(reviewed, { kind: 'submit', response: {
       encounterId: encounter.id,
-      grades: encounter.targets.map(target => ({ targetId: target.id, quality: 'fluent', method: 'remembered', easy: false })),
+      grades: encounter.targets.map(target => ({ targetId: target.id, quality: 'fluent', way: 'remembered', easy: false })),
     } }));
     const answered = await b.evidence(tested);
     expect(answered.items).toHaveLength(1);

@@ -99,11 +99,11 @@ impl Person {
     fn works_out(&self, at: usize, now: i64) -> f64 {
         let wits = self.nature.wits[usize::from(now >= self.turn)];
         let fails: f64 = self.land.spots[at]
-            .routes
+            .inferences
             .iter()
             .map(|(kind, from)| {
                 let ready: f64 = from.iter().map(|&at| self.remembers(at, now)).product();
-                1.0 - (self.world.route(kind) * wits).min(0.95) * ready
+                1.0 - (self.world.inference(kind) * wits).min(0.95) * ready
             })
             .product();
         1.0 - fails
@@ -122,7 +122,12 @@ impl Person {
             _ if at == other => Some((one, often)),
             _ => None,
         });
-        let listed = || Some((*self.land.pairs.get(&at)?, self.world.listed_pair()));
+        let listed = || {
+            Some((
+                *self.land.confusions.get(&at)?,
+                self.world.listed_confusion(),
+            ))
+        };
         own.or_else(listed)
             .filter(|&(other, often)| often > 0.0 && self.traces[other].seen)
     }
@@ -183,7 +188,9 @@ impl Person {
 
     /// The real chance that a checked answer is right.
     pub fn real(&self, ask: &Ask, now: i64) -> f64 {
-        let leaves = self.leaves(ask, &ask.gives, now);
+        let given = mlearn_core::history::given_away(&ask.scaffolds).into_iter();
+        let given = given.map(|(link, share)| (link.clone(), share)).collect();
+        let leaves = self.leaves(ask, &given, now);
         let met = chance_met(&ask.need, &leaves);
         let mixed = match leaves.as_slice() {
             [only] => only.mixes.map_or(0.0, |(_, often)| often),

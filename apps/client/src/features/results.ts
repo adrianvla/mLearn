@@ -1,4 +1,4 @@
-import type { Got } from '@mlearn/contracts';
+import type { Environment, Got } from '@mlearn/contracts';
 import type { BadgeState } from '@mlearn/ui/badge';
 
 /** Worded as Review words it when an answer is checked. */
@@ -11,11 +11,11 @@ export const verdict: Record<Got, { readonly label: string; readonly state: Badg
   unjudged: { label: 'Not checked', state: 'neutral' },
 };
 
-const places: Record<string, string> = {
-  review: 'Review', practice: 'Practice', calibration: 'Word Sync', assessment: 'Assessment', inspector: 'Inspector',
-  reader: 'Reader', watch: 'Watch', messenger: 'Messenger', knowledge: 'Knowledge',
-  anki: 'Anki',
+const environments: Record<Environment, string> = {
+  review: 'Review', practice: 'Practice', assessment: 'Assessment', word_sync: 'Word Sync',
+  reader: 'Reader', watch: 'Watch', messenger: 'Messenger', knowledge: 'Knowledge', outside: 'Another app',
 };
 
-/** Where in the app something happened. */
-export const placeLabel = (place: string) => places[place] ?? place;
+/** Where something happened. */
+export const environmentLabel = (environment: Environment | null) =>
+  environment ? environments[environment] : 'Another version of mLearn';

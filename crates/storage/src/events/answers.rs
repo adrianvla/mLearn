@@ -5,8 +5,8 @@ use crate::{ProfileStore, StorageError};
 use mlearn_core::{
     ChanceBasis, LastAnswer,
     history::{
-        Answer, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Origin, Record, Settled,
-        Statement, Told, Way, settled,
+        Answer, Event, EventId, Finding, Got, Judge, KnowledgeState, LinkEnd, Origin, Record,
+        Settled, Statement, Way, settled,
     },
 };
 use rusqlite::{Connection, params};
@@ -15,7 +15,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
     Ok(db.execute_batch(
         "CREATE TABLE IF NOT EXISTS answered(
             id TEXT PRIMARY KEY NOT NULL, t INTEGER NOT NULL, at INTEGER NOT NULL,
-            place TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
+            environment TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
             checked INTEGER NOT NULL) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS answered_card ON answered(item,question,at);
          CREATE INDEX IF NOT EXISTS answered_t ON answered(t,id);
@@ -41,18 +41,19 @@ impl ProfileStore {
         let link = names.links.same(link);
         let records = views::about_link(db, names, link)?;
         let told = views::told(link, &names.links, &records);
-        let is_worked_out = |told: &Told| match told {
-            Told::Result { outcomes, .. } => {
+        let is_worked_out = |finding: &Finding| match finding {
+            Finding::Result { outcomes, .. } => {
                 let mut ways = outcomes.iter().map(|outcome| outcome.way);
-                ways.all(|way| way == Some(Way::Worked))
+                ways.all(|way| way == Some(Way::WorkedOut))
             }
-            Told::Joint(outcome) => outcome.way == Some(Way::Worked),
-            Told::Given | Told::Said(_) => false,
+            Finding::Joint(outcome) => outcome.way == Some(Way::WorkedOut),
+            Finding::Given | Finding::Said(_) => false,
         };
-        let is_answer = |statement: &&Statement| !matches!(statement.told, Told::Said(_));
+        let is_answer = |statement: &&Statement| !matches!(statement.finding, Finding::Said(_));
         let mut answers = told.iter().filter(is_answer).peekable();
         let mut asked = db.prepare_cached("SELECT EXISTS(SELECT 1 FROM result WHERE link=?1)")?;
-        let unproven = if answers.peek().is_some() && answers.all(|one| is_worked_out(&one.told)) {
+        let unproven = if answers.peek().is_some() && answers.all(|one| is_worked_out(&one.finding))
+        {
             ChanceBasis::WorkedOut
         } else if asked.query_row([link.to_string()], |row| row.get(0))? {
             ChanceBasis::Unproven
@@ -62,10 +63,10 @@ impl ProfileStore {
         let proving = views::proving(told, &records);
         // The state goes by this order too. The clocks of two devices can say another.
         let answer = proving.iter().rev().find_map(|statement| {
-            let Told::Result {
+            let Finding::Result {
                 clear: Some((_, got)),
                 ..
-            } = &statement.told
+            } = &statement.finding
             else {
                 return None;
             };
@@ -171,12 +172,13 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
         return Ok(());
     }
     let card = answer.item.as_ref();
+    let environment = serde_json::to_value(&answer.environment)?;
     db.prepare_cached("INSERT INTO answered VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
         .execute(params![
             id.as_str(),
             t.div_euclid(1000),
             event.moment(|_| true),
-            answer.at,
+            environment.as_str(),
             answer.session,
             card.map(|card| &card.item),
             card.map(|card| &card.question),

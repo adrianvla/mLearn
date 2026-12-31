@@ -185,7 +185,7 @@ impl Runtime {
                     (LanguageAction::SourcePractice(_), GuestOutput::SourcePractice(items)) => {
                         self.validate_target_practice(
                             items,
-                            &[mlearn_core::ReviewAssistance::Source],
+                            &[mlearn_core::history::ScaffoldKind::Source],
                         )?;
                         Response::SourcePractice {
                             items: std::mem::take(items),

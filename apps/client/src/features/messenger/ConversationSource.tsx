@@ -10,7 +10,7 @@ import { failure, type Failure } from '../failure';
 import { LanguageScope, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { Inspector, type Inspection } from '../inspector';
-import { lookUpScene, reads, type MeetingRecorder } from '../meeting';
+import { around, lookUpScene, reads, type MeetingRecorder } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
 
@@ -84,7 +84,7 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
             if (!batch || !analyzed) return;
             const word = { sourceForm: token.displayText ?? token.text, words: token.candidates,
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
-              soundShown: reads(token), meaningShown: false };
+              ...around({ sound: reads(token) }) };
             setInspection({
               ...word, context: original.message.text, openedAt: meetings.opened(lookUpScene('messenger', batch.packageId, writing, word)),
               packageRevision: batch.packageRevision, anchor, showContext: true,

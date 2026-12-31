@@ -51,7 +51,7 @@ fn selected_practice_keeps_its_purpose_across_restart() {
     let revealed = reveal(&mut store, &resumed, "practice-reveal");
     let completed = submit(&mut store, &revealed, "practice-submit");
 
-    // Then membership, exposure and purpose are exact.
+    // Then membership, how often each was shown and purpose are exact.
     assert_eq!(resumed.mode, practice(std::slice::from_ref(&selected)));
     assert_eq!(resumed.encounter, session.encounter);
     assert_eq!(completed.total, Some(1));
@@ -106,7 +106,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report() {
     let corrected = store.review_apply(&correction, 999).unwrap();
     let replay = store.review_apply(&correction, 1000).unwrap();
 
-    // Then original exposure/source and a single practice attempt remain.
+    // Then how it was first shown, its source and a single practice attempt remain.
     assert_eq!(replay, corrected);
     assert_eq!(corrected.session.completed, 1);
     assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
@@ -122,7 +122,9 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report() {
     );
     let db = rusqlite::Connection::open(&path).unwrap();
     let answers: String = db
-        .query_row("SELECT group_concat(place) FROM answered", [], |r| r.get(0))
+        .query_row("SELECT group_concat(environment) FROM answered", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     assert_eq!(answers, "practice");
     assert_eq!(

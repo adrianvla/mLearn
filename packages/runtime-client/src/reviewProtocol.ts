@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult, Written } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -31,20 +31,21 @@ function list<T>(value: unknown, max: number, guard: (item: unknown) => item is 
 }
 const member = (value: unknown, choices: readonly string[]): value is string =>
   typeof value === 'string' && choices.includes(value);
-const assistance = (value: unknown): value is string =>
-  member(value, ['inspector', 'source', 'prior_disclosure', 'repeated_exposure']);
+/** What Review can say was shown beside a question. */
+const scaffold = (value: unknown): value is ScaffoldKind =>
+  member(value, ['inspector', 'source', 'solution_before', 'shown_again']);
 const delivery = (value: unknown): value is string =>
   member(value, ['not_required', 'pending', 'started', 'completed', 'interrupted', 'failed']);
 export function isReviewConditions(value: unknown): value is ReviewConditions {
-  return record(value, ['revealed', 'exposureCount', 'assistance', 'delivery'])
-    && typeof value.revealed === 'boolean' && uint(value.exposureCount)
-    && list(value.assistance, 4, assistance) && new Set(value.assistance).size === value.assistance.length
+  return record(value, ['revealed', 'timesShown', 'scaffolds', 'delivery'])
+    && typeof value.revealed === 'boolean' && uint(value.timesShown)
+    && list(value.scaffolds, 4, scaffold) && new Set(value.scaffolds).size === value.scaffolds.length
     && delivery(value.delivery);
 }
 export function isReviewGrade(value: unknown): value is ReviewGrade {
-  return record(value, ['targetId', 'quality', 'method', 'easy']) && text(value.targetId, 256)
+  return record(value, ['targetId', 'quality', 'way', 'easy']) && text(value.targetId, 256)
     && nullable(value.quality, item => member(item, ['missed', 'struggled', 'fluent']))
-    && member(value.method, ['remembered', 'worked_out']) && typeof value.easy === 'boolean'
+    && member(value.way, ['remembered', 'worked_out', 'lucky']) && typeof value.easy === 'boolean'
     && (!value.easy || value.quality === 'fluent');
 }
 const link = (value: unknown): value is string => text(value);
@@ -60,7 +61,7 @@ const written = (value: unknown) => list(value, 32, (part): part is Written => r
   && uint(part.from) && uint(part.to) && part.from <= part.to && writing(part.writing));
 const drawn = (value: unknown) => list(value, 8, writing);
 function authoredProbe(value: unknown): value is ReviewProbe {
-  return record(value, ['id', 'contractVersion', 'direction', 'cue', 'answer', 'targets', 'supplied', 'requiredMedia',
+  return record(value, ['id', 'contractVersion', 'direction', 'cue', 'answer', 'targets', 'givenAway', 'requiredMedia',
     ...present(value, ['cueWriting', 'answerWriting'])])
     && (value.cueWriting === undefined || writing(value.cueWriting))
     && (value.answerWriting === undefined || written(value.answerWriting))
@@ -68,7 +69,7 @@ function authoredProbe(value: unknown): value is ReviewProbe {
     && member(value.direction, ['written', 'focused', 'audio']) && text(value.cue, 16384)
     && text(value.answer, 16384) && list(value.targets, 32, target) && value.targets.length > 0
     && new Set(value.targets.map(item => item.id)).size === value.targets.length
-    && list(value.supplied, 512, link) && nullable(value.requiredMedia, text);
+    && list(value.givenAway, 512, link) && nullable(value.requiredMedia, text);
 }
 export function isAuthoredPracticePreview(value: unknown): value is AuthoredPracticePreview {
   return record(value, ['materialId', 'materialRevision', 'packageRevision', 'fingerprint', 'probes'])
@@ -179,10 +180,10 @@ function mode(value: unknown): value is ReviewMode {
     case 'practice': return record(value, ['kind', 'items']) && list(value.items, 128, practiceItem)
       && value.items.length > 0 && new Set(value.items.map(item => item.materialId)).size === value.items.length;
     case 'target_practice': return record(value,
-      Object.hasOwn(value, 'assistance') ? ['kind', 'items', 'assistance'] : ['kind', 'items'])
-      && (value.assistance === undefined || list(value.assistance, 2,
+      Object.hasOwn(value, 'scaffolds') ? ['kind', 'items', 'scaffolds'] : ['kind', 'items'])
+      && (value.scaffolds === undefined || list(value.scaffolds, 2,
         item => item === 'inspector' || item === 'source')
-        && new Set(value.assistance).size === value.assistance.length)
+        && new Set(value.scaffolds).size === value.scaffolds.length)
       && list(value.items, 128, targetPracticeItem) && value.items.length > 0
       && new Set(value.items.map(item => JSON.stringify([item.packageId, item.targetId]))).size === value.items.length;
     case 'collection_practice': return record(value, ['kind', 'selectionId', 'capabilities'])
@@ -206,7 +207,7 @@ function mode(value: unknown): value is ReviewMode {
 function encounter(value: unknown): value is ReviewEncounter {
   const fields = ['id', 'workId', 'packageId', 'packageVersion',
     'packageRevision', 'probeId', 'probeContractVersion', 'direction', 'cue', 'answer', 'targets',
-    'supplied', 'requiredMedia', 'source', 'conditions', 'correction', ...present(value, ['cueWriting', 'answerWriting'])];
+    'givenAway', 'requiredMedia', 'source', 'conditions', 'correction', ...present(value, ['cueWriting', 'answerWriting'])];
   if (object(value) && Object.hasOwn(value, 'task')) fields.push('task');
   if (object(value) && Object.hasOwn(value, 'capture')) fields.push('capture');
   if (object(value) && Object.hasOwn(value, 'kept')) fields.push('kept');
@@ -220,7 +221,7 @@ function encounter(value: unknown): value is ReviewEncounter {
     || !nullable(value.answer, item => text(item, 16384))
     || value.cueWriting !== undefined && !writing(value.cueWriting)
     || value.answerWriting !== undefined && (value.answer === null || !written(value.answerWriting))
-    || !list(value.targets, 32, target) || !value.targets.length || !list(value.supplied, 512, link)
+    || !list(value.targets, 32, target) || !value.targets.length || !list(value.givenAway, 512, link)
     || !nullable(value.requiredMedia, text) || !nullable(value.source, isSourceAnchor)
     || typeof value.correction !== 'boolean'
     || !isReviewConditions(value.conditions)
@@ -232,7 +233,7 @@ function encounter(value: unknown): value is ReviewEncounter {
     || value.correction && !conditions.revealed
     || new Set(value.targets.map(row => row.id)).size !== value.targets.length) return false;
   const tested = value.targets.map(row => row.link);
-  if (new Set(tested).size !== tested.length || value.supplied.some(item => tested.includes(item))) return false;
+  if (new Set(tested).size !== tested.length || value.givenAway.some(item => tested.includes(item))) return false;
   if ('targetId' in value && (value.task === undefined
     || value.targets.some(row => row.ability === null))) return false;
   const captured = value.capture;
@@ -240,9 +241,9 @@ function encounter(value: unknown): value is ReviewEncounter {
   const targets = value.targets;
   if (captured !== undefined) {
     if (specification === undefined || !responseMatchesTask(specification.responseSpec, captured.response)
-      || captured.conditions.exposureCount > conditions.exposureCount
+      || captured.conditions.timesShown > conditions.timesShown
       || captured.conditions.revealed && !conditions.revealed
-      || captured.conditions.assistance.some(item => !conditions.assistance.includes(item))
+      || captured.conditions.scaffolds.some(item => !conditions.scaffolds.includes(item))
       || (captured.feedback !== null) !== conditions.revealed) return false;
     if (captured.feedback !== null
       && (captured.feedback.parts.length !== targets.length
@@ -286,7 +287,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
         && currentEncounter.materialRevision === value.mode.materialRevision
         && currentEncounter.packageRevision === value.mode.packageRevision
         && currentEncounter.task === undefined && currentEncounter.capture === undefined
-        && currentEncounter.conditions.assistance.includes('source'));
+        && currentEncounter.conditions.scaffolds.includes('source'));
     case 'practice': return uint(value.total) && value.total >= value.mode.items.length
       && value.total <= value.mode.items.length * 8
       && (currentEncounter === null || 'materialId' in currentEncounter
@@ -294,8 +295,8 @@ export function isReviewSession(value: unknown): value is ReviewSession {
     case 'target_practice': return uint(value.total) && value.total >= value.mode.items.length
       && value.total <= value.mode.items.length * 8
       && (currentEncounter === null || 'targetId' in currentEncounter
-        && (value.mode.assistance ?? []).every(item => currentEncounter.conditions.assistance.includes(item)
-          && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.assistance.includes(item)))
+        && (value.mode.scaffolds ?? []).every(item => currentEncounter.conditions.scaffolds.includes(item)
+          && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.scaffolds.includes(item)))
         && value.mode.items.some(item => item.targetId === currentEncounter.targetId
           && item.packageId === currentEncounter.packageId
           && item.packageRevision === currentEncounter.packageRevision
@@ -316,7 +317,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       return value.total === items.length
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
         && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
-          && currentEncounter.conditions.assistance.length === 0
+          && currentEncounter.conditions.scaffolds.length === 0
           && items.some(item => item.targetId === currentEncounter.targetId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision
@@ -328,8 +329,8 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       || uint(value.total) && value.total >= value.completed)
       && (value.state !== 'complete' || value.total === value.completed)
       && (currentEncounter === null || 'targetId' in currentEncounter
-        && currentEncounter.conditions.assistance.includes('source')
-        && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.assistance.includes('source'))
+        && currentEncounter.conditions.scaffolds.includes('source')
+        && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.scaffolds.includes('source'))
         && currentEncounter.targets.every(row => row.ability !== null
           && capabilities.includes(row.ability)));
     }
@@ -367,8 +368,8 @@ export function isReviewCommand(value: unknown): value is ReviewCommand {
       && (value.drawn === undefined || drawn(value.drawn)) && mutation(value.mutation) && text(value.encounterId);
     case 'delivery': return record(value, ['kind', 'mutation', 'encounterId', 'delivery'])
       && mutation(value.mutation) && text(value.encounterId) && delivery(value.delivery);
-    case 'assistance': return record(value, ['kind', 'mutation', 'encounterId', 'assistance'])
-      && mutation(value.mutation) && text(value.encounterId) && assistance(value.assistance);
+    case 'scaffold': return record(value, ['kind', 'mutation', 'encounterId', 'scaffold'])
+      && mutation(value.mutation) && text(value.encounterId) && scaffold(value.scaffold);
     case 'capture_response': return record(value, ['kind', 'mutation', 'encounterId', 'response'])
       && mutation(value.mutation) && text(value.encounterId) && taskResponse(value.response);
     case 'mix_up': return record(value, ['kind', 'mutation', 'answer']) && mutation(value.mutation)

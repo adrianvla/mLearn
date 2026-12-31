@@ -1,5 +1,8 @@
 //! What the language package and the app tell the brain. Every name is opaque.
-use mlearn_core::history::{Dot, LinkEnd, Need, Share};
+use mlearn_core::{
+    Environment,
+    history::{Dot, LinkEnd, Need, Scaffold},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -7,11 +10,11 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Map {
-    pub links: BTreeMap<LinkEnd, Ability>,
+    pub links: BTreeMap<LinkEnd, AbilityFacts>,
     #[serde(default)]
-    pub routes: Vec<Route>,
+    pub inferences: Vec<Inference>,
     #[serde(default)]
-    pub pairs: Vec<Pair>,
+    pub confusions: Vec<Confusion>,
     /// Two names for the same link, across releases.
     #[serde(default)]
     pub renamed: Vec<(LinkEnd, LinkEnd)>,
@@ -20,7 +23,7 @@ pub struct Map {
 /// One link in one direction, as the package describes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Ability {
+pub struct AbilityFacts {
     /// The kind of link and direction. Personal numbers are kept per kind.
     pub kind: String,
     /// What it belongs to. Links about the same thing can be asked together.
@@ -38,10 +41,10 @@ pub struct Ability {
 /// A way to work one link out from others. All of `from` is needed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Route {
+pub struct Inference {
     pub to: LinkEnd,
     pub from: Vec<LinkEnd>,
-    /// The kind of route. How well it works is learned per kind.
+    /// The kind of inference. How well it works is learned per kind.
     pub kind: String,
     /// How often it works for someone who manages all of `from`. Missing: unknown, counts as 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,7 +54,7 @@ pub struct Route {
 /// Two links that are easily taken for each other.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Pair {
+pub struct Confusion {
     pub one: LinkEnd,
     pub other: LinkEnd,
     pub kind: String,
@@ -65,9 +68,9 @@ pub struct Pair {
 #[serde(deny_unknown_fields)]
 pub struct Ask {
     pub need: Need,
-    /// What is on screen while it is asked, by the links it gives away.
+    /// What is on screen while it is asked.
     #[serde(default)]
-    pub gives: BTreeMap<LinkEnd, Share>,
+    pub scaffolds: Vec<Scaffold>,
     /// How many options there are to choose from. 0: the learner makes the answer.
     #[serde(default)]
     pub options: u32,
@@ -92,12 +95,11 @@ pub struct Probe {
     pub minutes: f64,
 }
 
-/// Where the learner is.
+/// Where the learner is, and what asking costs there now.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Setting {
-    /// The environment, by the name events use.
-    pub at: String,
+pub struct Moment {
+    pub environment: Environment,
     /// What being interrupted here costs, in minutes, on top of answering. 0: the learner has
     /// given the time already, so whatever helps is asked and nothing has to be worth its minutes.
     pub interruption: f64,

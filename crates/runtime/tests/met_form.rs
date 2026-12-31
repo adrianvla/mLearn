@@ -412,12 +412,12 @@ fn history(package: &str, text: &str, word: &str, dots: &[&str], hinted: bool) -
     call(&mut runtime, &words::look_up(package, &found));
     for day in 0..2_i64 {
         let meeting = json!({"type": "meet", "meeting": {
-            "commandId": format!("day-{day}"), "packageId": package, "at": "watch",
+            "commandId": format!("day-{day}"), "packageId": package, "environment": "watch",
             "source": {"id": "film", "revision": "1"},
             "began": 1_700_000_000_000_i64 + day * 86_400_000, "minutesEast": 60,
             "shownMs": 4_000, "played": [61_000, 64_000],
             "things": [{"place": [token["start"], token["end"]], "candidates": [found],
-                "soundShown": true, "meaningShown": true}],
+                "scaffolds": ["sound_above", "meaning_beside"]}],
             "acts": [{"open": {"ms": 900, "entry": 0}},
                 {"replay": {"ms": 3_000, "source": [61_000, 64_000]}}]}});
         assert_eq!(call(&mut runtime, &meeting)["type"], "met");

@@ -16,8 +16,8 @@ use crate::{
     CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
     ResponseSpec, TextColoring,
     history::{
-        Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
-        WritingTag,
+        Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Scaffold,
+        ScaffoldKind, Share, Shown, WritingTag, given_away,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -576,11 +576,10 @@ record!(
     }
 );
 record!(
-    /// Help the app may show, and what it gives away.
-    PossibleHelp {
-        what: String,
+    /// A scaffold the app may show, by the package's own name for it.
+    OfferedScaffold {
         label: String,
-        gives: BTreeMap<LinkEnd, Share>,
+        scaffold: Scaffold,
     }
 );
 record!(
@@ -592,11 +591,10 @@ record!(
         parts: Vec<AskedPart>,
         /// The links it asks about and those of its options, as this release explains them.
         links: Vec<ItemLink>,
-        /// What the cue itself gives away.
-        gives: BTreeMap<LinkEnd, Share>,
-        /// What showing the answer gives away, for questions that come later.
-        reveals: BTreeMap<LinkEnd, Share>,
-        help: Vec<PossibleHelp>,
+        /// What the cue itself gives away, and what the solution does for questions that come
+        /// later.
+        scaffolds: Vec<Scaffold>,
+        offered: Vec<OfferedScaffold>,
         response: ResponseSpec,
         /// The link each option belongs to, by the name of the option: what somebody who takes a
         /// wrong one may mix up. An option that belongs to none is missing here.
@@ -640,6 +638,14 @@ impl AskPage {
 }
 
 impl Question {
+    /// What its cue or its solution gives away.
+    #[must_use]
+    pub fn given_away(&self, by: &ScaffoldKind) -> BTreeMap<LinkEnd, Share> {
+        let shown = self.scaffolds.iter().filter(|scaffold| scaffold.kind == *by);
+        let given = given_away(shown).into_iter();
+        given.map(|(link, share)| (link.clone(), share)).collect()
+    }
+
     fn check(&self, language: &Description) -> Result<(), Refused> {
         rule(!self.cue.is_empty(), "a question shows or plays something")?;
         let mut cue = self.cue.iter().map(|shown| &shown.writing);
@@ -673,8 +679,21 @@ impl Question {
             "what an option stands for is a link the question explains",
         )?;
         rule(
+            self.scaffolds
+                .iter()
+                .all(|shown| matches!(shown.kind, ScaffoldKind::Cue | ScaffoldKind::Solution)),
+            "a question shows its cue and its solution",
+        )?;
+        rule(
+            self.offered.iter().all(|offered| {
+                matches!(&offered.scaffold.kind, ScaffoldKind::Package(name) if !name.is_empty())
+            }),
+            "an offered scaffold has the package's name",
+        )?;
+        let cue = self.given_away(&ScaffoldKind::Cue);
+        rule(
             self.parts.iter().all(|part| {
-                let given = |link: &LinkEnd| self.gives.get(link) == Some(&Share::All);
+                let given = |link: &LinkEnd| cue.get(link) == Some(&Share::All);
                 !part.need.left(&|link| given(&link.of)).is_empty()
             }),
             "a question does not give away what it asks",

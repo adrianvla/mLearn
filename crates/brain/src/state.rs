@@ -4,9 +4,9 @@ use crate::evidence::{Evidence, Slip, Trial};
 use crate::habits::{Habits, Number, Pull};
 use crate::index::{Index, LinkId, Tree};
 use crate::math::{chance, days, ln, logit, sane};
+use crate::mix_up::weight;
 use crate::pause::Pauses;
 use crate::proof::Proof;
-use crate::trouble::weight;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share, Way};
 use std::{
@@ -16,7 +16,7 @@ use std::{
 
 /// Three ways to forecast. The chance comes from the first two, each counting by how well it
 /// has forecast this learner so far, and what feeds it is learned as if there were no links
-/// between items. The third adds those: from it the learner's routes are learned, and the
+/// between items. The third adds those: from it the learner's inferences are learned, and the
 /// chooser looks at it.
 pub(crate) const PLAIN: usize = 0;
 pub(crate) const PERSONAL: usize = 1;
@@ -163,8 +163,8 @@ impl State {
         let views = self.views(index, &trial.tree, at);
         // Not remembered, so nothing about memory may move.
         if trial.is_not_remembered() {
-            if trial.way == Some(Way::Worked) {
-                self.learn_routes(&views);
+            if trial.way == Some(Way::WorkedOut) {
+                self.learn_inferences(&views);
             }
             return;
         }
@@ -214,22 +214,24 @@ impl State {
     }
 
     /// It was worked out: only the way there is proven.
-    fn learn_routes(&mut self, views: &[(LinkId, View)]) {
+    fn learn_inferences(&mut self, views: &[(LinkId, View)]) {
         for (_, view) in views {
             if view.works_out > 0.0 {
                 let expected = sane(view.works_out);
                 self.habits
-                    .learn_routes(&view.route_pull, expected, 1.0, 0.0);
+                    .learn_inferences(&view.inference_pull, expected, 1.0, 0.0);
             }
         }
     }
 
     fn learn_habits(&mut self, trial: &Trial, views: &[(LinkId, View)]) {
         let own = self.lesson(trial, views, PERSONAL);
-        let has_routes = views.iter().any(|(_, view)| !view.route_pull.is_empty());
-        let linked = has_routes.then(|| {
+        let has_inferences = views
+            .iter()
+            .any(|(_, view)| !view.inference_pull.is_empty());
+        let linked = has_inferences.then(|| {
             let linked = self.lesson(trial, views, LINKED);
-            // What the memory may explain as well says less about the routes.
+            // What the memory may explain as well says less about the inferences.
             let unclear = linked.unclear + self.habits.doubt(&linked.memory);
             (linked, unclear)
         });
@@ -237,7 +239,7 @@ impl State {
             .learn(&own.memory, own.expected, trial.right, own.unclear);
         if let Some((linked, unclear)) = linked {
             self.habits
-                .learn_routes(&linked.routes, linked.expected, trial.right, unclear);
+                .learn_inferences(&linked.inferences, linked.expected, trial.right, unclear);
         }
     }
 
@@ -248,7 +250,7 @@ impl State {
             self.with(trial, views, link, 1.0, model) - self.with(trial, views, link, 0.0, model)
         };
         let mut memory: BTreeMap<usize, f64> = BTreeMap::new();
-        let mut routes: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut inferences: BTreeMap<usize, f64> = BTreeMap::new();
         let mut unclear = 0.0;
         for (link, view) in views {
             let swing = swing(*link);
@@ -256,8 +258,8 @@ impl State {
             for (at, x) in &view.pull {
                 *memory.entry(*at).or_default() += swing * (1.0 - works_out) * x;
             }
-            for (at, x) in &view.route_pull {
-                *routes.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
+            for (at, x) in &view.inference_pull {
+                *inferences.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
             }
             let steep = swing * view.remembers * (1.0 - view.remembers);
             unclear += steep * steep * view.pause_doubt();
@@ -272,7 +274,7 @@ impl State {
         if trial.judge == Judge::Learner {
             let rated = chance(logit(right) + self.habits.get(Number::Generous));
             let steep = rated * (1.0 - rated) / (right * (1.0 - right));
-            let each = memory.values_mut().chain(routes.values_mut());
+            let each = memory.values_mut().chain(inferences.values_mut());
             each.for_each(|x| *x *= steep);
             let at = self.habits.at(Number::Generous);
             memory.insert(at, rated * (1.0 - rated));
@@ -283,7 +285,7 @@ impl State {
         };
         Lesson {
             memory: pull(memory),
-            routes: pull(routes),
+            inferences: pull(inferences),
             expected,
             unclear,
         }
@@ -347,7 +349,7 @@ impl State {
 /// What an answer can say about the personal numbers.
 struct Lesson {
     memory: Pull,
-    routes: Pull,
+    inferences: Pull,
     expected: f64,
     /// What an unknown pause may explain instead, a variance.
     unclear: f64,

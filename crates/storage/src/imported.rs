@@ -11,8 +11,6 @@ use mlearn_core::{
 use rusqlite::{Connection, TransactionBehavior};
 use std::collections::BTreeSet;
 
-/// Where these answers were given.
-pub const OUTSIDE: &str = "anki";
 const KEY: char = '/';
 
 /// The name of one review: the note it belongs to and its number in the review log.
@@ -36,7 +34,7 @@ fn read(answer: &Answer) -> Option<(String, String, ImportedReview)> {
             interval_days: raw["days"].as_i64()?,
             duration_ms: answer.ms.as_ref().map_or(0, |ms| ms.answered),
             card: raw["card"].as_i64(),
-            front: answer.aid.is_some().then(|| answer.cue.clone()),
+            front: answer.scaffolds.is_some().then(|| answer.cue.clone()),
         },
     ))
 }

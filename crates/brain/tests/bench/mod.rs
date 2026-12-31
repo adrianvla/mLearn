@@ -3,7 +3,7 @@
 #[allow(dead_code, reason = "each program compares its own choice of them")]
 pub mod models;
 
-use mlearn_brain::{Ask, Goal, Map, Probe, Setting};
+use mlearn_brain::{Ask, Goal, Map, Moment, Probe};
 use mlearn_core::history::{LinkEnd, Record};
 use std::collections::BTreeMap;
 
@@ -29,7 +29,7 @@ pub trait Chooser {
     fn name(&self) -> &str;
     fn take(&mut self, record: &Record);
     /// Positions in `probes` to ask together as one encounter. Empty: ask nothing.
-    fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Setting, now: i64) -> Vec<usize>;
+    fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Moment, now: i64) -> Vec<usize>;
 }
 
 /// A made-up learner in a made-up world.
@@ -41,7 +41,7 @@ pub trait Learner {
     fn past(&mut self) -> Vec<Record>;
     /// Asks these probes as one encounter. Returns the saved answer and the minutes it took,
     /// and changes the learner as a real encounter would.
-    fn answer(&mut self, probes: &[&Probe], at: &Setting, now: i64) -> (Record, f64);
+    fn answer(&mut self, probes: &[&Probe], at: &Moment, now: i64) -> (Record, f64);
     /// The real chance of managing the link without help. Only the judge may call this.
     fn truth(&self, link: &LinkEnd, now: i64) -> f64;
 }

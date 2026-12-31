@@ -67,7 +67,7 @@ pub use exchange::{
     ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
     anki_storage,
 };
-pub use imported::{OUTSIDE, Reading, review_key};
+pub use imported::{Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument, Topic};
 pub use review_admission::FRESH;
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 61;
+const SCHEMA: u32 = 63;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

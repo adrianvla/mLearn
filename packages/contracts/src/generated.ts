@@ -462,8 +462,6 @@ export type ReviewCaptureId = string;
 
 export type AttemptQuality = "missed" | "struggled" | "fluent";
 
-export type ResponseMethod = "remembered" | "worked_out";
-
 export type ReviewDirection = "written" | "focused" | "audio";
 
 export type ReviewTarget = { id: string, label: string, mnemonic: string | null,
@@ -482,7 +480,7 @@ cueWriting?: WritingTag, answer: string,
 /**
  * The parts of the answer in a named writing. The rest, such as a meaning, claims none.
  */
-answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
+answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
 
 export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, probes: Array<ReviewProbe>, };
 
@@ -506,7 +504,7 @@ question: string,
 /**
  * Knowledge disclosed by revealing the answer, including related task directions.
  */
-answerSupplied: Array<LinkEnd>, attribution: string, limitations: string, };
+solutionGivesAway: Array<LinkEnd>, attribution: string, limitations: string, };
 
 export type ReviewSubject = { materialId: MaterialId, materialRevision: number, } | { targetId: string, };
 
@@ -517,6 +515,10 @@ export type ReviewCapture = { id: ReviewCaptureId, response: TaskResponse, condi
 export type Got = "wrong" | "part" | "shaky" | "right" | "skip" | "unjudged";
 
 export type Judge = "check" | "self" | "outside";
+
+export type Environment = "review" | "practice" | "assessment" | "word_sync" | "reader" | "watch" | "messenger" | "knowledge" | "outside";
+
+export type Way = "remembered" | "worked_out" | "lucky";
 
 export type CheckedPart = { id: string, got: Got, reason: string, };
 
@@ -534,17 +536,17 @@ export type ReviewMode = { "kind": "continuous",
 /**
  * Only what belongs to this language. Missing: everything the learner has.
  */
-packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
+packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, scaffolds?: Array<ScaffoldKind>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
 
 export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable" | "stopped";
 
 export type ReviewDelivery = "not_required" | "pending" | "started" | "completed" | "interrupted" | "failed";
 
-export type ReviewAssistance = "inspector" | "source" | "prior_disclosure" | "repeated_exposure";
+export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" | "source" | "shown_again" | "sound_above" | "meaning_beside" | "card_front" | { "package": string };
 
-export type ReviewConditions = { revealed: boolean, exposureCount: number, assistance: Array<ReviewAssistance>, delivery: ReviewDelivery, };
+export type ReviewConditions = { revealed: boolean, timesShown: number, scaffolds: Array<ScaffoldKind>, delivery: ReviewDelivery, };
 
-export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
+export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
  * every reply and never stored with the card.
@@ -565,7 +567,7 @@ export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode:
 
 export type ReviewMutation = { commandId: string, sessionId: ReviewSessionId, expectedRevision: number, };
 
-export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, method: ResponseMethod, easy: boolean, };
+export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, way: Way, easy: boolean, };
 
 export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<ReviewGrade>, captureId?: ReviewCaptureId,
 /**
@@ -582,7 +584,7 @@ export type ReviewCommand = { "kind": "start", start: ReviewStart, } | { "kind":
 /**
  * As in an answer, for what the solution shows.
  */
-drawn?: Array<WritingTag>, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "assistance", mutation: ReviewMutation, encounterId: ReviewEncounterId, assistance: ReviewAssistance, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
+drawn?: Array<WritingTag>, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "scaffold", mutation: ReviewMutation, encounterId: ReviewEncounterId, scaffold: ScaffoldKind, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
 
 export type ReviewCommit = { commandId: string, committedRevision: number, session: ReviewSession, };
 
@@ -868,9 +870,9 @@ label: string | null, got: Got, };
 
 export type HistoryEntry = { id: string, at: number,
 /**
- * Where in the app: "review", "practice", "calibration", "assessment".
+ * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-place: string, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
+environment: Environment | null, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
 
 export type ProgressPage = { attempts: number,
 /**
@@ -1130,14 +1132,6 @@ span?: [number, number],
  */
 writing?: WritingTag, };
 
-export type Share = "part" | "all";
-
-export type Aid = { what: string,
-/**
- * After the start of the event; negative for what came before.
- */
-ms: number, gives: { [key in LinkEnd]?: Share }, };
-
 export type Timing = { answered: number, submitted?: number, };
 
 export type EndMeaning = { dot: Dot, shown: Array<Shown>, };
@@ -1278,7 +1272,7 @@ export type RelatedPage = { center: KnownItem, related: Array<KnownItem>, bridge
 
 export type EvidenceQuery = { link: LinkEnd, after: string | null, };
 
-export type Told = { "kind": "said", said: TapKind, } | { "kind": "answered", got: Got, judge: Judge,
+export type EvidenceKind = { "kind": "said", said: TapKind, } | { "kind": "answered", got: Got, judge: Judge,
 /**
  * Something gave a part of it away, or nobody knows whether there was help.
  */
@@ -1298,9 +1292,9 @@ export type Evidence = { id: string,
  */
 t: number,
 /**
- * The environment, such as review or inspector.
+ * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-at: string, imported: boolean, what: Told, undone: boolean, corrected: boolean,
+environment: Environment | null, imported: boolean, what: EvidenceKind, undone: boolean, corrected: boolean,
 /**
  * The state rests on it.
  */
@@ -1316,9 +1310,9 @@ export type Tap = {
  */
 commandId: string, met: MetItem, link: LinkEnd, said: TapKind,
 /**
- * The environment the word was opened in, such as reader or watch.
+ * Where the word was opened.
  */
-at: string, cue: Array<Shown>,
+environment: Environment, cue: Array<Shown>,
 /**
  * The word it was opened from, with the help that stood around it.
  */
@@ -1334,23 +1328,15 @@ place: [number, number],
  */
 candidates: Array<Candidate>,
 /**
- * How it sounds was written with it.
+ * What stood around it: how it sounds, what it means.
  */
-soundShown: boolean,
-/**
- * What it means was written beside it.
- */
-meaningShown: boolean, };
+scaffolds: Array<ScaffoldKind>, };
 
-export type Meeting = {
+export type MeetingReport = {
 /**
  * A repeated command is the same meeting.
  */
-commandId: string, packageId: string,
-/**
- * The environment, such as reader or watch.
- */
-at: string, source: Source,
+commandId: string, packageId: string, environment: Environment, source: Source,
 /**
  * The letter shapes its text was really drawn in. Missing: this device claims none, as for
  * the print of a page image.
@@ -1419,7 +1405,7 @@ export type Request = { "type": "devices", command: DeviceCommand, } | { "type":
 /**
  * The words as the text gave them: the form that stands there decides the meaning.
  */
-words: Array<Candidate>, } | { "type": "target_summaries", packageId: string, packageRevision: string, words: Array<Candidate>, } | { "type": "evidence", query: EvidenceQuery, } | { "type": "meet", meeting: Meeting, } | { "type": "keep_meeting", meeting: Meeting, } | { "type": "save_kept_meetings" } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
+words: Array<Candidate>, } | { "type": "target_summaries", packageId: string, packageRevision: string, words: Array<Candidate>, } | { "type": "evidence", query: EvidenceQuery, } | { "type": "meet", meeting: MeetingReport, } | { "type": "keep_meeting", meeting: MeetingReport, } | { "type": "save_kept_meetings" } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
 /**
  * Return to the active language's own scale; `scale_id` must then be null.
  */

@@ -4,8 +4,11 @@ use crate::{
     bench::Chooser,
     learners::{DAY, Dice, probes},
 };
-use mlearn_brain::{Goal, Map, Probe, Setting};
-use mlearn_core::history::{LinkEnd, Share};
+use mlearn_brain::{Goal, Map, Moment, Probe};
+use mlearn_core::{
+    Environment,
+    history::{LinkEnd, Share},
+};
 
 const MOMENTS: usize = 300;
 const APART: i64 = 24 * 60_000 / MOMENTS as i64;
@@ -32,7 +35,7 @@ pub fn chosen<'a>(
     chooser: &mut dyn Chooser,
     menu: &'a [Probe],
     goals: &[Goal],
-    at: &Setting,
+    at: &Moment,
     now: i64,
 ) -> Vec<&'a Probe> {
     let mut positions = chooser.choose(menu, goals, at, now);
@@ -79,8 +82,8 @@ pub fn episode(planner: &Planner, case: &Case, seed: u64) -> Episode {
     let all: Vec<LinkEnd> = map.links.keys().cloned().collect();
     let mut dice = Dice::new(seed, "episode");
     let goals = goal(&all, None);
-    let watching = Setting {
-        at: "watch".to_owned(),
+    let watching = Moment {
+        environment: Environment::Watch,
         interruption: 0.5,
     };
     let mut result = Episode {
@@ -135,8 +138,8 @@ pub fn deadline(planner: &Planner, case: &Case, seed: u64) -> Deadline {
         each.collect()
     };
     let menus: Vec<_> = (0..MENUS).map(|_| menu()).collect();
-    let review = Setting {
-        at: "review".to_owned(),
+    let review = Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     };
     let start = seat.start;

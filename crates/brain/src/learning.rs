@@ -22,14 +22,14 @@ pub enum Trait {
     RatesHigh,
     /// How often help that gives part of a link away is enough.
     PartHelpEnough,
-    /// How often this kind of route works.
+    /// How often this kind of inference works.
     WorksOut,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Habit {
     pub about: Trait,
-    /// The kind of link or route, by the package's name. Empty: all kinds.
+    /// The kind of link or inference, by the package's name. Empty: all kinds.
     pub kind: String,
     pub value: f64,
     /// The standard error. As large as at the start: nothing is known yet.
@@ -72,8 +72,12 @@ fn numbers(index: &Index, habits: &Habits) -> Vec<(Trait, String, Pull)> {
         (Trait::PartHelpEnough, Number::PartHelp),
     ];
     all.extend(shared.map(|(about, number)| (about, String::new(), one(number))));
-    for (at, kind) in index.route_kinds.iter().enumerate() {
-        all.push((Trait::WorksOut, kind.name.clone(), one(Number::Route(at))));
+    for (at, kind) in index.inference_kinds.iter().enumerate() {
+        all.push((
+            Trait::WorksOut,
+            kind.name.clone(),
+            one(Number::Inference(at)),
+        ));
     }
     all
 }

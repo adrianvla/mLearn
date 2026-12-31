@@ -1,3 +1,4 @@
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
 use mlearn_storage::{ProfileStore, StorageError};
 
@@ -33,7 +34,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
                     ability: Some(ability.into()),
                 })
                 .into(),
-            supplied: vec![],
+            given_away: vec![],
             required_media: None,
             cue_writing: None,
             answer_writing: Vec::new(),
@@ -43,13 +44,13 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             response_spec: ResponseSpec::SelfReport,
             question: "one".into(),
             stands_for: Default::default(),
-            answer_supplied: abilities.map(link).into(),
+            solution_gives_away: abilities.map(link).into(),
             attribution: "Original fixture".into(),
             limitations: "Retrospective recall only".into(),
         }),
     };
     let mode = ReviewMode::TargetPractice {
-        assistance: Some(vec![ReviewAssistance::Inspector]),
+        scaffolds: Some(vec![ScaffoldKind::Inspector]),
         items: vec![TargetPracticeItem {
             package_id: "package".into(),
             package_revision: "revision".into(),
@@ -113,8 +114,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         let encounter = committed.session.encounter.unwrap();
         assert_eq!(encounter.subject, value.subject);
         assert_eq!(
-            encounter.conditions.assistance,
-            vec![ReviewAssistance::Inspector]
+            encounter.conditions.scaffolds,
+            vec![ScaffoldKind::Inspector]
         );
         drop(store);
         store = ProfileStore::open(&directory.path().join("profile")).unwrap();

@@ -28,15 +28,19 @@ CREATE TABLE material_receipts(
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
-            suspended TEXT);
+            suspended TEXT,
+            -- It can go on, a question is open in it, and the language it is about if that is said.
+            is_open INTEGER NOT NULL,is_asking INTEGER NOT NULL,package_id TEXT);
 CREATE TABLE review_work(
             session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
             position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
+            -- The card it is about, and the recording it cannot be asked without.
+            material_id TEXT,media_id TEXT,
             PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
             work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
-            asked_at INTEGER NOT NULL,revealed_at INTEGER,before TEXT,pick TEXT,given TEXT,
+            asked_at INTEGER NOT NULL,revealed_at INTEGER,before TEXT,pick TEXT,given_away TEXT,
             mixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
@@ -80,7 +84,7 @@ CREATE TABLE document_pages(
                 REFERENCES document_blocks(source_id,resource,block_id));
 CREATE TABLE ocr_cancellations(
             sequence INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL UNIQUE);
-CREATE TABLE conversation_contacts(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=12288));
+CREATE TABLE conversation_contacts(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=12288),picture TEXT);
 CREATE TABLE conversations(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192),direct_key TEXT UNIQUE);
 CREATE TABLE conversation_participants(conversation_id TEXT NOT NULL REFERENCES conversations(id),contact_id TEXT NOT NULL REFERENCES conversation_contacts(id),PRIMARY KEY(conversation_id,contact_id));
 CREATE TABLE conversation_drafts(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
@@ -257,7 +261,7 @@ CREATE INDEX materials_source ON materials(source_id,id);
 CREATE INDEX material_removals_kept ON material_removals(removed_at) WHERE content IS NOT NULL;
 CREATE INDEX material_assets_media ON material_assets(media_id,material_id);
 CREATE INDEX review_encounter_work ON review_encounters(session_id,work_id);
-CREATE INDEX review_work_material ON review_work(json_extract(admission,'$.materialId'),session_id);
+CREATE INDEX review_work_material ON review_work(material_id,session_id);
 CREATE INDEX documents_recent ON documents(touched DESC,id);
 CREATE UNIQUE INDEX ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
 CREATE INDEX document_pages_resource ON document_pages(source_id,resource_id);
@@ -266,7 +270,7 @@ CREATE INDEX collection_targets_label ON collection_targets(package_id,sort_labe
 CREATE INDEX collection_targets_kind ON collection_targets(package_id,entity_kind,target_id);
 CREATE INDEX collection_scopes_membership ON collection_scopes(package_id,scope_id,target_id);
 CREATE INDEX collection_levels_membership ON collection_levels(package_id,scale_id,level,target_id);
-CREATE INDEX review_work_media ON review_work(json_extract(admission,'$.probe.requiredMedia'));
+CREATE INDEX review_work_media ON review_work(media_id);
 CREATE INDEX material_bulk_selection ON material_bulk_jobs(selection_id,retained);
 CREATE INDEX material_proposals_scope ON material_proposals(package_id,pending,id);
 CREATE INDEX material_proposals_pending ON material_proposals(pending,id);
@@ -278,7 +282,7 @@ CREATE INDEX anki_cards_note ON anki_cards(note,ord);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
 CREATE UNIQUE INDEX external_memberships_remote ON external_memberships(provider_id,remote_id);
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
-            WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');
+            WHERE is_open=1;
 CREATE INDEX device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
 CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);

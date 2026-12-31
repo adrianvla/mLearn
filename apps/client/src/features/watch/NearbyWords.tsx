@@ -13,6 +13,7 @@ import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { around } from '../meeting';
 import { surface } from '@mlearn/ui/surface';
 
 type NearbyWord = {
@@ -134,7 +135,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
             const position = await client.cuePosition(captured.sourceId, locator.subtitleRevision, cueIndex);
             if (current.current !== sourceIdentity) return;
             onInspect({ sourceForm: nearby.sourceForm, context: nearby.context, words: nearby.alternatives,
-                soundShown: nearby.result.state === 'available' && !!nearby.result.summary.sound, meaningShown: true,
+                ...around({ sound: nearby.result.state === 'available' && !!nearby.result.summary.sound, meaning: true }),
                 initialTargetId: nearby.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }

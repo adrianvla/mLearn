@@ -1,15 +1,16 @@
 //! Canonical tasks use the same admitted Review work without creating Materials.
 use super::*;
-use mlearn_core::{ChoiceRequest, ReviewAssistance, TargetPracticeItem};
+use mlearn_core::history::ScaffoldKind;
+use mlearn_core::{ChoiceRequest, TargetPracticeItem};
 
 impl Runtime {
     pub(crate) fn validate_target_practice(
         &self,
         items: &[TargetPracticeItem],
-        assistance: &[ReviewAssistance],
+        scaffolds: &[ScaffoldKind],
     ) -> Result<(), Failure> {
         self.store
-            .review_practice_targets(items, assistance)
+            .review_practice_targets(items, scaffolds)
             .map_err(storage_failure)?;
         for item in items {
             if let Some(anchor) = &item.source {
@@ -31,11 +32,11 @@ impl ReviewWork {
         &self,
         store: &ProfileStore,
         items: &[TargetPracticeItem],
-        assistance: &[ReviewAssistance],
+        scaffolds: &[ScaffoldKind],
         choices: &[ChoiceRequest],
     ) -> Result<Vec<ReviewAdmission>, Failure> {
         store
-            .review_practice_targets(items, assistance)
+            .review_practice_targets(items, scaffolds)
             .map_err(storage_failure)?;
         let mut admissions = Vec::new();
         for (index, item) in items.iter().enumerate() {

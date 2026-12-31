@@ -1,6 +1,6 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
 import { RESPONSE_BYTES, SPEECH_MESSAGE_BYTES } from '@mlearn/contracts';
-import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, MetItem } from '@mlearn/contracts';
+import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, MeetingReport, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -389,12 +389,12 @@ export function createRuntimeClient(transport: Transport) {
         throw new RuntimeError('protocol','Malformed or mismatched evidence.');
       return response.page;
     },
-    prepareTap(met:MetItem,link:string,said:TapKind,{at,thing,cue}:Pick<Tap,'at'|'thing'|'cue'>):Tap{return {commandId:transport.commandId(),met,link,said,at,cue,thing,minutesEast:0-new Date().getTimezoneOffset()};},
+    prepareTap(met:MetItem,link:string,said:TapKind,{environment,thing,cue}:Pick<Tap,'environment'|'thing'|'cue'>):Tap{return {commandId:transport.commandId(),met,link,said,environment,cue,thing,minutesEast:0-new Date().getTimezoneOffset()};},
     /** The same command again is the same meeting. */
-    prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>,commandId=transport.commandId()):Meeting{return {...meeting,commandId,minutesEast:0-new Date().getTimezoneOffset()};},
-    async meet(meeting:Meeting){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
+    prepareMeeting(meeting:Omit<MeetingReport,'commandId'|'minutesEast'>,commandId=transport.commandId()):MeetingReport{return {...meeting,commandId,minutesEast:0-new Date().getTimezoneOffset()};},
+    async meet(meeting:MeetingReport){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     /** A meeting that goes on. It is saved by `meet`, or by `saveKeptMeetings` when the app was ended before that. */
-    async keepMeeting(meeting:Meeting){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
+    async keepMeeting(meeting:MeetingReport){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async saveKeptMeetings(){const r=await watch({type:'save_kept_meetings'});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('protocol','Missing saved word');return r.item;},
     async snapshot(signal?: AbortSignal): Promise<Snapshot> {

@@ -1,15 +1,14 @@
-import type { Act, AnalyzedToken, Meeting, MetThing, Source, Tap } from '@mlearn/contracts';
+import type { Act, AnalyzedToken, Environment, MeetingReport, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
 export interface SceneWord {
     readonly token: AnalyzedToken;
-    readonly soundShown: boolean;
-    readonly meaningShown: boolean;
+    readonly scaffolds: readonly ScaffoldKind[];
 }
 /** A text in view: a subtitle, a passage of a page or a message. */
 export interface Scene {
     readonly packageId: string;
-    readonly at: 'watch' | 'reader' | 'messenger' | 'knowledge';
+    readonly environment: Environment;
     readonly source: Source;
     /** The writing it is drawn in, if this device has the letter shapes for it. A page image names none. */
     readonly writing?: string;
@@ -22,8 +21,8 @@ export interface Scene {
 /** A word that was opened, in its text. */
 export type LookUp = Omit<Scene, 'words'> & { readonly word: SceneWord };
 /** Where a word was opened, and the help that has stood around it there until now. */
-export type OpenedAt = Pick<Tap, 'at' | 'thing'>;
-export type PreparedMeeting = Omit<Meeting, 'commandId' | 'minutesEast'>;
+export type OpenedAt = Pick<Tap, 'environment' | 'thing'>;
+export type PreparedMeeting = Omit<MeetingReport, 'commandId' | 'minutesEast'>;
 
 interface Open {
     scene: Scene;
@@ -49,12 +48,12 @@ const keyOf = ({ packageId, source }: Pick<Scene, 'packageId' | 'source'>) => JS
 const begin = (scene: Scene, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
     ({ scene, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
 
-const thingOf = ({ token, soundShown, meaningShown }: SceneWord): MetThing =>
-    ({ place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown });
+const thingOf = ({ token, scaffolds }: SceneWord): MetThing =>
+    ({ place: [token.start, token.end], candidates: token.candidates, scaffolds: [...scaffolds] });
 
 /** What helped once has helped. */
-const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord => ({ token: word.token,
-    soundShown: word.soundShown || !!before?.soundShown, meaningShown: word.meaningShown || !!before?.meaningShown });
+const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord =>
+    ({ token: word.token, scaffolds: [...new Set([...before?.scaffolds ?? [], ...word.scaffolds])] });
 
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
 type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
@@ -94,7 +93,7 @@ export class MeetingRecorder {
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
                 const now = helped(word, before);
-                open.changed ||= now.soundShown !== before?.soundShown || now.meaningShown !== before.meaningShown
+                open.changed ||= !before || now.scaffolds.length !== before.scaffolds.length
                     || word.token.candidates.length !== before.token.candidates.length;
                 open.words.set(word.token.start, now);
             }
@@ -122,7 +121,7 @@ export class MeetingRecorder {
         } else {
             this.tell(begin({ ...scene, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
-        return () => ({ at: look.at, thing: thingOf(helped(word, open?.words.get(start))) });
+        return () => ({ environment: look.environment, thing: thingOf(helped(word, open?.words.get(start))) });
     }
 
     /** A stretch of the film was played again. */
@@ -180,7 +179,7 @@ export class MeetingRecorder {
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
             const at = from / WORDS;
-            commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source,
+            commands[at] = this.send({ packageId: scene.packageId, environment: scene.environment, source: scene.source,
                 ...(scene.writing && !redrawn ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
                 things: part.map(thingOf),
                 acts: [...looked, ...replays].slice(0, WORDS) }, commands[at], over);

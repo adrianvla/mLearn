@@ -21,8 +21,8 @@ pub fn look_up(package: &str, word: &Value) -> Value {
 /// The learner says something about the link that colours the word.
 pub fn tap(command: &str, package: &str, word: &Value, said: &str) -> Value {
     json!({"type": "tap", "tap": {"commandId": command, "met": met(package, word),
-        "link": word["link"], "said": said, "at": "reader", "cue": [], "minutesEast": 60,
-        "thing": {"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false}}})
+        "link": word["link"], "said": said, "environment": "reader", "cue": [], "minutesEast": 60,
+        "thing": {"place": [0, 1], "candidates": [word], "scaffolds": []}}})
 }
 
 /// The state of a word's link in a looked-up word.

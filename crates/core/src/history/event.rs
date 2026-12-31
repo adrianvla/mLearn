@@ -1,7 +1,11 @@
 //! The seven kinds of event. The list is closed: a new kind or meaning gets a new number.
 //!
 //! A missing optional field was not recorded; an empty list means there was none.
-use super::{Dot, End, EventId, Link, LinkEnd, Need, Place, WritingTag};
+use super::{
+    Dot, End, EventId, Link, LinkEnd, Need, Place, Scaffold, ScaffoldKind, Share, ShownScaffold,
+    WritingTag, given_away,
+};
+use crate::SavedEnvironment;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
@@ -33,8 +37,8 @@ pub type Span = (i64, i64);
 pub enum Event {
     #[serde(rename = "answer/1")]
     Answer(Answer),
-    #[serde(rename = "met/1")]
-    Met(Met),
+    #[serde(rename = "meeting/1")]
+    Meeting(Meeting),
     #[serde(rename = "say/1")]
     Say(Say),
     #[serde(rename = "edit/1")]
@@ -111,24 +115,6 @@ record!(
 );
 impl Eq for Shown {}
 
-choice!(
-    /// How much of a link was given away.
-    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-    Share { Part, All }
-);
-
-record!(
-    /// Help that was there before the answer.
-    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-    Aid {
-        what: String,
-        /// After the start of the event; negative for what came before.
-        #[cfg_attr(feature = "typescript", ts(type = "number"))]
-        ms: i64,
-        gives: BTreeMap<LinkEnd, Share>,
-    }
-);
-
 record!(
     /// An option as it was shown, with its link if it has one.
     Choice {
@@ -192,11 +178,15 @@ choice!(
         Outside,
     }
 );
-choice!(Way {
-    Recalled,
-    Worked,
-    Lucky
-});
+choice!(
+    /// How an answer came. Only `Remembered` says that the ability itself is there.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Way {
+        Remembered,
+        WorkedOut,
+        Lucky,
+    }
+);
 choice!(WaySource { Learner, Default });
 
 record!(
@@ -238,8 +228,7 @@ record!(
     /// The learner answered something.
     Answer {
         origin: Origin,
-        /// The environment, such as review, reader or watch.
-        at: String,
+        environment: SavedEnvironment,
         rel: Releases,
         /// The package's question. Missing only if nobody asked.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -250,7 +239,11 @@ record!(
         cue: Vec<Shown>,
         /// Missing only on an import that does not say what help there was.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        aid: Option<Vec<Aid>>,
+        scaffolds: Option<Vec<ShownScaffold>>,
+        /// The recording of the question was not played to its end. That is no help, but the
+        /// answer says as little as one with help.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cut_short: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resp: Option<Response>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -304,14 +297,13 @@ record!(
     }
 );
 
-/// The help that says which links the solution of a question gave away. Its meeting is named
-/// after the answer to that question, which may never have come.
-pub const SOLUTION: &str = "solution";
-
-impl Met {
+impl Meeting {
+    /// Which links the solution of a question gave away. Its meeting is named after the answer
+    /// to that question, which may never have come.
     #[must_use]
-    pub fn solution(&self) -> Option<&Aid> {
-        self.aid.iter().find(|aid| aid.what == SOLUTION)
+    pub fn solution(&self) -> Option<&Scaffold> {
+        let mut shown = self.scaffolds.iter().map(|shown| &shown.scaffold);
+        shown.find(|scaffold| scaffold.kind == ScaffoldKind::Solution)
     }
 }
 
@@ -337,9 +329,9 @@ pub enum Act {
 
 record!(
     /// Something was in front of the learner. It never says what they know.
-    Met {
+    Meeting {
         stamp: Stamp,
-        at: String,
+        environment: SavedEnvironment,
         from: Source,
         rel: Releases,
         /// In which letter shapes its text was drawn. Missing: nobody claims any.
@@ -348,7 +340,7 @@ record!(
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         runs: Vec<Run>,
         occ: Vec<Occurrence>,
-        aid: Vec<Aid>,
+        scaffolds: Vec<ShownScaffold>,
         acts: Vec<Act>,
         /// Why there is a gap afterwards, such as another window in front.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -391,10 +383,10 @@ pub enum Said {
 
 record!(Say {
     stamp: Stamp,
-    at: String,
+    environment: SavedEnvironment,
     rel: Releases,
     cue: Vec<Shown>,
-    aid: Vec<Aid>,
+    scaffolds: Vec<ShownScaffold>,
     said: Said,
 });
 
@@ -453,7 +445,7 @@ record!(
     /// mLearn asked something, or chance decided.
     Pick {
         stamp: Stamp,
-        at: String,
+        environment: SavedEnvironment,
         rel: Releases,
         opts: Vec<PickOption>,
         took: String,
@@ -513,7 +505,7 @@ impl Event {
                 Origin::Device(stamp) => Some(stamp),
                 Origin::Import(_) => None,
             },
-            Self::Met(Met { stamp, .. })
+            Self::Meeting(Meeting { stamp, .. })
             | Self::Say(Say { stamp, .. })
             | Self::Edit(Edit { stamp, .. })
             | Self::Pick(Pick { stamp, .. })
@@ -528,7 +520,7 @@ impl Event {
                 Origin::Device(stamp) => Some(stamp),
                 Origin::Import(_) => None,
             },
-            Self::Met(Met { stamp, .. })
+            Self::Meeting(Meeting { stamp, .. })
             | Self::Say(Say { stamp, .. })
             | Self::Edit(Edit { stamp, .. })
             | Self::Pick(Pick { stamp, .. })
@@ -549,7 +541,7 @@ impl Event {
                 .collect(),
             Self::Say(say) => say.said.on().iter().cloned().map(Place::Link).collect(),
             Self::Edit(edit) => vec![Place::Event(edit.of.clone())],
-            Self::Met(_) | Self::Pick(_) | Self::Sync(_) | Self::Def(_) => Vec::new(),
+            Self::Meeting(_) | Self::Pick(_) | Self::Sync(_) | Self::Def(_) => Vec::new(),
         }
     }
 
@@ -563,7 +555,7 @@ impl Event {
             }) => import.t,
             Self::Def(_) => 0,
             Self::Answer(_)
-            | Self::Met(_)
+            | Self::Meeting(_)
             | Self::Say(_)
             | Self::Edit(_)
             | Self::Pick(_)
@@ -572,6 +564,34 @@ impl Event {
                 later.map(|(_, at)| *at).fold(stamp.t, i64::max)
             }),
         }
+    }
+}
+
+impl Answer {
+    /// The scaffolds that were there at this moment, or all of them if nobody knows when the
+    /// answer came.
+    pub fn shown(&self, ms: Option<u32>) -> impl Iterator<Item = &Scaffold> {
+        let shown = self.scaffolds.iter().flatten();
+        let shown = shown.filter(move |shown| ms.is_none_or(|ms| shown.ms <= i64::from(ms)));
+        shown.map(|shown| &shown.scaffold)
+    }
+
+    /// How much of each link was given away by then.
+    #[must_use]
+    pub fn given_away(&self, ms: Option<u32>) -> BTreeMap<&LinkEnd, Share> {
+        let mut given = given_away(self.shown(ms));
+        if self.cut_short {
+            for link in self.parts.iter().flat_map(|part| part.need.uses()) {
+                given.entry(&link.of).or_insert(Share::Part);
+            }
+        }
+        given
+    }
+
+    /// Whether anything stood in the way of a clear result by then.
+    #[must_use]
+    pub fn is_helped(&self, ms: Option<u32>) -> bool {
+        self.cut_short || self.shown(ms).next().is_some()
     }
 }
 

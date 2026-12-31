@@ -39,7 +39,7 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
     if (!encounter) throw new Error('Nothing is due');
     session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }))).session;
     session = (await client.review(client.prepareReviewMutation(session, { kind: 'submit', response: { encounterId: encounter.id,
-      grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })) } }))).session;
+      grades: encounter.targets.map(target => ({ targetId: target.id, quality, way: 'remembered', easy: false })) } }))).session;
   }
   await page.goto('/knowledge?view=progress');
   await page.getByRole('combobox', { name: /^Knowledge language: / }).click();

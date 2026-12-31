@@ -4,8 +4,11 @@ use crate::{
     bench::Learner,
     learners::{self, Kind, Player, USUAL, World, cast, probes},
 };
-use mlearn_brain::Setting;
-use mlearn_core::history::{Act, Change, Event, Judge, Need, Record, Response, Share, Way};
+use mlearn_brain::Moment;
+use mlearn_core::{
+    Environment,
+    history::{Act, Change, Event, Judge, Need, Record, Response, Share, Way},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What a history contains, by name.
@@ -14,12 +17,7 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
     for record in past {
         match &record.event {
             Event::Answer(answer) => {
-                for share in answer
-                    .aid
-                    .iter()
-                    .flatten()
-                    .flat_map(|aid| aid.gives.values())
-                {
+                for share in answer.given_away(None).values() {
                     found.insert(match share {
                         Share::Part => "half a hint",
                         Share::All => "given away",
@@ -40,9 +38,9 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
                         Judge::Outside => "outside",
                     });
                     match part.how.as_ref().map(|how| how.way) {
-                        Some(Way::Worked) => found.insert("worked out"),
+                        Some(Way::WorkedOut) => found.insert("worked out"),
                         Some(Way::Lucky) => found.insert("lucky"),
-                        Some(Way::Recalled) | None => false,
+                        Some(Way::Remembered) | None => false,
                     };
                 }
                 if let Some(Response::Chose { options, .. }) = &answer.resp {
@@ -52,7 +50,7 @@ fn contents(past: &[Record]) -> BTreeSet<&'static str> {
                     }
                 }
             }
-            Event::Met(met) => {
+            Event::Meeting(met) => {
                 for act in &met.acts {
                     match act {
                         Act::Hover { .. } => found.insert("hover"),
@@ -110,9 +108,9 @@ fn every_history_is_readable_and_full_of_life() {
         let past = player.past();
         check_records(past.iter());
         check_order(&past);
-        let probe = probes::typed(player.map(), &player.map().routes[0].to);
-        let review = Setting {
-            at: "review".to_owned(),
+        let probe = probes::typed(player.map(), &player.map().inferences[0].to);
+        let review = Moment {
+            environment: Environment::Review,
             interruption: 0.0,
         };
         let (record, minutes) = player.answer(&[&probe], &review, player.start());

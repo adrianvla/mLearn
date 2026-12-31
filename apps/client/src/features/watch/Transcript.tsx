@@ -16,7 +16,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { InspectedWord } from '../inspector';
-import { reads, type Help } from '../meeting';
+import { around, reads, type Help } from '../meeting';
 import { tileHelp, cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
@@ -270,7 +270,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       {navigationError?.cueIndex === cue.index ? <FailureNotice message={navigationError.failure.message} detail={navigationError.failure.detail} /> : null}
       <AnnotatedText rawText={cue.text} variant="body" inspectionMode={source.inspectionTrigger}
         analysis={prepared?.cues.find(value => value.cue.index === cue.index && value.cue.text === cue.text) ?? null}
-        annotations={prepared?.annotations ?? []} onInspect={(token, anchor) => void inspect(cue, token, anchor, { soundShown: reads(token), meaningShown: false })} />
+        annotations={prepared?.annotations ?? []} onInspect={(token, anchor) => void inspect(cue, token, anchor, around({ sound: reads(token) }))} />
     </View>) : null}
     {!vocabulary ? dictionaryFeedback : null}
     {!vocabulary && !sourceError ? <SourceCapture client={client} source={source} onChanged={() => setCaptureRefresh(value => value + 1)} /> : null}

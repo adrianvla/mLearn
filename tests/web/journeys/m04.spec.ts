@@ -64,7 +64,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
       seen.push(direction ?? 'nothing');
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // Why an answer counts as assisted is stated in plain words, never as an internal id.
-      expect(await page.locator('body').innerText()).not.toMatch(/\b(prior_disclosure|repeated_exposure)\b/);
+      expect(await page.locator('body').innerText()).not.toMatch(/\b(solution_before|shown_again)\b/);
       // Focused recall opens with per-capability ratings, so its whole-item action reads "All Fluent".
       await page.getByRole('button', { name: /^(All )?Fluent$/ }).first().click();
       // The next encounter is admitted asynchronously, so wait for it or for the end of the session.

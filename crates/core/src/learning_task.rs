@@ -154,7 +154,7 @@ pub struct TaskContract {
     /// The package's own name for the question. Its check takes it back.
     pub question: String,
     /// Knowledge disclosed by revealing the answer, including related task directions.
-    pub answer_supplied: Vec<LinkEnd>,
+    pub solution_gives_away: Vec<LinkEnd>,
     /// The link each option belongs to, by the name of the option. It is never shown with the
     /// question, because it tells which option is right.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -172,8 +172,8 @@ impl TaskContract {
     pub fn validate(&self) -> Result<(), TaskError> {
         self.response_spec.validate()?;
         let mut disclosed = BTreeSet::new();
-        let disclosure_valid = self.answer_supplied.len() <= 512
-            && self.answer_supplied.iter().all(|link| disclosed.insert(link));
+        let disclosure_valid = self.solution_gives_away.len() <= 512
+            && self.solution_gives_away.iter().all(|link| disclosed.insert(link));
         (bounded(&self.question, 16_384)
             && disclosure_valid
             && self.stands_for.keys().all(|id| self.response_spec.has_option(id))
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn historical_submit_bytes_remain_unchanged_without_a_capture() {
         // Given the original machine-consumed command used by durable receipt hashes.
-        let original = r#"{"kind":"submit","mutation":{"commandId":"c","sessionId":"s","expectedRevision":1},"response":{"encounterId":"e","grades":[{"targetId":"answer","quality":"fluent","method":"remembered","easy":false}]}}"#;
+        let original = r#"{"kind":"submit","mutation":{"commandId":"c","sessionId":"s","expectedRevision":1},"response":{"encounterId":"e","grades":[{"targetId":"answer","quality":"fluent","way":"remembered","easy":false}]}}"#;
         // When the extended protocol parses and reserializes historical self-report.
         let command: crate::ReviewCommand = serde_json::from_str(original).unwrap();
         let restored = serde_json::to_string(&command).unwrap();
@@ -279,17 +279,17 @@ mod tests {
         let key = json!("pkg:grammar/one>form");
         let valid = json!({
             "responseSpec":{"kind":"self_report"},"question":"one",
-            "answerSupplied":[key.clone()],
+            "solutionGivesAway":[key.clone()],
             "attribution":"Original package content","limitations":"Self-report only"
         });
         let mut missing = valid.clone();
-        missing.as_object_mut().unwrap().remove("answerSupplied");
+        missing.as_object_mut().unwrap().remove("solutionGivesAway");
         let mut duplicate = valid.clone();
-        duplicate["answerSupplied"] = json!([key.clone(), key.clone()]);
+        duplicate["solutionGivesAway"] = json!([key.clone(), key.clone()]);
         let mut oversized = valid.clone();
-        oversized["answerSupplied"] = json!(vec![key; 65]);
+        oversized["solutionGivesAway"] = json!(vec![key; 65]);
         let mut empty_identity = valid.clone();
-        empty_identity["answerSupplied"][0] = json!("pkg:grammar/one");
+        empty_identity["solutionGivesAway"][0] = json!("pkg:grammar/one");
         // When admitting wire descriptors.
         let accepted: Vec<_> = [valid, missing, duplicate, oversized, empty_identity]
             .into_iter()

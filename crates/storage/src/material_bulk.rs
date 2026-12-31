@@ -70,6 +70,24 @@ fn status(db: &Connection, command_id: &str) -> Result<MaterialBulkStatus, Stora
     Ok(serde_json::from_str(&document)?)
 }
 
+/// As many are kept at once.
+const JOBS: usize = 8;
+
+/// Those whose results were not released, the newest first.
+fn jobs(db: &Connection) -> Result<Vec<MaterialBulkStatus>, StorageError> {
+    let mut statement = db.prepare(
+        "SELECT document FROM material_bulk_jobs WHERE retained=1 ORDER BY rowid DESC LIMIT ?1",
+    )?;
+    let documents = statement.query_map([JOBS], |row| row.get::<_, String>(0))?;
+    documents
+        .map(|document| Ok(serde_json::from_str(&document?)?))
+        .collect()
+}
+
+fn is_running(status: &MaterialBulkStatus) -> bool {
+    status.phase == MaterialBulkPhase::Running
+}
+
 fn write_status(db: &Connection, status: &MaterialBulkStatus) -> Result<(), StorageError> {
     db.execute(
         "UPDATE material_bulk_jobs SET document=?2,retained=?3 WHERE command_id=?1",
@@ -93,7 +111,7 @@ fn retained(status: &MaterialBulkStatus) -> Result<(), StorageError> {
 
 fn running(status: &MaterialBulkStatus) -> Result<(), StorageError> {
     retained(status)?;
-    if status.phase != MaterialBulkPhase::Running {
+    if !is_running(status) {
         return Err(StorageError::Conflict);
     }
     Ok(())
@@ -277,18 +295,13 @@ impl ProfileStore {
                 ));
             }
         };
-        let (jobs, retained_items, active): (u32, u32, u32) = tx.query_row(
-            "SELECT COUNT(*),COALESCE(SUM(json_extract(document,'$.total')),0),
-             COALESCE(SUM(json_extract(document,'$.phase')='running'),0)
-             FROM material_bulk_jobs WHERE retained=1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )?;
+        let jobs = jobs(&tx)?;
+        let retained_items: u32 = jobs.iter().map(|job| job.total).sum();
         if total == 0
             || total > 1_000_000
-            || jobs >= 8
+            || jobs.len() >= JOBS
             || retained_items > 1_000_000 - total
-            || active != 0
+            || jobs.iter().any(is_running)
         {
             return Err(StorageError::Invalid(
                 "Bulk work requires a nonempty selection, available result capacity and no active operation".into(),
@@ -342,13 +355,7 @@ impl ProfileStore {
 
     /// The newest first: it is the one the learner may want to take back.
     pub fn material_bulk_jobs(&self) -> Result<Vec<MaterialBulkStatus>, StorageError> {
-        let mut statement = self.connection.prepare(
-            "SELECT document FROM material_bulk_jobs WHERE retained=1 ORDER BY rowid DESC LIMIT 8",
-        )?;
-        let documents = statement.query_map([], |row| row.get::<_, String>(0))?;
-        documents
-            .map(|document| Ok(serde_json::from_str(&document?)?))
-            .collect()
+        jobs(&self.connection)
     }
 
     pub fn next_material_bulk_item(
@@ -667,11 +674,7 @@ impl ProfileStore {
             | MaterialBulkPhase::Cancelled
             | MaterialBulkPhase::Interrupted => {}
         }
-        let active: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM material_bulk_jobs WHERE retained=1 AND json_extract(document,'$.phase')='running')",
-            [], |row| row.get(0),
-        )?;
-        if active {
+        if jobs(&tx)?.iter().any(is_running) {
             return Err(StorageError::Conflict);
         }
         tx.execute(
@@ -776,16 +779,7 @@ impl ProfileStore {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let jobs = {
-            let mut statement = tx.prepare(
-                "SELECT document FROM material_bulk_jobs WHERE retained=1 AND json_extract(document,'$.phase')='running' LIMIT 8",
-            )?;
-            statement
-                .query_map([], |row| row.get::<_, String>(0))?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        for document in jobs {
-            let mut current: MaterialBulkStatus = serde_json::from_str(&document)?;
+        for mut current in jobs(&tx)?.into_iter().filter(is_running) {
             current.phase = MaterialBulkPhase::Interrupted;
             write_status(&tx, &current)?;
         }

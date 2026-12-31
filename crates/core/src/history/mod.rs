@@ -9,6 +9,7 @@ mod lineage;
 mod names;
 mod need;
 mod reader;
+mod scaffold;
 mod standing;
 
 pub use event::*;
@@ -16,9 +17,10 @@ pub use lineage::Lineage;
 pub use names::{Dot, End, EventId, Link, LinkEnd, LinkUse, Place, WritingTag};
 pub use need::{All, Any, Need};
 pub use reader::{
-    LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, Told, meetings, settled,
+    Finding, LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, meetings, settled,
     statements,
 };
+pub use scaffold::{Scaffold, ScaffoldKind, Share, ShownScaffold, given_away};
 pub use standing::{KnowledgeState, Mark, Standing};
 
 /// One event, as text.

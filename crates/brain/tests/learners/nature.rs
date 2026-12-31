@@ -190,7 +190,7 @@ fn planted(land: &Land, dice: &mut Dice) -> (usize, usize, f64) {
     let kind = if dice.chance(0.5) { "heard" } else { "read" };
     let mut early: Vec<usize> = (0..land.spots.len())
         .filter(|&at| land.kinds[land.spots[at].kind] == kind)
-        .filter(|at| !land.pairs.contains_key(at) && !land.old.contains_key(at))
+        .filter(|at| !land.confusions.contains_key(at) && !land.old.contains_key(at))
         .take(10)
         .collect();
     dice.shuffle(&mut early);

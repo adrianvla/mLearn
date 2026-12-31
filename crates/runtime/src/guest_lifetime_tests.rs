@@ -120,9 +120,9 @@ fn tap_on_first_word(executor: &RuntimeExecutor, source: &SourceRecord) -> (Valu
     assert_eq!(analysis["type"], "analysis", "{analysis}");
     let word = &analysis["batch"]["cues"][0]["tokens"][0]["candidates"][0];
     let tap = json!({
-        "commandId": "held-tap", "link": word["link"], "said": "known", "at": "watch",
+        "commandId": "held-tap", "link": word["link"], "said": "known", "environment": "watch",
         "cue": [], "minutesEast": 60,
-        "thing": {"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false},
+        "thing": {"place": [0, 1], "candidates": [word], "scaffolds": []},
         "met": {"packageId": source.package_id, "expectedRevision": null,
             "item": word["item"], "seen": word["seen"]},
     });

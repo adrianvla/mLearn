@@ -1,5 +1,6 @@
 #[path = "support/review.rs"]
 pub mod support;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{
     history::{Got, Judge, KnowledgeState},
     *,
@@ -13,7 +14,7 @@ fn typed(store: &mut ProfileStore) -> (ReviewAdmission, ReviewSession) {
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
         question: "one".into(),
         stands_for: Default::default(),
-        answer_supplied: item
+        solution_gives_away: item
             .probe
             .targets
             .iter()
@@ -200,7 +201,7 @@ fn the_package_judges_a_typed_answer_until_the_learner_corrects_it() {
         assert!(found[0].corrected && !found[0].undone);
         assert!(matches!(
             &found[0].what,
-            Told::Answered {
+            EvidenceKind::Answered {
                 got: Got::Wrong,
                 judge: Judge::Learner,
                 ..
@@ -254,7 +255,7 @@ fn revealing_before_capture_keeps_accepted_answers_unassessed() {
     assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     let found = evidence(&store, "meaning");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].what, Told::Given);
+    assert_eq!(found[0].what, EvidenceKind::Given);
 }
 
 #[test]
@@ -290,7 +291,7 @@ fn captured_unrated_response_closes_unanswered_disclosure_between_sessions() {
         practice(std::slice::from_ref(&item)),
     );
     // Then a missing self-report rating cannot turn an answered task into disclosure debt.
-    assert!(next.encounter.unwrap().conditions.assistance.is_empty());
+    assert!(next.encounter.unwrap().conditions.scaffolds.is_empty());
 }
 
 #[test]
@@ -300,7 +301,7 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let mut first = admission(&mut store, "first");
     first.probe.targets.retain(|row| row.id == "reading");
-    first.probe.supplied = vec![tested("stable", "meaning")];
+    first.probe.given_away = vec![tested("stable", "meaning")];
     let first_session = start(
         &mut store,
         "first-session",
@@ -317,7 +318,7 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
     );
     let mut second = admission(&mut store, "second");
     second.probe.targets.retain(|row| row.id == "meaning");
-    // When another session admits that supplied canonical direction without Reveal.
+    // When another session admits the canonical direction it gave away without Reveal.
     let session = start(
         &mut store,
         "second-session",
@@ -331,9 +332,9 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::PriorDisclosure),
-        "An unanswered supplied cue must remain visible to admission"
+            .scaffolds
+            .contains(&ScaffoldKind::SolutionBefore),
+        "What an unanswered cue gave away must remain visible to admission"
     );
     let session = support::reveal(&mut store, &session, "second-reveal");
     submit(&mut store, &session, "second-submit");
@@ -342,23 +343,23 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
 }
 
 #[test]
-fn assistance_worked_out_and_unlisted_results_remain_unassessed() {
+fn helped_worked_out_and_unlisted_results_remain_unassessed() {
     for case in ["inspector", "source", "worked-out", "unlisted"] {
         // Given an actual captured task with one disqualifying measurement condition.
         let directory = tempfile::tempdir().unwrap();
         let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
         let (_, mut session) = typed(&mut store);
-        if let Some(assistance) = match case {
-            "inspector" => Some(ReviewAssistance::Inspector),
-            "source" => Some(ReviewAssistance::Source),
+        if let Some(scaffold) = match case {
+            "inspector" => Some(ScaffoldKind::Inspector),
+            "source" => Some(ScaffoldKind::Source),
             _ => None,
         } {
             session = store
                 .review_apply(
-                    &ReviewCommand::Assistance {
-                        mutation: mutation(&session, "assistance"),
+                    &ReviewCommand::Scaffold {
+                        mutation: mutation(&session, "scaffolds"),
                         encounter_id: session.encounter.as_ref().unwrap().id.clone(),
-                        assistance,
+                        scaffold,
                     },
                     99,
                 )
@@ -376,7 +377,7 @@ fn assistance_worked_out_and_unlisted_results_remain_unassessed() {
         session = reveal(&mut store, &session);
         let mut response = captured_response(&session);
         if case == "worked-out" {
-            response.grades[0].method = ResponseMethod::WorkedOut;
+            response.grades[0].way = history::Way::WorkedOut;
         }
         // When a Fluent retrospective rating accompanies that captured response.
         store

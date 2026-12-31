@@ -499,10 +499,10 @@ fn document_capture_returns_the_original_duplicate_passage_and_rejects_changed_o
     assert_eq!(encounter["source"], anchor);
     call(
         &mut runtime,
-        json!({"type":"review","command":{"kind":"assistance","mutation":{
-            "commandId":"document-source-assistance","sessionId":session["id"],
+        json!({"type":"review","command":{"kind":"scaffold","mutation":{
+            "commandId":"document-source-scaffolds","sessionId":session["id"],
             "expectedRevision":session["revision"]
-        },"encounterId":encounter["id"],"assistance":"source"}}),
+        },"encounterId":encounter["id"],"scaffold":"source"}}),
     );
     let review_return = call(
         &mut runtime,
@@ -711,9 +711,9 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
     assert_eq!(resumed["session"]["encounter"], session["encounter"]);
     call(
         &mut runtime,
-        json!({"type":"review","command":{"kind":"assistance","mutation":{
-        "commandId":"image-source-assistance","sessionId":session["id"],"expectedRevision":session["revision"],
-    },"encounterId":session["encounter"]["id"],"assistance":"source"}}),
+        json!({"type":"review","command":{"kind":"scaffold","mutation":{
+        "commandId":"image-source-scaffolds","sessionId":session["id"],"expectedRevision":session["revision"],
+    },"encounterId":session["encounter"]["id"],"scaffold":"source"}}),
     );
     let review_return = call(
         &mut runtime,

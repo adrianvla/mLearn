@@ -484,11 +484,11 @@ pub enum Request {
         query: crate::EvidenceQuery,
     },
     Meet {
-        meeting: crate::Meeting,
+        meeting: crate::MeetingReport,
     },
     /// A meeting that goes on, as far as it went. `Meet` with the same command ends it.
     KeepMeeting {
-        meeting: crate::Meeting,
+        meeting: crate::MeetingReport,
     },
     /// Saves the meetings that were still going on when the app was last ended.
     SaveKeptMeetings,

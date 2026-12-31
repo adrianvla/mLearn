@@ -1,10 +1,10 @@
 //! What one saved event says, read by the rules of the core and never by rules of its own.
 use crate::curve::Grade;
 use crate::index::{Index, LinkId, Tree};
-use crate::trouble::weight;
+use crate::mix_up::weight;
 use mlearn_core::history::{
-    All, Answer, Any, Change, Event, EventId, Got, Judge, LinkEnd, Need, Outcome, Place, Record,
-    Response, Said, Share, Statement, Told, Way, statements,
+    All, Answer, Any, Change, Event, EventId, Finding, Got, Judge, LinkEnd, Need, Outcome, Place,
+    Record, Response, Said, Share, Statement, Way, statements,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +32,7 @@ pub(crate) struct Trial {
 impl Trial {
     /// Right, but by working it out or by luck.
     pub fn is_not_remembered(&self) -> bool {
-        self.right >= 1.0 && matches!(self.way, Some(Way::Worked | Way::Lucky))
+        self.right >= 1.0 && matches!(self.way, Some(Way::WorkedOut | Way::Lucky))
     }
 }
 
@@ -219,7 +219,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
             .or_insert_with_key(|link| statements(link, &index.names, &about));
     }
     let mut single = BTreeSet::new();
-    let is_mixed = parts.len() > 1 && answer.aid.as_ref().is_some_and(|aid| !aid.is_empty());
+    let is_mixed = parts.len() > 1 && answer.is_helped(None);
     for (number, part) in parts.iter().enumerate() {
         let Some((grade, right)) = graded(part.got) else {
             continue;
@@ -241,7 +241,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
             grade,
             right,
             judge: part.judge,
-            way: part.way.filter(|way| *way != Way::Recalled),
+            way: part.way.filter(|way| *way != Way::Remembered),
             options: options(response),
             took: took.map(f64::from),
         };
@@ -259,7 +259,7 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
                 continue;
             };
             (trial.grade, trial.right, trial.judge) = (grade, right, outcome.judge);
-            trial.way = outcome.way.filter(|way| *way != Way::Recalled);
+            trial.way = outcome.way.filter(|way| *way != Way::Remembered);
             if right < 1.0 {
                 if matches!(response, Some(Response::Made(_))) {
                     evidence.made.push(first);
@@ -325,9 +325,9 @@ fn told_alone(
 
 /// The result of the most reliable judge.
 fn best(told: Option<&Vec<Statement>>) -> Option<&Outcome> {
-    told?.iter().find_map(|statement| match &statement.told {
-        Told::Result { outcomes, .. } => outcomes.first(),
-        Told::Joint(_) | Told::Said(_) | Told::Given => None,
+    told?.iter().find_map(|statement| match &statement.finding {
+        Finding::Result { outcomes, .. } => outcomes.first(),
+        Finding::Joint(_) | Finding::Said(_) | Finding::Given => None,
     })
 }
 
@@ -343,14 +343,16 @@ fn grow(need: &Need, told: &ToldOf, index: &mut Index) -> Tree {
 }
 
 fn help(told: Option<&Vec<Statement>>) -> Option<Share> {
-    let shares = told?.iter().filter_map(|statement| match &statement.told {
-        Told::Given => Some(Share::All),
-        Told::Joint(outcome) => outcome.help.flatten(),
-        Told::Result { outcomes, .. } => {
-            outcomes.first().and_then(|outcome| outcome.help.flatten())
-        }
-        Told::Said(_) => None,
-    });
+    let shares = told?
+        .iter()
+        .filter_map(|statement| match &statement.finding {
+            Finding::Given => Some(Share::All),
+            Finding::Joint(outcome) => outcome.help.flatten(),
+            Finding::Result { outcomes, .. } => {
+                outcomes.first().and_then(|outcome| outcome.help.flatten())
+            }
+            Finding::Said(_) => None,
+        });
     shares.max()
 }
 

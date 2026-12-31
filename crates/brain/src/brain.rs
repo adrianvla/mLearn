@@ -77,13 +77,16 @@ impl Brain {
     pub fn new(map: &Map) -> Self {
         let index = Index::new(map);
         let state = State::new(&index);
-        let pairs = map.pairs.iter().filter_map(|pair| {
-            let (one, other) = (index.names.same(&pair.one), index.names.same(&pair.other));
+        let confusions = map.confusions.iter().filter_map(|confusion| {
+            let (one, other) = (
+                index.names.same(&confusion.one),
+                index.names.same(&confusion.other),
+            );
             let key = (one.min(other).clone(), one.max(other).clone());
-            Some((key, pair.confuses?.clamp(0.0, 0.9)))
+            Some((key, confusion.confuses?.clamp(0.0, 0.9)))
         });
         Self {
-            confuses: pairs.collect(),
+            confuses: confusions.collect(),
             index,
             log: Vec::new(),
             places: HashMap::new(),
@@ -135,7 +138,7 @@ impl Brain {
                 self.define(def);
                 None
             }
-            Event::Met(met) => {
+            Event::Meeting(met) => {
                 let edits = self.edits.get(&record.id).map_or(&[][..], Vec::as_slice);
                 let at = record.event.moment(|_| true);
                 self.meetings.take(&record.id, met, at, edits);
@@ -286,12 +289,12 @@ impl Brain {
         let Some(info) = self.index.links.get(link) else {
             return Vec::new();
         };
-        let routes = info.routes.iter().map(|&at| &self.index.routes[at]);
-        let ready = routes.filter(|route| {
-            let mut from = route.from.iter();
+        let inferences = info.inferences.iter().map(|&at| &self.index.inferences[at]);
+        let ready = inferences.filter(|inference| {
+            let mut from = inference.from.iter();
             from.all(|&from| self.state.record(from).is_some_and(|own| own.weight > 0.0))
         });
-        let links: BTreeSet<_> = ready.flat_map(|route| &route.from).collect();
+        let links: BTreeSet<_> = ready.flat_map(|inference| &inference.from).collect();
         links
             .into_iter()
             .map(|&from| self.index.links[from].name.clone())

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import type { Meeting } from '@mlearn/contracts';
+import type { MeetingReport } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { MeetingRecorder } from './recorder';
 
@@ -13,7 +13,7 @@ export function useMeetings(client: RuntimeClient | null): MeetingRecorder {
     current.current = client;
     const recorder = useRef<MeetingRecorder>(undefined);
     if (!recorder.current) {
-        let waiting: { readonly meeting: Meeting; readonly over: boolean }[] = [];
+        let waiting: { readonly meeting: MeetingReport; readonly over: boolean }[] = [];
         let sending: Promise<void> = Promise.resolve();
         recorder.current = new MeetingRecorder((prepared, command, over) => {
             const active = current.current;

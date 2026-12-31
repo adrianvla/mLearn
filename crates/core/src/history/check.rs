@@ -1,7 +1,7 @@
 //! The one check every event passes, whether made here, imported or received.
 use super::{
-    Act, Aid, Answer, Change, Choice, Def, END_OF_TIME, Edit, Event, MAX_EVENT_BYTES, Met, Origin,
-    Pick, Refused, Response, Said, Say, Shown, Stamp, Understood,
+    Act, Answer, Change, Choice, Def, END_OF_TIME, Edit, Event, MAX_EVENT_BYTES, Meeting, Origin,
+    Pick, Refused, Response, Said, Say, ScaffoldKind, Shown, ShownScaffold, Stamp, Understood,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -62,7 +62,7 @@ impl Event {
         }
         match self {
             Self::Answer(answer) => answer.check(),
-            Self::Met(met) => met.check(),
+            Self::Meeting(met) => met.check(),
             Self::Say(say) => say.check(),
             Self::Edit(edit) => edit.check(),
             Self::Pick(pick) => pick.check(),
@@ -99,11 +99,9 @@ fn check_shown(shown: &Shown) -> Checked {
     )
 }
 
-fn check_aid(aid: &[Aid]) -> Checked {
-    want(
-        aid.iter().all(|aid| !aid.what.is_empty()),
-        "help has a name",
-    )
+fn check_scaffolds(shown: &[ShownScaffold]) -> Checked {
+    let mut kinds = shown.iter().map(|shown| &shown.scaffold.kind);
+    want(kinds.all(ScaffoldKind::is_named), "a scaffold has a name")
 }
 
 fn check_response(response: &Response) -> Checked {
@@ -124,7 +122,10 @@ fn check_response(response: &Response) -> Checked {
 impl Answer {
     fn check(&self) -> Checked {
         match &self.origin {
-            Origin::Device(_) => want(self.aid.is_some(), "an answer says what help there was")?,
+            Origin::Device(_) => want(
+                self.scaffolds.is_some(),
+                "an answer says what help there was",
+            )?,
             Origin::Import(import) => {
                 want(!import.key.is_empty(), "an import names its record")?;
                 want((0..END_OF_TIME).contains(&import.t), "no such date")?;
@@ -135,7 +136,10 @@ impl Answer {
                 )?;
             }
         }
-        want(!self.at.is_empty(), "an answer says where it happened")?;
+        want(
+            self.environment.is_named(),
+            "an answer says where it happened",
+        )?;
         want(
             self.parts.is_empty() || !self.rel.is_empty(),
             "an answer names its packages",
@@ -146,7 +150,7 @@ impl Answer {
             "a question needs its task",
         )?;
         self.cue.iter().try_for_each(check_shown)?;
-        check_aid(self.aid.as_deref().unwrap_or_default())?;
+        check_scaffolds(self.scaffolds.as_deref().unwrap_or_default())?;
         self.resp.iter().try_for_each(check_response)?;
         want(
             self.ms
@@ -166,13 +170,13 @@ impl Answer {
     }
 }
 
-impl Met {
+impl Meeting {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.from.id.is_empty(),
+            self.environment.is_named() && !self.from.id.is_empty(),
             "a meeting names its source",
         )?;
-        check_aid(&self.aid)?;
+        check_scaffolds(&self.scaffolds)?;
         want(
             self.runs
                 .iter()
@@ -238,11 +242,11 @@ impl Met {
 impl Say {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.rel.is_empty(),
+            self.environment.is_named() && !self.rel.is_empty(),
             "a statement says where and with what",
         )?;
         self.cue.iter().try_for_each(check_shown)?;
-        check_aid(&self.aid)?;
+        check_scaffolds(&self.scaffolds)?;
         want(!self.said.on().is_empty(), "a statement is about a link")?;
         match &self.said {
             Said::Hook { text, .. } => want(!text.is_empty(), "a hook has words"),
@@ -281,10 +285,10 @@ impl Edit {
                 parts.iter().all(|part| part.was <= answer.parts.len()),
                 "no such part",
             ),
-            (Change::Replace { .. }, Event::Met(_) | Event::Say(_) | Event::Pick(_)) => {
+            (Change::Replace { .. }, Event::Meeting(_) | Event::Say(_) | Event::Pick(_)) => {
                 want(false, "only an answer has parts")
             }
-            (Change::Choose { entry, on }, Event::Met(met)) => {
+            (Change::Choose { entry, on }, Event::Meeting(met)) => {
                 let candidates = met.occ.get(*entry).map_or(0, |entry| entry.cand.len());
                 want(on.iter().all(|&n| n < candidates), "no such candidate")
             }
@@ -293,7 +297,7 @@ impl Edit {
             }
             (
                 Change::Undo | Change::Erase,
-                Event::Answer(_) | Event::Met(_) | Event::Say(_) | Event::Pick(_),
+                Event::Answer(_) | Event::Meeting(_) | Event::Say(_) | Event::Pick(_),
             ) => Ok(()),
         }
     }
@@ -302,7 +306,7 @@ impl Edit {
 impl Pick {
     fn check(&self) -> Checked {
         want(
-            !self.at.is_empty() && !self.rule.is_empty(),
+            self.environment.is_named() && !self.rule.is_empty(),
             "a pick says where and by which rule",
         )?;
         want(

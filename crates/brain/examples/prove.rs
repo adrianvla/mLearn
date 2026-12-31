@@ -13,6 +13,7 @@ mod learners;
 use bench::models::{Average, LastAnswer, Model, Overdue, Part, Study};
 use judge::*;
 use mlearn_brain::Brain;
+use mlearn_core::Environment;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -374,8 +375,8 @@ fn show_speed() {
         .take(2_000)
         .map(|link| learners::probes::typed(&map, link))
         .collect();
-    let review = mlearn_brain::Setting {
-        at: "review".to_owned(),
+    let review = mlearn_brain::Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     };
     let mut slowest = 0.0_f64;

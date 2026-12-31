@@ -1,6 +1,10 @@
 #[path = "support/review.rs"]
 pub mod support;
-use mlearn_core::{history::KnowledgeState, *};
+use mlearn_core::history::ScaffoldKind;
+use mlearn_core::{
+    history::{self, KnowledgeState},
+    *,
+};
 use mlearn_storage::ProfileStore;
 use support::*;
 
@@ -50,7 +54,7 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         ReviewMode::Continuous { package_id: None },
     );
 
-    // When the final authored reference is removed and the profile restarts.
+    // When the final authored reference is removed for good and the profile restarts.
     store
         .remove_material(&MaterialRemove {
             command_id: "remove-audio-card".into(),
@@ -59,6 +63,11 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         })
         .unwrap();
     drop(store);
+    // Until then the removal could be undone, and that alone would keep the bytes.
+    let month = 30 * 24 * 60 * 60;
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute("UPDATE material_removals SET removed_at=removed_at-?1", [month])
+        .unwrap();
     let store = ProfileStore::open(&path).unwrap();
 
     // Then the exact admitted encounter/source and required bytes remain recoverable.
@@ -151,7 +160,7 @@ fn pause_interrupts_only_nonterminal_audio_and_resume_retains_exact_conditions()
 }
 
 #[test]
-fn audio_replay_and_assistance_never_become_unassisted_assessment() {
+fn audio_replay_and_help_never_become_unhelped_assessment() {
     // Given an audio encounter whose actual delivery is interrupted then replayed.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -192,7 +201,7 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
             .as_ref()
             .unwrap()
             .conditions
-            .exposure_count,
+            .times_shown,
         2
     );
     assert!(
@@ -201,8 +210,8 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::RepeatedExposure)
+            .scaffolds
+            .contains(&ScaffoldKind::ShownAgain)
     );
     let session = reveal(&mut store, &session, "reveal");
     // When the learner self-reports Fluent after replay.
@@ -241,7 +250,7 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         .session;
     let session = reveal(&mut store, &session, "reveal");
     let mut report = response(&session, Some(AttemptQuality::Fluent));
-    report.grades[0].method = ResponseMethod::WorkedOut;
+    report.grades[0].way = history::Way::WorkedOut;
     report.grades[1].quality = None;
     // When mixed outcomes are committed.
     let session = store
@@ -286,8 +295,8 @@ fn unfinished_disclosure_survives_switching_sessions() {
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::PriorDisclosure)
+            .scaffolds
+            .contains(&ScaffoldKind::SolutionBefore)
     );
     // Then the unfinished task remains exact.
     assert_eq!(store.review_sessions().unwrap().len(), 2);

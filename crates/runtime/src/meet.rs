@@ -1,8 +1,11 @@
 //! What was in front of the learner, looked up and replayed. It never says what they know.
-use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
+use crate::{Installed, Runtime, execution::Failure, items::Met};
 use mlearn_core::{
-    Candidate, Meeting, MetThing,
-    history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Shown, Span},
+    Candidate, MeetingReport, MetThing,
+    history::{
+        Act, Dot, Event, EventId, LinkEnd, Meeting, Occurrence, Run, Scaffold, ScaffoldKind, Share,
+        Shown, ShownScaffold, Span,
+    },
     package::{Item, ItemLink},
 };
 use mlearn_storage::Clock;
@@ -45,29 +48,63 @@ fn ends<'a>(
 /// item that is not at hand any more is left out.
 fn item_of(package: &Installed, thing: &MetThing) -> Option<Arc<Item>> {
     let found = thing.candidates.first()?;
-    package.items.at_hand(&Seen {
+    package.items.at_hand(&Met {
         item: found.item.clone(),
         seen: found.seen.clone(),
         hints: found.hints.clone(),
     })
 }
 
-fn aid(what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
-    (!gives.is_empty()).then(|| Aid {
-        what: what.into(),
+fn shown(kind: ScaffoldKind, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<ShownScaffold> {
+    (!gives.is_empty()).then(|| ShownScaffold {
         ms,
-        gives,
+        scaffold: Scaffold { kind, gives },
     })
+}
+
+/// What a screen draws around a word.
+#[derive(Default)]
+pub(super) struct Around {
+    sound: bool,
+    meaning: bool,
+}
+
+/// Nothing else stands there, so a report that says so is refused. Passed over, its help would
+/// count as none.
+pub(super) fn around(thing: &MetThing) -> Result<Around, Failure> {
+    let mut around = Around::default();
+    for kind in &thing.scaffolds {
+        match kind {
+            ScaffoldKind::SoundAbove => around.sound = true,
+            ScaffoldKind::MeaningBeside => around.meaning = true,
+            ScaffoldKind::Cue
+            | ScaffoldKind::Solution
+            | ScaffoldKind::SolutionBefore
+            | ScaffoldKind::Inspector
+            | ScaffoldKind::Source
+            | ScaffoldKind::ShownAgain
+            | ScaffoldKind::CardFront
+            | ScaffoldKind::Package(_)
+            | ScaffoldKind::Newer(_) => {
+                return Err(Failure::Protocol(
+                    "invalid_meeting",
+                    "This does not stand around a word".into(),
+                ));
+            }
+        }
+    }
+    Ok(around)
 }
 
 /// What was written around these words, and which links that gave away.
 pub(super) fn written_around(
     package: &Installed,
     things: &[MetThing],
-) -> Result<Vec<Aid>, Failure> {
+) -> Result<Vec<ShownScaffold>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
     for thing in things {
-        if thing.sound_shown
+        let around = around(thing)?;
+        if around.sound
             && let Some(item) = item_of(package, thing)
         {
             let language = package.items.described()?;
@@ -75,29 +112,32 @@ pub(super) fn written_around(
             sounds.extend(links.flat_map(|link| ends(link, |shown| language.is_reading(shown))));
         }
         let found = thing.candidates.first();
-        if thing.meaning_shown
+        if around.meaning
             && let Some(link) = found.and_then(|found| found.link.clone())
         {
             meanings.insert(link, Share::All);
         }
     }
-    let aids = [
-        aid("sound-above", 0, sounds),
-        aid("meaning-beside", 0, meanings),
+    let all = [
+        shown(ScaffoldKind::SoundAbove, 0, sounds),
+        shown(ScaffoldKind::MeaningBeside, 0, meanings),
     ];
-    Ok(aids.into_iter().flatten().collect())
+    Ok(all.into_iter().flatten().collect())
 }
 
 /// The open Inspector shows the whole item.
-pub(super) fn inspector(item: &Item, ms: i64) -> Option<Aid> {
+pub(super) fn inspector(item: &Item, ms: i64) -> Option<ShownScaffold> {
     let links = main_links(item);
     let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
-    aid("inspector", ms, gives)
+    shown(ScaffoldKind::Inspector, ms, gives)
 }
 
 /// Everything that showed a part of a word, and what the links of the opened words are.
-fn help(package: &Installed, meeting: &Meeting) -> Result<(Vec<Aid>, Vec<Event>), Failure> {
-    let mut aids = written_around(package, &meeting.things)?;
+fn scaffolds(
+    package: &Installed,
+    meeting: &MeetingReport,
+) -> Result<(Vec<ShownScaffold>, Vec<Event>), Failure> {
+    let mut all = written_around(package, &meeting.things)?;
     let mut meant = Vec::new();
     let manifest = &package.manifest;
     for act in &meeting.acts {
@@ -110,21 +150,21 @@ fn help(package: &Installed, meeting: &Meeting) -> Result<(Vec<Aid>, Vec<Event>)
         };
         let links = main_links(&item).into_iter();
         meant.extend(links.map(|link| link.definition(&manifest.id, &manifest.version)));
-        aids.extend(inspector(&item, i64::from(*ms)));
+        all.extend(inspector(&item, i64::from(*ms)));
     }
-    Ok((aids, meant))
+    Ok((all, meant))
 }
 
-fn event_of(meeting: &Meeting) -> EventId {
+fn event_of(meeting: &MeetingReport) -> EventId {
     EventId::of("command", &[&meeting.command_id])
 }
 
 impl Runtime {
-    fn package_met(&self, meeting: &Meeting) -> Result<&Installed, Failure> {
+    fn package_met(&self, meeting: &MeetingReport) -> Result<&Installed, Failure> {
         let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
-        if !named(&meeting.command_id, 128) || !named(&meeting.at, 64) {
-            return Err(refused("A meeting has a command and a place"));
+        if !named(&meeting.command_id, 128) {
+            return Err(refused("A meeting has a command"));
         }
         if !named(&meeting.source.id, 2_048) || meeting.source.revision.len() > 512 {
             return Err(refused("A meeting names its source"));
@@ -132,11 +172,14 @@ impl Runtime {
         if meeting.things.is_empty() || meeting.things.len() > THINGS || meeting.acts.len() > ACTS {
             return Err(refused("A meeting is about some words"));
         }
+        for thing in &meeting.things {
+            around(thing)?;
+        }
         let package = self.installed.get(&meeting.package_id);
         package.ok_or_else(|| refused("This language is not installed"))
     }
 
-    pub(super) fn keep_meeting(&self, meeting: &Meeting) -> Result<(), Failure> {
+    pub(super) fn keep_meeting(&self, meeting: &MeetingReport) -> Result<(), Failure> {
         self.package_met(meeting)?;
         let kept = self.store.keep_meeting(&event_of(meeting), meeting);
         kept.map_err(|error| Failure::Operation(error.to_string()))
@@ -154,9 +197,9 @@ impl Runtime {
         refused
     }
 
-    pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
+    pub(super) fn meet(&mut self, meeting: &MeetingReport) -> Result<(), Failure> {
         let package = self.package_met(meeting)?;
-        let (aid, meant) = help(package, meeting)?;
+        let (scaffolds, meant) = scaffolds(package, meeting)?;
         let occ = meeting.things.iter().map(|thing| {
             let (dots, cand) = match thing.candidates.as_slice() {
                 [found] => (dots(found), Vec::new()),
@@ -189,15 +232,15 @@ impl Runtime {
             z: meeting.minutes_east,
         };
         let make = |stamp| {
-            Event::Met(Met {
+            Event::Meeting(Meeting {
                 stamp,
-                at: meeting.at.clone(),
+                environment: meeting.environment.into(),
                 from: meeting.source.clone(),
                 rel,
                 writing: meeting.writing.clone(),
                 runs: run.into_iter().collect(),
                 occ,
-                aid,
+                scaffolds,
                 acts: meeting.acts.clone(),
                 lost: None,
                 quiet: None,
@@ -237,12 +280,12 @@ mod tests {
     /// Two signs: the first was opened, and the meaning of the second stood beside it.
     fn meeting(command: &str) -> Value {
         json!({"type": "meet", "meeting": {
-            "commandId": command, "packageId": "example.tide", "at": "watch",
+            "commandId": command, "packageId": "example.tide", "environment": "watch",
             "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
             "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
             "things": [
-                {"place": [0, 1], "candidates": [found("wave")], "soundShown": false, "meaningShown": false},
-                {"place": [2, 3], "candidates": [found("boat")], "soundShown": false, "meaningShown": true},
+                {"place": [0, 1], "candidates": [found("wave")], "scaffolds": []},
+                {"place": [2, 3], "candidates": [found("boat")], "scaffolds": ["meaning_beside"]},
             ],
             "acts": [{"open": {"ms": 900, "entry": 0}}, {"replay": {"ms": 3_000, "source": [61_000, 64_000]}}],
         }})
@@ -275,21 +318,21 @@ mod tests {
         let db = rusqlite::Connection::open(&path).expect("the file");
         let body: String = db
             .query_row(
-                "SELECT body FROM event WHERE body LIKE '%met/1%'",
+                "SELECT body FROM event WHERE body LIKE '%meeting/1%'",
                 [],
                 |r| r.get(0),
             )
             .expect("one meeting");
         let body: Value = serde_json::from_str(&body).expect("an event");
-        let aid = body["aid"].as_array().expect("help");
-        let what: Vec<_> = aid
+        let shown = body["scaffolds"].as_array().expect("help");
+        let kinds: Vec<_> = shown
             .iter()
-            .map(|aid| aid["what"].as_str().unwrap())
+            .map(|shown| shown["scaffold"]["kind"].as_str().unwrap())
             .collect();
-        assert_eq!(what, ["meaning-beside", "inspector"]);
-        assert_eq!(aid[0]["gives"], json!({"tide:means/boat>idea": "all"}));
+        assert_eq!(kinds, ["meaning_beside", "inspector"]);
+        assert_eq!(shown[0]["scaffold"]["gives"], json!({"tide:means/boat>idea": "all"}));
         assert_eq!(
-            aid[1]["gives"],
+            shown[1]["scaffold"]["gives"],
             json!({"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"})
         );
     }
@@ -306,7 +349,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 1,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 2,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
@@ -331,7 +374,7 @@ mod tests {
         met["meeting"]["packageId"] = json!("example.bells");
         met["meeting"]["acts"] = json!([]);
         met["meeting"]["things"] = json!([{"place": [0, 5], "candidates": [word],
-            "soundShown": true, "meaningShown": false}]);
+            "scaffolds": ["sound_above"]}]);
         assert_eq!(send(&app, &met)["type"], "met");
         drop(app);
         let db = rusqlite::Connection::open(folder.path().join("profile.sqlite3")).expect("the file");
@@ -339,8 +382,8 @@ mod tests {
             .query_row("SELECT body FROM event", [], |row| row.get(0))
             .expect("one meeting");
         let body: Value = serde_json::from_str(&body).expect("an event");
-        let given = json!([{"what": "sound-above", "ms": 0, "gives": {"bells:read/tower>sound": "all"}}]);
-        assert_eq!(body["aid"], given);
+        let given = json!([{"ms": 0, "scaffold": {"kind": "sound_above", "gives": {"bells:read/tower>sound": "all"}}}]);
+        assert_eq!(body["scaffolds"], given);
     }
 
     #[test]
@@ -390,6 +433,7 @@ mod tests {
         let app = open(folder.path());
         for (field, value) in [
             ("things", json!([])),
+            ("things", json!([{"place": [0, 1], "candidates": [found("wave")], "scaffolds": ["picture"]}])),
             ("packageId", json!("not.installed")),
             ("commandId", json!("")),
             ("acts", json!([{"open": {"ms": 1, "entry": 7}}])),

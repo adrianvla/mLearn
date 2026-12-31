@@ -1,13 +1,17 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    Ability, Ask, Brain, Cause, Goal, Map, NOTHING, Pair, Probe, Route, Setting, Trait,
+    AbilityFacts, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, Moment, NOTHING, Probe,
+    Trait,
 };
-use mlearn_core::history::{
-    Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Share, Standing, statements,
+use mlearn_core::{
+    Environment,
+    history::{
+        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Scaffold, ScaffoldKind, Share,
+        Standing, statements,
+    },
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 const DAY: i64 = 86_400_000;
 const START: i64 = 1_700_000_000_000;
@@ -22,7 +26,7 @@ fn map() -> Map {
     let mut map = Map::default();
     for word in 0..60 {
         for kind in ["heard", "read", "found"] {
-            let ability = Ability {
+            let ability = AbilityFacts {
                 kind: kind.into(),
                 about: Dot::parse(&format!("w{word}")).expect("a dot"),
                 rank: Some(f64::from(word) / 60.0),
@@ -31,7 +35,7 @@ fn map() -> Map {
             map.links
                 .insert(link(&format!("w{word}/{kind}>m")), ability);
         }
-        map.routes.push(Route {
+        map.inferences.push(Inference {
             to: link(&format!("w{word}/read>m")),
             from: vec![link(&format!("w{}/read>m", (word + 1) % 60))],
             kind: "part".into(),
@@ -79,9 +83,9 @@ impl Device {
         self.full(at, json!([part]), json!([]), None)
     }
 
-    fn full(&mut self, at: i64, parts: Value, aid: Value, resp: Option<Value>) -> EventId {
-        let mut event = json!({"k": "answer/1", "at": "review", "rel": {"p": "1"}, "task": "q",
-            "cue": [{"ch": "t", "v": "cue"}], "aid": aid, "parts": parts});
+    fn full(&mut self, at: i64, parts: Value, scaffolds: Value, resp: Option<Value>) -> EventId {
+        let mut event = json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
+            "cue": [{"ch": "t", "v": "cue"}], "scaffolds": scaffolds, "parts": parts});
         for part in event["parts"].as_array_mut().expect("parts") {
             if part["free"] == false {
                 part.as_object_mut().expect("a part").remove("free");
@@ -96,7 +100,7 @@ impl Device {
     fn say(&mut self, at: i64, said: Value) -> EventId {
         self.save(
             at,
-            json!({"k": "say/1", "at": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "aid": [], "said": said}),
+            json!({"k": "say/1", "environment": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "scaffolds": [], "said": said}),
         )
     }
 
@@ -105,8 +109,8 @@ impl Device {
         let occ: Vec<Value> = dots.iter().map(entry).collect();
         self.save(
             at,
-            json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"},
-                "rel": {"p": "1"}, "occ": occ, "aid": [], "acts": []}),
+            json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"},
+                "rel": {"p": "1"}, "occ": occ, "scaffolds": [], "acts": []}),
         )
     }
 
@@ -124,7 +128,7 @@ impl Device {
 fn ask(need: &str) -> Ask {
     Ask {
         need: serde_json::from_value(json!(need)).expect("a need"),
-        gives: BTreeMap::new(),
+        scaffolds: Vec::new(),
         options: 0,
         lures: Vec::new(),
     }
@@ -140,9 +144,16 @@ fn probe(need: &str, about: &str) -> Probe {
     }
 }
 
-fn review() -> Setting {
-    Setting {
-        at: "review".into(),
+fn giving(name: &str, share: Share) -> Scaffold {
+    Scaffold {
+        kind: ScaffoldKind::Inspector,
+        gives: [(link(name), share)].into(),
+    }
+}
+
+fn review() -> Moment {
+    Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     }
 }
@@ -211,7 +222,7 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     let before = device.brain();
     let at = START + 4 * DAY;
     let part = json!({"need": "w19/heard>m", "got": "right", "judge": "check",
-        "how": {"way": "worked", "by": "learner"}});
+        "how": {"way": "worked_out", "by": "learner"}});
     device.part(at, part);
     let brain = device.brain();
     let heard = brain.chance(&link("w19/heard>m"), at + DAY);
@@ -224,14 +235,16 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     for word in [30, 32, 34] {
         device.answer(at, &json!(format!("w{}/read>m", word + 1)), "right");
         let part = json!({"need": format!("w{word}/read>m"), "got": "right", "judge": "check",
-            "how": {"way": "worked", "by": "learner"}});
+            "how": {"way": "worked_out", "by": "learner"}});
         device.part(at + 1000, part);
     }
     let after = device.brain();
     let works = |brain: &Brain| {
         let habits = brain.learning().now;
         let habit = habits.iter().find(|habit| habit.about == Trait::WorksOut);
-        habit.map(|habit| habit.value).expect("one kind of route")
+        habit
+            .map(|habit| habit.value)
+            .expect("one kind of inference")
     };
     assert!(works(&after) > works(&before));
 }
@@ -249,7 +262,7 @@ fn only_real_answers_travel_and_only_one_step() {
         "w9 would need a guess about w10"
     );
     let mut alone = map();
-    alone.routes.clear();
+    alone.inferences.clear();
     let mut without = Brain::new(&alone);
     without.take_all(&device.records);
     let same = without.chance(&link("w10/read>m"), START + DAY);
@@ -267,7 +280,7 @@ fn help_proves_only_what_it_did_not_give_away() {
         let mut device = Device::default();
         let gives = share.map_or(
             json!([]),
-            |share| json!([{"what": "note", "ms": 0, "gives": {"w1/read>m": share}}]),
+            |share| json!([{"ms": 0, "scaffold": {"kind": {"package": "note"}, "gives": {"w1/read>m": share}}}]),
         );
         device.full(START, need.clone(), gives, None);
         device
@@ -307,8 +320,8 @@ fn meeting_and_hovering_change_nothing() {
     let before = device.brain().chance(&link("w1/read>m"), at + DAY);
     device.save(
         at,
-        json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
-            "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "aid": [],
+        json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
+            "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "scaffolds": [],
             "acts": [{"hover": {"ms": 10, "entry": 0, "lasted": 900}}]}),
     );
     assert_eq!(device.brain().chance(&link("w1/read>m"), at + DAY), before);
@@ -337,7 +350,7 @@ fn the_same_events_give_the_same_numbers_in_any_order() {
     device.change(at + 6, &slip, fixed);
     let erased = device.answer(at + 7, &json!("w7/read>m"), "wrong");
     device.change(at + 8, &erased, json!("erase"));
-    let helped = json!([{"what": "hint", "ms": 0, "gives": {"w8/read>m": "part"}}]);
+    let helped = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"w8/read>m": "part"}}}]);
     let part = json!([{"need": "w8/read>m", "got": "right", "judge": "check"}]);
     device.full(at + 9, part, helped, None);
 
@@ -417,8 +430,8 @@ fn an_interruption_must_be_worth_it() {
         .map(|word| probe(&format!("w{word}/read>m"), &format!("w{word}")))
         .collect();
     let now = START + 60 * DAY;
-    let film = Setting {
-        at: "watch".into(),
+    let film = Moment {
+        environment: Environment::Watch,
         interruption: 3.0,
     };
     assert!(!brain.next(&probes, &[], &review(), now, 1).ask.is_empty());
@@ -430,7 +443,7 @@ fn fitting_parts_are_asked_together_and_a_spoiler_is_not() {
     let brain = Device::default().brain();
     let (read, heard) = (probe("w1/read>m", "w1"), probe("w1/heard>m", "w1"));
     let mut telling = heard.clone();
-    telling.ask.gives.insert(link("w1/read>m"), Share::All);
+    telling.ask.scaffolds.push(giving("w1/read>m", Share::All));
     let next = |probes: &[Probe]| brain.next(probes, &[], &review(), START, 1).ask;
     assert_eq!(next(&[read.clone(), heard]), [0, 1]);
     assert_eq!(next(&[read, telling]).len(), 1);
@@ -509,8 +522,11 @@ fn a_mix_up_is_found_and_named_as_the_cause() {
         (&link("w1/read>m"), &link("w2/read>m"))
     );
     assert!(first.chance > 0.5);
-    let trouble = &brain.troubles(START + 30 * DAY)[0];
-    assert!(matches!(&trouble.cause, Cause::MixUp { .. }), "{trouble:?}");
+    let leech = &brain.leeches()[0];
+    assert!(
+        matches!(&leech.reason, LeechReason::MixUp { .. }),
+        "{leech:?}"
+    );
 }
 
 #[test]
@@ -546,9 +562,9 @@ fn the_learners_own_word_counts_at_once_and_can_be_taken_back() {
 }
 
 #[test]
-fn a_warned_pair_needs_less_proof() {
+fn a_warned_confusion_needs_less_proof() {
     let mut warned = map();
-    warned.pairs.push(Pair {
+    warned.confusions.push(Confusion {
         one: link("w2/found>m"),
         other: link("w1/found>m"),
         kind: "alike".into(),
@@ -590,7 +606,7 @@ fn parts_worked_out_together_leave_memory_alone_too() {
     let before = device.brain();
     let at = START + 4 * DAY;
     let part = json!({"need": {"all": ["w18/heard>m", "w19/heard>m"]}, "got": "right",
-        "judge": "check", "how": {"way": "worked", "by": "learner"}});
+        "judge": "check", "how": {"way": "worked_out", "by": "learner"}});
     device.part(at, part);
     let after = device.brain();
     for name in ["w18/heard>m", "w19/heard>m", "w17/heard>m"] {
@@ -604,7 +620,7 @@ fn parts_worked_out_together_leave_memory_alone_too() {
 fn an_alternative_that_was_given_away_proves_none_of_the_others() {
     let mut device = Device::default();
     let need = json!({"any": ["w1/read>m", "w1/heard>m", "w1/found>m"]});
-    let gives = json!([{"what": "hint", "ms": 0, "gives": {"w1/read>m": "all"}}]);
+    let gives = json!([{"ms": 0, "scaffold": {"kind": {"package": "hint"}, "gives": {"w1/read>m": "all"}}}]);
     let part = json!([{"need": need, "got": "right", "judge": "check"}]);
     device.full(START, part, gives, None);
     let brain = device.brain();
@@ -684,8 +700,8 @@ fn the_time_of_a_corrected_slip_says_nothing_about_speed() {
     let after = |ms: u32| {
         let mut device = Device::default();
         let timed = |word: usize, ms: u32| {
-            json!({"k": "answer/1", "at": "review", "rel": {"p": "1"}, "task": "q",
-                "cue": [{"ch": "t", "v": "cue"}], "aid": [], "ms": {"answered": ms},
+            json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q",
+                "cue": [{"ch": "t", "v": "cue"}], "scaffolds": [], "ms": {"answered": ms},
                 "parts": [{"need": format!("w{word}/read>m"), "got": "wrong", "judge": "self"}]})
         };
         for word in 0..5 {
@@ -728,7 +744,7 @@ fn a_hint_between_two_parts_counts_for_the_later_one() {
     let parts = json!([
         {"need": "w1/read>m", "got": "right", "judge": "check", "ms": 1_000},
         {"need": any, "got": "right", "judge": "check", "ms": 5_000}]);
-    let hint = json!([{"what": "hint", "ms": 3_000, "gives": {"w1/read>m": "all"}}]);
+    let hint = json!([{"ms": 3_000, "scaffold": {"kind": {"package": "hint"}, "gives": {"w1/read>m": "all"}}}]);
     device.full(START, parts, hint, None);
     let brain = device.brain();
     let answers = |name: &str| brain.chance(&link(name), START + DAY).why.answers;
@@ -750,7 +766,7 @@ fn working_something_out_raises_no_memory_at_any_time() {
     let before = device.brain();
     for turn in 1..6 {
         let part = json!({"need": "w30/read>m", "got": "right", "judge": "check",
-            "how": {"way": "worked", "by": "learner"}});
+            "how": {"way": "worked_out", "by": "learner"}});
         device.part(at + turn * 60_000, part);
     }
     let after = device.brain();
@@ -811,12 +827,12 @@ fn a_part_comes_along_at_any_price_only_where_nothing_is_interrupted() {
     along.minutes = 2_000.0;
     let probes = [probe("w1/read>m", "w1"), along];
     let asked = |interruption: f64| {
-        let setting = Setting {
-            at: "reader".into(),
+        let moment = Moment {
+            environment: Environment::Reader,
             interruption,
         };
         let now = START + 40 * DAY;
-        brain.next(&probes, &goal, &setting, now, 1).ask
+        brain.next(&probes, &goal, &moment, now, 1).ask
     };
     assert_eq!((asked(0.0), asked(0.01)), (vec![0, 1], vec![0]));
 }
@@ -849,8 +865,8 @@ fn review_goes_on_while_anything_helps_and_then_ends() {
     }
     println!("asked {asked}, {not_worth_its_minutes} of them not worth their minutes");
     assert!(not_worth_its_minutes > 0);
-    let film = Setting {
-        at: "watch".into(),
+    let film = Moment {
+        environment: Environment::Watch,
         interruption: 0.5,
     };
     let start = START + 13 * DAY;
@@ -865,7 +881,7 @@ fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
     for ability in map.links.values_mut() {
         ability.rank = None;
     }
-    map.routes.clear();
+    map.inferences.clear();
     let next = |map: &Map, records: &[Record]| {
         let mut brain = Brain::new(map);
         brain.take_all(records);
@@ -907,7 +923,7 @@ fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
 #[test]
 fn a_goal_needs_each_of_its_links_on_the_day_and_what_is_met_until_then() {
     let mut map = map();
-    map.routes.clear();
+    map.inferences.clear();
     for ability in map.links.values_mut() {
         ability.rank = None;
     }
@@ -948,8 +964,8 @@ fn meetings_give_the_same_choice_in_any_order_and_can_be_undone() {
     device.change(at + 2, &gone, json!("undo"));
     let unsure = device.save(
         at + 3,
-        json!({"k": "met/1", "at": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
-            "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "aid": [], "acts": []}),
+        json!({"k": "meeting/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
+            "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "scaffolds": [], "acts": []}),
     );
     device.change(at + 4, &unsure, json!({"choose": {"entry": 0, "on": [0]}}));
     device.change(at + 5, &unsure, json!({"choose": {"entry": 0, "on": [1]}}));
@@ -980,9 +996,9 @@ fn more_help_and_other_names_spoil_a_question_too() {
     let brain = Brain::new(&map);
     let asked = |given: &str, share: Share| {
         let mut read = probe("w1/read>m", "w1");
-        read.ask.gives.insert(link("w1/read>m"), Share::Part);
+        read.ask.scaffolds.push(giving("w1/read>m", Share::Part));
         let mut heard = probe("w1/heard>m", "w1");
-        heard.ask.gives.insert(link(given), share);
+        heard.ask.scaffolds.push(giving(given, share));
         brain
             .next(&[read, heard], &[], &review(), START, 1)
             .ask
@@ -1056,7 +1072,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
         ("b/strong>m", "strong"),
         ("c/weak>m", "weak"),
     ] {
-        let ability = Ability {
+        let ability = AbilityFacts {
             kind: kind.into(),
             about: Dot::parse(name.split('/').next().expect("a name")).expect("a dot"),
             rank: None,
@@ -1064,7 +1080,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
         };
         map.links.insert(link(name), ability);
     }
-    map.routes.push(Route {
+    map.inferences.push(Inference {
         to: link("a/weak>m"),
         from: vec![link("b/strong>m")],
         kind: "part".into(),
@@ -1074,7 +1090,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
     device.answer(START, &json!("b/strong>m"), "right");
     device.answer(START, &json!("c/weak>m"), "wrong");
     let part = json!({"need": "a/weak>m", "got": "right", "judge": "check",
-        "how": {"way": "worked", "by": "learner"}});
+        "how": {"way": "worked_out", "by": "learner"}});
     device.part(START, part);
     let (last, before) = device.records.split_last().expect("three answers");
     let mut brain = Brain::new(&map);

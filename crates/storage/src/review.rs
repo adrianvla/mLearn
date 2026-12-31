@@ -1,11 +1,11 @@
 use crate::review_event::{Writing, shown};
 use crate::{
     ProfileStore, StorageError, review_admission, review_read,
-    review_receipts::{commit, identity, receipt},
+    review_receipts::{commit, identity, receipt, save},
     review_state,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), StorageError> {
     session.revision = session
@@ -43,10 +43,7 @@ pub(crate) fn open_session(
         mix_up: None,
         end: None,
     };
-    db.execute(
-        "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
-        params![session.id.0, serde_json::to_string(&session)?],
-    )?;
+    save(db, &session)?;
     Ok(session)
 }
 
@@ -163,11 +160,11 @@ impl ProfileStore {
                 u32::try_from(admissions.len())
                     .map_err(|error| StorageError::Invalid(error.to_string()))?
             }
-            ReviewMode::TargetPractice { items, assistance } => {
+            ReviewMode::TargetPractice { items, scaffolds } => {
                 crate::review_target_practice::admit(
                     &tx,
                     items,
-                    assistance.as_deref().unwrap_or_default(),
+                    scaffolds.as_deref().unwrap_or_default(),
                     admissions,
                 )?
             }
@@ -196,10 +193,7 @@ impl ProfileStore {
             if count == maximum {
                 break;
             }
-            review_admission::validate_admission(admission)?;
-            let inserted = tx.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-                params![session.id.0, admission.work_id.0, count, serde_json::to_string(admission)?])?;
-            if inserted > 0 {
+            if review_admission::insert(&tx, &session.id, count, admission)? {
                 count += 1;
             }
         }
@@ -258,7 +252,7 @@ impl ProfileStore {
             )),
             ReviewCommand::Reveal { .. }
             | ReviewCommand::Delivery { .. }
-            | ReviewCommand::Assistance { .. }
+            | ReviewCommand::Scaffold { .. }
             | ReviewCommand::Submit { .. }
             | ReviewCommand::Undo { .. }
             | ReviewCommand::Correct { .. }
@@ -293,7 +287,7 @@ impl ProfileStore {
             | ReviewCommand::CaptureResponse { mutation, .. }
             | ReviewCommand::Reveal { mutation, .. }
             | ReviewCommand::Delivery { mutation, .. }
-            | ReviewCommand::Assistance { mutation, .. }
+            | ReviewCommand::Scaffold { mutation, .. }
             | ReviewCommand::Submit { mutation, .. }
             | ReviewCommand::Undo { mutation }
             | ReviewCommand::Correct { mutation, .. }

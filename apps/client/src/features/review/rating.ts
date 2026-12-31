@@ -1,4 +1,4 @@
-import type { ReviewGrade, ReviewTarget, ResponseMethod } from '@mlearn/contracts';
+import type { ReviewGrade, ReviewTarget, Way } from '@mlearn/contracts';
 
 /** Width from which the card and its controls scale up. */
 export const tabletWidth = 768;
@@ -33,12 +33,12 @@ export function ratingLabel(grades: readonly ReviewGrade[]): string {
 export function initialRating(expanded = false): RatingState {
   return { expanded, pending: null, drafts: {} };
 }
-export function ratingGrade(targetId: string, action: RatingAction, method: ResponseMethod): ReviewGrade {
-  return { targetId, quality: action.quality, easy: action.easy, method };
+export function ratingGrade(targetId: string, action: RatingAction, way: Way): ReviewGrade {
+  return { targetId, quality: action.quality, easy: action.easy, way };
 }
-export function rateAll(targets: readonly ReviewTarget[], state: RatingState, action: RatingAction, method: ResponseMethod): ReviewGrade[] {
+export function rateAll(targets: readonly ReviewTarget[], state: RatingState, action: RatingAction, way: Way): ReviewGrade[] {
   return targets.map(target => state.drafts[target.id]
-    ? state.drafts[target.id] : ratingGrade(target.id, action, method));
+    ? state.drafts[target.id] : ratingGrade(target.id, action, way));
 }
 export function rateTarget(targets: readonly ReviewTarget[], state: RatingState, grade: ReviewGrade): RatingResult {
   const drafts = { ...state.drafts, [grade.targetId]: grade };
@@ -50,7 +50,7 @@ export function rateTarget(targets: readonly ReviewTarget[], state: RatingState,
 }
 /** Chords expire by event timestamp, not a timer that can submit while focus changes. */
 export function ratingKey(targets: readonly ReviewTarget[], state: RatingState, key: string, at: number, workedOut: boolean): RatingResult {
-  const method = workedOut ? 'worked_out' : 'remembered';
+  const way = workedOut ? 'worked_out' : 'remembered';
   const pending = state.pending && at - state.pending.at <= 1500 ? state.pending : null;
   const action = ratingActions.find(item => item.key === key);
   if (key === 'Escape') return {
@@ -59,7 +59,7 @@ export function ratingKey(targets: readonly ReviewTarget[], state: RatingState, 
   };
   if (action) {
     if (!state.expanded || pending?.key === key)
-      return { state: { ...state, pending: null }, grades: rateAll(targets, state, action, method), handled: true };
+      return { state: { ...state, pending: null }, grades: rateAll(targets, state, action, way), handled: true };
     return { state: { ...state, pending: { key, at } }, grades: null, handled: true };
   }
   if (state.expanded && pending) {
@@ -67,7 +67,7 @@ export function ratingKey(targets: readonly ReviewTarget[], state: RatingState, 
     const pendingAction = ratingActions.find(item => item.key === pending.key);
     // Ambiguous package mnemonics remain touch/click accessible; never guess.
     if (matching.length === 1 && pendingAction)
-      return rateTarget(targets, state, ratingGrade(matching[0].id, pendingAction, method));
+      return rateTarget(targets, state, ratingGrade(matching[0].id, pendingAction, way));
   }
   return { state: { ...state, pending }, grades: null, handled: false };
 }

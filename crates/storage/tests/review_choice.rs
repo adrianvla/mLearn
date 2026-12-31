@@ -112,7 +112,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
         };
         store.review_apply(&command, 102).unwrap();
     }
-    let (solutions, answers) = (events(&path, "met/1"), events(&path, "answer/1"));
+    let (solutions, answers) = (events(&path, "meeting/1"), events(&path, "answer/1"));
     assert_eq!((solutions.len(), answers.len()), (2, 2));
     for (((name, _), solution), answer) in asked.iter().zip(&solutions).zip(&answers) {
         assert_eq!(solution["from"]["id"], answer["id"]);
@@ -120,7 +120,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
             ["meaning", "reading"].map(|ability| (tested(name, ability).to_string(), "all".into()));
         let gives: serde_json::Map<_, _> = gives.into_iter().collect();
         assert_eq!(
-            solution["aid"][0]["gives"],
+            solution["scaffolds"][0]["scaffold"]["gives"],
             serde_json::Value::Object(gives)
         );
     }
@@ -132,7 +132,7 @@ fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "one");
     let cue = tested("one", "spelling");
-    item.probe.supplied = vec![cue.clone()];
+    item.probe.given_away = vec![cue.clone()];
     let session = start(
         &mut store,
         "s",

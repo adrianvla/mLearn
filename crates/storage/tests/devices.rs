@@ -5,7 +5,7 @@ pub mod chat;
 pub mod support;
 use mlearn_core::history::{
     Answer, Change, Correction, Edit, Event, EventId, Got, Import, Judge, KnowledgeState, LinkEnd,
-    LinkUse, Need, Origin, Part, Releases, Said, Say, Understood,
+    LinkUse, Need, Origin, Part, Releases, Said, Say, Stamp, Understood,
 };
 use mlearn_core::*;
 use mlearn_storage::*;
@@ -108,10 +108,10 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
     let make = |stamp| {
         Event::Say(Say {
             stamp,
-            at: "inspector".into(),
+            environment: Environment::Reader.into(),
             rel: releases(),
             cue: vec![],
-            aid: vec![],
+            scaffolds: vec![],
             said: said(on),
         })
     };
@@ -1245,6 +1245,27 @@ fn a_record_of_an_unknown_kind_is_kept_whole_and_listed() {
 }
 
 #[test]
+fn a_change_made_here_is_later_than_one_that_still_waits() {
+    let (dir, _a, mut b, peer) = two();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    // The clock of the other device is ahead, and what it sent cannot be read here yet.
+    let ahead = i64::try_from(now.as_micros()).unwrap() + 3_600_000_000;
+    let entry = JournalEntry {
+        kind: EntryKind::MaterialPut,
+        command_id: "unreadable".into(),
+        payload: json!({}),
+        clock: ahead,
+    };
+    b.receive_entry(&peer, &entry).unwrap();
+    admission(&mut b, "mine");
+    let db = rusqlite::Connection::open(dir.path().join("b")).unwrap();
+    let mine: i64 = db
+        .query_row("SELECT clock FROM device_journal", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mine, ahead + 1);
+}
+
+#[test]
 fn a_waiting_change_is_named_by_what_it_is() {
     for (kind, named) in [
         (EntryKind::Event, DeviceConflictKind::Knowledge),
@@ -1648,6 +1669,90 @@ fn an_edit_of_an_item_that_was_sent_to_anki_outlives_the_next_change_there() {
     assert_eq!([meaning(&a, &id), meaning(&b, &id)], [mine.clone(), mine]);
 }
 
+/// A newer version may know more environments than this one.
+#[test]
+fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
+    let (dir, mut a, mut b, peer) = two();
+    let asked = link("ferry");
+    let make = |stamp| {
+        let answer = json!({"k": "answer/1", "origin": stamp, "environment": "ferry",
+            "rel": releases(), "task": "q", "cue": [], "scaffolds": [],
+            "parts": [{"need": asked, "got": "right", "judge": "check"}]});
+        Event::parse(&answer.to_string()).unwrap()
+    };
+    let id = EventId::of("test", &["ferry"]);
+    assert!(a
+        .record_event(&id, Clock { t: YEAR, z: 0 }, &[], make)
+        .unwrap());
+    both(&mut a, &mut b, &peer);
+    assert_eq!(history(&dir, "a"), history(&dir, "b"));
+    for store in [&a, &b] {
+        let states = store.link_states(std::slice::from_ref(&asked)).unwrap();
+        assert_eq!(states, [KnowledgeState::InferredKnown]);
+        let query = EvidenceQuery {
+            link: asked.clone(),
+            after: None,
+        };
+        assert_eq!(store.evidence(&query).unwrap().items[0].environment, None);
+    }
+}
+
+/// A newer version may show help that this one has no name for. What it gave away stands beside it.
+#[test]
+fn help_of_an_unknown_kind_counts_as_help_and_is_passed_on_unchanged() {
+    let (dir, mut a, mut b, peer) = two();
+    let [said, asked, helped] = ["said", "asked", "helped"].map(link);
+    let picture = |of: &LinkEnd| {
+        json!([{"ms": 0, "scaffold": {"kind": "picture", "gives": {of.to_string(): "part"}}}])
+    };
+    let answer = |of: &LinkEnd, given: &LinkEnd| {
+        json!({"k": "answer/1", "environment": "review", "rel": releases(), "task": "q", "cue": [],
+            "scaffolds": picture(given), "parts": [{"need": of, "got": "right", "judge": "check"}]})
+    };
+    let known = json!({"k": "say/1", "environment": "watch", "rel": releases(), "cue": [],
+        "scaffolds": picture(&said), "said": {"known": said}});
+    let events = [
+        ("known", "stamp", known),
+        ("asked", "origin", answer(&asked, &said)),
+        ("helped", "origin", answer(&helped, &helped)),
+    ];
+    for (name, by, mut body) in events {
+        let make = |stamp: Stamp| {
+            body[by] = serde_json::to_value(stamp).unwrap();
+            Event::parse(&body.to_string()).unwrap()
+        };
+        let id = EventId::of("test", &[name]);
+        assert!(a
+            .record_event(&id, Clock { t: YEAR, z: 0 }, &[], make)
+            .unwrap());
+    }
+    both(&mut a, &mut b, &peer);
+    let sent = history(&dir, "a");
+    assert_eq!(sent, history(&dir, "b"));
+    let kind = r#""kind":"picture""#;
+    assert_eq!(sent.iter().filter(|row| row.contains(kind)).count(), 3);
+    for store in [&a, &b] {
+        let states = store.link_states(&[said.clone(), asked.clone(), helped.clone()]);
+        assert_eq!(
+            states.unwrap(),
+            [
+                KnowledgeState::Known,
+                KnowledgeState::InferredKnown,
+                KnowledgeState::Untracked
+            ]
+        );
+        let was_helped = |link: &LinkEnd| {
+            let query = EvidenceQuery {
+                link: link.clone(),
+                after: None,
+            };
+            let page = store.evidence(&query).unwrap();
+            matches!(page.items[0].what, EvidenceKind::Answered { helped: true, .. })
+        };
+        assert_eq!([was_helped(&asked), was_helped(&helped)], [false, true]);
+    }
+}
+
 /// Answers copied from another program, as the `n`th reading named `by` understands them.
 fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
     let answer = |at: i64| Answer {
@@ -1656,12 +1761,13 @@ fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
             t: at * YEAR,
             read: Some(Understood { n, by: by.into() }),
         }),
-        at: "anki".into(),
+        environment: Environment::Outside.into(),
         rel: releases(),
         task: Some("meaning".into()),
         session: None,
         cue: vec![],
-        aid: Some(vec![]),
+        scaffolds: Some(vec![]),
+        cut_short: false,
         resp: None,
         ms: None,
         away: None,

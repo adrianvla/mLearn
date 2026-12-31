@@ -1,6 +1,6 @@
-//! What the made-up package says: things, their links, routes and pairs.
+//! What the made-up package says: things, their links, inferences and confusions.
 //! What it claims is the same in every world; how much of it is true is not.
-use mlearn_brain::{Ability, Map, Pair, Route};
+use mlearn_brain::{AbilityFacts, Confusion, Inference, Map};
 use mlearn_core::history::{Dot, LinkEnd, Shown};
 use std::collections::HashMap;
 
@@ -11,8 +11,8 @@ pub struct Spot {
     pub thing: usize,
     /// What the right answer looks like.
     pub shown: Shown,
-    /// Routes to it: the kind of route and what it needs.
-    pub routes: Vec<(String, Vec<usize>)>,
+    /// Inferences to it: the kind of inference and what it needs.
+    pub inferences: Vec<(String, Vec<usize>)>,
 }
 
 pub struct Land {
@@ -23,7 +23,7 @@ pub struct Land {
     pub things: Vec<Vec<usize>>,
     /// Positions of rules, which are only needed together with something else.
     pub rules: Vec<usize>,
-    pub pairs: HashMap<usize, usize>,
+    pub confusions: HashMap<usize, usize>,
     /// Links that had another name in an earlier release.
     pub old: HashMap<usize, LinkEnd>,
     index: HashMap<LinkEnd, usize>,
@@ -72,7 +72,7 @@ impl Land {
         for word in 0..words {
             let name = |link: &str| format!("t{word}/{link}");
             let page = name("page>sense");
-            land.route(
+            land.inference(
                 &page,
                 &[name("voice>sound"), name("ear>sense")],
                 "through",
@@ -85,15 +85,15 @@ impl Land {
                     format!("p{one}/shape>sense"),
                     format!("p{other}/shape>sense"),
                 ];
-                land.route(&page, &from, "built", Some(0.4));
+                land.inference(&page, &from, "built", Some(0.4));
             }
             if word % 5 == 1 {
                 let related = format!("t{}/ear>sense", word - 1);
                 let claim = (word % 2 == 0).then_some(0.3);
-                land.route(&name("ear>sense"), &[related], "akin", claim);
+                land.inference(&name("ear>sense"), &[related], "akin", claim);
             }
             if word % 10 == 9 {
-                land.pair(&format!("t{}/ear>sense", word - 1), &name("ear>sense"));
+                land.confusion(&format!("t{}/ear>sense", word - 1), &name("ear>sense"));
             }
         }
         for word in (3..words).step_by(20) {
@@ -114,9 +114,9 @@ impl Land {
         for sign in 0..signs {
             let name = |link: &str| format!("s{sign}/{link}");
             let parts = [name("hand>form"), name("spot>place"), name("brow>mark")];
-            land.route(&name("whole>sign"), &parts, "parts", Some(0.5));
+            land.inference(&name("whole>sign"), &parts, "parts", Some(0.5));
             if sign % 10 == 9 {
-                land.pair(&format!("s{}/whole>sense", sign - 1), &name("whole>sense"));
+                land.confusion(&format!("s{}/whole>sense", sign - 1), &name("whole>sense"));
             }
         }
         land
@@ -129,7 +129,7 @@ impl Land {
             kinds: Vec::new(),
             things: Vec::new(),
             rules: Vec::new(),
-            pairs: HashMap::new(),
+            confusions: HashMap::new(),
             old: HashMap::new(),
             index: HashMap::new(),
         }
@@ -145,7 +145,7 @@ impl Land {
                 self.kinds.push(kind.to_owned());
                 self.kinds.len() - 1
             });
-            let ability = Ability {
+            let ability = AbilityFacts {
                 kind: kind.to_owned(),
                 about: dot(name),
                 rank: Some(rank as f64 / of as f64),
@@ -163,20 +163,20 @@ impl Land {
                     span: None,
                     writing: None,
                 },
-                routes: Vec::new(),
+                inferences: Vec::new(),
             });
         }
         self.things.push((first..self.spots.len()).collect());
         first
     }
 
-    fn route(&mut self, to: &str, from: &[String], kind: &str, helps: Option<f64>) {
+    fn inference(&mut self, to: &str, from: &[String], kind: &str, helps: Option<f64>) {
         let from: Vec<LinkEnd> = from.iter().map(|name| end(name)).collect();
         let needs = from.iter().map(|link| self.index[link]).collect();
         let to = end(to);
         let at = self.index[&to];
-        self.spots[at].routes.push((kind.to_owned(), needs));
-        self.map.routes.push(Route {
+        self.spots[at].inferences.push((kind.to_owned(), needs));
+        self.map.inferences.push(Inference {
             to,
             from,
             kind: kind.to_owned(),
@@ -184,12 +184,12 @@ impl Land {
         });
     }
 
-    fn pair(&mut self, one: &str, other: &str) {
+    fn confusion(&mut self, one: &str, other: &str) {
         let (one, other) = (end(one), end(other));
         let (a, b) = (self.index[&one], self.index[&other]);
-        self.pairs.insert(a, b);
-        self.pairs.insert(b, a);
-        self.map.pairs.push(Pair {
+        self.confusions.insert(a, b);
+        self.confusions.insert(b, a);
+        self.map.confusions.push(Confusion {
             one,
             other,
             kind: "alike".to_owned(),

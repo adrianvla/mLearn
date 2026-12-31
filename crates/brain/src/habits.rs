@@ -37,8 +37,8 @@ pub(crate) enum Number {
     /// Memory and fading that all kinds share. The numbers per kind are what differs from it.
     AllMemory,
     AllFading,
-    /// How often a kind of route works for this learner.
-    Route(usize),
+    /// How often a kind of inference works for this learner.
+    Inference(usize),
 }
 
 /// How a chance changes with each number.
@@ -67,7 +67,7 @@ impl Habits {
             (0.0, 0.25),
             (0.0, 0.1),
         ]);
-        for kind in &index.route_kinds {
+        for kind in &index.inference_kinds {
             start.push((logit(kind.helps.clamp(0.02, 0.98)), 1.0));
         }
         let size = start.len();
@@ -97,7 +97,7 @@ impl Habits {
             Number::PartHelp => shared + 3,
             Number::AllMemory => shared + 4,
             Number::AllFading => shared + 5,
-            Number::Route(kind) => shared + SHARED + kind,
+            Number::Inference(kind) => shared + SHARED + kind,
         }
     }
 
@@ -135,19 +135,23 @@ impl Habits {
             .max(0.0)
     }
 
-    /// Moves only the numbers of the routes. Nothing ever ties them to the others, so what is
+    /// Moves only the numbers of the inferences. Nothing ever ties them to the others, so what is
     /// believed about memory stays exactly as it was. `unclear` as in `learn`.
-    pub fn learn_routes(&mut self, routes: &Pull, expected: f64, right: f64, unclear: f64) {
+    pub fn learn_inferences(&mut self, inferences: &Pull, expected: f64, right: f64, unclear: f64) {
         let size = self.mean.len();
         let shared: Vec<f64> = (0..size)
             .map(|at| {
-                let cells = routes.iter();
+                let cells = inferences.iter();
                 cells.map(|(to, x)| self.spread[at * size + to] * x).sum()
             })
             .collect();
         let noise = expected * (1.0 - expected) + unclear;
-        let total = noise + routes.iter().map(|(at, x)| shared[*at] * x).sum::<f64>();
-        for at in self.at(Number::Route(0))..size {
+        let total = noise
+            + inferences
+                .iter()
+                .map(|(at, x)| shared[*at] * x)
+                .sum::<f64>();
+        for at in self.at(Number::Inference(0))..size {
             let gain = shared[at] / total;
             self.mean[at] += gain * (right - expected);
             let row = &mut self.spread[at * size..(at + 1) * size];

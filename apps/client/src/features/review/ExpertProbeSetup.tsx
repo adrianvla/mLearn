@@ -108,8 +108,8 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
           {probe.targets.map(target => target.ability ? <Text key={target.id} variant="caption" muted selectable>
             {target.label} · {target.link}
           </Text> : null)}
-          <Text variant="caption" muted selectable>Supplied information: {probe.supplied.length
-            ? probe.supplied.join('; ') : 'none'}</Text>
+          <Text variant="caption" muted selectable>Supplied information: {probe.givenAway.length
+            ? probe.givenAway.join('; ') : 'none'}</Text>
         </> : null}
       </Panel>)}
     </Stack></View> : null}

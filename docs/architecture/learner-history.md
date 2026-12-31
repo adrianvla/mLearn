@@ -26,7 +26,7 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 | Kind | What happened |
 |---|---|
 | `answer/1` | The learner answered something |
-| `met/1` | Something was in front of the learner: what they met, looked up and replayed, and what the solution of a question showed |
+| `meeting/1` | Something was in front of the learner: what they met, looked up and replayed, and what the solution of a question showed |
 | `say/1` | The learner told mLearn something: Known, Unknown, taking that back, "that is wrong", a hook, a mix-up, a bad question |
 | `edit/1` | Something saved is undone, corrected, chosen or erased |
 | `pick/1` | mLearn chose something, or chance did |
@@ -35,15 +35,21 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 
 **Not everything is written yet.** These are defined, checked and passed on, but nothing in the
 app records them: `sync/1`; a hook or a bad question in `say/1`; choosing
-or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
+or erasing in `edit/1`; hovering in `meeting/1`; pauses in `answer/1`.
 
 - **A missing field was not recorded. An empty list means there was none.** `null` is refused.
+- **The environment** says where it happened: `review`, `practice`, `assessment`, `word_sync`, `reader`,
+  `watch`, `messenger`, `knowledge`, or `outside` for another program, which the origin names. An event
+  keeps a name that only a newer version knows, and counts all the same.
 - **An answer names its links, what was shown, what help was there, what the learner
   really answered, how long it took and who judged it.** A judged part needs one link,
   several together (`all`) or alternatives (`any`). A link used twice has numbered uses.
-- **Help** says which links it gave away, wholly or in part, and when. In Review only what was
-  there before the answer was shown is help. An answer that was shown helps with the same card
-  for an hour.
+- **A scaffold** says which links it gave away, wholly or in part, and when. The same type goes from
+  the package through the history to the brain. An event keeps the name of a kind that only a newer
+  version knows, and what it gave away counts all the same. In Review only what was there before the answer was
+  shown is help. An answer that was shown helps with the same card for an hour.
+- **A recording that was not played to its end** (`cut_short`) is no scaffold, but the answer says as
+  little as one with help.
 - **A meeting** lists what was there with its places. Several places are scattered, a
   place with no length is invisible, and entries can be built from other entries.
 - **Places** in text count UTF-8 bytes, places in time milliseconds.
@@ -58,7 +64,7 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
   event is at most 1 MiB. What fails is kept and passed on, but not read.
 - **The text of an event is stored as it was first written** and is never written again.
 
-### What the app records as met
+### What the app records as a meeting
 
 Watch, Reader, Messenger and Knowledge report which text is in view. It becomes one event when
 it leaves the view, with its words, what was looked up and what was played again.

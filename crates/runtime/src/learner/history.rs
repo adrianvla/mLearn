@@ -85,13 +85,13 @@ fn needed(mut record: Record) -> Option<Record> {
         Event::Say(say) => {
             say.rel = Releases::new();
             say.cue = Vec::new();
-            say.aid = Vec::new();
+            say.scaffolds = Vec::new();
         }
         // What a solution showed long ago gives nothing away any more.
-        Event::Met(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
+        Event::Meeting(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
             return None;
         }
-        Event::Met(met) => {
+        Event::Meeting(met) => {
             met.rel = Releases::new();
             met.runs = Vec::new();
             met.acts = Vec::new();
@@ -118,10 +118,12 @@ fn needed(mut record: Record) -> Option<Record> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{Ability, Ask, Brain, Map, Probe, Setting};
-    use mlearn_core::history::{Dot, EventId, LinkEnd, LinkUse, Need};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Map, Moment, Probe};
+    use mlearn_core::{
+        Environment,
+        history::{Dot, EventId, LinkEnd, LinkUse, Need},
+    };
     use serde_json::{Value, json};
-    use std::collections::BTreeMap;
 
     const DAY: i64 = 86_400_000;
     const WORDS: usize = 12;
@@ -165,9 +167,9 @@ mod tests {
             };
             let id = save(
                 format!("answer {at}"),
-                json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "origin": stamp(0),
+                json!({"k": "answer/1", "environment": "review", "rel": {"x": "1"}, "origin": stamp(0),
                     "task": format!("task {}", at % 3), "session": "one", "cue": [shown(format!("cue {word}"))],
-                    "aid": [{"what": "hint", "ms": 10, "gives": {link(other).to_string(): "part"}}],
+                    "scaffolds": [{"ms": 10, "scaffold": {"kind": {"package": "hint"}, "gives": {link(other).to_string(): "part"}}}],
                     "resp": response, "ms": {"answered": 1_500 + at * 37 % 9_000, "submitted": 12_000},
                     "away": [[200, 400]], "item": {"item": "card", "question": "one"},
                     "parts": [{"need": link(word), "got": got, "judge": if at % 2 == 0 { "check" } else { "self" },
@@ -183,18 +185,18 @@ mod tests {
             if at % 17 == 0 {
                 save(
                     format!("mixed {at}"),
-                    json!({"k": "say/1", "stamp": stamp(2), "at": "review", "rel": {"x": "1"},
-                        "cue": [shown("a word".into())], "aid": [],
+                    json!({"k": "say/1", "stamp": stamp(2), "environment": "review", "rel": {"x": "1"},
+                        "cue": [shown("a word".into())], "scaffolds": [],
                         "said": {"mixed": {"on": [link(word)], "with": [link(other)]}}}),
                 );
             }
             if at % 7 == 0 {
                 save(
                     format!("met {at}"),
-                    json!({"k": "met/1", "stamp": stamp(3), "at": "watch", "rel": {"x": "1"},
+                    json!({"k": "meeting/1", "stamp": stamp(3), "environment": "watch", "rel": {"x": "1"},
                         "from": {"id": "film", "revision": "1"}, "runs": [{"source": [0, 900], "shown": [0, 900]}],
                         "occ": [{"dots": [format!("x:{word}")], "places": [[0, 4]], "ch": "text", "when": [0, 900]}],
-                        "aid": [{"what": "gloss", "ms": 5, "gives": {link(word).to_string(): "all"}}],
+                        "scaffolds": [{"ms": 5, "scaffold": {"kind": {"package": "gloss"}, "gives": {link(word).to_string(): "all"}}}],
                         "acts": [{"open": {"ms": 5, "entry": 0}}]}),
                 );
             }
@@ -204,7 +206,7 @@ mod tests {
 
     #[test]
     fn what_is_left_out_changes_no_chance_and_no_choice() {
-        let ability = |word: usize| Ability {
+        let ability = |word: usize| AbilityFacts {
             kind: "sense".into(),
             about: Dot::parse(&format!("x:{word}")).unwrap(),
             rank: None,
@@ -222,7 +224,7 @@ mod tests {
                     of: link(word),
                     number: None,
                 }),
-                gives: BTreeMap::new(),
+                scaffolds: Vec::new(),
                 options: 0,
                 lures: Vec::new(),
             },
@@ -230,8 +232,8 @@ mod tests {
             minutes: 0.1,
         };
         let probes: Vec<_> = (0..WORDS).map(probe).collect();
-        let setting = Setting {
-            at: "review".into(),
+        let moment = Moment {
+            environment: Environment::Review,
             interruption: 0.0,
         };
         let believes = |records: &[Record]| {
@@ -241,10 +243,10 @@ mod tests {
             let chances: Vec<_> = (0..WORDS)
                 .map(|word| brain.chance(&link(word), now))
                 .collect();
-            let choice = brain.next(&probes, &[], &setting, now, 1);
+            let choice = brain.next(&probes, &[], &moment, now, 1);
             format!(
                 "{chances:?} {:?} {:?} {:?} {:?} {:?} {:?}",
-                brain.troubles(now),
+                brain.leeches(),
                 brain.learning(),
                 brain.mix_ups(),
                 choice.options,

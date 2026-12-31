@@ -5,7 +5,12 @@ use super::{
     pen::{DESK, RELEASE, releases},
     world::Contact,
 };
-use mlearn_core::history::{Act, Aid, Met, Occurrence, Run, Share, Source};
+use mlearn_core::{
+    Environment,
+    history::{
+        Act, Meeting, Occurrence, Run, Scaffold, ScaffoldKind, Share, ShownScaffold, Source,
+    },
+};
 use std::collections::BTreeMap;
 
 impl Story<'_> {
@@ -68,14 +73,21 @@ impl Story<'_> {
             });
         }
         let end = occ.len() as i64 * 5_000;
-        let aid = Aid {
-            what: "translation".to_owned(),
+        let translation = (!gives.is_empty()).then(|| ShownScaffold {
             ms: 0,
-            gives,
-        };
-        let met = Met {
+            scaffold: Scaffold {
+                kind: ScaffoldKind::MeaningBeside,
+                gives,
+            },
+        });
+        let met = Meeting {
             stamp: self.pen.stamp(DESK, now),
-            at: if watching { "watch" } else { "reader" }.to_owned(),
+            environment: if watching {
+                Environment::Watch
+            } else {
+                Environment::Reader
+            }
+            .into(),
             from: Source {
                 id: format!("work-{}", self.dice.below(12)),
                 revision: "1".to_owned(),
@@ -87,11 +99,7 @@ impl Story<'_> {
                 shown: (0, end as u32),
             }],
             occ,
-            aid: if aid.gives.is_empty() {
-                Vec::new()
-            } else {
-                vec![aid]
-            },
+            scaffolds: translation.into_iter().collect(),
             acts,
             lost: self.dice.chance(0.1).then(|| "window".to_owned()),
             quiet: Some(self.dice.below(4) as u32),

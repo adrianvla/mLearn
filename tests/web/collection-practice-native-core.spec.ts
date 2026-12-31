@@ -111,7 +111,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const session = sessions[0];
     expect(session.mode).toEqual({ kind: 'collection_practice', selectionId: selection.id, capabilities: [capability] });
     expect(session.encounter).toMatchObject({ targetId: first.item.targetId });
-    expect(session.encounter?.conditions.assistance).toContain('source');
+    expect(session.encounter?.conditions.scaffolds).toContain('source');
     expect(session.total).toBeNull();
     expect((await client.collectionSelections()).find(value => value.id === selection.id)?.inUse).toBe(true);
     for (const theme of builtInThemes) {
@@ -144,7 +144,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const added = evidence.items.filter(item => !previous.has(item.id));
     expect(added).toHaveLength(1);
     expect(evidence.state).toBe('untracked');
-    expect(added[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    expect(added[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'answered', helped: true } });
     let lostNext = false;
     await page.route(`${backend.url}/invoke`, async route => {
       const invocation = route.request().postDataJSON();

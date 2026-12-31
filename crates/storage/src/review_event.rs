@@ -5,9 +5,9 @@ use crate::{
     events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
-    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
-    LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, SOLUTION, Said, Say, Share, Shown,
-    Source, Way, WaySource, WritingTag,
+    Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
+    LinkUse, Meeting, Need, Origin, Part, Pick, Releases, Response, Said, Say, Scaffold,
+    ScaffoldKind, Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -87,16 +87,15 @@ fn text(value: &str) -> Shown {
     }
 }
 
-/// The environment, as the history names it.
-fn place(mode: &ReviewMode) -> &'static str {
+fn environment(mode: &ReviewMode) -> Environment {
     match mode {
-        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => "review",
-        ReviewMode::Assessment { .. } => "assessment",
+        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => Environment::Review,
+        ReviewMode::Assessment { .. } => Environment::Assessment,
         ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }
         | ReviewMode::CollectionPractice { .. }
-        | ReviewMode::AuthoredPractice { .. } => "practice",
-        ReviewMode::Calibration { .. } => "calibration",
+        | ReviewMode::AuthoredPractice { .. } => Environment::Practice,
+        ReviewMode::Calibration { .. } => Environment::WordSync,
     }
 }
 
@@ -137,14 +136,12 @@ fn verdict(
 }
 
 fn how(grade: &ReviewGrade) -> How {
-    match grade.method {
-        ResponseMethod::Remembered => How {
-            way: Way::Recalled,
-            by: WaySource::Default,
-        },
-        ResponseMethod::WorkedOut => How {
-            way: Way::Worked,
-            by: WaySource::Learner,
+    How {
+        way: grade.way,
+        // Remembered is what a rating means where the learner says nothing else.
+        by: match grade.way {
+            Way::Remembered => WaySource::Default,
+            Way::WorkedOut | Way::Lucky => WaySource::Learner,
         },
     }
 }
@@ -196,47 +193,55 @@ fn judged(
         .collect()
 }
 
-/// The help that was there before the answer, and how much of the answer it gave away. `given` is
-/// what Review was told was shown a moment ago; any other mode only knows it of the question.
-fn aid(
-    encounter: &ReviewEncounter,
-    before: &ReviewConditions,
-    given: Option<&[LinkEnd]>,
-) -> Vec<Aid> {
-    let conditions = match &encounter.capture {
+/// What the card was like when it was answered.
+fn conditions<'a>(
+    encounter: &'a ReviewEncounter,
+    before: &'a ReviewConditions,
+) -> &'a ReviewConditions {
+    match &encounter.capture {
         Some(capture) => &capture.conditions,
         None => before,
-    };
-    let mut help: Vec<_> = conditions
-        .assistance
-        .iter()
-        .map(|assistance| match assistance {
-            ReviewAssistance::Inspector => ("inspector", Share::All),
-            ReviewAssistance::PriorDisclosure => (events::SHOWN_BEFORE, Share::All),
-            ReviewAssistance::Source => ("source", Share::Part),
-            ReviewAssistance::RepeatedExposure => ("again", Share::Part),
-        })
-        .collect();
+    }
+}
+
+/// The scaffolds that were there before the answer, and how much of it they gave away. `given` is
+/// what Review was told was shown a moment ago; any other mode only knows it of the question.
+fn scaffolds(
+    encounter: &ReviewEncounter,
+    conditions: &ReviewConditions,
+    given: Option<&[LinkEnd]>,
+) -> Vec<ShownScaffold> {
+    let mut kinds = conditions.scaffolds.clone();
     if encounter.capture.is_some() && conditions.revealed {
-        help.push(("answer", Share::All));
+        kinds.push(ScaffoldKind::Solution);
     }
-    if !matches!(
-        conditions.delivery,
-        ReviewDelivery::NotRequired | ReviewDelivery::Completed
-    ) {
-        help.push(("not-heard-to-the-end", Share::Part));
-    }
-    let gives = |what: &str, share| {
-        let targets = encounter.targets.iter().map(|target| &target.link);
-        let given = given.filter(|_| what == events::SHOWN_BEFORE);
-        let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
-        helped.map(|link| (link.clone(), share)).collect()
+    let share = |kind: &ScaffoldKind| match kind {
+        ScaffoldKind::Inspector | ScaffoldKind::Solution | ScaffoldKind::SolutionBefore => {
+            Share::All
+        }
+        ScaffoldKind::Source
+        | ScaffoldKind::ShownAgain
+        | ScaffoldKind::Cue
+        | ScaffoldKind::SoundAbove
+        | ScaffoldKind::MeaningBeside
+        | ScaffoldKind::CardFront
+        | ScaffoldKind::Package(_)
+        | ScaffoldKind::Newer(_) => Share::Part,
     };
-    help.into_iter()
-        .map(|(what, share)| Aid {
-            what: what.into(),
+    let gives = |kind: &ScaffoldKind| {
+        let targets = encounter.targets.iter().map(|target| &target.link);
+        let given = given.filter(|_| *kind == ScaffoldKind::SolutionBefore);
+        let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
+        helped.map(|link| (link.clone(), share(kind))).collect()
+    };
+    kinds
+        .into_iter()
+        .map(|kind| ShownScaffold {
             ms: 0,
-            gives: gives(what, share),
+            scaffold: Scaffold {
+                gives: gives(&kind),
+                kind,
+            },
         })
         .collect()
 }
@@ -281,7 +286,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Pick(Pick {
                 stamp,
-                at: "review".into(),
+                environment: Environment::Review.into(),
                 rel: chosen.releases.clone(),
                 opts: chosen.options.clone(),
                 took: chosen.took.clone(),
@@ -311,17 +316,17 @@ impl Writing<'_> {
         let writing = all.next().filter(|first| all.all(|other| other == *first));
         let writing = in_shapes(writing.cloned(), drawn);
         let shown = match admission.task {
-            Some(task) => task.answer_supplied,
+            Some(task) => task.solution_gives_away,
             None => {
                 let targets = admission.probe.targets.into_iter();
                 targets.map(|target| target.link).collect()
             }
         };
-        let links = shown.into_iter().chain(admission.probe.supplied);
+        let links = shown.into_iter().chain(admission.probe.given_away);
         let make = |stamp| {
-            Event::Met(Met {
+            Event::Meeting(Meeting {
                 stamp,
-                at: place(&session.mode).into(),
+                environment: environment(&session.mode).into(),
                 from: Source {
                     id: answer.as_str().into(),
                     revision: admission.package_revision,
@@ -330,10 +335,12 @@ impl Writing<'_> {
                 writing,
                 runs: Vec::new(),
                 occ: Vec::new(),
-                aid: vec![Aid {
-                    what: SOLUTION.into(),
+                scaffolds: vec![ShownScaffold {
                     ms: 0,
-                    gives: links.map(|link| (link, Share::All)).collect(),
+                    scaffold: Scaffold {
+                        kind: ScaffoldKind::Solution,
+                        gives: links.map(|link| (link, Share::All)).collect(),
+                    },
                 }],
                 acts: Vec::new(),
                 lost: None,
@@ -383,24 +390,31 @@ impl Writing<'_> {
                 question: admission.probe.id.clone(),
             });
         let (pick, shown): (Option<String>, Option<String>) = self.db.query_row(
-            "SELECT pick,given FROM review_encounters WHERE id=?1",
+            "SELECT pick,given_away FROM review_encounters WHERE id=?1",
             [&encounter.id.0],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let shown: Option<Vec<LinkEnd>> = shown
             .map(|given| serde_json::from_str(&given))
             .transpose()?;
-        let help = aid(encounter, &before(self.db, encounter)?, shown.as_deref());
+        let before = before(self.db, encounter)?;
+        let conditions = conditions(encounter, &before);
+        let help = scaffolds(encounter, conditions, shown.as_deref());
+        let cut_short = !matches!(
+            conditions.delivery,
+            ReviewDelivery::NotRequired | ReviewDelivery::Completed
+        );
         let pick = pick.map(|id| EventId::parse(&id)).transpose()?;
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
-                at: place(&session.mode).into(),
+                environment: environment(&session.mode).into(),
                 rel: releases(admission),
                 task: Some(admission.probe.id.clone()),
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
-                aid: Some(help),
+                scaffolds: Some(help),
+                cut_short,
                 resp: given(encounter, admission, &response.drawn),
                 ms: response.ms.clone(),
                 away: None,
@@ -443,10 +457,10 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
-                at: "review".into(),
+                environment: Environment::Review.into(),
                 rel: releases(&admission),
                 cue: Vec::new(),
-                aid: Vec::new(),
+                scaffolds: Vec::new(),
                 said: Said::Mixed {
                     on: vec![asked.link.clone()],
                     with,

@@ -53,17 +53,17 @@ impl ProfileStore {
             .collect()
     }
 
-    /// The Review the learner left open, with something still to answer in it.
-    /// The last one that goes on and asks about this language, or about any.
+    /// The Review the learner left open last, with something still to answer in it, if it is about this
+    /// language or does not say about which.
     pub fn unfinished_review(
         &self,
         package_id: &str,
     ) -> Result<Option<ReviewSessionId>, StorageError> {
         Ok(self.connection.query_row(
-            "SELECT id FROM review_sessions WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable')
-             AND (json_type(projection,'$.encounter')='object' OR suspended IS NOT NULL
+            "SELECT id FROM review_sessions WHERE is_open=1
+             AND (is_asking=1 OR suspended IS NOT NULL
                   OR EXISTS(SELECT 1 FROM review_work w WHERE w.session_id=review_sessions.id AND w.admitted=0))
-             AND COALESCE(json_extract(projection,'$.mode.packageId'),json_extract(projection,'$.encounter.packageId'),?1)=?1
+             AND (package_id IS NULL OR package_id=?1)
              ORDER BY touched DESC,id LIMIT 1",
             [package_id], |row| Ok(ReviewSessionId(row.get(0)?)),
         ).optional()?)

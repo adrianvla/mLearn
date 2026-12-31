@@ -129,7 +129,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     expect(session.mode).not.toHaveProperty('probes');
     expect(session.encounter?.answer).toBeNull();
     expect(session.encounter?.task).toBeUndefined();
-    expect(session.encounter?.conditions.assistance).toContain('source');
+    expect(session.encounter?.conditions.scaffolds).toContain('source');
     await expect(page.getByRole('button', { name: 'Check response', exact: true })).toHaveCount(0);
     await capture('authoring-question');
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
@@ -151,7 +151,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     const evidence = await client.evidence({ link, after: null });
     expect(evidence.state).toBe('untracked');
     expect(evidence.items).toHaveLength(1);
-    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    expect(evidence.items[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'answered', helped: true } });
     const grammar = await client.lookUp(named(packageId, `${packageId}:grammar/past-simple-negative`));
     const unsupported = await client.createMaterial(client.prepareMaterial({
       packageId, packageRevision: grammar.packageRevision, targetId: grammar.item.item, sense: null,

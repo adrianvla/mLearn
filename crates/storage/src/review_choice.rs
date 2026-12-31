@@ -8,11 +8,11 @@ use crate::{
     review_receipts::{commit, identity, receipt},
 };
 use mlearn_core::{
-    AttemptQuality, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit, ReviewEnd,
-    ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
+    AttemptQuality, Environment, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
+    ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
-use rusqlite::{OptionalExtension, TransactionBehavior};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeMap;
 
 /// What the chooser decided, with everything it decided from.
@@ -24,7 +24,7 @@ pub struct Chosen {
     pub end: ReviewEnd,
     /// The links it asks about that were shown a moment ago, as the chooser was told. They come
     /// along with something that helps, and the answer says that they prove nothing.
-    pub given: Vec<LinkEnd>,
+    pub given_away: Vec<LinkEnd>,
     pub releases: Releases,
     pub options: Vec<PickOption>,
     pub took: String,
@@ -104,7 +104,7 @@ impl ProfileStore {
             &self.names,
             &mut session,
             admission,
-            Some((&pick, &chosen.given)),
+            Some((&pick, &chosen.given_away)),
             now,
         )?;
         let result = commit(&tx, command, &session)?;
@@ -138,14 +138,15 @@ impl ProfileStore {
         }
         let mut before = self.connection.prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM result r JOIN answered a ON a.id=r.id
-             WHERE r.link=?1 AND r.got='wrong' AND a.place='review')",
+             WHERE r.link=?1 AND r.got='wrong' AND a.environment=?2)",
         )?;
+        let review = serde_json::to_value(Environment::Review)?;
         for target in &encounter.targets {
             let missed = response.grades.iter().any(|grade| {
                 grade.target_id == target.id && grade.quality == Some(AttemptQuality::Missed)
             });
             let link = self.names.links.same(&target.link).to_string();
-            if missed && before.query_row([link], |row| row.get(0))? {
+            if missed && before.query_row(params![link, review.as_str()], |row| row.get(0))? {
                 return Ok(Some(target.link.clone()));
             }
         }

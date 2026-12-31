@@ -10,7 +10,7 @@ import { Menu } from '@mlearn/ui/menu';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { LanguageScope, LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
-import { reads, type Help } from '../meeting';
+import { around, reads, type Help } from '../meeting';
 import { sameCard, type SavedCard } from './CardPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -29,7 +29,7 @@ export type CaptureCandidate = {
 };
 /** The help a tile of this list gives about its word. */
 export const tileHelp = ({ headword, presentation, content }: CaptureCandidate): Help =>
-  ({ soundShown: reads(headword ?? { presentation }), meaningShown: !!content.meaning });
+  around({ sound: reads(headword ?? { presentation }), meaning: !!content.meaning });
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
 /** Names a duplicate choice by its saved context, shortened, numbered when contexts alone cannot tell choices apart. */

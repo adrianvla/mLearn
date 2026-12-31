@@ -1,6 +1,7 @@
 use crate::StorageError;
 use crate::events::{Names, was_just_shown};
 use crate::material_validation::bounded;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{
     history::{EventId, LinkEnd},
     *,
@@ -8,8 +9,9 @@ use mlearn_core::{
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
-pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
+fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
     if let Some(task) = &value.task {
         task.validate()
             .map_err(|error| StorageError::Invalid(error.to_string()))?;
@@ -48,7 +50,7 @@ pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageE
 }
 
 pub(crate) fn practice_items(items: &[PracticeItem]) -> Result<(), StorageError> {
-    let mut ids = std::collections::BTreeSet::new();
+    let mut ids = BTreeSet::new();
     if !(1..=128).contains(&items.len())
         || items.iter().any(|item| {
             item.material_id.0.is_empty()
@@ -98,22 +100,36 @@ pub(crate) fn practice_material(
 /// How long, in seconds, an answer that was shown still helps with the same thing.
 pub const FRESH: i64 = 3_600;
 
+/// Puts a question at a place in the work of its session. `false`: it is in there already.
+pub(crate) fn insert(
+    db: &Connection,
+    session: &ReviewSessionId,
+    position: u32,
+    value: &ReviewAdmission,
+) -> Result<bool, StorageError> {
+    validate_admission(value)?;
+    let material = value.subject.material().map(|(id, _)| &id.0);
+    let media = value.probe.required_media.as_ref().map(|id| &id.0);
+    let added = db.execute(
+        "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission,material_id,media_id)
+         VALUES(?1,?2,?3,?4,?5,?6)",
+        params![session.0, value.work_id.0, position, serde_json::to_string(value)?, material, media],
+    )?;
+    Ok(added > 0)
+}
+
 /// Puts what was chosen into the work of its session.
 pub(crate) fn queue(
     db: &Connection,
     session: &ReviewSessionId,
     value: &ReviewAdmission,
 ) -> Result<(), StorageError> {
-    validate_admission(value)?;
     let position: u32 = db.query_row(
         "SELECT COALESCE(MAX(position)+1,0) FROM review_work WHERE session_id=?1",
         [&session.0],
         |r| r.get(0),
     )?;
-    db.execute(
-        "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-        params![session.0, value.work_id.0, position, serde_json::to_string(value)?],
-    )?;
+    insert(db, session, position, value)?;
     Ok(())
 }
 
@@ -151,11 +167,14 @@ pub(crate) fn next(
 /// once its solution was shown.
 pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
     let mut statement = db.prepare_cached(
-        "SELECT DISTINCT given.value FROM review_encounters e,json_each(e.projection,'$.supplied') given
-         WHERE e.revealed_at IS NULL AND e.asked_at>?1",
+        "SELECT projection FROM review_encounters WHERE revealed_at IS NULL AND asked_at>?1",
     )?;
-    let links = statement.query_map([now - FRESH], |row| row.get::<_, String>(0))?;
-    links.map(|link| Ok(LinkEnd::parse(&link?)?)).collect()
+    let mut given = BTreeSet::new();
+    for open in statement.query_map([now - FRESH], |row| row.get::<_, String>(0))? {
+        let encounter: ReviewEncounter = serde_json::from_str(&open?)?;
+        given.extend(encounter.given_away);
+    }
+    Ok(given.into_iter().collect())
 }
 
 /// Shows a question, or ends the session if there is none. Review says which choice led to it, and
@@ -180,13 +199,13 @@ pub(crate) fn admit(
         ));
         let mut conditions = ReviewConditions {
             revealed: false,
-            exposure_count: 1,
-            assistance: match &session.mode {
-                ReviewMode::TargetPractice { assistance, .. } => {
-                    assistance.clone().unwrap_or_default()
+            times_shown: 1,
+            scaffolds: match &session.mode {
+                ReviewMode::TargetPractice { scaffolds, .. } => {
+                    scaffolds.clone().unwrap_or_default()
                 }
                 ReviewMode::CollectionPractice { .. } | ReviewMode::AuthoredPractice { .. } => {
-                    vec![ReviewAssistance::Source]
+                    vec![ScaffoldKind::Source]
                 }
                 ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
@@ -202,7 +221,7 @@ pub(crate) fn admit(
         };
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND json_extract(w.admission,'$.materialId')=?2 AND e.revealed_at>?3)",
+            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND w.material_id=?2 AND e.revealed_at>?3)",
                 params![session.id.0, material_id.0, now - FRESH], |r| r.get(0),
             )?,
             None => false,
@@ -215,17 +234,13 @@ pub(crate) fn admit(
             Some(_) => return Err(StorageError::Invalid("Help with nothing asked".into())),
             None => {
                 let open = open_cues(db, now)?;
-                let mut is_shown = disclosed || tested.iter().any(|link| open.contains(link));
-                for link in &tested {
-                    is_shown = is_shown || was_just_shown(db, names, link, &session.id.0, now)?;
-                }
-                is_shown
+                disclosed
+                    || tested.iter().any(|link| open.contains(link))
+                    || was_just_shown(db, names, &tested, &session.id.0, now)?
             }
         };
         if is_helped {
-            conditions
-                .assistance
-                .push(ReviewAssistance::PriorDisclosure);
+            conditions.scaffolds.push(ScaffoldKind::SolutionBefore);
         }
         let is_own_card = session.mode.is_scheduled() && value.subject.material().is_some();
         let shown_task = value.task.as_ref().filter(|task| {
@@ -246,7 +261,7 @@ pub(crate) fn admit(
             answer: None,
             answer_writing: Vec::new(),
             targets: value.probe.targets.clone(),
-            supplied: value.probe.supplied.clone(),
+            given_away: value.probe.given_away.clone(),
             required_media: value.probe.required_media.clone(),
             source: value.source.clone(),
             conditions,
@@ -261,7 +276,7 @@ pub(crate) fn admit(
             kept: None,
         };
         db.execute(
-            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given,asked_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given_away,asked_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
                 id.0,
                 session.id.0,

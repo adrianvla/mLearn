@@ -1,6 +1,6 @@
 //! The learner history through a real profile file.
 use mlearn_core::{
-    EvidencePage, EvidenceQuery, Told,
+    EvidenceKind, EvidencePage, EvidenceQuery,
     history::{Change, Dot, Edit, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Stamp},
 };
 use mlearn_storage::{Clock, ProfileStore};
@@ -26,15 +26,15 @@ fn event(stamp: Stamp, mut body: Value) -> Event {
 fn known(stamp: Stamp) -> Event {
     event(
         stamp,
-        json!({"k": "say/1", "at": "inspector", "rel": {"x": "1"}, "cue": [], "aid": [], "said": {"known": LINK}}),
+        json!({"k": "say/1", "environment": "reader", "rel": {"x": "1"}, "cue": [], "scaffolds": [], "said": {"known": LINK}}),
     )
 }
 
 fn met(stamp: Stamp) -> Event {
     event(
         stamp,
-        json!({"k": "met/1", "at": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
-            "occ": [{"dots": ["x:a"], "places": [[0, 1], [4, 6]]}], "aid": [],
+        json!({"k": "meeting/1", "environment": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"x": "1"},
+            "occ": [{"dots": ["x:a"], "places": [[0, 1], [4, 6]]}], "scaffolds": [],
             "acts": [{"open": {"ms": 900, "entry": 0}}]}),
     )
 }
@@ -153,13 +153,13 @@ fn a_link_keeps_what_it_meant_and_a_refused_event_leaves_nothing_behind() {
     assert!(meanings[0].1.contains("bridge"));
 }
 
-fn answer(stamp: Stamp, got: &str, judge: &str, aid: &[&str]) -> Event {
-    let help = aid
+fn answer(stamp: Stamp, got: &str, judge: &str, shown: &[&str]) -> Event {
+    let help = shown
         .iter()
-        .map(|what| json!({"what": what, "ms": 0, "gives": {LINK: "part"}}));
+        .map(|kind| json!({"ms": 0, "scaffold": {"kind": kind, "gives": {LINK: "part"}}}));
     let help: Vec<_> = help.collect();
-    let body = json!({"k": "answer/1", "origin": stamp, "at": "review", "rel": {"x": "1"},
-        "task": "t", "cue": [], "aid": help, "resp": {"made": [{"ch": "text", "v": "typed"}]},
+    let body = json!({"k": "answer/1", "origin": stamp, "environment": "review", "rel": {"x": "1"},
+        "task": "t", "cue": [], "scaffolds": help, "resp": {"made": [{"ch": "text", "v": "typed"}]},
         "parts": [{"need": LINK, "got": got, "judge": judge}]});
     Event::parse(&body.to_string()).expect("an answer")
 }
@@ -204,7 +204,7 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
     assert_eq!(current(&page), (KnowledgeState::Known, name("tap")));
     assert!(matches!(
         page.items[0].what,
-        Told::Answered { helped: true, .. }
+        EvidenceKind::Answered { helped: true, .. }
     ));
     let page = save("slip", 4, &|stamp| answer(stamp, "wrong", "self", &[]));
     assert_eq!(current(&page), (KnowledgeState::Unknown, name("slip")));
@@ -222,7 +222,7 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
     assert_eq!(page.items.len(), 4, "undoing is not a fifth entry");
     let slip = &page.items[0];
     assert!(slip.undone);
-    let was = Told::Answered {
+    let was = EvidenceKind::Answered {
         got: Got::Wrong,
         judge: Judge::Learner,
         helped: false,
@@ -274,8 +274,14 @@ fn a_right_answer_soon_after_a_miss_is_shown_as_helped_also_after_a_restart() {
         panic!("two answers")
     };
     assert!((missed.now, soon.now) == (true, false));
-    assert!(matches!(soon.what, Told::Answered { helped: true, .. }));
-    assert!(matches!(missed.what, Told::Answered { helped: false, .. }));
+    assert!(matches!(
+        soon.what,
+        EvidenceKind::Answered { helped: true, .. }
+    ));
+    assert!(matches!(
+        missed.what,
+        EvidenceKind::Answered { helped: false, .. }
+    ));
     drop(store);
     let store = ProfileStore::open(&path).expect("the same profile");
     assert_eq!(store.evidence(&query).expect("a page"), page);

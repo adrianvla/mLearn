@@ -12,10 +12,10 @@ mod tests;
 use crate::{
     exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, review::storage_failure,
 };
-use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, order};
+use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order};
 use mlearn_core::{
-    ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
-    LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
+    ChanceBasis, Environment, LearningLine, LearningPause, LearningPoint, LearningReport,
+    LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, OwnHistory, ProfileStore};
@@ -200,12 +200,12 @@ fn fingerprint(map: &Map) -> u64 {
         (link, &ability.kind, &ability.about).hash(&mut hash);
         ability.frequency.map(f64::to_bits).hash(&mut hash);
     }
-    for route in &map.routes {
-        (&route.to, &route.from, &route.kind).hash(&mut hash);
-        route.helps.map(f64::to_bits).hash(&mut hash);
+    for inference in &map.inferences {
+        (&inference.to, &inference.from, &inference.kind).hash(&mut hash);
+        inference.helps.map(f64::to_bits).hash(&mut hash);
     }
-    for pair in &map.pairs {
-        pair.confuses.map(f64::to_bits).hash(&mut hash);
+    for confusion in &map.confusions {
+        confusion.confuses.map(f64::to_bits).hash(&mut hash);
     }
     map.renamed.hash(&mut hash);
     hash.finish()
@@ -353,14 +353,15 @@ impl Mind {
                 Event::Say(say) => {
                     self.has_new |= say.said.on().iter().any(|link| !self.knows(link));
                 }
-                Event::Met(met) => {
+                Event::Meeting(met) => {
                     let of = match met.solution() {
                         Some(_) => met.from.id.as_str(),
                         None => record.id.as_str(),
                     };
-                    for aid in &met.aid {
-                        let given = aid.gives.iter().filter(|(_, share)| **share == Share::All);
-                        let at = met.stamp.t.saturating_add(aid.ms);
+                    for shown in &met.scaffolds {
+                        let given = shown.scaffold.gives.iter();
+                        let given = given.filter(|(_, share)| **share == Share::All);
+                        let at = met.stamp.t.saturating_add(shown.ms);
                         self.shown
                             .extend(given.map(|(link, _)| (at, link.clone(), of.into())));
                     }
@@ -372,8 +373,9 @@ impl Mind {
             }
         }
         // A solution is no text that was met, so nothing is counted from it.
-        records
-            .retain(|record| !matches!(&record.event, Event::Met(met) if met.solution().is_some()));
+        records.retain(
+            |record| !matches!(&record.event, Event::Meeting(met) if met.solution().is_some()),
+        );
         self.brain.take_all(&records);
         // By the time it is here: the clock of another device can be far ahead.
         let now = now_ms();
@@ -711,14 +713,14 @@ impl Learner {
         &self,
         askable: &Askable,
         probes: &[Probe],
-        setting: &Setting,
+        moment: &Moment,
         now: i64,
         seed: u64,
     ) -> Option<Choice> {
         let mind = self.mind();
         let goals = askable.goals_of(probes, now);
         let brain = &mind.as_ref()?.brain;
-        Some(brain.next(probes, &goals, setting, now, seed))
+        Some(brain.next(probes, &goals, moment, now, seed))
     }
 
     /// Goes through everything that may be asked and keeps what can win.
@@ -762,7 +764,7 @@ impl Learner {
         minutes: f64,
         now: i64,
     ) -> Option<Arc<Askable>> {
-        let setting = review();
+        let moment = review();
         let seed = u64::try_from(now).unwrap_or(0);
         let spare = (questions.len() < askable.all.len()).then(|| questions.clone());
         // Review can be about one language, so the best of each are kept.
@@ -773,7 +775,7 @@ impl Learner {
                     return None;
                 }
                 let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
-                let choice = self.next(askable, &probes, &setting, now, 0)?;
+                let choice = self.next(askable, &probes, &moment, now, 0)?;
                 Some(shortlist::named(&choice, &probes, &places))
             })?;
             short.first.extend(best.first);
@@ -953,12 +955,12 @@ impl Learner {
                     admission.package_id.clone(),
                     admission.package_version.clone(),
                 )];
-                let given = given_away(&probes, &choice);
+                let given_away = given_away(&probes, &choice);
                 return Ok(Some(chosen(
                     choice,
                     Some(admission),
                     ReviewEnd::NothingHelps,
-                    given,
+                    given_away,
                     releases.into(),
                 )));
             }
@@ -1134,9 +1136,9 @@ impl Learner {
 }
 
 /// The learner opened Review, so the time is given.
-fn review() -> Setting {
-    Setting {
-        at: "review".into(),
+fn review() -> Moment {
+    Moment {
+        environment: Environment::Review,
         interruption: 0.0,
     }
 }
@@ -1145,8 +1147,9 @@ fn review() -> Setting {
 fn given_away(probes: &[Probe], choice: &Choice) -> Vec<LinkEnd> {
     let asked = choice.ask.iter().map(|&at| &probes[at].ask);
     let links = asked.flat_map(|ask| {
+        let given = mlearn_core::history::given_away(&ask.scaffolds);
         let uses = ask.need.uses().into_iter().map(|link| &link.of);
-        uses.filter(|link| ask.gives.get(link) == Some(&Share::All))
+        uses.filter(move |link| given.get(link) == Some(&Share::All))
     });
     links.cloned().collect()
 }
@@ -1155,13 +1158,13 @@ fn chosen(
     choice: Choice,
     admission: Option<mlearn_core::ReviewAdmission>,
     end: ReviewEnd,
-    given: Vec<LinkEnd>,
+    given_away: Vec<LinkEnd>,
     releases: BTreeMap<String, String>,
 ) -> Chosen {
     Chosen {
         admission,
         end,
-        given,
+        given_away,
         releases,
         options: choice.options,
         took: choice.took,

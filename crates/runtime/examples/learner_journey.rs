@@ -203,7 +203,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
         question: "one".into(),
         stands_for: Default::default(),
-        answer_supplied: vec![],
+        solution_gives_away: vec![],
         attribution: "Invented".into(),
         limitations: "Invented".into(),
     });
@@ -362,8 +362,8 @@ fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, said: &str, text:
         let hints = word["hints"].as_array().cloned().unwrap_or_default();
         let tap = json!({
             "commandId": format!("{device}-mark-{count}"), "link": word["link"], "said": said,
-            "at": "reader", "cue": [], "minutesEast": 60,
-            "thing": {"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false},
+            "environment": "reader", "cue": [], "minutesEast": 60,
+            "thing": {"place": [0, 1], "candidates": [word], "scaffolds": []},
             "met": {"packageId": ENGLISH, "expectedRevision": null,
                 "item": word["item"], "seen": word["seen"], "hints": hints},
         });

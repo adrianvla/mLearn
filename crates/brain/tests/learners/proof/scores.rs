@@ -124,10 +124,11 @@ fn a_planted_mix_up_shows_and_is_found() {
     for &world in Kind::MixedUp.worlds() {
         let player = Player::new(world, Kind::MixedUp, 1, USUAL);
         let (one, other) = player.planted().expect("a pair is planted");
-        let listed = |pair: &mlearn_brain::Pair| {
-            [&pair.one, &pair.other].contains(&&one) || [&pair.one, &pair.other].contains(&&other)
+        let listed = |confusion: &mlearn_brain::Confusion| {
+            let links = [&confusion.one, &confusion.other];
+            links.contains(&&one) || links.contains(&&other)
         };
-        assert!(!player.map().pairs.iter().any(listed));
+        assert!(!player.map().confusions.iter().any(listed));
     }
     let cases = cases(USUAL);
     let planted = find(&cases, "amber", "mixed up");

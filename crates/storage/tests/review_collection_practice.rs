@@ -3,6 +3,7 @@ pub mod links;
 #[path = "support/review.rs"]
 pub mod support;
 use links::link;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use std::collections::BTreeMap;
@@ -171,7 +172,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                         link: tested.clone(),
                         ability: Some(capability.clone()),
                     }],
-                    supplied: vec![],
+                    given_away: vec![],
                     required_media: None,
                     cue_writing: None,
                     answer_writing: Vec::new(),
@@ -180,7 +181,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     response_spec: ResponseSpec::SelfReport,
                     question: "one".into(),
                     stands_for: Default::default(),
-                    answer_supplied: vec![tested],
+                    solution_gives_away: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),
                 }),
@@ -299,8 +300,8 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         assert!(
             encounter
                 .conditions
-                .assistance
-                .contains(&ReviewAssistance::Source)
+                .scaffolds
+                .contains(&ScaffoldKind::Source)
         );
         if index < 128 {
             assert_eq!(session.total, None);
@@ -641,7 +642,7 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
     let answered = link(&first.target_id, "meaning");
     let found = evidence(&store, answered.clone());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].at, "practice");
+    assert_eq!(found[0].environment, Some(Environment::Practice));
     let shown = store.link_states(&[answered]).unwrap();
     assert_eq!(shown, [KnowledgeState::Untracked]);
 }
@@ -702,7 +703,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
+            .scaffolds
             .is_empty()
     );
     let done = finish(&mut store, &committed.session, "calibration-first");
@@ -742,11 +743,14 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let said = link("entry-000", "meaning");
     let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
     assert_eq!(shown, [KnowledgeState::Known]);
-    let places: Vec<_> = evidence(&store, said)
+    let environments: Vec<_> = evidence(&store, said)
         .into_iter()
-        .map(|one| one.at)
+        .map(|one| one.environment)
         .collect();
-    assert_eq!(places, ["calibration", "inspector"]);
+    assert_eq!(
+        environments,
+        [Some(Environment::WordSync), Some(Environment::Reader)]
+    );
     assert_eq!(
         store
             .calibration_candidates(&query)
@@ -832,7 +836,7 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
 }
 
 #[test]
-fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
+fn calibration_help_and_undo_preserve_unmeasured_eligibility() {
     for assisted in [false, true] {
         // Given one unmeasured target and an unchanged explicit claim.
         let directory = tempfile::tempdir().unwrap();
@@ -870,10 +874,10 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         if assisted {
             session = store
                 .review_apply(
-                    &ReviewCommand::Assistance {
+                    &ReviewCommand::Scaffold {
                         mutation: mutation(&session, "assist"),
                         encounter_id: session.encounter.as_ref().unwrap().id.clone(),
-                        assistance: ReviewAssistance::Source,
+                        scaffold: ScaffoldKind::Source,
                     },
                     101,
                 )
@@ -894,9 +898,12 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
         assert_eq!(shown, [KnowledgeState::Known]);
         let found = evidence(&store, said);
-        let answer = found.iter().find(|one| one.at == "calibration").unwrap();
+        let answer = found
+            .iter()
+            .find(|one| one.environment == Some(Environment::WordSync))
+            .unwrap();
         assert!(answer.undone);
-        assert!(matches!(answer.what, Told::Answered { helped, .. } if helped == assisted));
+        assert!(matches!(answer.what, EvidenceKind::Answered { helped, .. } if helped == assisted));
     }
 }
 

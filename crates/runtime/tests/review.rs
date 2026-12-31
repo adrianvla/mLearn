@@ -92,7 +92,7 @@ fn response(session: &Value) -> Value {
     json!({
         "encounterId":session["encounter"]["id"],
         "grades":session["encounter"]["targets"].as_array().unwrap().iter().map(|target| json!({
-            "targetId":target["id"],"quality":"fluent","method":"remembered","easy":false
+            "targetId":target["id"],"quality":"fluent","way":"remembered","easy":false
         })).collect::<Vec<_>>()
     })
 }
@@ -419,9 +419,9 @@ fn review_source_return_uses_admitted_anchor_after_material_source_edit() {
     mutate(
         &mut runtime,
         &started["commit"]["session"],
-        "source-assistance",
-        "assistance",
-        json!({"encounterId":encounter_id,"assistance":"source"}),
+        "source-opened",
+        "scaffold",
+        json!({"encounterId":encounter_id,"scaffold":"source"}),
     );
     content["source"] = Value::Null;
     call(

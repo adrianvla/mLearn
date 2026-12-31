@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_core::history::{Got, LinkEnd, Share};
+use mlearn_core::history::{Got, LinkEnd, ScaffoldKind, Share};
 use mlearn_language_sdk::serde_json::json;
 
 #[path = "grammar_tests.rs"]
@@ -111,7 +111,11 @@ fn an_example_sentence_does_not_give_the_word_away() {
         asked(json!({"item": "wordnet:walk", "own": null, "links": [spelling], "options": null}));
     assert_eq!(page.questions[0].cue[0].v, "use one's feet");
     let spelling = LinkEnd::parse(spelling).unwrap();
-    assert!(!page.questions[0].gives.contains_key(&spelling));
+    assert!(
+        !page.questions[0]
+            .given_away(&ScaffoldKind::Cue)
+            .contains_key(&spelling)
+    );
 }
 
 #[test]
@@ -200,8 +204,14 @@ fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
         assert_eq!(q.answer, shared::written("en", TEXT, text));
         assert_eq!(q.parts.len(), 1);
         assert_eq!(q.parts[0].id, answer);
-        assert_eq!(q.gives[&LinkEnd::parse(given).unwrap()], Share::All);
-        assert_eq!(q.reveals[&LinkEnd::parse(answer).unwrap()], Share::All);
+        assert_eq!(
+            q.given_away(&ScaffoldKind::Cue)[&LinkEnd::parse(given).unwrap()],
+            Share::All
+        );
+        assert_eq!(
+            q.given_away(&ScaffoldKind::Solution)[&LinkEnd::parse(answer).unwrap()],
+            Share::All
+        );
         assert_eq!(q.response, mlearn_core::ResponseSpec::SelfReport);
         assert_eq!(q.attribution, "Princeton WordNet 3.0");
         assert_eq!(

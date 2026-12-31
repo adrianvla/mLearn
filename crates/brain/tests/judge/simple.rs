@@ -4,7 +4,7 @@ use crate::{
     bench::{Chooser, Forecaster},
     learners::Dice,
 };
-use mlearn_brain::{Ask, Goal, Probe, Setting};
+use mlearn_brain::{Ask, Goal, Moment, Probe};
 use mlearn_core::history::Record;
 
 pub struct Constant(pub f64);
@@ -39,7 +39,7 @@ impl Chooser for Random {
     }
     fn take(&mut self, _record: &Record) {}
     /// Depends only on the seed and the moment, so asking twice gives the same.
-    fn choose(&mut self, probes: &[Probe], _: &[Goal], _: &Setting, now: i64) -> Vec<usize> {
+    fn choose(&mut self, probes: &[Probe], _: &[Goal], _: &Moment, now: i64) -> Vec<usize> {
         if probes.is_empty() {
             return Vec::new();
         }

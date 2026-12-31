@@ -180,7 +180,7 @@ test('source practice includes unsaved eligible targets at native cue positions 
   assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
   const items = command.start.mode.items;
   assert.deepEqual(items.map(item => item.targetId), ['courage', 'next', 'unsaved']);
-  assert.deepEqual(command.start.mode.assistance, ['source']);
+  assert.deepEqual(command.start.mode.scaffolds, ['source']);
   assert.deepEqual(positions, [[source.id, source.subtitleRevision, cue.index]]);
   const anchor = items[0].source;
   assert.ok(anchor?.locator.kind === 'video');

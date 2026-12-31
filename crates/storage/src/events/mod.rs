@@ -6,7 +6,7 @@ mod kept;
 mod views;
 pub(crate) use answers::given;
 pub(crate) use views::{
-    SHOWN_BEFORE, abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
+    abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
 };
 
 #[cfg(test)]
@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 4;
+const RULES: u32 = 5;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -146,9 +146,6 @@ pub(crate) fn record(
     Ok(saved)
 }
 
-/// Stores the exact text of an event and brings the views up to date. `came` names the paired
-/// device it arrived from.
-/// `false`: nothing new, or it was erased before.
 /// Saves what links meant when they were used, once for each release.
 pub(crate) fn explain(db: &Connection, names: &Names, meant: &[Event]) -> Result<(), StorageError> {
     for meaning in meant {
@@ -158,6 +155,9 @@ pub(crate) fn explain(db: &Connection, names: &Names, meant: &[Event]) -> Result
     Ok(())
 }
 
+/// Stores the exact text of an event and brings the views up to date. `came` names the paired
+/// device it arrived from.
+/// `false`: nothing new, or it was erased before.
 pub(crate) fn insert(
     db: &Connection,
     names: &Names,
@@ -207,7 +207,8 @@ pub(crate) fn insert(
         match &event {
             Event::Answer(_) => answers::refresh(db, names, id)?,
             Event::Edit(edit) => answers::refresh(db, names, &edit.of)?,
-            Event::Met(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
+            Event::Meeting(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+            }
         }
         let changed = !views::changes(db, id)?.is_empty();
         let record = Record {
@@ -288,7 +289,7 @@ fn is_erased(db: &Connection, id: &EventId, event: Option<&Event>) -> Result<boo
             ..
         })) => return Ok(false),
         Some(Event::Edit(edit)) => &edit.of,
-        Some(Event::Met(met))
+        Some(Event::Meeting(met))
             if met.solution().is_some() && views::has(db, &views::erased_key(&met.from.id))? =>
         {
             return Ok(true);

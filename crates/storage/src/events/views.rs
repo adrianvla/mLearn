@@ -2,8 +2,8 @@
 use super::{Names, read};
 use crate::{StorageError, candidates::marked, review_admission::FRESH};
 use mlearn_core::history::{
-    Answer, Change, Dot, Edit, Event, EventId, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
-    Said, Standing, Statement, Told, statements,
+    Answer, Change, Dot, Edit, Event, EventId, Finding, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
+    Said, ScaffoldKind, Standing, Statement, statements,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,7 +56,7 @@ fn links(event: &Event) -> Vec<&LinkEnd> {
             let uses = parts.iter().flat_map(|part| part.need.uses());
             uses.map(|link| &link.of).collect()
         }
-        Event::Edit(_) | Event::Met(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+        Event::Edit(_) | Event::Meeting(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
             Vec::new()
         }
     }
@@ -65,7 +65,7 @@ fn links(event: &Event) -> Vec<&LinkEnd> {
 fn keys(event: &Event) -> BTreeSet<String> {
     let mut keys: BTreeSet<_> = links(event).into_iter().map(link_key).collect();
     match event {
-        Event::Met(met) => {
+        Event::Meeting(met) => {
             let dots = |entry: &'_ mlearn_core::history::Occurrence| {
                 let all = entry.dots.iter().chain(entry.cand.iter().flatten());
                 all.map(dot_key).collect::<Vec<_>>()
@@ -93,32 +93,43 @@ pub(super) fn has(db: &Connection, key: &str) -> Result<bool, StorageError> {
         .query_row([key], |r| r.get(0))?)
 }
 
-/// Whether a solution showed this link a moment ago, on any device. An answer about the link itself
-/// says how long ago that was, so its solution only counts in the session it belongs to.
+/// Whether a solution showed one of these links a moment ago, on any device. An answer about the link
+/// itself says how long ago that was, so its solution only counts in the session it belongs to.
 pub(crate) fn was_just_shown(
     db: &Connection,
     names: &Names,
-    link: &LinkEnd,
+    links: &[&LinkEnd],
     session: &str,
     now: i64,
 ) -> Result<bool, StorageError> {
-    let (now, first) = (now * 1_000, names.links.same(link).to_string());
-    let hours = [now - FRESH_MS, now, now + FRESH_MS].map(shown_key);
-    let mut statement = db.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM about JOIN event ON event.n=about.n,
-            json_each(event.body,'$.aid') aid,json_each(aid.value,'$.gives') given
-         WHERE about.key IN (?1,?2,?3) AND given.key=?4
-         AND abs(event.body->>'$.stamp.t'-?5)<?6 AND NOT EXISTS(
-            SELECT 1 FROM result JOIN answered ON answered.id=result.id
-            WHERE result.id=event.body->>'$.from.id' AND result.link=?7
-            AND result.got NOT IN ('skip','unjudged') AND answered.session IS NOT ?8))",
+    let now = now * 1_000;
+    let mut elsewhere = db.prepare_cached(
+        "SELECT result.got FROM result JOIN answered ON answered.id=result.id
+         WHERE result.id=?1 AND result.link=?2 AND answered.session IS NOT ?3",
     )?;
-    for name in names.links.names(link) {
-        let [before, this, after] = &hours;
-        let name = name.to_string();
-        let found = params![before, this, after, name, now, FRESH_MS, first, session];
-        if statement.query_row(found, |row| row.get(0))? {
-            return Ok(true);
+    for hour in [now - FRESH_MS, now, now + FRESH_MS] {
+        for record in about(db, &shown_key(hour))? {
+            let Event::Meeting(met) = &record.event else {
+                continue;
+            };
+            let is_fresh = (met.stamp.t - now).abs() < FRESH_MS;
+            let Some(solution) = met.solution().filter(|_| is_fresh) else {
+                continue;
+            };
+            for link in links {
+                if !solution.gives.keys().any(|given| names.links.is_same(given, link)) {
+                    continue;
+                }
+                let first = names.links.same(link).to_string();
+                let got = elsewhere
+                    .query_row(params![met.from.id, first, session], |row| row.get(0))
+                    .optional()?
+                    .map(|got| serde_json::from_value(serde_json::Value::String(got)))
+                    .transpose()?;
+                if matches!(got, None | Some(Got::Skip | Got::Unjudged)) {
+                    return Ok(true);
+                }
+            }
         }
     }
     Ok(false)
@@ -194,7 +205,7 @@ fn raise(db: &Connection, id: &EventId, event: &Event) -> Result<(), StorageErro
                 corrected(event, &change.event);
             }
         }
-        Event::Met(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
+        Event::Meeting(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
     }
     let mut statement = db.prepare_cached(
         "INSERT INTO last VALUES(?1,?2) ON CONFLICT(place) DO UPDATE SET at=max(at,excluded.at)",
@@ -219,7 +230,7 @@ pub(super) fn touched(
             &edit.of
         }
         Event::Answer(_) | Event::Say(_) => id,
-        Event::Met(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
+        Event::Meeting(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {
             return Ok(BTreeSet::new());
         }
     };
@@ -317,23 +328,25 @@ pub(super) fn time(event: &Event) -> Option<i64> {
     }
 }
 
-/// The help of an answer that was shown a moment before its question.
-pub(crate) const SHOWN_BEFORE: &str = "answer-before";
-
 /// What the events say about a link, oldest first. An answer that was shown a moment ago takes the
 /// worth from a right one. Whoever misses it all the same does not know it.
 pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Statement> {
     let mut cold = records.to_vec();
     let mut is_shown = false;
     for record in &mut cold {
-        if let Event::Answer(Answer { aid: Some(aid), .. }) = &mut record.event {
-            is_shown |= aid.iter().any(|aid| aid.what == SHOWN_BEFORE);
-            aid.retain(|aid| aid.what != SHOWN_BEFORE);
+        if let Event::Answer(Answer {
+            scaffolds: Some(scaffolds),
+            ..
+        }) = &mut record.event
+        {
+            let all = scaffolds.len();
+            scaffolds.retain(|shown| shown.scaffold.kind != ScaffoldKind::SolutionBefore);
+            is_shown |= scaffolds.len() < all;
         }
     }
     if is_shown {
         let missed = statements(link, names, &cold).into_iter();
-        let missed = missed.filter(|statement| is_missed(&statement.told));
+        let missed = missed.filter(|statement| is_missed(&statement.finding));
         let missed: BTreeSet<_> = missed.map(|statement| statement.id).collect();
         for (cold, record) in cold.iter_mut().zip(records) {
             if !missed.contains(&record.id) {
@@ -344,8 +357,8 @@ pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record])
     statements(link, names, &cold)
 }
 
-fn is_missed(told: &Told) -> bool {
-    let Told::Result { clear, .. } = told else {
+fn is_missed(finding: &Finding) -> bool {
+    let Finding::Result { clear, .. } = finding else {
         return false;
     };
     matches!(clear, Some((_, Got::Wrong)))
@@ -366,10 +379,11 @@ pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement
             let near = at - FRESH_MS + 1..at + FRESH_MS;
             shown.range(near).next().is_some()
         });
-        if !matches!(statement.told, Told::Said(_)) {
+        if !matches!(statement.finding, Finding::Said(_)) {
             shown.extend(at);
         }
-        if !is_soon || is_missed(&statement.told) || matches!(statement.told, Told::Said(_)) {
+        let is_said = matches!(statement.finding, Finding::Said(_));
+        if !is_soon || is_missed(&statement.finding) || is_said {
             proving.push(statement);
         }
     }

@@ -13,8 +13,8 @@ const encounter: ReviewEncounter = {
   probeContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
   targets: [{ id: 'row', label: 'Meaning', mnemonic: null,
     link: 'target>meaning', ability: 'package:meaning' }],
-  supplied: [], requiredMedia: null, source: null,
-  conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'not_required' }, correction: false,
+  givenAway: [], requiredMedia: null, source: null,
+  conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' }, correction: false,
 };
 const session: ReviewSession = {
   id: 'session', revision: 1, mode: { kind: 'continuous' }, state: 'active', completed: 0,
@@ -65,7 +65,7 @@ test('authored preview binds saved revisions and admits only assisted self-repor
     fingerprint: 'a'.repeat(64), probes: [{
       id: 'written', contractVersion: 1, direction: 'written',
       cue: 'authored cue', answer: 'authored answer', targets: encounter.targets,
-      supplied: [], requiredMedia: null,
+      givenAway: [], requiredMedia: null,
     }],
   };
   let response: unknown = { type: 'authored_practice_preview', preview };
@@ -88,7 +88,7 @@ test('authored preview binds saved revisions and admits only assisted self-repor
     ...session, total: 1,
     mode: { kind: 'authored_practice', materialId: 'material', materialRevision: 1,
       packageRevision: 'revision', fingerprint: preview.fingerprint },
-    encounter: { ...encounter, conditions: { ...encounter.conditions, assistance: ['source'] } },
+    encounter: { ...encounter, conditions: { ...encounter.conditions, scaffolds: ['source'] } },
   };
   assert.equal(isReviewResponse({ type: 'review_session', session: authored }), true);
   for (const invalid of [
@@ -135,7 +135,7 @@ test('calibration preparation freezes its query and rejects broadened native mem
   assert.deepEqual(await client.calibrationCandidates(calibrationQuery), []);
 });
 
-test('calibration keeps canonical session scope without discarding legitimate assistance', () => {
+test('calibration keeps canonical session scope without discarding legitimate help', () => {
   // Given one native canonical question in a frozen, finite calibration.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
@@ -149,7 +149,7 @@ test('calibration keeps canonical session scope without discarding legitimate as
   assert.equal(isReviewResponse({ type: 'review_session', session: projection }), true);
   assert.equal(isReviewResponse({ type: 'review_session', session: {
     ...projection, encounter: { ...current, conditions: {
-      ...encounter.conditions, assistance: ['prior_disclosure'],
+      ...encounter.conditions, scaffolds: ['solution_before'],
     } },
   } }), true);
   // Then false completion, foreign targets and alternate scopes fail closed.
@@ -529,15 +529,15 @@ test('canonical Practice confines target identity revision and tested capabiliti
     total: 1, encounter: current };
   // When the native projection crosses its ordinary response boundary.
   assert.equal(isReviewResponse({ type: 'review_session', session: practice }), true);
-  const assisted = { ...practice, mode: { ...practice.mode, assistance: ['inspector'] } };
+  const assisted = { ...practice, mode: { ...practice.mode, scaffolds: ['inspector'] } };
   assert.equal(isReviewResponse({ type: 'review_session', session: assisted }), false);
   assert.equal(isReviewResponse({ type: 'review_session', session: {
     ...assisted, encounter: { ...current,
-      conditions: { ...encounter.conditions, assistance: ['inspector'] } },
+      conditions: { ...encounter.conditions, scaffolds: ['inspector'] } },
   } }), true);
-  for (const assistance of [['inspector', 'inspector'], ['prior_disclosure'], ['replay']]) {
+  for (const scaffolds of [['inspector', 'inspector'], ['solution_before'], ['replay']]) {
     assert.equal(isReviewCommand({ kind: 'start', start: {
-      commandId: 'start', sessionId: 's', mode: { ...practice.mode, assistance },
+      commandId: 'start', sessionId: 's', mode: { ...practice.mode, scaffolds },
     } }), false);
   }
   // Then a different subject, revision, ability or authored identity cannot broaden it.
@@ -559,7 +559,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   const current = { ...canonical, targetId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
-  }, conditions: { ...encounter.conditions, assistance: ['source'] } };
+  }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };
   const practice = { ...session, total: null, mode: {
     kind: 'collection_practice', selectionId: 'frozen', capabilities: ['package:meaning'],
   }, encounter: current };
@@ -578,7 +578,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
     session: { ...practice, encounter: { ...captured, capture: {
       ...captured.capture, conditions: encounter.conditions,
     } } } }), false);
-  // Then stripped assistance, broadened keys and false terminal states fail closed.
+  // Then stripped scaffolds, broadened keys and false terminal states fail closed.
   for (const invalid of [
     { ...practice, encounter: { ...current, conditions: encounter.conditions } },
     { ...practice, mode: { ...practice.mode, capabilities: ['package:reading'] } },
@@ -596,20 +596,20 @@ test('collection Practice keeps a frozen native scope distinct from due work and
 test('Review rejects leaked answers malformed rows and incompatible delivery at the wire boundary', () => {
   // Given an admitted hidden-answer encounter.
   assert.equal(isReviewResponse({ type: 'review_session', session }), true);
-  // When native nested content violates the exposure or bounded probe contract.
+  // When native nested content violates the times shown or bounded probe contract.
   const invalidEncounters = [
     { ...encounter, answer: 'leaked' },
     { ...encounter, answer: null, conditions: { ...encounter.conditions, revealed: true } },
     { ...encounter, hiddenAnswer: 'leaked' },
     { ...encounter, cue: 'é'.repeat(8193) },
     { ...encounter, targets: [...encounter.targets, ...encounter.targets] },
-    { ...encounter, supplied: [encounter.targets[0].link] },
+    { ...encounter, givenAway: [encounter.targets[0].link] },
     { ...encounter, targets: [encounter.targets[0], { ...encounter.targets[0], id: 'same-link' }] },
     { ...encounter, targets: [{ ...encounter.targets[0], link: null }] },
     { ...encounter, direction: 'audio' },
     { ...encounter, requiredMedia: 'audio' },
     { ...encounter, conditions: { ...encounter.conditions, delivery: 'completed' } },
-    { ...encounter, conditions: { ...encounter.conditions, assistance: ['source', 'source'] } },
+    { ...encounter, conditions: { ...encounter.conditions, scaffolds: ['source', 'source'] } },
     { ...encounter, correction: true },
     { ...encounter, materialRevision: 0 },
     { ...encounter, cueWriting: '' },
@@ -653,7 +653,7 @@ test('Review commands preserve granular untested outcomes and reject duplicate o
   // Given a response with a deliberately untested row.
   const command: ReviewCommand = { kind: 'submit',
     mutation: { commandId: 'id', sessionId: 'session', expectedRevision: 2 },
-    response: { encounterId: 'encounter', grades: [{ targetId: 'row', quality: null, method: 'worked_out', easy: false }] },
+    response: { encounterId: 'encounter', grades: [{ targetId: 'row', quality: null, way: 'worked_out', easy: false }] },
   };
   assert.equal(isReviewCommand(command), true);
   // When grades duplicate an observation or label a non-fluent result Easy.
@@ -679,7 +679,7 @@ test('prepared Review retries retain their complete identity and detached grade 
       session: { ...revealed, revision: 7, encounter: null, completed: 1, canUndo: true } } };
   }, () => 'once');
   const action: ReviewAction = { kind: 'submit', response: {
-    encounterId: 'encounter', grades: [{ targetId: 'row', quality: 'fluent', method: 'remembered', easy: true }],
+    encounterId: 'encounter', grades: [{ targetId: 'row', quality: 'fluent', way: 'remembered', easy: true }],
   } };
   const command = client.prepareReviewMutation(revealed, action);
   action.response.grades[0].quality = 'missed';
@@ -711,12 +711,12 @@ test('Review prepares and dispatches every supported action through the typed re
   const actions: ReviewAction[] = [
     { kind: 'next' }, { kind: 'reveal', encounterId: 'encounter' },
     { kind: 'delivery', encounterId: 'encounter', delivery: 'interrupted' },
-    { kind: 'assistance', encounterId: 'encounter', assistance: 'inspector' },
+    { kind: 'scaffold', encounterId: 'encounter', scaffold: 'inspector' },
     { kind: 'submit', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'struggled', method: 'worked_out', easy: false },
+      { targetId: 'row', quality: 'struggled', way: 'worked_out', easy: false },
     ] } },
     { kind: 'undo' }, { kind: 'correct', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'missed', method: 'remembered', easy: false },
+      { targetId: 'row', quality: 'missed', way: 'remembered', easy: false },
     ] } }, { kind: 'pause' }, { kind: 'resume' },
   ];
   // When prepared commands are dispatched.
@@ -784,7 +784,7 @@ test('Review fences whole stale lists without poisoning unrelated session revisi
 
 test('an answer may say how long it took, but not that it was submitted before it was given', () => {
   const submit = (extra: object) => ({ kind: 'submit', mutation: { commandId: 'c', sessionId: 's', expectedRevision: 1 },
-    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', method: 'remembered', easy: false }], ...extra } });
+    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', way: 'remembered', easy: false }], ...extra } });
   for (const [extra, valid] of [
     [{}, true], [{ ms: { answered: 900, submitted: 1500 } }, true], [{ ms: { answered: 0, submitted: 0 } }, true],
     [{ ms: { answered: 1501, submitted: 1500 } }, false], [{ ms: { answered: -1, submitted: 1500 } }, false],

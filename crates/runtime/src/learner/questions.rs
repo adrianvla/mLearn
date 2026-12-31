@@ -6,10 +6,10 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, RULE, Route};
+use mlearn_brain::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
-    history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
+    history::{Dot, Event, LinkEnd, LinkUse, Need, Scaffold, ScaffoldKind, Share},
     package::{Bridge, Description, LinksRequest},
 };
 use mlearn_storage::{Candidate, Planned, ProfileStore};
@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 4;
+const TOLD: u32 = 5;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -44,7 +44,7 @@ pub(super) struct Question {
     pub cue: String,
     pub parts: Vec<Part>,
     /// What the cue gives away.
-    pub gives: Vec<LinkEnd>,
+    pub given_away: Vec<LinkEnd>,
     /// How many answers it offers. 0: the learner makes the answer.
     pub options: u32,
     /// The links its options belong to, where they have one.
@@ -220,13 +220,13 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
         probe: asked.probe.id.clone(),
         cue: asked.probe.cue.clone(),
         parts: parts.collect(),
-        gives: asked.probe.supplied.clone(),
+        given_away: asked.probe.given_away.clone(),
         options: match &asked.task.response_spec {
             ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
             ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
         },
         stand_for: asked.task.stands_for.values().cloned().collect(),
-        shows: asked.task.answer_supplied.clone(),
+        shows: asked.task.solution_gives_away.clone(),
     }
 }
 
@@ -413,15 +413,21 @@ impl Askable {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
         for at in questions {
             let question = self.question(at);
-            let mut gives: BTreeMap<_, _> = question
-                .gives
-                .iter()
+            let given = question.given_away.iter();
+            let mut scaffolds = vec![Scaffold {
+                kind: ScaffoldKind::Cue,
+                gives: given.map(|link| (link.clone(), Share::All)).collect(),
+            }];
+            let parts = question.parts.iter().map(|part| &part.link);
+            let before: BTreeMap<_, _> = parts
+                .filter(|link| shown.contains(*link))
                 .map(|link| (link.clone(), Share::All))
                 .collect();
-            for part in &question.parts {
-                if shown.contains(&part.link) {
-                    gives.insert(part.link.clone(), Share::All);
-                }
+            if !before.is_empty() {
+                scaffolds.push(Scaffold {
+                    kind: ScaffoldKind::SolutionBefore,
+                    gives: before,
+                });
             }
             // One cue is one encounter: two of them could each give the answer to both.
             let Ok(about) = Dot::parse(&question.probe) else {
@@ -437,7 +443,7 @@ impl Askable {
                             of: part.link.clone(),
                             number: None,
                         }),
-                        gives: gives.clone(),
+                        scaffolds: scaffolds.clone(),
                         options: question.options,
                         lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
@@ -472,7 +478,7 @@ impl Askable {
             }
             for (kind, _) in &language.bridges {
                 if let Some(link) = usual(&format!("{kind}>way")) {
-                    map.routes.push(Route {
+                    map.inferences.push(Inference {
                         to: link.clone(),
                         from: vec![link],
                         kind: kind.clone(),
@@ -503,7 +509,7 @@ impl Askable {
                 map.links.insert(link, ability);
             }
         }
-        // The order decides which number a way gets, so it must not depend on this device.
+        // The order decides which number an inference gets, so it must not depend on this device.
         let mut bridges = BTreeMap::new();
         for subject in &self.subjects {
             let package = package_of(&subject.candidate);
@@ -520,13 +526,13 @@ impl Askable {
             }
         }
         for ((to, from, kind), bridge) in bridges {
-            map.routes.push(Route {
+            map.inferences.push(Inference {
                 to: to.clone(),
                 from: vec![from.clone()],
                 kind: kind.clone(),
                 helps: bridge.helps,
             });
-            map.pairs.push(Pair {
+            map.confusions.push(Confusion {
                 one: from.clone(),
                 other: to.clone(),
                 kind,
@@ -573,8 +579,8 @@ impl Askable {
     }
 }
 
-fn ability(kind: String, about: Dot, frequency: Option<f64>) -> Ability {
-    Ability {
+fn ability(kind: String, about: Dot, frequency: Option<f64>) -> AbilityFacts {
+    AbilityFacts {
         kind,
         about,
         rank: None,
