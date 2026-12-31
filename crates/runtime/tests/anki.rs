@@ -1629,6 +1629,7 @@ const STUB: &str = "example.stub";
 
 /// A package that reads nothing, refuses every sample with a "#" in it, and every match.
 fn stub(described: &Value) -> BundledPlugin {
+    let writing = &described["writing"];
     let mut described = described.clone();
     described["label"] = json!("Stub");
     let described = described.to_string().replace(ENGLISH, STUB);
@@ -1672,6 +1673,7 @@ fn stub(described: &Value) -> BundledPlugin {
         format!("{:x}", Sha256::digest(&code))
     };
     let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 1,
+        "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
     BundledPlugin {
