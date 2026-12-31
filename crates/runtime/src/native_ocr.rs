@@ -226,7 +226,7 @@ impl NativeOcrModels {
             .into();
         CatalogClient::new(trust)
     }
-    fn installed_profile(&self, id: &str) -> Result<NativeOcrProfile, String> {
+    pub fn installed(&self, id: &str) -> Result<NativeOcrProfile, String> {
         native_profile_id(id)?;
         let path = self.root.join(id).join("receipt.json");
         let bytes = bounded_file(&path, 512 * 1024)?;
@@ -270,7 +270,7 @@ impl NativeOcrModels {
         )?
         .into_iter()
         .map(|profile| {
-            let (installed_revision, reason) = match self.installed_profile(&profile.id) {
+            let (installed_revision, reason) = match self.installed(&profile.id) {
                 Ok(installed) => (Some(installed.revision()?), None),
                 Err(reason) => (None, Some(reason)),
             };
@@ -307,9 +307,9 @@ impl NativeOcrModels {
                     };
                     if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
                         models.push(NativeOcrModelState {
-                            profile_revision: self.installed_profile(id)?.revision()?,
-                            installed_revision: Some(self.installed_profile(id)?.revision()?),
-                            profile: self.installed_profile(id)?,
+                            profile_revision: self.installed(id)?.revision()?,
+                            installed_revision: Some(self.installed(id)?.revision()?),
+                            profile: self.installed(id)?,
                             installed: true,
                             reason: None,
                         });
@@ -460,7 +460,7 @@ impl NativeOcrModels {
         if cancel.is_some_and(|r| *r.borrow()) {
             return Err("Native model admission cancelled".into());
         }
-        let profile = self.installed_profile(id)?;
+        let profile = self.installed(id)?;
         let mut cached = self
             .snapshot
             .lock()
@@ -483,9 +483,6 @@ impl NativeOcrModels {
         });
         *cached = Some(snapshot.clone());
         Ok(NativeOcrLease(snapshot))
-    }
-    pub fn installed(&self, id: &str) -> Result<NativeOcrProfile, String> {
-        self.installed_profile(id)
     }
     pub fn remove(&self, id: &str) -> Result<(), String> {
         native_profile_id(id)?;
