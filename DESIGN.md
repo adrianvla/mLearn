@@ -852,6 +852,23 @@ chosen by itself, and installing another one changes nothing. When the chosen la
 one line with a button for an installed language ("Learn Japanese"), and the activities that need a language wait.
 Settings says "No longer installed" where it otherwise says that the data is there, so nothing below it moves.
 
+## Pages of a text book, 2026-12-31
+
+A text book scrolls or has pages. The learner chooses it in Themes & Settings ("Layout"), beside the text, for each
+book. With pages the toolbar shows Fit Height, Double Page, Pages R→L and First solo, as for page images and with the
+same words; a scrolled text does not show them.
+
+- A page begins at a place in the text, not at a number. A new window, text size or font, and switching between
+  scroll and pages, keep the first word of the open page where it was; the pages after it are cut anew.
+- A page ends between two lines. A picture is never cut, a heading stays with the text below it, and a chapter begins
+  a new page. The page has no frame or shadow: the text stands on the Reader's ground, as in the approved screenshot.
+- Fit Height gives a page the shape of a book page. Fit Width uses the whole width, for long lines or large text.
+- Two pages stand side by side only where each has room for a line of about twelve letters. In a narrower window the
+  open page stands alone, and the choice stays.
+- The position counts passages, as in a scrolled text, because the number of pages changes with every text size.
+- Turning: the arrow keys, Page Up and Page Down, Space, one push of the wheel or the touchpad, a swipe, and a click
+  beside the text. A click on a word looks it up and never turns the page.
+
 ## Measured foundation, 2026-10-20
 
 Reference revision: `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`.

@@ -119,6 +119,8 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
             case 'document_window':
               if (request.position !== null && !point(request.position)) throw new Error('Invalid fixture position');
               return JSON.stringify({ type: 'document', window: windowAt(request.position) });
+            case 'image_reader_settings': return JSON.stringify({ type: 'image_reader_settings', sourceId: state.source.id, settings: {
+              paged: false, fit: 'contain', paired: false, firstPageSingle: true, collate: false, direction: 'rtl', showOverlay: true, showAnnotations: true } });
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: state.source.id, parserRevision: 'parser-1', items: all.map(block => ({
                 label: block.text, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },

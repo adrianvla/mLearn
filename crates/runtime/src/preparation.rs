@@ -154,6 +154,7 @@ impl Runtime {
             request @ (Request::ResumeDocument { .. }
             | Request::RecentDocuments
             | Request::DocumentWindow { .. }
+            | Request::DocumentPassages { .. }
             | Request::DocumentContents { .. }
             | Request::SearchDocument { .. }
             | Request::CheckpointDocument { .. }

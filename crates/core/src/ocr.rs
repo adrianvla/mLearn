@@ -30,7 +30,9 @@ pub enum ImageDirection {
     Rtl,
 }
 
+// How the pages of a book are laid out. A text book has pages only when it is `paged`.
 model!(ImageReaderSettings {
+    paged: bool,
     fit: ImageFit,
     paired: bool,
     first_page_single: bool,
@@ -42,6 +44,7 @@ model!(ImageReaderSettings {
 impl Default for ImageReaderSettings {
     fn default() -> Self {
         Self {
+            paged: false,
             fit: ImageFit::Contain,
             paired: false,
             first_page_single: true,

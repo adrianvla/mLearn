@@ -4,7 +4,8 @@ import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { blockKey, blockPosition, byteLength, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
+import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
+import type { PagesReport, Visit } from './usePages';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 type Session = ReturnType<RuntimeClient['beginSourceSession']>;
@@ -31,7 +32,17 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [saveError, setSaveError] = useState('');
     const [reload, setReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
+    const [visit, setVisit] = useState<Visit | null>(null);
+    /** Whether the open pages are the first or the last of the book. */
+    const [edges, setEdges] = useState({ first: false, last: false });
+    /** The pictures on the open pages. */
+    const [pictures, setPictures] = useState<readonly string[]>([]);
+    /** The side on which more of the book could not be read. */
+    const [unread, setUnread] = useState<'previous' | 'next' | null>(null);
     const passages = useRef<VisiblePassage[]>([]);
+    /** The pages that come next: their words are looked up in advance, so that no line moves once they are open. */
+    const ahead = useRef<VisiblePassage[]>([]);
+    const extending = useRef(new Set<'previous' | 'next'>());
     const projections = useRef(new Map<string, DocumentAnalysisBatch>());
     const fillVisible = useRef<(() => void) | null>(null);
     // Bumped by a Knowledge refresh: analyses requested before it carry stale status.
@@ -74,12 +85,14 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         return flight;
     }, [client]);
 
-    function publish(value: DocumentWindow, point?: DocumentPosition | null) {
+    function publish(value: DocumentWindow, point?: DocumentPosition | null, inside = false) {
         const first = value.blocks[0];
         const target = point ?? value.source.position ?? (first ? blockPosition(value.source, first) : null);
         current.current = value; visible.current = target;
-        passages.current = []; setInView([]);
+        passages.current = []; ahead.current = []; setInView([]);
         projections.current = new Map();
+        setUnread(null);
+        if (target) setVisit(previous => ({ turn: (previous?.turn ?? 0) + 1, point: target, inside }));
         setWindow(value); setPosition(target); setBatch(null);
     }
 
@@ -117,7 +130,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                 target = { parserRevision: returning.locator.parserRevision, resource: returning.locator.resource,
                     blockId: returning.locator.blockId, offset: returning.locator.contextStart + returning.locator.selectionStart };
             }
-            publish(value, target); setReturned(returning); setReturnedPage(image);
+            publish(value, target, returning !== null); setReturned(returning); setReturnedPage(image);
         }).catch((cause: unknown) => {
             if (scope.current === active && owned.isCurrent()) setError(message(cause));
         }).finally(() => { if (scope.current === active) setPending(false); });
@@ -171,7 +184,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const viewport = () => visiblePassages(loaded);
         function nextPassage(): DocumentPosition | null {
             const slices = [...entries.values()].flatMap(result => result.blocks).sort((a, b) => a.start - b.start);
-            for (const passage of viewport()) {
+            for (const passage of [...viewport(), ...ahead.current]) {
                 const { resource, blockId, parserRevision } = passage;
                 if (failed.has(blockKey(resource, blockId))) continue;
                 const offset = nextPassageOffset(passage, slices);
@@ -187,7 +200,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                 // Keep one request in flight, taking the latest viewport after each reply.
                 for (let point = nextPassage(); point && valid(); point = nextPassage()) {
                     const { resource, blockId } = point;
-                    setAnalysisPending(true);
+                    setAnalysisPending(viewport().some(passage => passage.resource === resource && passage.blockId === blockId));
                     try {
                         const generation = knowledgeGeneration.current;
                         const result = await client.analyzeDocument(loaded.source.id, point);
@@ -236,7 +249,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (scope.current !== active || operation.current !== intent) return false;
             const value = await read();
             if (scope.current === active && operation.current === intent && owned.isCurrent()) {
-                publish('window' in value ? value.window : value, point);
+                publish('window' in value ? value.window : value, point, 'anchor' in value);
                 setReturned('anchor' in value ? value.anchor : null);
                 setReturnedPage('page' in value ? value.page : null);
                 return true;
@@ -285,6 +298,42 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             fillVisible.current?.();
         }
         if (checkpoint) void persist().catch(() => { /* saveError is shown next to Reader progress. */ });
+    }
+    function onPages(report: PagesReport, turned: boolean) {
+        ahead.current = report.ahead;
+        setEdges(previous => previous.first === report.first && previous.last === report.last ? previous
+            : { first: report.first, last: report.last });
+        setPictures(previous => previous.join() === report.pictures.join() ? previous : report.pictures);
+        onPosition(report.point, turned, report.passages);
+    }
+    /** Reads on where the loaded text ends, while the open pages stay as they are. */
+    async function extend(direction: 'previous' | 'next') {
+        const value = current.current, active = scope.current;
+        const point = !value ? null : direction === 'next' ? value.next : value.previous && blockPosition(value.source, value.blocks[0]);
+        if (!value || !active || !point || operation.current || extending.current.has(direction)) return;
+        extending.current.add(direction); setUnread(null);
+        try {
+            const part = await client.documentPassages(id, point, direction === 'previous');
+            const now = current.current;
+            const edge = now && (direction === 'next' ? now.next : blockPosition(now.source, now.blocks[0]));
+            if (scope.current !== active || !now || now.source.contentRevision !== part.source.contentRevision
+                || positionKey(edge) !== positionKey(point)) return;
+            const joined = joinWindow(now, part, direction === 'previous', visible.current);
+            const shown = new Set(joined.blocks.map(block => blockKey(block.resource, block.id)));
+            for (const [key, result] of projections.current)
+                if (!result.blocks.some(block => shown.has(blockKey(block.resource, block.blockId)))) projections.current.delete(key);
+            current.current = joined;
+            setWindow(joined);
+        } catch { if (scope.current === active) setUnread(direction); }
+        finally { extending.current.delete(direction); }
+    }
+    /** Opens the page of a place, which is there at once if its text is loaded. */
+    function visitPlace(point: DocumentPosition) {
+        if (operation.current || !current.current?.blocks.some(block => block.resource === point.resource && block.id === point.blockId))
+            return navigate(point);
+        setReturned(null);
+        setVisit(previous => ({ turn: (previous?.turn ?? 0) + 1, point, inside: false }));
+        return Promise.resolve(true);
     }
     function appearance(value: DocumentAppearance) {
         const previous = current.current;
@@ -344,7 +393,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (stillCurrent()) { publishAnalysis(value, entries); fillVisible.current?.(); }
         }
     }
-    return { inView, window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
+    return { visit, edges, pictures, unread, onPages, extend, visitPlace, inView, window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
         error, analysisError, contentsError, saveError, persist, navigate, locate, cancel, onPosition, appearance,
         loadContents, refreshKnowledge, retry: () => setReload(value => value + 1),
         retryAnalysis: () => setAnalysisReload(value => value + 1),

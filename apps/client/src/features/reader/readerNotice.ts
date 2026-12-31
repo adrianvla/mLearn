@@ -18,6 +18,7 @@ export function noticeActionLabel(action: NonNullable<ReaderNotice['action']>) {
 export const notices = {
     openFailed: { message: 'This source couldn’t be opened.', action: 'retry' },
     pagesFailed: { message: 'This page couldn’t be shown.', action: 'retry' },
+    pictureFailed: { message: 'A picture couldn’t be shown.', action: 'retry' },
     pageTurnFailed: { message: 'The page didn’t change.', action: 'retry' },
     settingsFailed: { message: 'The page layout couldn’t be saved.', action: 'retry' },
     recognitionFailed: { message: 'Text recognition didn’t finish.', action: 'retry' },

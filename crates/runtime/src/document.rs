@@ -91,6 +91,18 @@ impl Runtime {
             } => Ok(Response::Document {
                 window: self.document_window(&source_id, position.as_ref())?,
             }),
+            Request::DocumentPassages {
+                source_id,
+                position,
+                before,
+            } => {
+                let mut window = self
+                    .store
+                    .document_passages(&source_id, &position, before)
+                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                window.source = self.resolve_document_record(window.source)?;
+                Ok(Response::Document { window })
+            }
             Request::DocumentContents { source_id, after } => Ok(Response::DocumentContents {
                 page: self
                     .store

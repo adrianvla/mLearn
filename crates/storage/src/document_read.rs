@@ -113,6 +113,26 @@ impl ProfileStore {
         id: &str,
         requested: Option<&DocumentPosition>,
     ) -> Result<DocumentWindow, StorageError> {
+        self.read_window(id, requested, 8, false)
+    }
+
+    /// The passages from a position on, or those before it, for text shown in pages.
+    pub fn document_passages(
+        &self,
+        id: &str,
+        position: &DocumentPosition,
+        before: bool,
+    ) -> Result<DocumentWindow, StorageError> {
+        self.read_window(id, Some(position), 64, before)
+    }
+
+    fn read_window(
+        &self,
+        id: &str,
+        requested: Option<&DocumentPosition>,
+        most: u32,
+        before: bool,
+    ) -> Result<DocumentWindow, StorageError> {
         bounded(id, 512)?;
         if let Some(value) = requested {
             position_keys(value)?;
@@ -121,7 +141,7 @@ impl ProfileStore {
         let tx = self.connection.unchecked_transaction()?;
         let source = required_record(&tx, id)?;
         let anchor = requested.or(source.position.as_ref());
-        let start: u32 = if let Some(anchor) = anchor {
+        let opened: u32 = if let Some(anchor) = anchor {
             let block = read_block(&tx, id, &anchor.resource, &anchor.block_id)?
                 .ok_or_else(|| invalid("Document window anchor is missing"))?;
             position(&source, anchor, &block)?;
@@ -132,15 +152,18 @@ impl ProfileStore {
         } else {
             0
         };
-        let mut statement = tx.prepare(
+        let mut statement = tx.prepare(if before {
             "SELECT ordinal,payload_bytes,block,length(CAST(block AS BLOB)) FROM document_blocks
-             WHERE source_id=?1 AND ordinal>=?2 ORDER BY ordinal LIMIT 8",
-        )?;
-        let mut rows = statement.query(params![id, start])?;
+             WHERE source_id=?1 AND ordinal<?2 ORDER BY ordinal DESC LIMIT ?3"
+        } else {
+            "SELECT ordinal,payload_bytes,block,length(CAST(block AS BLOB)) FROM document_blocks
+             WHERE source_id=?1 AND ordinal>=?2 ORDER BY ordinal LIMIT ?3"
+        })?;
+        let mut rows = statement.query(params![id, opened, most])?;
         let mut blocks = Vec::new();
         let mut bytes = 0;
         let mut encoded_bytes = 0;
-        let mut next_ordinal = start;
+        let (mut start, mut next_ordinal) = (opened, opened);
         while let Some(row) = rows.next()? {
             let size: usize = row.get(1)?;
             let encoded_size: usize = row.get(3)?;
@@ -157,10 +180,17 @@ impl ProfileStore {
             blocks.push(block);
             bytes += size;
             encoded_bytes += encoded_size;
-            next_ordinal = row.get::<_, u32>(0)? + 1;
+            if before {
+                start = row.get(0)?;
+            } else {
+                next_ordinal = row.get::<_, u32>(0)? + 1;
+            }
         }
         drop(rows);
         drop(statement);
+        if before {
+            blocks.reverse();
+        }
         let previous = start
             .checked_sub(1)
             .map(|ordinal| locator(&tx, &source, ordinal))

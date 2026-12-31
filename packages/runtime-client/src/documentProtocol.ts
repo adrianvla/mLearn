@@ -57,7 +57,7 @@ function block(value: unknown) {
     && boundary(bytes, reading.start) && boundary(bytes, reading.end) && text(reading.text, 65536, false));
 }
 export function isDocumentWindow(value: unknown): value is DocumentWindow {
-  if (!object(value) || !isDocumentRecord(value.source) || !list(value.blocks, 8, block)
+  if (!object(value) || !isDocumentRecord(value.source) || !list(value.blocks, 64, block)
     || !nullable(value.previous, isDocumentPosition) || !nullable(value.next, isDocumentPosition)
     || encoder.encode(JSON.stringify(value)).length > 500000) return false;
   const source = value.source;

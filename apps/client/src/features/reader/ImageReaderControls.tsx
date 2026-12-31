@@ -1,7 +1,7 @@
 import type { ImageReaderSettings } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Select } from '@mlearn/ui/select';
-import type { useImageReader } from './useImageReader';
+import type { PageLayout } from './usePageLayout';
 
 // Whole pages are what `contain` and `height` both show; the learner chooses between those and the full width.
 const fits = [{ value: 'height', label: 'Fit Height ↕' }, { value: 'width', label: 'Fit Width ↔' }];
@@ -28,9 +28,9 @@ export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof
     ];
 }
 
-/** How the pages of an image source are laid out, each choice as a labelled field. */
+/** How the pages of a book are laid out, each choice as a labelled field. */
 export function ImageLayoutControls({ reader, onBeforeAction }: {
-    readonly reader: ReturnType<typeof useImageReader>;
+    readonly reader: PageLayout;
     readonly onBeforeAction: () => void;
 }) {
     const settings = reader.settings;

@@ -86,7 +86,7 @@ export function isOcrResponse(value: unknown): value is OcrResponse {
 export function isImageReaderSettings(value: unknown): value is ImageReaderSettings {
   return object(value) && typeof value.fit === 'string' && ['contain', 'width', 'height'].includes(value.fit)
     && (value.direction === 'ltr' || value.direction === 'rtl')
-    && ['paired', 'firstPageSingle', 'collate', 'showOverlay', 'showAnnotations'].every(key => typeof value[key] === 'boolean');
+    && ['paged', 'paired', 'firstPageSingle', 'collate', 'showOverlay', 'showAnnotations'].every(key => typeof value[key] === 'boolean');
 }
 function analyzedRegion(value: unknown) {
   if (!object(value) || !text(value.regionId) || !recognitionText(value.text)

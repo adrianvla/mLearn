@@ -643,6 +643,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::ResumeDocument { .. }
         | Request::RecentDocuments
         | Request::DocumentWindow { .. }
+        | Request::DocumentPassages { .. }
         | Request::DocumentContents { .. }
         | Request::SearchDocument { .. }
         | Request::ReturnSourceAnchor { .. }

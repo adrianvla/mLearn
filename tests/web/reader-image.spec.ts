@@ -74,7 +74,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
     };
     const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
       availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK', reason: null };
-    let settings: ImageReaderSettings = { fit: 'height', paired: false, firstPageSingle: false, collate: true,
+    let settings: ImageReaderSettings = { paged: false, fit: 'height', paired: false, firstPageSingle: false, collate: true,
       direction: 'ltr', showOverlay: true, showAnnotations: true };
     // Kept across a reload, as the runtime keeps it across a restart.
     const viewPreferences = () => ({ revision: 0, inlineLevelScale: null, inlineLevelScaleChosen: false, starCollapse: 'auto',
