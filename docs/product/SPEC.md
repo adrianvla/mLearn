@@ -2,13 +2,13 @@
 
 Status: target contract for v3, established from maintainer decisions on 2026-10-13. This describes required product behavior, not a claim that it is implemented.
 
-Implementation baseline inspected: `d726ea9f81bfc4a77e762487dec345eb56177eb4`. It provides a shared UI, native settings and a sample plugin; it does not provide the learning product described below. Historical reference: `archive/v2-final` at `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`, plus selected earlier revisions. See [reference selection and screenshot requests](REFERENCE.md).
+Implementation baseline inspected: `d726ea9f81bfc4a77e762487dec345eb56177eb4`. It provides a shared UI, native settings and a sample plugin; it does not provide the learning product described below. The late v2 application is no reference, neither for behavior nor for looks. The approved pictures are listed in [the visual reference](REFERENCE.md).
 
-This document and the [required feature catalogue](FEATURES.md) jointly define the product. The catalogue makes small modes, actions and integration behavior explicit rather than leaving them implicit under surface names. This document governs product semantics and exclusions. [AGENTS.md](../../AGENTS.md) governs engineering execution. Older specifications and implementation reports are historical where they conflict. Requirement identifiers below are stable anchors for implementation and verification; they are not prescribed modules or a task ordering.
+This document and the [required feature catalogue](FEATURES.md) jointly define the product. The catalogue makes small modes, actions and integration behavior explicit rather than leaving them implicit under surface names. This document governs product semantics and exclusions. [The learner model](../architecture/knowledge.md) governs what counts as knowing, what is asked and what is kept, and is right where this document says something else. [AGENTS.md](../../AGENTS.md) governs engineering execution. Older specifications and implementation reports are historical where they conflict. Requirement identifiers below are stable anchors for implementation and verification; they are not prescribed modules or a task ordering.
 
 ## Product vocabulary and coverage
 
-**Knowledge** is the unified native learner-state service and its bounded view projections; it is not the flashcard collection. **Material** is authored/saved content. **Inspector** is contextual linguistic inspection, with desktop popup and mobile drawer/sheet presentations. **Runtime Inspector** is developer access to actual execution and agent decisions. Legacy `FlashcardContext` and `WordHover` names locate reference behavior but do not define the new owners.
+**Knowledge** is the unified native learner-state service and its bounded view projections; it is not a collection of cards. **Material** is what the learner saved. **Inspector** is contextual linguistic inspection, with desktop popup and mobile drawer/sheet presentations. **Runtime Inspector** is developer access to actual execution and agent decisions.
 
 The feature catalogue is a coverage contract, not a request for one implementation or test per row. Each wanted behavior has a delivery unit and observable acceptance condition. Newly discovered meaningful legacy behavior is mapped before its area closes; retirement or replacement requires a decision. A broadly working player, reader or conversation cannot silently omit its smaller controls and workflows. A required row with unresolved details remains open, not downgraded to optional.
 
@@ -20,7 +20,7 @@ mLearn lets a learner use authentic material, inspect unfamiliar language, retai
 
 Optimize for useful retained ability and decision-relevant information relative to learner effort and interruption, subject to the learner's real goals and constraints. Activity counts, streaks, generated content volume, model calls and the fraction of a list labelled Known are not substitutes for that outcome.
 
-The user can enter directly through reading, watching, conversation, targeted practice or due review. No mandatory tutor conversation, questionnaire, account, statistical tuning or world-building setup precedes ordinary local use. Power users retain precise filters, keyboard operation, bulk actions, inspectability and control over material without manually maintaining every probe.
+The user can enter directly through reading, watching, conversation, targeted practice or Review. No mandatory tutor conversation, questionnaire, account, statistical tuning or world-building setup precedes ordinary local use. Power users retain precise filters, keyboard operation, bulk actions, inspectability and control over material without manually maintaining every probe.
 
 The product must support these end-to-end uses:
 
@@ -76,7 +76,7 @@ Keep these concepts distinct in storage, selection, displays and diagnostics:
 
 | Concept | What it establishes |
 |---|---|
-| Exposure/encounter | Material was present or deliberately consulted under recorded conditions |
+| Meeting | Something was in front of the learner or deliberately looked up, under recorded conditions. It proves nothing |
 | Explicit claim | The user's statement or correction about a capability |
 | Self-reported retrieval | A response about the learner's own performance on a declared attempt |
 | Validated performance | A response evaluated by an identified, actually executed validation method |
@@ -87,9 +87,9 @@ Unmeasured/Untracked is different from measured weak/Unknown. Missing observatio
 
 Maintain capability-specific state. Written recognition, reading, meaning, listening, orthographic recall, pronunciation/prosody and production illustrate distinct accesses; this is not a closed universal enum. A learner may know one direction but not its reverse. Packages determine which accesses and relations are meaningful.
 
-An explicit claim can control the effective status shown to the user while underlying observations and evidence-derived estimates remain separately inspectable. It does not rewrite the historical evidence. All ordinary surfaces consume the same native projection; Inspector, Reader, Review, Browse and Progress cannot invent conflicting thresholds or status rules.
+The newest clear evidence decides the status that is shown: what the learner said, or what they showed. A clear failure ends an earlier Known, time alone never does. A claim stays in the history either way. All ordinary surfaces consume the same native projection; Inspector, Reader, Review, Browse and Progress cannot invent conflicting thresholds or status rules.
 
-The model must not require a manually authored flashcard for every known or encountered item. Authored material, target identities, observations, current model state and scheduling are related but separate entities. Predictions can change what mLearn offers next without being written back as successful observations.
+The model must not require saved Material for every known or encountered item. Material, items, events and what is worked out from them are related but separate. Predictions can change what mLearn offers next without being written back as successful observations.
 
 A new HMM or other learner predictor must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, assistance conditions and uncertainty remain available for model comparison. Reuse numerical and scheduling machinery where it fits; neither a library choice nor a more elaborate model proves pedagogical validity.
 
@@ -125,7 +125,7 @@ Calibration estimates unknown state; practice aims to improve it; assessment est
 
 ## P07. Encounters, Review, practice and correction
 
-Review is scheduler-led retention maintenance. Browse filters do not silently redefine its due queue. Deliberate Word Practice/cramming uses the selected material, such as Unknown within a package-defined level, and does not impersonate scheduled Review. Word Sync/calibration and grammar work share encounter and rating semantics rather than becoming separate applications.
+Review asks what the chooser finds most worth a minute now. There is no scheduler, no due date and no pile of overdue questions. Browse filters do not silently change what Review asks. Deliberate Word Practice/cramming uses the selected material, such as Unknown within a package-defined level, and does not impersonate Review. Word Sync and grammar work share encounter and rating semantics rather than becoming separate applications.
 
 An admitted encounter fixes its target, task, relevant content/package version, cue and assistance conditions. A background projection refresh, language-data enrichment, cursor acknowledgement or theme change must not replace the displayed question or suddenly reveal additional information. Genuine source edits/conflicts need explicit handling; do not continue against a different item without informing the user.
 
@@ -135,9 +135,9 @@ Retain the recognizable rating interaction: visible capability/knowledge pills, 
 
 Keyboard shortcuts operate only in the active learning context. IME composition, held keys, editable fields, selected text and modal focus must not trigger a rating. Space/reveal and Undo must not activate from unrelated settings or conversation input. Touch access must expose the same essential actions.
 
-One physical attempt may yield multiple capability observations but must be admitted, retried and corrected coherently. A retry retains its logical identity and cannot double-count reviews, scheduler updates, history or sync intent. Pending durable work is not presented as committed success. Keep the interface responsive without introducing a second frontend scheduler or unbounded optimistic queue.
+One physical attempt may yield multiple capability observations but must be admitted, retried and corrected coherently. A retry retains its logical identity and cannot double-count answers, history or sync intent. Pending durable work is not presented as committed success. Keep the interface responsive without introducing a second chooser in the frontend or an unbounded optimistic queue.
 
-Undo normally concerns the current/resumable session. Correcting a prior response retains its original retrieval conditions and replaces/retracts that report coherently; it is not a second fresh cold-recall attempt. Once an answer has been exposed, restarting or switching presentation must not manufacture an unassisted attempt. Unsupported historical corrections remain explicit rather than reconstructing missing details.
+Undo covers the whole session, not only the last answer. Correcting a prior response retains its original retrieval conditions and replaces/retracts that report coherently; it is not a second fresh cold-recall attempt. Once an answer has been exposed, restarting or switching presentation must not manufacture an unassisted attempt. Unsupported historical corrections remain explicit rather than reconstructing missing details.
 
 Resume restores the exact admitted task and relevant exposure state. Navigation/Return preserves the source book/page, video/time/subtitles, conversation and chosen scope. Starting another task must not erase unfinished work silently. Continuous review/practice must not inherit arbitrary short-batch limits; explicitly finite user requests may have stable bounded membership. Background queue updates do not make the displayed denominator or task identity jump unpredictably.
 
@@ -179,7 +179,7 @@ Desktop overlays, browser extensions and external-definition flows remain in the
 
 ## P09. Authored material, knowledge and integrations
 
-Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish authored flashcards, language entities and observed learner capabilities.
+Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish saved Material, language entities and observed learner capabilities.
 
 Character/writing-system study and grammar inspection are capability-driven. Not every language has kanji, a fixed inflection table or a universal POS structure. Grammar recall, contrast exercises, typed answers and production tasks declare what they actually test and how they are validated. Missing authored material remains unavailable rather than replaced with unvalidated generated content labelled as equivalent.
 
@@ -189,7 +189,7 @@ Saved conversations and content remain accessible without a working LLM, OCR mod
 
 ## P10. Conversation, Sea, Rooms and Threads
 
-Conversation is a primary way to use the language, not an optional generic chatbot panel. Preserve the useful behavior of the later conversation implementation while selecting its visual references independently from other v2 surfaces.
+Conversation is a primary way to use the language, not an optional generic chatbot panel.
 
 The interface behaves as a messenger: contacts/participants, a clear current conversation, usable history and search, a composer, reply/context actions, text/voice states and appropriate unread/continuation behavior. Creating a contact or starting an agent conversation is directly accessible. Do not replace this with a dashboard, a grid of prompt suggestions or graph-management controls.
 
@@ -239,7 +239,7 @@ Themes permit user-defined palettes and supported typography, spacing, surfaces 
 
 The maintainer is editing the reference images to show the intended interface. **Those edited images, not the surrounding legacy UI, govern the visual appearance of the depicted surface and state.** Implement their visible hierarchy, arrangements, control placement, proportions, information density and styling intent with high fidelity at the represented viewport. Adapt responsibly to real text, scaling, accessibility and other sizes without cloning historical CSS declarations. The maintainer retains authority over alignment and other fine visual adjustments.
 
-**No edited image means no approval of that legacy surface's appearance.** Do not imitate or infer unselected screens, toolbars or modals from v2. If the catalogue requires their behavior, deliver a minimal accessible functional presentation labeled `visual_pending`, and ask for a deliberate design at review rather than fabricating a final one. If an edited image removes a control that still represents required behavior, preserve the requirement but request a placement/scope decision rather than silently putting the control back. A generic marketing layout, oversized cards and repetitive promotional prose are not substitutes.
+**Without an approved picture, a surface has no approved appearance.** If the catalogue requires their behavior, deliver a minimal accessible functional presentation labeled `visual_pending`, and ask for a deliberate design at review rather than fabricating a final one. If an edited image removes a control that still represents required behavior, preserve the requirement but request a placement/scope decision rather than silently putting the control back. A generic marketing layout, oversized cards and repetitive promotional prose are not substitutes.
 
 Essential accessibility includes names/roles/states, focus and dismissal, keyboard and IME behavior, legible contrast, reduced-motion/transparency handling and usable large text. Visual polish cannot waive these functional constraints; conversely, cosmetic differences must not expand into repeated whole-app redesigns.
 
@@ -247,31 +247,28 @@ Display the application as mLearn. Development identity, profile directory and a
 
 ## P14. Storage, evidence retention and recovery
 
-Rust owns transactional canonical state. Preserve one-action consistency among admitted observations, current model/scheduler changes, receipts and applicable sync/correction references. Do not reintroduce whole-library JSON rewrites, duplicated global state, renderer reconciliation loops or a separate mutable database for every subsystem.
+Rust owns transactional canonical state. Preserve one-action consistency among events, receipts and applicable sync/correction references. Do not reintroduce whole-library JSON rewrites, duplicated global state, renderer reconciliation loops or a separate mutable database for every subsystem.
 
 Treat data by its lifecycle:
 
 | Class | Required treatment |
 |---|---|
-| Current learner state, active tasks, authored material | Durable, versioned, recoverable |
-| Session undo/correction | Exact for the supported session/recovery window, then releasable |
-| Recent observations | Compact with the context required to interpret the actual attempt |
-| Older learner observations | Coarsen to daily and eventually weekly/coarser summaries under a versioned retention policy |
-| Model checkpoints | Persist the model version and processed-history boundary; may become indispensable after compaction |
-| Conversation messages/world records | Separate content/visibility/deletion policy; learner-history compaction does not erase conversations |
+| Active tasks, saved Material | Durable, versioned, recoverable |
+| Undo and corrections | Events like all others; they cover the whole session |
+| Events of the learner: answers, meetings, what they said | Kept in full for good, never changed or shortened, and brought to every device of the learner. Only the learner deletes them |
+| What is worked out from events | A view. It can be deleted at any time and is worked out again |
+| Conversation messages/world records | Separate content/visibility/deletion policy |
 | Sync identities, acknowledgements and tombstones | Retain as required by the sync protocol, not the Undo window |
 | Downloaded packages/models | Versioned, integrity-checked resources; avoid needless duplication |
 | Regenerable media/derived indexes/logs | Bounded cache/diagnostic policy, not irreplaceable evidence |
 
-An old summary is not one synthetic review. Aggregate compatible target/capability/task conditions; do not combine written and audio recognition indiscriminately. Preserve counts/distributions, relevant sums and time bounds; compute weighted averages from adequate statistics. Empty time intervals create no records. Coarsening must actually save space rather than expand isolated observations.
+The full history is kept because what was on the screen, met or looked up cannot be recovered later, and because a better model has to be able to read it again from the beginning. See [learner history](../architecture/learner-history.md).
 
-This is deliberately lossy retention, not lifetime exact replay. After individual old observations are removed, a new model cannot claim to have refitted their exact sequence. Checkpoints name the model/parameter/schema version and cutoff. Model updates define an honest migration or approximate/recent-data initialization. A checkpoint is not safely deletable as a cache when its input history is gone.
-
-Daily/weekly aggregation alone is not a strict storage bound. Define historical payload and cache budgets and progressively coarsen eligible old summaries as necessary; authored content and sync obligations have separate limits. Exact periods/budgets require representative measurements, not arbitrary historical constants. Expose storage categories and cleanup consequences so large dictionaries/media are not misdiagnosed as review history.
+The history stays small compared with dictionaries and media. Expose storage categories and cleanup consequences so large dictionaries/media are not misdiagnosed as review history. Cleaning up never offers the history.
 
 Compression and encoding are implementation choices behind versioned formats. Do not store undocumented packed integers in miscellaneous JSON or copy every task/prompt/media payload into every per-capability observation. Preserve meaningful identities and extensions. A small structured JSON payload in SQLite or a manifest is not a violation of this requirement.
 
-Compaction, import and migrations are restart-safe and transactional at their activation boundary. Deletions and retries cannot inflate independent accounting or resurrect observations. Consistent, bounded recovery snapshots must not repeatedly duplicate regenerable multi-gigabyte assets. Detect meaningful loss independently of the same counter/write path that could be wrong; do not disable integrity checks to make a broken profile open.
+Import and migrations are restart-safe and transactional at their activation boundary. Deletions and retries cannot inflate independent accounting or resurrect observations. Consistent, bounded recovery snapshots must not repeatedly duplicate regenerable multi-gigabyte assets. Detect meaningful loss independently of the same counter/write path that could be wrong; do not disable integrity checks to make a broken profile open.
 
 Import reads an isolated v2 source, preserves the source and reports unsupported mappings. It must not open the production v2 directory for writes, reuse its storage format as the canonical v3 model, fabricate missing history, or activate retired flags. Preserve the meaning of available data; subsequent approved compaction is a separate operation.
 
@@ -299,7 +296,7 @@ Later teacher-directed missions/campaigns, mixed human/agent group Rooms and del
 
 ## P17. Compatibility selection and exclusions
 
-The compatibility target is the selected product behavior, not the latest v2 screenshot or bug-for-bug output. Classify each substantial surface and hidden workflow as keep, change, retire or unresolved, with a pinned source and reason. The [reference map](REFERENCE.md) starts this selection; expand it only for findings that affect decisions.
+The target is the behavior in this document and in the catalogue, not the output of an earlier application. The [visual reference](REFERENCE.md) lists what is approved for looks.
 
 For retained behavior, use representative source examples and data as a differential reference after confirming their intended semantics. For an approved change, assert the new contract and document the intentional difference. Do not automatically copy either old tests or old answers. Preserve licenses and notices for reused assets/code.
 

@@ -2,7 +2,7 @@
 
 This catalogue is normative together with [SPEC.md](SPEC.md). The specification defines semantics and constraints; these rows define user capabilities that must not disappear inside broad labels such as Reader, Review or Messenger. Delivery units refer to [the implementation plan](../implementation/PLAN.md). A unit being accepted does not complete rows assigned to later units.
 
-The catalogue describes the intended product, not current implementation status. Historical source names are navigation aids only. Existing code can establish the purpose of a control without making its architecture, constants or bugs requirements. [REFERENCE.md](REFERENCE.md) identifies selected sources and visual references. The pinned v2 reference is `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`; `../mlearn-ts` may contain additional work and must be inspected at its own recorded revision.
+The catalogue describes the intended product, not current implementation status. Existing code can establish the purpose of a control without making its architecture, constants or bugs requirements. [REFERENCE.md](REFERENCE.md) lists the approved pictures. The late v2 application is no reference.
 
 ## Coverage and terminology
 
@@ -66,7 +66,7 @@ The catalogue describes the intended product, not current implementation status.
 | INS-11 | Control reading annotations and linguistic coloring | Publisher readings are distinct from inferred readings; captions and transcript share package-driven ruby/contours with aligned source baselines, preserved punctuation and reachable native targets; color/annotation visibility can reflect the relevant capability without flashing false Unknown states | M02 |
 | INS-12 | Inspect a long or ambiguous entry | Content scrolls within usable bounds while primary actions remain reachable; missing lookup has a scoped retry | M02 |
 | INS-13 | Open nearby dictionary cards from a source | Real eligible-word summaries open the same Inspector; pending, retry and close are usable; bounded history is released on source/package changes; eligibility and known-meaning filtering use package declarations and native Knowledge, not fabricated translation or per-token backend work | M02 |
-| INS-14 | Select the curriculum scale for inline stars | One persisted cosmetic scale is shown at a time using package-owned levels; preserve v2 FrequencyStars palette, count, compact position and persisted Auto/Always/Never number-plus-star collapse (Auto uses the original 8px clearance). Switching or hiding the scale or changing collapse changes no goals, Knowledge, scheduling, practice membership or progress; absent curricula are not fabricated. This display preference does not implement M12 goal management | M07 |
+| INS-14 | Select the curriculum scale for inline stars | One persisted cosmetic scale is shown at a time using package-owned levels; keep the palette of the stars, their count, compact position and persisted Auto/Always/Never number-plus-star collapse (Auto uses the original 8px clearance). Switching or hiding the scale or changing collapse changes no goals, Knowledge, choice of questions, practice membership or progress; absent curricula are not fabricated. This display preference does not implement M12 goal management | M07 |
 | INS-15 | Color annotated text from composable linguistic properties | One shared text-color renderer serves all annotated text (subtitles, transcript, documents, OCR text, messages, vocabulary cards); no surface computes its own colors. A word's color is composed from layers: a layer maps a property the active language package declares (such as pitch-accent class, part of speech or curriculum level) or native Knowledge state either to a color, which is blended with the other color layers by weight, or to a modifier applied to the blend (such as fading toward the neutral text color, white on dark surfaces). The approved Japanese screenshots show one such composition: the pitch-accent class color mixed with the part-of-speech color, faded as Knowledge rises. Package defaults and user settings choose the layers, weights and modifiers; no property, palette, weight or combination is hardcoded in core. Readings/ruby use their word's computed color unless a reading-contrast setting asks otherwise. Colors are computed when text is displayed, not on hover, update with Knowledge changes without retokenizing, and stay readable on content and media surfaces | M02 |
 
 ## Watch and subtitles
@@ -136,18 +136,18 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 
 | ID | Required capability | Acceptance condition | Unit |
 |---|---|---|---|
-| LRN-01 | Start scheduler-led due Review | Scheduling is native and independent of a Browse filter; exact admitted task and due semantics are inspectable | M04 |
+| LRN-01 | Start Review | One native chooser decides what is asked next, or that nothing is worth asking. No due dates, no overdue pile; independent of a Browse filter; the admitted task and why it was chosen are inspectable | M04 |
 | LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; assistance/earlier disclosure changes evidence only as the actual conditions require | M04 |
 | LRN-03 | Rate compatible capabilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive card per capability | M04 |
 | LRN-04 | Adjust individual capability grades | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
 | LRN-05 | Use rating shortcuts and single/double key sequences | Existing supported `1/2/3/4` and `11/22/33/44` semantics, Reveal and Undo are reachable without firing in inputs, IME or unrelated modals | M04 |
 | LRN-06 | Correct a recent response | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
-| LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence/scheduler update or duplicate after restart | M04 |
+| LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence or duplicate after restart | M04 |
 | LRN-08 | Pause, resume and switch unfinished tasks | Exact cue/exposure/scope/cursor retained; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
 | LRN-09 | Continue normal work or complete an explicit finite set | No arbitrary inferred short-session cap; user-bounded membership and progress stay intelligible while background data changes | M04 |
 | LRN-10 | Use written, focused and audio probes | Cue/response directions and prerequisites are explicit; unavailable or failed audio is not treated as completed delivery | M04 |
 | LRN-11 | Prevent answer leakage across incompatible probes | A cue that supplies another target's answer changes admission/classification; content/revision refresh does not mutate an already displayed task | M04 |
-| LRN-12 | Practise a selected source/list/status/level | Deliberate scope remains exact, including partial knowledge; no silent expansion to all words or substitution with due Review | M11 |
+| LRN-12 | Practise a selected source/list/status/level | Deliberate scope remains exact, including partial knowledge; no silent expansion to all words or substitution with Review | M11 |
 | LRN-13 | Calibrate current Knowledge / Word Sync | Assess unmeasured state with bounded appropriate probes; calibration purpose and self-report limits remain distinct from instruction | M11 |
 | LRN-14 | Inspect and practise package-defined grammar | Detail, examples, formation and relationships lead to real supported recall/production work without another knowledge store | M11 |
 | LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures actual response and assistance; recall-only fixtures do not count as scored contrast | M11 |
@@ -165,12 +165,12 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | POL-03 | Inspect coverage and unsupported requirements | Distinguish unmeasured, weak, supported and unavailable; practice percentages do not become official exam scores/readiness | M12 |
 | POL-04 | Receive a worthwhile next action or continue current activity | Native policy compares teaching, maintenance, diagnosis and deferral against the same realistic alternative and respects admitted work | M13 |
 | POL-05 | Account for effort, interruption, uncertainty and information value | Do not turn usage time into a calendar, double-count actions or learning/information, or present engineering priors as observed causal effects | M13 |
-| POL-06 | Update learner predictions over time | Versioned HMM/predictor inputs and state distinguish claims/exposure/assistance and task direction; model revisions preserve honest history limits | M13 |
+| POL-06 | Update learner predictions over time | Versioned HMM/predictor inputs and state distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
 | POL-07 | Inspect a policy/prediction decision | Explain actual inputs, constraints, assumptions and alternatives in Runtime Inspector, not generic motivational copy in the main flow | M13 |
 | PRG-01 | View activity and capability progress | Use appropriate evidence and physical-attempt counts; filtering/aggregation agree with Knowledge and material scope | M14 |
-| PRG-02 | Inspect recent and long-term history | Show available observation detail and older summary intervals without implying discarded detail still exists | M14 |
-| PRG-03 | Keep historical storage proportional | Compact recent data, daily/weekly/coarser summaries and versioned checkpoints; expose categories/budgets and protect authored content/sync obligations | M14 |
-| PRG-04 | Upgrade/rebuild learner projections safely | Exact replay where data remains, explicit checkpoint migration/approximation otherwise; no full-history fit on every interaction | M13 |
+| PRG-02 | Inspect recent and long-term history | Every answer and meeting can be seen with its conditions, however old it is | M14 |
+| PRG-03 | Keep the full history and show what takes space | Events are never shortened; what is worked out from them can be deleted; storage categories are shown, and cleaning up never offers the history | M14 |
+| PRG-04 | Upgrade/rebuild learner projections safely | Worked out again from the full history, in the background; no full-history fit on every interaction | M13 |
 | NAV-01 | Open useful recents/Resume from Home | Actual content and unfinished activities, direct entry without mandatory setup, honest missing-source state | M01 |
 | NAV-02 | Navigate Plan, Knowledge, Material and active tasks | Shared route/source context; no duplicate activity applications or automatic remount/reset when revisiting | M10 |
 
@@ -280,6 +280,6 @@ These controls are implemented alongside their owning feature. M22 closes the in
 
 ## Inventory closure
 
-Before an area is proposed for acceptance, compare its active v2 entry points, menus, shortcuts, setting consumers, import/export fields and error/recovery states with these rows. Keep an explicit unresolved entry for a wanted behavior not yet specified. The review packet names the rows it delivers, those remaining and intentional differences. The complete product cannot be declared done with unmapped legacy behavior or unresolved required rows.
+Before an area is proposed for acceptance, compare its entry points, menus, shortcuts, setting consumers, import/export fields and error/recovery states with these rows. Keep an explicit unresolved entry for a wanted behavior not yet specified. The review packet names the rows it delivers, those remaining and intentional differences. The complete product cannot be declared done with unresolved required rows.
 
 This is not a test-generation list: several rows may share one meaningful end-to-end scenario and one authoritative semantic test. Nor is it permission to build all rows in parallel. The maintainer review gate in the implementation plan controls progression.
