@@ -1,4 +1,4 @@
-use crate::{invalid, WritingMode};
+use crate::WritingMode;
 use serde::{Deserialize, Serialize};
 use std::io;
 /// Hard native admission ceilings. Callers may lower, never raise these limits.
