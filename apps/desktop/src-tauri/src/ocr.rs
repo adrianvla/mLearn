@@ -938,10 +938,12 @@ pub(crate) async fn test_ocr_model(
 ) -> Result<Value, String> {
     test_owned(&state, profile_id).await
 }
-/// The line that the model was to read. Any other text means that it does not work.
+/// The line that the model was to read. Any other text means that it does not work. Some models put a blank after
+/// every character, so blanks prove nothing.
 fn as_expected<'a>(read: &'a [String], expected: &str) -> Result<&'a str, String> {
+    let letters = |text: &str| text.split_whitespace().collect::<String>();
     let mut lines = read.iter().map(|line| line.trim());
-    lines.find(|line| *line == expected).ok_or_else(|| {
+    lines.find(|line| letters(line) == letters(expected)).ok_or_else(|| {
         let read = read.join(" · ");
         format!("The model was to read “{expected}” and read “{read}”")
     })
