@@ -110,7 +110,7 @@ fn meeting(package: &str, place: &Value, found: &Value) -> Value {
     json!({"type": "meet", "meeting": {"commandId": "met", "packageId": package, "environment": "watch",
         "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
         "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
-        "things": [{"place": place, "candidates": [found], "soundShown": false, "meaningShown": false}],
+        "things": [{"place": place, "candidates": [found], "scaffolds": []}],
         "acts": [{"open": {"ms": 900, "entry": 0}}]}})
 }
 

@@ -1,7 +1,10 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
     Candidate, Environment,
-    history::{Act, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
+    history::{
+        Act, Dot, Got, Judge, KnowledgeState, LinkEnd, ScaffoldKind, Shown, Source, Span,
+        WritingTag,
+    },
     package::{Item, Sounds},
 };
 use serde::{Deserialize, Serialize};
@@ -80,10 +83,8 @@ record!(
         place: Span,
         /// Several if the package was unsure, the likeliest first.
         candidates: Vec<Candidate>,
-        /// How it sounds was written with it.
-        sound_shown: bool,
-        /// What it means was written beside it.
-        meaning_shown: bool,
+        /// What stood around it: how it sounds, what it means.
+        scaffolds: Vec<ScaffoldKind>,
     }
 );
 record!(

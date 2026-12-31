@@ -63,7 +63,7 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
   event is at most 1 MiB. What fails is kept and passed on, but not read.
 - **The text of an event is stored as it was first written** and is never written again.
 
-### What the app records as met
+### What the app records as a meeting
 
 Watch, Reader, Messenger and Knowledge report which text is in view. It becomes one event when
 it leaves the view, with its words, what was looked up and what was played again.

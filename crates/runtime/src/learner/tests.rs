@@ -267,7 +267,7 @@ fn what_the_inspector_just_showed_is_not_asked() {
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": link("boat", "idea")});
     let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": true}],
+        "things": [{"place": [0, 1], "candidates": [word], "scaffolds": ["meaning_beside"]}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
     let review = Review::start(&app, "one");
@@ -465,7 +465,7 @@ fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
         let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "environment": "reader",
             "source": {"id": "page", "revision": "1"}, "began": began, "minutesEast": 0, "shownMs": 900,
             "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
-            "things": [{"place": [0, 1], "candidates": [found], "soundShown": false, "meaningShown": false}]});
+            "things": [{"place": [0, 1], "candidates": [found], "scaffolds": []}]});
         call(&app, json!({"type": "meet", "meeting": meeting}));
         learner(&app);
         let review = Review::start(&app, &format!("after-{began}"));
@@ -837,7 +837,7 @@ fn a_review_counts_as_no_meeting() {
     let word = json!({"item": "tide:sign/boat", "seen": [], "link": null});
     let meeting = json!({"commandId": "met", "packageId": TIDE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false}],
+        "things": [{"place": [0, 1], "candidates": [word], "scaffolds": []}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
     let counted = || {
@@ -974,7 +974,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
 }
 
 fn unhelped() -> Value {
-    json!({"place": [0, 0], "candidates": [], "soundShown": false, "meaningShown": false})
+    json!({"place": [0, 0], "candidates": [], "scaffolds": []})
 }
 
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
@@ -1703,7 +1703,7 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     let word = json!({"item": item, "seen": [], "link": null});
     let meeting = json!({"commandId": "met", "packageId": JAPANESE, "environment": "watch", "began": now_ms(),
         "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
-        "things": [{"place": [0, 3], "candidates": [word], "soundShown": true, "meaningShown": false}],
+        "things": [{"place": [0, 3], "candidates": [word], "scaffolds": ["sound_above"]}],
         "acts": []});
     call(&app, json!({"type": "meet", "meeting": meeting}));
 

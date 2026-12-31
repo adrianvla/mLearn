@@ -363,7 +363,7 @@ fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, said: &str, text:
         let tap = json!({
             "commandId": format!("{device}-mark-{count}"), "link": word["link"], "said": said,
             "environment": "reader", "cue": [], "minutesEast": 60,
-            "thing": {"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false},
+            "thing": {"place": [0, 1], "candidates": [word], "scaffolds": []},
             "met": {"packageId": ENGLISH, "expectedRevision": null,
                 "item": word["item"], "seen": word["seen"], "hints": hints},
         });

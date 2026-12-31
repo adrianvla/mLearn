@@ -215,7 +215,7 @@ mod tests {
     fn tap(command: &str, link: &str, said: &str) -> Value {
         json!({"type": "tap", "tap": {"commandId": command, "met": query("wave"), "link": link,
             "said": said, "environment": "watch", "cue": [], "minutesEast": 60,
-            "thing": {"place": [0, 1], "soundShown": false, "meaningShown": false,
+            "thing": {"place": [0, 1], "scaffolds": [],
                 "candidates": [{"item": "tide:sign/wave", "seen": [], "link": "tide:means/wave>idea"}]}}})
     }
 
@@ -227,7 +227,7 @@ mod tests {
         let mut made = tap("one", wave, "known");
         made["tap"]["thing"]["candidates"][0]["item"] = json!("tide:sign/boat");
         made["tap"]["thing"]["candidates"][0]["link"] = json!("tide:means/boat>idea");
-        made["tap"]["thing"]["meaningShown"] = json!(true);
+        made["tap"]["thing"]["scaffolds"] = json!(["meaning_beside"]);
         assert_eq!(send(&app, &made)["type"], "item");
         for environment in ["", "ferry"] {
             let mut nowhere = tap("nowhere", wave, "unknown");

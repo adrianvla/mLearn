@@ -3,7 +3,7 @@ import type { Tap } from '@mlearn/contracts';
 
 /** A tap that a test makes itself, on a word of a list without any help. */
 export const fromList: Pick<Tap, 'environment' | 'thing' | 'cue'> = { environment: 'knowledge', cue: [],
-  thing: { place: [0, 0], candidates: [], soundShown: false, meaningShown: false } };
+  thing: { place: [0, 0], candidates: [], scaffolds: [] } };
 
 /**
  * Dismisses the desktop Inspector the way a learner does: Escape. Escape closes an open

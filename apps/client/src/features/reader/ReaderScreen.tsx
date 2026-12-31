@@ -19,7 +19,7 @@ import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvi
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { usePageRail } from '../../bootstrap/ViewPreferences';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
-import { lookUpScene, passageHelp, passageScene, reads, regionScene, useMeetings } from '../meeting';
+import { around, lookUpScene, passageHelp, passageScene, reads, regionScene, useMeetings } from '../meeting';
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
@@ -477,7 +477,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                             || item.batch.packageId !== sourceWindow.source.packageId
                             || item.batch.packageVersion !== sourceWindow.source.packageVersion) return;
                         reader.onPosition(item.descriptor.position, true);
-                        inspect({ soundShown: (imageReader.settings?.showAnnotations ?? false) && reads(token), meaningShown: false,
+                        inspect({ ...around({ sound: (imageReader.settings?.showAnnotations ?? false) && reads(token) }),
                             sourceForm: token.displayText ?? token.text, context: imageContext(item.page, region), words: token.candidates, anchor,
                             sourceAnchor: imageAnchor(sourceWindow.source, item.page, item.descriptor.pageIndex, region, token),
                             packageRevision: item.batch.packageRevision });

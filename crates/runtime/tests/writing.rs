@@ -163,7 +163,7 @@ fn meeting(command: &str, writing: Option<&str>) -> Value {
         "commandId": command, "packageId": SOUTH, "environment": "reader",
         "source": {"id": "book", "revision": "1"}, "began": 1_700_000_000_000_i64,
         "minutesEast": 60, "shownMs": 4_000, "played": null, "acts": [],
-        "things": [{"place": [0, 3], "soundShown": false, "meaningShown": false,
+        "things": [{"place": [0, 3], "scaffolds": [],
             "candidates": [{"item": item(SOUTH), "seen": [], "link": format!("south:written/{WORD}>sense")}]}],
     });
     if let Some(writing) = writing {

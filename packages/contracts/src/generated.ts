@@ -1328,13 +1328,9 @@ place: [number, number],
  */
 candidates: Array<Candidate>,
 /**
- * How it sounds was written with it.
+ * What stood around it: how it sounds, what it means.
  */
-soundShown: boolean,
-/**
- * What it means was written beside it.
- */
-meaningShown: boolean, };
+scaffolds: Array<ScaffoldKind>, };
 
 export type Meeting = {
 /**

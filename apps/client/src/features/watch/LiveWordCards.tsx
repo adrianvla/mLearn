@@ -13,6 +13,7 @@ import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { around } from '../meeting';
 import { surface } from '@mlearn/ui/surface';
 
 type Card = {
@@ -134,7 +135,7 @@ export function LiveWordCards({ client, batch, ready, room, source, cueKey, onIn
             const position = await client.cuePosition(captured.sourceId, locator.subtitleRevision, cueIndex);
             if (current.current !== sourceIdentity) return;
             onInspect({ sourceForm: card.sourceForm, context: card.context, words: card.alternatives,
-                soundShown: card.result.state === 'available' && !!card.result.summary.sound, meaningShown: true,
+                ...around({ sound: card.result.state === 'available' && !!card.result.summary.sound, meaning: true }),
                 initialTargetId: card.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }

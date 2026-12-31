@@ -1,10 +1,9 @@
-import type { Act, AnalyzedToken, Environment, Meeting, MetThing, Source, Tap } from '@mlearn/contracts';
+import type { Act, AnalyzedToken, Environment, Meeting, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
 export interface SceneWord {
     readonly token: AnalyzedToken;
-    readonly soundShown: boolean;
-    readonly meaningShown: boolean;
+    readonly scaffolds: readonly ScaffoldKind[];
 }
 /** A text in view: a subtitle, a passage of a page or a message. */
 export interface Scene {
@@ -49,12 +48,12 @@ const keyOf = ({ packageId, source }: Pick<Scene, 'packageId' | 'source'>) => JS
 const begin = (scene: Scene, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
     ({ scene, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
 
-const thingOf = ({ token, soundShown, meaningShown }: SceneWord): MetThing =>
-    ({ place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown });
+const thingOf = ({ token, scaffolds }: SceneWord): MetThing =>
+    ({ place: [token.start, token.end], candidates: token.candidates, scaffolds: [...scaffolds] });
 
 /** What helped once has helped. */
-const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord => ({ token: word.token,
-    soundShown: word.soundShown || !!before?.soundShown, meaningShown: word.meaningShown || !!before?.meaningShown });
+const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord =>
+    ({ token: word.token, scaffolds: [...new Set([...before?.scaffolds ?? [], ...word.scaffolds])] });
 
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
 type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
@@ -94,7 +93,7 @@ export class MeetingRecorder {
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
                 const now = helped(word, before);
-                open.changed ||= now.soundShown !== before?.soundShown || now.meaningShown !== before.meaningShown
+                open.changed ||= !before || now.scaffolds.length !== before.scaffolds.length
                     || word.token.candidates.length !== before.token.candidates.length;
                 open.words.set(word.token.start, now);
             }

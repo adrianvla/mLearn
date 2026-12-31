@@ -69,7 +69,7 @@ pub(super) fn written_around(
 ) -> Result<Vec<ShownScaffold>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
     for thing in things {
-        if thing.sound_shown
+        if thing.scaffolds.contains(&ScaffoldKind::SoundAbove)
             && let Some(item) = item_of(package, thing)
         {
             let language = package.items.described()?;
@@ -77,7 +77,7 @@ pub(super) fn written_around(
             sounds.extend(links.flat_map(|link| ends(link, |shown| language.is_reading(shown))));
         }
         let found = thing.candidates.first();
-        if thing.meaning_shown
+        if thing.scaffolds.contains(&ScaffoldKind::MeaningBeside)
             && let Some(link) = found.and_then(|found| found.link.clone())
         {
             meanings.insert(link, Share::All);
@@ -246,8 +246,8 @@ mod tests {
             "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
             "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
             "things": [
-                {"place": [0, 1], "candidates": [found("wave")], "soundShown": false, "meaningShown": false},
-                {"place": [2, 3], "candidates": [found("boat")], "soundShown": false, "meaningShown": true},
+                {"place": [0, 1], "candidates": [found("wave")], "scaffolds": []},
+                {"place": [2, 3], "candidates": [found("boat")], "scaffolds": ["meaning_beside"]},
             ],
             "acts": [{"open": {"ms": 900, "entry": 0}}, {"replay": {"ms": 3_000, "source": [61_000, 64_000]}}],
         }})
@@ -336,7 +336,7 @@ mod tests {
         met["meeting"]["packageId"] = json!("example.bells");
         met["meeting"]["acts"] = json!([]);
         met["meeting"]["things"] = json!([{"place": [0, 5], "candidates": [word],
-            "soundShown": true, "meaningShown": false}]);
+            "scaffolds": ["sound_above"]}]);
         assert_eq!(send(&app, &met)["type"], "met");
         drop(app);
         let db = rusqlite::Connection::open(folder.path().join("profile.sqlite3")).expect("the file");
