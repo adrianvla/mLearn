@@ -155,6 +155,8 @@ pub struct CompiledPlugin {
     assets: Arc<AssetMap>,
     resources: Arc<Resources>,
     policy: ExecutionPolicy,
+    /// What all calls together may still spend, for host-owned work that is divided into calls.
+    shared_fuel: Option<AtomicU64>,
 }
 impl Drop for CompiledPlugin {
     fn drop(&mut self) {
@@ -242,7 +244,15 @@ impl CompiledPlugin {
             assets: Arc::new(assets),
             resources: Arc::new(resources),
             policy,
+            shared_fuel: None,
         })
+    }
+
+    /// Lets the calls share what this many of them may spend, so that one call can do the work of
+    /// several. All of them together get no more than before.
+    pub fn sharing_fuel_of(mut self, calls: u32) -> Self {
+        self.shared_fuel = Some(AtomicU64::new(CALL_FUEL * u64::from(calls)));
+        self
     }
 
     fn instantiate(
@@ -638,8 +648,11 @@ impl CompiledPlugin {
             // only its remainder to resumable slices so cancellation is checked
             // between slices without granting the startup fuel a second time.
             let remaining = store.get_fuel().map_err(|e| e.to_string())?;
-            store.data_mut().fuel_remaining = remaining;
-            store.data_mut().fuel_granted = CALL_FUEL - remaining;
+            let spent = CALL_FUEL - remaining;
+            store.data_mut().fuel_remaining = self.shared_fuel.as_ref().map_or(remaining, |shared| {
+                shared.load(Ordering::Relaxed).saturating_sub(spent)
+            });
+            store.data_mut().fuel_granted = spent;
             store.set_fuel(0).map_err(|e| e.to_string())?;
         }
         slot_metrics(self.owner, "initialize", "instance-ready");
@@ -786,6 +799,14 @@ impl CompiledPlugin {
             active.store.data().check()?;
             Ok(output)
         })();
+        if let (Some(shared), Some(active)) = (&self.shared_fuel, slot.as_ref()) {
+            let left = active.store.get_fuel().unwrap_or(0);
+            let spent = active.store.data().fuel_granted.saturating_sub(left);
+            shared.store(
+                shared.load(Ordering::Relaxed).saturating_sub(spent),
+                Ordering::Relaxed,
+            );
+        }
         let is_exhausted = result.is_err()
             && slot.as_ref().is_some_and(|active| active.store.data().is_exhausted);
         if result.is_err() || self.policy == ExecutionPolicy::Fresh {
@@ -975,6 +996,32 @@ impl Active {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calls_that_share_an_allowance_may_do_more_in_one_and_no_more_together() {
+        // One call counts to twenty million, which is more than the allowance of one.
+        let code = wat::parse_str(
+            r#"(module
+          (memory (export "memory") 1)
+          (data (i32.const 64) "{\22ok\22:true,\22value\22:1}")
+          (func (export "mlearn_abi_version") (result i32) i32.const 1)
+          (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1024)
+          (func (export "mlearn_dealloc") (param i32 i32))
+          (func (export "mlearn_call") (param i32 i32) (result i64) (local $left i32)
+            (local.set $left (i32.const 20000000))
+            (loop $count
+              (br_if $count (local.tee $left (i32.sub (local.get $left) (i32.const 1)))))
+            (i64.or (i64.shl (i64.const 64) (i64.const 32)) (i64.const 21))))"#,
+        )
+        .unwrap();
+        let plugin = || CompiledPlugin::new(&code, AssetMap::new()).unwrap();
+        let call = |plugin: &CompiledPlugin| plugin.invoke("work", serde_json::Value::Null);
+        assert_eq!(call(&plugin()).unwrap_err(), EXHAUSTED);
+        let sharing = plugin().sharing_fuel_of(8);
+        assert_eq!(call(&sharing).unwrap(), 1);
+        let refused = (0..8).find_map(|_| call(&sharing).err());
+        assert_eq!(refused.as_deref(), Some(EXHAUSTED));
+    }
 
     #[test]
     fn fresh_execution_slices_only_the_allowance_remaining_after_startup() {

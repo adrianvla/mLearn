@@ -12,7 +12,7 @@ use epub::parse_epub;
 pub use pdf::{ParsedPdfPage, PdfMetadata, PdfReader, PDF_GUEST};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io::{Cursor, Read},
     path::Path,
     sync::{
