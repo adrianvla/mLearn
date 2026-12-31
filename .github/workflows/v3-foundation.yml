@@ -191,7 +191,8 @@ jobs:
   rust:
     if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The tests took 15 minutes before those of the Anki import, which need the packages one after the other.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Record native source and toolchain

@@ -9,11 +9,12 @@ use mlearn_storage::{anki_source::read_anki_source, ProfileStore};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     fs,
     io::Read,
     path::Path,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -64,7 +65,20 @@ fn open(root: &Path, packages: &[&str]) -> RuntimeExecutor {
     open_with(root, bundled(packages).collect())
 }
 
+/// From its first runtime on a test has the packages for itself until it ends. A process keeps one of
+/// them awake, so tests side by side only take it from each other and need many times as long.
+fn take_turn() {
+    static TURN: Mutex<()> = Mutex::new(());
+    thread_local! {
+        static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+    }
+    HELD.with_borrow_mut(|held| {
+        held.get_or_insert_with(|| TURN.lock().unwrap_or_else(PoisonError::into_inner));
+    });
+}
+
 fn open_with(root: &Path, plugins: Vec<BundledPlugin>) -> RuntimeExecutor {
+    take_turn();
     let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
     RuntimeExecutor::new(runtime.unwrap())
 }
@@ -1629,6 +1643,7 @@ const STUB: &str = "example.stub";
 
 /// A package that reads nothing, refuses every sample with a "#" in it, and every match.
 fn stub(described: &Value) -> BundledPlugin {
+    let writing = &described["writing"];
     let mut described = described.clone();
     described["label"] = json!("Stub");
     let described = described.to_string().replace(ENGLISH, STUB);
@@ -1672,6 +1687,7 @@ fn stub(described: &Value) -> BundledPlugin {
         format!("{:x}", Sha256::digest(&code))
     };
     let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 1,
+        "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
     BundledPlugin {
