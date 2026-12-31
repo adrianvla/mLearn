@@ -266,9 +266,9 @@ test(`focused nearby word fits the ${width}px overlay when its close control app
         .getByText('0.00', { exact: true }).evaluate(node => getComputedStyle(node).color);
       const contrast = await page.getByRole('button', { name: 'Hide synchronization', exact: true, includeHidden: true })
         .locator('..').locator('..').evaluate((panel, ink) => {
-          const backdrop = panel.firstElementChild;
+          const band = panel.firstElementChild;
           const surface = panel.closest('[data-testid="dialog-surface"]');
-          if (!backdrop || !surface) throw new Error('Synchronization backdrop or sidebar surface is missing');
+          if (!band || !surface) throw new Error('Synchronization band or sidebar surface is missing');
           const color = (css: string) => {
             const values = css.match(/\d+(?:\.\d+)?/g)?.map(Number);
             const [red, green, blue, alpha = 1] = values ?? [];
@@ -277,7 +277,7 @@ test(`focused nearby word fits the ${width}px overlay when its close control app
             return { red, green, blue, alpha };
           };
           const foreground = color(ink);
-          const tint = color(getComputedStyle(backdrop).backgroundColor);
+          const tint = color(getComputedStyle(band).backgroundColor);
           const backdrop = color(getComputedStyle(surface).backgroundColor);
           const luminance = (channels: [number, number, number]) => {
             const linear = (value: number) => {
