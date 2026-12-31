@@ -151,6 +151,17 @@ record!(
 });
 
 impl Description {
+    fn heard(&self, shown: &Shown) -> Option<Heard> {
+        let mut channels = self.channels.iter();
+        channels.find(|channel| channel.id == shown.ch)?.heard
+    }
+
+    /// Whether somebody who sees this sees how an item sounds.
+    #[must_use]
+    pub fn is_reading(&self, shown: &Shown) -> bool {
+        matches!(self.heard(shown), Some(Heard::Reading | Heard::Notation))
+    }
+
     fn kind(&self, id: &str) -> Option<&LinkKind> {
         self.kinds.iter().find(|kind| kind.id == id)
     }
@@ -333,19 +344,15 @@ record!(
 impl Item {
     #[must_use]
     pub fn sounds(&self, language: &Description) -> Sounds {
-        let heard = |shown: &Shown| {
-            let mut channels = language.channels.iter();
-            channels.find(|channel| channel.id == shown.ch)?.heard
-        };
-        let first = |wanted: &[Heard]| {
+        let first = |is: &dyn Fn(&Shown) -> bool| {
             let mut shown = self.shown.iter();
-            let found = shown.find(|shown| heard(shown).is_some_and(|is| wanted.contains(&is)));
-            found.map(|shown| shown.v.clone())
+            shown.find(|shown| is(shown)).map(|shown| shown.v.clone())
         };
-        let reading = first(&[Heard::Reading]);
+        let on = |heard| move |shown: &Shown| language.heard(shown) == Some(heard);
+        let reading = first(&on(Heard::Reading));
         Sounds {
-            shown: first(&[Heard::Reading, Heard::Notation]),
-            spoken: reading.clone().or_else(|| first(&[Heard::Written])),
+            shown: first(&|shown| language.is_reading(shown)),
+            spoken: reading.clone().or_else(|| first(&on(Heard::Written))),
             reading,
         }
     }

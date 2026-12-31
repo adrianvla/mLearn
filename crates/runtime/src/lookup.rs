@@ -174,7 +174,7 @@ impl Runtime {
             t: now_ms(),
             z: tap.minutes_east,
         };
-        let mut aid = written_around(package, std::slice::from_ref(&tap.thing));
+        let mut aid = written_around(package, std::slice::from_ref(&tap.thing))?;
         aid.extend(inspector(item, 0));
         let make = |stamp| {
             Event::Say(Say {

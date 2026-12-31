@@ -2,7 +2,7 @@
 use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
 use mlearn_core::{
     Candidate, Meeting, MetThing,
-    history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Span},
+    history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Shown, Span},
     package::{Item, ItemLink},
 };
 use mlearn_storage::Clock;
@@ -30,10 +30,10 @@ fn main_links(item: &Item) -> Vec<&ItemLink> {
 
 fn ends<'a>(
     link: &'a ItemLink,
-    is: impl Fn(&str) -> bool + 'a,
+    is: impl Fn(&Shown) -> bool + 'a,
 ) -> impl Iterator<Item = (LinkEnd, Share)> + 'a {
     let ends = link.ends.iter();
-    ends.filter(move |(_, meaning)| meaning.shown.iter().any(|shown| is(&shown.ch)))
+    ends.filter(move |(_, meaning)| meaning.shown.iter().any(&is))
         .map(|(end, _)| {
             let link = link.link.clone();
             let end = end.clone();
@@ -61,14 +61,18 @@ fn aid(what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
 }
 
 /// What was written around these words, and which links that gave away.
-pub(super) fn written_around(package: &Installed, things: &[MetThing]) -> Vec<Aid> {
+pub(super) fn written_around(
+    package: &Installed,
+    things: &[MetThing],
+) -> Result<Vec<Aid>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
     for thing in things {
         if thing.sound_shown
             && let Some(item) = item_of(package, thing)
         {
-            let links = main_links(&item);
-            sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
+            let language = package.items.described()?;
+            let links = main_links(&item).into_iter();
+            sounds.extend(links.flat_map(|link| ends(link, |shown| language.is_reading(shown))));
         }
         let found = thing.candidates.first();
         if thing.meaning_shown
@@ -81,7 +85,7 @@ pub(super) fn written_around(package: &Installed, things: &[MetThing]) -> Vec<Ai
         aid("sound-above", 0, sounds),
         aid("meaning-beside", 0, meanings),
     ];
-    aids.into_iter().flatten().collect()
+    Ok(aids.into_iter().flatten().collect())
 }
 
 /// The open Inspector shows the whole item.
@@ -92,8 +96,8 @@ pub(super) fn inspector(item: &Item, ms: i64) -> Option<Aid> {
 }
 
 /// Everything that showed a part of a word, and what the links of the opened words are.
-fn help(package: &Installed, meeting: &Meeting) -> (Vec<Aid>, Vec<Event>) {
-    let mut aids = written_around(package, &meeting.things);
+fn help(package: &Installed, meeting: &Meeting) -> Result<(Vec<Aid>, Vec<Event>), Failure> {
+    let mut aids = written_around(package, &meeting.things)?;
     let mut meant = Vec::new();
     let manifest = &package.manifest;
     for act in &meeting.acts {
@@ -108,7 +112,7 @@ fn help(package: &Installed, meeting: &Meeting) -> (Vec<Aid>, Vec<Event>) {
         meant.extend(links.map(|link| link.definition(&manifest.id, &manifest.version)));
         aids.extend(inspector(&item, i64::from(*ms)));
     }
-    (aids, meant)
+    Ok((aids, meant))
 }
 
 fn event_of(meeting: &Meeting) -> EventId {
@@ -152,7 +156,7 @@ impl Runtime {
 
     pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
         let package = self.package_met(meeting)?;
-        let (aid, meant) = help(package, meeting);
+        let (aid, meant) = help(package, meeting)?;
         let occ = meeting.things.iter().map(|thing| {
             let (dots, cand) = match thing.candidates.as_slice() {
                 [found] => (dots(found), Vec::new()),
@@ -212,6 +216,7 @@ mod tests {
     use mlearn_language_host::CodePolicy;
     use mlearn_storage::ProfileStore;
     use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
     use std::path::Path;
 
     fn open(root: &Path) -> RuntimeExecutor {
@@ -287,6 +292,55 @@ mod tests {
             aid[1]["gives"],
             json!({"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"})
         );
+    }
+
+    /// An invented written language that calls the channel of its readings a ring.
+    fn ringing_plugin() -> BundledPlugin {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm");
+        let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
+        let language = json!({"package": "example.bells", "name": "bells", "label": "Bells",
+            "words": [["tower", "a high house"]],
+            "sounds": {"channel": "ring", "readings": {"tower": "dong"}}});
+        let language = language.to_string().into_bytes();
+        let artifact = |path: &str, bytes: &[u8]| {
+            json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
+        };
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 1,
+            "capabilities": ["describe", "links", "read", "ask", "check"],
+            "code": artifact("standin.wasm", &code),
+            "assets": {"language.json": artifact("language.json", &language)}});
+        BundledPlugin {
+            manifest: serde_json::from_value(manifest).expect("a manifest"),
+            code,
+            assets: [("language.json".to_owned(), language.into())].into(),
+        }
+    }
+
+    #[test]
+    fn a_reading_gives_the_sound_away_whatever_its_package_calls_the_channel() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let plugins = vec![ringing_plugin()];
+        let runtime = Runtime::open(folder.path(), CodePolicy::MobileBundled, None, plugins);
+        let app = RuntimeExecutor::new(runtime.expect("a profile"));
+        let word = json!({"item": "bells:word/tower", "seen": []});
+        let met = json!({"packageId": "example.bells", "expectedRevision": null,
+            "item": word["item"], "seen": []});
+        assert_eq!(send(&app, &json!({"type": "look_up", "met": met}))["type"], "item");
+        let mut met = meeting("bells");
+        met["meeting"]["packageId"] = json!("example.bells");
+        met["meeting"]["acts"] = json!([]);
+        met["meeting"]["things"] = json!([{"place": [0, 5], "candidates": [word],
+            "soundShown": true, "meaningShown": false}]);
+        assert_eq!(send(&app, &met)["type"], "met");
+        drop(app);
+        let db = rusqlite::Connection::open(folder.path().join("profile.sqlite3")).expect("the file");
+        let body: String = db
+            .query_row("SELECT body FROM event", [], |row| row.get(0))
+            .expect("one meeting");
+        let body: Value = serde_json::from_str(&body).expect("an event");
+        let given = json!([{"what": "sound-above", "ms": 0, "gives": {"bells:read/tower>sound": "all"}}]);
+        assert_eq!(body["aid"], given);
     }
 
     #[test]

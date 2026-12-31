@@ -16,6 +16,7 @@ use mlearn_language_sdk::{
     serde_json::{self, Value},
 };
 use serde::{Deserialize, de::DeserializeOwned};
+use std::collections::BTreeMap;
 
 const ATTRIBUTION: &str = "Invented for tests";
 
@@ -28,6 +29,15 @@ struct Language {
     writing: Option<String>,
     /// Each word with its meaning.
     words: Vec<(String, String)>,
+    /// Missing: it says nothing about how a word sounds.
+    sounds: Option<Sounds>,
+}
+
+#[derive(Deserialize)]
+struct Sounds {
+    /// What the language calls the channel its readings are on.
+    channel: String,
+    readings: BTreeMap<String, String>,
 }
 
 impl Language {
@@ -44,13 +54,18 @@ impl Language {
     }
 
     fn abilities(&self) -> Result<Vec<Ability>, String> {
-        [("understand", "Meaning", "sense"), ("write", "Written form", "form")]
+        let read = self.sounds.as_ref().map(|_| ("read", "Reading", "read", "sound"));
+        [
+            ("understand", "Meaning", "written", "sense"),
+            ("write", "Written form", "written", "form"),
+        ]
             .into_iter()
-            .map(|(id, label, end)| {
+            .chain(read)
+            .map(|(id, label, kind, end)| {
                 Ok(Ability {
                     id: format!("{}:{id}", self.package),
                     label: label.into(),
-                    kind: "written".into(),
+                    kind: kind.into(),
                     end: links::end(end)?,
                 })
             })
@@ -58,29 +73,44 @@ impl Language {
     }
 
     fn describe(&self) -> Result<Description, String> {
-        let ends = [("form", "Written form"), ("sense", "Meaning")].map(|(end, label)| {
-            links::end(end).map(|end| EndKind {
-                end,
+        let kind = |id: &str, label: &str, ends: [(&str, &str); 2]| {
+            let ends = ends.map(|(end, label)| {
+                links::end(end).map(|end| EndKind {
+                    end,
+                    label: label.into(),
+                })
+            });
+            Ok::<_, String>(LinkKind {
+                id: id.into(),
                 label: label.into(),
+                ends: ends.into_iter().collect::<Result<_, _>>()?,
             })
-        });
+        };
+        let form = ("form", "Written form");
+        let mut kinds = vec![kind("written", "Written form and meaning", [form, ("sense", "Meaning")])?];
+        let mut channels = vec![Channel {
+            id: TEXT.into(),
+            label: "Text".into(),
+            unit: Unit::Text,
+            heard: Some(Heard::Written),
+        }];
+        if let Some(sounds) = &self.sounds {
+            kinds.push(kind("read", "Written form and sound", [form, ("sound", "Sound")])?);
+            channels.push(Channel {
+                id: sounds.channel.clone(),
+                label: "Sound".into(),
+                unit: Unit::Time,
+                heard: Some(Heard::Reading),
+            });
+        }
         let abilities = self.abilities()?;
         Ok(Description {
             language: self.name.clone(),
             label: self.label.clone(),
             attribution: ATTRIBUTION.into(),
             writing: self.writing.as_deref().map(links::writing).transpose()?,
-            channels: vec![Channel {
-                id: TEXT.into(),
-                label: "Text".into(),
-                unit: Unit::Text,
-                heard: Some(Heard::Written),
-            }],
-            kinds: vec![LinkKind {
-                id: "written".into(),
-                label: "Written form and meaning".into(),
-                ends: ends.into_iter().collect::<Result<_, _>>()?,
-            }],
+            channels,
+            kinds,
             situations: vec![Situation {
                 id: format!("{}:read", self.name),
                 label: "Read".into(),
@@ -120,11 +150,16 @@ impl Language {
         for (word, meaning) in &self.words {
             if self.dot(word)? == *dot {
                 let sense = links::dot(&self.name, &["sense", word])?;
-                let ends = [
-                    ("form", links::dot(&self.name, &["form", word])?, self.shown(word)),
-                    ("sense", sense, links::shown(TEXT, meaning)),
-                ];
-                let links = vec![links::link(&self.name, &["written", word], "written", ends, None)?];
+                let form = ("form", links::dot(&self.name, &["form", word])?, self.shown(word));
+                let ends = [form.clone(), ("sense", sense, links::shown(TEXT, meaning))];
+                let mut links = vec![links::link(&self.name, &["written", word], "written", ends, None)?];
+                if let Some(sounds) = &self.sounds
+                    && let Some(reading) = sounds.readings.get(word)
+                {
+                    let sound = links::dot(&self.name, &["sound", reading])?;
+                    let ends = [form, ("sound", sound, links::shown(&sounds.channel, reading))];
+                    links.push(links::link(&self.name, &["read", word], "read", ends, None)?);
+                }
                 return Ok(Item {
                     item: dot.clone(),
                     label: "Word".into(),
