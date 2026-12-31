@@ -28,7 +28,8 @@ async function whenReleased<T>(running: { readonly settled: Promise<void> } | nu
 
 export type ImageReaderPage = {
     readonly descriptor: ImagePageDescriptor;
-    readonly uri: string;
+    /** Missing: the host could not deliver the picture, and the canvas treats the page like one it cannot draw. */
+    readonly uri: string | null;
     readonly page: OcrPage | null;
     readonly batch: OcrAnalysisBatch | null;
     readonly analyzing: boolean;
@@ -93,6 +94,16 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         });
         displayFlight.current = read.then(() => undefined, () => undefined);
         return read;
+    }
+
+    /** The picture of the next page of a spread. One that cannot be delivered does not take the rest of the spread along. */
+    async function spreadPicture(resourceId: string, opened: readonly ImageReaderPage[], isLast: boolean, live?: () => boolean) {
+        try { return await displayImage(resourceId, live); }
+        catch (cause) {
+            const isRefused = cause instanceof RuntimeError && (cause.code === 'cancelled' || cause.code === 'busy');
+            if (isRefused || isLast && opened.every(item => item.uri === null)) throw cause;
+            return null;
+        }
     }
 
     useEffect(() => {
@@ -182,7 +193,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     if (retained) loaded.push(retained);
                     else {
                         const descriptor = await host.client.imagePage(source.id, index);
-                        const uri = await displayImage(descriptor.resourceId, () => live);
+                        const uri = await spreadPicture(descriptor.resourceId, loaded, index === indices.at(-1), () => live);
                         const original = frozen?.resourceId === descriptor.resourceId ? frozen : null;
                         const page = original ?? await host.client.readOcr(source.id, descriptor.resourceId);
                         if (page && page.contentRevision !== source.contentRevision)
@@ -292,12 +303,13 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         const running = operation.current;
         running?.controller.abort();
         try {
-            // Do not checkpoint a page whose original cannot be displayed.
+            // Do not checkpoint a spread of which nothing can be displayed.
             const prepared = await whenReleased(running, async () => {
                 const spread: ImageReaderPage[] = [];
-                for (const target of pageSpread(index, source.totalPages ?? 0, settings.paired, settings.firstPageSingle)) {
+                const targets = pageSpread(index, source.totalPages ?? 0, settings.paired, settings.firstPageSingle);
+                for (const target of targets) {
                     const descriptor = await host.client.imagePage(source.id, target);
-                    const uri = await displayImage(descriptor.resourceId);
+                    const uri = await spreadPicture(descriptor.resourceId, spread, target === targets.at(-1));
                     const page = await host.client.readOcr(source.id, descriptor.resourceId);
                     spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '', lookupFailed: false });
                 }

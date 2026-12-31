@@ -89,6 +89,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         onImage={async (key, resourceId) => {
             const page = handlers.current.pages.find(item => item.descriptor.resourceId === resourceId);
             if (key !== pixels.current || !page) throw new Error('This source image is no longer visible.');
+            if (page.uri === null) throw new Error('This source image could not be delivered.');
             return page.uri;
         }}
         onReady={async key => {

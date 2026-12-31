@@ -14,8 +14,8 @@ declare global { interface Window {
   __imageImportControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
-  /** What arrives broken: a picture that is none, or no answer to a word lookup. */
-  __imageFaults?: { picture?: string; lookup?: boolean };
+  /** What arrives broken: a picture that is none, no picture at all, or no answer to a word lookup. */
+  __imageFaults?: { picture?: string; undelivered?: string; lookup?: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
@@ -249,6 +249,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (command === 'image_page_uri') {
             requests.push({ type: command, resourceId: args.resourceId, crop: args.crop ?? null });
             if (!imageUriControl.available) throw new Error('fixture-original-unavailable');
+            if (window.__imageFaults?.undelivered === args.resourceId) throw new Error('fixture-original-unavailable');
             if (window.__imageFaults?.picture === args.resourceId) return 'data:image/png;base64,AAAA';
             const uri = originals.get(String(args.resourceId));
             if (!uri) throw new Error('Unknown original image');
@@ -1025,6 +1026,33 @@ test('one broken picture of a double page is said without covering the page that
   await page.getByRole('button', { name: /^Retry/ }).click();
   await expect(said).toHaveCount(0);
   await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
+});
+
+test('a double page opens although one of its pictures cannot be delivered, and one Retry brings it @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, false, null, false, false, darkQuartz());
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  await page.getByRole('button', { name: 'First page alone', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Page \d$/ })).toHaveCount(1);
+  const readable = page.getByRole('img', { name: 'Page 3', exact: true });
+  const said = page.getByRole('alert').filter({ hasText: 'This page couldn’t be shown.' });
+  for (const way of ['Next page', 'rail'] as const) {
+    await page.evaluate(() => { window.__imageFaults = { undelivered: 'image-1' }; });
+    if (way === 'rail') await page.getByTestId('reader-page-rail').getByRole('button', { name: /^Page 3(,|$)/ }).click();
+    else await page.getByRole('button', { name: way, exact: true }).click();
+    await expect(readable).toBeInViewport({ ratio: 1 });
+    await expect(said).toHaveCount(1);
+    await expect(page.getByRole('alert')).toHaveCount(1);
+    await expect(canvas(page).getByRole('button', { name: /^京都: / })).toBeVisible();
+    await page.evaluate(() => { window.__imageFaults = {}; });
+    await expect(page.getByRole('button', { name: /^Retry/ })).toHaveCount(1);
+    await page.getByRole('button', { name: /^Retry/ }).click();
+    await expect(said).toHaveCount(0);
+    await expect(page.getByRole('img', { name: /^Page [23]$/ })).toHaveCount(2);
+    await page.getByRole('button', { name: 'Previous page', exact: true }).click();
+    await expect(page.getByRole('img', { name: 'Page 1', exact: true })).toBeVisible();
+  }
 });
 
 test('a failed word lookup on a page is said while Vocabulary is closed, and Retry brings the words @reader', async ({ page }) => {
