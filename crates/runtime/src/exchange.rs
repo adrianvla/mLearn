@@ -269,6 +269,20 @@ impl ExchangeOwner {
         self.background.wake(runtime);
     }
 
+    /// No import goes on while the profile is replaced. A file that was opened for the old one is
+    /// closed then, and notes that wait in the new one are worked out.
+    pub(crate) fn around_restore(
+        &self,
+        runtime: &Arc<Mutex<Runtime>>,
+        restore: impl FnOnce() -> Result<Response, Failure>,
+    ) -> Result<Response, Failure> {
+        let (mut pulling, mut staged) = (held(&self.pulling)?, held(&self.staged)?);
+        let restored = restore()?;
+        (*pulling, *staged) = (None, None);
+        self.wake(runtime);
+        Ok(restored)
+    }
+
     pub(crate) fn execute(
         &self,
         runtime: &Arc<Mutex<Runtime>>,

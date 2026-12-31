@@ -402,7 +402,9 @@ impl RuntimeExecutor {
                         .map_err(|error| Failure::Operation(error.to_string()))
                 });
             }
-            Request::Backup { command } => return self.backup.execute(&self.runtime, command),
+            Request::Backup { command } => {
+                return self.backup.execute(&self.runtime, &self.exchange, command);
+            }
             Request::Exchange { command } => {
                 let result = self.exchange.execute(&self.runtime, &self.guest, command);
                 self.exchange.wake(&self.runtime);
