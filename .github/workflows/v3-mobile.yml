@@ -10,12 +10,10 @@ concurrency:
   group: v3-mobile-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  ios:
+  ios-build:
     runs-on: macos-latest
-    # Cold run 39562873224 reached UI setup after 58 minutes, then its 75-minute
-    # job limit cancelled a progressing flow. Reserve the unchanged 20-minute
-    # UI step plus evidence upload after that measured preparation cost.
-    timeout-minutes: 90
+    # A cold build alone came close to 90 minutes (run 53030825484), and every added language lengthens it.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Record exact mobile source
@@ -70,6 +68,44 @@ jobs:
           path: |
             test-results/ios-simulator-app.tar.gz
             verification/source.txt
+      - name: Ensure build did not modify tracked source
+        if: always()
+        run: git diff --exit-code HEAD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-evidence
+          path: |
+            apps/client/modules/mlearn-native/ios/generated/*.swift
+            apps/client/modules/mlearn-native/ios/generated/*.h
+            apps/client/modules/mlearn-native/ios/generated/*.modulemap
+            apps/client/modules/mlearn-native/ios/generated/headers
+            apps/client/modules/mlearn-native/ios/generated/MlearnRust.xcframework/Info.plist
+            apps/client/ios/Podfile.lock
+            apps/client/ios/build.log
+            verification
+  ios-test:
+    needs: ios-build
+    runs-on: macos-latest
+    # The simulator start (15) and UI (24) step limits, plus setup, app download and evidence upload.
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ios-simulator-app, path: '${{ runner.temp }}/app' }
+      - name: Prove the app was built from this commit
+        run: |
+          mkdir -p verification test-results/mobile
+          git rev-parse HEAD HEAD^{tree} | tee verification/source.txt
+          diff "$RUNNER_TEMP/app/verification/source.txt" verification/source.txt
+      # tests/shapes/compare.mjs judges the letter shapes; it imports no package.
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Unpack the app where the UI step looks for it
+        run: |
+          products=apps/client/ios/build/Build/Products/Release-iphonesimulator
+          mkdir -p "$products"
+          tar -xzf "$RUNNER_TEMP/app/test-results/ios-simulator-app.tar.gz" -C "$products"
       - uses: ./.github/actions/setup-maestro
       - name: Start the iPhone simulator
         # The first start of a new simulator takes most of eight minutes, which the tests need for themselves.
@@ -125,26 +161,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-build-evidence
+          name: ios-test-evidence
           path: |
-            apps/client/modules/mlearn-native/ios/generated/*.swift
-            apps/client/modules/mlearn-native/ios/generated/*.h
-            apps/client/modules/mlearn-native/ios/generated/*.modulemap
-            apps/client/modules/mlearn-native/ios/generated/headers
-            apps/client/modules/mlearn-native/ios/generated/MlearnRust.xcframework/Info.plist
-            apps/client/ios/Podfile.lock
-            apps/client/ios/build.log
             verification
             test-results/mobile
-  android:
+  android-build:
     runs-on: ubuntu-latest
-    # Cold run 40390043745 used 49m39s before UI; the 55-minute job limit
-    # cancelled that progressing step after 5m30s. Reserve its unchanged
-    # 20-minute UI allowance and evidence upload, as for the iOS job.
+    # A cold build took 49m39s (run 40390043745); the rest is room for more languages.
     timeout-minutes: 90
-    # Trace the first server lifetime: prior failures lost ADB before app launch.
-    env:
-      ADB_TRACE: transport,sockets,auth,services
     steps:
       - uses: actions/checkout@v4
       - name: Record exact mobile source
@@ -166,7 +190,6 @@ jobs:
         run: |
           set -o pipefail
           npm run prepare:language-data 2>&1 | tee verification/prepare-language-data.log
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - run: cargo install cargo-ndk --locked
       - name: Select installed Android NDK
         run: |
@@ -215,6 +238,46 @@ jobs:
           path: |
             apps/client/android/app/build/outputs/apk/release/app-release.apk
             verification/source.txt
+      - name: Ensure build did not modify tracked source
+        if: always()
+        run: git diff --exit-code HEAD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-evidence
+          path: |
+            apps/client/modules/mlearn-native/android/generated
+            apps/client/android/build.log
+            verification
+            apps/client/android/gradle.properties
+  android-test:
+    needs: android-build
+    runs-on: ubuntu-latest
+    # The 24-minute UI step, plus npm and system packages, app download and evidence upload.
+    timeout-minutes: 45
+    # Trace the first server lifetime: prior failures lost ADB before app launch.
+    env:
+      ADB_TRACE: transport,sockets,auth,services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-compiled-app, path: '${{ runner.temp }}/app' }
+      - name: Prove the app was built from this commit
+        run: |
+          mkdir -p verification test-results/mobile
+          git rev-parse HEAD HEAD^{tree} | tee verification/source.txt
+          diff "$RUNNER_TEMP/app/verification/source.txt" verification/source.txt
+      # tests/shapes/browser.mjs imports @playwright/test; compare.mjs runs on the same Node.
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      # ffmpeg authors the Watch fixtures; the Noto CJK fonts are the letter shape references.
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
+      - name: Put the app where run-android.sh installs it from
+        run: |
+          apk=apps/client/android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p "$(dirname "$apk")"
+          cp "$RUNNER_TEMP/app/$apk" "$apk"
       - uses: ./.github/actions/setup-maestro
       - name: Enable emulator acceleration on the disposable runner
         run: |
@@ -256,10 +319,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-build-evidence
+          name: android-test-evidence
           path: |
-            apps/client/modules/mlearn-native/android/generated
-            apps/client/android/build.log
             verification
             test-results/mobile
-            apps/client/android/gradle.properties
