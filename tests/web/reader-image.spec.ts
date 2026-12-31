@@ -72,7 +72,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       direction: 'ltr', showOverlay: true, showAnnotations: true };
     // Kept across a reload, as the runtime keeps it across a restart.
     const viewPreferences = () => ({ revision: 0, inlineLevelScale: null, inlineLevelScaleChosen: false, starCollapse: 'auto',
-      learningLanguage: 'package', pageRail: sessionStorage.getItem('fixture.pageRail') !== 'false' });
+      learningLanguage: 'package', interfaceLanguage: null, pageRail: sessionStorage.getItem('fixture.pageRail') !== 'false' });
     const originals = new Map<string, string>();
     const recognized = new Map<string, OcrPage>();
     const evidence = new Map<string, OcrEvidence>();

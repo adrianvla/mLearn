@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { keysOf, problems, unlisted } from '../../../tools/texts/catalogue';
 import * as format from '../src/format';
-import { lengthened } from '../src/languages';
+import { coverage, interfaceLanguage, languages, lengthened } from '../src/languages';
 import { quote, text, worded } from '../src/texts';
 
 /** What the compiler says about a few lines that use the catalogue. */
@@ -86,4 +86,19 @@ test('a text without a translation is in English, and the long language shows ev
   assert.equal(worded('xx-long', text('source.page', { page: 1200 })).text, '⟦Påĝé 1200~~⟧');
   assert.ok(lengthened('Reveal reading annotation').length >= 25 * 1.4);
   assert.equal(worded('xx-long', 'Not moved yet').text, 'Not moved yet');
+});
+
+test('the interface takes the chosen language, or the first of the system that there is, or English', () => {
+  assert.equal(interfaceLanguage('ru', ['de-AT']), 'ru');
+  assert.equal(interfaceLanguage(null, ['ko-KR', 'de-AT', 'fr']), 'de');
+  assert.equal(interfaceLanguage(null, ['ko-KR']), 'en');
+  // One that an older or newer version had is no reason to stay without texts.
+  assert.equal(interfaceLanguage('zh', ['ja-JP']), 'ja');
+  // The made-up language is never taken from a system.
+  assert.equal(interfaceLanguage(null, ['xx-long']), 'en');
+});
+test('a language says how many texts it has, and English has all', () => {
+  const { all } = coverage('en');
+  for (const language of languages) assert.ok(coverage(language).has <= all && coverage(language).all === all, language);
+  assert.equal(coverage('en').has, all);
 });

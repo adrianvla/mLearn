@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useState, type PropsWithChildren } from 'react';
 import { Appearance } from 'react-native';
+import { interfaceLanguage, systemLanguages } from '@mlearn/texts';
 import { systemTheme } from '@mlearn/theme';
 import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
@@ -61,9 +62,10 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     if (!connected || !host.available || !host.reportReady) return;
     host.reportReady().catch((error: unknown) => console.error('Development readiness was not reported', error));
   }, [connected, host]);
+  const language = interfaceLanguage(viewPreferences ? viewPreferences.interfaceLanguage : host.available ? host.initialLanguage : null, systemLanguages());
   const view = useMemo(() => ({ value: viewPreferences, publish: setViewPreferences }), [viewPreferences]);
   return <RuntimeContext.Provider value={host}><WindowControlsContext.Provider value={windowControls}>
-    <ViewPreferencesContext.Provider value={view}><UIProvider windowBackdrop={windowBackdrop}>
+    <ViewPreferencesContext.Provider value={view}><UIProvider windowBackdrop={windowBackdrop} language={language}>
     {children}<WindowChrome />
   </UIProvider></ViewPreferencesContext.Provider></WindowControlsContext.Provider></RuntimeContext.Provider>;
 }

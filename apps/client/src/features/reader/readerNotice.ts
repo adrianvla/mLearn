@@ -1,8 +1,9 @@
+import type { Said } from '@mlearn/texts';
 /** Reader failures reach the learner as a few plain states with one action.
  * Native/library error text stays out of rendered copy.
  */
 export type ReaderNotice = {
-    readonly message: string;
+    readonly message: Said;
     readonly action: 'retry' | 'install' | 'update' | 'settings' | null;
 };
 

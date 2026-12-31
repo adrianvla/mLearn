@@ -515,6 +515,10 @@ pub enum Request {
         #[serde(rename = "packageId")]
         package_id: String,
     },
+    /// Without a language the interface follows the system.
+    ChooseInterfaceLanguage {
+        language: Option<String>,
+    },
     ShowPageRail {
         shown: bool,
     },

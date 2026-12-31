@@ -145,6 +145,7 @@ fn inline_scale_is_durable_idempotent_and_changes_no_learner_or_theme_tables() {
             star_collapse: mlearn_core::StarCollapse::Auto,
             learning_language: None,
             page_rail: true,
+            interface_language: None,
         }
     );
     assert_eq!(

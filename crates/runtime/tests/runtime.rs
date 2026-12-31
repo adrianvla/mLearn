@@ -100,7 +100,7 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         serde_json::from_str(&runtime.execute(r#"{"type":"snapshot"}"#)).unwrap();
     assert_eq!(
         after["snapshot"]["viewPreferences"],
-        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"pageRail":true})
+        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"interfaceLanguage":null,"pageRail":true})
     );
     after["snapshot"]["viewPreferences"] = before["snapshot"]["viewPreferences"].clone();
     assert_eq!(after, before);
@@ -225,7 +225,7 @@ fn install(profile: &std::path::Path, id: &str) {
 }
 
 #[test]
-fn the_learning_language_and_the_page_rail_stay_as_chosen() {
+fn the_languages_and_the_page_rail_stay_as_chosen() {
     const FIRST: &str = "org.mlearn.japanese";
     const SECOND: &str = "org.mlearn.english";
     let directory = tempfile::tempdir().unwrap();
@@ -247,6 +247,7 @@ fn the_learning_language_and_the_page_rail_stay_as_chosen() {
     let new = view(&mut open());
     assert_eq!(new["learningLanguage"], serde_json::Value::Null);
     assert_eq!(new["pageRail"], true);
+    assert_eq!(new["interfaceLanguage"], serde_json::Value::Null);
 
     // The first language is the one that is learned, also after one is installed that sorts before it.
     install(directory.path(), FIRST);
@@ -266,13 +267,30 @@ fn the_learning_language_and_the_page_rail_stay_as_chosen() {
         serde_json::json!({"type":"show_page_rail","shown":false}),
     );
     assert_eq!(closed["preferences"]["pageRail"], false);
+    let speaks = |runtime: &mut Runtime, language: serde_json::Value| {
+        let request = serde_json::json!({"type":"choose_interface_language","language":language});
+        ask(runtime, request)["preferences"]["interfaceLanguage"].clone()
+    };
+    assert_eq!(speaks(&mut runtime, "ru".into()), "ru");
+    assert_eq!(
+        speaks(&mut runtime, serde_json::Value::Null),
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        speaks(&mut runtime, "../de".into()),
+        serde_json::Value::Null,
+        "refused"
+    );
+    assert_eq!(speaks(&mut runtime, "de".into()), "de");
     let unknown = ask(
         &mut runtime,
         serde_json::json!({"type":"choose_learning_language","packageId":"org.mlearn.none"}),
     );
     assert_eq!(unknown["code"], "not_found");
     let kept = view(&mut runtime);
-    assert_eq!(kept, closed["preferences"]);
+    assert_eq!(kept["learningLanguage"], SECOND);
+    assert_eq!(kept["pageRail"], false);
+    assert_eq!(kept["interfaceLanguage"], "de");
     drop(runtime);
     let mut runtime = open();
     assert_eq!(view(&mut runtime), kept);

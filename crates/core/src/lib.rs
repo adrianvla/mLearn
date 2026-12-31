@@ -91,6 +91,8 @@ pub struct ViewPreferences {
     pub learning_language: Option<String>,
     /// Whether a wide Reader shows its pages beside the source.
     pub page_rail: bool,
+    /// The language of the interface, as its tag. `None` follows the system. It belongs to this device.
+    pub interface_language: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

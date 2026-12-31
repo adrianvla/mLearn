@@ -7,7 +7,7 @@ import { expect, installPackage, test } from './journeys/fixture';
 test('General names the learning language once it is installed, and Home starts with the chosen one @settings @home', async ({ page, nativeCore: _runtime }) => {
   test.setTimeout(90_000);
   await page.goto('/settings');
-  await expect(page.getByRole('combobox', { name: 'App Language: English', exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'App Language: English (system)', exact: true })).toBeVisible();
   await expect(page.getByText('Language data installed', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Get a language', exact: true }).click();
   await expect(page).toHaveURL(/section=plugins$/);

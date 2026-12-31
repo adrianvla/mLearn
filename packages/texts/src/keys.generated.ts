@@ -13,6 +13,16 @@ export interface Texts {
   readonly 'inspector.name': Record<never, never>;
   readonly 'inspector.open': Record<never, never>;
   readonly 'keyboard.done': Record<never, never>;
+  readonly 'language.app': Record<never, never>;
+  readonly 'language.appHelp': Record<never, never>;
+  readonly 'language.long': Record<never, never>;
+  readonly 'language.longHelp': Record<never, never>;
+  readonly 'language.missing': { readonly missing: Values['number']; readonly all: Values['number'] };
+  readonly 'language.named': { readonly language: Values['quote'] };
+  readonly 'language.notChosen': Record<never, never>;
+  readonly 'language.partly': { readonly language: Values['quote']; readonly share: Values['percent'] };
+  readonly 'language.system': { readonly language: Values['text'] };
+  readonly 'language.texts': Record<never, never>;
   readonly 'menu.current': { readonly action: Values['text'] };
   readonly 'panel.close': { readonly panel: Values['text'] };
   readonly 'pdf.originalPage': { readonly page: Values['numeral'] };

@@ -577,6 +577,7 @@ impl Runtime {
             | Request::SaveInlineLevelScale { .. }
             | Request::SaveStarCollapse { .. }
             | Request::ChooseLearningLanguage { .. }
+            | Request::ChooseInterfaceLanguage { .. }
             | Request::ShowPageRail { .. }) => {
                 Ok(Prepared::Immediate(Box::new(self.metadata(request)?)))
             }

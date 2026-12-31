@@ -9,6 +9,13 @@ import { pieces, wordingOf, type Entry, type Plural, type Wording } from './patt
  * that is too narrow breaks. */
 export const languages = ['en', 'de', 'fr', 'ja', 'ru', 'xx-long'] as const;
 export type Language = typeof languages[number];
+/** The language to write in: the one that was chosen, or else the first of the system's that there is, or English. */
+export function interfaceLanguage(chosen: string | null | undefined, system: readonly string[]): Language {
+  const own = languages.find(language => language === chosen);
+  if (own) return own;
+  const wanted = system.map(tag => tag.split('-')[0]?.toLowerCase());
+  return wanted.flatMap(tag => languages.find(language => language === tag) ?? [])[0] ?? 'en';
+}
 type Catalogue = Readonly<Record<string, Entry | undefined>>;
 export const english: Catalogue = en;
 /** The files Metro bundles have to be named one by one; the generator refuses one that is missing here. */
@@ -34,3 +41,8 @@ export function wordingIn(language: Language, key: string): { readonly wording: 
   const own = translated[language][key];
   return own === undefined ? { wording: wordingOf(source), language: 'en' } : { wording: wordingOf(own), language };
 }
+/** How many texts of the interface a language has, and how many there are. */
+export const coverage = (language: Language): { readonly has: number; readonly all: number } => {
+  const all = Object.keys(english).length;
+  return { has: language === 'en' || language === 'xx-long' ? all : Object.keys(translated[language]).length, all };
+};

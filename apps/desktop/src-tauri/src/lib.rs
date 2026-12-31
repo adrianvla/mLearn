@@ -345,7 +345,7 @@ pub fn run() {
             let changes = runtime.changes();
             let snapshot =
                 window_material::startup_snapshot(&mut runtime).map_err(std::io::Error::other)?;
-            let theme_script = window_material::initialization_script(&snapshot.theme)?;
+            let first_frame = window_material::initialization_script(&snapshot)?;
             let resolver = media_resolver(&runtime).map_err(std::io::Error::other)?;
             let authored =
                 media_capture::authored_resolver(&runtime).map_err(std::io::Error::other)?;
@@ -386,7 +386,7 @@ pub fn run() {
                 .ok_or_else(|| std::io::Error::other("Main window configuration is missing"))?;
             let window = tauri::WebviewWindowBuilder::from_config(app, config)?
                 .visible(false)
-                .initialization_script(theme_script)
+                .initialization_script(first_frame)
                 .build()?;
             material
                 .lock()

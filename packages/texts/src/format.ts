@@ -51,5 +51,8 @@ export function ago(language: Language, at: number, now: number, zone?: string):
 /** Where the items of a list stand, and what stands between them. */
 export const list = (language: Language, items: readonly string[]) =>
   keep(language, 'list', tag => new Intl.ListFormat(tag, { style: 'long', type: 'conjunction' })).formatToParts(items);
+/** The languages the learner prefers, as this system says. A phone names one. */
+export const systemLanguages = (): readonly string[] => typeof navigator !== 'undefined' && navigator.languages?.length
+  ? navigator.languages : [new Intl.DateTimeFormat().resolvedOptions().locale];
 /** The name of a language in that language. */
 export const endonym = (tag: string): string => new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;

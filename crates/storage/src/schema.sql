@@ -97,7 +97,7 @@ CREATE TABLE conversation_traces(generation_id TEXT NOT NULL REFERENCES conversa
 CREATE TABLE conversation_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,result TEXT NOT NULL CHECK(length(CAST(result AS BLOB))<=65536));
 CREATE TABLE conversation_worker_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,generation_id TEXT NOT NULL REFERENCES conversation_generations(id));
 CREATE TABLE conversation_provider(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
-CREATE TABLE view_preferences(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, inline_level_scale TEXT, star_collapse TEXT NOT NULL DEFAULT 'auto' CHECK(star_collapse IN ('auto','always','never')), inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1)), learning_language TEXT CHECK(length(learning_language) BETWEEN 1 AND 128), page_rail INTEGER NOT NULL DEFAULT 1 CHECK(page_rail IN (0,1)));
+CREATE TABLE view_preferences(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, inline_level_scale TEXT, star_collapse TEXT NOT NULL DEFAULT 'auto' CHECK(star_collapse IN ('auto','always','never')), inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1)), learning_language TEXT CHECK(length(learning_language) BETWEEN 1 AND 128), page_rail INTEGER NOT NULL DEFAULT 1 CHECK(page_rail IN (0,1)), interface_language TEXT CHECK(length(interface_language) BETWEEN 2 AND 35));
 CREATE TABLE view_preference_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, digest BLOB NOT NULL, revision INTEGER NOT NULL);
 CREATE TABLE ability(
             package TEXT NOT NULL,id TEXT NOT NULL,label TEXT NOT NULL,kind TEXT NOT NULL,

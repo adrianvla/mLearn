@@ -20,7 +20,7 @@ fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
 impl ProfileStore {
     pub fn view_preferences(&self) -> Result<ViewPreferences, StorageError> {
         let (collapse, mut value) = self.connection.query_row(
-            "SELECT revision,inline_level_scale,inline_level_scale_chosen,learning_language,page_rail,star_collapse FROM view_preferences WHERE id=1",
+            "SELECT revision,inline_level_scale,inline_level_scale_chosen,learning_language,page_rail,star_collapse,interface_language FROM view_preferences WHERE id=1",
             [],
             |row| {
                 Ok((
@@ -32,6 +32,7 @@ impl ProfileStore {
                         star_collapse: StarCollapse::default(),
                         learning_language: row.get(3)?,
                         page_rail: row.get(4)?,
+                        interface_language: row.get(6)?,
                     },
                 ))
             },
@@ -47,6 +48,21 @@ impl ProfileStore {
         self.connection.execute(
             "UPDATE view_preferences SET learning_language=?1 WHERE id=1",
             [package_id],
+        )?;
+        Ok(())
+    }
+
+    /// `None` follows the system.
+    pub fn save_interface_language(&mut self, tag: Option<&str>) -> Result<(), StorageError> {
+        if tag.is_some_and(|tag| {
+            !(2..=35).contains(&tag.len())
+                || !tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        }) {
+            return Err(StorageError::Invalid("Invalid language tag".into()));
+        }
+        self.connection.execute(
+            "UPDATE view_preferences SET interface_language=?1 WHERE id=1",
+            [tag],
         )?;
         Ok(())
     }

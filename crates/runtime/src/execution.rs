@@ -740,6 +740,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SaveInlineLevelScale { .. }
         | Request::SaveStarCollapse { .. }
         | Request::ChooseLearningLanguage { .. }
+        | Request::ChooseInterfaceLanguage { .. }
         | Request::ShowPageRail { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall

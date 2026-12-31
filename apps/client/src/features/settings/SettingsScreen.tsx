@@ -13,6 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Switch } from '@mlearn/ui/switch';
 import { applyTheme } from '@mlearn/theme/runtime';
+import type { Said } from '@mlearn/texts';
 import { builtInThemes, initialTheme, parseThemePreview } from '@mlearn/theme';
 import { Select } from '@mlearn/ui/select';
 import { Icon, type IconName } from '@mlearn/ui/icon';
@@ -30,6 +31,7 @@ import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
 import { OneWritingNotice, languageOption } from '../linguistic';
+import { InterfaceLanguageSetting, InterfaceTexts } from './InterfaceLanguage';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -40,7 +42,7 @@ const failedAction: Record<FeedbackTarget, string> = {
   plugin: 'The example plugin didn’t run.',
   theme: 'This theme wasn’t saved.',
 };
-type Feedback = { target: FeedbackTarget; message: string; error: boolean; detail?: string | null };
+type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: string | null };
 
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
 const sections: readonly { value: SectionId; label: string; icon: IconName; terms: string; developer?: true }[] = [
@@ -63,8 +65,6 @@ const sectionLinks: Record<string, SectionId> = {
   devices: 'devices', storage: 'storage', history: 'storage',
 };
 const unavailableHere = 'These settings need the mLearn app.';
-/** The languages the interface is written in. */
-const appLanguages = [{ value: 'en', label: 'English' }];
 const codePolicyLabel: Record<string, string> = {
   'desktop-downloaded': 'Downloaded from the language catalog',
   'mobile-bundled': 'Included in the app',
@@ -120,7 +120,7 @@ export function SettingsScreen() {
     setThemeJson(JSON.stringify(value.theme, null, 2));
     applyTheme(value.theme);
   }
-  function report(target: FeedbackTarget, message: string) {
+  function report(target: FeedbackTarget, message: Said) {
     setFeedback({ target, message, error: false });
   }
   function fail(target: FeedbackTarget, { message, detail }: Failure) {
@@ -211,9 +211,7 @@ export function SettingsScreen() {
           onPress={() => setLoadAttempt(value => value + 1)} />
       </FailureNotice> : null}
       {section === 'general' ? <Section title="Language">
-        <SettingRow label="App Language" description={<Text variant="detail" muted>Select the language for the user interface</Text>}>
-          <Select label="App Language" value="en" options={appLanguages} onValueChange={() => { /* The only value is already chosen. */ }} />
-        </SettingRow>
+        <InterfaceLanguageSetting client={host.available ? host.client : null} />
         <SettingRow label="Learning Language" description={<Text variant="detail" muted>
           {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
           <View style={styles.learningPlace(compact)}><View style={styles.learning}>
@@ -312,6 +310,7 @@ export function SettingsScreen() {
         {feedbackAt('runtime')}
       </>}
       </Section>
+      <InterfaceTexts client={host.available ? host.client : null} />
       <Section title="SDK example">
       <View style={styles.runtimeExample}>
       <TextField label="Your name" value={name} onChangeText={setName} maxLength={128} autoCapitalize="none" editable={!busy} />

@@ -19,6 +19,7 @@ declare global {
   interface Window {
     readonly __MLEARN_MEDIA_BASE__?: string;
     readonly __MLEARN_INITIAL_THEME__?: ThemeDocument;
+    readonly __MLEARN_INITIAL_LANGUAGE__?: string | null;
     readonly __MLEARN_SCREEN_CAPTURE__?: boolean;
   }
 }
@@ -40,6 +41,7 @@ export function createHost(): Host {
     },
     ...(__DEV__ ? { reportReady:()=>invoke<void>('report_dev_ready') } : {}),
     initialTheme: window.__MLEARN_INITIAL_THEME__,
+    initialLanguage: window.__MLEARN_INITIAL_LANGUAGE__,
     writingFont: tag => invoke<SystemFont>('writing_font', { writing: likelyWriting(tag) }).then(desktopWritingFont),
     documents:{
       supportsFolders:true,

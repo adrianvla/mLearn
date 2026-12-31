@@ -4,8 +4,8 @@ import type { Texts } from './keys.generated';
 import { wordingIn, type Language } from './languages';
 import { counted, pieces, type Kind } from './pattern';
 
-export { endonym } from './format';
-export { languages, lengthened, type Language } from './languages';
+export { endonym, systemLanguages } from './format';
+export { coverage, interfaceLanguage, languages, lengthened, type Language } from './languages';
 export type { Texts } from './keys.generated';
 
 /** Something said in a language that is learned, inside a text of the interface. Without a writing nothing is claimed. */

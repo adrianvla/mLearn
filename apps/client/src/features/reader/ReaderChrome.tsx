@@ -1,3 +1,4 @@
+import type { Said } from '@mlearn/texts';
 import { useEffect, useState, type RefObject } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -20,7 +21,7 @@ import type { useReader } from './useReader';
 import { divider } from '@mlearn/ui/surface';
 
 export type ReaderPanel = 'vocabulary' | 'appearance' | 'options';
-type Strip = { readonly message: string; readonly detail?: string | null; readonly action: ReaderNotice['action'];
+type Strip = { readonly message: Said; readonly detail?: string | null; readonly action: ReaderNotice['action'];
     readonly onAction: () => void; readonly onRetry?: () => void };
 
 const triggers: readonly { value: InspectionMode; label: string }[] = [

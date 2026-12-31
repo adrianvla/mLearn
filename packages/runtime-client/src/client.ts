@@ -33,6 +33,7 @@ function isViewPreferences(view: ViewPreferences): boolean {
     && (view.inlineLevelScale === null || typeof view.inlineLevelScale === 'string'
       && view.inlineLevelScale.length <= 512 && view.inlineLevelScale.includes(':'))
     && (view.learningLanguage === null || typeof view.learningLanguage === 'string' && view.learningLanguage.length > 0)
+    && (view.interfaceLanguage === null || typeof view.interfaceLanguage === 'string' && view.interfaceLanguage.length > 0)
     && typeof view.pageRail === 'boolean';
 }
 
@@ -429,6 +430,13 @@ export function createRuntimeClient(transport: Transport) {
       const response=await request({type:'choose_learning_language',packageId});
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.learningLanguage!==packageId)
         throw new RuntimeError('protocol','Missing learning language receipt.');
+      return response.preferences;
+    },
+    /** `null` follows the system. */
+    async chooseInterfaceLanguage(language:string|null):Promise<ViewPreferences> {
+      const response=await request({type:'choose_interface_language',language});
+      if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.interfaceLanguage!==language)
+        throw new RuntimeError('protocol','Missing interface language receipt.');
       return response.preferences;
     },
     async showPageRail(shown:boolean):Promise<ViewPreferences> {

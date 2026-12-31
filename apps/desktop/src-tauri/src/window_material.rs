@@ -194,11 +194,17 @@ pub(super) fn startup_snapshot(runtime: &mut mlearn_runtime::Runtime) -> Result<
     }
 }
 
-pub(super) fn initialization_script(theme: &ThemeDocument) -> Result<String, serde_json::Error> {
+/// What the first frame needs: its colours and its language.
+pub(super) fn initialization_script(snapshot: &Snapshot) -> Result<String, serde_json::Error> {
+    let language = snapshot
+        .view_preferences
+        .as_ref()
+        .and_then(|view| view.interface_language.as_ref());
     Ok(format!(
-        "if ({}.includes(location.origin)) Object.defineProperty(window, '__MLEARN_INITIAL_THEME__', {{value:{}}});",
+        "if ({}.includes(location.origin)) Object.defineProperties(window, {{__MLEARN_INITIAL_THEME__:{{value:{}}},__MLEARN_INITIAL_LANGUAGE__:{{value:{}}}}});",
         serde_json::to_string(super::media::ORIGINS)?,
-        serde_json::to_string(theme)?,
+        serde_json::to_string(&snapshot.theme)?,
+        serde_json::to_string(&language)?,
     ))
 }
 

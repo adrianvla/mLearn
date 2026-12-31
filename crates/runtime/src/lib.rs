@@ -512,6 +512,12 @@ impl Runtime {
                     .map_err(|e| Failure::Operation(e.to_string()))?;
                 self.view_preferences()
             }
+            Request::ChooseInterfaceLanguage { language } => {
+                self.store
+                    .save_interface_language(language.as_deref())
+                    .map_err(|e| Failure::Operation(e.to_string()))?;
+                self.view_preferences()
+            }
             Request::ShowPageRail { shown } => {
                 self.store
                     .save_page_rail(shown)

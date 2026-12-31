@@ -33,6 +33,8 @@ export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeCl
   speech?: SpeechHost;
   externalCapture?: ExternalCaptureHost;
   initialTheme?: import('@mlearn/contracts').ThemeDocument;
+  /** The saved language of the interface; `null` follows the system. */
+  initialLanguage?: string | null;
   subscribeWindowBackdrop?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
   /** How this system draws a writing in its own letter shapes. Missing: naming the language is enough. */
   writingFont?: FindWritingFont;

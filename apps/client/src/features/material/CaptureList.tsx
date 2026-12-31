@@ -1,3 +1,4 @@
+import type { Said } from '@mlearn/texts';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -60,7 +61,7 @@ function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
 }
 
 /** The footer's Save action while it cannot run: it keeps its place and says why on hover or touch. */
-export function UnavailableSave({ reason, tone }: { readonly reason: string; readonly tone: 'content' | 'media' }) {
+export function UnavailableSave({ reason, tone }: { readonly reason: Said; readonly tone: 'content' | 'media' }) {
   const { width } = useWindowDimensions();
   return <Button label="Save" variant="pill" tone="info" surface={tone} icon="plusCircle"
     size={width >= 720 ? 'default' : 'compact'} disabled accessibilityHint={reason} />;
