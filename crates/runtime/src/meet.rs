@@ -56,7 +56,7 @@ fn item_of(package: &Installed, thing: &MetThing) -> Option<Arc<Item>> {
 }
 
 fn shown(kind: ScaffoldKind, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<ShownScaffold> {
-    (!gives.is_empty()).then(|| ShownScaffold {
+    (!gives.is_empty()).then_some(ShownScaffold {
         ms,
         scaffold: Scaffold { kind, gives },
     })

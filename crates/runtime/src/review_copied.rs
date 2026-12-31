@@ -88,7 +88,7 @@ impl Questions<'_> {
         let only = |text: &str| texts.iter().all(|line| says(text, line));
         let in_sentence = !phrase.is_empty() && texts.iter().any(|line| line.contains(phrase));
         let help = |gives: BTreeMap<LinkEnd, Share>| {
-            let front = (!gives.is_empty()).then(|| ShownScaffold {
+            let front = (!gives.is_empty()).then_some(ShownScaffold {
                 ms: 0,
                 scaffold: Scaffold {
                     kind: ScaffoldKind::CardFront,

@@ -73,7 +73,7 @@ impl Story<'_> {
             });
         }
         let end = occ.len() as i64 * 5_000;
-        let translation = (!gives.is_empty()).then(|| ShownScaffold {
+        let translation = (!gives.is_empty()).then_some(ShownScaffold {
             ms: 0,
             scaffold: Scaffold {
                 kind: ScaffoldKind::MeaningBeside,
