@@ -8,7 +8,7 @@ name: Letter shapes of each language
 - runFlow:
     when:
       platform: Android
-      visible: "Pixel Launcher isn't responding"
+      visible: "(Pixel Launcher|com.google.android.googlesdksetup) isn't responding"
     commands:
       - tapOn: Close app
 - extendedWaitUntil:
