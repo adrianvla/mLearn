@@ -455,6 +455,8 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     session = answer(&mut store, &session, AttemptQuality::Struggled, 130);
     assert_eq!(session.state, ReviewSessionState::Complete);
     let result = store.assessment_result(&session.id, 500).unwrap();
+    let labels: Vec<_> = result.sections[0].items.iter().map(|item| item.label.as_str()).collect();
+    assert_eq!(labels, ["word 8", "word 9", "word 10"]);
     let outcomes: Vec<_> = result.sections[0]
         .items
         .iter()

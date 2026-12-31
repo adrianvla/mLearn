@@ -1245,6 +1245,27 @@ fn a_record_of_an_unknown_kind_is_kept_whole_and_listed() {
 }
 
 #[test]
+fn a_change_made_here_is_later_than_one_that_still_waits() {
+    let (dir, _a, mut b, peer) = two();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    // The clock of the other device is ahead, and what it sent cannot be read here yet.
+    let ahead = i64::try_from(now.as_micros()).unwrap() + 3_600_000_000;
+    let entry = JournalEntry {
+        kind: EntryKind::MaterialPut,
+        command_id: "unreadable".into(),
+        payload: json!({}),
+        clock: ahead,
+    };
+    b.receive_entry(&peer, &entry).unwrap();
+    admission(&mut b, "mine");
+    let db = rusqlite::Connection::open(dir.path().join("b")).unwrap();
+    let mine: i64 = db
+        .query_row("SELECT clock FROM device_journal", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mine, ahead + 1);
+}
+
+#[test]
 fn a_waiting_change_is_named_by_what_it_is() {
     for (kind, named) in [
         (EntryKind::Event, DeviceConflictKind::Knowledge),

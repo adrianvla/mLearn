@@ -210,7 +210,7 @@ fn preview(
     // conversion otherwise rounds fractional milliseconds.
     let last: Option<String> = db
         .query_row(
-            "SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=?1 ORDER BY m.sequence DESC LIMIT 1",
+            "SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',substr(json_extract(m.data,'$.text'),1,160),'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=?1 ORDER BY m.sequence DESC LIMIT 1",
             [&key.0],
             |r| r.get(0),
         )

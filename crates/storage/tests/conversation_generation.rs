@@ -52,6 +52,7 @@ fn startup_interruption_and_explicit_retry_never_duplicate_the_user_turn() {
         1
     );
     assert_eq!(messages[0].status, ConversationContentStatus::Complete);
+    assert_eq!(messages[1].status, ConversationContentStatus::Interrupted);
     assert_eq!(messages[2].text, "User one");
     if let ConversationCommand::SendTurn { mut turn } = command {
         turn.text = "different".into();
@@ -270,6 +271,11 @@ fn authored_changes_invalidate_transitive_outputs_but_preserve_later_authored_co
     let original = store
         .read_conversation_message(&first.user_message_id)
         .unwrap();
+    let revision = |store: &ProfileStore, generation: &ConversationGeneration| {
+        let reply = store.read_conversation_message(&generation.assistant_message_id);
+        reply.unwrap().revision
+    };
+    let before = [&first, &second, &third].map(|generation| revision(&store, generation));
     // When the first user message is corrected.
     let edited = run(
         &mut store,
@@ -291,7 +297,16 @@ fn authored_changes_invalidate_transitive_outputs_but_preserve_later_authored_co
                 .status,
             ConversationContentStatus::Invalidated
         );
+        let id = generation.id.clone();
+        match run(&mut store, ConversationCommand::ReadGeneration { id }) {
+            ConversationResult::Generation { generation } => {
+                assert_eq!(generation.status, GenerationStatus::Invalidated)
+            }
+            other => panic!("{other:?}"),
+        }
     }
+    let after = [&first, &second, &third].map(|generation| revision(&store, generation));
+    assert_eq!(after, before.map(|revision| revision + 1));
     assert_eq!(
         store
             .read_conversation_message(&second.user_message_id)
@@ -322,6 +337,33 @@ fn authored_changes_invalidate_transitive_outputs_but_preserve_later_authored_co
             })
             .is_err()
     );
+}
+
+#[test]
+fn a_reply_that_rests_only_on_another_reply_is_invalidated_with_it() {
+    let (_dir, mut store, owner) = fixture();
+    // A reply is made from the twenty messages before its question, so the twelfth no longer sees
+    // the first question, only replies that were made from it.
+    let mut replies = Vec::new();
+    for number in 1..=12 {
+        let owner = store.read_conversation(&owner.id).unwrap();
+        let reply = send(&mut store, &owner, &number.to_string());
+        let context = store.conversation_generation_context(&reply.id).unwrap();
+        assert_eq!(context.truncated, number == 12, "{number}");
+        finish(&mut store, &reply);
+        replies.push(reply);
+    }
+    let edit = ConversationCommand::EditMessage {
+        command_id: "correct".into(),
+        message: MessageReference {
+            id: replies[0].user_message_id.clone(),
+            revision: 1,
+        },
+        text: "corrected".into(),
+    };
+    run(&mut store, edit);
+    let last = store.read_conversation_message(&replies[11].assistant_message_id);
+    assert_eq!(last.unwrap().status, ConversationContentStatus::Invalidated);
 }
 
 #[test]

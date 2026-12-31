@@ -609,6 +609,17 @@ fn conversation_previews_are_bounded_original_text_and_do_not_reveal_deleted_con
         ConversationResult::Conversations { page } => page,
         other => panic!("{other:?}"),
     };
+    let holding = |store: &mut ProfileStore, words: &str| {
+        let query = ConversationCommand::ListConversations {
+            after: None,
+            query: words.into(),
+        };
+        match run(store, query) {
+            ConversationResult::Conversations { page } => page.items.len(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(holding(&mut store, "🌱"), 1, "found by what was said in it");
     let page = list(&mut store);
     assert_eq!(page.items.len(), 2);
     assert_eq!(page.previews.len(), 1);
@@ -637,6 +648,30 @@ fn conversation_previews_are_bounded_original_text_and_do_not_reveal_deleted_con
         ConversationContentStatus::Deleted
     );
     assert!(deleted.previews[0].text.is_empty());
+}
+
+#[test]
+fn a_discarded_thread_keeps_neither_the_text_nor_the_source_of_a_message() {
+    let (_dir, mut store, owner) = fixture();
+    let mut said = turn(&owner, "one");
+    said.sources = vec![explanation_source()];
+    run(&mut store, ConversationCommand::SendTurn { turn: said.clone() });
+    let read = |store: &ProfileStore| store.read_conversation_message(&said.user_message_id).unwrap();
+    let before = read(&store);
+    assert_eq!(before.sources, said.sources);
+    let owner = store.read_conversation(&owner.id).unwrap();
+    run(
+        &mut store,
+        ConversationCommand::DiscardConversation {
+            command_id: "discard".into(),
+            id: owner.id,
+            expected_revision: owner.revision,
+        },
+    );
+    let after = read(&store);
+    assert_eq!((after.text.as_str(), after.sources), ("", vec![]));
+    assert_eq!(after.status, ConversationContentStatus::Deleted);
+    assert_eq!(after.revision, before.revision + 1);
 }
 
 #[test]
