@@ -541,7 +541,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           await expectFailure(page, 'Dictionary entries for these words couldn’t be loaded.', 'Source dictionary unavailable');
           await expect(page.getByTestId('dialog-description')).toHaveText('Words unavailable');
           await page.getByRole('button', { name: 'Retry source dictionary', exact: true }).click();
-          await expect(page.getByRole('button', { name: 'Capture word0', exact: true })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Save word0', exact: true })).toBeVisible();
           await expect(page.getByRole('alert')).toHaveCount(0);
           return;
         }
@@ -561,7 +561,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           return;
         }
         if (mode === 'transcript') {
-          await page.getByRole('button', { name: 'Capture word0', exact: true }).click();
+          await page.getByRole('button', { name: 'Save word0', exact: true }).click();
           await expect(page.getByText('Saved for review', { exact: true })).toBeVisible();
           const state = await page.evaluate(() => Reflect.get(window, 'captureState')());
           const content = state.commands[0][0].content;
@@ -573,7 +573,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           return;
         }
         if (mode === 'actions') {
-          await page.getByRole('button', { name: 'Capture word0', exact: true }).click();
+          await page.getByRole('button', { name: 'Save word0', exact: true }).click();
           // The capture state names the connected destination that holds the word, whichever it is.
           await expect(page.getByText('In Notebook', { exact: true })).toBeVisible();
           await page.getByRole('button', { name: 'Open saved word0', exact: true }).click();
@@ -590,7 +590,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         if (mode !== 'availability') {
           await expect(page.getByRole('alert')).toHaveText('These words weren’t saved.');
           await expect(page.getByRole('button', { name: 'Retry availability', exact: true })).toHaveCount(0);
-          await expect(page.getByRole('button', { name: 'Capture word0', exact: true })).toHaveCount(0);
+          await expect(page.getByRole('button', { name: 'Save word0', exact: true })).toHaveCount(0);
           await page.getByRole('button', { name: 'Retry failed captures (2)', exact: true }).click();
         }
         await expect(page.getByText('Saved for review', { exact: true })).toHaveCount(2);

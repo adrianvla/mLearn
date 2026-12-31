@@ -178,7 +178,7 @@ The November 5 frontend candidate exposes implemented activities through a share
 workspace navigation and real Home continuations. Open document/video actions
 lead to their existing import workflows. Collection search stays visible;
 compact view options and a Filters dialog retain their drafts and applied scope.
-Inspector keeps Knowledge, Capture and Explain together, with copying and
+Inspector keeps Known, Save and Explain together, with copying and
 proposal actions in Inspector actions. Reader keeps one toolbar row on desktop
 and a bounded two-row arrangement on narrow screens so its title and 44-point
 controls remain usable. Material source details and expert probe contract

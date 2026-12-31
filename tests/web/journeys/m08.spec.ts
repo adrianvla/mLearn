@@ -61,8 +61,8 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
       await inspector.getByRole('button', { name: 'Stop pronunciation', exact: true }).click();
 
       // Review voices the same item through the same speech provider, only once it is revealed.
-      await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-      await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+      await inspector.getByRole('button', { name: 'Save children', exact: true }).click();
+      await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
       await page.goto('/');
       await expect(page.getByTestId('home-open-review')).toBeVisible();
       await anHourLater(nativeCore);

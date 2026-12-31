@@ -39,12 +39,12 @@ export function CardPanel({ client, card, disabled, onOpen }: {
     Promise.all([client.material(card.materialId), card.storage ? client.materialOrigins(card.materialId) : []]).then(([material, origins]) => {
       const last = origins.find(origin => origin.format === card.storage?.providerId)?.reviews[0];
       if (active) setShown({ content: material.content, facts: material.excluded ? [] : scheduling(last) });
-    }, (cause: unknown) => { if (active) setError(failure(cause, 'This card couldn’t be loaded.')); });
+    }, (cause: unknown) => { if (active) setError(failure(cause, 'This couldn’t be loaded.')); });
     return () => { active = false; };
   }, [client, card, reload]);
   return <View style={styles.panel} testID="inspector-card">
     {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-      <Button label="Retry" accessibilityLabel="Retry card" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+      <Button label="Retry" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
     </FailureNotice> : null}
     {shown ? <>
       <View style={styles.word}><View style={styles.facts}><Facts tone="media" facts={[
@@ -54,8 +54,8 @@ export function CardPanel({ client, card, disabled, onOpen }: {
       ]} /></View>
       {card.storage ? null : <Button label="Open" accessibilityLabel={`Open saved ${shown.content.phrase}`} size="compact" variant="media"
         disabled={disabled} onPress={() => onOpen(card.materialId)} />}</View>
-      {shown.facts.length ? <View style={styles.scheduling}>
-        <Text tone="media" muted variant="detail">Card scheduling</Text>
+      {card.storage && shown.facts.length ? <View style={styles.scheduling}>
+        <Text tone="media" muted variant="detail">{`${card.storage.label} schedule`}</Text>
         <Facts tone="media" facts={shown.facts} />
       </View> : null}
     </> : null}

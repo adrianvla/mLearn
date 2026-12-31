@@ -44,8 +44,8 @@ test('M13 Plan names one next step and never changes admitted work @m13 @plan @r
   await page.goto(`/reader?id=${book.source.id}`);
   await page.getByRole('button', { name: /^Children: / }).first().click();
   const word = page.getByTestId('inspector-panel');
-  await word.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(word.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await word.getByRole('button', { name: 'Save Children', exact: true }).click();
+  await expect(word.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
   await closeInspector(page);
   const { items: [card] } = await client.materials({ after: null, query: '', sourceId: book.source.id, includeExcluded: false });
   if (!card) throw new Error('No Material was captured from the open book');

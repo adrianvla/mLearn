@@ -119,8 +119,8 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     const inspector = page.getByTestId('inspector-panel');
     for (const word of ['昨日', '俺']) {
       await page.getByTestId('subtitle-window').getByRole('button', { name: new RegExp(`^${word}: `) }).click();
-      await inspector.getByRole('button', { name: `Capture ${word}`, exact: true }).click();
-      await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+      await inspector.getByRole('button', { name: `Save ${word}`, exact: true }).click();
+      await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
       await closeInspector(page);
     }
     // A whole-subtitle capture starts from the cue as it reads, without authored reading notation.

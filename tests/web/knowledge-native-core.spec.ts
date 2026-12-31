@@ -253,7 +253,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: `Capture ${target.summary.title}`, exact: true }).click();
+    await inspector.getByRole('button', { name: `Save ${target.summary.title}`, exact: true }).click();
     await openSavedCard(inspector);
 
     // Then: the original Material editor owns the saved entry; its actual
@@ -433,8 +433,8 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
       await expect(inspector).toBeVisible();
       if (width === 1080) {
-        await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-        await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+        await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+        await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
       }
       const entered = page.waitForResponse(response => {
         if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;

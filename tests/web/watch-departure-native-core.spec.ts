@@ -41,7 +41,7 @@ test(`Watch ${action} returns to retained Home without resetting its Material so
     await page.getByRole('button', { name: `Continue ${opened.window.source.title}`, exact: true }).click();
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Save cat', exact: true }).click();
     await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', {

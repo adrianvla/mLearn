@@ -29,14 +29,14 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
 
     // Capture a word with its context from the Inspector.
     await subtitles.getByRole('button', { name: /^children: / }).click();
-    await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save children', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     await closeInspector(page);
 
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
-    await expect(inspector.getByRole('button', { name: 'Capture children', exact: true })).toHaveCount(0);
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'Save children', exact: true })).toHaveCount(0);
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: 'More actions', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: 'Recapture', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');

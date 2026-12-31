@@ -29,8 +29,8 @@ test('Inspector related words refresh native states without transferring Knowled
     const trigger = page.getByTestId('reader-document-ready').getByRole('button', { name: 'run: untracked', exact: true });
     await trigger.click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture run', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save run', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     const materials = await client.materials({
       after: null, query: '', sourceId: document.source.id, includeExcluded: true,
     });
@@ -278,8 +278,8 @@ test('packaged characters retain their identity from Knowledge through Material 
     await page.getByRole('option', { name: 'List', exact: true }).click();
     await page.getByRole('button', { name: /^橋:/ }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture 橋', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save 橋', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     const materials = await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true });
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];

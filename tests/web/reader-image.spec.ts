@@ -1241,7 +1241,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   // A further context for an existing card is a rarer action in the More menu.
   await chooseMoreAction(page, 'Recapture');
   const footer = page.getByTestId('inspector-footer');
-  await expect(footer.getByRole('button', { name: 'mLearn card', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(footer.getByRole('button', { name: 'mLearn', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(footer.getByRole('button', { name: 'Explain', exact: true })).toBeInViewport({ ratio: 1 });
   // The word was saved before, so its card says nothing about this capture; the request itself does.
   const sent = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
@@ -1268,7 +1268,7 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toHaveCount(1);
   await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
   await chooseMoreAction(page, 'Recapture');
-  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
   // The word was saved before, so its card says nothing about this capture; the request itself does.
   const sent = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
   await expect.poll(async () => (await sent()).length).toBe(1);
@@ -1304,7 +1304,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   // only the green Known action beside the saved card and Explain.
   await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
   await expect(footer.getByRole('button', { name: 'Known', exact: true })).toHaveText('Known');
-  const card = footer.getByRole('button', { name: 'mLearn card', exact: true });
+  const card = footer.getByRole('button', { name: 'mLearn', exact: true });
   await expect(card).toBeInViewport();
   // Known, the card and Explain are labelled actions in one row with the More menu, at every width.
   const more = footer.getByRole('button', { name: 'More actions', exact: true });
@@ -1344,7 +1344,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   }
   // Each dialog returns focus to the action that opened it.
   await chooseMoreAction(page, 'Edit before capture');
-  const editor = page.getByRole('dialog', { name: 'Capture Material', exact: true });
+  const editor = page.getByRole('dialog', { name: 'Save', exact: true });
   await expect(editor).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
@@ -1484,8 +1484,8 @@ test(`a failed capture keeps the Inspector footer in place and retries beside it
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const footer = page.getByTestId('inspector-footer');
-  const flashcard = footer.getByRole('button', { name: 'Capture 東京', exact: true });
-  const named = ['Known', 'Capture 東京', 'Explain', 'More actions'];
+  const save = footer.getByRole('button', { name: 'Save 東京', exact: true });
+  const named = ['Known', 'Save 東京', 'Explain', 'More actions'];
   // Positions inside the footer: a phone drawer grows from its bottom edge when the notice appears.
   const layout = async () => {
     const origin = await footer.boundingBox();
@@ -1495,16 +1495,16 @@ test(`a failed capture keeps the Inspector footer in place and retries beside it
       return box && [box.x - origin.x, box.y - origin.y, box.width, box.height];
     }));
   };
-  await expect(flashcard).toHaveText('Flashcard');
+  await expect(save).toHaveText('Save');
   const before = await layout();
-  await flashcard.click();
+  await save.click();
   const notice = footer.getByRole('alert');
   await expect(notice).toHaveText('This word wasn’t saved.');
-  // Flashcard stays where it was; the Retry sits with the failure, not in place of the action.
+  // Save stays where it was; the Retry sits with the failure, not in place of the action.
   expect(await layout()).toEqual(before);
   await page.evaluate(() => Reflect.set(window, '__captureFails', false));
   await footer.getByRole('button', { name: 'Retry capture 東京', exact: true }).click();
-  await expect(footer.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await expect(footer.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
   await expect(notice).toHaveCount(0);
 });
 
@@ -1538,7 +1538,7 @@ test('nested capture focus wrap reveals its action without moving the source @re
   const inspector = page.getByTestId('inspector-panel');
   const author = inspector.getByRole('button', { name: 'More actions', exact: true });
   await chooseMoreAction(page, 'Edit before capture');
-  const dialog = page.getByRole('dialog', { name: 'Capture Material', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Save', exact: true });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeFocused();
   const sourceScroll = await page.evaluate(() => ({ x: scrollX, y: scrollY }));

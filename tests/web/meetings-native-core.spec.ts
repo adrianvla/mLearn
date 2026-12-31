@@ -176,7 +176,7 @@ test('a word that Watch opens again for a saved card was looked up again @watch 
     await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Save cat', exact: true }).click();
     await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['watch']);
@@ -203,8 +203,8 @@ test('a word opened in a captured message was looked up @messenger @inspector @m
   await analysis.click();
   await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
-  await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+  await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
   await closeInspector(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Material', exact: true }).click();

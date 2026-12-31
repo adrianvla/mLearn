@@ -25,8 +25,8 @@ test('active native Review survives management roundtrips without replacing its 
     await page.goto(`/reader?id=${document.source.id}`);
     await page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     await closeInspector(page);
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await expect(page.getByTestId('home-open-review')).toBeVisible();
@@ -117,8 +117,8 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     const word = page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true });
     await word.click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     const materials = await client.materials({ after: null, query: '', sourceId: document.source.id, includeExcluded: true });
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];

@@ -238,7 +238,7 @@ test(`focused nearby word fits the ${width}px overlay when its close control app
       await expect(page.getByTestId('inspector-panel')).toBeVisible();
       await closeInspector(page);
       await expect(vocabulary).toBeVisible();
-      await vocabulary.getByRole('button', { name: 'Capture cat', exact: true }).click();
+      await vocabulary.getByRole('button', { name: 'Save cat', exact: true }).click();
       // This transport has no native media duration: preserve its real
       // recoverable capture failure rather than manufacturing a saved receipt.
       const captureError = vocabulary.getByRole('alert');

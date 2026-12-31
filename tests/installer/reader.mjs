@@ -40,8 +40,8 @@ export async function readCard(path) {
   word.click();
   const footer = '[data-testid="inspector-panel"] [data-testid="inspector-footer"]';
   const action = label => visible(label, `${footer} ${control(label)}`);
-  if (first) (await action('Capture Children')).click();
-  await action('mLearn card');
+  if (first) (await action('Save Children')).click();
+  await action('mLearn');
   const { page: stored } = await native({ type: 'materials',
     query: { after: null, query: '', sourceId: null, includeExcluded: false } }, 'materials');
   if (stored.items.length !== 1) throw new Error(`Expected one card, found ${stored.items.length}`);

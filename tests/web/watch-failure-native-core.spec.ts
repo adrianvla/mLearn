@@ -155,7 +155,7 @@ for (const [size, use] of [['1280x900', { viewport: { width: 1280, height: 900 }
         await mended();
         await retries(page).click();
         await expect(alerts(page)).toHaveCount(0);
-        await expect(sidebar.getByRole('button', { name: 'Capture cat', exact: true })).toBeVisible();
+        await expect(sidebar.getByRole('button', { name: 'Save cat', exact: true })).toBeVisible();
         if (panel === 'Vocabulary') await expect(sidebar.getByText('6 words', { exact: true })).toBeVisible();
       });
 
@@ -343,8 +343,8 @@ test('Transcript names its actions as Vocabulary does @watch @material', async (
   await open(page, await film(page, nativeCore, directory));
   await choose(page, 'Transcript');
   const sidebar = page.getByRole('dialog', { name: 'Transcript', exact: true });
-  await expect(sidebar.getByRole('button', { name: 'Capture cat', exact: true })).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: 'Capture cat', exact: true })).toHaveText('Flashcard');
+  await expect(sidebar.getByRole('button', { name: 'Save cat', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Save cat', exact: true })).toHaveText('Save');
   await expect(sidebar.getByRole('button', { name: 'Exclude capture cat', exact: true })).toHaveText('Exclude from study');
   await expect(sidebar.getByText('Save all for review', { exact: true })).toBeVisible();
   await expect(sidebar.getByText(/eligible|^Capture|^Exclude capture/i)).toHaveCount(0);

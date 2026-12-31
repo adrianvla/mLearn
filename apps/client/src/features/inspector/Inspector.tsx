@@ -17,7 +17,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import type { Help, OpenedAt } from '../meeting';
-import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
+import { CaptureList, CardPanel, MaterialEditor, UnavailableSave, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
 import { meaning, metItem, title } from './word';
@@ -341,7 +341,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setIndex(next);
     };
     const narrow = useWindowDimensions().width < 720;
-    // Flashcard is the one primary action; every rarer action shares this menu, and dialogs it opens return focus to it.
+    // Save is the one primary action; every rarer action shares this menu, and dialogs it opens return focus to it.
     const moreTrigger = useRef<View>(null);
     const moreMenu = (captureActions: ComponentProps<typeof Menu>['actions'] = []) => {
         const actions = [...captureActions,
@@ -437,7 +437,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
                     : result || error ? <Row tight>{knowledgeControl}
-                        <UnavailableFlashcard tone="media" reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
+                        <UnavailableSave tone="media" reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {languageFailed ? <FailureNotice tone="media" message={knowledgeUnread}>
@@ -517,7 +517,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     })}
                 </View> : entry.label ? <Row><Badge label={entry.label} tone="media" selectable /></Row> : null}
                     {showSource ? <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text> : null}
-                {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"
+                {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Save"
                     focusTarget={() => moreTrigger.current}>
                     <MaterialEditor key={JSON.stringify([inspection.sourceAnchor, entry.item, selectedSense])} client={client} authoredMedia={host.available ? host.authoredMedia : null} initial={materialContent}
                         onSaved={() => setCaptureRefresh(value => value + 1)} />

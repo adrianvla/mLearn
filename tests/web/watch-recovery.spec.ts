@@ -47,8 +47,8 @@ test.describe('Watch recovery and real-time inspection', () => {
     await expect(inspector).toBeVisible();
     let from = (await playback(page)).seconds;
     await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
-    await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save cat', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     from = (await playback(page)).seconds;
     await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
     await closeInspector(page);
@@ -193,7 +193,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
-    await expect(page.getByTestId('inspector-panel').getByRole('button', { name: 'Capture cat', exact: true })).toBeVisible();
+    await expect(page.getByTestId('inspector-panel').getByRole('button', { name: 'Save cat', exact: true })).toBeVisible();
     const player = page.getByLabel('Local video player', { exact: true });
     await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.duration > 0)).toBe(true);
     const before = await player.boundingBox();
@@ -216,7 +216,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     await expect(page.getByTestId('subtitle-window').getByRole('button', { name: /^cat/ })).toBeVisible();
   });
 
-  // Critic r3 Watch: the footer lost Flashcard after a failed lookup, and Inspect was off without a reason.
+  // Critic r3 Watch: the footer lost Save after a failed lookup, and Inspect was off without a reason.
   test('a failed lookup keeps the footer whole and says why its actions are off @watch @inspector', async ({ page, nativeCore }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(20_000);
@@ -225,10 +225,10 @@ test.describe('Watch recovery and real-time inspection', () => {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await failedLookup(page, sourceId);
-      const actions = ['Known', 'Flashcard', 'Explain', 'More actions'].map(name => inspector.getByRole('button', { name, exact: true }));
+      const actions = ['Known', 'Save', 'Explain', 'More actions'].map(name => inspector.getByRole('button', { name, exact: true }));
       const places = await Promise.all(actions.map(async action => (await action.boundingBox())?.x ?? NaN));
       expect(places).toEqual([...places].sort((left, right) => left - right));
-      for (const name of ['Known', 'Flashcard', 'Inspect']) {
+      for (const name of ['Known', 'Save', 'Inspect']) {
         const control = inspector.getByRole('button', { name, exact: true });
         await expect(control).toBeDisabled();
         await control.hover();
@@ -240,7 +240,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     await page.unrouteAll({ behavior: 'wait' });
     await attachNativeCore(page, nativeCore);
     await inspector.getByRole('button', { name: 'Retry lookup', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Capture cat', exact: true })).toBeEnabled();
+    await expect(inspector.getByRole('button', { name: 'Save cat', exact: true })).toBeEnabled();
     await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toBeEnabled();
   });
 
@@ -252,7 +252,7 @@ test.describe('Watch recovery and real-time inspection', () => {
       const { sourceId } = await watched(page, nativeCore, directory);
       await page.setViewportSize({ width: 390, height: 844 });
       const inspector = await failedLookup(page, sourceId);
-      for (const name of ['Known', 'Flashcard', 'Inspect']) {
+      for (const name of ['Known', 'Save', 'Inspect']) {
         const box = await inspector.getByRole('button', { name, exact: true }).boundingBox();
         if (!box) throw new Error(`${name} is not laid out`);
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

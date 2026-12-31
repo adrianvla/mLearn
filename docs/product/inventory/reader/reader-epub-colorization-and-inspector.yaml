@@ -33,7 +33,7 @@ regions:
       - {kind: tag, label: "JLPT N3"}
       - {kind: tags, label: ["5-dan", "transitive"]}
       - {kind: list, label: "numbered/bulleted senses"}
-      - {kind: action-row, items: ["Known (green)", "In Anki", "Flashcard", "Explain"]}
+      - {kind: action-row, items: ["Known (green)", "In Anki", "Save", "Explain"]}
   - id: side-panel
     position: right
     title: Vocabulary
@@ -50,7 +50,7 @@ regions:
       - "short gloss, one line, truncated with ellipsis"
       - "optional: 'Encountered as <inflected form>'"
       - "level tag (JLPT N5/N3/N2)"
-      - "buttons: Exclude from study | In Anki | Flashcard"
+      - "buttons: Exclude from study | In Anki | Save"
   - id: status-strip
     position: bottom
     items:

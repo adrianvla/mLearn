@@ -142,8 +142,8 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
     await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
     await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     const departureFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
     await openSavedCard(inspector);
     await departureFailed;

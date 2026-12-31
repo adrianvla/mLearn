@@ -355,8 +355,8 @@ test('message Capture returns the immutable original after an edit and native re
   await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
   await expect(inspector.getByText('child', { exact: true }).first()).toBeVisible();
-  await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
+  await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
   await closeInspector(page);
   await page.getByRole('button', { name: 'Message actions', exact: true }).last().click();
   const message = page.getByRole('dialog', { name: 'Message', exact: true });

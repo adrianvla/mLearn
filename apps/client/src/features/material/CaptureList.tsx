@@ -40,7 +40,7 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
-const cardName = ({ storage }: SavedCard) => storage ? `In ${storage.label}` : 'mLearn card';
+const cardName = ({ storage }: SavedCard) => storage ? `In ${storage.label}` : 'mLearn';
 
 /** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
  * one, and otherwise as Material. */
@@ -59,10 +59,10 @@ function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
     accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(card, pill.current)} />;
 }
 
-/** The footer's Flashcard action while it cannot run: it keeps its place and says why on hover or touch. */
-export function UnavailableFlashcard({ reason, tone }: { readonly reason: string; readonly tone: 'content' | 'media' }) {
+/** The footer's Save action while it cannot run: it keeps its place and says why on hover or touch. */
+export function UnavailableSave({ reason, tone }: { readonly reason: string; readonly tone: 'content' | 'media' }) {
   const { width } = useWindowDimensions();
-  return <Button label="Flashcard" variant="pill" tone="info" surface={tone} icon="plusCircle"
+  return <Button label="Save" variant="pill" tone="info" surface={tone} icon="plusCircle"
     size={width >= 720 ? 'default' : 'compact'} disabled accessibilityHint={reason} />;
 }
 
@@ -285,11 +285,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" tone={tone} labelsOnly /></> : null}
         <Row tight={actions}>
           {actions ? leading : exclusion}
-          {actions && !item && (!status || status.state === 'excluded') ? <UnavailableFlashcard tone={tone}
+          {actions && !item && (!status || status.state === 'excluded') ? <UnavailableSave tone={tone}
             reason={status ? 'This word is excluded from capture.' : availabilityError?.message ?? 'Checking capture availability…'} /> : null}
-          {/* In the footer an unsaved capture keeps its Flashcard action in place; pressing it retries the same command. */}
-          {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label="Flashcard"
-            accessibilityLabel={`Capture ${candidate.content.phrase}`} variant="pill" tone="info" surface={tone} icon="plusCircle"
+          {/* In the footer an unsaved capture keeps its Save action in place; pressing it retries the same command. */}
+          {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label="Save"
+            accessibilityLabel={`Save ${candidate.content.phrase}`} variant="pill" tone="info" surface={tone} icon="plusCircle"
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
           {/* A saved word shows where its cards are, in place of the action that would make one. */}
           {places.slice(inMenu.length).map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} tone={tone} disabled={disabled}

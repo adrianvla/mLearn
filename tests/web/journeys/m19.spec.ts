@@ -42,8 +42,8 @@ test('M19 a denied region admits no source; copied text can be inspected, saved 
     const word = page.getByRole('button', { name: /^children: / }).first();
     await word.click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Save children', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('m19-inspected-and-saved.png') });
 
     const material = (await client.materials({ after: null, query: 'children', sourceId: null, includeExcluded: false })).items;

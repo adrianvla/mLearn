@@ -47,7 +47,7 @@ wins; report the conflict instead of choosing silently.
   directly under it; reading pill with pitch contour; semantic tags as small
   tinted pills (JLPT green, kana red, part of speech neutral); "Inspect" as quiet
   text; a stable footer of **labelled** actions (icon + word) on tinted fills
-  whose colour matches their meaning (Known green, Flashcard blue, Explain blue).
+  whose colour matches their meaning (Known green, Save blue, Explain blue).
   Explain uses the lightbulb icon (approved exception to the screenshots' robot,
   2026-12-22). Copy lives in the ⋯ menu, and ⋯ stays quiet: no fill at rest,
   only the hover and press surface.

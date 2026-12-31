@@ -153,7 +153,7 @@ test('a control of the Inspector that is open still answers the pointer and a pr
   await saveCard(clientOf(nativeCore), 'bridge');
   const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
   await text.getByRole('button', { name: /^bridge: / }).click();
-  for (const [name, state] of [['Inspect', 'aria-expanded'], ['mLearn card', 'aria-expanded'], [/^Sense 1: /, 'aria-pressed']] as const) {
+  for (const [name, state] of [['Inspect', 'aria-expanded'], ['mLearn', 'aria-expanded'], [/^Sense 1: /, 'aria-pressed']] as const) {
     const control = page.getByTestId('inspector-panel').getByRole('button', { name, exact: true });
     const look = () => control.evaluate(node => {
       const { backgroundColor, backgroundImage, boxShadow, filter, transform } = getComputedStyle(node);
@@ -177,6 +177,24 @@ test('a control of the Inspector that is open still answers the pointer and a pr
   }
 });
 
+for (const width of [390, 1280]) test(`the action that keeps a word is called Save, and mLearn has what it kept, at ${width}px @inspector @reader @material`, async ({ page, nativeCore }, info) => {
+  await page.setViewportSize({ width, height: 844 });
+  await installPackage(page, 'English');
+  const footer = page.getByTestId('inspector-footer');
+  const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+  await text.getByRole('button', { name: /^bridge: / }).click();
+  const save = footer.getByRole('button', { name: 'Save bridge', exact: true });
+  await expect(save).toHaveText('Save');
+  await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Edit before capture', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Save', exact: true });
+  await expect(editor.getByTestId('material-phrase')).toHaveValue('bridge');
+  await page.keyboard.press('Escape');
+  await save.click();
+  await expect(footer.getByRole('button', { name: 'mLearn', exact: true })).toHaveText('mLearn');
+  await expect(save).toHaveCount(0);
+});
+
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
@@ -186,16 +204,16 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await installPackage(page, 'English');
     const inspector = page.getByTestId('inspector-panel');
     const footer = page.getByTestId('inspector-footer');
-    const card = footer.getByRole('button', { name: 'mLearn card', exact: true });
+    const card = footer.getByRole('button', { name: 'mLearn', exact: true });
     const stored = footer.getByRole('button', { name: 'In Anki', exact: true });
     const panel = inspector.getByTestId('inspector-card');
     const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
     await text.getByRole('button', { name: /^bridge: / }).click();
-    await footer.getByRole('button', { name: 'Capture bridge', exact: true }).click();
+    await footer.getByRole('button', { name: 'Save bridge', exact: true }).click();
 
-    // The card takes the place of Flashcard. mLearn plans no dates, so it shows none.
+    // The card takes the place of Save. mLearn plans no dates, so it shows none.
     await expect(card).toBeVisible();
-    await expect(footer.getByText('Flashcard', { exact: true })).toHaveCount(0);
+    await expect(footer.getByText('Save', { exact: true })).toHaveCount(0);
     await expect(stored).toHaveCount(0);
     await card.focus();
     await page.keyboard.press('Enter');
@@ -248,6 +266,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');
+    await expect(panel.getByText('Anki schedule', { exact: true })).toBeVisible();
     await page.mouse.move(0, 0);
     await expect.poll(() => stored.boundingBox(), 'the pressed pill stays under a longer card').toEqual(pressedAt);
     await stored.click();
@@ -262,7 +281,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     // Nothing of the entry shows through the menu, as with the card.
     const veil = (surface: Locator) => surface.evaluate(node => getComputedStyle(node).backdropFilter);
     expect(await veil(page.getByTestId('menu-surface'))).toMatch(/blur/);
-    await page.getByRole('menuitem', { name: 'mLearn card', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'mLearn', exact: true }).click();
     await expect(panel.getByRole('button', { name: 'Open saved bridge', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeFocused();
