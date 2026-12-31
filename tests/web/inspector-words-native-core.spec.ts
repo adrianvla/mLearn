@@ -7,6 +7,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, createVideo, execute, installPackage, type NativeCore } from './journeys/fixture';
 import { fakeAnki } from './journeys/anki';
 import { closeInspector } from './inspector-knowledge';
+import { saveCard } from './learner-history';
 
 const english = 'org.mlearn.english';
 const japanese = 'org.mlearn.japanese';
@@ -144,6 +145,36 @@ test('the other entries of a word are listed at rest and open in place @inspecto
   await others.filter({ hasText: /^left/ }).first().click();
   await expect(page.getByRole('dialog', { name: 'left', exact: true })).toHaveCount(1);
   await expect(alternatives).toHaveText(`Dictionary alternatives (${count})`);
+});
+
+test('a control of the Inspector that is open still answers the pointer and a press @inspector @reader @material', async ({ page, nativeCore }, info) => {
+  test.setTimeout(120_000);
+  await installPackage(page, 'English');
+  await saveCard(clientOf(nativeCore), 'bridge');
+  const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+  await text.getByRole('button', { name: /^bridge: / }).click();
+  for (const [name, state] of [['Inspect', 'aria-expanded'], ['mLearn card', 'aria-expanded'], [/^Sense 1: /, 'aria-pressed']] as const) {
+    const control = page.getByTestId('inspector-panel').getByRole('button', { name, exact: true });
+    const look = () => control.evaluate(node => {
+      const { backgroundColor, backgroundImage, boxShadow, filter, transform } = getComputedStyle(node);
+      return [backgroundColor, backgroundImage, boxShadow, filter, transform].join(' | ');
+    });
+    const closed = await look();
+    await control.click();
+    await expect(control).toHaveAttribute(state, 'true');
+    await page.mouse.move(0, 0);
+    await expect.poll(look, `${name} looks open`).not.toBe(closed);
+    const rest = await look();
+    await control.hover();
+    await expect.poll(look, `${name} answers the pointer`).not.toBe(rest);
+    const hovered = await look();
+    await page.mouse.down();
+    await expect.poll(look, `${name} answers a press`).not.toBe(hovered);
+    expect(await look()).not.toBe(rest);
+    await page.mouse.up();
+    // A chosen sense stays chosen; what was opened closes.
+    await expect(control).toHaveAttribute(state, state === 'aria-pressed' ? 'true' : 'false');
+  }
 });
 
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {

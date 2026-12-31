@@ -161,6 +161,20 @@ test('a pressed control looks different from a hovered one on every control mate
   }
 });
 
+test('a control that is open rests set in and still answers the pointer and a press', () => {
+  const at = (hovered: boolean, pressed: boolean): InteractionState => ({ hovered, pressed, focused: false, disabled: false });
+  for (const document of builtInThemes) {
+    const resolved = resolveTheme(document);
+    for (const material of [{ role: 'control' as const, open: true }, { role: 'control' as const, media: true, open: true },
+      { role: 'popover' as const, media: true, open: true }, { pill: { tone: 'neutral' as const, palette: 'media' as const }, open: true }]) {
+      const looks = [surfaceInteraction(resolved, at(false, false), { ...material, open: false }), surfaceInteraction(resolved, at(false, false), material),
+        surfaceInteraction(resolved, at(true, false), material), surfaceInteraction(resolved, at(true, true), material)].map(look => JSON.stringify(look.style));
+      assert.equal(new Set(looks).size, 4, `${document.name} ${JSON.stringify(material)}`);
+    }
+    assert.deepEqual(surfaceInteraction(resolved, { ...at(false, false), disabled: true }, { role: 'control', open: true }).style, {});
+  }
+});
+
 test('the control capabilities own disjoint style keys in every state, so their order cannot change a result', () => {
   for (const state of everyState) {
     const surface = surfaceInteraction(theme, state, { pill: { tone: 'negative' } }).style;

@@ -98,8 +98,10 @@ export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly bo
   readonly _web?: { readonly filter?: string; readonly boxShadow?: string; readonly backgroundImage?: string } };
 /** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it.
  * `padded`: the control's border is transparent hit padding (`extendedHit`), so a state edge is drawn only inset. */
-type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean; readonly padded?: boolean }
-  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } }
+type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean; readonly padded?: boolean;
+  /** What the control opened is showing: it rests set in, and still answers the pointer and a press. */
+  readonly open?: boolean }
+  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' }; readonly open?: boolean }
   /** A control whose fill is a data colour, such as a switch that is on: hover brightens the fill it has. */
   | { readonly filled: true };
 
@@ -118,8 +120,11 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   const { borderColor: edge, ...inside } = hovered;
   const shown: SurfaceStateStyle = 'padded' in material && material.padded && edge
     ? { ...inside, _web: { ...inside._web, boxShadow: `inset 0 0 0 1px ${edge}` } } : hovered;
+  const isOpen = 'open' in material && material.open === true;
+  const setIn: SurfaceStateStyle = { ...shown, _web: { ...shown._web, boxShadow: theme.pressed.shadow } };
+  if (isOpen && !state.hovered && !state.pressed && !state.disabled) return { style: setIn };
   return { style: byFlag<SurfaceStateStyle>(state, {
-    hovered: shown,
+    hovered: isOpen ? { ...setIn, _web: { ...setIn._web, filter: 'brightness(1.2)' } } : shown,
     pressed: { ...shown, _web: { ...shown._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
