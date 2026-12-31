@@ -114,11 +114,13 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, onCh
  * How the notes of Anki are read, from a file, from a running Anki or from what is already here.
  * With a source the notes can be taken in; without one a change works out what is here anew.
  */
-export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: {
+export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false, onImported }: {
   readonly client: RuntimeClient;
   readonly source: string | null;
   /** The installed languages. Missing while they are loading. */
   readonly packages: readonly PackageOption[] | null;
+  /** Taking these notes in is the main action of the page. */
+  readonly isMain?: boolean;
   readonly onImported?: () => void;
 }) {
   const packages = loaded ?? [];
@@ -218,7 +220,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: 
     {error?.at === 'save' ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null}
     {source === null ? left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{`Updating ${notes(left)}…`}</Text> : null : <View style={styles.actions}>
       <Row>
-        <Button label={stopped?.canRetry ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} busy={busy === 'import'}
+        <Button label={stopped?.canRetry ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} variant={isMain ? 'primary' : 'secondary'} busy={busy === 'import'}
           disabled={busy !== null || !ready || stopped?.canRetry === false} accessibilityHint={ready ? undefined : 'Check a note type first.'} onPress={() => void take()} />
         {open ? <Text variant="detail" muted>{`${notes(open)} wait until you check them.`}</Text> : null}
       </Row>

@@ -124,11 +124,11 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
             placeholder="Choose language" options={packages} disabled={busy}
             onValueChange={chosen => update(group, value => ({ ...value, chosen }))} />}
           <Button label={state.error ? 'Retry import' : done ? 'Import again' : 'Import'}
-            accessibilityLabel={`Import ${label}`} busy={state.running} disabled={busy || !packageId}
+            accessibilityLabel={`Import ${label}`} variant={preview.groups.length > 1 ? 'secondary' : 'primary'} busy={state.running} disabled={busy || !packageId}
             onPress={() => void importGroup(group)} />
         </SettingRow>;
       })}
-      {preview.format === 'anki' ? <AnkiNoteTypes key={preview.source} client={client} source={preview.source} packages={loaded} onImported={onImported} /> : null}
+      {preview.format === 'anki' ? <AnkiNoteTypes key={preview.source} client={client} source={preview.source} packages={loaded} isMain onImported={onImported} /> : null}
       <IssueList issues={preview.issues} title="Not imported" />
     </View> : null}
   </View>;

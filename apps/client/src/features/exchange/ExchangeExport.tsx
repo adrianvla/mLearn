@@ -45,7 +45,7 @@ export function ExchangeExport({ client, host }: { readonly client: RuntimeClien
       ? 'Keeps Material, media, origins and past reviews.'
       : 'Phrase, reading, meaning, context, notes, examples and media, with past card reviews.'}</Text>
     <View style={styles.action}>
-      <Button label="Export Material" icon="send" busy={busy} disabled={busy} onPress={() => void save()} />
+      <Button label="Export Material" icon="send" variant="secondary" busy={busy} disabled={busy} onPress={() => void save()} />
     </View>
     {result ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">
       {`Exported ${result.items} items, ${result.media} media files and ${result.reviews} past reviews.`}</Text> : null}
