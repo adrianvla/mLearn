@@ -65,16 +65,6 @@ fn links(event: &Event) -> Vec<&LinkEnd> {
 fn keys(event: &Event) -> BTreeSet<String> {
     let mut keys: BTreeSet<_> = links(event).into_iter().map(link_key).collect();
     match event {
-        Event::Answer(answer) => {
-            keys.extend(
-                answer
-                    .session
-                    .iter()
-                    .map(|session| format!("session:{session}")),
-            );
-            let item = |item: &mlearn_core::history::ItemQuestion| format!("item:{}", item.item);
-            keys.extend(answer.item.as_ref().map(item));
-        }
         Event::Met(met) => {
             let dots = |entry: &'_ mlearn_core::history::Occurrence| {
                 let all = entry.dots.iter().chain(entry.cand.iter().flatten());
@@ -92,7 +82,7 @@ fn keys(event: &Event) -> BTreeSet<String> {
         Event::Def(def) => {
             keys.insert(format!("def:{}", def.link));
         }
-        Event::Say(_) | Event::Pick(_) | Event::Sync(_) => {}
+        Event::Answer(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) => {}
     }
     keys
 }
