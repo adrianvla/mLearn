@@ -2,7 +2,7 @@
 use crate::{
     Candidate,
     history::{Act, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
-    package::Item,
+    package::{Item, Sounds},
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,7 @@ record!(KnownItem {
     package_version: String,
     package_revision: String,
     item: Item,
+    sounds: Sounds,
     /// Every end of every link that is not untracked.
     states: Vec<LinkState>,
 });

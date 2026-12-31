@@ -753,7 +753,7 @@ export type PronunciationContour = { id: string, reading: string, units: Array<C
 
 export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Array<LinguisticLabel>, contours: Array<PronunciationContour>, levels?: Array<InlineLevel>, properties?: Array<LinguisticLabel>, };
 
-export type ItemSummary = { targetId: string, title: string, sound: string | null, summary: string, presentation: LinguisticPresentation | null, };
+export type ItemSummary = { targetId: string, title: string, sound: string | null, reading: string | null, summary: string, presentation: LinguisticPresentation | null, };
 
 export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", targetId: string, message: string, };
 
@@ -1141,7 +1141,27 @@ export type KnowledgeState = "untracked" | "known" | "unknown" | "inferred_known
 
 export type Unit = "text" | "time";
 
-export type Channel = { id: string, label: string, unit: Unit, };
+export type Heard = "written" | "reading" | "notation";
+
+export type Channel = { id: string, label: string, unit: Unit,
+/**
+ * Missing: it says nothing about how an item sounds, and no voice is given it.
+ */
+heard?: Heard, };
+
+export type Sounds = {
+/**
+ * For the eye, where the title does not say it.
+ */
+shown: string | null,
+/**
+ * The same, only if a voice can read it aloud. A saved word keeps it.
+ */
+reading: string | null,
+/**
+ * What a voice reads aloud. Missing: nothing here can be said.
+ */
+spoken: string | null, };
 
 export type EndKind = { end: End, label: string, };
 
@@ -1197,7 +1217,8 @@ export type Item = { item: Dot,
  */
 label: string,
 /**
- * Its title, and after it how it sounds if the title does not say so.
+ * Its title, and after it how it sounds if the title does not say so. What a voice can read
+ * aloud follows from the channel of each.
  */
 shown: Array<Shown>, links: Array<ItemLink>,
 /**
@@ -1234,7 +1255,7 @@ hints?: Array<string>, };
 
 export type LinkState = { link: LinkEnd, state: KnowledgeState, };
 
-export type KnownItem = { packageId: string, packageVersion: string, packageRevision: string, item: Item,
+export type KnownItem = { packageId: string, packageVersion: string, packageRevision: string, item: Item, sounds: Sounds,
 /**
  * Every end of every link that is not untracked.
  */

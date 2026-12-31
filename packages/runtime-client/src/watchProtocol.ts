@@ -83,7 +83,7 @@ function dictionaryItem(item: unknown): boolean {
     || item.state === 'available' && isItemSummary(item.summary));
 }
 export function isItemSummary(v: unknown): v is ItemSummary {
- return object(v)&&string(v.targetId)&&string(v.title)&&optionalString(v.sound)
+ return object(v)&&string(v.targetId)&&string(v.title)&&optionalString(v.sound)&&optionalString(v.reading)
   &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.title);
 }
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
@@ -99,7 +99,7 @@ function knownItem(v:unknown):boolean{
   &&Array.isArray(v.item.shown)&&v.item.shown.length>0&&list(v.item.shown,8,shown)&&list(v.item.links,256,link=>object(link)&&string(link.link)&&string(link.kind)&&object(link.ends))
   &&object(v.item.main)&&Object.values(v.item.main).every(string)&&string(v.item.attribution)
   &&(v.item.senses===undefined||list(v.item.senses,128,sense))&&presentation(v.item.presentation,String((v.item.shown[0] as RecordValue).v))
-  &&list(v.states,1024,isLinkState);
+  &&object(v.sounds)&&[v.sounds.shown,v.sounds.reading,v.sounds.spoken].every(optionalString)&&list(v.states,1024,isLinkState);
 }
 function fact(v:unknown):boolean{return object(v)&&string(v.label)&&string(v.attribution)&&list(v.values,256,string);}
 export function isRelatedPage(v:unknown):v is RelatedPage{

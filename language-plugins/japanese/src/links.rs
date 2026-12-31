@@ -7,7 +7,7 @@ use super::{
 use mlearn_core::{
     history::{Dot, LinkEnd, Shown},
     package::{
-        Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
+        Ability, Channel, EndKind, Heard, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
         MAX_LINKS,
     },
     CollectionLevelMembership, Meaning,
@@ -32,13 +32,17 @@ pub(super) const ENOUGH_LINKS: usize = 96;
 const OWN_GROUPS: usize = 4;
 
 pub(super) fn channels() -> Vec<Channel> {
-    [(TEXT, "Text", Unit::Text), (SOUND, "Sound", Unit::Time)]
-        .map(|(id, label, unit)| Channel {
-            id: id.into(),
-            label: label.into(),
-            unit,
-        })
-        .into()
+    [
+        (TEXT, "Text", Unit::Text, Heard::Written),
+        (SOUND, "Sound", Unit::Time, Heard::Reading),
+    ]
+    .map(|(id, label, unit, heard)| Channel {
+        id: id.into(),
+        label: label.into(),
+        unit,
+        heard: Some(heard),
+    })
+    .into()
 }
 
 pub(super) fn kinds() -> Result<Vec<LinkKind>, String> {

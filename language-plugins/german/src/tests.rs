@@ -264,6 +264,16 @@ fn den_tisch_names_the_word_with_its_gender_and_the_rule_for_the_case() {
 }
 
 #[test]
+fn a_voice_is_given_the_word_and_never_its_phonetic_signs() {
+    let fixture = Fixture::load();
+    let request = json!({"of": "items", "items": ["de:word/Tisch/noun/der"], "seen": []});
+    let sounds = links(&fixture, request).items[0].sounds(&language());
+    assert_eq!(sounds.spoken.as_deref(), Some("Tisch"));
+    assert_eq!(sounds.reading, None);
+    assert!(sounds.shown.is_some_and(|signs| signs.contains('ʃ')));
+}
+
+#[test]
 fn spelling_falls_back_without_mixing_two_words() {
     for (text, piece, word) in [
         (

@@ -64,12 +64,28 @@ pub enum Unit {
     /// Milliseconds.
     Time,
 }
+/// What stands on a channel for somebody who wants to hear an item.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Heard {
+    /// Its usual writing, which a voice can read aloud.
+    Written,
+    /// How it sounds, written so that a voice can read it aloud.
+    Reading,
+    /// How it sounds, in signs for the eye alone, such as phonetic ones.
+    Notation,
+}
 record!(
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Channel {
         id: String,
         label: String,
         unit: Unit,
+        /// Missing: it says nothing about how an item sounds, and no voice is given it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        heard: Option<Heard>,
     }
 );
 record!(
@@ -273,7 +289,8 @@ record!(
         item: Dot,
         /// What sort of thing it is, in the package's own words.
         label: String,
-        /// Its title, and after it how it sounds if the title does not say so.
+        /// Its title, and after it how it sounds if the title does not say so. What a voice can read
+        /// aloud follows from the channel of each.
         shown: Vec<Shown>,
         links: Vec<ItemLink>,
         /// Where lists put it, in the names of the catalog.
@@ -300,6 +317,40 @@ record!(
         attribution: String,
     }
 );
+record!(
+    /// How an item sounds, by what its package says about its channels.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Sounds {
+        /// For the eye, where the title does not say it.
+        shown: Option<String>,
+        /// The same, only if a voice can read it aloud. A saved word keeps it.
+        reading: Option<String>,
+        /// What a voice reads aloud. Missing: nothing here can be said.
+        spoken: Option<String>,
+    }
+);
+
+impl Item {
+    #[must_use]
+    pub fn sounds(&self, language: &Description) -> Sounds {
+        let heard = |shown: &Shown| {
+            let mut channels = language.channels.iter();
+            channels.find(|channel| channel.id == shown.ch)?.heard
+        };
+        let first = |wanted: &[Heard]| {
+            let mut shown = self.shown.iter();
+            let found = shown.find(|shown| heard(shown).is_some_and(|is| wanted.contains(&is)));
+            found.map(|shown| shown.v.clone())
+        };
+        let reading = first(&[Heard::Reading]);
+        Sounds {
+            shown: first(&[Heard::Reading, Heard::Notation]),
+            spoken: reading.clone().or_else(|| first(&[Heard::Written])),
+            reading,
+        }
+    }
+}
+
 record!(
     /// A way in which two links are near each other.
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]

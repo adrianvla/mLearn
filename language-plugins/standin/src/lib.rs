@@ -4,7 +4,7 @@ use mlearn_core::{
     Capability, CollectionDescription, LinguisticLabel,
     history::Dot,
     package::{
-        Ability, AskPage, AskRequest, Channel, Description, EndKind, Found, FoundItem, Item,
+        Ability, AskPage, AskRequest, Channel, Description, EndKind, Found, FoundItem, Heard, Item,
         ItemLink, LinkKind, LinksPage, LinksRequest, Listed, MatchPage, MatchRequest, NoteMatch,
         NoteText, ReadPage, ReadRequest, SamplePage, SampleRequest, Situation, Unit,
     },
@@ -74,6 +74,7 @@ impl Language {
                 id: TEXT.into(),
                 label: "Text".into(),
                 unit: Unit::Text,
+                heard: Some(Heard::Written),
             }],
             kinds: vec![LinkKind {
                 id: "written".into(),

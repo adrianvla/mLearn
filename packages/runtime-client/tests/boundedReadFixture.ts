@@ -7,6 +7,7 @@ export const knownItem: KnownItem = {
   item: { item: 'target', label: 'Word', shown: [{ ch: 'text', v: 'word' }],
     links: [{ link: 'target', kind: 'meaning', ends: { meaning: { dot: 'sense', shown: [{ ch: 'text', v: 'gloss' }] } } }],
     main: { 'package:meaning': 'target>meaning' }, attribution: 'Fixture' },
+  sounds: { shown: null, reading: null, spoken: 'word' },
   states: [{ link: 'target>meaning', state: 'known' }],
 };
 

@@ -52,6 +52,7 @@ fn describe() -> Result<Description, String> {
         id: id.into(),
         label: label.into(),
         unit: Unit::Time,
+        heard: None,
     };
     let end = |id: &str, label: &str| {
         links::end(id).map(|end| EndKind {

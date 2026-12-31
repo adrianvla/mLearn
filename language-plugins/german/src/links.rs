@@ -13,8 +13,8 @@ use mlearn_core::{
     Meaning,
     history::{Dot, Link, LinkEnd, Shown},
     package::{
-        Ability, Bridge, BridgeKind, Channel, Description, EndKind, Fact, Item, ItemLink, LinkKind,
-        LinksPage, LinksRequest, Listed, MAX_FACTS, MAX_LINKS, Situation, Unit,
+        Ability, Bridge, BridgeKind, Channel, Description, EndKind, Fact, Heard, Item, ItemLink,
+        LinkKind, LinksPage, LinksRequest, Listed, MAX_FACTS, MAX_LINKS, Situation, Unit,
     },
 };
 use mlearn_language_sdk::{
@@ -247,10 +247,11 @@ pub fn abilities(texts: &Texts) -> Result<Vec<Ability>, String> {
 
 pub fn describe(packs: &Packs) -> Result<Description, String> {
     let texts = &packs.texts;
-    let channel = |id: &str, unit| Channel {
+    let channel = |id: &str, unit, heard| Channel {
         id: id.into(),
         label: texts.say(&["channel.", id].concat()),
         unit,
+        heard: Some(heard),
     };
     let mut attribution = texts.say("source.all");
     for pack in packs.all_ready() {
@@ -273,7 +274,10 @@ pub fn describe(packs: &Packs) -> Result<Description, String> {
         label: texts.say("language.de"),
         attribution,
         writing: Some(shared::writing(WRITING)?),
-        channels: vec![channel(TEXT, Unit::Text), channel(SOUND, Unit::Time)],
+        channels: vec![
+            channel(TEXT, Unit::Text, Heard::Written),
+            channel(SOUND, Unit::Time, Heard::Notation),
+        ],
         kinds: kinds(texts)?,
         abilities: abilities(texts)?,
         situations: situations.collect(),

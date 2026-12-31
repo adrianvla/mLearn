@@ -4,7 +4,7 @@ use crate::{
     catalog::CatalogClient,
     execution::{Cancellation, Failure},
 };
-use mlearn_core::{AnalyzedToken, DictionaryResult, Response, SourceRecord};
+use mlearn_core::{AnalyzedToken, DictionaryResult, ItemSummary, Response, SourceRecord};
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc};
 
@@ -178,7 +178,7 @@ impl GuestWork {
                             work.cancellation.check()?;
                             items.push(match work.items(std::slice::from_ref(target)) {
                                 Ok(found) => DictionaryResult::Available {
-                                    summary: found[0].as_ref().into(),
+                                    summary: ItemSummary::new(&found[0], &*work.language()?),
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {

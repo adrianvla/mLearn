@@ -119,7 +119,7 @@ test('linguistic transport rejects executable colors and excessive nested pronun
  const presentation={readings:[],labels:[{id:'p:level',label:'Level A',color:'#00b84a',attribution:'Vocabulary list'}],
   contours:[{id:'p:pattern-a',reading:'ab',units:[{text:'a',height:0},{text:'b',height:1}],followingHeight:0,label:'Pattern A',color:null,attribution:'Dictionary'}]};
  const response={type:'dictionary',batch:{sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-  items:[{state:'available',summary:{targetId:'t',title:'ab',sound:'ab',summary:'meaning',presentation}}]}};
+  items:[{state:'available',summary:{targetId:'t',title:'ab',sound:'ab',reading:'ab',summary:'meaning',presentation}}]}};
  assert.equal(isWatchResponse(response),true);
  const unsafe=structuredClone(response);unsafe.batch.items[0].summary.presentation.labels[0].color='url(unsafe)';
  assert.equal(isWatchResponse(unsafe),false);

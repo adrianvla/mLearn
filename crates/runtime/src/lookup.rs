@@ -140,6 +140,7 @@ impl Runtime {
             package_id: package.manifest.id.clone(),
             package_version: package.manifest.version.clone(),
             package_revision: package.revision()?,
+            sounds: item.sounds(package.items.described()?),
             item: item.clone(),
             states: states
                 .filter(|(_, state)| *state != KnowledgeState::Untracked)
@@ -279,6 +280,17 @@ mod tests {
         );
         let states = send(&app, &tap("four", idea, "withdraw"))["item"]["states"].clone();
         assert_eq!(states, json!([{"link": sign, "state": "unknown"}]));
+    }
+
+    #[test]
+    fn a_sign_without_sound_is_given_no_voice() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let look = json!({"type": "look_up", "met": query("wave")});
+        let sounds = send(&open(folder.path()), &look)["item"]["sounds"].clone();
+        assert_eq!(
+            sounds,
+            json!({"shown": null, "reading": null, "spoken": null})
+        );
     }
 
     #[test]

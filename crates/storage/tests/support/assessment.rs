@@ -127,6 +127,7 @@ pub fn catalog(store: &mut ProfileStore) {
                 target_id: format!("entry-{index:03}"),
                 title: format!("word {index}"),
                 sound: None,
+                reading: None,
                 summary: format!("meaning {index}"),
                 presentation: None,
             },

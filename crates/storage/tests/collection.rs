@@ -780,6 +780,7 @@ fn target(index: u32) -> CollectionTarget {
             target_id: format!("entry-{index:03}"),
             title: format!("Élément {:02}", index / 2),
             sound: None,
+            reading: None,
             summary: "Collection fixture".into(),
             presentation: Some(LinguisticPresentation {
                 readings: vec![],

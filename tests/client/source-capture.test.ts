@@ -43,7 +43,7 @@ function fixture(count: number) {
       dictionary.push(words);
       return { sourceId, subtitleRevision, packageRevision, packageId: source.packageId, packageVersion: '1',
         items: words.map(({ item: targetId }) => ({ state: 'available', summary: {
-          targetId, title: targetId, sound: null, summary: `meaning of ${targetId}`, presentation: null,
+          targetId, title: targetId, sound: null, reading: null, summary: `meaning of ${targetId}`, presentation: null,
         } })) };
     },
     prepareMaterial(content, distinct = false) {
@@ -391,7 +391,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
               sourceId: source.id, subtitleRevision: source.subtitleRevision, packageId: source.packageId,
               packageVersion: source.packageVersion, packageRevision: analysis.packageRevision,
               items: request.words.map(({ item: targetId }) => ({ state: 'available', summary: {
-                targetId, title: targetId, sound: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
+                targetId, title: targetId, sound: 'notation ' + targetId, reading: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
               } }))
               } });
             }

@@ -77,6 +77,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 target_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
                                 sound: None,
+                                reading: None,
                                 summary: "Original fixture".into(),
                                 presentation: None,
                             },

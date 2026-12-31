@@ -319,7 +319,7 @@ fn the_app_accepts_the_whole_description() {
 #[test]
 fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     let kept = |item: &mlearn_core::package::Item| {
-        let summary = mlearn_core::ItemSummary::from(item);
+        let summary = mlearn_core::ItemSummary::new(item, &super::describe().unwrap());
         (summary, item.main.clone(), item.listed.clone())
     };
     let list = found(json!({"of": "page", "after": "lemma/stroll", "limit": 32}));

@@ -11,7 +11,7 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
-import { PronunciationPlayback, sound, title } from '../inspector';
+import { PronunciationPlayback, spokenOf } from '../inspector';
 import { ReviewAudio } from '../review-media';
 import { ActivityBackButton, ActivityCapsule, ActivityNavigation } from '../navigation';
 import { MissingSource, isSourceMissing } from '../source-entry';
@@ -399,7 +399,7 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   const encounter = session?.encounter;
   // After Reveal the item's target-language form can be heard through the shared speech
-  // provider the Inspector uses: the Material's sound or phrase, or the entry's title.
+  // provider the Inspector uses, as far as the package says that a voice can say it.
   // It is looked up when the item opens, and the answer shows only once it has settled, so the
   // revealed card appears whole and the rating below it never moves under a press.
   const [spoken, setSpoken] = useState<{ readonly id: string; readonly attempt: number; readonly text: string | null } | null>(null);
@@ -410,9 +410,10 @@ function ReviewWorkspace({ client, media, speech }: {
     if (!encounter || !speech) return;
     let live = true;
     const form = 'materialId' in encounter
-      ? client.material(encounter.materialId).then(item => item ? item.content.sound || item.content.phrase : '')
+      ? client.material(encounter.materialId).then(async item =>
+        item ? spokenOf(item.content, await client.describeLanguage(encounter.packageId)) : '')
       : client.lookUp({ packageId: encounter.packageId, expectedRevision: null, item: encounter.targetId, seen: [] })
-        .then(word => sound(word.item) ?? title(word.item));
+        .then(word => word.sounds.spoken ?? '');
     // An item without a spoken form offers no pronunciation; a failed lookup says so with Retry.
     form.then(text => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: text.trim() }); },
       () => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: null }); });

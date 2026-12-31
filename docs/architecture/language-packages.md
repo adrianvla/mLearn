@@ -50,6 +50,7 @@ What a package has to keep to:
 - **A word may be gone in the next release.** A saved card about it is then asked as the learner's own.
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
 - **A text says whether it is in the language.** `Shown.writing` names the writing of a cue, an option or the end of a link. In the Rust SDK, `written` builds such a text and `shown` builds one that claims nothing, such as a meaning in English. A text of the language built with `shown` still looks right on most screens, but the history does not know in which shapes it was shown. Nothing warns about this.
+- **A channel says what a voice can do with it.** `heard` is `written` for the usual writing, `reading` for how something sounds in a writing that a voice can read aloud, such as kana, and `notation` for signs that are only for the eye, such as IPA. A voice is given the reading, and without one the usual writing. On a channel without `heard` nothing is about sound, so a package that names it nowhere, such as Tide, is offered no voice.
 - Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
 - Unknown namespaced fields are preserved through storage and export but carry no authority.
 - A package that cannot provide something returns an error for that call. It never invents a result.

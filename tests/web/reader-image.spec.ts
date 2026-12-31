@@ -412,6 +412,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
             case 'look_up': return JSON.stringify({ type: 'item', item: {
               packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
+              sounds: { shown: 'とうきょう', reading: 'とうきょう', spoken: 'とうきょう' },
               item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'line-0/reading', kind: 'spoken', ends: {} }], main: { reading: 'line-0/reading>sound' },
                 senses: withSenses === 'one' ? [
@@ -422,7 +423,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 ] : [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: targetId }) => ({ state: 'available',
-                summary: { targetId, title: '東京', sound: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+                summary: { targetId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
               if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');

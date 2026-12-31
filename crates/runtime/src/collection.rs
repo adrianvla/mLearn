@@ -8,7 +8,7 @@ use crate::{
 };
 use mlearn_core::{
     CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, Response, package::LinksRequest,
+    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -445,7 +445,8 @@ fn catalog_page(
     after: Option<String>,
 ) -> Result<CollectionCatalogPage, Failure> {
     let request = LinksRequest::Page { after, limit: 64 };
-    let page = work.links(&*work.language()?, &request)?;
+    let language = work.language()?;
+    let page = work.links(&language, &request)?;
     let total = page.total.ok_or_else(|| {
         Failure::Operation("The language package does not say how long its list is".into())
     })?;
@@ -459,7 +460,7 @@ fn catalog_page(
             .clone()
             .ok_or_else(|| Failure::Operation("A listed item has no place in the list".into()))?;
         Ok(CollectionTarget {
-            summary: item.into(),
+            summary: ItemSummary::new(item, &language),
             kind: listed.kind,
             main: item.main.clone(),
             unasked: listed.unasked,

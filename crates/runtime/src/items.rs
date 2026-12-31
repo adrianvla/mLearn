@@ -92,6 +92,12 @@ impl Items {
         Ok(())
     }
 
+    /// What the package said about its language. Every item here came after it.
+    pub(super) fn described(&self) -> Result<&Description, Failure> {
+        let language = self.language.get().map(AsRef::as_ref);
+        language.ok_or_else(|| Failure::Operation("This language was not read yet".into()))
+    }
+
     /// An item that was looked up a moment ago, without asking the package again.
     pub(super) fn at_hand(&self, met: &Met) -> Option<Arc<Item>> {
         self.kept().ok()?.items.get(met).cloned()
