@@ -480,7 +480,7 @@ cueWriting?: WritingTag, answer: string,
 /**
  * The parts of the answer in a named writing. The rest, such as a meaning, claims none.
  */
-answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
+answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
 
 export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, probes: Array<ReviewProbe>, };
 
@@ -504,7 +504,7 @@ question: string,
 /**
  * Knowledge disclosed by revealing the answer, including related task directions.
  */
-answerSupplied: Array<LinkEnd>, attribution: string, limitations: string, };
+solutionGivesAway: Array<LinkEnd>, attribution: string, limitations: string, };
 
 export type ReviewSubject = { materialId: MaterialId, materialRevision: number, } | { targetId: string, };
 
@@ -536,17 +536,17 @@ export type ReviewMode = { "kind": "continuous",
 /**
  * Only what belongs to this language. Missing: everything the learner has.
  */
-packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
+packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, scaffolds?: Array<ScaffoldKind>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
 
 export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable" | "stopped";
 
 export type ReviewDelivery = "not_required" | "pending" | "started" | "completed" | "interrupted" | "failed";
 
-export type ReviewAssistance = "inspector" | "source" | "prior_disclosure" | "repeated_exposure";
+export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" | "source" | "shown_again" | "sound_above" | "meaning_beside" | "card_front" | { "package": string };
 
-export type ReviewConditions = { revealed: boolean, exposureCount: number, assistance: Array<ReviewAssistance>, delivery: ReviewDelivery, };
+export type ReviewConditions = { revealed: boolean, timesShown: number, scaffolds: Array<ScaffoldKind>, delivery: ReviewDelivery, };
 
-export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
+export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
  * every reply and never stored with the card.
@@ -584,7 +584,7 @@ export type ReviewCommand = { "kind": "start", start: ReviewStart, } | { "kind":
 /**
  * As in an answer, for what the solution shows.
  */
-drawn?: Array<WritingTag>, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "assistance", mutation: ReviewMutation, encounterId: ReviewEncounterId, assistance: ReviewAssistance, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
+drawn?: Array<WritingTag>, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "scaffold", mutation: ReviewMutation, encounterId: ReviewEncounterId, scaffold: ScaffoldKind, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
 
 export type ReviewCommit = { commandId: string, committedRevision: number, session: ReviewSession, };
 

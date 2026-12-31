@@ -111,7 +111,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const session = sessions[0];
     expect(session.mode).toEqual({ kind: 'collection_practice', selectionId: selection.id, capabilities: [capability] });
     expect(session.encounter).toMatchObject({ targetId: first.item.targetId });
-    expect(session.encounter?.conditions.assistance).toContain('source');
+    expect(session.encounter?.conditions.scaffolds).toContain('source');
     expect(session.total).toBeNull();
     expect((await client.collectionSelections()).find(value => value.id === selection.id)?.inUse).toBe(true);
     for (const theme of builtInThemes) {

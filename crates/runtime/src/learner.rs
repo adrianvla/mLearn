@@ -954,12 +954,12 @@ impl Learner {
                     admission.package_id.clone(),
                     admission.package_version.clone(),
                 )];
-                let given = given_away(&probes, &choice);
+                let given_away = given_away(&probes, &choice);
                 return Ok(Some(chosen(
                     choice,
                     Some(admission),
                     ReviewEnd::NothingHelps,
-                    given,
+                    given_away,
                     releases.into(),
                 )));
             }
@@ -1157,13 +1157,13 @@ fn chosen(
     choice: Choice,
     admission: Option<mlearn_core::ReviewAdmission>,
     end: ReviewEnd,
-    given: Vec<LinkEnd>,
+    given_away: Vec<LinkEnd>,
     releases: BTreeMap<String, String>,
 ) -> Chosen {
     Chosen {
         admission,
         end,
-        given,
+        given_away,
         releases,
         options: choice.options,
         took: choice.took,

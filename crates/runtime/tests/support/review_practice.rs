@@ -34,10 +34,10 @@ fn selected_practice_freezes_every_supported_probe_and_leaves_the_rest_to_review
         if index == 0 {
             session = mutate(&mut runtime, &session, "next", "next", json!({}));
             assert!(
-                session["encounter"]["conditions"]["assistance"]
+                session["encounter"]["conditions"]["scaffolds"]
                     .as_array()
                     .unwrap()
-                    .contains(&json!("prior_disclosure"))
+                    .contains(&json!("solution_before"))
             );
         }
     }
@@ -187,13 +187,13 @@ fn compact_image_practice_override_returns_original_ocr_after_correction_and_res
     );
     drop(runtime);
     let mut runtime = open(&profile, true);
-    // When source assistance and Source Return act on the saved practice encounter after restart.
+    // When source scaffolds and Source Return act on the saved practice encounter after restart.
     let marked = mutate(
         &mut runtime,
         session,
         "assist",
-        "assistance",
-        json!({"encounterId":session["encounter"]["id"],"assistance":"source"}),
+        "scaffolds",
+        json!({"encounterId":session["encounter"]["id"],"scaffold":"source"}),
     );
     let returned = call(
         &mut runtime,

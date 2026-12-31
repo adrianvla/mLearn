@@ -1510,7 +1510,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         probe: name.into(),
         cue: name.into(),
         parts: vec![part],
-        gives: Vec::new(),
+        given_away: Vec::new(),
         options: 0,
         stand_for: Vec::new(),
         shows: Vec::new(),

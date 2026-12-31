@@ -134,15 +134,15 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         assert_eq!(tasks[0].probe.targets.len(), 1);
         assert_eq!(tasks[0].probe.targets[0].ability.as_ref(), Some(&ability));
         let tested = &tasks[0].probe.targets[0].link;
-        assert!(!tasks[0].probe.supplied.contains(tested));
-        assert!(tasks[0].task.answer_supplied.contains(tested));
+        assert!(!tasks[0].probe.given_away.contains(tested));
+        assert!(tasks[0].task.solution_gives_away.contains(tested));
         assert_eq!(tasks[0].task.response_spec, ResponseSpec::SelfReport);
         let command = ReviewCommand::Start {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
                 session_id: ReviewSessionId("canonical-practice".into()),
                 mode: ReviewMode::TargetPractice {
-                    assistance: None,
+                    scaffolds: None,
                     items: vec![TargetPracticeItem {
                         package_id: package_id.into(),
                         package_revision: revision,
@@ -280,9 +280,9 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
                 panic!("one tested part")
             };
             assert_eq!(tested.ability.as_ref(), ability.first());
-            assert_eq!(question.task.answer_supplied.len(), 2);
-            assert_eq!(question.probe.supplied.len(), 1);
-            assert!(!question.probe.supplied.contains(&tested.link));
+            assert_eq!(question.task.solution_gives_away.len(), 2);
+            assert_eq!(question.probe.given_away.len(), 1);
+            assert!(!question.probe.given_away.contains(&tested.link));
         }
     }
     // Unsupported and foreign keys cannot become admitted work.
@@ -308,7 +308,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                 command_id: "canonical-grammar-start".into(),
                 session_id: ReviewSessionId("canonical-grammar".into()),
                 mode: ReviewMode::TargetPractice {
-                    assistance: None,
+                    scaffolds: None,
                     items: vec![TargetPracticeItem {
                         package_id: PACKAGE.into(),
                         package_revision: revision,

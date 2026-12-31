@@ -1,11 +1,12 @@
 #[path = "support/review.rs"]
 pub mod support;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use support::*;
 
 #[test]
-fn authored_admission_rejects_changed_private_content_and_retains_assistance() {
+fn authored_admission_rejects_changed_private_content_and_keeps_its_scaffolds() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "authored");
@@ -30,8 +31,8 @@ fn authored_admission_rejects_changed_private_content_and_retains_assistance() {
     assert!(
         encounter
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::Source)
+            .scaffolds
+            .contains(&ScaffoldKind::Source)
     );
     assert_eq!(encounter.answer, None);
     assert!(encounter.task.is_none());
@@ -162,7 +163,7 @@ fn frozen_membership_hidden_answers_and_exact_paused_restart() {
         )
         .unwrap()
         .session;
-    // Then exact task, exposure and source survive, without replaying admission.
+    // Then the exact task, how often it was shown and its source survive, without replaying admission.
     assert_eq!(resumed.encounter, session.encounter);
     assert_eq!(
         store
@@ -290,8 +291,8 @@ fn one_card(
         .review_start(&start, std::slice::from_ref(item), now)
         .unwrap()
         .session;
-    let help = &session.encounter.as_ref().unwrap().conditions.assistance;
-    let seen = help.contains(&ReviewAssistance::PriorDisclosure);
+    let help = &session.encounter.as_ref().unwrap().conditions.scaffolds;
+    let seen = help.contains(&ScaffoldKind::SolutionBefore);
     (session, seen)
 }
 
@@ -368,10 +369,10 @@ fn what_is_opened_after_the_answer_was_shown_is_no_help() {
             session = if reveals {
                 reveal(&mut store, &session, &format!("{id}-reveal"))
             } else {
-                let opened = ReviewCommand::Assistance {
+                let opened = ReviewCommand::Scaffold {
                     mutation: mutation(&session, &format!("{id}-source")),
                     encounter_id: session.encounter.as_ref().unwrap().id.clone(),
-                    assistance: ReviewAssistance::Source,
+                    scaffold: ScaffoldKind::Source,
                 };
                 store.review_apply(&opened, 101).unwrap().session
             };

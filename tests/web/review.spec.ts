@@ -10,13 +10,13 @@ const encounter = {
   id: 'encounter-1', workId: 'work-1', materialId: 'material-1', materialRevision: 1,
   packageId: 'package', packageVersion: '1', packageRevision: 'revision',
   probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '勇気',
-  answer: null, source: null, requiredMedia: null, supplied: [], correction: false,
+  answer: null, source: null, requiredMedia: null, givenAway: [], correction: false,
   targets: [
     { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'courage/reading>sound', ability: null },
     { id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: null },
     { id: 'pitch', label: 'Pitch', mnemonic: 'p', link: 'courage/pitch>pitch', ability: null },
   ],
-  conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'not_required' },
+  conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' },
 } satisfies ReviewEncounter;
 declare global {
   interface Window {
@@ -303,7 +303,7 @@ for (const playing of [false, true]) {
     expect(after?.id).toBe(before?.id);
     expect(after?.state).toBe('active');
     expect(after?.encounter?.id).toBe(before?.encounter?.id);
-    expect(after?.encounter?.conditions.exposureCount).toBe(before?.encounter?.conditions.exposureCount);
+    expect(after?.encounter?.conditions.timesShown).toBe(before?.encounter?.conditions.timesShown);
     expect(after?.completed).toBe(before?.completed);
     expect(await submitCount(page)).toBe(0);
     expect(await page.evaluate(() => window.__reviewTest.commands.filter(command =>
@@ -357,7 +357,7 @@ for (const playing of [false, true]) {
     const after = await page.evaluate(() => window.__reviewTest.session);
     expect(after?.encounter?.conditions.delivery).toBe('interrupted');
     expect(after?.encounter?.id).toBe(before?.encounter?.id);
-    expect(after?.encounter?.conditions.exposureCount).toBe(before?.encounter?.conditions.exposureCount);
+    expect(after?.encounter?.conditions.timesShown).toBe(before?.encounter?.conditions.timesShown);
     expect(after?.completed).toBe(before?.completed);
     expect(await submitCount(page)).toBe(0);
     expect(await page.evaluate(() => window.__reviewTest.commands.filter(command =>
@@ -491,10 +491,10 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
     encounter: { ...item, targetId: 'courage', targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
-      conditions: { ...item.conditions, assistance: ['source'] } },
+      conditions: { ...item.conditions, scaffolds: ['source'] } },
   });
   await start(page, info.project.name.endsWith('dark'), false, false, true);
-  await expect(page.getByTestId('review-assistance')).toHaveText('Assisted · chosen by you');
+  await expect(page.getByTestId('review-scaffolds')).toHaveText('Assisted · chosen by you');
   await expect(page.getByText(/source/)).toHaveCount(0);
 });
 

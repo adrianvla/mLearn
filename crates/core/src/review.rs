@@ -1,7 +1,7 @@
-//! Native-owned Review admission, exposure and retrospective self-report.
+//! Native-owned Review admission, what was shown, and retrospective self-report.
 use crate::{
     AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
-    history::{LinkEnd, Way, WritingTag},
+    history::{LinkEnd, ScaffoldKind, Way, WritingTag},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -80,7 +80,7 @@ record!(ReviewProbe {
     #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
     answer_writing: Vec<Written>,
     targets: Vec<ReviewTarget>,
-    supplied: Vec<LinkEnd>,
+    given_away: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>
 });
 
@@ -97,7 +97,7 @@ impl ReviewProbe {
             || self.answer.len() > 16_384
             || self.targets.is_empty()
             || self.targets.len() > 32
-            || self.supplied.len() > 512
+            || self.given_away.len() > 512
             || self
                 .answer_writing
                 .iter()
@@ -133,7 +133,7 @@ impl ReviewProbe {
                 return false;
             }
             if !tested.insert(&target.link)
-                || self.supplied.contains(&target.link)
+                || self.given_away.contains(&target.link)
                 || target.ability.as_ref().is_some_and(String::is_empty)
             {
                 return false;
@@ -289,7 +289,7 @@ pub enum ReviewMode {
         items: Vec<TargetPracticeItem>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
-        assistance: Option<Vec<ReviewAssistance>>,
+        scaffolds: Option<Vec<ScaffoldKind>>,
     },
     CollectionPractice {
         #[serde(rename = "selectionId")]
@@ -379,20 +379,10 @@ pub enum ReviewDelivery {
     Failed,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ReviewAssistance {
-    Inspector,
-    Source,
-    PriorDisclosure,
-    RepeatedExposure,
-}
-
 record!(ReviewConditions {
     revealed: bool,
-    exposure_count: u32,
-    assistance: Vec<ReviewAssistance>,
+    times_shown: u32,
+    scaffolds: Vec<ScaffoldKind>,
     delivery: ReviewDelivery
 });
 
@@ -418,7 +408,7 @@ record!(ReviewEncounter {
     #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
     answer_writing: Vec<Written>,
     targets: Vec<ReviewTarget>,
-    supplied: Vec<LinkEnd>,
+    given_away: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>,
     source: Option<SourceAnchor>,
     conditions: ReviewConditions,
@@ -531,11 +521,12 @@ pub enum ReviewCommand {
         encounter_id: ReviewEncounterId,
         delivery: ReviewDelivery,
     },
-    Assistance {
+    /// Something the learner opened while the question stood there.
+    Scaffold {
         mutation: ReviewMutation,
         #[serde(rename = "encounterId")]
         encounter_id: ReviewEncounterId,
-        assistance: ReviewAssistance,
+        scaffold: ScaffoldKind,
     },
     CaptureResponse {
         mutation: ReviewMutation,
@@ -594,7 +585,7 @@ mod tests {
                 link: link("meaning"),
                 ability: Some("package.meaning".into()),
             }],
-            supplied: vec![link("written")],
+            given_away: vec![link("written")],
             required_media: None,
             cue_writing: None,
             answer_writing: Vec::new(),
@@ -602,10 +593,10 @@ mod tests {
     }
 
     #[test]
-    fn supplied_answers_cannot_be_tested_as_recall() {
+    fn answers_that_are_given_away_cannot_be_tested_as_recall() {
         let mut candidate = probe();
         assert!(candidate.is_fair());
-        candidate.supplied.push(link("meaning"));
+        candidate.given_away.push(link("meaning"));
         assert!(!candidate.is_fair());
     }
 
@@ -617,7 +608,7 @@ mod tests {
         candidate.required_media = Some(AuthoredMediaId("authored-audio".into()));
         candidate.targets[0].link = link("listening");
         assert!(candidate.is_fair());
-        candidate.supplied.push(link("listening"));
+        candidate.given_away.push(link("listening"));
         assert!(!candidate.is_fair());
     }
 

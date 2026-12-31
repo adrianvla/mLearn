@@ -11,7 +11,7 @@ pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
         | ReviewCommand::CaptureResponse { mutation, .. }
         | ReviewCommand::Reveal { mutation, .. }
         | ReviewCommand::Delivery { mutation, .. }
-        | ReviewCommand::Assistance { mutation, .. }
+        | ReviewCommand::Scaffold { mutation, .. }
         | ReviewCommand::Submit { mutation, .. }
         | ReviewCommand::Undo { mutation }
         | ReviewCommand::Correct { mutation, .. }

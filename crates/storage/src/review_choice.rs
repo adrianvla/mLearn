@@ -24,7 +24,7 @@ pub struct Chosen {
     pub end: ReviewEnd,
     /// The links it asks about that were shown a moment ago, as the chooser was told. They come
     /// along with something that helps, and the answer says that they prove nothing.
-    pub given: Vec<LinkEnd>,
+    pub given_away: Vec<LinkEnd>,
     pub releases: Releases,
     pub options: Vec<PickOption>,
     pub took: String,
@@ -104,7 +104,7 @@ impl ProfileStore {
             &self.names,
             &mut session,
             admission,
-            Some((&pick, &chosen.given)),
+            Some((&pick, &chosen.given_away)),
             now,
         )?;
         let result = commit(&tx, command, &session)?;

@@ -129,7 +129,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     expect(session.mode).not.toHaveProperty('probes');
     expect(session.encounter?.answer).toBeNull();
     expect(session.encounter?.task).toBeUndefined();
-    expect(session.encounter?.conditions.assistance).toContain('source');
+    expect(session.encounter?.conditions.scaffolds).toContain('source');
     await expect(page.getByRole('button', { name: 'Check response', exact: true })).toHaveCount(0);
     await capture('authoring-question');
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();

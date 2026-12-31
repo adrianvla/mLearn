@@ -109,7 +109,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     for (let answered = 0; answered < 5; answered++) {
       const card = await opened(answered);
       tested.push(asked(card));
-      expect(card?.conditions.assistance).toEqual([]);
+      expect(card?.conditions.scaffolds).toEqual([]);
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // A card that tests two things at once rates them together.
       await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();

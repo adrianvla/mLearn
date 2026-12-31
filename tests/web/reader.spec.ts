@@ -69,9 +69,9 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
         id: 'book-encounter', workId: 'book-work', materialId: material.id, materialRevision: material.revision,
         packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
         probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '東京',
-        answer: null, source: structuredClone(anchor), requiredMedia: null, supplied: [], correction: false,
+        answer: null, source: structuredClone(anchor), requiredMedia: null, givenAway: [], correction: false,
         targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'tokyo/meaning>sense', ability: null }],
-        conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'not_required' },
+        conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' },
       },
     };
     // The admitted encounter keeps its source after a later authored edit.
@@ -162,19 +162,19 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
             case 'review_session': return JSON.stringify({ type: 'review_session', session: review });
             case 'review': {
               const command = request.command;
-              if (!review.encounter || !object(command) || command.kind !== 'assistance' || command.assistance !== 'source'
+              if (!review.encounter || !object(command) || command.kind !== 'scaffold' || command.scaffold !== 'source'
                 || command.encounterId !== review.encounter.id || !object(command.mutation)
                 || command.mutation.sessionId !== review.id || command.mutation.expectedRevision !== review.revision)
                 throw new Error('Invalid Review source assistance');
               review.revision++;
-              review.encounter.conditions.assistance = ['source'];
+              review.encounter.conditions.scaffolds = ['source'];
               return JSON.stringify({ type: 'review', commit: {
                 commandId: command.mutation.commandId, committedRevision: review.revision, session: review,
               } });
             }
             case 'return_review_source':
               if (!review.encounter || request.sessionId !== review.id || request.encounterId !== review.encounter.id
-                || !review.encounter.conditions.assistance.includes('source'))
+                || !review.encounter.conditions.scaffolds.includes('source'))
                 throw new Error('Review source return must use the admitted encounter and recorded assistance');
               state.source.position = { parserRevision: 'parser-1', resource: 'chapter', blockId: 'seed', offset: 5 };
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position),

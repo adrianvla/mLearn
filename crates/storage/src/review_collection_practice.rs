@@ -4,6 +4,7 @@ use crate::{
     collection_selection, material_validation::bounded, review_admission, review_read,
     review_target_practice, ProfileStore, StorageError,
 };
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -102,7 +103,7 @@ fn read_target(
         // A list is answer-disclosing, but is not an arbitrary saved source anchor.
         source: None,
     };
-    review_target_practice::validate(db, std::slice::from_ref(&item), &[ReviewAssistance::Source])?;
+    review_target_practice::validate(db, std::slice::from_ref(&item), &[ScaffoldKind::Source])?;
     Ok(item)
 }
 
@@ -177,7 +178,7 @@ pub(crate) fn admit_start(
     review_target_practice::admit(
         db,
         std::slice::from_ref(&item),
-        &[ReviewAssistance::Source],
+        &[ScaffoldKind::Source],
         admissions,
     )
 }
@@ -239,7 +240,7 @@ pub(crate) fn append(
     review_target_practice::admit(
         db,
         std::slice::from_ref(&item),
-        &[ReviewAssistance::Source],
+        &[ScaffoldKind::Source],
         admissions,
     )?;
     let mut position: u32 = db.query_row(

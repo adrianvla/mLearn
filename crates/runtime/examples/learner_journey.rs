@@ -203,7 +203,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
         question: "one".into(),
         stands_for: Default::default(),
-        answer_supplied: vec![],
+        solution_gives_away: vec![],
         attribution: "Invented".into(),
         limitations: "Invented".into(),
     });

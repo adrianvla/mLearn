@@ -211,29 +211,34 @@ fn scaffolds(
     conditions: &ReviewConditions,
     given: Option<&[LinkEnd]>,
 ) -> Vec<ShownScaffold> {
-    let assistance = conditions.assistance.iter();
-    let mut all: Vec<_> = assistance
-        .map(|assistance| match assistance {
-            ReviewAssistance::Inspector => (ScaffoldKind::Inspector, Share::All),
-            ReviewAssistance::PriorDisclosure => (ScaffoldKind::SolutionBefore, Share::All),
-            ReviewAssistance::Source => (ScaffoldKind::Source, Share::Part),
-            ReviewAssistance::RepeatedExposure => (ScaffoldKind::ShownAgain, Share::Part),
-        })
-        .collect();
+    let mut kinds = conditions.scaffolds.clone();
     if encounter.capture.is_some() && conditions.revealed {
-        all.push((ScaffoldKind::Solution, Share::All));
+        kinds.push(ScaffoldKind::Solution);
     }
-    let gives = |kind: &ScaffoldKind, share| {
+    let share = |kind: &ScaffoldKind| match kind {
+        ScaffoldKind::Inspector | ScaffoldKind::Solution | ScaffoldKind::SolutionBefore => {
+            Share::All
+        }
+        ScaffoldKind::Source
+        | ScaffoldKind::ShownAgain
+        | ScaffoldKind::Cue
+        | ScaffoldKind::SoundAbove
+        | ScaffoldKind::MeaningBeside
+        | ScaffoldKind::CardFront
+        | ScaffoldKind::Package(_) => Share::Part,
+    };
+    let gives = |kind: &ScaffoldKind| {
         let targets = encounter.targets.iter().map(|target| &target.link);
         let given = given.filter(|_| *kind == ScaffoldKind::SolutionBefore);
         let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
-        helped.map(|link| (link.clone(), share)).collect()
+        helped.map(|link| (link.clone(), share(kind))).collect()
     };
-    all.into_iter()
-        .map(|(kind, share)| ShownScaffold {
+    kinds
+        .into_iter()
+        .map(|kind| ShownScaffold {
             ms: 0,
             scaffold: Scaffold {
-                gives: gives(&kind, share),
+                gives: gives(&kind),
                 kind,
             },
         })
@@ -310,13 +315,13 @@ impl Writing<'_> {
         let writing = all.next().filter(|first| all.all(|other| other == *first));
         let writing = in_shapes(writing.cloned(), drawn);
         let shown = match admission.task {
-            Some(task) => task.answer_supplied,
+            Some(task) => task.solution_gives_away,
             None => {
                 let targets = admission.probe.targets.into_iter();
                 targets.map(|target| target.link).collect()
             }
         };
-        let links = shown.into_iter().chain(admission.probe.supplied);
+        let links = shown.into_iter().chain(admission.probe.given_away);
         let make = |stamp| {
             Event::Met(Met {
                 stamp,
@@ -384,7 +389,7 @@ impl Writing<'_> {
                 question: admission.probe.id.clone(),
             });
         let (pick, shown): (Option<String>, Option<String>) = self.db.query_row(
-            "SELECT pick,given FROM review_encounters WHERE id=?1",
+            "SELECT pick,given_away FROM review_encounters WHERE id=?1",
             [&encounter.id.0],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;

@@ -35,7 +35,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       kind: 'calibration', query, items,
     }))).session;
     expect(started.encounter?.task?.responseSpec.kind).toBe('typed_text');
-    expect(started.encounter?.conditions.assistance).toEqual([]);
+    expect(started.encounter?.conditions.scaffolds).toEqual([]);
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toEqual([]);
     await attachRuntimeBrowserQa(page, backend.url);
     for (const theme of builtInThemes) {

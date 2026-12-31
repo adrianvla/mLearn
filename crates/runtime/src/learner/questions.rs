@@ -44,7 +44,7 @@ pub(super) struct Question {
     pub cue: String,
     pub parts: Vec<Part>,
     /// What the cue gives away.
-    pub gives: Vec<LinkEnd>,
+    pub given_away: Vec<LinkEnd>,
     /// How many answers it offers. 0: the learner makes the answer.
     pub options: u32,
     /// The links its options belong to, where they have one.
@@ -220,13 +220,13 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
         probe: asked.probe.id.clone(),
         cue: asked.probe.cue.clone(),
         parts: parts.collect(),
-        gives: asked.probe.supplied.clone(),
+        given_away: asked.probe.given_away.clone(),
         options: match &asked.task.response_spec {
             ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
             ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
         },
         stand_for: asked.task.stands_for.values().cloned().collect(),
-        shows: asked.task.answer_supplied.clone(),
+        shows: asked.task.solution_gives_away.clone(),
     }
 }
 
@@ -413,7 +413,7 @@ impl Askable {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
         for at in questions {
             let question = self.question(at);
-            let given = question.gives.iter();
+            let given = question.given_away.iter();
             let mut scaffolds = vec![Scaffold {
                 kind: ScaffoldKind::Cue,
                 gives: given.map(|link| (link.clone(), Share::All)).collect(),

@@ -1,22 +1,28 @@
 //! Exact canonical Practice scope, committed by the existing Review transaction.
 use crate::{ProfileStore, StorageError, material_read, material_validation};
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
 use rusqlite::Connection;
 use std::collections::BTreeSet;
 
+/// What a learner can open beside a question. Everything else shows itself.
+pub(crate) const fn can_be_opened(scaffold: &ScaffoldKind) -> bool {
+    matches!(scaffold, ScaffoldKind::Inspector | ScaffoldKind::Source)
+}
+
 pub(crate) fn validate(
     db: &Connection,
     items: &[TargetPracticeItem],
-    assistance: &[ReviewAssistance],
+    scaffolds: &[ScaffoldKind],
 ) -> Result<(), StorageError> {
-    if assistance.len() > 2
-        || assistance.iter().enumerate().any(|(index, item)| {
-            !matches!(item, ReviewAssistance::Inspector | ReviewAssistance::Source)
-                || assistance[..index].contains(item)
-        })
+    if scaffolds.len() > 2
+        || scaffolds
+            .iter()
+            .enumerate()
+            .any(|(index, item)| !can_be_opened(item) || scaffolds[..index].contains(item))
     {
         return Err(StorageError::Invalid(
-            "Invalid initial Practice assistance".into(),
+            "Invalid initial Practice scaffolds".into(),
         ));
     }
     if !(1..=128).contains(&items.len()) {
@@ -71,10 +77,10 @@ pub(crate) fn validate(
 pub(crate) fn admit(
     db: &Connection,
     items: &[TargetPracticeItem],
-    assistance: &[ReviewAssistance],
+    scaffolds: &[ScaffoldKind],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
-    validate(db, items, assistance)?;
+    validate(db, items, scaffolds)?;
     if admissions.is_empty() || admissions.len() > items.len() * 8 {
         return Err(StorageError::Invalid(
             "Canonical Practice probe bound exceeded".into(),
@@ -136,8 +142,8 @@ impl ProfileStore {
     pub fn review_practice_targets(
         &self,
         items: &[TargetPracticeItem],
-        assistance: &[ReviewAssistance],
+        scaffolds: &[ScaffoldKind],
     ) -> Result<(), StorageError> {
-        validate(&self.connection, items, assistance)
+        validate(&self.connection, items, scaffolds)
     }
 }

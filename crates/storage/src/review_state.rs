@@ -1,6 +1,8 @@
 use crate::{
     StorageError, review_admission::next, review_attempt, review_event::Writing, review_read,
+    review_target_practice::can_be_opened,
 };
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
 use rusqlite::Connection;
 
@@ -34,7 +36,7 @@ pub(crate) fn apply(
             command,
             ReviewCommand::Undo { .. }
                 | ReviewCommand::Correct { .. }
-                | ReviewCommand::Assistance { .. }
+                | ReviewCommand::Scaffold { .. }
         )
     {
         return Err(StorageError::Invalid(
@@ -147,14 +149,19 @@ pub(crate) fn apply(
             encounter.capture = crate::review_capture::read(db, encounter_id, true)?;
             writing.solution(session, encounter_id, admission, drawn)
         }
-        ReviewCommand::Assistance {
+        ReviewCommand::Scaffold {
             encounter_id,
-            assistance,
+            scaffold,
             ..
         } => {
             let encounter = current(session, encounter_id)?;
-            if !encounter.conditions.assistance.contains(assistance) {
-                encounter.conditions.assistance.push(*assistance);
+            if !can_be_opened(scaffold) {
+                return Err(StorageError::Invalid(
+                    "Nobody opens this while a question is asked".into(),
+                ));
+            }
+            if !encounter.conditions.scaffolds.contains(scaffold) {
+                encounter.conditions.scaffolds.push(scaffold.clone());
             }
             Ok(())
         }
@@ -188,17 +195,17 @@ pub(crate) fn apply(
                 ));
             }
             if *delivery == ReviewDelivery::Pending && previous != ReviewDelivery::Pending {
-                encounter.conditions.exposure_count =
-                    encounter.conditions.exposure_count.saturating_add(1);
+                encounter.conditions.times_shown =
+                    encounter.conditions.times_shown.saturating_add(1);
                 if !encounter
                     .conditions
-                    .assistance
-                    .contains(&ReviewAssistance::RepeatedExposure)
+                    .scaffolds
+                    .contains(&ScaffoldKind::ShownAgain)
                 {
                     encounter
                         .conditions
-                        .assistance
-                        .push(ReviewAssistance::RepeatedExposure);
+                        .scaffolds
+                        .push(ScaffoldKind::ShownAgain);
                 }
             }
             encounter.conditions.delivery = *delivery;

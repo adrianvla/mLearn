@@ -40,7 +40,7 @@ CREATE TABLE review_work(
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
             work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
-            asked_at INTEGER NOT NULL,revealed_at INTEGER,before TEXT,pick TEXT,given TEXT,
+            asked_at INTEGER NOT NULL,revealed_at INTEGER,before TEXT,pick TEXT,given_away TEXT,
             mixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,

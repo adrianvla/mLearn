@@ -79,7 +79,7 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
     expect(session.mode.kind).toBe('target_practice');
-    expect(session.encounter?.conditions.assistance).toEqual(['inspector']);
+    expect(session.encounter?.conditions.scaffolds).toEqual(['inspector']);
     expect(session.encounter?.source?.sourceId).toBe(document.source.id);
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link, ability } = testedLink(session.encounter);

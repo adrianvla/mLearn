@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -68,17 +68,20 @@ const sourceKindLabel = {
 const longAnswer = 48;
 
 /** Why an answer counts as assisted, in the learner's words. */
-const assistanceLabel: Record<ReviewAssistance, string> = {
-  inspector: 'looked up', source: 'source checked', prior_disclosure: 'answer seen before', repeated_exposure: 'seen just now',
+const scaffoldLabels: Record<Extract<ScaffoldKind, string>, string> = {
+  inspector: 'looked up', source: 'source checked', solution_before: 'answer seen before', shown_again: 'seen just now',
+  cue: 'part of the question', solution: 'answer shown', sound_above: 'sound shown', meaning_beside: 'meaning shown',
+  card_front: 'front of the card',
 };
+const scaffoldLabel = (kind: ScaffoldKind) => typeof kind === 'string' ? scaffoldLabels[kind] : kind.package;
 // Practice the learner chose is admitted as source-assisted: they picked it with its answer in view, before any source opens.
-function assistanceReason(kind: ReviewAssistance, mode: ReviewMode): string {
-  if (kind !== 'source') return assistanceLabel[kind];
+function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string {
+  if (kind !== 'source') return scaffoldLabel(kind);
   switch (mode.kind) {
     case 'collection_practice': return 'chosen by you';
     case 'authored_practice': return 'your own Material';
     case 'continuous': case 'finite': case 'practice': case 'target_practice': case 'calibration': case 'assessment':
-      return assistanceLabel[kind];
+      return scaffoldLabel(kind);
   }
 }
 
@@ -375,7 +378,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const active = scope.current;
     try {
       // Persist changed retrieval conditions before opening any source content.
-      const marked = await mutate({ kind: 'assistance', encounterId: encounter.id, assistance: 'source' });
+      const marked = await mutate({ kind: 'scaffold', encounterId: encounter.id, scaffold: 'source' });
       if (!marked || scope.current !== active) return;
       const result = await client.returnReviewSource(value.id, encounter.id);
       if (active && scope.current === active) {
@@ -694,8 +697,8 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.correction ? <Row>
               <Button label={`Keep ${ratingLabel(encounter.kept ?? [])}`} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
             </Row> : null}
-            {encounter.conditions.assistance.length ? <Text testID="review-assistance" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.assistance
-              .map(kind => assistanceReason(kind, session.mode)))].join(' · ')}</Text> : null}
+            {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.scaffolds
+              .map(kind => scaffoldReason(kind, session.mode)))].join(' · ')}</Text> : null}
             {saving}{saveFailure}
             {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />

@@ -419,9 +419,9 @@ fn review_source_return_uses_admitted_anchor_after_material_source_edit() {
     mutate(
         &mut runtime,
         &started["commit"]["session"],
-        "source-assistance",
-        "assistance",
-        json!({"encounterId":encounter_id,"assistance":"source"}),
+        "source-scaffolds",
+        "scaffolds",
+        json!({"encounterId":encounter_id,"scaffold":"source"}),
     );
     content["source"] = Value::Null;
     call(

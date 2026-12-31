@@ -52,9 +52,9 @@ test('visible unsaved source words use canonical Practice and retain their exact
     if (session.mode.kind !== 'target_practice' || !session.encounter)
       throw new Error('Visible words must admit a canonical session with an encounter');
     expect(session.mode.items).toHaveLength(4);
-    expect(session.mode.assistance).toEqual(['source']);
+    expect(session.mode.scaffolds).toEqual(['source']);
     expect(session.mode.items.every(item => item.capabilities.length > 0 && item.source?.sourceId === opened.source.id)).toBe(true);
-    expect(session.encounter.conditions.assistance).toContain('source');
+    expect(session.encounter.conditions.scaffolds).toContain('source');
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link } = testedLink(session.encounter);
     // Suspending source work and calibrating another scope must not replace its queue.

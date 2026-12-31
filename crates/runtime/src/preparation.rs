@@ -305,12 +305,12 @@ impl Runtime {
                     encounter.id == encounter_id
                         && encounter
                             .conditions
-                            .assistance
-                            .contains(&mlearn_core::ReviewAssistance::Source)
+                            .scaffolds
+                            .contains(&mlearn_core::history::ScaffoldKind::Source)
                 }) {
                     return Err(Failure::Protocol(
                         "invalid_review",
-                        "Record source assistance for the current Review encounter before returning".into(),
+                        "Record source scaffolds for the current Review encounter before returning".into(),
                     ));
                 }
                 let anchor = self

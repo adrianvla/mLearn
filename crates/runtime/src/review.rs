@@ -124,11 +124,8 @@ impl Runtime {
                         fingerprint,
                     )?;
                 }
-                ReviewMode::TargetPractice { items, assistance } => {
-                    self.validate_target_practice(
-                        items,
-                        assistance.as_deref().unwrap_or_default(),
-                    )?;
+                ReviewMode::TargetPractice { items, scaffolds } => {
+                    self.validate_target_practice(items, scaffolds.as_deref().unwrap_or_default())?;
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -217,7 +214,7 @@ impl Runtime {
             ReviewCommand::Submit { .. }
             | ReviewCommand::Reveal { .. }
             | ReviewCommand::Delivery { .. }
-            | ReviewCommand::Assistance { .. }
+            | ReviewCommand::Scaffold { .. }
             | ReviewCommand::Undo { .. }
             | ReviewCommand::Correct { .. }
             | ReviewCommand::MixUp { .. }
@@ -292,8 +289,8 @@ impl Runtime {
                         fingerprint,
                     )?;
                 }
-                ReviewMode::TargetPractice { items, assistance } => {
-                    self.validate_target_practice(items, assistance.as_deref().unwrap_or_default())?
+                ReviewMode::TargetPractice { items, scaffolds } => {
+                    self.validate_target_practice(items, scaffolds.as_deref().unwrap_or_default())?
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -424,12 +421,12 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::TargetPractice { items, assistance } => {
+                ReviewMode::TargetPractice { items, scaffolds } => {
                     return self
                         .run_target_practice(
                             &store,
                             items,
-                            assistance.as_deref().unwrap_or_default(),
+                            scaffolds.as_deref().unwrap_or_default(),
                             &[],
                         )
                         .map(Some);
@@ -445,7 +442,7 @@ impl ReviewWork {
                         .run_target_practice(
                             &store,
                             &[item],
-                            &[mlearn_core::ReviewAssistance::Source],
+                            &[mlearn_core::history::ScaffoldKind::Source],
                             &[],
                         )
                         .map(Some);
@@ -497,7 +494,7 @@ impl ReviewWork {
         let item = store
             .review_collection_candidate(session)
             .map_err(storage_failure)?;
-        let source = [mlearn_core::ReviewAssistance::Source];
+        let source = [mlearn_core::history::ScaffoldKind::Source];
         let items = item.as_slice();
         if items.is_empty() {
             return Ok(Some(Vec::new()));

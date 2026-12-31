@@ -1,5 +1,6 @@
 #[path = "support/review.rs"]
 pub mod support;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{
     history::{self, KnowledgeState},
     *,
@@ -159,7 +160,7 @@ fn pause_interrupts_only_nonterminal_audio_and_resume_retains_exact_conditions()
 }
 
 #[test]
-fn audio_replay_and_assistance_never_become_unassisted_assessment() {
+fn audio_replay_and_help_never_become_unhelped_assessment() {
     // Given an audio encounter whose actual delivery is interrupted then replayed.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -200,7 +201,7 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
             .as_ref()
             .unwrap()
             .conditions
-            .exposure_count,
+            .times_shown,
         2
     );
     assert!(
@@ -209,8 +210,8 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::RepeatedExposure)
+            .scaffolds
+            .contains(&ScaffoldKind::ShownAgain)
     );
     let session = reveal(&mut store, &session, "reveal");
     // When the learner self-reports Fluent after replay.
@@ -294,8 +295,8 @@ fn unfinished_disclosure_survives_switching_sessions() {
             .as_ref()
             .unwrap()
             .conditions
-            .assistance
-            .contains(&ReviewAssistance::PriorDisclosure)
+            .scaffolds
+            .contains(&ScaffoldKind::SolutionBefore)
     );
     // Then the unfinished task remains exact.
     assert_eq!(store.review_sessions().unwrap().len(), 2);

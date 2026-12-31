@@ -160,11 +160,11 @@ impl ProfileStore {
                 u32::try_from(admissions.len())
                     .map_err(|error| StorageError::Invalid(error.to_string()))?
             }
-            ReviewMode::TargetPractice { items, assistance } => {
+            ReviewMode::TargetPractice { items, scaffolds } => {
                 crate::review_target_practice::admit(
                     &tx,
                     items,
-                    assistance.as_deref().unwrap_or_default(),
+                    scaffolds.as_deref().unwrap_or_default(),
                     admissions,
                 )?
             }
@@ -252,7 +252,7 @@ impl ProfileStore {
             )),
             ReviewCommand::Reveal { .. }
             | ReviewCommand::Delivery { .. }
-            | ReviewCommand::Assistance { .. }
+            | ReviewCommand::Scaffold { .. }
             | ReviewCommand::Submit { .. }
             | ReviewCommand::Undo { .. }
             | ReviewCommand::Correct { .. }
@@ -287,7 +287,7 @@ impl ProfileStore {
             | ReviewCommand::CaptureResponse { mutation, .. }
             | ReviewCommand::Reveal { mutation, .. }
             | ReviewCommand::Delivery { mutation, .. }
-            | ReviewCommand::Assistance { mutation, .. }
+            | ReviewCommand::Scaffold { mutation, .. }
             | ReviewCommand::Submit { mutation, .. }
             | ReviewCommand::Undo { mutation }
             | ReviewCommand::Correct { mutation, .. }

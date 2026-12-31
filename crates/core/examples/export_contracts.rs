@@ -164,7 +164,7 @@ fn main() {
         ReviewMode::decl(),
         ReviewSessionState::decl(),
         ReviewDelivery::decl(),
-        ReviewAssistance::decl(),
+        history::ScaffoldKind::decl(),
         ReviewConditions::decl(),
         ReviewEncounter::decl(),
         ReviewSession::decl(),

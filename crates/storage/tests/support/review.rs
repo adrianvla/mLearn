@@ -123,7 +123,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
                     ability: Some("reading".into()),
                 },
             ],
-            supplied: vec![],
+            given_away: vec![],
             required_media: None,
             cue_writing: None,
             answer_writing: Vec::new(),
@@ -141,7 +141,7 @@ pub fn chosen(admission: Option<&ReviewAdmission>) -> Chosen {
     Chosen {
         admission: admission.cloned(),
         end: ReviewEnd::NothingHelps,
-        given: vec![],
+        given_away: vec![],
         releases: [("package".to_owned(), "1".to_owned())].into(),
         options: vec![history::PickOption {
             name: took.into(),

@@ -235,7 +235,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         const owner = scope.current;
         if (!owner || !result || !entry || busy || startingPractice.current === owner) return;
         const command = prepared ?? client.prepareReviewStart({
-            kind: 'target_practice', assistance: ['inspector'], items: [{
+            kind: 'target_practice', scaffolds: ['inspector'], items: [{
                 packageId, packageRevision: result.packageRevision, targetId: entry.item,
                 capabilities: [capability],
                 source: inspection.words.some(word => word.item === entry.item) ? inspection.sourceAnchor : null,

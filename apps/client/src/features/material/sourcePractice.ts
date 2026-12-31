@@ -61,5 +61,5 @@ export async function prepareSourcePractice(
     throw new Error('No eligible source words are available for Word Practice.');
   const items = await client.sourcePractice(packageId, packageRevision, selected, signal);
   if (signal.aborted) throw new Error('Word Practice preparation stopped.');
-  return client.prepareReviewStart({ kind: 'target_practice', items, assistance: ['source'] });
+  return client.prepareReviewStart({ kind: 'target_practice', items, scaffolds: ['source'] });
 }

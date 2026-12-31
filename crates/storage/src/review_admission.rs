@@ -1,6 +1,7 @@
 use crate::StorageError;
 use crate::events::{Names, was_just_shown};
 use crate::material_validation::bounded;
+use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{
     history::{EventId, LinkEnd},
     *,
@@ -171,7 +172,7 @@ pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, Stora
     let mut given = BTreeSet::new();
     for open in statement.query_map([now - FRESH], |row| row.get::<_, String>(0))? {
         let encounter: ReviewEncounter = serde_json::from_str(&open?)?;
-        given.extend(encounter.supplied);
+        given.extend(encounter.given_away);
     }
     Ok(given.into_iter().collect())
 }
@@ -198,13 +199,13 @@ pub(crate) fn admit(
         ));
         let mut conditions = ReviewConditions {
             revealed: false,
-            exposure_count: 1,
-            assistance: match &session.mode {
-                ReviewMode::TargetPractice { assistance, .. } => {
-                    assistance.clone().unwrap_or_default()
+            times_shown: 1,
+            scaffolds: match &session.mode {
+                ReviewMode::TargetPractice { scaffolds, .. } => {
+                    scaffolds.clone().unwrap_or_default()
                 }
                 ReviewMode::CollectionPractice { .. } | ReviewMode::AuthoredPractice { .. } => {
-                    vec![ReviewAssistance::Source]
+                    vec![ScaffoldKind::Source]
                 }
                 ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
@@ -239,9 +240,7 @@ pub(crate) fn admit(
             }
         };
         if is_helped {
-            conditions
-                .assistance
-                .push(ReviewAssistance::PriorDisclosure);
+            conditions.scaffolds.push(ScaffoldKind::SolutionBefore);
         }
         let is_own_card = session.mode.is_scheduled() && value.subject.material().is_some();
         let shown_task = value.task.as_ref().filter(|task| {
@@ -262,7 +261,7 @@ pub(crate) fn admit(
             answer: None,
             answer_writing: Vec::new(),
             targets: value.probe.targets.clone(),
-            supplied: value.probe.supplied.clone(),
+            given_away: value.probe.given_away.clone(),
             required_media: value.probe.required_media.clone(),
             source: value.source.clone(),
             conditions,
@@ -277,7 +276,7 @@ pub(crate) fn admit(
             kept: None,
         };
         db.execute(
-            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given,asked_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given_away,asked_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
                 id.0,
                 session.id.0,

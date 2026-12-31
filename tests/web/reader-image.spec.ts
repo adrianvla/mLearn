@@ -465,12 +465,12 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   id: 'practice-encounter', workId: 'practice-work', targetId: start.mode.items[0].targetId,
                   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
                   probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
-                  requiredMedia: null, supplied: [], correction: false,
+                  requiredMedia: null, givenAway: [], correction: false,
                   targets: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].targetId}/meaning>sense`, ability: 'package:meaning' }],
                   task: { responseSpec: { kind: 'self_report' },
                     attribution: 'Fixture package', limitations: 'Recall only' },
-                  conditions: { revealed: false, exposureCount: 1, assistance: ['source'], delivery: 'not_required' },
+                  conditions: { revealed: false, timesShown: 1, scaffolds: ['source'], delivery: 'not_required' },
                 } };
               if (losePracticeReceipt) {
                 losePracticeReceipt = false;
@@ -746,7 +746,7 @@ test('source practice retries one frozen request and opens its actually admitted
   const starts = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'review'));
   expect(starts).toHaveLength(2);
   expect(starts[1]).toEqual(starts[0]);
-  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', assistance: ['source'], items: [{
+  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', scaffolds: ['source'], items: [{
     targetId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
       ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
   }] } } } });

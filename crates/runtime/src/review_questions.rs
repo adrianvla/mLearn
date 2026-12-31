@@ -65,7 +65,7 @@ fn asked(
         from = to + 1;
     }
     let given_by_cue = given_away(question.given_away(&ScaffoldKind::Cue));
-    let answer_supplied = given_away(question.given_away(&ScaffoldKind::Solution));
+    let solution_gives_away = given_away(question.given_away(&ScaffoldKind::Solution));
     let targets = question.parts.into_iter().map(|part| {
         let Need::Link(tested) = part.need else {
             return Err(Failure::Operation(
@@ -98,7 +98,7 @@ fn asked(
         answer: text(&question.answer),
         answer_writing,
         targets: targets.collect::<Result<_, _>>()?,
-        supplied: given_by_cue,
+        given_away: given_by_cue,
         required_media: recording
             .filter(|_| plays)
             .map(|id| mlearn_core::AuthoredMediaId(id.into())),
@@ -107,7 +107,7 @@ fn asked(
         response_spec: question.response,
         stands_for: question.stands_for,
         question: question.task,
-        answer_supplied,
+        solution_gives_away,
         attribution: question.attribution,
         limitations: question.limitations,
     };

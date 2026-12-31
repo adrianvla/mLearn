@@ -368,7 +368,7 @@ pub(crate) fn record(
                 let c: ReviewConditions = serde_json::from_str(&conditions)?;
                 extra = Some(
                     serde_json::json!({"active":active,"assessed":value,
-                    "assisted":!c.assistance.is_empty(),"exposures":c.exposure_count})
+                    "assisted":!c.scaffolds.is_empty(),"timesShown":c.times_shown})
                     .to_string(),
                 );
             }
