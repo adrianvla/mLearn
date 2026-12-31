@@ -1,0 +1,72 @@
+/// <reference types="node" />
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import ts from 'typescript';
+import { keysOf, problems } from '../../../tools/texts/catalogue';
+import * as format from '../src/format';
+import { lengthened } from '../src/languages';
+import { quote, text, worded } from '../src/texts';
+
+/** What the compiler says about a few lines that use the catalogue. */
+const complaints = (lines: string) => {
+  const file = resolve('packages/texts/tests/written.ts');
+  const options: ts.CompilerOptions = { strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler, resolveJsonModule: true, types: [] };
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists } = host;
+  host.fileExists = name => name === file || fileExists(name);
+  host.getSourceFile = (name, target) => name === file
+    ? ts.createSourceFile(name, `import { quote, text } from '../src/texts';\n${lines}`, target) : getSourceFile(name, target);
+  const program = ts.createProgram([file], options, host);
+  return ts.getPreEmitDiagnostics(program).map(found => `${found.file?.fileName.split('/').pop()}: ${ts.flattenDiagnosticMessageText(found.messageText, ' ')}`);
+};
+
+test('a wrong key, and a missing, extra or wrongly typed variable do not compile, and the same lines written right do', () => {
+  assert.deepEqual(complaints(`text('dialog.close'); text('source.page', { page: 3 }); text('reading.hide', { reading: quote('はし', 'ja') });
+    text('source.continue', { title: text('inspector.name') });`), []);
+  for (const wrong of ["text('dialog.shut')", "text('source.page')", "text('source.page', {})", "text('source.page', { page: 3, of: 9 })",
+    "text('source.page', { page: '3' })", "text('reading.hide', { reading: 'はし' })", "text('dialog.close', { page: 3 })"])
+    assert.equal(complaints(wrong).length, 1, wrong);
+});
+
+const entries = { one: '{count:number} entry', other: '{count:number} entries' };
+const russian = { one: '{count:number} запись', few: '{count:number} записи', many: '{count:number} записей', other: '{count:number} записи' };
+test('the generator refuses a plural that lacks a form its language needs, and takes the whole one', () => {
+  assert.deepEqual(problems({ 'knowledge.entries': entries }, { ru: { 'knowledge.entries': { text: russian, en: entries } } }), []);
+  const { few: _, ...short } = russian;
+  assert.deepEqual(problems({ 'knowledge.entries': entries }, { ru: { 'knowledge.entries': { text: short, en: entries } } }),
+    ['ru.json: knowledge.entries needs the form "few" in ru.']);
+  assert.match(problems({ 'knowledge.entries': { ...entries, few: 'x' } }, {})[0] ?? '', /has the form "few", which en does not use/);
+});
+test('the generator refuses a variable of an unknown type, a translation with other variables and one of an older text', () => {
+  assert.match(problems({ 'watch.at': 'At {time:clock}' }, {})[0] ?? '', /\{time:clock\} is no variable/);
+  assert.match(problems({ 'watch.at': 'At {at:time}' }, { de: { 'watch.at': { text: 'Um {time:time}', en: 'At {at:time}' } } })[0] ?? '', /other variables/);
+  assert.match(problems({ 'watch.at': 'At {at:time}' }, { de: { 'watch.at': { text: 'Um {at:time}', en: 'From {at:time}' } } })[0] ?? '', /changed since/);
+  assert.match(keysOf({ 'knowledge.entries': entries }), /'knowledge\.entries': \{ readonly count: Values\['number'\] \}/);
+});
+
+test('numbers, lists, plurals and moments follow the language of the interface', () => {
+  assert.equal(format.number('en', 13108), '13,108');
+  assert.equal(format.number('de', 13108), '13.108');
+  assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
+  assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
+  const now = Date.UTC(2026, 11, 31, 12);
+  assert.deepEqual([0, 1, 3, 15].map(days => format.ago('en', now - days * 86_400_000, now)), ['today', 'yesterday', '3 days ago', '2 weeks ago']);
+  assert.deepEqual([65_000, 3_725_000].map(ms => format.duration('en', ms)), ['1:05', '1:02:05']);
+  assert.deepEqual([900, 25_300_000, 1_540_000_000].map(size => format.bytes('en', size)), ['900 byte', '25 MB', '1.5 GB']);
+});
+
+test('a quotation keeps its place and its writing, also inside another text', () => {
+  const hide = text('reading.hide', { reading: quote('はし', 'ja') });
+  assert.deepEqual(worded('en', hide), { text: 'Hide reading annotation: はし', written: [{ from: 25, to: 31, writing: 'ja' }] });
+  assert.deepEqual(worded('en', text('source.continue', { title: hide })).written, [{ from: 34, to: 40, writing: 'ja' }]);
+  assert.deepEqual(worded('en', text('source.continue', { title: 'Война и мир' })).written, []);
+});
+test('a text without a translation is in English, and the long language shows every text it knows', () => {
+  assert.equal(worded('ru', text('dialog.close')).text, 'Close');
+  assert.equal(worded('xx-long', text('dialog.close')).text, '⟦Ćlöšé~~⟧');
+  assert.equal(worded('xx-long', text('source.page', { page: 1200 })).text, '⟦Påĝé 1,200~~⟧');
+  assert.ok(lengthened('Reveal reading annotation').length >= 25 * 1.4);
+  assert.equal(worded('xx-long', 'Not moved yet').text, 'Not moved yet');
+});

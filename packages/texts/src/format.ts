@@ -1,0 +1,47 @@
+import type { Language } from './languages';
+
+/** The only place that asks the system how a language writes a number, a date or a list. */
+const kept = new Map<string, unknown>();
+function keep<T>(language: Language, name: string, make: (tag: string) => T): T {
+  const id = `${language} ${name}`;
+  if (!kept.has(id)) kept.set(id, make(language === 'xx-long' ? 'en' : language));
+  return kept.get(id) as T;
+}
+const numbers = (language: Language, name: string, options: Intl.NumberFormatOptions) =>
+  keep(language, name, tag => new Intl.NumberFormat(tag, options));
+const dates = (language: Language, name: string, options: Intl.DateTimeFormatOptions) =>
+  keep(language, name, tag => new Intl.DateTimeFormat(tag, options));
+
+export const plural = (language: Language, count: number) => keep(language, 'plural', tag => new Intl.PluralRules(tag)).select(count);
+export const number = (language: Language, value: number) => numbers(language, 'number', {}).format(value);
+/** `value` is a share: 0.5 is 50 %. */
+export const percent = (language: Language, value: number) => numbers(language, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value);
+const sizes = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+export function bytes(language: Language, value: number): string {
+  const step = Math.min(sizes.length - 1, value < 1 ? 0 : Math.floor(Math.log10(value) / 3));
+  return numbers(language, sizes[step]!, { style: 'unit', unit: sizes[step], unitDisplay: 'short', maximumFractionDigits: step > 2 ? 1 : 0 }).format(value / 1000 ** step);
+}
+/** A length of time in ms, as a player shows it: 1:05 or 1:02:05. */
+export function duration(language: Language, value: number): string {
+  const whole = Math.max(0, Math.floor(value / 1000));
+  const two = (part: number) => numbers(language, 'two digits', { minimumIntegerDigits: 2, useGrouping: false }).format(part);
+  const [hours, minutes, seconds] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+  return hours ? `${number(language, hours)}:${two(minutes)}:${two(seconds)}` : `${number(language, minutes)}:${two(seconds)}`;
+}
+const day = { year: 'numeric', month: 'short', day: 'numeric' } as const, clock = { hour: 'numeric', minute: '2-digit' } as const;
+export const date = (language: Language, at: number) => dates(language, 'date', day).format(at);
+export const datetime = (language: Language, at: number) => dates(language, 'datetime', { ...day, ...clock }).format(at);
+export const time = (language: Language, at: number) => dates(language, 'time', clock).format(at);
+export const month = (language: Language, at: number) => dates(language, 'month', { year: 'numeric', month: 'long' }).format(at);
+const spans = [['year', 365], ['month', 30], ['week', 7], ['day', 1]] as const;
+/** How long ago a moment was, in whole days: today, yesterday, 3 days ago. */
+export function ago(language: Language, at: number, now: number): string {
+  const days = Math.max(0, Math.floor((now - at) / 86_400_000));
+  const [unit, length] = spans.find(([, least]) => days >= least * (least === 1 ? 1 : 2)) ?? spans[3];
+  return keep(language, 'ago', tag => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })).format(-Math.floor(days / length), unit);
+}
+/** Where the items of a list stand, and what stands between them. */
+export const list = (language: Language, items: readonly string[]) =>
+  keep(language, 'list', tag => new Intl.ListFormat(tag, { style: 'long', type: 'conjunction' })).formatToParts(items);
+/** The name of a language in that language. */
+export const endonym = (tag: string): string => new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;

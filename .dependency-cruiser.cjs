@@ -2,7 +2,7 @@
 // A layer imports only from layers to its left. host is isolated: only bootstrap,
 // the composition root, wires it in. Existing violations are recorded in
 // .dependency-cruiser-known-violations.json; only new ones fail (npm run check:deps).
-const tokens = '^packages/(theme|contracts)/';
+const tokens = '^packages/(theme|contracts|texts)/';
 const primitives = '^packages/ui/src/primitives/';
 const components = '^packages/ui/src/(?!primitives/)';
 const features = '^apps/client/src/features/';
@@ -13,7 +13,7 @@ const bootstrap = '^apps/client/src/bootstrap/';
 module.exports = {
   forbidden: [
     { name: 'tokens-are-the-base', severity: 'error',
-      comment: 'Tokens (theme, generated contracts) depend on no UI or app layer.',
+      comment: 'Tokens (theme, texts, generated contracts) depend on no UI or app layer.',
       from: { path: tokens }, to: { path: `^packages/(ui|runtime-client)/|^apps/` } },
     { name: 'primitives-below-components', severity: 'error',
       comment: 'Primitives build on tokens only, never on components or the app.',

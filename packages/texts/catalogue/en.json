@@ -1,0 +1,36 @@
+{
+  "control.choose": "Select",
+  "dialog.close": "Close",
+  "failure.details": "Details",
+  "image.loading": "Loading image…",
+  "image.magnifier": "Source image magnifier",
+  "inspector.close": "Close {panel:text}",
+  "inspector.name": "Inspector",
+  "inspector.open": "Inspect",
+  "keyboard.done": "Done",
+  "pdf.originalPage": "Original PDF page {page:number}",
+  "reading.hide": "Hide reading annotation: {reading:quote}",
+  "reading.reveal": "Reveal reading annotation",
+  "review.grade.easy": {
+    "text": "Easy",
+    "note": "The name of a grade. It stands in a quarter of a phone’s width, about 80 px, so choose a short word: a longer one breaks inside its button."
+  },
+  "review.grade.fluent": {
+    "text": "Fluent",
+    "note": "The name of a grade. It stands in a quarter of a phone’s width, about 80 px, so choose a short word: a longer one breaks inside its button."
+  },
+  "review.grade.missed": {
+    "text": "Missed",
+    "note": "The name of a grade. It stands in a quarter of a phone’s width, about 80 px, so choose a short word: a longer one breaks inside its button."
+  },
+  "review.grade.struggled": {
+    "text": "Struggled",
+    "note": "The name of a grade. It stands in a quarter of a phone’s width, about 80 px, so choose a short word: a longer one breaks inside its button."
+  },
+  "sheet.collapse": "Collapse {panel:text}",
+  "sheet.expand": "Expand {panel:text}",
+  "source.continue": "Continue {title:text}",
+  "source.page": "Page {page:number}",
+  "source.pageRecognized": "Page {page:number}, text recognized",
+  "source.read": "Read {excerpt:text}"
+}

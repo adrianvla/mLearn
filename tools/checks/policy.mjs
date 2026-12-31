@@ -151,3 +151,60 @@ export function checkSource(filename, source) {
   visit(ast);
   return errors;
 }
+
+const seen = /^(?:children|label|title|why|text|caption|placeholder|description|message|hint|detail|heading|tooltip|notice|meta|empty|accessibility(?:Label|Hint)|aria-label|\w+(?:Label|Hint|Title|Message))$/;
+const unseen = /^(?:testID|key|id|nativeID|style|className|variant|tone|size|icon|role|href|pathname|d)$/;
+const isWord = text => /\p{L}{2}/u.test(text);
+const isSentence = text => /^\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,;:]? \p{L}{2,}/u.test(text);
+
+/** What still stands outside the catalogue of packages/texts: texts in JSX, texts in strings, and values written by the
+ * system's own formats. Logs, thrown errors, comparisons, types, styles, ids and the developer folder are no texts of the interface. */
+export function countTexts(filename, source) {
+  const file = filename.replaceAll('\\', '/');
+  const count = { jsx: 0, strings: 0, formats: 0 };
+  if (file.includes('/developer/')) return count;
+  const interfaceText = /^(?:apps\/client|packages\/ui|packages\/runtime-client)\//.test(file);
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const nameOf = node => node.name?.getText(ast).replace(/^['"]|['"]$/g, '') ?? '';
+  /** `true`: a place that is shown. `false`: one that is not. `undefined`: the text has to say it itself. */
+  const isShown = node => {
+    for (let child = node, up = node.parent; up; child = up, up = up.parent) {
+      if (ts.isParenthesizedExpression(up) || ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isJsxExpression(up) || ts.isTemplateSpan(up) || ts.isTemplateExpression(up)) continue;
+      if (ts.isConditionalExpression(up)) { if (up.condition === child) return false; continue; }
+      if (ts.isBinaryExpression(up)) {
+        if (/^(?:[=!]==?|[<>]=?|in)$/.test(up.operatorToken.getText(ast))) return false;
+        continue;
+      }
+      if (ts.isJsxAttribute(up) || ts.isPropertyAssignment(up)) return up.name === child || unseen.test(nameOf(up)) ? false : seen.test(nameOf(up)) || undefined;
+      if (ts.isJsxElement(up) || ts.isJsxFragment(up)) return true;
+      if (ts.isCaseClause(up) || ts.isElementAccessExpression(up) || ts.isTypeNode(up) || ts.isImportDeclaration(up) || ts.isExportDeclaration(up)) return false;
+      if (ts.isNewExpression(up) && /Error$/.test(up.expression.getText(ast))) return false;
+      if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|require|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
+      return undefined;
+    }
+    return undefined;
+  };
+  const inStyles = node => { for (let up = node.parent; up; up = up.parent) if (ts.isCallExpression(up) && up.expression.getText(ast) === 'StyleSheet.create' || ts.isJsxAttribute(up) && nameOf(up) === 'style') return true; return false; };
+  const visit = node => {
+    if (file !== 'packages/texts/src/format.ts' && ts.isPropertyAccessExpression(node)
+      && (node.expression.getText(ast) === 'Intl' && !ts.isTypeNode(node.parent) || /^toLocale(?:Date|Time)?String$/.test(node.name.text))) count.formats += 1;
+    if (interfaceText) {
+      if (ts.isJsxText(node) && /\p{L}/u.test(node.text)) count.jsx += 1;
+      if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) && !ts.isTemplateSpan(node.parent)) {
+        const words = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map(span => span.literal.text)].join(' x ') : node.text;
+        const shown = isWord(words.replaceAll(' x ', ' ')) ? isShown(node) : false;
+        if ((shown || shown === undefined && isSentence(words)) && !inStyles(node)) count.strings += 1;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return count;
+}
+
+/** The count may only fall, and every fall is kept: a text that comes back would otherwise go unseen. */
+export function textsRatchet(found, kept) {
+  return Object.keys(kept).flatMap(kind => found[kind] > kept[kind]
+    ? [`${found[kind]} ${kind} outside the text catalogue, ${kept[kind]} were left. Give the new text a key in packages/texts/catalogue/en.json.`]
+    : found[kind] < kept[kind] ? [`Only ${found[kind]} ${kind} are left outside the text catalogue. Keep it: node tools/checks/architecture.mjs --keep`] : []);
+}

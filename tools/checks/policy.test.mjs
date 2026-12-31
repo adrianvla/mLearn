@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSource } from './policy.mjs';
+import { checkSource, countTexts, textsRatchet } from './policy.mjs';
 
 const feature = 'apps/client/src/features/welcome/WelcomeScreen.tsx';
 const blocked = [
@@ -188,4 +188,27 @@ test('inline star geometry is an inert theme-free rendering boundary, not anothe
   'const theme=require("./PronunciationReading");',
  ]) assert.ok(checkSource(file,source).length,source);
  assert.ok(checkSource('packages/ui/src/StarEscape.web.tsx','const A=()=> <svg><path/></svg>;').length);
+});
+
+const counted = source => countTexts('apps/client/src/features/watch/WatchScreen.tsx', source);
+test('a text outside the catalogue is counted wherever a person could read it', () => {
+  for (const [source, count] of [
+    ['const a = <Text>Saved</Text>;', { jsx: 1, strings: 0, formats: 0 }],
+    ['const a = <Button label="Retry" />;', { jsx: 0, strings: 1, formats: 0 }],
+    ["const a = <Text>{open ? 'hide' : 'show'}</Text>;", { jsx: 0, strings: 2, formats: 0 }],
+    ["setNotice('Capture cancelled.');", { jsx: 0, strings: 1, formats: 0 }],
+    ['const a = { label: `Page ${page}` };', { jsx: 0, strings: 1, formats: 0 }],
+    ['const a = count.toLocaleString() + new Intl.NumberFormat().format(2);', { jsx: 0, strings: 0, formats: 2 }],
+  ]) assert.deepEqual(counted(source), count, source);
+});
+test('logs, thrown errors, ids, routes, comparisons, styles and keys of the catalogue are not counted', () => {
+  for (const source of ["console.info('Watch opened a film');", "throw new Error('No provider is there');", '<View testID="Watch-screen" />;', '<Tabs.Screen name="index" />;',
+    "if (state === 'Not ready yet') stop();", "StyleSheet.create({ a: { fontFamily: 'Helvetica Neue' } });", "const a = <Button label={text('dialog.close')} />;", "type A = 'Known' | 'Not Known';"])
+    assert.deepEqual(counted(source), { jsx: 0, strings: 0, formats: 0 }, source);
+  assert.deepEqual(countTexts('packages/texts/src/format.ts', 'new Intl.ListFormat();'), { jsx: 0, strings: 0, formats: 0 });
+});
+test('the count of texts outside the catalogue can neither rise nor fall unseen', () => {
+  assert.deepEqual(textsRatchet({ jsx: 3, strings: 5 }, { jsx: 3, strings: 5 }), []);
+  assert.match(textsRatchet({ jsx: 4, strings: 5 }, { jsx: 3, strings: 5 })[0], /^4 jsx outside the text catalogue, 3 were left/);
+  assert.match(textsRatchet({ jsx: 3, strings: 4 }, { jsx: 3, strings: 5 })[0], /^Only 4 strings are left/);
 });
