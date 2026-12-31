@@ -5,6 +5,7 @@ import type { AuthoredMediaId, Material, MaterialContent, MaterialCreate, Materi
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { MaterialMedia } from './MaterialMedia';
 import { MaterialFields } from './MaterialFields';
+import { useAwaitedMedia } from './useAwaitedMedia';
 import { mediaImportOf, releaseStaged, type MaterialMediaHost, type StagedMedia } from './media';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -32,6 +33,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
   navigationPending = false, renderFrame }, ref) {
   const [draft, setDraft] = useState(initial);
   const [base, setBase] = useState(material);
+  const awaited = useAwaitedMedia(client, base);
   const [excluded, setExcluded] = useState(material?.excluded ?? false);
   const [pending, setPending] = useState(false);
   const [mediaPending, setMediaPending] = useState(false);
@@ -252,7 +254,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       if (key === 'phrase') setBoundStaged([]);
       setReceipt('');
     }} />
-    {authoredMedia ? <MaterialMedia key={base?.id ?? 'new'} host={authoredMedia} source={draft.source} base={base}
+    {authoredMedia ? <MaterialMedia key={base?.id ?? 'new'} host={authoredMedia} source={draft.source} base={base} awaited={awaited}
       attachments={draft.attachments} staged={staged} disabled={pending || !!retry || navigationPending}
       canBindAudio={draft.phrase.trim().length > 0} boundStaged={boundStaged}
       onBindStaged={(key, bound) => {

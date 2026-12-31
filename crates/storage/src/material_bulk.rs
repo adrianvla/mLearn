@@ -133,7 +133,8 @@ fn result_label(
     let (phrase,media,title): (Option<String>,Option<String>,Option<String>) = db.query_row(
         "SELECT json_extract(m.content,'$.phrase'),
          (SELECT json_extract(a.document,'$.name') FROM material_assets r
-          JOIN authored_media a ON a.id=r.media_id WHERE r.material_id=m.id ORDER BY r.media_id LIMIT 1),
+          JOIN (SELECT id,document FROM authored_media UNION ALL SELECT id,document FROM awaited_media) a
+          ON a.id=r.media_id WHERE r.material_id=m.id ORDER BY r.media_id LIMIT 1),
          json_extract(t.document,'$.summary.title')
          FROM collection_selection_entries e
          LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.item_id

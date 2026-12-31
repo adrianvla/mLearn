@@ -99,7 +99,7 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
     };
     pages(runtime, |entry, guard| {
         let mut files = Vec::new();
-        for asset in &entry.material.media {
+        for asset in entry.material.files() {
             let file = media_file(asset.kind, &asset.id.0, &asset.name);
             media
                 .entry(file.clone())
@@ -241,7 +241,7 @@ fn anki_note(
         })
         .unwrap_or_else(|| vec!["mlearn".to_owned()]);
     let mut references = String::new();
-    for asset in &entry.material.media {
+    for asset in entry.material.files() {
         let name = media_file(asset.kind, &asset.id.0, &asset.name);
         references.push_str(&match asset.kind {
             MaterialMediaKind::Image => format!("<img src=\"{name}\">"),

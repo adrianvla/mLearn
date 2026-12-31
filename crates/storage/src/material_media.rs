@@ -65,6 +65,47 @@ pub(crate) fn read_media(
     Ok(serde_json::from_str(&json)?)
 }
 
+/// Media that an item uses, and whether its file is on this device.
+pub(crate) fn attached_media(
+    db: &Connection,
+    id: &AuthoredMediaId,
+) -> Result<(AuthoredMedia, bool), StorageError> {
+    let (json, is_here): (String, bool) = db.query_row(
+        "SELECT document,1 FROM authored_media WHERE id=?1
+         UNION ALL SELECT document,0 FROM awaited_media WHERE id=?1",
+        [&id.0],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok((serde_json::from_str(&json)?, is_here))
+}
+
+/// Keeps what another device says about the files of an item it sent, until they arrive.
+pub(crate) fn await_media(
+    db: &Connection,
+    content: &MaterialContent,
+    sent: &[AuthoredMedia],
+) -> Result<(), StorageError> {
+    for attachment in &content.attachments {
+        let Some(media) = sent.iter().find(|media| media.id == attachment.media_id) else {
+            continue;
+        };
+        bounded(&media.id.0, 512)?;
+        bounded(&media.name, 2048)?;
+        bounded(&media.mime_type, 256)?;
+        if media.byte_length == 0
+            || media.name.chars().any(|c| c.is_control() || c == '/' || c == '\\')
+        {
+            return Err(StorageError::Invalid("Invalid media description".into()));
+        }
+        db.execute(
+            "INSERT OR IGNORE INTO awaited_media(id,document) SELECT ?1,?2
+             WHERE NOT EXISTS(SELECT 1 FROM authored_media WHERE id=?1)",
+            params![media.id.0, serde_json::to_string(media)?],
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn replace_references(
     db: &Connection,
     id: &str,
@@ -72,7 +113,7 @@ pub(crate) fn replace_references(
 ) -> Result<(), StorageError> {
     // Check before deleting; the enclosing write transaction makes both changes atomic.
     for attachment in &content.attachments {
-        let media = read_media(db, &attachment.media_id)?;
+        let (media, _) = attached_media(db, &attachment.media_id)?;
         if attachment.audio_binding.is_some() && media.kind != MaterialMediaKind::Audio {
             return Err(StorageError::Invalid(
                 "Only audio can bind a Review target".into(),
@@ -99,8 +140,30 @@ pub(crate) fn replace_references(
 
 impl ProfileStore {
     pub fn register_authored_media(&mut self, media: &AuthoredMedia) -> Result<(), StorageError> {
-        register_media(&self.connection, media)?;
-        self.apply_held()
+        let tx = self.connection.transaction()?;
+        register_media(&tx, media)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The files that items here use and another device still has to send.
+    pub fn awaited_media(&self) -> Result<Vec<AuthoredMedia>, StorageError> {
+        let mut statement = self.connection.prepare(
+            "SELECT document FROM awaited_media a
+             WHERE EXISTS(SELECT 1 FROM material_assets r WHERE r.media_id=a.id) ORDER BY id",
+        )?;
+        statement
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|row| Ok(serde_json::from_str(&row?)?))
+            .collect()
+    }
+
+    pub fn awaits_media(&self, id: &AuthoredMediaId) -> Result<bool, StorageError> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM awaited_media WHERE id=?1)",
+            [&id.0],
+            |r| r.get(0),
+        )?)
     }
 
     pub fn find_authored_media(
@@ -186,5 +249,12 @@ pub(crate) fn register_media(db: &Connection, media: &AuthoredMedia) -> Result<(
         "INSERT INTO authored_media(id,document) VALUES(?1,?2)",
         params![media.id.0, encoded],
     )?;
+    if db.execute("DELETE FROM awaited_media WHERE id=?1", [&media.id.0])? > 0 {
+        // Its items can be asked in more ways now.
+        db.execute(
+            "UPDATE collection_revision SET revision=revision+1 WHERE id=1",
+            [],
+        )?;
+    }
     Ok(())
 }

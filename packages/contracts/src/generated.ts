@@ -627,7 +627,11 @@ export type MaterialContent = { packageId: string, targetId: string | null, pack
  */
 sense: Meaning | null, phrase: string, sound: string, meaning: string, context: string, notes: string, examples: Array<string>, source: SourceAnchor | null, attachments: Array<MaterialAttachment>, };
 
-export type Material = { id: MaterialId, revision: number, excluded: boolean, content: MaterialContent, media: Array<AuthoredMedia>, };
+export type Material = { id: MaterialId, revision: number, excluded: boolean, content: MaterialContent, media: Array<AuthoredMedia>,
+/**
+ * Those of `media` whose files another device still has to send.
+ */
+awaited?: Array<AuthoredMediaId>, };
 
 export type MaterialCreate = { commandId: string, content: MaterialContent, distinct: boolean, mediaImports?: Array<MaterialMediaImport>, };
 

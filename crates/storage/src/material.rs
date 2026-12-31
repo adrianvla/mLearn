@@ -10,9 +10,8 @@ use mlearn_core::{
     CaptureExclusion, MaterialCreate, MaterialEdit, MaterialEligibility, MaterialId,
     MaterialWriteResult,
 };
-use crate::devices::{EntryKind, append};
+use crate::devices::{EntryKind, append, put_payload};
 use rusqlite::{Connection, params};
-use serde_json::json;
 use sha2::{Digest, Sha256};
 
 impl ProfileStore {
@@ -94,7 +93,7 @@ pub(crate) fn create_in_transaction(
             );
             insert_material(tx, &id, &value, media)?;
             append(tx, EntryKind::MaterialPut, &command.command_id,
-                &json!({"id": id, "content": &*value, "excluded": false}), Some(format!("material:{id}").as_str()), None)?;
+                &put_payload(tx, &id, &value, false, None)?, Some(format!("material:{id}").as_str()), None)?;
             previous.item_id = Some(id);
             previous.revision = Some(1);
         }
@@ -179,7 +178,7 @@ pub(crate) fn update(
         match imported {
             Some(origin) => origin.journal(tx, &command.id.0, &value, command.excluded)?,
             None => append(tx, EntryKind::MaterialPut, &command.command_id,
-                &json!({"id": command.id, "content": &*value, "excluded": command.excluded}),
+                &put_payload(tx, &command.id.0, &value, command.excluded, None)?,
                 Some(format!("material:{}", command.id.0).as_str()), None)?,
         }
         let previous = Receipt {

@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const ASSET_BYTES: u64 = 128 * 1024 * 1024;
+pub(super) const ASSET_BYTES: u64 = 128 * 1024 * 1024;
 
 pub(super) fn same_bytes(first: &Path, second: &Path) -> Result<bool, Failure> {
     let second = match fs::File::open(second) {

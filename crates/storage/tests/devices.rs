@@ -1181,57 +1181,37 @@ fn edit_lost_to_offline_removal_is_listed_on_both_devices() {
 }
 
 #[test]
-fn item_with_a_picture_waits_for_its_file_without_stopping_later_changes() {
-    let (_dir, mut a, mut b, peer) = two();
-    let picture = AuthoredMedia {
-        id: AuthoredMediaId("picture".into()),
-        kind: MaterialMediaKind::Image,
-        name: "lantern.png".into(),
-        mime_type: "image/png".into(),
-        byte_length: 68,
-    };
-    a.register_authored_media(&picture).unwrap();
-    let plain = material_id(&admission(&mut a, "lantern"));
-    let mut content = a.material(&plain).unwrap().content;
-    content.phrase = "lantern with picture".into();
-    content.attachments = vec![MaterialAttachment {
-        media_id: picture.id.clone(),
-        segment: None,
-        audio_binding: None,
-    }];
-    let MaterialWriteResult::Saved { material, .. } = a
-        .create_material(&MaterialCreate {
-            command_id: "illustrated".into(),
-            distinct: true,
-            media_imports: vec![],
-            content,
-        })
-        .unwrap()
-    else {
-        panic!("item was not saved");
-    };
+fn an_item_with_a_picture_appears_at_once_and_names_the_file_that_is_missing() {
+    let (dir, mut a, mut b, peer) = two();
+    a.register_authored_media(&picture()).unwrap();
+    let id = material_id(&admission(&mut a, "lantern"));
+    illustrate(&mut a, &id, "illustrated", true);
     tap(&mut a, "after", "after", NOW * 1000, Said::Known);
     send(&a, &mut b, &peer);
 
-    assert_eq!(
-        state(&b, "after"),
-        KnowledgeState::Known,
-        "a change behind the picture was lost"
-    );
-    let waiting = b.device_conflicts().unwrap();
-    assert_eq!(waiting.len(), 1, "{waiting:?}");
-    assert_eq!(
-        (waiting[0].kind, waiting[0].reason),
-        (
-            DeviceConflictKind::Material,
-            DeviceConflictReason::Unavailable
-        )
-    );
-
-    // The file arrives on this device: the waiting item appears whole and is no longer listed.
-    b.register_authored_media(&picture).unwrap();
-    assert_eq!(b.material(&material.id).unwrap().content, material.content);
+    assert_eq!(state(&b, "after"), KnowledgeState::Known);
     assert!(b.device_conflicts().unwrap().is_empty());
+    let here = b.material(&id).unwrap();
+    assert_eq!(here.content, a.material(&id).unwrap().content);
+    assert_eq!(here.awaited, [picture().id]);
+    assert_eq!(here.media, [picture()]);
+    assert_eq!(b.awaited_media().unwrap(), [picture()]);
+    // A backup lists only files that are here.
+    assert!(b.all_authored_media().unwrap().is_empty());
+
+    // It can be edited before its file is here, and passed on to a third device.
+    edit(&mut b, &id, "b-edit", |v| v.notes = "mine".into());
+    let mut c = open(&dir, "c");
+    let other = pair(&b, &c, 4);
+    send(&b, &mut c, &other);
+    assert_eq!(c.material(&id).unwrap().awaited, [picture().id]);
+
+    let questions = b.candidate_mark().unwrap();
+    b.register_authored_media(&picture()).unwrap();
+    assert!(b.material(&id).unwrap().awaited.is_empty());
+    assert!(b.awaited_media().unwrap().is_empty());
+    // Review can ask more about it now.
+    assert_ne!(b.candidate_mark().unwrap(), questions);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! memberships of Material in external stores. One record commits all of it or none.
 use crate::{
     ProfileStore, StorageError,
-    devices::append_import,
+    devices::{append_import, put_payload},
     material::{insert_material, update},
     material_identity::identity,
     material_media::{ATTACHMENTS, PreparedAuthoredMedia, prepared_content},
@@ -233,7 +233,7 @@ fn write_origin(
 }
 
 /// The origin of an imported item, sent with the item.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReceivedOrigin {
     origin: String,
@@ -296,7 +296,7 @@ impl ReceivedOrigin {
         append_import(
             tx,
             &command_id,
-            &serde_json::json!({"id": id, "content": content, "excluded": excluded, "exchange": self}),
+            &put_payload(tx, id, content, excluded, Some(self))?,
             &format!("material:{id}"),
         )
     }

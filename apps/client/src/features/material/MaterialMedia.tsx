@@ -26,10 +26,12 @@ type ExportState =
 
 const IMPORT_KINDS = ['image', 'audio', 'video'] as const;
 
-export function MaterialMedia({ host, source, base, attachments, staged, disabled, canBindAudio, boundStaged, onBindStaged, onBindAttachment, onStage, onDiscardStaged, onRemoveAttachment, onBusyChange }: {
+export function MaterialMedia({ host, source, base, awaited, attachments, staged, disabled, canBindAudio, boundStaged, onBindStaged, onBindAttachment, onStage, onDiscardStaged, onRemoveAttachment, onBusyChange }: {
   readonly host: MaterialMediaHost;
   readonly source: SourceAnchor | null;
   readonly base: Material | undefined;
+  /** Files of saved attachments that another device still has to send. */
+  readonly awaited: readonly AuthoredMediaId[];
   readonly attachments: readonly MaterialAttachment[];
   readonly staged: readonly StagedMedia[];
   readonly disabled: boolean;
@@ -189,6 +191,7 @@ export function MaterialMedia({ host, source, base, attachments, staged, disable
     </View>)}
     {attachments.map(attachment => {
       const metadata = mediaById.get(attachment.mediaId);
+      const missing = awaited.includes(attachment.mediaId);
       const name = metadata?.name ?? attachment.mediaId;
       const preview = previews[attachment.mediaId];
       const exportState = exportStates[attachment.mediaId];
@@ -202,13 +205,14 @@ export function MaterialMedia({ host, source, base, attachments, staged, disable
           {metadata ? <Text variant="caption" muted>{formatBytes(metadata.byteLength)}</Text> : null}
         </Row>
         {attachment.segment ? <Text variant="caption" muted>Source range {formatRangeMs(attachment.segment.startMs, attachment.segment.endMs)}</Text> : null}
+        {missing ? <Text variant="caption" muted>This file isn’t on this device yet. It comes with the next direct sync.</Text> : null}
         <Row>
-          {metadata ? <Button label={`Preview ${name}`} size="compact" variant="secondary"
+          {metadata && !missing ? <Button label={`Preview ${name}`} size="compact" variant="secondary"
             accessibilityState={{ expanded: expanded === attachment.mediaId }}
             onPress={() => void togglePreview(attachment.mediaId)} /> : null}
           {metadata ? <Button label={`Replace ${name}`} size="compact" variant="secondary" disabled={busy}
             onPress={() => void pick(metadata.kind, attachment.mediaId)} /> : null}
-          {metadata ? <Button label={`Export ${name}`} size="compact" variant="secondary" disabled={busy || exportState?.state === 'pending'}
+          {metadata && !missing ? <Button label={`Export ${name}`} size="compact" variant="secondary" disabled={busy || exportState?.state === 'pending'}
             onPress={() => void exportMedia(attachment.mediaId)} /> : null}
           <Button label={`Remove ${name}`} size="compact" variant="quiet" disabled={disabled}
             onPress={() => removeSaved(attachment.mediaId)} />

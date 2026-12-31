@@ -169,7 +169,11 @@ impl Reading {
                 continue;
             };
             let stamp = match &candidate {
-                Candidate::Card { revision, .. } => format!("{release} {revision}"),
+                Candidate::Card {
+                    revision,
+                    is_waiting,
+                    ..
+                } => format!("{release} {revision}{}", if *is_waiting { " waiting" } else { "" }),
                 Candidate::Item { .. } if may_be_asked => release.clone(),
                 Candidate::Item { .. } => format!("{release} not asked"),
             };

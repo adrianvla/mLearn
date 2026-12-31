@@ -61,6 +61,7 @@ function material(value: unknown) {
   const assets = value.media;
   const ids = assets.map(item => object(item) ? item.id : null);
   return new Set(ids).size === ids.length && ids.length === value.content.attachments.length
+    && (value.awaited === undefined || list(value.awaited, 8, id => typeof id === 'string' && ids.includes(id)))
     && value.content.attachments.every(item => ids.includes(item.mediaId)
       && (item.audioBinding == null || assets.some(asset => object(asset) && asset.id === item.mediaId && asset.kind === 'audio'))
       && (item.segment === null || item.segment.startMs < item.segment.endMs

@@ -15,6 +15,7 @@ mod collection;
 mod conversation;
 mod conversation_execution;
 mod conversation_provider;
+mod device_files;
 mod device_relay;
 mod devices;
 mod document;

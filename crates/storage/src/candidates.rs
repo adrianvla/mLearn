@@ -14,6 +14,8 @@ pub enum Candidate {
         target_id: Option<String>,
         material_id: MaterialId,
         revision: u32,
+        /// A file of it is still on another device, so not everything about it can be asked.
+        is_waiting: bool,
     },
     /// An item of a package without a card.
     Item {
@@ -165,7 +167,8 @@ impl ProfileStore {
 
     fn cards(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT o.package_id,o.target_id,o.id,o.revision FROM materials o
+            "SELECT o.package_id,o.target_id,o.id,o.revision,EXISTS(SELECT 1 FROM material_assets r
+                JOIN awaited_media w ON w.id=r.media_id WHERE r.material_id=o.id) FROM materials o
              WHERE o.excluded=0 AND NOT {EXCLUDED} AND {which}
                AND (o.target_id IS NULL OR o.id=(SELECT min(same.id) FROM materials same
                     WHERE same.package_id=o.package_id AND same.target_id=o.target_id
@@ -178,6 +181,7 @@ impl ProfileStore {
                 target_id: row.get(1)?,
                 material_id: MaterialId(row.get(2)?),
                 revision: row.get(3)?,
+                is_waiting: row.get(4)?,
             })
         })?;
         Ok(cards.collect::<Result<_, _>>()?)

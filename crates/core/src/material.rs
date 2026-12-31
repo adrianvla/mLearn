@@ -1,5 +1,5 @@
 //! Authored content is not learner evidence or a Knowledge claim.
-use crate::{AuthoredMedia, MaterialAttachment, MaterialMediaImport, Meaning, SourceAnchor};
+use crate::{AuthoredMedia, AuthoredMediaId, MaterialAttachment, MaterialMediaImport, Meaning, SourceAnchor};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -43,6 +43,18 @@ pub struct Material {
     pub excluded: bool,
     pub content: MaterialContent,
     pub media: Vec<AuthoredMedia>,
+    /// Those of `media` whose files another device still has to send.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub awaited: Vec<AuthoredMediaId>,
+}
+
+impl Material {
+    /// The media whose files are on this device.
+    pub fn files(&self) -> impl Iterator<Item = &AuthoredMedia> {
+        self.media
+            .iter()
+            .filter(|media| !self.awaited.contains(&media.id))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

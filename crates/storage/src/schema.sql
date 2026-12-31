@@ -10,10 +10,14 @@ CREATE TABLE materials(
             id TEXT PRIMARY KEY,revision INTEGER NOT NULL,excluded INTEGER NOT NULL,
             content TEXT NOT NULL,package_id TEXT NOT NULL,target_id TEXT,source_id TEXT,
             exact_identity BLOB NOT NULL,capture_identity BLOB NOT NULL,search_text TEXT NOT NULL);
+-- A row means that the file is on this device.
 CREATE TABLE authored_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
+-- Files that received items use and another device still has to send.
+CREATE TABLE awaited_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
+-- media_id is in one of the two tables above.
 CREATE TABLE material_assets(
             material_id TEXT NOT NULL REFERENCES materials(id),
-            media_id TEXT NOT NULL REFERENCES authored_media(id),
+            media_id TEXT NOT NULL,
             PRIMARY KEY(material_id,media_id));
 CREATE TABLE capture_exclusions(
             package_id TEXT NOT NULL,target_id TEXT NOT NULL,excluded INTEGER NOT NULL,

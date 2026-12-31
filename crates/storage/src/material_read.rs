@@ -1,4 +1,4 @@
-use crate::{ProfileStore, StorageError, material_media::read_media, material_validation::bounded};
+use crate::{ProfileStore, StorageError, material_media::attached_media, material_validation::bounded};
 use mlearn_core::{
     CaptureAvailability, Material, MaterialContent, MaterialEligibility, MaterialId, MaterialPage,
     MaterialQuery, MaterialTarget,
@@ -31,17 +31,21 @@ pub(crate) fn read_material(db: &Connection, id: &MaterialId) -> Result<Material
         }
     };
     let content: MaterialContent = serde_json::from_str(&json)?;
-    let media = content
-        .attachments
-        .iter()
-        .map(|attachment| read_media(db, &attachment.media_id))
-        .collect::<Result<_, _>>()?;
+    let (mut media, mut awaited) = (Vec::new(), Vec::new());
+    for attachment in &content.attachments {
+        let (attached, is_here) = attached_media(db, &attachment.media_id)?;
+        if !is_here {
+            awaited.push(attached.id.clone());
+        }
+        media.push(attached);
+    }
     Ok(Material {
         id: id.clone(),
         revision,
         excluded,
         content,
         media,
+        awaited,
     })
 }
 

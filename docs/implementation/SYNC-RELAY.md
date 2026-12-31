@@ -17,11 +17,11 @@ locally.
 | Review | Commands replay with their recorded admissions and time, producing the same encounters and attempts. A session continued on both devices while apart keeps each device's progress and is listed under Sync conflicts. The answers of both branches count: `review_answers` holds what each answer decided, and the latest one gives the item its state and its next date, whatever order they arrived in. An answer travels with the conditions it was given under. |
 | Imports | An imported content counts directly after what the item was before, so an edit by the learner on any device stays; of two files, the newer one counts. Every origin of an item travels, also of a removed one, so importing the same file on the other device finds it. Origins and imported words are sent from their own tables, never through the journal; where two imports disagree about a word, the one stated later counts, below anything the learner said here. |
 | Sources | Anchors travel; files do not. A source missing on this device shows "not found on this device" with Locate and Skip. |
-| Not synced yet | Authored media files, conversations, collections, view preferences, package installs, Review history recorded before the device journal existed. |
+| Files of items | An item appears at once with its text and names the files that are missing. The files follow over the direct connection, in the background and never through the relay: the device that misses one asks for it in parts of 240 KiB, goes on where an interrupted connection stopped, and counts the file only when its size and SHA-256 fit. |
+| Not synced yet | Conversations, collections, view preferences, package installs, Review history recorded before the device journal existed. |
 
 A received entry never stops the ones behind it. One that cannot be applied is kept whole in
-`device_held`, listed under Sync conflicts, and applied once what it needs is here: a media
-file, a language package, or a newer application. It never enters `device_journal`, which the
+`device_held`, listed under Sync conflicts, and applied once what it needs is here, such as a newer application. It never enters `device_journal`, which the
 previous application could not send. A Review command names the command it followed (`after`)
 and applies only directly after that one: a command that arrives before its predecessor waits
 for it, and one that belongs to another device's branch never acts on this device's answers.

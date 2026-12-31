@@ -13,7 +13,7 @@ const conflictKind: Record<DeviceConflict['kind'], string> = {
 const conflictReason: Record<DeviceConflict['reason'], string> = {
   superseded: 'Changed on both devices; the newer change was kept',
   diverged: 'Continued on both devices; this device kept its own progress',
-  unavailable: 'Waits for a language package or a media file that isn’t on this device. Nothing is lost',
+  unavailable: 'Waits for something that isn’t on this device yet. It is kept whole',
   newer: 'Made by a newer version of mLearn. Kept until you update mLearn on this device',
 };
 

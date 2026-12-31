@@ -120,8 +120,7 @@ impl LanguageWork {
     /// Everything that can be asked about a saved card, in the learner's own words.
     pub(crate) fn card_questions(&self, material: &Material) -> Result<Vec<Asked>, Failure> {
         let recording = material
-            .media
-            .iter()
+            .files()
             .find(|media| target_bound_audio(material, &media.id))
             .map(|media| media.id.0.as_str());
         self.own_questions(material, recording)

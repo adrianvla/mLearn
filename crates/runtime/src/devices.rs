@@ -1,5 +1,9 @@
 //! A one-use local invitation. Discovery carries no credential or learner data.
-use crate::{Runtime, execution::Failure};
+use crate::{
+    Runtime,
+    device_files::{self, Files},
+    execution::Failure,
+};
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use mlearn_core::{DeviceCommand, DeviceStatus, Response};
 use mlearn_storage::{JournalEntry, StorageError, device_messages};
@@ -30,6 +34,8 @@ const SOFT_PEER_LIMIT: usize = 5;
 const STEP: Duration = Duration::from_secs(30);
 pub(crate) type Profile = Arc<Mutex<Runtime>>;
 
+/// Goes up with every change to what devices say to each other. Two different ones refuse at once.
+const EXCHANGE: u32 = 2;
 const HELLO_BYTES: usize = 1024;
 const NAME_CHARS: usize = 64;
 const MINUTE_MS: i64 = 60_000;
@@ -39,6 +45,7 @@ const MOST_MINUTES: i64 = 100 * 366 * 24 * 60;
 /// The first sealed message each way. That it opens confirms the key.
 #[derive(Serialize, Deserialize)]
 struct Hello {
+    exchange: u32,
     name: String,
     /// The sender's clock, in milliseconds.
     t: i64,
@@ -60,6 +67,9 @@ impl Told {
         }
         let hello: Hello = serde_json::from_slice(bytes)
             .map_err(|error| io::Error::new(io::ErrorKind::Unsupported, error))?;
+        if hello.exchange != EXCHANGE {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         let name = readable(&hello.name);
         if name.is_empty() {
             return Err(invalid());
@@ -190,7 +200,7 @@ impl From<io::Error> for Failure {
 
 // A fresh SPAKE2 exchange on every connection, including reconnects using
 // the saved high-entropy credential. Disjoint nonce spaces for each direction.
-struct Channel {
+pub(crate) struct Channel {
     socket: TcpStream,
     key: aead::LessSafeKey,
     outgoing: u64,
@@ -203,7 +213,7 @@ impl Channel {
         *counter += 2;
         aead::Nonce::assume_unique_for_key(bytes)
     }
-    async fn send(&mut self, mut bytes: Vec<u8>) -> io::Result<()> {
+    pub(crate) async fn send(&mut self, mut bytes: Vec<u8>) -> io::Result<()> {
         self.key
             .seal_in_place_append_tag(
                 Self::nonce(&mut self.outgoing),
@@ -220,7 +230,7 @@ impl Channel {
         })
         .await?
     }
-    async fn read(&mut self) -> io::Result<Vec<u8>> {
+    pub(crate) async fn read(&mut self) -> io::Result<Vec<u8>> {
         let mut bytes = timeout(STEP, async {
             let length = self.socket.read_u32().await?;
             if !(16..=262144).contains(&length) {
@@ -245,6 +255,7 @@ impl Channel {
     }
 }
 
+/// Brings the changes across and gives the connection back for the files.
 async fn exchange(
     runtime: &Profile,
     met: &Met,
@@ -252,7 +263,7 @@ async fn exchange(
     client: bool,
     peer: Option<String>,
     pin: Option<String>,
-) -> io::Result<()> {
+) -> io::Result<(Channel, String)> {
     let password = match (&peer, pin) {
         (Some(id), None) => {
             profile(runtime)?
@@ -289,6 +300,7 @@ async fn exchange(
         incoming: (!client) as u64,
     };
     let hello = Hello {
+        exchange: EXCHANGE,
         name: system_name().to_owned(),
         t: now_ms()?,
     };
@@ -309,7 +321,8 @@ async fn exchange(
         id
     };
     met.lock().map_err(|_| invalid())?.insert(id.clone(), told);
-    transfer(runtime, &mut channel, &id, client).await
+    transfer(runtime, &mut channel, &id, client).await?;
+    Ok((channel, id))
 }
 
 async fn transfer(
@@ -404,6 +417,7 @@ fn admit(runtime: &Profile, peer: &str, value: &Value) -> io::Result<()> {
 pub(crate) struct Devices {
     invitation: Mutex<Option<Invitation>>,
     met: Met,
+    files: Arc<Files>,
 }
 struct Invitation {
     port: u16,
@@ -417,6 +431,7 @@ impl Drop for Devices {
             let _ = invite.cancel.send(());
             let _ = invite.worker.join();
         }
+        self.files.stop();
     }
 }
 fn network() -> io::Result<tokio::runtime::Runtime> {
@@ -465,6 +480,8 @@ impl Devices {
                 let unpaired = profile(runtime)?.store.unpair_device(&peer);
                 unpaired.map_err(io::Error::other)?;
                 self.met.lock().map_err(|_| invalid())?.remove(&peer);
+                self.files.end(&peer)?;
+                device_files::forget(runtime, &peer)?;
             }
             DeviceCommand::SetRelay { address } => {
                 let address = address
@@ -494,9 +511,13 @@ impl Devices {
                 if !local(&addr) {
                     return Err(invalid());
                 }
-                let done = network()?.block_on(async {
+                let network = network()?;
+                let done = network.block_on(async {
                     let socket = timeout(STEP, TcpStream::connect(addr)).await??;
                     exchange(runtime, &self.met, socket, true, peer, pin).await
+                });
+                let done = done.and_then(|(channel, id)| {
+                    self.files.start(runtime, network, channel, id, true)
                 });
                 match done {
                     Err(error) if error.kind() == io::ErrorKind::Unsupported => {
@@ -522,18 +543,26 @@ impl Devices {
                 let (cancel, stopped) = tokio::sync::oneshot::channel();
                 let runtime = Arc::clone(runtime);
                 let met = Arc::clone(&self.met);
-                let worker = std::thread::Builder::new().spawn(move || network()?.block_on(async {
-                    let listener = tokio::net::TcpListener::from_std(listener)?;
-                    let _beacon = advertise(port);
-                    tokio::select! {
-                        _ = stopped => Ok(()),
-                        result = async {
-                            let (socket,addr) = timeout(Duration::from_secs(120), listener.accept()).await??;
-                            if !local(&addr) { return Err(invalid()); }
-                            exchange(&runtime,&met,socket,false,peer,code).await
-                        } => result
+                let files = Arc::clone(&self.files);
+                let worker = std::thread::Builder::new().spawn(move || {
+                    let network = network()?;
+                    let done = network.block_on(async {
+                        let listener = tokio::net::TcpListener::from_std(listener)?;
+                        let _beacon = advertise(port);
+                        tokio::select! {
+                            _ = stopped => Ok(None),
+                            result = async {
+                                let (socket,addr) = timeout(Duration::from_secs(120), listener.accept()).await??;
+                                if !local(&addr) { return Err(invalid()); }
+                                exchange(&runtime,&met,socket,false,peer,code).await.map(Some)
+                            } => result
+                        }
+                    })?;
+                    match done {
+                        Some((channel, id)) => files.start(&runtime, network, channel, id, false),
+                        None => Ok(()),
                     }
-                }))?;
+                })?;
                 *slot = Some(Invitation {
                     port,
                     pin,

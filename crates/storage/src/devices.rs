@@ -3,11 +3,12 @@
 use crate::{
     ProfileStore, StorageError, events,
     exchange::{ReceivedOrigin, SentOrigin},
+    material_media::{attached_media, await_media},
     material_validation::bounded,
 };
 use mlearn_core::{
-    DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer, MaterialContent,
-    MaterialId,
+    AuthoredMedia, DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer,
+    MaterialContent, MaterialId,
     history::{EventId, MAX_EVENT_BYTES},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -141,15 +142,39 @@ pub fn device_messages(batch: &[JournalEntry]) -> Result<Vec<Vec<u8>>, StorageEr
     Ok(messages)
 }
 
-#[derive(Deserialize)]
+/// An item as it goes to other devices.
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MaterialPut {
     id: MaterialId,
     content: MaterialContent,
     excluded: bool,
+    /// What its files are. The files themselves follow over the direct connection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    media: Vec<AuthoredMedia>,
     /// Where an imported item came from, so that importing it here too finds it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     exchange: Option<ReceivedOrigin>,
 }
+
+pub(crate) fn put_payload(
+    db: &Connection,
+    id: &str,
+    content: &MaterialContent,
+    excluded: bool,
+    exchange: Option<&ReceivedOrigin>,
+) -> Result<Value, StorageError> {
+    let media = content.attachments.iter();
+    let media = media.map(|one| Ok(attached_media(db, &one.media_id)?.0));
+    Ok(serde_json::to_value(MaterialPut {
+        id: MaterialId(id.into()),
+        content: content.clone(),
+        excluded,
+        media: media.collect::<Result<_, StorageError>>()?,
+        exchange: exchange.cloned(),
+    })?)
+}
+
 /// Origin of a command being admitted: None for this device, Some((clock, peer)) when received.
 pub type Origin<'a> = Option<(i64, &'a str)>;
 
@@ -287,7 +312,7 @@ fn reason(error: &StorageError) -> Option<DeviceConflictReason> {
         {
             Some(DeviceConflictReason::Unavailable)
         }
-        // The entry names an item, picture or session this device does not have.
+        // The entry names something this device does not have.
         StorageError::Sql(rusqlite::Error::QueryReturnedNoRows) => {
             Some(DeviceConflictReason::Unavailable)
         }
@@ -597,7 +622,7 @@ impl ProfileStore {
         )
     }
 
-    /// Applies kept entries whose missing item, picture, language or application version has arrived.
+    /// Applies kept entries whose missing item, language or application version has arrived.
     pub fn apply_held(&mut self) -> Result<(), StorageError> {
         self.connection.execute(
             "DELETE FROM device_held WHERE EXISTS(SELECT 1 FROM device_journal j
@@ -778,6 +803,7 @@ impl ProfileStore {
                         DeviceConflictReason::Superseded,
                     )?;
                 } else {
+                    await_media(&tx, &put.content, &put.media)?;
                     if let Some(revision) = current {
                         crate::material::write_revision(
                             &tx,
