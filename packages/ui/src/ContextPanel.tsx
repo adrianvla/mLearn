@@ -15,8 +15,7 @@ import { HintLayer, type Kept } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
 import { WritingScope } from './primitives/Writing';
 import { useSourceLift } from './Provider';
-import type { TextAnchor } from './InlineWord';
-import type { TextBounds } from './InlineWord.types';
+import type { TextAnchor, TextBounds } from './InlineWord.types';
 import { floatingFrame, narrowFrame } from './floatingFrame';
 
 /** Closes the panel on screen: a second one takes its place, they never stack. */

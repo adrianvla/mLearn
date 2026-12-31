@@ -10,6 +10,7 @@
     "./icon": "./src/Icon.tsx",
     "./interaction-state": "./src/primitives/InteractionState.tsx",
     "./surface": "./src/primitives/Surface.ts",
+    "./capability": "./src/primitives/Capability.ts",
     "./brand": "./src/brand.ts",
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",

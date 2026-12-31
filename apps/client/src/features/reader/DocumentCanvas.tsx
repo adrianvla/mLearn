@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentBlock, DocumentFlow, DocumentPosition, ImageReaderSettings } from '@mlearn/contracts';
-import { DocumentFigure, DocumentWord, InlineDocumentBlock, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
+import { DocumentFigure, DocumentWord, InlineDocumentBlock, DocumentWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { blockKey, byteLength, documentSegments, sliceSegments, type VisiblePassage } from './documentFlow';
 import { layoutSpread } from './imageFlow';
 import { cutAfterPage, cutBeforePage, passageGap, pictureRoom, sheetFor, type Piece, type Sheet } from './pageFlow';
@@ -116,7 +116,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         const segments = documentSegments(block, batch?.blocks ?? []);
         return <InlineDocumentBlock appearance={appearance} flow={flowOf(block, appearance.writingMode)} display={display} kind={block.kind}
             page={piece?.start ? null : block.page}>
-            <InlineWordContent documentFlow={display} segments={(piece ? sliceSegments(segments, piece.start, piece.end) : segments).map(segment => ({
+            <DocumentWordContent documentFlow={display} segments={(piece ? sliceSegments(segments, piece.start, piece.end) : segments).map(segment => ({
                 text: segment.text,
                 reading: segment.reading ? { text: segment.reading.text, attribution: 'Publisher-authored reading' } : undefined,
                 content: segment.phrases.map(phrase => {

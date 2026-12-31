@@ -72,7 +72,7 @@ test('the real cosmetic selector updates shared annotations without learning com
             import { wordMaterial } from './packages/ui/src/primitives/Surface';
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
             const material=wordMaterial(resolveTheme(initialTheme),'content');
-            export const InlineWord=props=><InlineWordElement {...props} color="#000" knownColor="#080" material={material} page="#fff"/>;
+            export const InlineWordControl=props=><InlineWordElement {...props} color="#000" knownColor="#080" material={material} page="#fff"/>;
             export const InlineWordContent=DocumentWordContent;
             export { levelFor } from './packages/ui/src/levelFor';
             ${failureNoticeStub}

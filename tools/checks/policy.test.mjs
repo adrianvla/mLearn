@@ -100,13 +100,13 @@ test('isolated document imports cannot eagerly initialize native themed widgets'
   const file = 'packages/ui/src/Document.tsx';
   assert.deepEqual(checkSource(file, 'export { DocumentWord } from "./InlineWordDocument";'), []);
   for (const source of [
-    'export { InlineWord as DocumentWord } from "./InlineWord";',
+    'export { InlineWordControl as DocumentWord } from "./InlineWord";',
     'export * from "./PronunciationReading";',
     'import { StyleSheet as Styles } from "react-native-unistyles";',
     'const theme = require("./PronunciationReading");',
   ]) assert.ok(checkSource(file, source).length, source);
   assert.ok(checkSource('apps/client/src/features/reader/DocumentCanvas.tsx',
-    'import { InlineWord } from "@mlearn/ui/inline-word";').length);
+    'import { InlineWordControl } from "@mlearn/ui/inline-word";').length);
   assert.deepEqual(checkSource('apps/client/src/features/reader/DocumentCanvas.tsx',
     'import { DocumentWord } from "@mlearn/ui/document";'), []);
 });

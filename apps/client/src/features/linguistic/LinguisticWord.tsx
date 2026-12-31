@@ -1,5 +1,5 @@
 import { spokenState } from '@mlearn/ui/word-color';
-import { InlineWord, InlineWordContent, levelFor } from '@mlearn/ui/inline-word';
+import { InlineWordControl, InlineWordContent, levelFor } from '@mlearn/ui/inline-word';
 import type { LinguisticWordProps } from './LinguisticWord.types';
 import { readingSegments, segmentContour } from '@mlearn/ui/reading-segments';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
@@ -23,9 +23,9 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
     if (!activation) return content;
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
     const shown = segments.map(segment => segment.reading?.base ?? segment.text).join('');
-    return <InlineWord {...activation} text={text} level={level} starCollapse={starCollapse} variant={variant === 'subtitle' ? 'subtitle' : 'body'}
+    return <InlineWordControl {...activation} text={text} level={level} starCollapse={starCollapse} variant={variant === 'subtitle' ? 'subtitle' : 'body'}
         running={variant === 'subtitle' || variant === 'body' || variant === 'inspectionBody'}
         accessibilityLabel={`${shown}: ${spokenState(activation.status)}${readings ? `. ${readings}` : ''}`}>
         {content}
-    </InlineWord>;
+    </InlineWordControl>;
 }

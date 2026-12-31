@@ -15,13 +15,13 @@ const sameColor = (actual: string, hex: string | undefined) => hex !== undefined
 const bare = 'rgba(0, 0, 0, 0)';
 
 test('an analyzed word, inline or in a document, shows a hover surface and stays marked while its Inspector is open, in both themes', { timeout: 60_000 }, async () => {
-  // Given the real themed InlineWord and a panel that, like ContextPanel, holds the word's subscription while open.
+  // Given the real themed InlineWordControl and a panel that, like ContextPanel, holds the word's subscription while open.
   const bundle = await build({
     stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
       import React, { useEffect, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { flushSync } from 'react-dom';
-      import { InlineWord } from './packages/ui/src/InlineWord';
+      import { InlineWordControl } from './packages/ui/src/InlineWordControl';
       import { DocumentWord } from './packages/ui/src/Document';
       import { wordMaterial } from './packages/ui/src/primitives/Surface';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
@@ -35,7 +35,7 @@ test('an analyzed word, inline or in a document, shows a hover surface and stays
           ? <DocumentWord text="walked" status="untracked" sourceStart={0} highlighted={false} onActivate={setAnchor}
               display={{ color: window.__theme.colors.text, knownColor: window.__theme.feedback.success,
                 background: window.__theme.surfaceRoles.page.background, word: wordMaterial(window.__theme, 'content') }} />
-          : <InlineWord text="walked" status="untracked" variant="body" onActivate={setAnchor} />} home.{anchor ? <Panel anchor={anchor} onClose={() => setAnchor(null)} /> : null}</p>;
+          : <InlineWordControl text="walked" status="untracked" variant="body" onActivate={setAnchor} />} home.{anchor ? <Panel anchor={anchor} onClose={() => setAnchor(null)} /> : null}</p>;
       }
       const root = createRoot(document.getElementById('root'));
       window.renderWord = (id, inDocument) => {

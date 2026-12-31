@@ -506,7 +506,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             });
             export const InlineWordContent = ({ segments }) => <span>{segments.map(segment => segment.text).join('')}</span>;
             export const PronunciationReading = ({ reading }) => <span>{reading}</span>;
-            export const InlineWord = ({ text, children, onActivate }) => <button onClick={event => {
+            export const InlineWordControl = ({ text, children, onActivate }) => <button onClick={event => {
               const node = event.currentTarget;
               onActivate({ ...node.getBoundingClientRect().toJSON(),
                 measure: publish => publish(node.getBoundingClientRect()), restoreFocus: () => node.focus() });

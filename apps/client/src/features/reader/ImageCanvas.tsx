@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
 import type { ImageReaderSettings, OcrAnalysisBatch, OcrPage, OcrRect, OcrRegion } from '@mlearn/contracts';
-import { DocumentImageLens, DocumentReadingCover, DocumentWord, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
+import { DocumentImageLens, DocumentReadingCover, DocumentWord, DocumentWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { imageCrop, layoutSpread } from './imageFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import type { DocumentWriting } from '@mlearn/ui/writing';
@@ -253,7 +253,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
                                     hiddenText display={display} sourceStart={token.start} highlighted={selected}
                                     status={page.batch?.annotations.find(item => item.regionId === region.id && item.tokenStart === token.start)?.status ?? 'pending'}
                                     onActivate={value => activate(page.resourceId, region.id, token.start, value)} />
-                                    : <span key={token.start} style={{ color: 'transparent' }}><InlineWordContent
+                                    : <span key={token.start} style={{ color: 'transparent' }}><DocumentWordContent
                                         segments={[{ text: token.text }]} documentFlow={display} sourceStart={token.start} highlighted={selected} /></span>;
                              }) : <span style={{ color: 'transparent' }}>{region.text}</span>}
                         </div>;
