@@ -248,6 +248,23 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');
+    await page.mouse.move(0, 0);
+    await expect.poll(() => stored.boundingBox(), 'the pressed pill stays under a longer card').toEqual(pressedAt);
+    await stored.click();
+    // On a narrow window the footer is one row, and the card without a pill of its own is in More.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(card).toHaveCount(0);
+    const buttons = await footer.getByRole('button').all();
+    const boxes = await Promise.all(buttons.map(button => button.boundingBox()));
+    expect(new Set(boxes.map(box => Math.round(box!.y))).size, 'one row').toBe(1);
+    for (const box of boxes) expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+    await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'mLearn card', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open saved bridge', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeFocused();
+    await page.setViewportSize({ width: 1080, height: 900 });
+    await stored.click();
     // One panel shows at a time; the other pill replaces it.
     await card.click();
     await expect(panel).toHaveCount(1);

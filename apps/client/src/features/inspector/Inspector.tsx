@@ -326,7 +326,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     // One panel rises from the footer at a time: the claims, or a card of the word.
     const closeCard = () => { setCard(null); cardOpener.current?.focus(); };
     const toggleCard = (next: SavedCard, opener: View | null) => {
-        cardOpener.current = opener;
+        cardOpener.current = opener ?? moreTrigger.current;
         setExpandedCapability(null);
         setCard(shown => sameCard(shown, next) ? null : next);
     };
