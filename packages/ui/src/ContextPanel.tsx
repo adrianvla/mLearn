@@ -391,14 +391,15 @@ const styles = StyleSheet.create(theme => ({
         flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.small, marginLeft: 'auto',
         marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
-        flexShrink: 1, minHeight: 0
+        // Reaches into the header's own padding, so the focus ring of the first control is not cut.
+        flexShrink: 1, minHeight: 0, marginTop: -theme.spacing.tiny
     }, moreBelow: {
         position: 'absolute', left: 0, right: 0, height: theme.spacing.section, ...fadeInto(theme.media.panel)
     }, tallScroll: {
         // Keeps the footer at the bottom of a drawer taller than its content.
         flexGrow: 1
     }, body: {
-        gap: theme.spacing.compact, paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium
+        gap: theme.spacing.compact, paddingTop: theme.spacing.tiny, paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium
     }, footer: {
         flexGrow: 0, flexShrink: 0, ...surface(theme, 'overlayBar', { edges: ['top'] })
     }, footerContent: {

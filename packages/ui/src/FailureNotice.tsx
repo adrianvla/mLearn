@@ -29,7 +29,7 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
     <Text ref={sentence} tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
     {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
-      {detail ? <Button label="Details" variant="disclosure" size="compact" iconPosition="leading"
+      {detail ? <Button label="Details" variant={tone === 'media' ? 'media' : 'disclosure'} size="compact" iconPosition="leading"
         icon={open ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: open }}
         onPress={() => setOpen(value => !value)} /> : null}
     </View> : null}
