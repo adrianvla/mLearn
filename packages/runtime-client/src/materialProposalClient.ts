@@ -5,7 +5,8 @@ import type {
   MaterialGenerationBasis, MaterialGenerationStart, MaterialGenerationReport,
 } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
-import { encodedBytes, isMaterialContent, isMaterialResponse, isSourceAnchor } from './materialProtocol';
+import { encodedBytes, isMaterialContent, isMaterialResponse } from './materialProtocol';
+import { isSourceAnchor } from './sourceProtocol';
 import { isConversationGeneration, isConversationResponse } from './conversationProtocol';
 
 function object(value: unknown): value is Record<string, unknown> {

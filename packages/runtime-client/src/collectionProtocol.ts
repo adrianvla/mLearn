@@ -77,7 +77,7 @@ function selectionItem(value: unknown): boolean {
     default: return false;
   }
 }
-function selectionEntry(value: unknown): value is CollectionSelectionEntry {
+export function isCollectionSelectionEntry(value: unknown): value is CollectionSelectionEntry {
   if (!object(value) || !object(value.item) || !text(value.packageId, 512)
     || !(value.packageRevision === null || text(value.packageRevision, 512))) return false;
   switch (value.item.kind) {
@@ -88,7 +88,6 @@ function selectionEntry(value: unknown): value is CollectionSelectionEntry {
     default: return false;
   }
 }
-export { selectionEntry as isCollectionSelectionEntry };
 export function isCollectionPreparationStatus(value: unknown): value is CollectionPreparationStatus {
   if (!object(value) || !object(value.command) || !text(value.command.commandId, 128)
     || !text(value.command.packageId, 128) || !uint(value.processed, 1000000)
@@ -117,7 +116,7 @@ export function isCollectionResponse(value: unknown): value is Response {
         && encodedBytes(value) <= 262144;
     case 'collection_selection_page':
       return text(value.id, 128) && object(value.page)
-        && list(value.page.items, 64, selectionEntry)
+        && list(value.page.items, 64, isCollectionSelectionEntry)
         && (value.page.next === null || text(value.page.next, 512))
         && encodedBytes(value.page) <= 131072;
     case 'collection_preparation':

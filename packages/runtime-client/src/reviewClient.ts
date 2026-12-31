@@ -1,6 +1,7 @@
 import type { CalibrationQuery, Request, ReviewCommand, ReviewMode, ReviewSession, SourcePracticeTarget } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
-import { isMaterialResponse, isSourceAnchor } from './materialProtocol';
+import { isMaterialResponse } from './materialProtocol';
+import { isSourceAnchor } from './sourceProtocol';
 import { isCalibrationQuery, isReviewCommand, isReviewResponse } from './reviewProtocol';
 
 type Mutation = Exclude<ReviewCommand, { kind: 'start' }>;

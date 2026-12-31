@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Material, MaterialContent, MaterialCreate, SourceAnchor, Response } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError } from '../src/client';
-import { encodedBytes, isMaterialResponse, isSourceAnchor } from '../src/materialProtocol';
+import { encodedBytes, isMaterialResponse } from '../src/materialProtocol';
+import { isSourceAnchor } from '../src/sourceProtocol';
 
 const anchor: SourceAnchor = { sourceId: 'source', contentRevision: 'media-revision', packageId: 'package', packageVersion: '1',
   text: ' e\u0301 日本語', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 7, selectionStart: 5, selectionEnd: 14,

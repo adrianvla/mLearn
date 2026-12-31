@@ -1,6 +1,7 @@
 import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult, Written } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
-import { encodedBytes, isSourceAnchor } from './materialProtocol';
+import { encodedBytes } from './materialProtocol';
+import { isSourceAnchor } from './sourceProtocol';
 import { isCollectionFilter } from './collectionProtocol';
 
 const encoder = new TextEncoder();

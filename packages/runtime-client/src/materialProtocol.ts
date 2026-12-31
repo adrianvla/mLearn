@@ -4,7 +4,6 @@ import { isDocumentWindow } from './documentProtocol';
 import { isOcrPage } from './ocrProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 import { isConversation, isConversationMessage } from './conversationProtocol';
-export { isSourceAnchor } from './sourceProtocol';
 
 const encoder = new TextEncoder();
 export const encodedBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
@@ -55,7 +54,7 @@ function media(value: unknown) {
     && text(value.name, 2048) && text(value.mimeType, 256) && typeof value.byteLength === 'number'
     && Number.isSafeInteger(value.byteLength) && value.byteLength > 0;
 }
-function material(value: unknown) {
+export function isMaterial(value: unknown) {
   if (!object(value) || !text(value.id) || !uint(value.revision) || value.revision < 1
     || typeof value.excluded !== 'boolean' || !isMaterialContent(value.content) || !list(value.media, 8, media)) return false;
   const assets = value.media;
@@ -67,7 +66,6 @@ function material(value: unknown) {
       && (item.segment === null || item.segment.startMs < item.segment.endMs
         || assets.some(asset => object(asset) && asset.id === item.mediaId && asset.kind === 'image')));
 }
-export { material as isMaterial };
 function target(value: unknown) { return object(value) && text(value.packageId) && text(value.targetId); }
 function eligibility(value: unknown) {
   if (!object(value) || !target(value.target) || !object(value.availability)
@@ -101,19 +99,19 @@ export function isMaterialResponse(value: unknown): value is MaterialResponse {
         && original.length === context.length
         && original.every((byte, index) => byte === context[index]);
     }
-    case 'material': return material(value.material);
+    case 'material': return isMaterial(value.material);
     case 'material_removed':
       return object(value.outcome) && text(value.outcome.id)
         && uint(value.outcome.committedRevision) && value.outcome.committedRevision > 0;
-    case 'materials': return object(value.page) && list(value.page.items, 24, material) && nullable(value.page.next, text);
+    case 'materials': return object(value.page) && list(value.page.items, 24, isMaterial) && nullable(value.page.next, text);
     case 'material_written': {
       const result = value.outcome;
       if (!object(result)) return false;
       switch (result.status) {
-        case 'saved': return material(result.material) && typeof result.reused === 'boolean'
+        case 'saved': return isMaterial(result.material) && typeof result.reused === 'boolean'
           && uint(result.committedRevision) && result.committedRevision > 0 && object(result.material)
           && uint(result.material.revision) && result.committedRevision <= result.material.revision;
-        case 'duplicate': return list(result.items, 3, material) && result.items.length > 0;
+        case 'duplicate': return list(result.items, 3, isMaterial) && result.items.length > 0;
         default: return false;
       }
     }
