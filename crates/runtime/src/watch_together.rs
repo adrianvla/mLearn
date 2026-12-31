@@ -9,6 +9,7 @@ use mlearn_core::{
     WATCH_TOGETHER_POSITION_MS, WatchTogetherCommand, WatchTogetherConnection,
     WatchTogetherSession, WatchTogetherSource,
 };
+use ring::rand::{SecureRandom, SystemRandom};
 use std::collections::VecDeque;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -82,17 +83,12 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn secret() -> String {
-    use sha2::{Digest, Sha256};
-    use std::hash::{BuildHasher, RandomState};
-    let state = RandomState::new();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |time| time.as_nanos());
-    let mut digest = Sha256::new();
-    digest.update(state.hash_one(nanos).to_le_bytes());
-    digest.update(RandomState::new().hash_one(std::process::id()).to_le_bytes());
-    format!("{:x}", digest.finalize())
+fn secret() -> Result<String, Failure> {
+    let mut bytes = [0; 32];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| Failure::Operation("This device has no source of random numbers".into()))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn room_code(value: &str) -> Result<String, Failure> {
@@ -299,8 +295,8 @@ impl WatchTogetherOwner {
         lookup: SourceLookup<'_>,
     ) -> Result<WatchTogetherSession, Failure> {
         let transport = self.transport.clone().ok_or_else(unavailable)?;
+        let (peer, token) = (secret()?, secret()?);
         lock(&self.session).take();
-        let (peer, token) = (secret(), secret());
         let first = hello(peer.clone(), token.clone());
         let (mut outbox, mut inbox) = transport.connect().map_err(|_| unreachable())?;
         outbox.send(&first).map_err(|_| unreachable())?;
