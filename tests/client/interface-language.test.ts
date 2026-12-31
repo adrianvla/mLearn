@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
+import ts from 'typescript';
 import { chromium, expect } from '@playwright/test';
 
 /** The real components on react-native-web, with a Russian catalogue that has the texts of this test. */
@@ -77,4 +78,25 @@ test('another language redraws texts, labels and an open failure in place, and i
     await expect(page.getByTestId('label')).toHaveText('⟦Ćlöšé~~⟧');
     assert.equal(await page.getByRole('button', { name: '⟦Ćlöšé~~⟧', exact: true }).count(), 1);
   } finally { await browser.close(); }
+});
+
+/** What the compiler says about a text of a feature. */
+const complaints = (lines: readonly string[]) => {
+  const { options } = ts.getParsedCommandLineOfConfigFile(resolve('apps/client/tsconfig.json'), { noEmit: true }, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} })!;
+  const file = resolve('apps/client/src/written.tsx');
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists } = host;
+  host.fileExists = name => name === file || fileExists(name);
+  host.getSourceFile = (name, target) => name === file ? ts.createSourceFile(name, `import { text } from '@mlearn/texts';
+    import { Text } from '@mlearn/ui/text';
+    ${lines.map((line, index) => `export const a${index} = ${line};`).join('\n    ')}`, target, true) : getSourceFile(name, target);
+  const program = ts.createProgram([file], options, host);
+  const source = program.getSourceFile(file);
+  const wrong = program.getSemanticDiagnostics(source).map(found => source!.getLineAndCharacterOfPosition(found.start!).line - 2);
+  return [...new Set(wrong)];
+};
+
+test('an element beside a phrase does not compile, because it would not be drawn, and values beside one do', () => {
+  assert.deepEqual(complaints(["<Text>{text('dialog.close')}</Text>", "<Text>{text('dialog.close')} {3}{null}</Text>", '<Text>Close <Text>now</Text></Text>',
+    "<Text>{text('dialog.close')}<Text>now</Text></Text>", "<Text>{text('dialog.close')} {[<Text key=\"a\">now</Text>]}</Text>"]), [3, 4]);
 });

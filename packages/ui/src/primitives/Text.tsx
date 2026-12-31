@@ -5,7 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
 import type { Written } from '@mlearn/contracts';
 import { useTexts } from '@mlearn/texts/react';
-import { isPhrase, type Said, type Worded } from '@mlearn/texts';
+import { isPhrase, type Phrase, type Said, type Worded } from '@mlearn/texts';
 import { useShapes, type InWriting } from './Writing';
 import { quotedParts, writtenParts } from './writingParts';
 
@@ -21,7 +21,9 @@ export type Learned = {
   /** Where a text, given as one string, is in a named writing. */
   readonly written?: readonly Written[];
 };
-type Drawable = Said | ReactNode | readonly (Said | ReactNode)[];
+/** What can stand beside a phrase. An element can not: together they are one text, which is where a quotation is looked up. */
+type Beside = Said | number | boolean | null | undefined;
+type Drawable = Phrase | readonly Beside[] | ReactNode;
 type WordsProps = Omit<NativeTextProps, 'children' | 'accessibilityLabel'> & Learned & { readonly children?: Drawable; readonly accessibilityLabel?: Said };
 /** Letters in the shapes of their language. Every text a control draws goes through here. */
 export const Words = forwardRef<NativeText, WordsProps>(function DrawnWords({ writing, quotes = true, written, style, children, accessibilityLabel, ...props }, ref) {
@@ -40,10 +42,10 @@ export const Words = forwardRef<NativeText, WordsProps>(function DrawnWords({ wr
       ? <NativeText key={index} {...quoted.named} style={quoted.font(theme.typography.body)}>{part.text}</NativeText> : part.text) : children as ReactNode}
   </NativeText>;
 });
-const hasPhrase = (children: Drawable) => isPhrase(children) || Array.isArray(children) && children.some(isPhrase);
+const hasPhrase = (children: Drawable): children is Phrase | readonly Beside[] => isPhrase(children) || Array.isArray(children) && children.some(isPhrase);
 /** A phrase, or phrases and values beside each other, as one text. */
-function together(children: Drawable, word: (given: Said) => Worded): Worded {
-  const all: readonly unknown[] = Array.isArray(children) ? children : [children];
+function together(children: Phrase | readonly Beside[], word: (given: Said) => Worded): Worded {
+  const all = isPhrase(children) ? [children] : children;
   return all.reduce<Worded>((before, child) => {
     const { text, written } = isPhrase(child) ? word(child) : { text: typeof child === 'string' || typeof child === 'number' ? String(child) : '', written: [] };
     const at = new TextEncoder().encode(before.text).length;
