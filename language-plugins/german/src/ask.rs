@@ -40,7 +40,7 @@ pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, Strin
                     ("reading", ["form", "sound"]),
                     ("heard", ["sound", "sense"]),
                 ];
-                let own_links = shared::own_links(links::NAME, own, &kinds)?;
+                let own_links = shared::own_links(links::NAME, Some(links::WRITING), own, &kinds)?;
                 let main = shared::main_links(&own_links, &abilities);
                 let meant = shared::without_text(&own_links, &own.id);
                 (

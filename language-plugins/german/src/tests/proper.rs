@@ -186,7 +186,7 @@ fn a_name_says_what_it_is_and_nobody_is_asked_about_it() {
             (item.label.as_str(), item.shown[0].v.as_str()),
             (label, title)
         );
-        assert!(item.links.is_empty() && item.listed.is_none());
+        assert!(item.links.is_empty() && item.listed.is_none() && item.not_studied);
         let input = json!({"item": name, "own": null, "links": [], "options": null});
         let page: AskPage = serde_json::from_value(call(&fixture, "ask", input).unwrap()).unwrap();
         assert!(page.questions.is_empty() && page.left_out.is_empty());

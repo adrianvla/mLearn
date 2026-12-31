@@ -19,12 +19,14 @@ use mlearn_core::{
 };
 use mlearn_language_sdk::{
     MAX_MESSAGE_BYTES, Output,
-    links::{self as shared, end, shown},
+    links::{self as shared, end, shown, written},
     output,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const NAME: &str = "de";
+/// Of the German texts. Meanings and labels are in the language of a pack.
+pub const WRITING: &str = "de";
 pub const TEXT: &str = shared::TEXT;
 pub const SOUND: &str = shared::SOUND;
 const MAX_GROUPS: usize = 5;
@@ -270,6 +272,7 @@ pub fn describe(packs: &Packs) -> Result<Description, String> {
         language: NAME.into(),
         label: texts.say("language.de"),
         attribution,
+        writing: Some(shared::writing(WRITING)?),
         channels: vec![channel(TEXT, Unit::Text), channel(SOUND, Unit::Time)],
         kinds: kinds(texts)?,
         abilities: abilities(texts)?,
@@ -605,7 +608,11 @@ impl Meanings<'_> {
         let definitions: Vec<String> = meaning.texts.iter().map(with_article).collect();
         let first: Vec<&str> = definitions.iter().take(3).map(String::as_str).collect();
         let text = first.join("; ");
-        let form = ("form", self.form.0.clone(), shown(TEXT, self.form.1));
+        let form = (
+            "form",
+            self.form.0.clone(),
+            written(WRITING, TEXT, self.form.1),
+        );
         let sound = self.sound.as_ref();
         let sound = sound.map(|(dot, ipa)| ("sound", dot.clone(), shown(SOUND, ipa)));
         for (kind, from) in [("written", Some(form)), ("heard", sound)] {
@@ -711,7 +718,7 @@ fn word_facts(
     let mut add =
         |kind: &str, last: Option<&str>, before: Option<&str>, end: (&str, Dot, Vec<Shown>)| {
             lexicon.work(work::LINK)?;
-            let from = ("form", form.0.clone(), shown(TEXT, form.1));
+            let from = ("form", form.0.clone(), written(WRITING, TEXT, form.1));
             let mut link = link(&owners.parts(kind, last), kind, [from, end], None)?;
             owners.stored(&mut link, kind, last, before, lexicon)?;
             out.links.push(link);
@@ -738,14 +745,18 @@ fn word_facts(
             let source = texts.say("source.worked-out");
             out.facts.push(fact(&label, vec![value], source, texts));
         } else {
-            let end = (kind, dot(&[kind, &joined])?, shown(TEXT, &joined));
+            let end = (
+                kind,
+                dot(&[kind, &joined])?,
+                written(WRITING, TEXT, &joined),
+            );
             add(kind, None, None, end)?;
         }
     }
     if entry.auxiliary.iter().any(|aux| aux == "sein") {
         let joined = entry.auxiliary.join(" / ");
         let end = dot(&["auxiliary", &joined])?;
-        let end = ("auxiliary", end, shown(TEXT, &joined));
+        let end = ("auxiliary", end, written(WRITING, TEXT, &joined));
         add("auxiliary", None, None, end)?;
     }
     for (code, old) in entry.asks.iter().filter_map(pattern_codes) {
@@ -1023,11 +1034,12 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
     }
     finish(&mut built);
     let main = main_links(&built.links, met.seen, texts)?;
-    let mut title = shown(TEXT, &lemma);
+    let mut title = written(WRITING, TEXT, &lemma);
     title.extend(entry.ipa.first().map(|ipa| Shown {
         ch: SOUND.into(),
         v: ipa.clone(),
         span: None,
+        writing: None,
     }));
     let class = if entry.class.is_empty() {
         id.split('/').nth(1).unwrap_or_default()
@@ -1045,6 +1057,8 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
         senses: built.senses,
         presentation: None,
         facts: built.facts,
+        not_studied: false,
+        per_million: None,
         attribution,
     })
 }
@@ -1079,6 +1093,8 @@ fn rule_item(item: &Dot, name: &str, met: Met<'_>, texts: &Texts) -> Result<Item
         senses: Vec::new(),
         presentation: None,
         facts: Vec::new(),
+        not_studied: false,
+        per_million: None,
         attribution: texts.say("source.rules"),
     })
 }
@@ -1227,7 +1243,7 @@ impl Plain<'_> {
         Ok(Item {
             item: item.clone(),
             label: texts.say(self.label),
-            shown: shown(TEXT, self.title),
+            shown: written(WRITING, TEXT, self.title),
             listed: Some(listed(self.kind, &built.links, &main)),
             main,
             links: built.links,
@@ -1235,6 +1251,8 @@ impl Plain<'_> {
             senses: built.senses,
             presentation: None,
             facts: built.facts,
+            not_studied: false,
+            per_million: None,
             attribution,
         })
     }
@@ -1305,7 +1323,7 @@ fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item
     Ok(Item {
         item: item.clone(),
         label: texts.say(&["class.name-", sort].concat()),
-        shown: shown(TEXT, name),
+        shown: written(WRITING, TEXT, name),
         listed: None,
         main: BTreeMap::new(),
         links: Vec::new(),
@@ -1313,6 +1331,8 @@ fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item
         senses: Vec::new(),
         presentation: None,
         facts: Vec::new(),
+        not_studied: true,
+        per_million: None,
         attribution: texts.say("source.wiktionary"),
     })
 }
@@ -1398,7 +1418,7 @@ impl Lookalike<'_> {
                 (
                     "form",
                     dot(&["lookalike-form", language, word])?,
-                    shown(TEXT, word),
+                    written(language, TEXT, word),
                 ),
                 ("sense", dot(&named("lookalike-sense"))?, shown(TEXT, means)),
             ],
@@ -1417,7 +1437,7 @@ impl Lookalike<'_> {
         Ok(Item {
             item: item.clone(),
             label: self.label.into(),
-            shown: shown(TEXT, word),
+            shown: written(language, TEXT, word),
             listed: None,
             main: BTreeMap::new(),
             links: vec![link],
@@ -1425,6 +1445,8 @@ impl Lookalike<'_> {
             senses: Vec::new(),
             presentation: None,
             facts: Vec::new(),
+            not_studied: true,
+            per_million: None,
             attribution: self.attribution,
         })
     }
