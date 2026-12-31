@@ -31,7 +31,7 @@ export function SurfaceRoles() {
     <View style={styles.backdrop('stage')}>{row(true)}</View>
     <View style={styles.backdrop('inset')}>
       {tones.map(tone => <View key={tone} style={styles.pill(tone)} testID={`surface-role:pill ${tone}`}>
-        <Text variant="detail" tone={tone === 'neutral' ? 'media' : undefined}>{`pill · ${tone}`}</Text>
+        <Text variant="detail">{`pill · ${tone}`}</Text>
       </View>)}
     </View>
   </View>;

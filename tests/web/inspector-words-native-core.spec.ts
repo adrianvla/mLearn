@@ -7,6 +7,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, createVideo, execute, installPackage, type NativeCore } from './journeys/fixture';
 import { fakeAnki } from './journeys/anki';
 import { closeInspector } from './inspector-knowledge';
+import { saveCard } from './learner-history';
 
 const english = 'org.mlearn.english';
 const japanese = 'org.mlearn.japanese';
@@ -146,6 +147,36 @@ test('the other entries of a word are listed at rest and open in place @inspecto
   await expect(alternatives).toHaveText(`Dictionary alternatives (${count})`);
 });
 
+test('a control of the Inspector that is open still answers the pointer and a press @inspector @reader @material', async ({ page, nativeCore }, info) => {
+  test.setTimeout(120_000);
+  await installPackage(page, 'English');
+  await saveCard(clientOf(nativeCore), 'bridge');
+  const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+  await text.getByRole('button', { name: /^bridge: / }).click();
+  for (const [name, state] of [['Inspect', 'aria-expanded'], ['mLearn card', 'aria-expanded'], [/^Sense 1: /, 'aria-pressed']] as const) {
+    const control = page.getByTestId('inspector-panel').getByRole('button', { name, exact: true });
+    const look = () => control.evaluate(node => {
+      const { backgroundColor, backgroundImage, boxShadow, filter, transform } = getComputedStyle(node);
+      return [backgroundColor, backgroundImage, boxShadow, filter, transform].join(' | ');
+    });
+    const closed = await look();
+    await control.click();
+    await expect(control).toHaveAttribute(state, 'true');
+    await page.mouse.move(0, 0);
+    await expect.poll(look, `${name} looks open`).not.toBe(closed);
+    const rest = await look();
+    await control.hover();
+    await expect.poll(look, `${name} answers the pointer`).not.toBe(rest);
+    const hovered = await look();
+    await page.mouse.down();
+    await expect.poll(look, `${name} answers a press`).not.toBe(hovered);
+    expect(await look()).not.toBe(rest);
+    await page.mouse.up();
+    // A chosen sense stays chosen; what was opened closes.
+    await expect(control).toHaveAttribute(state, state === 'aria-pressed' ? 'true' : 'false');
+  }
+});
+
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
@@ -185,6 +216,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     expect((await client.sendToAnki(null)).sent.sent).toBe(1);
     await text.getByRole('button', { name: /^bridge: / }).click();
     await expect(card).toBeVisible();
+    const pressedAt = await stored.boundingBox();
     await stored.click();
     await expect(panel.getByTestId('card-word')).toHaveText('bridge');
     await expect(stored).toHaveAttribute('aria-expanded', 'true');
@@ -196,6 +228,9 @@ test('a saved word shows its card, and the store that holds it, from the footer 
       return Math.abs(shown.x + shown.width / 2 - opener.x - opener.width / 2);
     };
     await expect.poll(offCentre(stored), 'the card of the store stands over its pill').toBeLessThanOrEqual(2);
+    // The card lies over the entry, so the pill stays under the pointer that pressed it.
+    await page.mouse.move(0, 0);
+    await expect.poll(() => stored.boundingBox(), 'the pressed pill stays').toEqual(pressedAt);
     // Nothing was reviewed over there yet, so there is nothing to tell.
     await expect(panel.getByTestId('card-interval')).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -213,6 +248,23 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');
+    await page.mouse.move(0, 0);
+    await expect.poll(() => stored.boundingBox(), 'the pressed pill stays under a longer card').toEqual(pressedAt);
+    await stored.click();
+    // On a narrow window the footer is one row, and the card without a pill of its own is in More.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(card).toHaveCount(0);
+    const buttons = await footer.getByRole('button').all();
+    const boxes = await Promise.all(buttons.map(button => button.boundingBox()));
+    expect(new Set(boxes.map(box => Math.round(box!.y))).size, 'one row').toBe(1);
+    for (const box of boxes) expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+    await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'mLearn card', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Open saved bridge', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeFocused();
+    await page.setViewportSize({ width: 1080, height: 900 });
+    await stored.click();
     // One panel shows at a time; the other pill replaces it.
     await card.click();
     await expect(panel).toHaveCount(1);

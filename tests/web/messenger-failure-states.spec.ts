@@ -437,6 +437,82 @@ test('the explanation beside a conversation leaves the message field and Send fr
   }
 });
 
+test('on a phone the explanation, its word and the message field are all free, and it gives way to a long reply @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  await openNativeConversation(page, nativeCore);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  for (let turn = 1; turn <= 4; turn += 1) {
+    await composer.fill('Where did they go?');
+    await composer.press('Enter');
+    await expect(page.getByRole('button', { name: 'Show analysis', exact: true })).toHaveCount(turn);
+    await expect(composer).toBeEnabled();
+  }
+  const word = page.getByRole('button', { name: 'Children: untracked', exact: true }), panel = page.getByTestId('explanation-panel');
+  const send = page.getByRole('button', { name: 'Send', exact: true }), history = page.getByTestId('conversation-history');
+  const line = panel.getByRole('button', { name: 'AI Explanation - Children', exact: true });
+  const free = async () => {
+    const [shown, room, inspected, ...others] = await Promise.all([panel, history, word, composer, send].map(item => item.boundingBox()));
+    const { height } = page.viewportSize()!;
+    const clear = (box: typeof shown) => shown!.y + shown!.height <= box!.y || box!.y + box!.height <= shown!.y;
+    return [inspected!.y >= room!.y && inspected!.y + inspected!.height <= room!.y + room!.height && clear(inspected),
+      ...others.map(box => box!.y + box!.height <= height && clear(box))];
+  };
+  // How much of the first part stands between the heading and the footer.
+  const readable = async () => {
+    const [part, body] = await Promise.all([panel.getByTestId('explanation-translation'), panel.getByTestId('explanation-body')].map(item => item.boundingBox()));
+    return part && body ? Math.min(part.y + part.height, body.y + body.height) - Math.max(part.y, body.y) : 0;
+  };
+  const lines = (count: number) => Array.from({ length: count }, (_, at) => `Line ${at}`).join('\n');
+  // A click of the test would scroll the chat by itself; a finger does not.
+  const press = async (control: typeof word) => {
+    const box = (await control.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const analyses = page.getByRole('button', { name: /^(Show|Hide) analysis$/ });
+  for (const [message, up] of [[3, 0], [2, 150]] as const) {
+    if (up) {
+      const room = (await history.boundingBox())!;
+      await page.mouse.move(room.x + room.width / 2, room.y + room.height / 2);
+      await page.mouse.wheel(0, -up);
+      await expect(page.getByRole('button', { name: 'Latest', exact: true })).toBeVisible();
+    }
+    await expect(analyses.nth(message)).toBeEnabled();
+    await press(analyses.nth(message));
+    await expect(word).toHaveCount(1);
+    await expect.poll(async () => { const at = await word.boundingBox(); return at?.y === (await word.boundingBox())?.y; }).toBe(true);
+    await press(word);
+    await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
+    await expect(panel.getByText('Generated on this device', { exact: true })).toBeVisible();
+    await expect.poll(free, `message ${message}, nothing written yet`).toEqual([true, true, true]);
+    // The keyboard takes the lower part of the window; the learner writes while it is open.
+    for (const height of [844, 508]) {
+      await page.setViewportSize({ width: 390, height });
+      for (const count of [0, 1, 5]) {
+        const at = `message ${message}, ${count} lines, window ${height} high`;
+        await composer.fill(lines(count));
+        await expect(composer).toBeFocused();
+        await expect.poll(free, at).toEqual([true, true, true]);
+        if (height === 844) await expect.poll(readable, at).toBeGreaterThanOrEqual(64);
+      }
+    }
+    await expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(64);
+    await line.click();
+    await expect(line).toHaveCount(0);
+    await expect.poll(readable, 'brought back').toBeGreaterThanOrEqual(64);
+    await expect(composer).toHaveValue(lines(5));
+    await panel.getByRole('button', { name: 'Close Explanation', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
+    await composer.fill('');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await press(analyses.nth(message));
+    await expect(word).toHaveCount(0);
+  }
+});
+
 test('an explanation goes with its word when a longer reply pushes the messages up, and stays while the learner scrolls @messenger @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 700 });

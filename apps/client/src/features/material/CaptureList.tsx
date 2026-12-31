@@ -36,6 +36,8 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
+const cardName = ({ storage }: SavedCard) => storage ? `In ${storage.label}` : 'mLearn card';
+
 /** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
  * one, and otherwise as Material. */
 function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
@@ -48,7 +50,7 @@ function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
   readonly onPress: (card: SavedCard, opener: View | null) => void;
 }) {
   const pill = useRef<View>(null);
-  return <Button ref={pill} label={card.storage ? `In ${card.storage.label}` : 'mLearn card'} accessibilityLabel={name}
+  return <Button ref={pill} label={cardName(card)} accessibilityLabel={name}
     icon={card.storage ? 'cards' : 'mlearn'} variant="pill" surface={tone} size={size} disabled={disabled}
     accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(card, pill.current)} />;
 }
@@ -232,8 +234,15 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       const known = eligibility(candidate);
       const places: readonly SavedCard[] = savedId === null ? [] : [{ materialId: savedId, storage: null },
         ...(known?.externalStorage ?? []).map(storage => ({ materialId: savedId, storage }))];
+      // A narrow footer has one row: one card keeps its pill, and the others go into the menu.
+      const inMenu = actions && width < 720 ? places.slice(0, -1) : [];
       const excluded = status?.state === 'excluded' || status?.state === 'existing' && status.excluded;
       const menuActions: ComponentProps<typeof Menu>['actions'] = [
+        ...inMenu.map(place => ({
+          id: `card-${place.storage?.providerId ?? 'mlearn'}`, label: cardName(place), disabled,
+          current: sameCard(shownCard ?? null, place),
+          onPress: () => onShowCard ? onShowCard(place, null) : onOpenMaterial?.(place.materialId),
+        })),
         ...(status?.state === 'existing' && result?.state !== 'saved' ? [{
           id: 'open-saved-material', label: `Open saved ${candidate.content.phrase}`,
           disabled: disabled || pending, onPress: () => onOpenMaterial?.(status.materialId),
@@ -279,11 +288,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant="pill" tone="info" surface={tone} icon="plusCircle"
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
           {/* A saved word shows where its cards are, in place of the action that would make one. */}
-          {places.map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} tone={tone} disabled={disabled}
+          {places.slice(inMenu.length).map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} tone={tone} disabled={disabled}
             shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
             name={onShowCard || place.storage ? undefined : `Open saved ${candidate.content.phrase}`}
             onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
-          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label="Flashcard"
+          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label="Recapture"
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
             icon="plusCircle" tone="info" surface={tone} size={actionSize} variant="pill" disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
           {actions ? renderMenu ? renderMenu(menuActions.filter(action => action.id !== 'open-saved-material'))

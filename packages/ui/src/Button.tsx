@@ -41,11 +41,13 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned &
   tooltip?: string;
   /** Position inside a row of buttons that share one outline. */
   joined?: 'start' | 'middle' | 'end';
+  /** The label stays on one line, for a heading of any length. */
+  singleLine?: boolean;
   /** Secondary chrome: muted until the pointer reaches it. */
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, singleLine = false, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const ground = useContext(ControlGround);
   const surface = ownSurface ?? ground;
@@ -62,13 +64,12 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
     || (icon === 'chevronRight' || icon === 'chevronDown') && state.expanded !== undefined ? 'trailing' : 'leading');
   const selected = state.selected === true;
-  // A select opens its list under the pointer on press, which takes the pointer away from the trigger;
-  // the trigger stays pressed-in while its list is open.
-  const held = pressed || state.expanded === true && (variant === 'select' || variant === 'mediaSelect' || variant === 'status' || variant === 'pill');
+  // Such a trigger stays set in while what it opened is showing, also when a list under the pointer took the pointer away.
+  const open = state.expanded === true && (variant === 'select' || variant === 'mediaSelect' || variant === 'status' || variant === 'pill');
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
-  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered && !held && !selected;
+  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered && !pressed && !open && !selected;
   const foreground = buttonForeground(theme, variant, tone, { selected, surface, muted });
   const checked = selected && !icon && variant !== 'mediaSelect' && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });
@@ -87,8 +88,8 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
-      {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop(hovered || held)} /> : null}
+        joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, open, extendsHit(variant, size, touchLayout), hovered, pressed, focused, blocked)]}>
+      {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop(hovered || pressed || open)} /> : null}
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {leading}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
@@ -103,7 +104,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
         {items ? <><View style={styles.items}><BulletList writing={writing} quotes={quotes} items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
-          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
+          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
         {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Words> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}

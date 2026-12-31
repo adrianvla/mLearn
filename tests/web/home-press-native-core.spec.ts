@@ -143,6 +143,7 @@ for (const [device, use, widths] of [
         await expect(page.getByTestId('writing-notice')).toBeVisible();
       }, ['list_conversations', 'describe_language']);
       await press(() => expect(page.getByRole('button', { name: 'Retry sources', exact: true })).toBeVisible(), ['recent_sources']);
+      await press(() => expect(next.getByRole('button', { name: 'Retry the next action', exact: true })).toBeVisible(), ['learning_decision']);
 
       // Home stays mounted, so coming back to it asks again while it can be pressed.
       await page.goto('/');

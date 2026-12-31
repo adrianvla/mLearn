@@ -162,6 +162,13 @@ record!(
         link: LinkEnd,
         /// What stood on its card.
         cue: String,
+        /// What the card showed as the answer, which stays in view beside the guesses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        answer: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<crate::Written>>"))]
+        answer_writing: Vec<crate::Written>,
         /// The writing of the cue and of every guess, which are of the same kind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]

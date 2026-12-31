@@ -208,6 +208,57 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
   }
 });
 
+test('M16 a change of a note type that is not saved says so where it was made, and Retry makes it @settings @m16', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(20_000);
+  const work = await mkdtemp(path.join(tmpdir(), 'mlearn-m16-unsaved-'));
+  try {
+    const picks = { source: path.join(work, 'Vocabulary.apkg'), destination: path.join(work, 'unused.zip') };
+    await ankiPackage(work, picks.source);
+    await installPackage(page);
+    await pickThrough(page, nativeCore.url, picks);
+    let failing = '';
+    await page.route(`${nativeCore.url}/invoke`, async route => {
+      const text = route.request().postDataJSON()?.args?.request;
+      if (failing && typeof text === 'string' && JSON.parse(text).command?.action === failing)
+        await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation', message: 'disk I/O error' }) } });
+      else await route.fallback();
+    });
+    await page.goto('/settings?section=import');
+    await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
+    const type = page.getByTestId('exchange-preview').getByTestId('anki-note-type');
+    const alert = type.getByRole('alert'), retry = type.getByRole('button', { name: 'Retry', exact: true });
+    const near = async (control: import('@playwright/test').Locator) => {
+      const [pressed, said] = await Promise.all([control.boundingBox(), alert.boundingBox()]);
+      return said!.y - pressed!.y - pressed!.height;
+    };
+    failing = 'set_up_anki';
+    const leaveOut = type.getByRole('button', { name: /^Leave out/ });
+    await leaveOut.click();
+    await expect(alert).toHaveCount(1);
+    expect(await near(leaveOut)).toBeLessThan(48);
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    failing = '';
+    await retry.click();
+    await expect(type.getByTestId('anki-note-type-state')).toHaveText('Left out');
+    await expect(alert).toHaveCount(0);
+    await type.getByRole('button', { name: /^Include/ }).click();
+    await expect(type.getByTestId('anki-note-type-state')).toHaveText('Check this');
+
+    // A field says it in its own row.
+    failing = 'set_up_anki';
+    const back = type.getByRole('combobox', { name: /^Back is/ });
+    await back.click();
+    await page.getByRole('option', { name: 'Sentence', exact: true }).click();
+    await expect(alert).toHaveCount(1);
+    expect(await near(back)).toBeLessThan(48);
+    failing = '';
+    await retry.click();
+    await expect(back).toHaveText('Sentence');
+    await expect(alert).toHaveCount(0);
+  } finally { await rm(work, { recursive: true, force: true }); }
+});
+
 // The languages come with the answer to `snapshot`. Requests wait for each other, so a slow answer also delays
 // the file. A failed one does not: the file is read, and the languages arrive when Settings are loaded again.
 test('M16 a chosen file follows languages that arrive late @settings @m16', async ({ page, nativeCore }) => {

@@ -1,11 +1,15 @@
 import { Platform } from 'react-native';
 
-/** Reveal focus inside this viewport without scrolling its source ancestors. */
+/** How far the focus ring reaches past its control: its offset and its width. */
+const ring = 4;
+
+/** Reveal focus, with its ring, inside this viewport without scrolling its source ancestors. */
 export function revealScrollFocus(event: { readonly target: unknown; readonly currentTarget: unknown }) {
   if (Platform.OS !== 'web') return;
   const { target, currentTarget: viewport } = event;
   if (!(target instanceof HTMLElement) || !(viewport instanceof HTMLElement) || !viewport.contains(target)) return;
-  const bounds = target.getBoundingClientRect();
+  const control = target.getBoundingClientRect();
+  const bounds = { top: control.top - ring, bottom: control.bottom + ring, left: control.left, right: control.right };
   const frame = viewport.getBoundingClientRect();
   // Browsers can quantize scroll offsets to pixels. Round outward so fractional
   // theme geometry cannot leave the focused edge clipped after scrolling.

@@ -1,4 +1,4 @@
-import type { AnkiFields, AnkiLayout, AnkiPart, AnkiReason, AnkiSetup } from '@mlearn/contracts';
+import type { AnkiFields, AnkiFinding, AnkiLayout, AnkiPart, AnkiSetup } from '@mlearn/contracts';
 import type { BadgeState } from '@mlearn/ui/badge';
 import type { PackageOption } from './copy';
 
@@ -59,33 +59,25 @@ export function layoutSummary(layout: AnkiLayout): string {
     unsure.length ? `${unsure.join(', ')} unsure` : ''].filter(Boolean).join(' · ');
 }
 
-function why(reason: AnkiReason): string | null {
-  switch (reason) {
-    case 'close': return 'Something else fits as well.';
-    case 'partly': return 'Only a part of it could be read.';
-    case 'few': return 'Too few notes to be sure.';
-    case 'only_one_left': return 'Nothing confirms this.';
-    case 'unexplained': return 'No installed language can read all of the fields.';
-    case 'unread': return 'No installed language could read this.';
-    // It holds if the language does, and the doubt stands there.
-    default: return null;
-  }
-}
+/** Whether the learner can settle it by looking at this one choice. Too few notes make every part unsure alike, and a
+ * part that holds if the language does is settled there. */
+const canSettle = ({ sure, reason }: AnkiFinding) =>
+  !sure && ['close', 'partly', 'only_one_left', 'unexplained', 'unread'].includes(reason);
 
 /**
- * Why a part is unsure, or nothing if it is sure. A field that is not used is unsure if it may be the
- * part that is missing, once there is a language that could tell. Notes whose language has no package yet
+ * What to look at in a choice that is unsure, or nothing. A field that is not used is asked about if it may be the
+ * part that is missing. Without a language that is what to choose first, and notes whose language has no package yet
  * cannot be read, so nothing is asked.
  */
 export function doubtOf(layout: AnkiLayout, part: AnkiPart | null, field?: string): string | null {
-  if (layout.state === 'waiting' || layout.state === 'left_out') return null;
+  if (layout.state === 'waiting' || layout.state === 'left_out' || !layout.setup.language) return null;
   if (part) {
     const finding = layout.findings.find(one => one.part === part);
-    return finding && !finding.sure ? why(finding.reason) : null;
+    return finding && canSettle(finding) ? 'Is this right?' : null;
   }
-  const isFilled = layout.setup.language && field !== undefined && layout.examples.some(values => !!values[layout.fieldNames.indexOf(field)]);
-  const missing = layout.findings.find(one => !one.sure && one.part !== 'language' && layout.setup.fields[one.part] === null);
-  return isFilled && missing ? why(missing.reason) : null;
+  const isFilled = field !== undefined && layout.examples.some(values => !!values[layout.fieldNames.indexOf(field)]);
+  const missing = layout.findings.find(one => canSettle(one) && one.part !== 'language' && layout.setup.fields[one.part] === null);
+  return isFilled && missing ? `${partNames[missing.part]}?` : null;
 }
 
 /** The values of a field in a few real notes, on one line. */
