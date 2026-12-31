@@ -187,11 +187,12 @@ impl SpeechOwner {
                             "The recording could not be read".into(),
                         )
                     })?;
-                let extension = match mime.split(';').next().unwrap_or("") {
-                    "audio/webm" => "webm",
-                    "audio/ogg" => "ogg",
-                    "audio/wav" | "audio/x-wav" => "wav",
-                    "audio/mp4" | "audio/m4a" => "m4a",
+                // Only these names go on: the caller's own text could add lines to the request.
+                let (extension, mime) = match mime.split(';').next().unwrap_or("") {
+                    "audio/webm" => ("webm", "audio/webm"),
+                    "audio/ogg" => ("ogg", "audio/ogg"),
+                    "audio/wav" | "audio/x-wav" => ("wav", "audio/wav"),
+                    "audio/mp4" | "audio/m4a" => ("m4a", "audio/mp4"),
                     _ => {
                         return Err(Failure::Protocol(
                             "invalid_speech",

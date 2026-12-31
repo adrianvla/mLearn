@@ -1,5 +1,9 @@
 // Generated from mlearn-core. Run npm run codegen; do not edit.
 
+export const RESPONSE_BYTES = 524288;
+export const SPEECH_AUDIO_BASE64_BYTES = 2796204;
+export const SPEECH_MESSAGE_BYTES = 2804396;
+
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null;
 
 export type ContactId = string;

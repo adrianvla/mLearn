@@ -387,8 +387,16 @@ fn main() {
         Request::decl(),
         Response::decl(),
     ];
+    let limits = [
+        ("RESPONSE_BYTES", RESPONSE_BYTES),
+        ("SPEECH_AUDIO_BASE64_BYTES", SPEECH_AUDIO_BASE64_BYTES),
+        ("SPEECH_MESSAGE_BYTES", SPEECH_MESSAGE_BYTES),
+    ];
     let output = format!(
-        "// Generated from mlearn-core. Run npm run codegen; do not edit.\n\n{}\n",
+        "// Generated from mlearn-core. Run npm run codegen; do not edit.\n\n{}\n\n{}\n",
+        limits
+            .map(|(name, bytes)| format!("export const {name} = {bytes};"))
+            .join("\n"),
         declarations
             .into_iter()
             .map(|d| {

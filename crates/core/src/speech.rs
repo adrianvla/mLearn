@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 pub const SPEECH_TEXT_BYTES: usize = 2048;
 pub const SPEECH_AUDIO_BYTES: usize = 2 * 1024 * 1024;
+/// The same audio as base64.
+pub const SPEECH_AUDIO_BASE64_BYTES: usize = SPEECH_AUDIO_BYTES.div_ceil(3) * 4;
+/// A request or a response that carries audio, with what it says about it.
+pub const SPEECH_MESSAGE_BYTES: usize = SPEECH_AUDIO_BASE64_BYTES + 8 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

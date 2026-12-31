@@ -19,6 +19,8 @@ const START_LEVEL = 0.04;
 const START_MS = 150;
 const END_SILENCE_MS = 900;
 const MAX_UTTERANCE_MS = 15_000;
+/** Speech is noticed a moment after it began, so the recording runs this far behind the microphone. */
+const LEAD_SECONDS = 0.5;
 
 function level(analyser: AnalyserNode, samples: Float32Array<ArrayBuffer>) {
   analyser.getFloatTimeDomainData(samples);
@@ -37,8 +39,9 @@ async function microphone() {
   } catch (cause) { release(); throw cause; }
   const analyser = context.createAnalyser();
   analyser.fftSize = 1024;
-  context.createMediaStreamSource(stream).connect(analyser);
-  return { stream, analyser, samples: new Float32Array(analyser.fftSize), release };
+  const source = context.createMediaStreamSource(stream);
+  source.connect(analyser);
+  return { context, source, analyser, samples: new Float32Array(analyser.fftSize), release };
 }
 
 function base64(bytes: Uint8Array) {
@@ -56,26 +59,28 @@ export function createBrowserSpeech(): SpeechHost | undefined {
       if (signal.aborted) { input.release(); return null; }
       try {
         const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type)) ?? '';
-        const recorder = new MediaRecorder(input.stream, mime ? { mimeType: mime } : undefined);
+        const delay = input.context.createDelay(LEAD_SECONDS);
+        delay.delayTime.value = LEAD_SECONDS;
+        const delayed = input.context.createMediaStreamDestination();
+        input.source.connect(delay).connect(delayed);
+        const recorder = new MediaRecorder(delayed.stream, mime ? { mimeType: mime } : undefined);
         const chunks: Blob[] = [];
         recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
         const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
-        recorder.start(250);
         const spoke = await new Promise<boolean>(resolve => {
           let loud = 0, silent = 0, talking = false, began = 0;
           const timer = setInterval(() => {
             const value = level(input.analyser, input.samples);
             onLevel?.(Math.min(1, value / (START_LEVEL * 4)));
             if (value >= START_LEVEL) { loud += 50; silent = 0; } else { silent += 50; loud = 0; }
-            if (!talking && loud >= START_MS) { talking = true; began = performance.now(); }
+            if (!talking && loud >= START_MS) { talking = true; began = performance.now(); recorder.start(250); }
             if (talking && (silent >= END_SILENCE_MS || performance.now() - began >= MAX_UTTERANCE_MS)) { finish(true); }
           }, 50);
           const finish = (value: boolean) => { clearInterval(timer); signal.removeEventListener('abort', aborted); resolve(value); };
           const aborted = () => finish(false);
           signal.addEventListener('abort', aborted, { once: true });
         });
-        recorder.stop();
-        await stopped;
+        if (recorder.state !== 'inactive') { recorder.stop(); await stopped; }
         if (!spoke) return null;
         const blob = new Blob(chunks, { type: recorder.mimeType || mime || 'audio/webm' });
         return { audio: base64(new Uint8Array(await blob.arrayBuffer())), mime: blob.type.split(';')[0] };

@@ -92,8 +92,9 @@ async fn runtime_execute(
     request: String,
 ) -> Result<String, String> {
     let started = std::time::Instant::now();
-    if request.len() > 262_144 {
-        return Err("Request exceeds 256 KiB".into());
+    // What this kind of request may be is checked where it is read.
+    if request.len() > mlearn_core::SPEECH_MESSAGE_BYTES {
+        return Err("The request is too long".into());
     }
     let permit = state
         .permits
@@ -165,7 +166,7 @@ async fn execute_bounded_read(
     id: String,
     request: String,
 ) -> Result<String, mlearn_core::Response> {
-    if request.len() > 262_144 {
+    if request.len() > mlearn_core::REQUEST_BYTES {
         return Err(mlearn_core::Response::Error {
             code: "invalid_request".into(),
             message: "Request exceeds 256 KiB".into(),
@@ -230,7 +231,7 @@ async fn execute_review_validation(
     id: String,
     request: String,
 ) -> Result<String, mlearn_core::Response> {
-    if request.len() > 262_144 {
+    if request.len() > mlearn_core::REQUEST_BYTES {
         return Err(mlearn_core::Response::Error {
             code: "invalid_request".into(),
             message: "Request exceeds 256 KiB".into(),

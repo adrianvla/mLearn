@@ -9,6 +9,9 @@ use serde::Deserialize;
 use std::io::{BufRead, Read, Write};
 use std::sync::{mpsc, Arc, Mutex};
 
+/// The longest request, with room for the escapes of a string in a string.
+const ENVELOPE_BYTES: u64 = 2 * mlearn_core::SPEECH_MESSAGE_BYTES as u64;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Invocation {
@@ -170,11 +173,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut stdin = std::io::stdin().lock();
         loop {
             let mut line = Vec::new();
-            let length = stdin.by_ref().take(524_289).read_until(b'\n', &mut line)?;
+            let length = stdin.by_ref().take(ENVELOPE_BYTES + 1).read_until(b'\n', &mut line)?;
             if length == 0 {
                 break;
             }
-            if length > 524_288 {
+            if length as u64 > ENVELOPE_BYTES {
                 return Err("QA invocation exceeds its bounded envelope".into());
             }
             let invocation: Invocation = serde_json::from_slice(&line)?;
