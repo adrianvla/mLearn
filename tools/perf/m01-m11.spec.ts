@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from '../../tests/web/journeys/fixture';
 
 const stats = (values: number[]) => {
@@ -12,7 +11,6 @@ const stats = (values: number[]) => {
 
 test('perf: cue annotation and Knowledge filter', async ({ page, nativeCore }) => {
   test.setTimeout(900_000);
-  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
   const results: Record<string, unknown> = {};
   await installPackage(page);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-perf-'));

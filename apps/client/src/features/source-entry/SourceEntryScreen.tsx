@@ -17,7 +17,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { languageOption } from '../linguistic';
 import { JoinWatchTogether, useWatchTogether } from '../watch-together';
-import { divider, surface } from '@mlearn/ui/surface';
+import { surface } from '@mlearn/ui/surface';
 
 /** Empty Reader/Watch entry; imports retain the same shared native source owner. */
 export function SourceEntryScreen({ kind, preferredPackage }: {

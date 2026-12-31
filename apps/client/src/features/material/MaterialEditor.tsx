@@ -154,7 +154,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
           setDraft(outcome.material.content);
           setExcluded(outcome.material.excluded);
           // Revision numbers are runtime bookkeeping; the learner needs to know the save landed.
-          setReceipt(outcome.reused ? 'Already saved' : outcome.material.revision !== outcome.committedRevision
+          setReceipt(outcome.material.revision !== outcome.committedRevision
             ? 'Saved. This Material has changed since; showing the latest.' : 'Saved');
           onSaved?.(outcome.material);
           break;
