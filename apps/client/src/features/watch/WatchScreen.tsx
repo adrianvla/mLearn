@@ -222,7 +222,7 @@ function WatchWorkspace() {
             restoredInspection.current = returnedSelection;
             const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
-                packageRevision: batch.packageRevision, openedAt: meetings.openedAt(lookUpScene('watch', batch.packageId, writing, word)),
+                packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpScene('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);

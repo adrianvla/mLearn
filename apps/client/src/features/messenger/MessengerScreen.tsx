@@ -612,7 +612,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
     {inspection && chat ? <Inspector inspection={inspection} packageId={chat.packageId} client={client}
       onBeforeNavigate={messenger.persistDraft} onProviderChanged={messenger.providerChanged}
       onChanged={async () => { messenger.retryAnalysis(); }} onClose={() => setInspection(null)} /> : null}
-    {materialId || proposalId || reviewSessionId && reviewEncounterId ? <ConversationSource client={client}
+    {materialId || proposalId || reviewSessionId && reviewEncounterId ? <ConversationSource client={client} meetings={meetings}
       materialId={materialId} proposalId={proposalId} reviewSessionId={reviewSessionId} reviewEncounterId={reviewEncounterId}
       onKnowledgeChanged={messenger.retryAnalysis} /> : null}
   </KeyboardAvoidingView></View>;

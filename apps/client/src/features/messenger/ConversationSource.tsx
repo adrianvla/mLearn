@@ -10,7 +10,7 @@ import { failure, type Failure } from '../failure';
 import { LanguageScope, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { Inspector, type Inspection } from '../inspector';
-import { lookUpScene, openedAt, reads } from '../meeting';
+import { lookUpScene, reads, type MeetingRecorder } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
 
@@ -18,8 +18,9 @@ type Original = Extract<Response, { type: 'conversation_material_source' }>;
 const readOnly = 'Captured original · open the current conversation to capture or explain again.';
 
 /** A captured revision is distinct from the editable current conversation. */
-export function ConversationSource({ client, materialId, proposalId, reviewSessionId, reviewEncounterId, onKnowledgeChanged }: {
+export function ConversationSource({ client, meetings, materialId, proposalId, reviewSessionId, reviewEncounterId, onKnowledgeChanged }: {
   readonly client: RuntimeClient;
+  readonly meetings: MeetingRecorder;
   readonly materialId?: string;
   readonly proposalId?: string;
   readonly reviewSessionId?: string;
@@ -84,9 +85,8 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
             const word = { sourceForm: token.displayText ?? token.text, words: token.candidates,
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
               soundShown: reads(token), meaningShown: false };
-            const opened = openedAt(lookUpScene('messenger', batch.packageId, writing, word));
             setInspection({
-              ...word, context: original.message.text, openedAt: () => opened,
+              ...word, context: original.message.text, openedAt: meetings.opened(lookUpScene('messenger', batch.packageId, writing, word)),
               packageRevision: batch.packageRevision, anchor, showContext: true,
             });
           }} />

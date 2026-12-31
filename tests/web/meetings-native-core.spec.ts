@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
-import { closeInspector } from './inspector-knowledge';
+import { closeInspector, openSavedCard } from './inspector-knowledge';
 import { openNativeConversation } from './messenger-native-fixture';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
@@ -28,6 +28,8 @@ function history(profile: string, kind: string) {
   } finally { db.close(); }
 }
 const met = (profile: string): Met[] => history(profile, 'met/1');
+/** Where words were opened, once for each time. */
+const lookedUp = (profile: string) => met(profile).flatMap(event => event.acts.filter(act => act.open).map(() => event.at));
 
 test('a watched film leaves what was met, looked up and played again, and no state @watch @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
@@ -157,6 +159,64 @@ test('a reply that was read leaves its words once, and what the learner wrote le
   expect(reply.aid.map(aid => aid.what)).toContain('inspector');
   const word = await client.lookUp({ packageId: english, expectedRevision: null, item: 'wordnet:child', seen: [] });
   expect(word.states).toEqual([]);
+});
+
+test('a word that Watch opens again for a saved card was looked up again @watch @inspector @material', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-return-'));
+  try {
+    const video = path.join(directory, 'words.webm');
+    const subtitles = path.join(directory, 'words.srt');
+    await createVideo(video);
+    await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog\n');
+    await installPackage(page);
+    const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+    const { source } = await client.openSource(video, english);
+    await client.attachSubtitles(source.id, subtitles);
+    await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
+    await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
+    const inspector = page.getByTestId('inspector-panel');
+    await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
+    await openSavedCard(inspector);
+    await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
+    await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['watch']);
+    await page.getByRole('button', { name: 'Return to source', exact: true }).click();
+    await expect(inspector).toBeVisible();
+    await closeInspector(page);
+    await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+    await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['watch', 'watch']);
+    const again = met(nativeCore.profile).filter(event => event.acts.some(act => act.open)).at(-1);
+    expect(again?.aid.map(aid => aid.what)).toContain('inspector');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a word opened in a captured message was looked up @messenger @inspector @material', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Give an example with children.');
+  await composer.press('Enter');
+  const analysis = page.getByRole('button', { name: 'Show analysis', exact: true }).last();
+  await expect(analysis).toBeEnabled();
+  await analysis.click();
+  await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
+  await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+  await closeInspector(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Material', exact: true }).click();
+  await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['messenger']);
+  await page.getByRole('button', { name: 'Return to source: Children', exact: true }).click();
+  const original = page.getByRole('dialog', { name: 'Captured message', exact: true });
+  await original.getByRole('button', { name: 'Children: untracked', exact: true }).click();
+  await expect(inspector).toBeVisible();
+  await closeInspector(page);
+  await original.getByRole('button', { name: 'Close captured source', exact: true }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+  await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['messenger', 'messenger']);
 });
 
 for (const [how, leave] of [

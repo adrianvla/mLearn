@@ -56,8 +56,6 @@ const thingOf = ({ token, soundShown, meaningShown }: SceneWord): MetThing =>
 const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord => ({ token: word.token,
     soundShown: word.soundShown || !!before?.soundShown, meaningShown: word.meaningShown || !!before?.meaningShown });
 
-export const openedAt = ({ at, word }: LookUp): OpenedAt => ({ at, thing: thingOf(word) });
-
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
 type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
 
@@ -109,7 +107,8 @@ export class MeetingRecorder {
         }
     }
 
-    /** A word was looked up, in a text that is in view or somewhere else. */
+    /** A word was looked up, in a text that is in view or somewhere else. Every panel about a word begins here,
+     * also one that comes back with its text. */
     opened(look: LookUp): () => OpenedAt {
         const { word, ...scene } = look;
         const start = word.token.start;
@@ -123,13 +122,7 @@ export class MeetingRecorder {
         } else {
             this.tell(begin({ ...scene, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
-        return this.openedAt(look);
-    }
-
-    /** The same without a look-up, for a panel that comes back with its text. */
-    openedAt(look: LookUp): () => OpenedAt {
-        const open = this.open.get(keyOf(look));
-        return () => openedAt({ ...look, word: helped(look.word, open?.words.get(look.word.token.start)) });
+        return () => ({ at: look.at, thing: thingOf(helped(word, open?.words.get(start))) });
     }
 
     /** A stretch of the film was played again. */
