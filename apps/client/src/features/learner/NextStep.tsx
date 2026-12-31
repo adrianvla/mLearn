@@ -44,9 +44,9 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
   const action = next.gettingReady && next.value?.kind === 'defer' ? null : next.value;
   return <Panel testID="learning-next-action">
     <Text variant="section" accessibilityRole="header">Next</Text>
-    {next.problem ? <FailureNotice message={next.problem.message} detail={next.problem.detail}>
-      <Button label="Retry" accessibilityLabel="Retry the next action" variant="secondary" onPress={next.retry} />
-    </FailureNotice> : <View style={styles.step}>
+    {next.problem ? <View style={styles.step}><FailureNotice size="bar" message={next.problem.message}>
+      <Button label="Retry" accessibilityLabel="Retry the next action" variant="secondary" size="compact" onPress={next.retry} />
+    </FailureNotice></View> : <View style={styles.step}>
       <View style={styles.what} accessibilityLiveRegion="polite">
         {/* Deferring is a state, not an action: it reads as a sentence, never as an activity title. */}
         {action ? <Text variant={action.kind === 'defer' ? 'body' : 'listTitle'} muted={action.kind === 'defer'}>{labels[action.kind]}</Text>
@@ -59,8 +59,8 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
 }
 
 const styles = StyleSheet.create(theme => ({
-  // As high while it waits as with an action and its source, because what lies below may be under a finger.
+  // As high while it waits or fails as with an action and its source, because what lies below may be under a finger.
   step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small,
     minHeight: theme.typography.listTitle.lineHeight + theme.spacing.tiny + theme.typography.caption.lineHeight },
-  what: { flex: 1, alignSelf: 'flex-start', minWidth: 0, gap: theme.spacing.tiny },
+  what: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
 }));
