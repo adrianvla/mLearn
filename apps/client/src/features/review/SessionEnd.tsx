@@ -26,11 +26,9 @@ export function SessionEnd({ client, session, purpose, onDone }: {
 }) {
   const sharing = useAssignment(client, session);
   const why = reason(session);
-  const done = `${session.completed} ${session.completed === 1 ? 'item' : 'items'} done`;
   const ended = session.state === 'stopped' ? 'ended' : 'complete';
   return <Panel>
     <Text variant="listTitle">{why ?? (sharing ? `${sharing.title} ${ended}` : `${purpose} ${ended}`)}</Text>
-    {why && !session.completed ? null : <Text variant="caption" muted>{done}</Text>}
     {sharing?.shared ? <Text variant="caption" muted testID="assignment-sharing">
       {sharing.queued ? `${sharing.institution} gets this when you’re back online.` : `Shared with ${sharing.institution}.`}
     </Text> : null}
