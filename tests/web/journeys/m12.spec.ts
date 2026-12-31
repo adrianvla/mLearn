@@ -7,7 +7,7 @@ import { named, testedLink } from '../words';
 // complete a supported assessment, open the relevant practice and return, and see explicitly what
 // the available scoring and evidence cannot conclude.
 test('M12 Plan scope with overlap and an unavailable group, timed assessment, practice and return @m12 @plan @review @practice @knowledge @home', async ({ page, nativeCore }, info) => {
-  test.setTimeout(1_200_000);
+  test.setTimeout(1_800_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
   const packageId = 'org.mlearn.japanese';
@@ -21,7 +21,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(page.getByText(/not an official syllabus/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Prepare words', exact: true }).click();
   await page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click();
-  await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 900_000 });
+  await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 1_500_000 });
   await expect(page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true })).toHaveCount(0);
 
   // Return to the still-mounted Plan in place: it must see the words prepared in Knowledge.

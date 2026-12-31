@@ -122,8 +122,10 @@ jobs:
     continue-on-error: ${{ matrix.shard == 'nonblocking' }}
     runs-on: ubuntu-latest
     # About 1.5 minutes of setup plus at most about 12 of tests per shard; a shard
-    # that reaches 20 has drifted and needs rebalancing, not a longer budget.
-    timeout-minutes: 20
+    # that reaches 20 has drifted and needs rebalancing, not a longer budget. The two
+    # that prepare the whole Japanese word list cannot be divided: a slow runner needs
+    # over 15 minutes for that step alone (52992070027).
+    timeout-minutes: ${{ contains(fromJSON('["graph", "m12"]'), matrix.shard) && 32 || 20 }}
     steps:
       - uses: actions/checkout@v4
       - name: Record exact source under test

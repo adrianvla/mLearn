@@ -184,7 +184,7 @@ test('Inspector related words refresh native states without transferring Knowled
 });
 
 test('packaged characters retain their identity from Knowledge through Material and scheduled Review @inspector @knowledge @material @practice @review', async ({ page }, info) => {
-  test.setTimeout(1_050_000);
+  test.setTimeout(1_650_000);
   page.setDefaultTimeout(30_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('character-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -207,7 +207,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     const preparationStarted = performance.now();
     // Full-package ingestion is a cold setup operation, not a UI publication
     // deadline: the retained native baseline already takes 278s for JMdict, and slow
-    // hosted runners needed 740s and more for the same code. M12 waits as long.
+    // hosted runners needed 740s to more than 900s (52992070027) for the same code. M12 waits as long.
     // Subscribe before admission and retain the unchanged visible-count check
     // after the real native receipt, without sleeping or polling for progress.
     const [preparationResponse] = await Promise.all([
@@ -223,7 +223,7 @@ test('packaged characters retain their identity from Knowledge through Material 
         const request: unknown = JSON.parse(args.request);
         return request !== null && typeof request === 'object'
           && 'type' in request && request.type === 'prepare_collection';
-      }, { timeout: 900_000 }),
+      }, { timeout: 1_500_000 }),
       page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click(),
     ]);
     expect(preparationResponse.ok()).toBe(true);
