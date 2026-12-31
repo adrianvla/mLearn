@@ -1,11 +1,11 @@
 use crate::review_event::{Writing, shown};
 use crate::{
     ProfileStore, StorageError, review_admission, review_read,
-    review_receipts::{commit, identity, receipt},
+    review_receipts::{commit, identity, receipt, save},
     review_state,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), StorageError> {
     session.revision = session
@@ -43,10 +43,7 @@ pub(crate) fn open_session(
         mix_up: None,
         end: None,
     };
-    db.execute(
-        "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
-        params![session.id.0, serde_json::to_string(&session)?],
-    )?;
+    save(db, &session)?;
     Ok(session)
 }
 

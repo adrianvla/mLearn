@@ -28,7 +28,9 @@ CREATE TABLE material_receipts(
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
-            suspended TEXT);
+            suspended TEXT,
+            -- It can go on, a question is open in it, and the language it is about if that is said.
+            is_open INTEGER NOT NULL,is_asking INTEGER NOT NULL,package_id TEXT);
 CREATE TABLE review_work(
             session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
             position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
@@ -280,7 +282,7 @@ CREATE INDEX anki_cards_note ON anki_cards(note,ord);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
 CREATE UNIQUE INDEX external_memberships_remote ON external_memberships(provider_id,remote_id);
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
-            WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');
+            WHERE is_open=1;
 CREATE INDEX device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
 CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);

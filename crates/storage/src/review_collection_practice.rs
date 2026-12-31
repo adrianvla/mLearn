@@ -285,7 +285,7 @@ pub(crate) fn selection_pinned(
         "SELECT EXISTS(SELECT 1 FROM review_collection_scopes c
          JOIN review_sessions s ON s.id=c.session_id
          WHERE c.selection_id=?1 AND c.exhausted=0
-         AND json_extract(s.projection,'$.state') != 'stopped')",
+         AND s.is_open=1)",
         [&id.0],
         |row| row.get(0),
     )?)

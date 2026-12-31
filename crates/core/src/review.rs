@@ -338,6 +338,22 @@ impl ReviewMode {
         }
     }
 
+    /// The language it stays in, if it was told one.
+    #[must_use]
+    pub const fn language(&self) -> Option<&String> {
+        match self {
+            Self::Continuous { package_id } | Self::Finite { package_id, .. } => {
+                package_id.as_ref()
+            }
+            Self::Practice { .. }
+            | Self::TargetPractice { .. }
+            | Self::CollectionPractice { .. }
+            | Self::Calibration { .. }
+            | Self::Assessment { .. }
+            | Self::AuthoredPractice { .. } => None,
+        }
+    }
+
     /// Every drawn assessment item in queue order.
     #[must_use]
     pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<TargetPracticeItem> {

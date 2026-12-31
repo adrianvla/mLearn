@@ -296,6 +296,32 @@ fn one_card(
 }
 
 #[test]
+fn an_open_review_is_unfinished_in_the_language_it_is_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission(&mut store, "one");
+    let review = |package_id: Option<&str>| ReviewMode::Continuous {
+        package_id: package_id.map(str::to_owned),
+    };
+    let found = |store: &ProfileStore, package: &str| store.unfinished_review(package).unwrap();
+    // Which language it is about is said by the Review, and otherwise by its question.
+    for (name, said) in [("said", Some("package")), ("asked", None)] {
+        let open = start(&mut store, name, std::slice::from_ref(&item), review(said));
+        assert_eq!(found(&store, "package"), Some(open.id.clone()), "{name}");
+        assert_eq!(found(&store, "other"), None, "{name}");
+        let stop = ReviewCommand::Stop {
+            mutation: mutation(&open, &format!("{name}-stop")),
+        };
+        store.review_apply(&stop, 101).unwrap();
+        assert_eq!(found(&store, "package"), None, "{name}");
+    }
+    let open = start(&mut store, "answered", &[item], review(Some("package")));
+    let shown = reveal(&mut store, &open, "reveal");
+    submit(&mut store, &shown, "submit");
+    assert_eq!(found(&store, "package"), None, "nothing is left to answer in it");
+}
+
+#[test]
 fn an_answer_that_was_shown_helps_for_an_hour_and_not_forever() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -310,6 +336,25 @@ fn an_answer_that_was_shown_helps_for_an_hour_and_not_forever() {
     let shown = reveal(&mut store, &session, "later-reveal");
     submit(&mut store, &shown, "later-submit");
     assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
+}
+
+#[test]
+fn a_solution_helps_with_another_card_about_the_same_link_unless_it_was_answered_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    for (link, is_answered) in [("left", false), ("answered", true)] {
+        let card = admission_for(&mut store, &format!("{link}-card"), link);
+        let other = admission_for(&mut store, &format!("{link}-other"), link);
+        let (session, seen) = one_card(&mut store, &card, link, 100);
+        assert!(!seen);
+        let shown = reveal(&mut store, &session, &format!("{link}-reveal"));
+        if is_answered {
+            submit(&mut store, &shown, &format!("{link}-submit"));
+        }
+        // The answer itself says how long ago that was.
+        let seen = one_card(&mut store, &other, &format!("{link}-soon"), 200).1;
+        assert_eq!(seen, !is_answered, "{link}");
+    }
 }
 
 #[test]
