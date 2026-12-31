@@ -97,7 +97,7 @@ fn dispatch(capability: &str, input: Value) -> Result<Value, String> {
 
 #[test]
 fn the_grammar_unit_belongs_to_a_described_kind() {
-    let catalog = crate::catalog::description();
+    let catalog = crate::catalog::description().unwrap();
     catalog.validate(crate::PACKAGE).unwrap();
     assert!(
         catalog
@@ -110,12 +110,6 @@ fn the_grammar_unit_belongs_to_a_described_kind() {
             .calibration_capabilities
             .unwrap()
             .contains(&"org.mlearn.english:meaning".into())
-    );
-    let declared = catalog.capabilities;
-    assert!(
-        grammar::capabilities()
-            .iter()
-            .all(|one| declared.contains(one))
     );
 }
 

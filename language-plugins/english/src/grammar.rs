@@ -3,7 +3,7 @@
 use super::PACKAGE;
 use super::links::{self, WRITING};
 use mlearn_core::{
-    Capability, ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
+    ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
@@ -19,20 +19,6 @@ pub(super) const LIMITATIONS: &str = "One finite cloze and one visible sentence 
 const DETAIL: &str = "For an ordinary past event, use did not or didn't followed by the base verb. This unit excludes be, modals and negative questions.";
 const FORMATION: &str = "subject + did not / didn't + base verb";
 const REFERENCE: &str = "British Council LearnEnglish Teens, Past simple - irregular verbs; formation fact only, not source of the original examples or tasks. https://learnenglishteens.britishcouncil.org/grammar/a1-a2-grammar/past-simple-irregular-verbs";
-
-pub(super) fn capabilities() -> Vec<Capability> {
-    [
-        ("grammar-form", "Grammar formation"),
-        ("grammar-meaning", "Grammar contrast"),
-        ("grammar-recall", "Grammar retrospective recall"),
-    ]
-    .into_iter()
-    .map(|(id, label)| Capability {
-        id: format!("{PACKAGE}:{id}"),
-        label: label.into(),
-    })
-    .collect()
-}
 
 pub(super) fn kind() -> LinguisticLabel {
     LinguisticLabel {

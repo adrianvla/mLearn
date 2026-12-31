@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn level_groups_resolve_to_declared_levels_and_gaps_stay_unsupplied() {
-        let catalog = super::super::catalog::description();
+        let catalog = super::super::catalog::description().unwrap();
         let outcome = reference_vocabulary();
         outcome.validate(PACKAGE, &catalog).unwrap();
         let (levels, unsupplied): (Vec<_>, Vec<_>) = outcome

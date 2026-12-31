@@ -7,7 +7,6 @@ use crate::Token;
 use mlearn_core::{
     history::{Dot, End, LinkEnd},
     package::{Bridge, BridgeKind, Description, Item, ItemLink, LinksPage, LinksRequest},
-    Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
     links as shared, output,
@@ -62,16 +61,7 @@ pub(super) fn describe() -> Result<Description, String> {
         .into(),
         level_scales: input(level_scales())?,
         text_coloring: input(text_coloring())?,
-        catalog: Some(CollectionDescription {
-            capabilities: links::abilities()?
-                .iter()
-                .map(|ability| Capability {
-                    id: ability.id.clone(),
-                    label: ability.label.clone(),
-                })
-                .collect(),
-            ..catalog::description()
-        }),
+        catalog: Some(catalog::description()?),
     })
 }
 

@@ -1,7 +1,6 @@
 //! The seven calls of the package contract.
 use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates, notes};
 use mlearn_core::{
-    Capability, CollectionDescription,
     history::Dot,
     package::{
         AskPage, AskRequest, Bridge, BridgeKind, Description, Found, FoundItem, Item, LinksPage,
@@ -81,16 +80,7 @@ pub(super) fn describe() -> Result<Description, String> {
         .into(),
         level_scales: None,
         text_coloring: None,
-        catalog: Some(CollectionDescription {
-            capabilities: links::abilities()?
-                .into_iter()
-                .map(|ability| Capability {
-                    id: ability.id,
-                    label: ability.label,
-                })
-                .collect(),
-            ..catalog::description()
-        }),
+        catalog: Some(catalog::description()?),
     })
 }
 

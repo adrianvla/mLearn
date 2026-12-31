@@ -1,5 +1,5 @@
 use crate::{JapaneseEngine, Token, DICTIONARY_BYTES};
-use mlearn_core::{Capability, LinguisticPresentation, Meaning};
+use mlearn_core::{LinguisticPresentation, Meaning};
 use mlearn_language_sdk::{
     output,
     serde_json::{self, json, Value},
@@ -70,20 +70,6 @@ fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
         return Err("JMdict data is incompatible with this package".into());
     }
     characters::count(metadata).map(|_| ())
-}
-fn capabilities() -> Vec<Capability> {
-    [
-        ("spelling", "Written recognition"),
-        ("meaning", "Meaning"),
-        ("reading", "Reading"),
-        ("listening", "Listening recognition"),
-    ]
-    .into_iter()
-    .map(|(id, label)| Capability {
-        id: format!("{PACKAGE}:{id}"),
-        label: label.into(),
-    })
-    .collect()
 }
 /// The text of a record. Only long records are packed. Packed data starts with an x, and no JSON value
 /// does.

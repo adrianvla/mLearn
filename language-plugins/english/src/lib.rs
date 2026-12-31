@@ -1,6 +1,5 @@
 //! English package: UAX #29 spans, WordNet 3.0 exceptions and Morphy suffix rules.
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
-use mlearn_core::Capability;
 use mlearn_language_sdk::{Call, Output, output};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod calls;
@@ -13,22 +12,6 @@ mod ocr;
 const PACKAGE: &str = "org.mlearn.english";
 const ATTRIBUTION: &str =
     "Princeton WordNet 3.0. The meanings of a word are listed, not told apart in a sentence.";
-fn capabilities() -> Vec<Capability> {
-    vec![
-        Capability {
-            id: "org.mlearn.english:spelling".into(),
-            label: "Written recognition".into(),
-        },
-        Capability {
-            id: "org.mlearn.english:meaning".into(),
-            label: "Meaning".into(),
-        },
-        Capability {
-            id: "org.mlearn.english:listening".into(),
-            label: "Listening recognition".into(),
-        },
-    ]
-}
 /// Reads every record once during a call.
 fn remembering() -> impl Fn(&str) -> Result<Option<calls::Record>, String> {
     let known = RefCell::new(BTreeMap::<String, Option<calls::Record>>::new());

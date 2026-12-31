@@ -1,20 +1,23 @@
-use super::{PACKAGE, capabilities, grammar};
-use mlearn_core::{CollectionDescription, LinguisticLabel};
+use super::{PACKAGE, grammar, links};
+use mlearn_core::{Capability, CollectionDescription, LinguisticLabel};
 
 pub(super) fn scope_id(pos: &str) -> String {
     format!("{PACKAGE}:part-of-speech:{pos}")
 }
 
-pub(super) fn description() -> CollectionDescription {
-    CollectionDescription {
+pub(super) fn description() -> Result<CollectionDescription, String> {
+    Ok(CollectionDescription {
         calibration_capabilities: Some(
             ["spelling", "grammar-form", "grammar-meaning"]
                 .map(|id| format!("{PACKAGE}:{id}"))
                 .into(),
         ),
-        capabilities: capabilities()
+        capabilities: links::abilities()?
             .into_iter()
-            .chain(grammar::capabilities())
+            .map(|ability| Capability {
+                id: ability.id,
+                label: ability.label,
+            })
             .collect(),
         kinds: vec![
             LinguisticLabel {
@@ -47,5 +50,5 @@ pub(super) fn description() -> CollectionDescription {
         .collect(),
         levels: vec![],
         outcomes: None,
-    }
+    })
 }
