@@ -11,9 +11,9 @@ import { Select } from '@mlearn/ui/select';
 import { Row, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { Failure } from '../failure';
-import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption, type LanguageOption } from '../linguistic';
 import { IssueList } from './IssueList';
-import { canRetry, exchangeFailure, tallyText, type PackageOption } from './copy';
+import { canRetry, exchangeFailure, tallyText } from './copy';
 import { unnamedLanguage } from './packageOptions';
 import {
   doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, layoutSummary, layoutTitle, notes, partOptions, withPart,
@@ -39,8 +39,8 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
   readonly layout: AnkiLayout;
   readonly title: string;
   readonly startsOpen: boolean;
-  readonly packages: readonly PackageOption[];
-  readonly installable: readonly PackageOption[];
+  readonly packages: readonly LanguageOption[];
+  readonly installable: readonly LanguageOption[];
   readonly busy: boolean;
   /** What to say where a change was made that is not saved. */
   readonly unsaved: (place: Place) => ReactNode;
@@ -127,7 +127,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   readonly client: RuntimeClient;
   readonly source: string | null;
   /** The installed languages. Missing while they are loading. */
-  readonly packages: readonly PackageOption[] | null;
+  readonly packages: readonly LanguageOption[] | null;
   /** Taking these notes in is the main action of the page. */
   readonly isMain?: boolean;
   readonly onImported?: () => void;
@@ -135,7 +135,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   const packages = loaded ?? [];
   const [value, setValue] = useState<AnkiLayouts | null>(null);
   const [reading, setReading] = useState<{ read: number; total: number } | null>(null);
-  const [installable, setInstallable] = useState<readonly PackageOption[]>([]);
+  const [installable, setInstallable] = useState<readonly LanguageOption[]>([]);
   const [busy, setBusy] = useState<'load' | 'save' | 'import' | null>('load');
   const [error, setError] = useState<{ at: 'load' | 'import'; failure: Failure; canRetry: boolean }
     | { at: 'save'; failure: Failure; place: string; retry: (() => void) | null } | null>(null);

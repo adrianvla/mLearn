@@ -12,7 +12,8 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { Failure } from '../failure';
 import { AnkiNoteTypes } from './AnkiNoteTypes';
 import { IssueList } from './IssueList';
-import { exchangeFailure, items, peerMessage, type PackageOption } from './copy';
+import { exchangeFailure, items, peerMessage } from './copy';
+import type { LanguageOption } from '../linguistic';
 
 type Form = Omit<AnkiSettings, 'revision'>;
 const addressHelp = 'The address AnkiConnect listens on, usually http://127.0.0.1:8765.';
@@ -22,7 +23,7 @@ const fields: readonly { key: keyof Form; label: string }[] = [
 ];
 
 export function AnkiConnection({ client, packages, taken = 0 }: {
-  readonly client: RuntimeClient; readonly packages: readonly PackageOption[] | null;
+  readonly client: RuntimeClient; readonly packages: readonly LanguageOption[] | null;
   /** How many times notes were taken in from a file. */
   readonly taken?: number;
 }) {

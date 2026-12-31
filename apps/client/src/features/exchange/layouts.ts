@@ -1,6 +1,6 @@
 import type { AnkiFields, AnkiFinding, AnkiLayout, AnkiPart, AnkiSetup } from '@mlearn/contracts';
 import type { BadgeState } from '@mlearn/ui/badge';
-import type { PackageOption } from './copy';
+import type { LanguageOption } from '../linguistic';
 
 export type FieldPart = keyof AnkiFields;
 const parts: readonly FieldPart[] = ['word', 'reading', 'meaning', 'sound', 'sentence'];
@@ -32,7 +32,7 @@ export function withPart(setup: AnkiSetup, field: string, value: string): AnkiSe
 }
 
 /** The choice that stands for the language, and whether it is one of the options. */
-export function languageValue(setup: AnkiSetup, options: readonly PackageOption[]) {
+export function languageValue(setup: AnkiSetup, options: readonly LanguageOption[]) {
   const { language } = setup;
   if (!language) return null;
   const value = language.packageId ?? `name:${language.name}`;

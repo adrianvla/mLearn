@@ -66,15 +66,13 @@ export function tallyText(tally: ExchangeTally): string {
   return parts.join(' · ');
 }
 
-export type PackageOption = LanguageOption;
-
-export function groupLabel(group: ExchangeGroup, packages: readonly PackageOption[]): string {
+export function groupLabel(group: ExchangeGroup, packages: readonly LanguageOption[]): string {
   if (group.packageId) return packages.find(option => option.value === group.packageId)?.label ?? 'A language that isn’t installed';
   return 'Items';
 }
 
 /** The package a group imports into by default: the one the source named, or the only one there is. */
-export function defaultPackage(group: ExchangeGroup, packages: readonly PackageOption[]): string {
+export function defaultPackage(group: ExchangeGroup, packages: readonly LanguageOption[]): string {
   if (group.packageId) return packages.some(option => option.value === group.packageId) ? group.packageId : '';
   return packages.length === 1 ? packages[0]!.value : '';
 }

@@ -12,7 +12,8 @@ import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
 import { AnkiNoteTypes } from './AnkiNoteTypes';
 import { IssueList } from './IssueList';
-import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText, type PackageOption } from './copy';
+import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText } from './copy';
+import type { LanguageOption } from '../linguistic';
 
 type GroupState = { chosen: string | null; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
 const key = (group: ExchangeGroup) => group.packageId ?? '';
@@ -20,7 +21,7 @@ const key = (group: ExchangeGroup) => group.packageId ?? '';
 export function ExchangeImport({ client, host, packages: loaded, onImported }: {
   readonly client: RuntimeClient; readonly host: ExchangeHost;
   /** The installed languages. Missing while they are loading. */
-  readonly packages: readonly PackageOption[] | null;
+  readonly packages: readonly LanguageOption[] | null;
   readonly onImported?: () => void;
 }) {
   const packages = loaded ?? [];
