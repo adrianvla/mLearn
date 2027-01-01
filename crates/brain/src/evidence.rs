@@ -43,6 +43,8 @@ pub(crate) struct Evidence {
     pub trials: Vec<Trial>,
     /// Their solution was shown a moment before.
     pub shown: BTreeSet<LinkId>,
+    /// Of those, what was right. It proves nothing, and it was one more try.
+    pub tried: BTreeSet<LinkId>,
     /// The learner took this back later, so it counts no more.
     pub is_void: bool,
     /// Takes back what the learner said about the link before.
@@ -215,6 +217,9 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
     };
     let missed = taken_as_it_is(&record, &cold, edits, index);
     evidence.trials.retain(|trial| trial.right >= 1.0);
+    let right = missed.trials.iter().filter(|trial| trial.right >= 1.0);
+    let tried = right.flat_map(|trial| trial.tree.open());
+    evidence.tried = tried.filter(|link| shown.contains(link)).collect();
     let misses = missed.trials.into_iter().filter(|trial| trial.right < 1.0);
     evidence.trials.extend(misses);
     (evidence.made, evidence.slips) = (missed.made, missed.slips);

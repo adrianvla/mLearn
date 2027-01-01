@@ -90,7 +90,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   expect(mixed(nativeCore.profile)).toHaveLength(3);
 });
 
-test('Review says whether the learner ended it or the words were just seen @review', async ({ page, nativeCore }) => {
+test('Review says whether the learner ended it or nothing helps, as for a word that was only just seen @review', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
@@ -106,9 +106,44 @@ test('Review says whether the learner ended it or the words were just seen @revi
     things: [{ place: [0, 7], candidates: [{ item: 'wordnet:harbour', seen: [], link: null }], scaffolds: [] }] }, randomUUID()));
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Start Review', exact: true }).click();
-  await expect(page.getByText('These words were just seen and come later.', { exact: true })).toBeVisible();
+  await expect(page.getByText('There is nothing to review right now.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+for (const width of [390, 1280])
+  test(`a missed word comes back in the same Review, also after a restart, and Review ends at ${width}px @review`, async ({ page, nativeCore }, info) => {
+    test.setTimeout(180_000);
+    const client = createRuntimeBrowserClient(nativeCore);
+    await page.setViewportSize({ width, height: 844 });
+    await installPackage(page);
+    const words = ['harbour', 'bridge', 'promise'];
+    for (const word of words) await saveCard(client, word);
+    await page.goto('/review');
+    await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+    const reveal = page.getByRole('button', { name: 'Reveal', exact: true }), done = page.getByRole('button', { name: 'Done', exact: true });
+    const cue = page.getByTestId('review-cue'), asked: string[] = [];
+    for (;;) {
+      await expect(reveal.or(done)).toBeVisible();
+      if (await done.isVisible()) break;
+      const word = (await cue.innerText()).split('\n').map(line => line.trim()).find(line => words.includes(line))!;
+      const isBack = asked.includes(word);
+      if (isBack && asked.length === words.length) {
+        await page.screenshot({ path: info.outputPath('back.png') });
+        await nativeCore.crashRestart();
+        await page.reload();
+        await expect(cue.getByText(word, { exact: true })).toBeVisible();
+      }
+      asked.push(word);
+      expect(asked.length, asked.join(' ')).toBeLessThan(12);
+      await reveal.click();
+      await page.getByTestId('review-rating').getByRole('button', { name: new RegExp(`^${isBack ? 'Fluent' : 'Missed'}$`) }).click();
+      await expect(page.getByTestId('review-rating')).toHaveCount(0);
+    }
+    await page.screenshot({ path: info.outputPath('end.png') });
+    expect(new Set(asked).size, 'every word has its turn').toBe(words.length);
+    expect(asked.length, asked.join(' ')).toBeGreaterThan(words.length);
+    await expect(page.getByText('There is nothing more to review right now.', { exact: true })).toBeVisible();
+  });
 
 /** German words, long ones too, in the package that takes any words. */
 const german = { package: 'example.german', name: 'german', label: 'Deutsch', words: [['Haltestelle', 'stop'], ['Straßenbahnhaltestelle', 'tram stop']] };

@@ -183,6 +183,25 @@ first guess.
   stick is worth it. *(proposed)*
 - Passing an exam is not the goal by itself. People pass and cannot say a word.
 
+### What is learned here, and what stays fixed
+
+Learned from each learner, with its doubt: how fast every kind of ability fades, what another try soon
+after a miss and after a right answer brings, how far their own rating can be trusted, and how long a
+question takes them. No number says when something is asked.
+
+What stays fixed in the chooser, and why:
+
+| Number | Why it is not learned |
+|---|---|
+| Nothing is tried out in the last 14 days of a goal | What a try shows comes days later, so the learner would pay for it and get nothing back |
+| Within one sitting, another try has to bring 1 chance in 100, close to a test 2 in 1,000 | It is where Review ends. No answer says when somebody has had enough, and they can go on in Practice |
+| A gain under 1 in 1,000 is none | Smaller than anything an answer could ever show |
+| Two answers are "soon" after one another by half after two hours | It only says which tries are compared. What a soon try is worth is learned |
+| A question is judged with up to two more answers after it, one and three days later | It is a way to look ahead, not a plan: the choice is made anew after every answer |
+| Values closer than 1 in 100 are equal, and chance decides | Nobody can tell them apart |
+| After a right answer, half of what a soon try brings after a miss is expected | Only where the learning starts. Their own answers move it |
+| For an hour after its solution, a right answer proves nothing | It says what an answer is worth, not when to ask. An answer that was kept in mind looks like any other |
+
 ## Characters
 
 They are people to talk to, not tutors. They give somebody shy an easy way to meet the language and

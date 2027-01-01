@@ -333,7 +333,8 @@ fn a_miss_just_after_the_solution_counts_for_that_word_and_a_right_answer_for_no
     assert!(missed.why.misses > before.why.misses + 0.9);
     assert!((other.manages - untouched.manages).abs() < 1e-3);
     let [right, _] = after(Some("right"));
-    assert!((right.manages - before.manages).abs() < 1e-9 && right.why == before.why);
+    // One more try, and no proof: nothing is counted, and the chance hardly moves.
+    assert!((right.manages - before.manages).abs() < 1e-3 && right.why == before.why);
 }
 
 #[test]
@@ -1147,6 +1148,8 @@ struct Sitting {
     brain: Brain,
     probes: Vec<Probe>,
     now: i64,
+    /// When the solution of each link was last shown.
+    shown: std::collections::HashMap<String, i64>,
 }
 
 impl Sitting {
@@ -1158,6 +1161,7 @@ impl Sitting {
             brain: Brain::new(&map()),
             probes: readings().into_iter().take(words).collect(),
             now,
+            shown: std::collections::HashMap::new(),
         };
         for (turn, ago) in [243, 242, 239, 231, 214, 183].into_iter().enumerate() {
             for (word, right) in past.iter().enumerate() {
@@ -1179,8 +1183,14 @@ impl Sitting {
     fn save(&mut self, word: usize, kind: &str, right: bool) {
         let got = if right { "right" } else { "wrong" };
         let need = format!("w{word}/{kind}>m");
-        self.device
-            .part(self.now, json!({"need": need, "got": got, "judge": "self"}));
+        // As the app saves it: for an hour after a solution, the answer says that it was there.
+        let last = self.shown.insert(need.clone(), self.now);
+        let shown = last.filter(|last| self.now - last < 60 * MINUTE).map(|_| {
+            json!({"ms": 0, "scaffold": {"kind": "solution_before", "gives": {need.as_str(): "all"}}})
+        });
+        let shown: Vec<Value> = shown.into_iter().collect();
+        let part = json!([{"need": need, "got": got, "judge": "self"}]);
+        self.device.full(self.now, part, json!(shown), None);
         self.brain
             .take(self.device.records.last().expect("an answer"));
     }

@@ -6,8 +6,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// How many questions are compared at once.
 const BLOCK: usize = 64;
-/// So many are kept: what was answered waits, so each answer takes one off the list, and it has to
-/// last until the next one is made. These few blocks are compared after every answer. More equally
+/// So many are kept: most answers take one off the list, and it has to last until the next one is
+/// made. These few blocks are compared after every answer. More equally
 /// good questions than this are represented by a draw.
 pub(super) const MOST: usize = 4 * BLOCK;
 

@@ -236,11 +236,9 @@ impl State {
         }
         for trial in &evidence.trials {
             self.learn(index, trial, evidence);
-            if trial.right >= 1.0 {
-                for link in trial.tree.given() {
-                    self.try_again(link, evidence);
-                }
-            }
+        }
+        for &link in &evidence.tried {
+            self.try_again(link, evidence.at);
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {
@@ -257,16 +255,16 @@ impl State {
     }
 
     /// Right a moment after the solution proves nothing, and may still have helped.
-    fn try_again(&mut self, link: LinkId, evidence: &Evidence) {
+    fn try_again(&mut self, link: LinkId, at: i64) {
         let Some(own) = self.own[link].as_mut() else {
             return;
         };
-        if !evidence.shown.contains(&link) || own.weight <= 0.0 {
+        if own.weight <= 0.0 {
             return;
         }
-        let elapsed = days(own.last, evidence.at);
+        let elapsed = days(own.last, at);
         own.try_once(Grade::Good, elapsed, 1.0);
-        own.last += part_of(evidence.at - own.last, Own::nearness(elapsed));
+        own.last += part_of(at - own.last, Own::nearness(elapsed));
     }
 
     fn learn(&mut self, index: &Index, trial: &Trial, evidence: &Evidence) {
