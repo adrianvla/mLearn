@@ -668,7 +668,7 @@ function ReviewWorkspace({ client, media, speech }: {
                 disabled={blocked} onDelivery={delivery} /> : null}
               {answered && cardSettled && encounter.answer !== null ? answerText(encounter.answer, encounter.answerWriting) : null}
               <WritingNotice />
-              {!speech || !answered || !spokenForm ? null : spokenForm.text ? <PronunciationPlayback key={spokenForm.id} client={client} speech={speech} text={spokenForm.text} tone="content"
+              {!speech || !answered || !spokenForm ? null : spokenForm.text ? <PronunciationPlayback key={spokenForm.id} client={client} speech={speech} text={spokenForm.text}
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
                 : spokenForm.text === null ? <FailureNotice message="The pronunciation couldn’t be prepared.">
                   <Button label="Retry pronunciation" variant="secondary" busy={spokenForm.attempt !== spokenAttempt}
