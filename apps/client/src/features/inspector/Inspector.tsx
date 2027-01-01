@@ -425,12 +425,12 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
             footer={<>
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
-                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownCard={card} onShowCard={toggleCard}
+                    client={client} presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownCard={card} onShowCard={toggleCard}
                     candidates={[{ key: entry.item, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
                     : result || error ? <Row tight>{knowledgeControl}
-                        <UnavailableSave tone="media" reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
+                        <UnavailableSave reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">{text('source.savingProgress')}</Text> : null}
                 {languageFailed ? <FailureNotice tone="media" message={knowledgeUnread}>
