@@ -57,6 +57,8 @@ test('another language redraws texts, labels and an open failure in place, and i
     const show = (language: string) => page.evaluate(next => Reflect.get(window, 'show')(next), language);
     await show('en');
     await expect(page.getByTestId('page')).toHaveText('Page 1234');
+    // One piece of text, so that its letters stand as in a text without a value.
+    assert.equal(await page.getByTestId('page').evaluate(node => { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); let pieces = 0; while (walk.nextNode()) pieces += 1; return pieces; }), 1);
     await expect(page.getByRole('alert')).toHaveText('Page 7');
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     await expect(page.getByText('raw words')).toBeVisible();

@@ -26,6 +26,15 @@ export interface Texts {
   readonly 'menu.current': { readonly action: Values['text'] };
   readonly 'panel.close': { readonly panel: Values['text'] };
   readonly 'pdf.originalPage': { readonly page: Values['numeral'] };
+  readonly 'place.all': Record<never, never>;
+  readonly 'place.conversation': Record<never, never>;
+  readonly 'place.home': Record<never, never>;
+  readonly 'place.knowledge': Record<never, never>;
+  readonly 'place.material': Record<never, never>;
+  readonly 'place.more': Record<never, never>;
+  readonly 'place.plan': Record<never, never>;
+  readonly 'place.review': Record<never, never>;
+  readonly 'place.settings': Record<never, never>;
   readonly 'progress.part': { readonly name: Values['text']; readonly count: Values['number'] };
   readonly 'progress.share': { readonly share: Values['percent'] };
   readonly 'reading.hide': { readonly reading: Values['quote'] };

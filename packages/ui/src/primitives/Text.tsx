@@ -5,7 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
 import type { Written } from '@mlearn/contracts';
 import { useTexts } from '@mlearn/texts/react';
-import { isPhrase, type Phrase, type Said, type Worded } from '@mlearn/texts';
+import { isPhrase, type Part, type Phrase, type Said, type Worded } from '@mlearn/texts';
 import { useFitting } from './fitting';
 import { useShapes, useWritingTag, type InWriting } from './Writing';
 import { quotedParts, writtenParts } from './writingParts';
@@ -32,27 +32,26 @@ export const Words = forwardRef<NativeText, WordsProps>(function DrawnWords({ wr
   const { theme } = useUnistyles();
   const whole = useShapes(writing);
   const quoted = useShapes(quotes);
-  // A phrase says itself what it quotes. Of a text that is not in the catalogue yet the letters have to tell.
-  const phrased = hasPhrase(children) ? together(children, read.drawn) : null;
-  const text = phrased?.text ?? (writing ? null : plainText(children));
-  const stretches = text && (phrased || written?.length) ? writtenParts(text, phrased?.written ?? written ?? []) : null;
-  const parts = text && !stretches ? quotedParts(text) : null;
+  // A phrase says itself what it quotes. Of what came in from outside, as of a text without a key, the letters have to tell.
+  const spoken = hasPhrase(children) ? together(children, read.drawn) : null;
+  const text = spoken || writing ? null : plainText(children);
+  const stretches: readonly Part[] | null = spoken ?? (text && written?.length ? writtenParts(text, written) : text ? [{ text, writing: null, given: true }] : null);
   return <NativeText {...props} accessibilityLabel={read(accessibilityLabel)} {...whole.named} ref={ref} style={[style, whole.font(theme.typography.body)]}>
-    {stretches ? stretches.map((part, index) => part.writing ? <Words key={index} writing={part.writing}>{part.text}</Words> : part.text)
-      : parts?.some(part => part.quoted) ? parts.map((part, index) => part.quoted
-      ? <NativeText key={index} {...quoted.named} style={quoted.font(theme.typography.body)}>{part.text}</NativeText> : part.text) : children as ReactNode}
+    {stretches ? joined(stretches.flatMap((stretch, at) => stretch.writing ? <Words key={at} writing={stretch.writing}>{stretch.text}</Words>
+      : !stretch.given ? stretch.text : quotedParts(stretch.text).map((part, index) => part.quoted
+        ? <NativeText key={`${at} ${index}`} {...quoted.named} style={quoted.font(theme.typography.body)}>{part.text}</NativeText> : part.text))) : children as ReactNode}
   </NativeText>;
 });
+/** Words side by side are one piece of text: a browser spaces letters within a piece, not across two. */
+const joined = (pieces: readonly ReactNode[]): readonly ReactNode[] => pieces.reduce<ReactNode[]>((all, piece) => {
+  const last = all.at(-1);
+  return typeof piece === 'string' && typeof last === 'string' ? [...all.slice(0, -1), last + piece] : [...all, piece];
+}, []);
 const hasPhrase = (children: Drawable): children is Phrase | readonly Beside[] => isPhrase(children) || Array.isArray(children) && children.some(isPhrase);
 /** A phrase, or phrases and values beside each other, as one text. */
-function together(children: Phrase | readonly Beside[], word: (given: Said) => Worded): Worded {
-  const all = isPhrase(children) ? [children] : children;
-  return all.reduce<Worded>((before, child) => {
-    const { text, written } = isPhrase(child) ? word(child) : { text: typeof child === 'string' || typeof child === 'number' ? String(child) : '', written: [] };
-    const at = new TextEncoder().encode(before.text).length;
-    return { text: before.text + text, written: [...before.written, ...written.map(part => ({ ...part, from: part.from + at, to: part.to + at }))] };
-  }, { text: '', written: [] });
-}
+const together = (children: Phrase | readonly Beside[], word: (given: Said) => Worded): readonly Part[] =>
+  (isPhrase(children) ? [children] : children).flatMap(child => isPhrase(child) || typeof child === 'string' ? word(child).parts
+    : typeof child === 'number' ? [{ text: String(child), writing: null }] : []);
 function plainText(children: Drawable): string | null {
   if (typeof children === 'string') return children;
   const all: unknown[] = Array.isArray(children) ? children : [];

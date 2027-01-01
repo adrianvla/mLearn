@@ -21,7 +21,7 @@ function bundleHomeScreen() {
       }
       createRoot(document.getElementById('root')).render(<App />);
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{
       name: 'home-host',
@@ -92,7 +92,7 @@ function bundleHomeScreen() {
                 export const Button = ({ label, accessibilityLabel, testID, disabled, onPress }) =>
                   <button aria-label={accessibilityLabel ?? label} data-testid={testID} disabled={disabled} onClick={onPress}>{label}</button>;
                 export const ActivityTile = ({ title, children, disabled, onPress }) =>
-                  <section aria-label={title}><button aria-label={'Open ' + title + ' activity'} disabled={disabled} onClick={onPress}>{title}</button>{children}</section>;
+                  <section aria-label={title}><button aria-label={['Open ', title, ' activity']} disabled={disabled} onClick={onPress}>{title}</button>{children}</section>;
                 export const SourceRow = ({ title }) => <div>{title}</div>;
                 export const Select = ({ label, options, value, onValueChange }) =>
                   <select aria-label={label} value={value} onChange={e => onValueChange(e.target.value)}>

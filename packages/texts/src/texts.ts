@@ -1,4 +1,4 @@
-import type { WritingTag, Written } from '@mlearn/contracts';
+import type { WritingTag } from '@mlearn/contracts';
 import * as format from './format';
 import type { Texts } from './keys.generated';
 import { wordingIn, type Language } from './languages';
@@ -14,8 +14,8 @@ export const quote = (text: string, writing: WritingTag | null): Quote => ({ tex
 
 /** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
 export interface Values {
-  text: string | Phrase; number: number; numeral: number; percent: number; bytes: number; duration: number; date: number; datetime: number;
-  time: number; month: number; ago: number; list: readonly (string | Phrase)[]; quote: Quote;
+  text: string | Phrase; number: number; plural: number; numeral: number; percent: number; duration: number; date: number; datetime: number;
+  time: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; quote: Quote;
 }
 export type Key = keyof Texts;
 type Variables = Readonly<Record<string, Values[Kind]>>;
@@ -30,23 +30,26 @@ export function text<K extends Key>(phrase: K, ...[vars]: Given<K>): Phrase {
 export type Said = Phrase | string;
 export const isPhrase = (value: unknown): value is Phrase => typeof value === 'object' && value !== null && 'phrase' in value;
 
-/** A text in words, and which stretches of it quote a language that is learned, in UTF-8 bytes. */
-export interface Worded { readonly text: string; readonly written: readonly Written[] }
-type Part = { readonly text: string; readonly writing: WritingTag | null };
+/** A stretch of a text in words. `writing`: it quotes that language. `given`: it came in as it is, such as a title, so nobody
+ * has said which language it is in. */
+export interface Part { readonly text: string; readonly writing: WritingTag | null; readonly given?: true }
+export interface Worded { readonly text: string; readonly parts: readonly Part[] }
 const plain = (words: string): readonly Part[] => [{ text: words, writing: null }];
+const given = (words: string): readonly Part[] => [{ text: words, writing: null, given: true }];
 
-function value(language: Language, kind: Kind, given: Values[Kind] | undefined, now: number): readonly Part[] {
-  const item = (entry: string | Phrase) => typeof entry === 'string' ? plain(entry) : parts(language, entry, now);
+function value(language: Language, kind: Kind, filled: Values[Kind] | undefined, now: number): readonly Part[] {
+  const item = (entry: string | Phrase) => typeof entry === 'string' ? given(entry) : parts(language, entry, now);
   switch (kind) {
-    case 'text': return item(given as Values['text']);
-    case 'quote': return [given as Quote];
-    case 'list': {
-      const items = given as Values['list'];
+    case 'text': return item(filled as Values['text']);
+    case 'quote': return [filled as Quote];
+    case 'list': case 'series': {
+      const items = filled as Values['list'];
       let at = 0;
-      return format.list(language, items.map(() => 'x')).flatMap(part => part.type === 'element' ? item(items[at++]!) : plain(part.value));
+      return format[kind](language, items.map(() => 'x')).flatMap(part => part.type === 'element' ? item(items[at++]!) : plain(part.value));
     }
-    case 'ago': return plain(format.ago(language, given as number, now));
-    default: return plain(format[kind](language, given as number));
+    case 'plural': return [];
+    case 'ago': return plain(format.ago(language, filled as number, now));
+    default: return plain(format[kind](language, filled as number));
   }
 }
 function parts(asked: Language, { phrase, vars = {} }: Phrase, now: number): readonly Part[] {
@@ -55,17 +58,8 @@ function parts(asked: Language, { phrase, vars = {} }: Phrase, now: number): rea
   return pieces(form).flatMap(piece => typeof piece === 'string' ? plain(piece) : value(language, piece.kind, vars[piece.name], now));
 }
 
-const size = (words: string) => new TextEncoder().encode(words).length;
 /** The one interpreter of a phrase. A string is already in words. */
-export function worded(language: Language, given: Said, now = Date.now()): Worded {
-  if (typeof given === 'string') return { text: given, written: [] };
-  const all = parts(language, given, now);
-  const written: Written[] = [];
-  let at = 0;
-  for (const part of all) {
-    const to = at + size(part.text);
-    if (part.writing && to > at) written.push({ from: at, to, writing: part.writing });
-    at = to;
-  }
-  return { text: all.map(part => part.text).join(''), written };
+export function worded(language: Language, said: Said, now = Date.now()): Worded {
+  const all = typeof said === 'string' ? given(said) : parts(language, said, now);
+  return { text: all.map(part => part.text).join(''), parts: all };
 }

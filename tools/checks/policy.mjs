@@ -177,7 +177,7 @@ export function countTexts(filename, source) {
       }
       if (ts.isJsxAttribute(up) || ts.isPropertyAssignment(up)) return up.name === child || unseen.test(nameOf(up)) ? false : seen.test(nameOf(up)) || undefined;
       if (ts.isJsxElement(up) || ts.isJsxFragment(up)) return true;
-      if (ts.isCaseClause(up) || ts.isElementAccessExpression(up) || ts.isTypeNode(up) || ts.isImportDeclaration(up) || ts.isExportDeclaration(up)) return false;
+      if (ts.isExpressionStatement(up) || ts.isCaseClause(up) || ts.isElementAccessExpression(up) || ts.isTypeNode(up) || ts.isImportDeclaration(up) || ts.isExportDeclaration(up)) return false;
       if (ts.isNewExpression(up) && /Error$/.test(up.expression.getText(ast))) return false;
       if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|require|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
       return undefined;

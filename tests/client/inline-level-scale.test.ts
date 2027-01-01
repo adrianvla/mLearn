@@ -58,7 +58,7 @@ test('the real cosmetic selector updates shared annotations without learning com
       window.remountView=()=>{root.render(<App key={next}/>);};
       window.remountView();
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
     plugins: [{
       name: 'native-control-adapters',

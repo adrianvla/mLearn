@@ -24,7 +24,7 @@ async function mount(contents: string) {
       import { createRoot } from 'react-dom/client';
       ${contents}
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
     plugins: [{
       name: 'presentation-stand-ins',

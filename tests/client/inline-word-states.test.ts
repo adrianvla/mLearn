@@ -43,7 +43,7 @@ test('an analyzed word, inline or in a document, shows a hover surface and stays
         flushSync(() => root.render(<App key={id + inDocument} inDocument={inDocument} />));
       };
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     alias: { 'react-native': 'react-native-web' },
     resolveExtensions: ['.web.tsx', '.web.ts', '.tsx', '.ts', '.web.js', '.js', '.mjs', '.json'],
     define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_OS': '"web"', __DEV__: 'false', global: 'window' },

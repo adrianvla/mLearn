@@ -3,6 +3,7 @@ import { View, useWindowDimensions, type PointerEvent, type Text as NativeText }
 import { Portal, PortalHost } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { surface } from './Surface';
 import { Text } from './Text';
 import { useWritingTag, type InWriting } from './Writing';
@@ -57,6 +58,7 @@ const measured = (target: Kept['target']) => new Promise<Bounds | null>(resolve 
  */
 export function useTooltip(target: RefObject<View | null>, title: Said | undefined, detail?: Said, quotes: InWriting = true, spoken = false) {
   const id = useId();
+  const read = useTexts();
   const layer = useContext(HintLayerContext);
   // The hint is drawn elsewhere, where the language of the screen is not known.
   const writing = useWritingTag(quotes);
@@ -93,7 +95,8 @@ export function useTooltip(target: RefObject<View | null>, title: Said | undefin
   // A hint, or the reason a control switched off, may arrive under a resting pointer, which then never enters it.
   const hinted = Boolean(title);
   useEffect(() => { if (!hinted) hide(); else if (inside.current) showSoon(); }, [hinted]);
-  useEffect(() => { if (detail && inside.current) showSoon(); }, [detail]);
+  const because = read(detail);
+  useEffect(() => { if (because && inside.current) showSoon(); }, [because]);
   const resting = {
     onPointerEnter: (event: PointerEvent) => {
       if (event.nativeEvent.pointerType !== 'mouse') return;

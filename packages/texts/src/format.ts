@@ -14,15 +14,10 @@ const dates = (language: Language, name: string, options: Intl.DateTimeFormatOpt
 
 export const plural = (language: Language, count: number) => keep(language, 'plural', tag => new Intl.PluralRules(tag)).select(count);
 export const number = (language: Language, value: number) => numbers(language, 'number', {}).format(value);
-/** A number that names a place, such as a page: 1234 and never 1,234. */
-export const numeral = (language: Language, value: number) => numbers(language, 'numeral', { useGrouping: false }).format(value);
+/** A number as it is, such as that of a page: 1234 and never 1,234, and every digit after the point. */
+export const numeral = (language: Language, value: number) => numbers(language, 'numeral', { useGrouping: false, maximumFractionDigits: 20 }).format(value);
 /** `value` is a share: 0.5 is 50 %. */
 export const percent = (language: Language, value: number) => numbers(language, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value);
-const sizes = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
-export function bytes(language: Language, value: number): string {
-  const step = Math.min(sizes.length - 1, value < 1 ? 0 : Math.floor(Math.log10(value) / 3));
-  return numbers(language, sizes[step]!, { style: 'unit', unit: sizes[step], unitDisplay: 'short', maximumFractionDigits: step > 2 ? 1 : 0 }).format(value / 1000 ** step);
-}
 /** A length of time in ms, as a player shows it: 1:05 or 1:02:05. */
 export function duration(language: Language, value: number): string {
   const whole = Math.max(0, Math.floor(value / 1000));
@@ -32,7 +27,7 @@ export function duration(language: Language, value: number): string {
 }
 const day = { year: 'numeric', month: 'short', day: 'numeric' } as const, clock = { hour: 'numeric', minute: '2-digit' } as const;
 export const date = (language: Language, at: number) => dates(language, 'date', day).format(at);
-export const datetime = (language: Language, at: number) => dates(language, 'datetime', { ...day, ...clock }).format(at);
+export const datetime = (language: Language, at: number) => dates(language, 'datetime', { dateStyle: 'medium', timeStyle: 'short' }).format(at);
 export const time = (language: Language, at: number) => dates(language, 'time', clock).format(at);
 export const month = (language: Language, at: number) => dates(language, 'month', { year: 'numeric', month: 'long' }).format(at);
 const spans = [['year', 365], ['month', 30], ['week', 7], ['day', 1]] as const;
@@ -51,6 +46,9 @@ export function ago(language: Language, at: number, now: number, zone?: string):
 /** Where the items of a list stand, and what stands between them. */
 export const list = (language: Language, items: readonly string[]) =>
   keep(language, 'list', tag => new Intl.ListFormat(tag, { style: 'long', type: 'conjunction' })).formatToParts(items);
+/** The same without an "and", where the items only stand beside each other. */
+export const series = (language: Language, items: readonly string[]) =>
+  keep(language, 'series', tag => new Intl.ListFormat(tag, { style: 'short', type: 'unit' })).formatToParts(items);
 /** The languages the learner prefers, as this system says. A phone names one. */
 export const systemLanguages = (): readonly string[] => typeof navigator !== 'undefined' && navigator.languages?.length
   ? navigator.languages : [new Intl.DateTimeFormat().resolvedOptions().locale];

@@ -74,7 +74,7 @@ test('related items show why they are there, their own state, and recover', { ti
                 render({});
             };
         `, resolveDir: resolve('.'), loader: 'tsx' },
-        bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+        bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
         define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
         plugins: [{
             name: 'native-presentation',

@@ -26,7 +26,7 @@ test('the evidence says what happened, who judged it and what the state rests on
             createRoot(document.getElementById('root')).render(<KnowledgeEvidence client={client}
                 link={page.link} label="Formation" onBack={() => {}} />);
         `, resolveDir: resolve('.'), loader: 'tsx' },
-        bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+        bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
         define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
         plugins: [{
             name: 'native-presentation',

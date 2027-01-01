@@ -51,8 +51,9 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.equal(format.number('de', 13108), '13.108');
   assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
   assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
+  assert.deepEqual([845.2719, 1234].map(value => format.numeral('en', value)), ['845.2719', '1234']);
+  assert.equal(format.series('en', ['walk', 'run', 'go']).map(part => part.value).join(''), 'walk, run, go');
   assert.deepEqual([65_000, 3_725_000].map(ms => format.duration('en', ms)), ['1:05', '1:02:05']);
-  assert.deepEqual([900, 25_300_000, 1_540_000_000].map(size => format.bytes('en', size)), ['900 byte', '25 MB', '1.5 GB']);
 });
 
 test('a catalogue without its language, and a language without its catalogue, are refused', () => {
@@ -74,11 +75,14 @@ test('how long ago something was is told in days of the calendar where the learn
     ['3 days ago', '2 weeks ago', '13 months ago']);
 });
 
-test('a quotation keeps its place and its writing, also inside another text', () => {
+const quoted = (said: Parameters<typeof worded>[1]) => worded('en', said).parts.filter(part => part.writing || part.given)
+  .map(part => [part.text, part.writing ?? 'as it is']);
+test('a quotation keeps its place and its writing, also inside another text, and a title from outside is told from the text', () => {
   const hide = text('reading.hide', { reading: quote('はし', 'ja') });
-  assert.deepEqual(worded('en', hide), { text: 'Hide reading annotation: はし', written: [{ from: 25, to: 31, writing: 'ja' }] });
-  assert.deepEqual(worded('en', text('source.continue', { title: hide })).written, [{ from: 34, to: 40, writing: 'ja' }]);
-  assert.deepEqual(worded('en', text('source.continue', { title: 'Война и мир' })).written, []);
+  assert.equal(worded('en', hide).text, 'Hide reading annotation: はし');
+  assert.deepEqual(quoted(hide), [['はし', 'ja']]);
+  assert.deepEqual(quoted(text('source.continue', { title: hide })), [['はし', 'ja']]);
+  assert.deepEqual(quoted(text('source.continue', { title: 'Война и мир' })), [['Война и мир', 'as it is']]);
 });
 test('a text without a translation is in English, and the long language shows every text it knows', () => {
   assert.equal(worded('ru', text('dialog.close')).text, 'Close');

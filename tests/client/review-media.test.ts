@@ -232,7 +232,7 @@ test('ReviewAudio delivers real authored web audio, interrupts pause and support
         media={media} onDelivery={delivery} disabled={disabled} />);
       window.unmount = () => root.render(null);
     `, resolveDir: resolve('.'), loader: 'tsx' },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{
       name: 'expo-web-and-native-presentation',

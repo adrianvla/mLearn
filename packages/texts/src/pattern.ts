@@ -1,5 +1,6 @@
-/** What a variable can be. The type stands in the text, `{count:number}`, and decides how the value is written. */
-export const kinds = ['text', 'number', 'numeral', 'percent', 'bytes', 'duration', 'date', 'datetime', 'time', 'month', 'ago', 'list', 'quote'] as const;
+/** What a variable can be. The type stands in the text, `{count:number}`, and decides how the value is written. `plural` picks
+ * the form and writes nothing, for a word whose number stands beside it. */
+export const kinds = ['text', 'number', 'plural', 'numeral', 'percent', 'duration', 'date', 'datetime', 'time', 'month', 'ago', 'list', 'series', 'quote'] as const;
 export type Kind = typeof kinds[number];
 export type Piece = string | { readonly name: string; readonly kind: Kind };
 export const categories = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
@@ -44,7 +45,7 @@ export function variables(wording: Wording): ReadonlyMap<string, Kind> {
 
 /** The number that picks the form of a plural: the only one, or `count` where there are several. */
 export function counted(wording: Plural): string {
-  const numbers = [...variables(wording)].filter(([, kind]) => kind === 'number').map(([name]) => name);
+  const numbers = [...variables(wording)].filter(([, kind]) => kind === 'number' || kind === 'numeral' || kind === 'plural').map(([name]) => name);
   const [name] = numbers.length === 1 ? numbers : numbers.filter(number => number === 'count');
   if (!name) throw new Error('A plural needs one number, or one that is called count.');
   return name;

@@ -7,10 +7,11 @@ import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { text, type Said } from '@mlearn/texts';
 import { nativeTabBar } from '../../bootstrap/tabBar';
 
 type Destination = 'plan' | 'knowledge' | 'material' | 'review';
-type Back = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
+type Back = { readonly label: Said; readonly onPress: () => void; readonly disabled?: boolean };
 type Place = { readonly active: Destination; readonly packageId?: string; readonly back?: Back };
 
 export function ActivityBackButton({ label, onPress, disabled }: Back) {
@@ -51,27 +52,27 @@ export function ActivityNavigation({ active, packageId, back, children }: Place 
   const tabbed = nativeTabBar && active !== 'review';
   return <View style={styles.navigation}>
     {back ? <ActivityBackButton {...back} />
-      : tabbed ? null : <ActivityBackButton label="Home" onPress={go.home} />}
+      : tabbed ? null : <ActivityBackButton label={text('place.home')} onPress={go.home} />}
     {children}
     {!tabbed && !compact && active !== 'review' ? <View style={styles.collections}>
       <SegmentedControl value={active} options={[
-        { value: 'plan', label: 'Plan' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'material', label: 'Material' },
+        { value: 'plan', label: text('place.plan') }, { value: 'knowledge', label: text('place.knowledge') }, { value: 'material', label: text('place.material') },
       ]} onValueChange={value => {
         if (value === 'plan') go.plan();
         else if (value === 'knowledge') go.knowledge();
         else if (value === 'material') go.material();
       }} />
     </View> : null}
-    <Menu label="More destinations" icon="more" variant="quiet" actions={[
-      ...(back ? [{ id: 'home', label: 'Home', onPress: go.home }] : []),
+    <Menu label={text('place.more')} icon="more" variant="quiet" actions={[
+      ...(back ? [{ id: 'home', label: text('place.home'), onPress: go.home }] : []),
       ...(!tabbed && (compact || active === 'review') ? [
-        { id: 'plan', label: 'Plan', current: active === 'plan', onPress: go.plan },
-        { id: 'knowledge', label: 'Knowledge', current: active === 'knowledge', onPress: go.knowledge },
-        { id: 'material', label: 'Material', current: active === 'material', onPress: go.material },
+        { id: 'plan', label: text('place.plan'), current: active === 'plan', onPress: go.plan },
+        { id: 'knowledge', label: text('place.knowledge'), current: active === 'knowledge', onPress: go.knowledge },
+        { id: 'material', label: text('place.material'), current: active === 'material', onPress: go.material },
       ] : []),
-      ...(active !== 'review' ? [{ id: 'review', label: 'Review', onPress: go.review }] : []),
-      { id: 'conversation', label: 'Conversation', onPress: go.conversation },
-      { id: 'settings', label: 'Settings', onPress: go.settings },
+      ...(active !== 'review' ? [{ id: 'review', label: text('place.review'), onPress: go.review }] : []),
+      { id: 'conversation', label: text('place.conversation'), onPress: go.conversation },
+      { id: 'settings', label: text('place.settings'), onPress: go.settings },
     ]} />
   </View>;
 }
@@ -81,18 +82,18 @@ export function ActivityCapsule({ active, packageId, back }: Place) {
   const go = useDestinations(active, packageId);
   // The platform tab bar already carries Home and the collection peers.
   if (nativeTabBar && active !== 'review') return null;
-  return <ControlCapsule label="Destinations">
-    <Button label={back?.label ?? 'Home'} icon={back ? 'arrowLeft' : 'home'} iconOnly variant="capsule" size="compact"
+  return <ControlCapsule label={text('place.all')}>
+    <Button label={back?.label ?? text('place.home')} icon={back ? 'arrowLeft' : 'home'} iconOnly variant="capsule" size="compact"
       disabled={back?.disabled} onPress={back?.onPress ?? go.home} />
     <CapsuleDivider />
-    <Button label="Plan" variant="capsule" size="compact" accessibilityState={{ selected: active === 'plan' }} onPress={go.plan} />
-    <Button label="Knowledge" variant="capsule" size="compact" accessibilityState={{ selected: active === 'knowledge' }} onPress={go.knowledge} />
-    <Button label="Material" variant="capsule" size="compact" accessibilityState={{ selected: active === 'material' }} onPress={go.material} />
-    <Menu label="More destinations" icon="more" variant="capsule" actions={[
-      ...(back ? [{ id: 'home', label: 'Home', onPress: go.home }] : []),
-      ...(active !== 'review' ? [{ id: 'review', label: 'Review', onPress: go.review }] : []),
-      { id: 'conversation', label: 'Conversation', onPress: go.conversation },
-      { id: 'settings', label: 'Settings', onPress: go.settings },
+    <Button label={text('place.plan')} variant="capsule" size="compact" accessibilityState={{ selected: active === 'plan' }} onPress={go.plan} />
+    <Button label={text('place.knowledge')} variant="capsule" size="compact" accessibilityState={{ selected: active === 'knowledge' }} onPress={go.knowledge} />
+    <Button label={text('place.material')} variant="capsule" size="compact" accessibilityState={{ selected: active === 'material' }} onPress={go.material} />
+    <Menu label={text('place.more')} icon="more" variant="capsule" actions={[
+      ...(back ? [{ id: 'home', label: text('place.home'), onPress: go.home }] : []),
+      ...(active !== 'review' ? [{ id: 'review', label: text('place.review'), onPress: go.review }] : []),
+      { id: 'conversation', label: text('place.conversation'), onPress: go.conversation },
+      { id: 'settings', label: text('place.settings'), onPress: go.settings },
     ]} />
   </ControlCapsule>;
 }
@@ -100,5 +101,6 @@ export function ActivityCapsule({ active, packageId, back }: Place) {
 const styles = StyleSheet.create(theme => ({
   navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
     gap: theme.spacing.small, minWidth: 0, maxWidth: '100%' },
-  collections: { width: 280, minWidth: 0 },
+  // Wider only where the words of a language need it.
+  collections: { minWidth: 280, flexShrink: 1 },
 }));

@@ -21,7 +21,7 @@ function bundleKnowledgeScreen() {
         import { KnowledgeScreen } from './apps/client/src/features/knowledge/KnowledgeScreen';
         createRoot(document.getElementById('root')).render(<KnowledgeScreen />);
       ` },
-      bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+      bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
       define: { 'process.env.NODE_ENV': '"production"' },
       plugins: [{
         name: 'knowledge-host',

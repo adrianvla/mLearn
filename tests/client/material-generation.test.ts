@@ -27,7 +27,7 @@ function bundleGenerationControls() {
       createRoot(document.getElementById('root')).render(<MaterialGenerationControls client={client} open basis={basis}
         onProposal={() => {}} onCollected={() => {}} />);
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{
       name: 'generation-host',

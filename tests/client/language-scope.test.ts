@@ -17,7 +17,7 @@ function bundleLanguageScope() {
       const Shown = () => <output>{useWritingTag(true) ?? 'nothing claimed'}</output>;
       createRoot(document.getElementById('root')).render(<LanguageScope packageId="example.south"><Shown /></LanguageScope>);
     ` },
-    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),
     define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{
       name: 'language-host',
