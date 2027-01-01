@@ -1112,7 +1112,8 @@ that disappears into the footer. Home source positions and package transfer byte
 remain native facts; an unknown transfer total has no invented percentage.
 Fields, badges, selectors and disclosures use the same type/material/control
 families. Native minimum touch targets remain 44 logical pixels.
-Compact shell headers share navigation's bounded 35% viewport budget and can
+Compact shell headers take at most half of the viewport (navigation 35%), so that the
+longer words of another language never push their last row under the content, and can
 scroll independently when enlarged text exceeds it. A fixed header must not
 consume the source workspace; ordinary desktop headers remain stationary.
 Watch retains the approved black top rail with Home alone in it; Home's tooltip

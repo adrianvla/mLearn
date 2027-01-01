@@ -168,7 +168,7 @@ const styles = StyleSheet.create((theme) => ({
     return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium, ...(behind ? fadeFrom(behind) : {}) };
   },
   headerViewport: (compact: boolean) => ({
-    flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
+    flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '50%' : undefined,
   }),
   // Retained viewports must keep their offset through responsive reflow and portal dialogs.
   shellScroll: { flex: 1, minHeight: 0, _web: { overflowAnchor: 'none' } },

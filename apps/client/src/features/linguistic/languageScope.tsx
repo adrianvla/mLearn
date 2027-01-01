@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type PropsWithChildren, type SetStateAction } from 'react';
 import type { TextColoring } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { Text } from '@mlearn/ui/text';
 import { WritingScope, hasQuotedLetters, useMissingFont, useWritingTag } from '@mlearn/ui/writing';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
@@ -157,7 +158,7 @@ export function WritingNotice({ tone = 'content', variant = 'caption', of }: { r
     const missing = useMissingFont(packages ? packages.map(id => id === null ? null : listed.looks.get(id)?.writing ?? null) : [scope]);
     const isTurn = useNoticeTurn(missing || (packages ? packages.some(id => id === null || isUnknown(listed, id)) : scopeUnread));
     return isTurn ? <Text testID="writing-notice" tone={tone} variant={variant} muted accessibilityLiveRegion="polite">
-        On this device, some characters may have the shapes of another language.</Text> : null;
+        {text('language.shapesMayDiffer')}</Text> : null;
 }
 
 /** Installed packages changed: each description is read again. */

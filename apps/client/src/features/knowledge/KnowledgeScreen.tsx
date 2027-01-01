@@ -25,10 +25,11 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider, surface } from '@mlearn/ui/surface';
+import { text, type Phrase } from '@mlearn/texts';
 import { ProgressView } from './ProgressView';
 
-const preparationLabel: Record<CollectionPreparationStatus['phase'], string> = {
-  preparing: 'Preparing words', cancelling: 'Stopping', succeeded: 'Words ready', cancelled: 'Preparation stopped', failed: 'Preparation failed',
+const preparationLabel: Record<CollectionPreparationStatus['phase'], Phrase> = {
+  preparing: text('knowledge.preparing'), cancelling: text('state.stopping'), succeeded: text('knowledge.ready'), cancelled: text('knowledge.preparationStopped'), failed: text('knowledge.preparationFailed'),
 };
 
 export function KnowledgeScreen() {
@@ -116,7 +117,7 @@ export function KnowledgeScreen() {
       setOpening(openingLanguage(snapshot, languages));
       setPreparation(status);
     }).catch((cause: unknown) => {
-      if (owner.current === scope) setError(failure(cause, 'Your languages couldn’t be loaded.'));
+      if (owner.current === scope) setError(failure(cause, text('language.listLost')));
     });
     return () => { if (owner.current === scope) owner.current = null; };
   }, [host]));
@@ -126,7 +127,7 @@ export function KnowledgeScreen() {
     void host.client.describeLanguage(packageId).then(value => {
       if (active) setDescribed({ packageId, value });
     }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'This language’s details couldn’t be loaded.'));
+      if (active) setError(failure(cause, text('language.detailsLost')));
     });
     return () => { active = false; };
   }, [host, packageId, reload]));
@@ -142,7 +143,7 @@ export function KnowledgeScreen() {
     void host.client.collection({ ...collectionQuery, after }).then(value => {
       if (active) setResult(value);
     })
-      .catch((cause: unknown) => { if (active) setError(failure(cause, 'Your Knowledge list couldn’t be loaded.')); })
+      .catch((cause: unknown) => { if (active) setError(failure(cause, text('knowledge.listLost'))); })
       .finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, [host, packageId, collectionQuery, after, queryKey, reload]));
@@ -173,8 +174,8 @@ export function KnowledgeScreen() {
       const rejected = cause instanceof RuntimeError && cause.code === 'invalid_review';
       if (rejected) practiceCommand.current = null;
       setPracticeError(failure(cause, rejected
-        ? 'These items can’t be practised this way. Choose something else to practise.'
-        : 'Practice couldn’t start.'));
+        ? text('practice.rejected')
+        : text('practice.didNotStart')));
     } finally {
       practiceFlight.current = false;
       setPracticePending(false);
@@ -195,7 +196,7 @@ export function KnowledgeScreen() {
         setAfter(null); setReload(value => value + 1);
       }
     } catch (cause) {
-      if (scope && owner.current === scope) setError(failure(cause, 'This collection couldn’t be prepared.'));
+      if (scope && owner.current === scope) setError(failure(cause, text('knowledge.collectionNotPrepared')));
     } finally { if (preparing.current === command) preparing.current = null; }
   }
   function prepared(status: CollectionPreparationStatus | null) {
@@ -209,7 +210,7 @@ export function KnowledgeScreen() {
       const status = await host.client.cancelCollectionPreparation(preparation.command.commandId);
       if (scope && owner.current === scope) prepared(status);
     } catch (cause) {
-      if (scope && owner.current === scope) setError(failure(cause, 'Preparation couldn’t be cancelled.'));
+      if (scope && owner.current === scope) setError(failure(cause, text('knowledge.notCancelled')));
     }
   }
   // Levels are package data; a package without them gets no empty Level column.
@@ -240,23 +241,23 @@ export function KnowledgeScreen() {
         prepared(status);
         return status?.phase === 'preparing' || status?.phase === 'cancelling' ? undefined : 'done';
       },
-      failed: cause => setError(failure(cause, 'Preparation progress couldn’t be read.')),
+      failed: cause => setError(failure(cause, text('knowledge.preparationLost'))),
       recovered: () => setError(null),
     });
     return () => left.abort();
   }, [host, preparationId]);
   const progress = view === 'progress';
-  const languageControl = !packages.length ? null : <Select label="Knowledge language" size="compact"
+  const languageControl = !packages.length ? null : <Select label={text('knowledge.language')} size="compact"
     value={progress && everyLanguage ? '*' : packageId}
-    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => languageOption(item)).map(item => ({ ...item,
-      label: `${item.label}${progress && narrowed && item.value === packageId ? ' · matching words' : ''}` }))]}
+    options={[...progress ? [{ value: '*', label: text('language.all') }] : [], ...packages.map(item => languageOption(item)).map(item => ({ ...item,
+      label: progress && narrowed && item.value === packageId ? text('progress.matchingWords', { language: item.label }) : item.label }))]}
     onValueChange={value => {
       setEveryLanguage(value === '*');
       if (value === '*' || value === packageId) return;
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
-  const viewControl = <SegmentedControl value={view} options={[{ value: 'words', label: 'Words' }, { value: 'progress', label: 'Progress' }]}
+  const viewControl = <SegmentedControl value={view} options={[{ value: 'words', label: text('knowledge.words') }, { value: 'progress', label: text('progress.title') }]}
     onValueChange={value => router.setParams({ view: value === 'progress' ? 'progress' : undefined })} />;
   // Narrow headers keep only search; the view and language controls sit in the first body row.
   const bodyControls = compact ? <View style={styles.viewOptions}><Row>{viewControl}{languageControl}</Row></View> : null;
@@ -264,66 +265,68 @@ export function KnowledgeScreen() {
   const selectedTargetCount = selection.selection?.targetCount ?? 0;
   // Practice sits in the selection bar from the moment selection starts, so choosing items never moves the list.
   const practiceControls = <View style={styles.practice(compact)}>
-    <View style={styles.practiceChoice(compact)}><Select label="Practice" value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
-      options={[{ value: '', label: practiceOptions.length ? 'Choose what to practise' : 'Nothing to practise' },
+    <View style={styles.practiceChoice(compact)}><Select label={text('practice.title')} value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
+      options={[{ value: '', label: practiceOptions.length ? text('practice.choose') : text('practice.nothing') },
         ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
       onValueChange={value => {
         // A new choice replaces a failed start; Retry only ever resends the choice shown.
         practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
       }} /></View>
-    <Button label="Practise selected" size="compact"
-      accessibilityHint={!selectedTargetCount ? 'Select words first.' : !practiceChoice ? 'Choose what to practise first.' : undefined}
+    <Button label={text('practice.selected')} size="compact"
+      accessibilityHint={!selectedTargetCount ? text('practice.needsWords') : !practiceChoice ? text('practice.needsChoice') : undefined}
       disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice || !selectedTargetCount}
       onPress={() => void practice()} />
     {practicePending || practiceError || practiceCommand.current
       ? <View style={styles.barNote}>
-        {practicePending ? <Text accessibilityLiveRegion="polite">Starting selected Practice…</Text> : null}
+        {practicePending ? <Text accessibilityLiveRegion="polite">{text('practice.startingSelected')}</Text> : null}
         {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
         {practiceCommand.current && !practicePending ? <Row>
-          <Button label="Retry" size="compact" variant="secondary" onPress={() => void practice()} />
+          <Button label={text('action.retry')} size="compact" variant="secondary" onPress={() => void practice()} />
         </Row> : null}
       </View> : null}
   </View>;
   const viewSelects = <>
-      <Select label="Knowledge order" value={sort} size="compact" options={[
-        { value: 'default', label: 'Default order' },
-        { value: 'label_ascending', label: 'Entry A–Z' },
-        { value: 'label_descending', label: 'Entry Z–A' },
+      <Select label={text('knowledge.order')} value={sort} size="compact" options={[
+        { value: 'default', label: text('knowledge.orderDefault') },
+        { value: 'label_ascending', label: text('knowledge.orderUp') },
+        { value: 'label_descending', label: text('knowledge.orderDown') },
       ]} onValueChange={value => {
         const option = ['default', 'label_ascending', 'label_descending'] as const;
         const selected = option.find(item => item === value);
         if (selected) { setAfter(null); setSort(selected); }
       }} />
-      {description?.catalog?.kinds.length ? <Select label="Kind" value={entityKind}
+      {description?.catalog?.kinds.length ? <Select label={text('knowledge.kind')} value={entityKind}
         size="compact"
-        options={[{ value: '', label: 'All types' }, ...description.catalog.kinds.map(kind => ({ value: kind.id, label: kind.label }))]}
+        options={[{ value: '', label: text('knowledge.allKinds') }, ...description.catalog.kinds.map(kind => ({ value: kind.id, label: kind.label }))]}
         onValueChange={value => { setAfter(null); setEntityKind(value); }} /> : null}
-      <Select label="Knowledge layout" value={layout} size="compact" options={[
-        { value: 'list', label: 'List' }, { value: 'grid', label: 'Grid' },
+      <Select label={text('knowledge.layout')} value={layout} size="compact" options={[
+        { value: 'list', label: text('knowledge.asList') }, { value: 'grid', label: text('knowledge.asGrid') },
       ]} onValueChange={value => { if (value === 'list' || value === 'grid') setLayout(value); }} />
   </>;
   const filters = host.available && packageId ? <CollectionFilters key={packageId} client={host.client} packageId={packageId}
     value={filter} onApply={value => { setAfter(null); setFilter(value); }} /> : null;
   const collectionError = error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>
-    <Button label="Retry Knowledge" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null;
+    <Button label={text('knowledge.retry')} variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null;
   // Words and one language's Progress both need its prepared list; while it is prepared, the live progress is the only status shown.
   const preparationNotice = <>
     {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
-      {description?.catalog ? <Text>Words in this language need to be prepared first.</Text>
-        : description ? <FailureNotice message="Knowledge isn’t available for this language." detail={currentResult.message} /> : null}
-      {description?.catalog ? <Row><Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId}
+      {description?.catalog ? <Text>{text('knowledge.needsWords')}</Text>
+        : description ? <FailureNotice message={text('knowledge.unavailable')} detail={currentResult.message} /> : null}
+      {description?.catalog ? <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId}
         onPress={() => void prepare()} /></Row> : null}
     </View> : null}
     {currentResult?.state === 'preparing' && !activePreparation ? <View style={styles.notice}>
-      <Text>Words need to be prepared · {currentResult.processed.toLocaleString()} of {currentResult.total.toLocaleString()}</Text>
-      <Row><Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId} onPress={() => void prepare()} /></Row>
+      <Text>{text('knowledge.wordsNotReady', { done: currentResult.processed, all: currentResult.total })}</Text>
+      <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId} onPress={() => void prepare()} /></Row>
     </View> : null}
     {preparation?.command.packageId === packageId && !page ? <View style={styles.notice}>
-      <Text accessibilityLiveRegion="polite">{preparationLabel[preparation.phase]} · {preparation.processed.toLocaleString()}{preparation.total === null ? '' : ` of ${preparation.total.toLocaleString()}`}</Text>
-      {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? 'Words couldn’t be prepared.' : 'Preparation stopped early.'}
+      <Text accessibilityLiveRegion="polite">{preparation.total === null
+        ? text('knowledge.preparation', { phase: preparationLabel[preparation.phase], done: preparation.processed })
+        : text('knowledge.preparationOf', { phase: preparationLabel[preparation.phase], done: preparation.processed, all: preparation.total })}</Text>
+      {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly')}
         detail={preparation.message} /> : null}
       {activePreparation ? <Row>
-        <Button label="Cancel preparation" variant="quiet" onPress={() => void cancelPreparation()} />
+        <Button label={text('knowledge.cancelPreparation')} variant="quiet" onPress={() => void cancelPreparation()} />
       </Row> : null}
     </View> : null}
   </>;
@@ -331,14 +334,14 @@ export function KnowledgeScreen() {
     capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <Row>
       <ActivityNavigation active="knowledge" packageId={packageId}>
-        <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
+        <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>{text('place.knowledge')}</Text>
       </ActivityNavigation>
       {selectable ? <><View style={styles.headerSpace} /><CollectionSelectionToggle state={selection} /></> : null}
     </Row>
     {!compact || view === 'words' ? <Row>{!compact ? viewControl : null}
-      {view === 'words' ? <><View style={styles.search}><TextField label="Search Knowledge" variant="search" placeholder="Search Knowledge" value={search} onChangeText={setSearch}
+      {view === 'words' ? <><View style={styles.search}><TextField label={text('knowledge.search')} variant="search" placeholder={text('knowledge.search')} value={search} onChangeText={setSearch}
       onSubmitEditing={() => { setAfter(null); setQuery(search); }} /></View>
-      <Button label="Search" icon="search" iconOnly={compact} size="compact" variant="secondary"
+      <Button label={text('action.search')} icon="search" iconOnly={compact} size="compact" variant="secondary"
         disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
       {!compact ? languageControl : null}</Row> : null}
     {selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
@@ -349,40 +352,40 @@ export function KnowledgeScreen() {
       {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />
         : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview} onClearSearch={clearSearch}
           language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
-        : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null)}
+        : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>{text('progress.loading')}</Text></View> : null)}
           {preparationNotice}</>}
     </>
     : languagesLoaded && !packages.length ? <View style={styles.notice}>
       {compact ? <Row>{viewControl}</Row> : null}
-      <Text>Install a language package to see and practise its words.</Text>
-      <Row><Button label="Get language packages" icon="package"
+      <Text>{text('knowledge.needsPackage')}</Text>
+      <Row><Button label={text('language.getPackages')} icon="package"
         onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
     </View> : <>
       <View style={styles.viewOptions}>
       {compact ? <>
         <Row>{viewControl}{languageControl}
-          <Button label="View" accessibilityLabel="View options" variant="secondary" size="compact"
+          <Button label={text('knowledge.view')} accessibilityLabel={text('knowledge.viewOptions')} variant="secondary" size="compact"
             icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
             onPress={() => setViewOptions(value => !value)} />
           {filters}</Row>
         {viewOptions ? <Row>{viewSelects}</Row> : null}
-      </> : <Row><Text variant="caption" muted>View</Text>{viewSelects}{filters}</Row>}
+      </> : <Row><Text variant="caption" muted>{text('knowledge.view')}</Text>{viewSelects}{filters}</Row>}
       </View>
       <View style={styles.results} accessibilityLiveRegion="polite">
         <View style={styles.notice}>
-          {page ? <Text variant="caption">{page.count.toLocaleString()} {page.count === 1 ? 'entry' : 'entries'}</Text> : null}
+          {page ? <Text variant="caption">{text('knowledge.entries', { count: page.count })}</Text> : null}
           <WritingNotice />
           <CollectionSelectionStatus state={selection} bulk={bulk} />
         </View>
-        {pending ? <View style={styles.notice}><Text>Loading Knowledge…</Text></View> : null}
+        {pending ? <View style={styles.notice}><Text>{text('knowledge.loading')}</Text></View> : null}
         {collectionError}
         {preparationNotice}
         {page ? <>
           {!compact && layout === 'list' ? <View style={styles.columns}>
-            <View style={styles.word(false)}><Text variant="caption">Entry</Text></View>
-            <View style={styles.meaning(false)}><Text variant="caption">Meaning</Text></View>
-            {showLevels ? <View style={styles.level(false)}><Text variant="caption">Level</Text></View> : null}
-            <View style={styles.knowledge(false)}><Text variant="caption">Known</Text></View>
+            <View style={styles.word(false)}><Text variant="caption">{text('knowledge.entry')}</Text></View>
+            <View style={styles.meaning(false)}><Text variant="caption">{text('knowledge.meaning')}</Text></View>
+            {showLevels ? <View style={styles.level(false)}><Text variant="caption">{text('knowledge.level')}</Text></View> : null}
+            <View style={styles.knowledge(false)}><Text variant="caption">{text('state.known')}</Text></View>
           </View> : null}
           <View style={layout === 'grid' ? styles.grid : undefined}>
           {page.items.map(item => {
@@ -419,7 +422,7 @@ export function KnowledgeScreen() {
                 {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{target.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>
-                {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${target.summary.title}`}
+                {selection.enabled ? <Button label={text('action.select')} accessibilityLabel={text('action.selectWord', { word: target.summary.title })}
                   variant="secondary" size="compact" disabled={!selection.canToggle}
                   accessibilityState={{ selected: selection.selected({ kind: 'target', targetId: target.summary.targetId }) }}
                   onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}
@@ -432,12 +435,12 @@ export function KnowledgeScreen() {
           })}
           </View>
           {!page.items.length ? <View style={styles.notice}><Row>
-            <Text>{narrowed ? 'No words match your search.' : 'No words here yet.'}</Text>
-            {narrowed ? <Button label="Clear search" size="compact" variant="secondary" onPress={clearSearch} /> : null}
+            <Text>{narrowed ? text('knowledge.noMatch') : text('knowledge.empty')}</Text>
+            {narrowed ? <Button label={text('action.clearSearch')} size="compact" variant="secondary" onPress={clearSearch} /> : null}
           </Row></View> : null}
           {after !== null || page.next !== null ? <View style={styles.notice}><Row>
-            <Button label="First page" size="compact" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
-            <Button label="Next page" size="compact" variant="secondary" disabled={pending || page.next === null} onPress={() => setAfter(page.next)} />
+            <Button label={text('action.firstPage')} size="compact" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
+            <Button label={text('action.nextPage')} size="compact" variant="secondary" disabled={pending || page.next === null} onPress={() => setAfter(page.next)} />
           </Row></View> : null}
         </> : null}
       </View>
@@ -459,9 +462,9 @@ const styles = StyleSheet.create(theme => ({
   // On narrow screens Practice takes its own line in the selection bar, so the bar never wraps into a third row.
   practice: (compact: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.compact,
     flexBasis: compact ? '100%' : undefined }),
-  // Narrow: the choice shrinks (its label truncates) so it shares one line with Practise selected;
-  // the header has a bounded height and a third bar line would push the bar under the list.
-  practiceChoice: (compact: boolean) => compact ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 } : {},
+  // Narrow: the choice shrinks (its label truncates) so it shares one line with Practise selected, as long as enough of
+  // it can be read. The header has a bounded height, so a third line is for languages that need it.
+  practiceChoice: (compact: boolean) => compact ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 140 } : {},
   barNote: { flexBasis: '100%', gap: theme.spacing.small },
   results: { gap: 0 },
   // The collection page remains the only data window and AppShell owns scrolling.
