@@ -376,9 +376,8 @@ export function MaterialScreen() {
         onPress={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} />
       {compact ? addMaterial : collectionLanguage}
     </Row> : null}
-    {host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
-      ready={!!page && !pending} surface="material" scope={collectionPackageId} packages={packages} /> : null}
-  </>}>
+  </>} headerActions={host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+      ready={!!page && !pending} surface="material" scope={collectionPackageId} packages={packages} /> : null}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View> : <>
       <View style={styles.collectionTools}>
       {compact ? <>

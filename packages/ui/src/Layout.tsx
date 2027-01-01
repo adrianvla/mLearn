@@ -14,8 +14,10 @@ import { useFormFactor } from './primitives/FormFactor';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
-export function AppShell({ header, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
+export function AppShell({ header, headerActions, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
   readonly header: ReactNode;
+  /** What acts on the content while it is there, such as on the selected items. The rows of the header give way to it. */
+  readonly headerActions?: ReactNode;
   readonly navigation?: ReactNode;
   /** Touch layouts: the screen's floating control capsule. The content ends above it. */
   readonly capsule?: ReactNode;
@@ -41,9 +43,13 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
       {navigation}
     </ScrollView> : null}
     <View style={styles.main(!!navigation, windowBackdrop)}>
-      <ScrollView testID="app-shell-header" scrollEnabled={compact}
-        style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch)}
-        keyboardShouldPersistTaps="handled">{header}</ScrollView>
+      <View style={styles.headerViewport(compact)}>
+        <ScrollView testID="app-shell-header" scrollEnabled={compact}
+          style={styles.headerRows(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch, !!headerActions)}
+          keyboardShouldPersistTaps="handled">{header}</ScrollView>
+        {headerActions ? <ScrollView scrollEnabled={compact} style={styles.headerActions(compact)}
+          contentContainerStyle={styles.shellHeaderActions(!!navigation && !compact, touch)} keyboardShouldPersistTaps="handled">{headerActions}</ScrollView> : null}
+      </View>
       <View style={styles.shellScroll}>
         <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), docked ? { paddingBottom: clearance } : null]}
           keyboardShouldPersistTaps="handled">
@@ -158,18 +164,26 @@ const styles = StyleSheet.create((theme) => ({
     ...(sidebar ? surface(theme, 'bar') : windowBackdrop && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
     ...(sidebar ? {} : fadeInto(theme.shell.canvas)),
   }),
-  shellHeader: (sidebar: boolean, touch: boolean) => ({
+  shellHeader: (sidebar: boolean, touch: boolean, acting: boolean) => ({
     flexShrink: 0, gap: sidebar ? theme.spacing.tiny : theme.spacing.small, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
     paddingTop: sidebar || touch ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
-    paddingBottom: sidebar || touch ? theme.spacing.small : theme.spacing.medium,
+    // The gap to the actions is shared, so that neither side cuts off a focus ring.
+    paddingBottom: acting ? (sidebar ? theme.spacing.tiny : theme.spacing.small) / 2 : sidebar || touch ? theme.spacing.small : theme.spacing.medium,
+  }),
+  shellHeaderActions: (sidebar: boolean, touch: boolean) => ({
+    flexShrink: 0, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
+    paddingTop: (sidebar ? theme.spacing.tiny : theme.spacing.small) / 2, paddingBottom: sidebar || touch ? theme.spacing.small : theme.spacing.medium,
   }),
   headerFade: (sidebar: boolean, windowBackdrop: boolean) => {
     const behind = sidebar ? theme.surfaceRoles.bar.background : windowBackdrop && theme.shell.windowTint ? null : theme.surfaceRoles.pane.background;
     return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium, ...(behind ? fadeFrom(behind) : {}) };
   },
   headerViewport: (compact: boolean) => ({
-    flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '50%' : undefined,
+    flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
   }),
+  // The rows shrink down to nothing before the actions lose any height.
+  headerRows: (compact: boolean) => ({ flexGrow: 0, flexShrink: compact ? 1000 : 0 }),
+  headerActions: (compact: boolean) => ({ flexGrow: 0, flexShrink: compact ? 1 : 0 }),
   // Retained viewports must keep their offset through responsive reflow and portal dialogs.
   shellScroll: { flex: 1, minHeight: 0, _web: { overflowAnchor: 'none' } },
   shellBody: (sidebar: boolean, inset: 'standard' | 'none') => ({ flexGrow: 1,

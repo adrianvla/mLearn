@@ -344,9 +344,8 @@ export function KnowledgeScreen() {
       <Button label={text('action.search')} icon="search" iconOnly={compact} size="compact" variant="secondary"
         disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
       {!compact ? languageControl : null}</Row> : null}
-    {selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
-      ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}
-  </>}>
+  </>} headerActions={selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+      ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : progress ? <>{bodyControls}
       {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />
@@ -462,8 +461,7 @@ const styles = StyleSheet.create(theme => ({
   // On narrow screens Practice takes its own line in the selection bar, so the bar never wraps into a third row.
   practice: (compact: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.compact,
     flexBasis: compact ? '100%' : undefined }),
-  // Narrow: the choice shrinks (its label truncates) so it shares one line with Practise selected, as long as enough of
-  // it can be read. The header has a bounded height, so a third line is for languages that need it.
+  // Narrow: the choice shrinks (its label truncates) so it shares one line with Practise selected, while it can be read.
   practiceChoice: (compact: boolean) => compact ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 140 } : {},
   barNote: { flexBasis: '100%', gap: theme.spacing.small },
   results: { gap: 0 },
