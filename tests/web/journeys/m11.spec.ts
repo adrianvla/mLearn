@@ -96,8 +96,8 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-  await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).first().click();
+  await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+  await inspector.getByRole('button', { name: 'Show history', exact: true }).first().click();
   const listed = inspector.getByTestId('knowledge-evidence').getByTestId(/^evidence-/);
   await expect(listed).toHaveCount(1);
   await expect(listed).toContainText('You said Known');

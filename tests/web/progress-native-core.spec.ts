@@ -53,7 +53,7 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
   const shown = await results.innerText();
   const [correct, almost, incorrect] = (shown.match(/\d+/g) ?? []).map(Number);
   const checks = correct + almost + incorrect;
-  await expect(totals.getByLabel(`${checks} skill checks`, { exact: true })).toBeVisible();
+  await expect(totals.getByLabel(`${checks} parts checked`, { exact: true })).toBeVisible();
   await expect(totals.getByLabel(`${Math.round(correct / checks * 100)}% correct`, { exact: true })).toBeVisible();
   expect((await results.getByTestId('proportion').nth(1).boundingBox())?.width).toBeGreaterThanOrEqual(10);
   // One shape: the parts touch with straight edges, and only the whole bar has round ends.
@@ -129,7 +129,7 @@ test('a Progress view narrowed to a skill without answers leads back to all answ
     await attachRuntimeBrowserQa(page, backend.url);
     await page.goto('/knowledge?packageId=org.mlearn.english&view=progress');
     await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: /^Progress skill/ }).click();
+    await page.getByRole('combobox', { name: /^What to show/ }).click();
     await page.getByRole('option').nth(1).click();
     await expect(page.getByText('No answers match this view.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Show all answers', exact: true }).click();

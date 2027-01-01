@@ -129,7 +129,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
             <Button ref={close} label={text('reader.closeVocabulary')} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>
         <Row wrap={false}>
-            <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} variant="primary" size="compact"
+            <Button label={practice.retry ? text('practice.retry') : text('practice.start')} variant="primary" size="compact"
                 busy={practice.pending} disabled={!visible.length && !practice.retry} onPress={() => void practice.start()} />
         </Row>
         {practice.error ? <Text variant="caption" accessibilityRole="alert">{text('practice.didNotStart')}</Text> : null}

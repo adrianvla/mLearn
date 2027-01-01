@@ -202,9 +202,9 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     await word.click();
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${ability.label} unknown`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+    await inspector.getByRole('button', { name: `Mark ${ability.label} as unknown`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: 'Show history', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
     const events = evidence.getByTestId(/^evidence-/);
     const entry = evidence.getByTestId(`evidence-${slip.id}`);
@@ -217,14 +217,14 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     await expect(entry).toContainText('Rated by you · Worked out · With help · Corrected');
     await entry.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('evidence-corrected-desktop.png') });
-    await evidence.getByRole('button', { name: 'Older evidence', exact: true }).click();
+    await evidence.getByRole('button', { name: 'Older entries', exact: true }).click();
     await expect(events).toHaveCount(2);
     await expect(events.last()).toContainText('Correct');
-    await expect(evidence.getByRole('button', { name: 'Older evidence', exact: true })).toHaveCount(0);
-    await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
+    await expect(evidence.getByRole('button', { name: 'Older entries', exact: true })).toHaveCount(0);
+    await evidence.getByRole('button', { name: 'Refresh history', exact: true }).click();
     await expect(events).toHaveCount(16);
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
+    await expect(inspector.getByRole('button', { name: 'Show history', exact: true })).toBeFocused();
     await openKnowledge(inspector);
     await closeInspector(page);
 
@@ -242,7 +242,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
       await current.click();
       await openKnowledge(inspector);
       await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-      await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Show history', exact: true }).click();
       await expect(events).toHaveCount(16);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
@@ -251,7 +251,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
         await entry.scrollIntoViewIfNeeded();
         await expect(entry).toBeInViewport();
         await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-corrected.png`) });
-        const older = evidence.getByRole('button', { name: 'Older evidence', exact: true });
+        const older = evidence.getByRole('button', { name: 'Older entries', exact: true });
         await older.scrollIntoViewIfNeeded();
         await expect(older).toBeInViewport();
         const bounds = await inspector.boundingBox();

@@ -97,7 +97,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('button', { name: /^Children: / }).first().click();
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
+    await inspector.getByRole('button', { name: `Mark ${annotated.label} as known`, exact: true }).click();
     await closeInspector(page);
     const readerWord = page.getByRole('button', { name: /^Children: / }).first();
     await expect(readerWord).not.toHaveAccessibleName(/untracked/, { timeout: 20_000 });

@@ -53,7 +53,7 @@ export function KnowledgeEvidence({ client, link, label, onBack }: {
     return <View style={styles.stack} testID="knowledge-evidence">
         <Row>
             <Button ref={back} label={text('inspector.backToEntry')} icon="arrowLeft" variant="secondary" size="compact" onPress={onBack} />
-            <Text variant="inspectionBody" accessibilityRole="header">{text('evidence.title', { skill: label })}</Text>
+            <Text variant="inspectionBody" accessibilityRole="header">{text('evidence.title', { ability: label })}</Text>
         </Row>
         {page ? <>
             {state ? <View testID="knowledge-now"><Row><Text>{text('time.now')}</Text>

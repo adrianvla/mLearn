@@ -33,7 +33,7 @@ async function watchAction(label) {
   await click(label);
 }
 // The claim controls exist only while the Knowledge popover is open.
-const knowledgePopover='[data-testid="inspector-panel"] [aria-label^="Claim "]';
+const knowledgePopover='[data-testid="inspector-panel"] [aria-label^="Mark "]';
 async function escapeUntilGone(selector, description) {
   await script(`const selector=arguments[0];window.__m01Dismiss={};window.__m01Dismiss.promise=new Promise(resolve=>{
     let settled=false;
@@ -408,8 +408,8 @@ try {
   assert.equal(await script(`return document.querySelector('[aria-label="Live word translator"]').getAttribute('aria-pressed')`), 'false',
     'A closed translator must announce that it is off');
   await click('Children: untracked');await text('child');await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
-  await click('Claim Meaning known');
-  await until(()=>script('return document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"'),'Meaning claimed known');await closeInspector();
+  await click('Mark Meaning as known');
+  await until(()=>script('return document.querySelector(\'[aria-label="Mark Meaning as known"]\')?.getAttribute("aria-pressed")==="true"'),'Meaning claimed known');await closeInspector();
   await click('Children: known');await closeInspector();
   await script('document.querySelector("video").currentTime=20');
   await until(()=>script('return Math.abs(document.querySelector("video").currentTime-20)<0.5'),'Seek to second occurrence');
@@ -572,8 +572,8 @@ try {
   await click('came: untracked');
   await text('come');
   await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
-  await observeSourceView('document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"');
-  await click('Claim Meaning known');
+  await observeSourceView('document.querySelector(\'[aria-label="Mark Meaning as known"]\')?.getAttribute("aria-pressed")==="true"');
+  await click('Mark Meaning as known');
   await observedSourceView('Transcript claim must update authoritative Knowledge');
   await closeInspector();
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: known');
@@ -581,8 +581,8 @@ try {
   await text('come');
   // An asserted claim's adjustments open from the Inspector's More menu.
   await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
-  await observeSourceView('["known","unknown"].every(claim=>document.querySelector(`[aria-label="Claim Meaning ${claim}"]`)?.getAttribute("aria-pressed")==="false")');
-  await click('Withdraw Meaning claim');
+  await observeSourceView('["known","unknown"].every(claim=>document.querySelector(`[aria-label="Mark Meaning as ${claim}"]`)?.getAttribute("aria-pressed")==="false")');
+  await click('Withdraw what you said about Meaning');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
   await closeInspector();
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: untracked');

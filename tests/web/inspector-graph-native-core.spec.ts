@@ -62,8 +62,8 @@ test('Inspector related words refresh native states without transferring Knowled
     await client.tap(client.prepareTap(nearWord, bridge.to, 'known', fromList));
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     const changed = await client.related({ met: word, after: null });
     expect(changed.center.states).toEqual([{ link, state: 'known' }]);

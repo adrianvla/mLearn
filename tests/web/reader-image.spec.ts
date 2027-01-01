@@ -733,7 +733,7 @@ test('source practice retries one frozen request and opens its actually admitted
   await words.getByRole('button', { name: 'Close vocabulary', exact: true }).click();
   await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
   await expect(words.getByRole('alert')).toHaveText('Practice couldn’t start.');
-  await words.getByRole('button', { name: 'Retry Practise', exact: true }).click();
+  await words.getByRole('button', { name: 'Retry practice', exact: true }).click();
   await expect(page).toHaveURL(/\/review\?sessionId=/);
   await expect(page.getByText('Word Practice', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeVisible();
@@ -1513,7 +1513,7 @@ test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @ins
   const more = inspector.getByRole('button', { name: 'More actions', exact: true });
   await more.click();
   await page.getByRole('menuitem', { name: 'Adjust knowledge', exact: true }).click();
-  const claim = inspector.getByRole('button', { name: 'Claim Reading known', exact: true });
+  const claim = inspector.getByRole('button', { name: 'Mark Reading as known', exact: true });
   await claim.focus();
   await page.keyboard.press('Escape');
   await expect(claim).toHaveCount(0);

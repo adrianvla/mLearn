@@ -221,7 +221,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await search.press('Enter');
     await page.getByTestId(`knowledge-item-${itemId}`).getByText('Past simple negative', { exact: true }).click();
     await openKnowledge(page);
-    await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+    await page.getByRole('button', { name: 'Show history', exact: true }).click();
     const evidence = page.getByTestId('knowledge-evidence');
     await expect(evidence).toBeVisible();
     const listed = evidence.getByTestId(`evidence-${answer.id}`);

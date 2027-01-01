@@ -73,8 +73,8 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     const annotated = await colouringAbility(client, 'org.mlearn.english');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: `Mark ${annotated.label} as known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${annotated.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.screenshot({ path: info.outputPath('m01-claimed.png') });
     await closeInspector(page);
     await expect.poll(() => children.first().getAttribute('aria-label')).not.toBe(before);

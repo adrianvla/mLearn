@@ -152,12 +152,12 @@ appId: net.kikan.mlearn.v3dev
 - tapOn: Adjust knowledge
 - tapOn: Meaning
 - scrollUntilVisible:
-    element: 'Claim Meaning known'
+    element: 'Mark Meaning as known'
     direction: DOWN
-- tapOn: 'Claim Meaning known'
+- tapOn: 'Mark Meaning as known'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning known'
+      text: 'Mark Meaning as known'
       selected: true
     timeout: 15000
 - tapOn: Close Inspector
@@ -190,16 +190,16 @@ appId: net.kikan.mlearn.v3dev
 - tapOn: Adjust knowledge
 - tapOn: Meaning
 - scrollUntilVisible:
-    element: 'Withdraw Meaning claim'
+    element: 'Withdraw what you said about Meaning'
     direction: DOWN
-- tapOn: 'Withdraw Meaning claim'
+- tapOn: 'Withdraw what you said about Meaning'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning known'
+      text: 'Mark Meaning as known'
       selected: false
     timeout: 15000
 - assertVisible:
-    text: 'Claim Meaning unknown'
+    text: 'Mark Meaning as unknown'
     selected: false
 - tapOn: Close Inspector
 - assertVisible: 'came: untracked'

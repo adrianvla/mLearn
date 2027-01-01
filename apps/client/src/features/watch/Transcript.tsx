@@ -220,7 +220,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   </>;
   const vocabularyControls = <>
     <Row>
-      <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
+      <Button label={practice.retry ? text('practice.retry') : text('practice.start')} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
         onPress={() => void practice.start()} />
     </Row>
     <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}

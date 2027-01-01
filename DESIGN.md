@@ -271,7 +271,7 @@ The new flow requires real native-core render and recovery evidence before its
 unit can be checkpointed.
 
 Layout: Inspector Knowledge keeps its existing bounded ContextPanel popover.
-Inspect evidence and package-supported Practice share a wrapping Row rather
+Show history and package-supported Practice share a wrapping Row rather
 than adding a hidden vertical action. While Practice admission is pending or
 has an uncertain receipt, the same popover shows that capability's progress or
 error and exact-command retry/dismiss controls instead of the claim form.

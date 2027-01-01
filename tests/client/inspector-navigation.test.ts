@@ -247,7 +247,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.getByRole('button', { name: 'Known', exact: true }).click();
             // then the failure and its retry show beside the footer, and Retry saves the same claim.
             await expectFailure(page, 'Your knowledge change wasn’t saved.', 'claim refused');
-            await page.getByRole('button', { name: 'Retry claim', exact: true }).click();
+            await page.getByRole('button', { name: 'Save again', exact: true }).click();
             await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
             await expect(page.getByRole('alert')).toHaveCount(0);
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
@@ -263,7 +263,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(near).toContainText('headword near');
             await expect(near.getByText('Known', { exact: true })).toBeVisible();
             await page.getByRole('button', { name: 'Adjust knowledge', exact: true }).click();
-            await page.getByRole('button', { name: 'Claim Meaning unknown', exact: true }).click();
+            await page.getByRole('button', { name: 'Mark Meaning as unknown', exact: true }).click();
             await expect(page.getByTestId('knowledge-state')).toHaveText(['Unknown', 'Unknown']);
             // Then they agree, while source identity and the active target remain unchanged.
             await expect(near.getByText('Unknown', { exact: true })).toBeVisible();
@@ -314,9 +314,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByText(/^(Known|Unknown)\??$/)).toHaveCount(1);
             await expect(page.getByRole('button', { name: 'Known', exact: true })).toHaveText('Known');
             await page.getByRole('button', { name: 'Adjust knowledge', exact: true }).click();
-            await page.getByRole('button', { name: 'Claim Meaning known', exact: true }).click();
-            await expect(page.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeEnabled();
-            await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+            await page.getByRole('button', { name: 'Mark Meaning as known', exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Show history', exact: true })).toBeEnabled();
+            await page.getByRole('button', { name: 'Show history', exact: true }).click();
 
             // Then: claim/evidence/capture use that identity, never root Knowledge
             // or the original inflected phrase, while source provenance is intact.

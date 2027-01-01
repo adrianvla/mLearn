@@ -357,7 +357,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone={claimedKnown ? undefined : 'positive'} size={narrow ? 'compact' : 'default'}
         label={text(claimedKnown ? 'action.undo' : 'claim.known')} icon={claimedKnown ? 'undo' : 'arrowRight'}
-        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : text(claimedKnown ? 'claim.takesBack' : 'claim.marksKnown'))}
+        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.takesBack', { ability: abilities[0]?.label ?? '' }) : text('claim.marksKnown', { ability: abilities[0]?.label ?? '' }))}
         disabled={busy || !wordLink}
         onPress={() => { if (wordLink) say(wordLink, claimedKnown ? 'withdraw' : 'known'); }} />;
     if (explanation.open && inspection.sourceAnchor) return <ExplanationPanel client={client} explanation={explanation}
@@ -370,10 +370,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onPopoverClose={savedPlace ? closeSaved : closeClaims} popoverAnchor={savedPlace ? savedOpener.current : null}
             popover={savedPlace ? <SavedPanel client={client} place={savedPlace} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeAbility && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
-                        <Text>{text('practice.skill', { skill: activeAbility.label })}</Text>
+                        <Text>{text('practice.ability', { ability: activeAbility.label })}</Text>
                         <Text variant="caption" accessibilityLiveRegion="polite">{text('practice.starting')}</Text>
                     </> : practiceRetry?.ability === activeAbility.id ? <>
-                        <Text>{text('practice.skill', { skill: activeAbility.label })}</Text>
+                        <Text>{text('practice.ability', { ability: activeAbility.label })}</Text>
                         {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
                         <Row>
                             <Button label={text('practice.retry')} variant="secondary" size="compact" disabled={busy}
@@ -392,15 +392,15 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     </View>
                     <Row><Text>{activeAbility.label}</Text>{result && activeLink ? <StateLabel key={activeLink} client={client} word={result} link={activeLink} state={activeState} /> : null}</Row>
                     <Row>
-                        <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownSkill', { skill: activeAbility.label })}
+                        <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="positive" disabled={busy}
                             accessibilityState={{ selected: activeState === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
-                        <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownSkill', { skill: activeAbility.label })}
+                        <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="negative" disabled={busy}
                             accessibilityState={{ selected: activeState === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
-                        <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawSkill', { skill: activeAbility.label })}
+                        <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawAbility', { ability: activeAbility.label })}
                             accessibilityHint={activeState !== 'known' && activeState !== 'unknown' ? text('claim.none') : undefined}
                             variant="secondary" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
                             onPress={() => say(activeLink, 'withdraw')} />
@@ -409,7 +409,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         <Button ref={evidenceTrigger} label={text('evidence.open')} variant="secondary" size="compact" disabled={busy}
                             onPress={() => { setEvidenceAbility(activeAbility.id); setExpandedAbility(null); }} />
                         {!readOnlySourceReason ?
-                        <Button label={text('practice.skill', { skill: activeAbility.label })} variant="secondary" size="compact"
+                        <Button label={text('practice.ability', { ability: activeAbility.label })} variant="secondary" size="compact"
                             disabled={busy}
                             onPress={() => void practice(activeAbility.id)} /> : null}
                     </Row>

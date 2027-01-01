@@ -31,10 +31,10 @@ test('Inspector Practice retries its exact canonical admission with honest help 
       await page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true }).click();
       await openKnowledge(inspector);
       await page.getByRole('button', { name: 'Meaning', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Practice Meaning', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Practise Meaning', exact: true })).toBeVisible();
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await expect(page.getByRole('button', { name: 'Practice Meaning', exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'Practise Meaning', exact: true })).toBeInViewport({ ratio: 1 });
         await page.screenshot({ path: info.outputPath(`inspector-practice-${theme.id}-${width}.png`) });
       }
     }
@@ -52,7 +52,7 @@ test('Inspector Practice retries its exact canonical admission with honest help 
       await route.abort('failed');
     });
     // When native admission commits but the first receipt is lost.
-    await page.getByRole('button', { name: 'Practice Meaning', exact: true }).click();
+    await page.getByRole('button', { name: 'Practise Meaning', exact: true }).click();
     await committed;
     await expect(page.getByText('Starting Word Practice…', { exact: true })).toBeVisible();
     for (const width of [1080, 390]) {
@@ -132,7 +132,7 @@ test('enlarged source Inspector keeps focused Practice readable in short viewpor
         await word.click();
         const inspector = page.getByTestId('inspector-panel');
         const knowledge = await openKnowledge(inspector);
-        const practice = inspector.getByRole('button', { name: /^Practice / });
+        const practice = inspector.getByRole('button', { name: /^Practise / });
         await practice.focus();
         await expect(practice).toBeInViewport({ ratio: 1 });
         await practice.click({ trial: true });
