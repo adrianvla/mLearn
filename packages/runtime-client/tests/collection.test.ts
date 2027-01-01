@@ -31,24 +31,24 @@ test('collection filter wire bounds preserve Boolean scope rather than accepting
   for (const invalid of [
     deep, { kind: 'all', filters: Array.from({ length: 64 }, () => ({ kind: 'text', text: '' })) },
     { kind: 'text', text: wideText.repeat(683) },
-    { kind: 'capability', capability: 'org.example:meaning', states: ['untracked', 'untracked'] },
+    { kind: 'ability', ability: 'org.example:meaning', states: ['untracked', 'untracked'] },
     { kind: 'future_operator', filters: [] },
   ]) assert.equal(isCollectionFilter(invalid), false);
 });
 
-test('Word Sync declarations are optional bounded subsets of package capabilities', () => {
-  // Given a retained package description and one declared task capability.
-  const capability = 'org.example:written';
-  const description = { capabilities: [{ id: capability, label: 'Written' }],
+test('Word Sync declarations are optional bounded subsets of package abilities', () => {
+  // Given a retained package description and one declared task ability.
+  const ability = 'org.example:written';
+  const description = { abilities: [{ id: ability, label: 'Written', kind: 'word', end: 'written' }],
     kinds: [{ id: 'org.example:entry', label: 'Entry', color: null, attribution: 'Fixture' }],
     scopes: [], levels: [] };
   // When old or newly declared metadata crosses the same bounded wire owner.
   assert.equal(isCollectionDescription(description), true);
-  assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities: [capability] }), true);
-  // Then new declarations cannot invent capability authority or exceed their work bound.
-  for (const wordSyncCapabilities of [[capability, capability], ['foreign:written'], 'written',
-    Array.from({ length: 33 }, () => capability)])
-    assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities }), false);
+  assert.equal(isCollectionDescription({ ...description, wordSyncAbilities: [ability] }), true);
+  // Then new declarations cannot invent ability authority or exceed their work bound.
+  for (const wordSyncAbilities of [[ability, ability], ['foreign:written'], 'written',
+    Array.from({ length: 33 }, () => ability)])
+    assert.equal(isCollectionDescription({ ...description, wordSyncAbilities }), false);
 });
 
 test('frozen selection lifetime pins are native booleans rather than renderer guesses', () => {
@@ -310,7 +310,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
 
 test('language catalog metadata is optional but checked before the filter UI consumes it', async () => {
   const catalog = {
-    capabilities: [{ id: 'org.example:meaning', label: 'Meaning' }],
+    abilities: [{ id: 'org.example:meaning', label: 'Meaning', kind: 'word', end: 'meaning' }],
     kinds: [{ id: 'org.example:lexeme', label: 'Lexeme', color: null, attribution: 'Fixture' }],
     scopes: [], levels: [{
       scaleId: 'org.example:course', level: 'stage-42', label: 'Stage 42', rank: 42, attribution: 'Fixture',

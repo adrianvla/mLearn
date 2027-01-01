@@ -18,7 +18,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
   });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
-  const capability = `${packageId}:meaning`;
+  const ability = `${packageId}:meaning`;
   let entered = () => {};
   let release = () => {};
   let releaseEnd = () => {};
@@ -39,7 +39,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     if (!(await client.snapshot()).installedPlugins.some(value => value.id === packageId))
       await client.installPackage(client.prepareInstall(packageId));
     const query: CollectionQuery = { packageId, list: 'knowledge', sort: 'default', after: null,
-      filter: { kind: 'capability', capability, states: ['untracked'] } };
+      filter: { kind: 'ability', ability, states: ['untracked'] } };
     if ((await client.collection(query)).state !== 'ready')
       expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const previousSessions = await client.reviewSessions();
@@ -51,16 +51,16 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const [first, second] = window.items;
     if (!first || !second || first.item.kind !== 'item' || second.item.kind !== 'item')
       throw new Error('Actual frozen Knowledge scope must contain canonical targets');
-    const link = mainLink(await client.lookUp(named(packageId, first.item.itemId)), capability);
+    const link = mainLink(await client.lookUp(named(packageId, first.item.itemId)), ability);
     const previous = new Set((await client.evidence({ link, after: null })).items.map(item => item.id));
     const secondWord = named(packageId, second.item.itemId);
-    await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), capability), 'known', fromList));
+    await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), ability), 'known', fromList));
     const changed = await client.collection(query);
     if (changed.state !== 'ready') throw new Error('Actual live collection must remain readable');
     expect(changed.page.count).toBe(selection.itemCount - 1);
     // Unsupported task directions remain errors, never due work or observations.
     await expect(client.review(client.prepareReviewStart({ kind: 'collection_practice',
-      selectionId: selection.id, capabilities: [`${packageId}:listening`] }))).rejects.toThrow();
+      selectionId: selection.id, abilities: [`${packageId}:listening`] }))).rejects.toThrow();
     expect((await client.reviewSessions()).map(value => value.id)).toEqual(previousSessions.map(value => value.id));
     await attachRuntimeBrowserQa(page, backend.url);
     const start = page.getByRole('button', { name: 'Practise selected', exact: true });
@@ -109,7 +109,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const sessions = (await client.reviewSessions()).filter(value => !previousIds.has(value.id));
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
-    expect(session.mode).toEqual({ kind: 'collection_practice', selectionId: selection.id, capabilities: [capability] });
+    expect(session.mode).toEqual({ kind: 'collection_practice', selectionId: selection.id, abilities: [ability] });
     expect(session.encounter).toMatchObject({ itemId: first.item.itemId });
     expect(session.encounter?.conditions.scaffolds).toContain('source');
     expect(session.total).toBeNull();

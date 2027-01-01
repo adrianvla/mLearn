@@ -1,5 +1,5 @@
 use super::{PACKAGE, grammar, links};
-use mlearn_core::{Capability, CollectionDescription, LinguisticLabel};
+use mlearn_core::{CollectionDescription, LinguisticLabel};
 
 pub(super) fn scope_id(pos: &str) -> String {
     format!("{PACKAGE}:part-of-speech:{pos}")
@@ -7,18 +7,12 @@ pub(super) fn scope_id(pos: &str) -> String {
 
 pub(super) fn description() -> Result<CollectionDescription, String> {
     Ok(CollectionDescription {
-        word_sync_capabilities: Some(
+        word_sync_abilities: Some(
             ["spelling", "grammar-form", "grammar-meaning"]
                 .map(|id| format!("{PACKAGE}:{id}"))
                 .into(),
         ),
-        capabilities: links::abilities()?
-            .into_iter()
-            .map(|ability| Capability {
-                id: ability.id,
-                label: ability.label,
-            })
-            .collect(),
+        abilities: links::abilities()?,
         kinds: vec![
             LinguisticLabel {
                 id: format!("{PACKAGE}:word"),

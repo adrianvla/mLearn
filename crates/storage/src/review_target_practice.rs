@@ -39,19 +39,17 @@ pub(crate) fn validate(
         };
         material_validation::package_item(&target)?;
         if !identities.insert((&item.package_id, &item.item_id))
-            || !(1..=32).contains(&item.capabilities.len())
+            || !(1..=32).contains(&item.abilities.len())
         {
             return Err(StorageError::Invalid(
                 "Invalid or duplicate Practice target scope".into(),
             ));
         }
-        let mut capabilities = BTreeSet::new();
-        for capability in &item.capabilities {
-            material_validation::bounded(capability, 512)?;
-            if !capabilities.insert(capability) {
-                return Err(StorageError::Invalid(
-                    "Duplicate Practice capability".into(),
-                ));
+        let mut abilities = BTreeSet::new();
+        for ability in &item.abilities {
+            material_validation::bounded(ability, 512)?;
+            if !abilities.insert(ability) {
+                return Err(StorageError::Invalid("Duplicate Practice ability".into()));
             }
         }
         if let Some(anchor) = &item.source {
@@ -89,11 +87,11 @@ pub(crate) fn admit(
     let expected: BTreeSet<_> = items
         .iter()
         .flat_map(|item| {
-            item.capabilities.iter().map(|capability| {
+            item.abilities.iter().map(|ability| {
                 (
                     item.package_id.as_str(),
                     item.item_id.as_str(),
-                    capability.as_str(),
+                    ability.as_str(),
                 )
             })
         })
@@ -132,7 +130,7 @@ pub(crate) fn admit(
     }
     if tested != expected {
         return Err(StorageError::Invalid(
-            "Canonical Practice omitted a requested capability".into(),
+            "Canonical Practice omitted a requested ability".into(),
         ));
     }
     u32::try_from(admissions.len()).map_err(|error| StorageError::Invalid(error.to_string()))

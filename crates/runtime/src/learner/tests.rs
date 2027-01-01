@@ -1146,7 +1146,7 @@ fn plan(app: &RuntimeExecutor, root: &Path, signs: &[&str], days: i64) {
         "attribution": "Invented", "limitations": "Invented", "assessments": [],
         "groups": [{"id": name("group"), "label": "Exam", "member": {"kind": "scope", "id": name("exam")}}],
         "requirements": [{"id": name("understand it"), "label": "Understand", "groups": [name("group")],
-            "capability": name("understand")}]}]);
+            "ability": name("understand")}]}]);
     let sql = "UPDATE collection_catalogs SET description=?1";
     assert_eq!(db.execute(sql, [description.to_string()]).unwrap(), 1);
     for sign in signs {
@@ -1402,7 +1402,7 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
     };
     let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
         "items": [{"packageId": TIDE, "packageRevision": revision, "itemId": target,
-            "capabilities": [ability], "source": null}]}});
+            "abilities": [ability], "source": null}]}});
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
     let start = serde_json::from_value(start).unwrap();
     let commit = store.review_start(&start, &[admission], now_ms() / 1_000).unwrap();

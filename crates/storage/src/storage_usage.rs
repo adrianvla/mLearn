@@ -15,7 +15,7 @@ fn category(table: &str) -> StorageCategory {
         | "collection_targets"
         | "collection_levels"
         | "collection_scopes"
-        | "collection_capabilities" => Catalogs,
+        | "listed_abilities" => Catalogs,
         "plugins" => Packages,
         "authored_media" => Material,
         name if name.starts_with("material") => Material,

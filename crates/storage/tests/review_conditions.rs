@@ -263,7 +263,7 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         )
         .unwrap()
         .session;
-    // Then completion is honest about delivery and no untested capability is assessed.
+    // Then completion is honest about delivery and no untested ability is assessed.
     assert_eq!(session.state, ReviewSessionState::Complete);
     assert_eq!(
         ["meaning", "reading"].map(|ability| state(&store, ability)),

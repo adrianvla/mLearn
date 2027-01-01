@@ -29,7 +29,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
       case 'entity_kind': return text(value.id, 512);
       case 'source': return text(value.sourceId, 512);
       case 'level': return text(value.scaleId, 512) && text(value.level, 128);
-      case 'capability': return text(value.capability, 512) && Array.isArray(value.states)
+      case 'ability': return text(value.ability, 512) && Array.isArray(value.states)
         && value.states.length > 0 && value.states.length <= 5
         && new Set(value.states).size === value.states.length
         && value.states.every(state => typeof state === 'string'

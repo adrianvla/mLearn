@@ -620,11 +620,11 @@ mod tests {
             panic!("Expected actual package metadata");
         };
         let mut metadata = description.catalog.unwrap();
-        let capability = metadata.capabilities[0].id.clone();
-        metadata.word_sync_capabilities = Some(vec![capability.clone()]);
+        let ability = metadata.abilities[0].id.clone();
+        metadata.word_sync_abilities = Some(vec![ability.clone()]);
         let query = WordSyncQuery {
             package_id: package_id.into(),
-            capability,
+            ability,
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
@@ -793,7 +793,7 @@ mod tests {
         };
 
         // Then all-language browsing keeps authored content and learner state,
-        // but never publishes the previous package's metadata/capability list.
+        // but never publishes the previous package's metadata/ability list.
         assert_eq!(page.count, 1);
         let CollectionItem::Material {
             material: reopened,

@@ -115,7 +115,7 @@ fn the_grammar_unit_belongs_to_a_described_kind() {
     );
     assert!(
         !catalog
-            .word_sync_capabilities
+            .word_sync_abilities
             .unwrap()
             .contains(&"org.mlearn.english:meaning".into())
     );

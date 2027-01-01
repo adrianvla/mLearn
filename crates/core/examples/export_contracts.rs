@@ -254,7 +254,6 @@ fn main() {
         SourceWindow::decl(),
         CuePosition::decl(),
         TranscriptPage::decl(),
-        Capability::decl(),
         CollectionDescription::decl(),
         OutcomeProvenance::decl(),
         OutcomeMember::decl(),

@@ -222,7 +222,7 @@ impl ReviewAdmission {
         Some(KnowledgeKey {
             package_id: self.package_id.clone(),
             item_id: item?.clone(),
-            capability: part.ability.clone()?,
+            ability: part.ability.clone()?,
         })
     }
 }
@@ -250,7 +250,7 @@ record!(TargetPracticeItem {
     package_id: String,
     package_revision: String,
     item_id: String,
-    capabilities: Vec<String>,
+    abilities: Vec<String>,
     source: Option<SourceAnchor>
 });
 
@@ -261,7 +261,7 @@ record!(SourceItem {
 
 record!(WordSyncQuery {
     package_id: String,
-    capability: String,
+    ability: String,
     filter: crate::CollectionFilter,
     limit: u32
 });
@@ -294,7 +294,7 @@ pub enum ReviewMode {
     CollectionPractice {
         #[serde(rename = "selectionId")]
         selection_id: CollectionSelectionId,
-        capabilities: Vec<String>,
+        abilities: Vec<String>,
     },
     WordSync {
         query: WordSyncQuery,
@@ -601,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn listening_requires_real_media_and_keeps_distinct_capabilities() {
+    fn listening_requires_real_media_and_keeps_distinct_abilities() {
         let mut candidate = probe();
         candidate.direction = ReviewDirection::Audio;
         assert!(!candidate.is_fair());

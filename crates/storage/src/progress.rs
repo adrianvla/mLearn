@@ -37,7 +37,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
             (CollectionList::Knowledge, _) => {
                 values = compiled.values;
                 parts.push(format!(
-                    "EXISTS(SELECT 1 FROM collection_capabilities cap WHERE {}
+                    "EXISTS(SELECT 1 FROM listed_abilities cap WHERE {}
                        AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.item_id))",
                     events::names_sql("cap.link", "res.link"),
                     compiled.package
@@ -49,10 +49,10 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
             }
         }
     }
-    if package.is_some() || query.capability.is_some() {
+    if package.is_some() || query.ability.is_some() {
         // Few links have many answers, and every answered link has one state.
         let mut about = Vec::new();
-        for (column, value) in [("package", &package), ("id", &query.capability)] {
+        for (column, value) in [("package", &package), ("id", &query.ability)] {
             if let Some(value) = value {
                 bounded(value, 512)?;
                 values.push(Value::Text(value.clone()));
@@ -73,7 +73,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
     )?;
     let identity = Sha256::digest(serde_json::to_vec(&(
         &query.scope,
-        &query.capability,
+        &query.ability,
         revision,
         events::revision(db)?,
         collection,

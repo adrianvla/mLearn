@@ -22,7 +22,7 @@ fn target(
     bounded(&entry.summary.item_id, 512)?;
     bounded(&entry.summary.title, 2048)?;
     // Metadata-only targets remain browsable without creating learner keys.
-    // Capability membership, not catalog membership, controls their projections.
+    // Ability membership, not catalog membership, controls their projections.
     if entry.summary.summary.len() > 4096
         || entry.main.len() > 32
         || entry.scopes.len() > 128
@@ -43,10 +43,10 @@ fn target(
     if entry
         .main
         .keys()
-        .any(|id| !description.capabilities.iter().any(|value| &value.id == id))
+        .any(|id| !description.abilities.iter().any(|value| &value.id == id))
     {
         return Err(StorageError::Invalid(
-            "Invalid catalog target capability".into(),
+            "Invalid catalog target ability".into(),
         ));
     }
     let mut scopes = BTreeSet::new();
@@ -242,16 +242,16 @@ impl ProfileStore {
                     entry.kind
                 ],
             )?;
-            for (capability, link) in &entry.main {
+            for (ability, link) in &entry.main {
                 let link = self.names.links.same(link);
                 tx.execute(
-                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4,?5)",
+                    "INSERT INTO listed_abilities VALUES(?1,?2,?3,?4,?5)",
                     params![
                         package_id,
                         entry.summary.item_id,
-                        capability,
+                        ability,
                         link.to_string(),
-                        !entry.unasked.contains(capability)
+                        !entry.unasked.contains(ability)
                     ],
                 )?;
             }

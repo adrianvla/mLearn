@@ -136,7 +136,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
         if (!tested || !packageRevision || !itemId || !source)
           throw new Error('The real captured word must retain its canonical source identity');
         mode = { kind: 'target_practice', items: [{
-          packageId, packageRevision, itemId, capabilities: [tested.ability], source,
+          packageId, packageRevision, itemId, abilities: [tested.ability], source,
         }] };
       }
       let session: ReviewSession = (await client.review(client.prepareReviewStart(mode))).session;
@@ -194,16 +194,16 @@ test('Inspector evidence lists every answer and word of the learner through Undo
       id: slip.id, t: slip.t, what: { kind: 'answered', got: 'shaky', worked: true }, corrected: true, undone: false, now: false,
     });
     const description = await client.describeLanguage(material.content.packageId);
-    const capability = description.abilities.find(value => value.id === tested?.ability);
-    if (!capability) throw new Error('Actual evidence capability has no package label');
+    const ability = description.abilities.find(value => value.id === tested?.ability);
+    if (!ability) throw new Error('Actual evidence ability has no package label');
 
     // When: the same Inspector opens the bounded native evidence, after the
     // learner says the opposite of what the answers gave.
     await word.click();
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+    await inspector.getByRole('button', { name: `Claim ${ability.label} unknown`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
     const events = evidence.getByTestId(/^evidence-/);
@@ -241,7 +241,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
       const current = page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: unknown', exact: true });
       await current.click();
       await openKnowledge(inspector);
-      await inspector.getByRole('button', { name: capability.label, exact: true }).click();
+      await inspector.getByRole('button', { name: ability.label, exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
       await expect(events).toHaveCount(16);
       for (const width of [1080, 390]) {

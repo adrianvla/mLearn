@@ -45,7 +45,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
         throw new RuntimeError('invalid_request', 'Invalid Word Sync scope.');
       const value = await request({ type: 'prepare_word_sync', query: scope }, signal);
       if (!isReviewResponse(value) || value.type !== 'word_sync' || value.items.length > scope.limit
-        || value.items.some(item => item.packageId !== scope.packageId || item.capabilities[0] !== scope.capability))
+        || value.items.some(item => item.packageId !== scope.packageId || item.abilities[0] !== scope.ability))
         throw malformed();
       return value.items;
     },

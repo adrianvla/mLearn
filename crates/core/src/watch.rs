@@ -66,10 +66,6 @@ model!(CuePosition {
     position_ms: u32
 });
 model!(TranscriptPage { source_id:String,subtitle_revision:String,cues:Vec<Cue>,next_index:Option<u32> });
-model!(Capability {
-    id: String,
-    label: String
-});
 model!(LevelScale {
     id: String,
     label: String,
@@ -129,7 +125,7 @@ model!(Meaning { heading:String,labels:Vec<String>,definitions:Vec<String>,notes
 model!(KnowledgeKey {
     package_id: String,
     item_id: String,
-    capability: String
+    ability: String
 });
 // `sound` is for the eye, `reading` for a voice and for a saved word.
 model!(ItemSummary { item_id:String,title:String,sound:Option<String>,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });

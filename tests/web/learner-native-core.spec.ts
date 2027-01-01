@@ -178,7 +178,7 @@ test('an answer that only just came is called neither right nor missed @inspecto
   // The line belongs to a state, so the learner has said something about the word before.
   await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', { ...fromList, cue: [{ ch: 'text', v: 'anywhere' }] }));
   const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{
-    packageId: english, itemId: known.item.item, packageRevision: known.packageRevision, capabilities: [`${english}:meaning`], source: null }] }));
+    packageId: english, itemId: known.item.item, packageRevision: known.packageRevision, abilities: [`${english}:meaning`], source: null }] }));
   expect(session.encounter?.parts.map(target => target.link)).toEqual([mainLink(known, `${english}:meaning`)]);
   await page.goto(`/review?sessionId=${session.id}`);
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();

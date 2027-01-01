@@ -14,7 +14,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     catalog(&mut store, 2);
-    let capability = format!("{PACKAGE}:meaning");
+    let ability = format!("{PACKAGE}:meaning");
     for index in 0..2 {
         save(&mut store, index);
         let id = format!("entry-{index:03}");
@@ -48,7 +48,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         item.item = Some(id.clone());
         item.probe.parts.truncate(1);
         item.probe.parts[0].link = links::link(&id, "meaning");
-        item.probe.parts[0].ability = Some(capability.clone());
+        item.probe.parts[0].ability = Some(ability.clone());
         item.meant = vec![review::meant(PACKAGE, &item.probe.parts[0].link)];
         let s = review::start(
             &mut store,
@@ -69,8 +69,8 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
                 CollectionFilter::Scope {
                     id: format!("{PACKAGE}:even"),
                 },
-                CollectionFilter::Capability {
-                    capability,
+                CollectionFilter::Ability {
+                    ability,
                     states: vec![KnowledgeState::Known],
                 },
             ],
@@ -79,7 +79,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     assert_eq!(ready(&store, &scope).items.len(), 1);
     let input = ProgressQuery {
         scope: Some(scope),
-        capability: None,
+        ability: None,
         after: None,
     };
     let named = review::ability("a", "meaning", "Meaning");
@@ -129,18 +129,18 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
     let whole = CollectionFilter::All { filters: vec![] };
     let mut input = ProgressQuery {
         scope: Some(query(CollectionList::Knowledge, whole)),
-        capability: None,
+        ability: None,
         after: None,
     };
     let found = store.progress(&input).unwrap();
     assert_eq!((found.attempts, found.assessed), (2, 2));
-    input.capability = Some(meaning);
+    input.ability = Some(meaning);
     let found = store.progress(&input).unwrap();
     assert_eq!((found.attempts, found.assessed), (1, 1));
     let label = found.items[0].observations[0].label.as_deref();
     assert_eq!(label, Some("Meaning"));
     input.scope = None;
-    input.capability = None;
+    input.ability = None;
     assert_eq!(store.progress(&input).unwrap().attempts, 3);
 }
 
@@ -770,11 +770,12 @@ fn description() -> CollectionDescription {
         attribution: "Collection test curriculum".into(),
     };
     CollectionDescription {
-        word_sync_capabilities: None,
-        capabilities: vec![Capability {
-            id: format!("{PACKAGE}:meaning"),
-            label: "Meaning".into(),
-        }],
+        word_sync_abilities: None,
+        abilities: vec![review::ability(
+            &format!("{PACKAGE}:meaning"),
+            "meaning",
+            "Meaning",
+        )],
         kinds: vec![label("lexeme")],
         scopes: vec![label("even"), label("third")],
         levels: vec![level(true), level(false)],
@@ -1107,7 +1108,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
 
 #[test]
 fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
-    // Given an interrupted catalog and a source target without learning capabilities.
+    // Given an interrupted catalog and a source target without learning abilities.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile.sqlite");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -1180,8 +1181,8 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
         &store,
         &query(
             CollectionList::Knowledge,
-            CollectionFilter::Capability {
-                capability: format!("{PACKAGE}:meaning"),
+            CollectionFilter::Ability {
+                ability: format!("{PACKAGE}:meaning"),
                 states: vec![KnowledgeState::Untracked],
             },
         ),
@@ -1457,8 +1458,8 @@ fn compound_counts_match_membership_on_both_lists() {
                 scale_id: format!("{PACKAGE}:stage"),
                 level: "first".into(),
             },
-            CollectionFilter::Capability {
-                capability: format!("{PACKAGE}:meaning"),
+            CollectionFilter::Ability {
+                ability: format!("{PACKAGE}:meaning"),
                 states: vec![KnowledgeState::Unknown, KnowledgeState::Untracked],
             },
             CollectionFilter::Source {

@@ -119,21 +119,21 @@ impl FilterSql<'_> {
                     "EXISTS(SELECT 1 FROM collection_levels f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.scale_id={scale} AND f.level={level})"
                 ))
             }
-            CollectionFilter::Capability { capability, states } => {
+            CollectionFilter::Ability { ability, states } => {
                 self.catalog_filter = true;
                 if states.is_empty()
                     || states.len() > 5
                     || !self
                         .metadata
-                        .capabilities
+                        .abilities
                         .iter()
-                        .any(|value| &value.id == capability)
+                        .any(|value| &value.id == ability)
                 {
                     return Err(StorageError::Invalid(
-                        "Collection capability is unavailable".into(),
+                        "Collection ability is unavailable".into(),
                     ));
                 }
-                let capability = self.bind(capability.clone());
+                let ability = self.bind(ability.clone());
                 let mut seen = BTreeSet::new();
                 let mut values = Vec::with_capacity(states.len());
                 for state in states {
@@ -143,9 +143,9 @@ impl FilterSql<'_> {
                     }
                     values.push(self.bind(name.into()));
                 }
-                let state = listed_state_sql("t.package_id", "t.item_id", &capability);
+                let state = listed_state_sql("t.package_id", "t.item_id", &ability);
                 Ok(format!(
-                    "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.capability={capability}) AND ({state}) IN ({}))",
+                    "(EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.ability={ability}) AND ({state}) IN ({}))",
                     values.join(",")
                 ))
             }
@@ -427,8 +427,8 @@ fn read_collection_page(
             CollectionList::Material => (
                 None,
                 CollectionDescription {
-                    capabilities: Vec::new(),
-                    word_sync_capabilities: None,
+                    abilities: Vec::new(),
+                    word_sync_abilities: None,
                     kinds: Vec::new(),
                     scopes: Vec::new(),
                     levels: Vec::new(),

@@ -55,7 +55,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             package_id: "package".into(),
             package_revision: "revision".into(),
             item_id: "stable".into(),
-            capabilities: vec!["meaning".into(), "reading".into()],
+            abilities: vec!["meaning".into(), "reading".into()],
             source: None,
         }],
     };

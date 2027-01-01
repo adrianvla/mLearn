@@ -1,11 +1,11 @@
 use mlearn_core::*;
 use mlearn_storage::{Chosen, ProfileStore};
 
-pub fn key(capability: &str) -> KnowledgeKey {
+pub fn key(ability: &str) -> KnowledgeKey {
     KnowledgeKey {
         package_id: "package".into(),
         item_id: "stable".into(),
-        capability: capability.into(),
+        ability: ability.into(),
     }
 }
 

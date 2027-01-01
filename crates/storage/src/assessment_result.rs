@@ -163,7 +163,7 @@ fn result(
         results.push(AssessmentSectionResult {
             section: section.id.clone(),
             label: section.label.clone(),
-            capability: section.capability.clone(),
+            ability: section.ability.clone(),
             pool,
             minimum_correct: section.minimum_correct,
             met,

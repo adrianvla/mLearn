@@ -39,7 +39,7 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
         .map(({ item }) => named(packageId, item))[0]!;
     const known = await client.lookUp(met);
     const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{ packageId, itemId: known.item.item,
-      packageRevision: known.packageRevision, capabilities: asked.map(ability => `${packageId}:${ability}`), source: null }] }));
+      packageRevision: known.packageRevision, abilities: asked.map(ability => `${packageId}:${ability}`), source: null }] }));
     await page.goto(`/review?sessionId=${session.id}`);
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     const rating = page.getByTestId('review-rating'), grades = rating.getByRole('button', { name: /^(All )?(Missed|Struggled|Fluent|Easy)$/ });

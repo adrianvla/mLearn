@@ -101,7 +101,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const openingMaterial = useRef<object | null>(null);
     const startingPractice = useRef<object | null>(null);
     const [practiceRetry, setPracticeRetry] = useState<{
-        readonly capability: string; readonly command: ReviewCommand;
+        readonly ability: string; readonly command: ReviewCommand;
     } | null>(null);
     const [practiceError, setPracticeError] = useState<Failure | null>(null);
     const [materialError, setMaterialError] = useState<Failure | null>(null);
@@ -109,7 +109,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [busy, setBusy] = useState(false);
     const [retry, setRetry] = useState<Tap | null>(null);
     const [lookupVersion, setLookupVersion] = useState(0);
-    const [expandedCapability, setExpandedCapability] = useState<string | null>(null);
+    const [expandedAbility, setExpandedAbility] = useState<string | null>(null);
     // The abilities a word can have, in the package's order: the first one colours words in text.
     const [language, setLanguage] = useState<Description | null | undefined>(undefined);
     const [languageVersion, setLanguageVersion] = useState(0);
@@ -120,7 +120,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             () => { if (live) setLanguage(null); });
         return () => { live = false; };
     }, [client, packageId, languageVersion]);
-    const [evidenceCapability, setEvidenceCapability] = useState<string | null>(null);
+    const [evidenceAbility, setEvidenceAbility] = useState<string | null>(null);
     const evidenceTrigger = useRef<View>(null);
     const knowledgeTrigger = useRef<View>(null);
     const [showSource, setShowSource] = useState(false);
@@ -154,8 +154,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setResult(null);
         setBusy(false);
         setRetry(null);
-        setExpandedCapability(null);
-        setEvidenceCapability(null);
+        setExpandedAbility(null);
+        setEvidenceAbility(null);
         setShowSource(false);
         setShowPronunciation(false);
         setSelectedSense(null);
@@ -179,8 +179,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setResult(null);
         setError(null);
         setRetry(null);
-        setExpandedCapability(null);
-        setEvidenceCapability(null);
+        setExpandedAbility(null);
+        setEvidenceAbility(null);
         setSelectedSense(null);
         setCaptureOpen(false);
         setCard(null);
@@ -225,13 +225,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             if (scope.current === owner) setMaterialError(failure(cause, text('settings.notOpened')));
         }
     }
-    async function practice(capability: string, prepared?: ReviewCommand) {
+    async function practice(ability: string, prepared?: ReviewCommand) {
         const owner = scope.current;
         if (!owner || !result || !entry || busy || startingPractice.current === owner) return;
         const command = prepared ?? client.prepareReviewStart({
             kind: 'target_practice', scaffolds: ['inspector'], items: [{
                 packageId, packageRevision: result.packageRevision, itemId: entry.item,
-                capabilities: [capability],
+                abilities: [ability],
                 source: inspection.words.some(word => word.item === entry.item) ? inspection.sourceAnchor : null,
             }],
         });
@@ -248,10 +248,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             router.navigate({ pathname: '/review', params: { sessionId: committed.session.id } });
         } catch (cause) {
             if (scope.current === owner) {
-                setPracticeRetry({ capability, command });
+                setPracticeRetry({ ability, command });
                 setPracticeError(failure(cause, text('practice.didNotStart')));
-                setEvidenceCapability(null);
-                setExpandedCapability(capability);
+                setEvidenceAbility(null);
+                setExpandedAbility(ability);
             }
         } finally {
             if (startingPractice.current === owner) startingPractice.current = null;
@@ -291,10 +291,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         }
     }
     const abilities = entry ? (language?.abilities ?? []).filter(ability => entry.main[ability.id]) : [];
-    const activeCapability = abilities.find(ability => ability.id === expandedCapability);
+    const activeAbility = abilities.find(ability => ability.id === expandedAbility);
     const linkOf = (ability: string | undefined) => ability ? entry?.main[ability] : undefined;
     const stateOf = (link: string | undefined) => result?.states.find(value => value.link === link)?.state ?? 'untracked';
-    const activeLink = linkOf(activeCapability?.id);
+    const activeLink = linkOf(activeAbility?.id);
     const activeState = stateOf(activeLink);
     // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
@@ -313,19 +313,19 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const openClaims = (opener: View | null) => {
         claimsOpener.current = opener;
         setCard(null);
-        setEvidenceCapability(null);
-        setExpandedCapability(value => value ?? practiceRetry?.capability
+        setEvidenceAbility(null);
+        setExpandedAbility(value => value ?? practiceRetry?.ability
             ?? abilities[0]?.id ?? null);
     };
     const closeClaims = () => {
-        setExpandedCapability(null);
+        setExpandedAbility(null);
         (claimsOpener.current ?? knowledgeTrigger.current)?.focus();
     };
     // One panel rises from the footer at a time: the claims, or a card of the word.
     const closeCard = () => { setCard(null); cardOpener.current?.focus(); };
     const toggleCard = (next: SavedCard, opener: View | null) => {
         cardOpener.current = opener ?? moreTrigger.current;
-        setExpandedCapability(null);
+        setExpandedAbility(null);
         setCard(shown => sameCard(shown, next) ? null : next);
     };
     const chooseAlternative = (next: number) => {
@@ -371,16 +371,16 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
             onPopoverClose={card ? closeCard : closeClaims} popoverAnchor={card ? cardOpener.current : null}
-            popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeCapability && activeLink ? <View style={styles.adjustment}>
+            popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeAbility && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
-                        <Text>{text('practice.skill', { skill: activeCapability.label })}</Text>
+                        <Text>{text('practice.skill', { skill: activeAbility.label })}</Text>
                         <Text variant="caption" accessibilityLiveRegion="polite">{text('practice.starting')}</Text>
-                    </> : practiceRetry?.capability === activeCapability.id ? <>
-                        <Text>{text('practice.skill', { skill: activeCapability.label })}</Text>
+                    </> : practiceRetry?.ability === activeAbility.id ? <>
+                        <Text>{text('practice.skill', { skill: activeAbility.label })}</Text>
                         {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
                         <Row>
                             <Button label={text('practice.retry')} variant="secondary" size="compact" disabled={busy}
-                                onPress={() => void practice(practiceRetry.capability, practiceRetry.command)} />
+                                onPress={() => void practice(practiceRetry.ability, practiceRetry.command)} />
                             <Button label={text('practice.dismissRetry')} variant="secondary" size="compact" disabled={busy}
                                 onPress={() => { setPracticeRetry(null); setPracticeError(null); }} />
                         </Row>
@@ -388,33 +388,33 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <View style={styles.pills}>
                         {abilities.map(cap => <Button key={cap.id} size="compact" variant="secondary"
                             label={cap.label} disabled={busy || practiceRetry !== null}
-                            accessibilityState={{ selected: expandedCapability === cap.id }}
-                            onPress={() => setExpandedCapability(cap.id)} />)}
+                            accessibilityState={{ selected: expandedAbility === cap.id }}
+                            onPress={() => setExpandedAbility(cap.id)} />)}
                         <Button label={text('claim.close')} icon="close" iconOnly size="compact" variant="quiet"
                             onPress={closeClaims} />
                     </View>
-                    <Row><Text>{activeCapability.label}</Text>{result && activeLink ? <StateLabel key={activeLink} client={client} word={result} link={activeLink} state={activeState} /> : null}</Row>
+                    <Row><Text>{activeAbility.label}</Text>{result && activeLink ? <StateLabel key={activeLink} client={client} word={result} link={activeLink} state={activeState} /> : null}</Row>
                     <Row>
-                        <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownSkill', { skill: activeCapability.label })}
+                        <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownSkill', { skill: activeAbility.label })}
                             variant="pill" tone="positive" disabled={busy}
                             accessibilityState={{ selected: activeState === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
-                        <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownSkill', { skill: activeCapability.label })}
+                        <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownSkill', { skill: activeAbility.label })}
                             variant="pill" tone="negative" disabled={busy}
                             accessibilityState={{ selected: activeState === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
-                        <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawSkill', { skill: activeCapability.label })}
+                        <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawSkill', { skill: activeAbility.label })}
                             accessibilityHint={activeState !== 'known' && activeState !== 'unknown' ? text('claim.none') : undefined}
                             variant="secondary" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
                             onPress={() => say(activeLink, 'withdraw')} />
                     </Row>
                     <Row>
                         <Button ref={evidenceTrigger} label={text('evidence.open')} variant="secondary" size="compact" disabled={busy}
-                            onPress={() => { setEvidenceCapability(activeCapability.id); setExpandedCapability(null); }} />
+                            onPress={() => { setEvidenceAbility(activeAbility.id); setExpandedAbility(null); }} />
                         {!readOnlySourceReason ?
-                        <Button label={text('practice.skill', { skill: activeCapability.label })} variant="secondary" size="compact"
+                        <Button label={text('practice.skill', { skill: activeAbility.label })} variant="secondary" size="compact"
                             disabled={busy}
-                            onPress={() => void practice(activeCapability.id)} /> : null}
+                            onPress={() => void practice(activeAbility.id)} /> : null}
                     </Row>
                     {error && retry?.link === activeLink ? <>
                         <FailureNotice message={error.message} detail={error.detail}>
@@ -449,11 +449,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {history.length > 1 ? <Button label={text('action.back')} size="compact" variant="secondary"
                     disabled={busy} onPress={() => navigate(history.slice(0, -1))} /> : null}
             </Row> : null}
-            {entry && evidenceCapability && entry.main[evidenceCapability] ? <KnowledgeEvidence
-                key={entry.main[evidenceCapability]} client={client} link={entry.main[evidenceCapability]}
-                label={abilities.find(cap => cap.id === evidenceCapability)?.label ?? evidenceCapability}
+            {entry && evidenceAbility && entry.main[evidenceAbility] ? <KnowledgeEvidence
+                key={entry.main[evidenceAbility]} client={client} link={entry.main[evidenceAbility]}
+                label={abilities.find(cap => cap.id === evidenceAbility)?.label ?? evidenceAbility}
                 onBack={() => {
-                    setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
+                    setExpandedAbility(evidenceAbility); setEvidenceAbility(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
                 {inspection.sourceForm !== title(entry)

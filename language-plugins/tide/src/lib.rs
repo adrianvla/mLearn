@@ -2,7 +2,7 @@
 //! sound and no "word": one sign is made in two halves around another, and standing still is a
 //! sign of its own that takes no time.
 use mlearn_core::{
-    Capability, CollectionDescription, LinguisticLabel,
+    CollectionDescription, LinguisticLabel,
     history::{Dot, Link, Shown},
     package::{
         Ability, AskRequest, Bridge, BridgeKind, Channel, Description, EndKind, Found, FoundItem,
@@ -87,14 +87,8 @@ fn describe() -> Result<Description, String> {
         level_scales: None,
         text_coloring: None,
         catalog: Some(CollectionDescription {
-            capabilities: abilities()?
-                .into_iter()
-                .map(|ability| Capability {
-                    id: ability.id,
-                    label: ability.label,
-                })
-                .collect(),
-            word_sync_capabilities: Some(vec!["example.tide:understand".into()]),
+            abilities: abilities()?,
+            word_sync_abilities: Some(vec!["example.tide:understand".into()]),
             kinds: vec![LinguisticLabel {
                 id: "example.tide:gesture".into(),
                 label: "Sign".into(),

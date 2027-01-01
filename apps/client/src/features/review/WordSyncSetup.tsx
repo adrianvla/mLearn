@@ -26,7 +26,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState(initialPackageId);
   const [description, setDescription] = useState<Description | null>(null);
-  const [capability, setCapability] = useState('');
+  const [ability, setAbility] = useState('');
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
   const [limit, setLimit] = useState('8');
@@ -55,8 +55,8 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       const language = await client.describeLanguage(packageId);
       if (owner.current !== scope) return;
       setDescription(language);
-      const allowed = language.catalog?.wordSyncCapabilities ?? [];
-      setCapability(previous => allowed.includes(previous) ? previous : allowed[0] ?? '');
+      const allowed = language.catalog?.wordSyncAbilities ?? [];
+      setAbility(previous => allowed.includes(previous) ? previous : allowed[0] ?? '');
     })().catch((cause: unknown) => {
       if (owner.current === scope) setMetadataError(failure(cause, 'Word Sync options couldn’t be loaded.'));
     }).finally(() => { if (owner.current === scope) setLoading(false); });
@@ -66,17 +66,17 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
     };
   }, [client, packageId, reload]));
   function changed() { setNotice(null); setError(null); }
-  const capabilities = description?.catalog?.capabilities.filter(item =>
-    description.catalog?.wordSyncCapabilities?.includes(item.id)) ?? [];
+  const abilities = description?.catalog?.abilities.filter(item =>
+    description.catalog?.wordSyncAbilities?.includes(item.id)) ?? [];
   const valid = /^[1-9]\d?$/.test(limit) && Number(limit) <= 32
-    && capabilities.some(item => item.id === capability);
+    && abilities.some(item => item.id === ability);
   async function select() {
     const scope = owner.current;
     if (!scope || disabled || loading || flight.current || !valid) return;
     const controller = new AbortController();
     operation.current = controller; flight.current = true;
     setSelecting(true); setCancelling(false); changed();
-    const query = { packageId, capability, limit: Number(limit),
+    const query = { packageId, ability, limit: Number(limit),
       filter: { kind: 'all' as const, filters: [{ kind: 'text' as const, text }, filter] } };
     try {
       const items = await client.wordSyncCandidates(query, controller.signal);
@@ -109,7 +109,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
   const selection = <>
     <Text variant="section" accessibilityRole="header">Selected scope</Text>
     <Row><Text>{packages.find(item => item.id === packageId)?.displayName ?? packageId}</Text>
-      {capability ? <Text muted>{capabilities.find(item => item.id === capability)?.label ?? capability}</Text> : null}</Row>
+      {ability ? <Text muted>{abilities.find(item => item.id === ability)?.label ?? ability}</Text> : null}</Row>
     {scopeSummary}
   </>;
   if (selecting) return <LanguageScope packageId={packageId}><Stack>
@@ -127,18 +127,18 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
     <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
       options={packages.map(item => languageOption(item))}
       onValueChange={value => {
-        changed(); setPackageId(value); setCapability(''); setText('');
+        changed(); setPackageId(value); setAbility(''); setText('');
         setFilter({ kind: 'all', filters: [] });
       }} /></SettingRow>
     {loading ? <Text accessibilityLiveRegion="polite">Loading Word Sync options...</Text> : null}
     {metadataError ? <FailureNotice message={metadataError.message} detail={metadataError.detail}>
       <Button label="Retry Word Sync options" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
-    {!loading && !metadataError && !capabilities.length
+    {!loading && !metadataError && !abilities.length
       ? <Text>Word Sync isn’t available for this language.</Text> : null}
     <SettingRow size="compact" label="Skill to check">
-    <Select label="Word Sync capability" value={capability} disabled={loading} size="compact"
-      options={capabilities.map(item => ({ value: item.id, label: item.label }))}
-      onValueChange={value => { changed(); setCapability(value); }} /></SettingRow>
+    <Select label="Word Sync capability" value={ability} disabled={loading} size="compact"
+      options={abilities.map(item => ({ value: item.id, label: item.label }))}
+      onValueChange={value => { changed(); setAbility(value); }} /></SettingRow>
     <Button label="Unmeasured items" variant="disclosure" size="compact" icon={scopeOptions ? 'chevronDown' : 'chevronRight'}
       iconPosition="trailing" accessibilityState={{ expanded: scopeOptions }}
       onPress={() => setScopeOptions(value => !value)} />

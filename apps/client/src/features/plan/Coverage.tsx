@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Capability, ScopeCoverage } from '@mlearn/contracts';
+import type { Ability, ScopeCoverage } from '@mlearn/contracts';
 import { Facts, Section } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Badge } from '@mlearn/ui/badge';
@@ -8,7 +8,7 @@ import { text, type Phrase } from '@mlearn/texts';
 import { limitRow } from './limits';
 import { divider } from '@mlearn/ui/surface';
 
-export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeCoverage; readonly capabilities: readonly Capability[] }) {
+export function Coverage({ coverage, abilities }: { readonly coverage: ScopeCoverage; readonly abilities: readonly Ability[] }) {
   return <>
     <Section title={text('coverage.title')}>
       <View style={styles.rows} testID="plan-coverage">
@@ -25,10 +25,10 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
         </View>)}
         {coverage.requirements.map(requirement => {
           const { known, inferredKnown, inferredUnknown, unknown, untracked } = requirement.counts;
-          const capability = capabilities.find(value => value.id === requirement.capability)?.label;
+          const ability = abilities.find(value => value.id === requirement.ability)?.label;
           return <View key={requirement.requirement} style={styles.requirement} testID={`plan-requirement-${requirement.requirement}`}>
             <Text variant="listTitle">{requirement.label}</Text>
-            {capability ? <Text variant="caption" muted>{capability}</Text> : null}
+            {ability ? <Text variant="caption" muted>{ability}</Text> : null}
             <View style={styles.counts}>
               <Badge variant="label" state="positive" label={text('coverage.known', { words: known })} />
               {inferredKnown ? <Badge variant="label" state="positive" label={text('coverage.knownGuess', { words: inferredKnown })} /> : null}

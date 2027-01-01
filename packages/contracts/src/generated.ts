@@ -532,17 +532,17 @@ export type CheckResult = { parts: Array<CheckedPart>, };
 
 export type PracticeItem = { materialId: MaterialId, source: SourceAnchor | null, };
 
-export type TargetPracticeItem = { packageId: string, packageRevision: string, itemId: string, capabilities: Array<string>, source: SourceAnchor | null, };
+export type TargetPracticeItem = { packageId: string, packageRevision: string, itemId: string, abilities: Array<string>, source: SourceAnchor | null, };
 
 export type SourceItem = { itemId: string, source: SourceAnchor, };
 
-export type WordSyncQuery = { packageId: string, capability: string, filter: CollectionFilter, limit: number, };
+export type WordSyncQuery = { packageId: string, ability: string, filter: CollectionFilter, limit: number, };
 
 export type ReviewMode = { "kind": "continuous",
 /**
  * Only what belongs to this language. Missing: everything the learner has.
  */
-packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, scaffolds?: Array<ScaffoldKind>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "word_sync", query: WordSyncQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
+packageId?: string, } | { "kind": "finite", limit: number, packageId?: string, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, scaffolds?: Array<ScaffoldKind>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, abilities: Array<string>, } | { "kind": "word_sync", query: WordSyncQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
 
 export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable" | "stopped";
 
@@ -796,9 +796,7 @@ export type CuePosition = { sourceId: string, subtitleRevision: string, cueIndex
 
 export type TranscriptPage = { sourceId: string, subtitleRevision: string, cues: Array<Cue>, nextIndex: number | null, };
 
-export type Capability = { id: string, label: string, };
-
-export type CollectionDescription = { capabilities: Array<Capability>, wordSyncCapabilities?: Array<string>, kinds: Array<LinguisticLabel>, scopes: Array<LinguisticLabel>, levels: Array<InlineLevel>, outcomes?: Array<OutcomeDefinition>, };
+export type CollectionDescription = { abilities: Array<Ability>, wordSyncAbilities?: Array<string>, kinds: Array<LinguisticLabel>, scopes: Array<LinguisticLabel>, levels: Array<InlineLevel>, outcomes?: Array<OutcomeDefinition>, };
 
 export type OutcomeProvenance = "community_list" | "authored_curriculum" | "assessment_mapping";
 
@@ -806,13 +804,13 @@ export type OutcomeMember = { "kind": "level", scaleId: string, level: string, }
 
 export type OutcomeGroup = { id: string, label: string, member: OutcomeMember, };
 
-export type OutcomeRequirement = { id: string, label: string, groups: Array<string>, capability: string, };
+export type OutcomeRequirement = { id: string, label: string, groups: Array<string>, ability: string, };
 
 export type AssessmentGrading = "self_graded" | "validated";
 
 export type AssessmentFeedback = "answer_after_each_response" | "after_completion";
 
-export type AssessmentSection = { id: string, label: string, group: string, capability: string, items: number,
+export type AssessmentSection = { id: string, label: string, group: string, ability: string, items: number,
 /**
  * A pass mark only where the source defines one; absent means none exists.
  */
@@ -866,7 +864,7 @@ export type StorageUsage = { category: StorageCategory, bytes: number,
  */
 budgetBytes: number | null, overBudget: boolean, };
 
-export type ProgressQuery = { scope: CollectionQuery | null, capability: string | null, after: string | null, };
+export type ProgressQuery = { scope: CollectionQuery | null, ability: string | null, after: string | null, };
 
 export type ProgressObservation = {
 /**
@@ -1011,7 +1009,7 @@ shared: number, };
 
 export type CoverageCounts = { known: number, inferredKnown: number, inferredUnknown: number, unknown: number, untracked: number, };
 
-export type RequirementCoverage = { requirement: string, label: string, capability: string, counts: CoverageCounts, unavailableGroups: Array<string>, };
+export type RequirementCoverage = { requirement: string, label: string, ability: string, counts: CoverageCounts, unavailableGroups: Array<string>, };
 
 export type AssessmentAvailability = { assessment: string, label: string, timeLimitSeconds: number | null, grading: AssessmentGrading,
 /**
@@ -1035,7 +1033,7 @@ export type AssessmentItemOutcome = "correct" | "incorrect" | "late" | "unanswer
 
 export type AssessmentItemResult = { itemId: string, label: string, outcome: AssessmentItemOutcome, };
 
-export type AssessmentSectionResult = { section: string, label: string, capability: string, pool: number, minimumCorrect: number | null,
+export type AssessmentSectionResult = { section: string, label: string, ability: string, pool: number, minimumCorrect: number | null,
 /**
  * Present only where a pass mark exists and the section is finished.
  */
@@ -1067,7 +1065,7 @@ export type CollectionSort = "default" | "label_ascending" | "label_descending";
 
 export type CollectionMaterialState = "assigned" | "saved" | "unsaved" | "excluded" | "not_excluded";
 
-export type CollectionFilter = { "kind": "all", filters: Array<CollectionFilter>, } | { "kind": "any", filters: Array<CollectionFilter>, } | { "kind": "not", filter: CollectionFilter, } | { "kind": "text", text: string, } | { "kind": "scope", id: string, } | { "kind": "level", scaleId: string, level: string, } | { "kind": "capability", capability: string, states: Array<KnowledgeState>, } | { "kind": "material", state: CollectionMaterialState, } | { "kind": "source", sourceId: string, } | { "kind": "entity_kind", id: string, };
+export type CollectionFilter = { "kind": "all", filters: Array<CollectionFilter>, } | { "kind": "any", filters: Array<CollectionFilter>, } | { "kind": "not", filter: CollectionFilter, } | { "kind": "text", text: string, } | { "kind": "scope", id: string, } | { "kind": "level", scaleId: string, level: string, } | { "kind": "ability", ability: string, states: Array<KnowledgeState>, } | { "kind": "material", state: CollectionMaterialState, } | { "kind": "source", sourceId: string, } | { "kind": "entity_kind", id: string, };
 
 export type CollectionQuery = {
 /**
@@ -1376,7 +1374,7 @@ export type Source = { id: string, revision: string, };
 
 export type Act = { "open": { ms: number, entry: number, } } | { "hover": { ms: number, entry: number, lasted: number, } } | { "replay": { ms: number, source: [number, number], } };
 
-export type KnowledgeKey = { packageId: string, itemId: string, capability: string, };
+export type KnowledgeKey = { packageId: string, itemId: string, ability: string, };
 
 export type ThemeColors = { background: string, surface: string, text: string, muted: string, accent: string, onAccent: string, border: string, };
 

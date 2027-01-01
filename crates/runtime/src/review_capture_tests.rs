@@ -147,7 +147,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                         package_id: package_id.into(),
                         package_revision: revision,
                         item_id: target.clone(),
-                        capabilities: vec![ability.clone()],
+                        abilities: vec![ability.clone()],
                         source: None,
                     }],
                 },
@@ -259,8 +259,8 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
 }
 
 #[test]
-fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilities() {
-    // Given a real package target with only one requested capability.
+fn partial_task_scope_retains_real_disclosures_without_testing_sibling_abilities() {
+    // Given a real package target with only one requested ability.
     let directory = NativeTestProfile::new();
     let runtime = super::tests::runtime_with_package(directory.path());
     let package = runtime.installed.get(PACKAGE).unwrap();
@@ -269,8 +269,8 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
         cancellation: Cancellation::durable(),
         action: LanguageAction::Describe,
     };
-    for (capability, questions) in [("grammar-form", 2), ("grammar-meaning", 1)] {
-        let ability = [format!("{PACKAGE}:{capability}")];
+    for (name, questions) in [("grammar-form", 2), ("grammar-meaning", 1)] {
+        let ability = [format!("{PACKAGE}:{name}")];
         // When the real guest makes the questions about exactly that ability.
         let asked = work.item_questions(TARGET, Some(&ability), None).unwrap();
         // Then only it is tested, and what an answer shows of the other end is kept.
@@ -286,18 +286,18 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
         }
     }
     // Unsupported and foreign keys cannot become admitted work.
-    for (target, capability) in [
+    for (target, name) in [
         (TARGET, "meaning"),
         ("org.mlearn.english:grammar/unregistered", "grammar-form"),
     ] {
-        let ability = [format!("{PACKAGE}:{capability}")];
+        let ability = [format!("{PACKAGE}:{name}")];
         assert!(work.item_questions(target, Some(&ability), None).is_err());
     }
 }
 
 #[test]
 fn canonical_grammar_executes_captured_validation_without_authored_identity() {
-    // Given the real package and a canonical, single-capability grammar session.
+    // Given the real package and a canonical, single-ability grammar session.
     let directory = NativeTestProfile::new();
     let mut runtime = super::tests::runtime_with_package(directory.path());
     let revision = runtime.installed.get(PACKAGE).unwrap().revision().unwrap();
@@ -313,7 +313,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                         package_id: PACKAGE.into(),
                         package_revision: revision,
                         item_id: TARGET.into(),
-                        capabilities: vec![format!("{PACKAGE}:grammar-form")],
+                        abilities: vec![format!("{PACKAGE}:grammar-form")],
                         source: None,
                     }],
                 },
@@ -763,10 +763,10 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
         ("grammar-form", "recall", None, None),
     ];
     // When actual native capture/Reveal/Submit executes each declared response kind.
-    for (index, (capability, suffix, raw, expected)) in cases.into_iter().enumerate() {
+    for (index, (name, suffix, raw, expected)) in cases.into_iter().enumerate() {
         let encounter = session.encounter.as_ref().unwrap();
         let encounter_id = encounter.id.clone();
-        let ability = format!("{PACKAGE}:{capability}");
+        let ability = format!("{PACKAGE}:{name}");
         assert_eq!(encounter.parts[0].ability.as_ref(), Some(&ability));
         let part = encounter.parts[0].id.clone();
         let link = encounter.parts[0].link.clone();

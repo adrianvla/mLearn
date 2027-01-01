@@ -63,17 +63,17 @@ function bundleKnowledgeScreen() {
                     { id: 'unit-v9', label: 'Script units', color: null, attribution: 'Fixture' },
                     { id: 'entry-v4', label: 'Lexical entries', color: null, attribution: 'Fixture' },
                   ];
-                  const capability = { id: 'decode-v3', label: 'Decode' };
-                  // A package capability no fixture target supports.
+                  const ability = { id: 'decode-v3', label: 'Decode' };
+                  // A package ability no fixture target supports.
                   const unsupported = { id: 'listen-v2', label: 'Listen' };
                   const description = { language: 'fixture', label: 'Fixture', channels: [], kinds: [], situations: [],
-                    abilities: [capability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
-                    attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
+                    abilities: [ability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
+                    attribution: 'Fixture', catalog: { kinds, abilities: [ability], scopes: [], levels: [] } };
                   const row = (id, title, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
                       itemId: id, title, sound: null, reading: null, summary: id,
                       presentation: null,
-                    }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
+                    }, main: supported ? { [ability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
                     knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],
                     materialCount: 0,
                   });
@@ -101,7 +101,7 @@ function bundleKnowledgeScreen() {
                     prepareReviewStart: mode => ({ commandId: 'practice-' + window.reviews.length, mode }),
                     review: async command => {
                       window.reviews.push(command);
-                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested capability');
+                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested ability');
                     },
                     collection: async query => {
                       window.requests.push(query);
@@ -279,7 +279,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       assert.equal(await page.getByTestId('knowledge-target-opaque-c').count(), 0);
 
       // Then metadata-only entries remain inspectable, with no invented state,
-      // rewritten target, source anchor or capability promoted from the package.
+      // rewritten target, source anchor or ability promoted from the package.
       const metadata = page.getByRole('button', { name: '𠮷', exact: true });
       await expect(metadata).toHaveAttribute('data-status', 'unavailable');
       await metadata.click();
@@ -366,8 +366,8 @@ test('selected Practice offers only what the selected targets support, and a rej
       await page.getByRole('button', { name: 'Selection', exact: true }).click();
       await page.getByRole('button', { name: 'Select 木', exact: true }).click();
 
-      // Given a selected target that supports only one package capability, the
-      // Practice choice must not offer the capability it cannot be practised in.
+      // Given a selected target that supports only one package ability, the
+      // Practice choice must not offer the ability it cannot be practised in.
       const choice = page.getByLabel(PRACTICE_CHOICE, { exact: true });
       await expect(choice).toBeEnabled();
       const offered = await choice.locator('option').evaluateAll(options =>

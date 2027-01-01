@@ -69,7 +69,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const typed = (await client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
       packageId, itemId: grammar.item.item, packageRevision: grammar.packageRevision,
-      capabilities: Object.keys(grammar.item.main), source: null,
+      abilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).session;
   await page.goto(`/review?sessionId=${typed.id}`);
@@ -85,7 +85,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
       packageId, itemId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
-      capabilities: Object.keys(grammar.item.main), source: null,
+      abilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).rejects.toThrow();
 
@@ -93,10 +93,10 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await page.goto(`/reader?id=${book.source.id}`);
   await page.getByTestId('reader-document-ready').getByRole('button', { name: /^Children: / }).click();
   const inspector = page.getByTestId('inspector-panel');
-  const capability = await colouringAbility(client, packageId);
+  const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
-  await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
+  await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
   await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).first().click();
   const listed = inspector.getByTestId('knowledge-evidence').getByTestId(/^evidence-/);
   await expect(listed).toHaveCount(1);

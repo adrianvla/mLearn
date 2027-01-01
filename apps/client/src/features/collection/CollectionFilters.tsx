@@ -136,7 +136,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
       case 'scope': return catalog?.scopes[0] ? { kind, id: catalog.scopes[0].id } : null;
       case 'entity_kind': return catalog?.kinds[0] ? { kind, id: catalog.kinds[0].id } : null;
       case 'level': return catalog?.levels[0] ? { kind, scaleId: catalog.levels[0].scaleId, level: catalog.levels[0].level } : null;
-      case 'capability': return catalog?.capabilities[0] ? { kind, capability: catalog.capabilities[0].id, states: ['untracked'] } : null;
+      case 'ability': return catalog?.abilities[0] ? { kind, ability: catalog.abilities[0].id, states: ['untracked'] } : null;
       case 'source': return sources[0] ? { kind, sourceId: sources[0].value } : null;
     }
   }
@@ -144,7 +144,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     { value: 'text', label: text('filter.byText') }, { value: 'material', label: text('filter.byMaterialState') },
     ...(catalog?.scopes.length ? [{ value: 'scope' as const, label: text('filter.byScope') }] : []),
     ...(catalog?.levels.length ? [{ value: 'level' as const, label: text('knowledge.level') }] : []),
-    ...(catalog?.capabilities.length ? [{ value: 'capability' as const, label: text('place.knowledge') }] : []),
+    ...(catalog?.abilities.length ? [{ value: 'ability' as const, label: text('place.knowledge') }] : []),
     ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: text('filter.byKind') }] : []),
     ...(sources.length ? [{ value: 'source' as const, label: text('filter.bySource') }] : []),
   ];
@@ -169,10 +169,10 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
             onValueChange={value => { const level = levels.find((_, index) => String(index) === value);
               if (level) set({ ...predicate, scaleId: level.scaleId, level: level.level }); }} />;
         }
-        case 'capability': return <>
-          <Select label={text('filter.skillOf', { place })} value={predicate.capability} size="compact"
-            options={catalog?.capabilities.map(item => ({ value: item.id, label: item.label })) ?? []}
-            onValueChange={capability => set({ ...predicate, capability })} />
+        case 'ability': return <>
+          <Select label={text('filter.skillOf', { place })} value={predicate.ability} size="compact"
+            options={catalog?.abilities.map(item => ({ value: item.id, label: item.label })) ?? []}
+            onValueChange={ability => set({ ...predicate, ability })} />
           <Select label={text('filter.knowledgeStateOf', { place })} value={predicate.states[0]} options={states} size="compact"
             onValueChange={value => { const state = states.find(item => item.value === value); if (state) set({ ...predicate, states: [state.value] }); }} />
         </>;

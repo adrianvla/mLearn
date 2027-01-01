@@ -50,7 +50,7 @@ impl ReviewWork {
             if revision != item.package_revision {
                 return Err(Failure::Protocol(
                     "invalid_review",
-                    "Selected target package revision or learning capability is unavailable".into(),
+                    "Selected target package revision or ability is unavailable".into(),
                 ));
             }
             let work = LanguageWork {
@@ -63,7 +63,7 @@ impl ReviewWork {
             }
             let questions = work.item_questions(
                 &item.item_id,
-                Some(&item.capabilities),
+                Some(&item.abilities),
                 choices.get(index),
             )?;
             for task in questions {
@@ -108,18 +108,18 @@ impl LanguageWork {
         for target in targets {
             self.cancellation.check()?;
             // Every ability that can really be asked, once.
-            let mut capabilities = Vec::new();
+            let mut abilities = Vec::new();
             for asked in self.item_questions(&target.item_id, None, None)? {
-                let abilities = asked
+                let asked = asked
                     .probe
                     .parts
                     .into_iter()
                     .filter_map(|row| row.ability);
-                capabilities.extend(abilities);
+                abilities.extend(asked);
             }
-            capabilities.sort();
-            capabilities.dedup();
-            if capabilities.is_empty() {
+            abilities.sort();
+            abilities.dedup();
+            if abilities.is_empty() {
                 return Err(Failure::Operation(format!(
                     "Selected target {} cannot be practised",
                     target.item_id
@@ -130,7 +130,7 @@ impl LanguageWork {
                 package_id: self.package.manifest.id.clone(),
                 package_revision: revision.clone(),
                 item_id: target.item_id.clone(),
-                capabilities,
+                abilities,
                 source: Some(target.source.clone()),
             });
         }

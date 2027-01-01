@@ -72,11 +72,11 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   await inspector.getByRole('button', { name: 'Related', exact: true }).click();
   await expect(inspector.getByTestId('related-item').first()).toBeVisible();
-  const capability = await colouringAbility(client, packageId);
+  const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
-  await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-  await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+  await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
   await closeInspector(page);
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
@@ -107,7 +107,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('combobox', { name: /^Condition 2 type/ }).click();
   await page.getByRole('option', { name: 'Knowledge', exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 skill/ }).click();
-  await page.getByRole('option', { name: capability.label, exact: true }).click();
+  await page.getByRole('option', { name: ability.label, exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();

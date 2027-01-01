@@ -111,10 +111,10 @@ CREATE TABLE collection_targets(
             entity_kind TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
             FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
-CREATE TABLE collection_capabilities(
-            package_id TEXT NOT NULL,item_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
+CREATE TABLE listed_abilities(
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,ability TEXT NOT NULL,link TEXT NOT NULL,
             asked INTEGER NOT NULL,
-            PRIMARY KEY(package_id,item_id,capability),
+            PRIMARY KEY(package_id,item_id,ability),
             FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scope_id TEXT NOT NULL,
@@ -288,7 +288,7 @@ CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);
 CREATE INDEX managed_queue ON managed_outbox(material);
 CREATE INDEX review_encounter_answer ON review_encounters(answer);
-CREATE INDEX collection_capability_link ON collection_capabilities(link);
+CREATE INDEX listed_ability_link ON listed_abilities(link);
 CREATE INDEX review_receipts_session ON review_receipts(session_id, revision);
 CREATE TRIGGER collection_material_insert AFTER INSERT ON materials
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;

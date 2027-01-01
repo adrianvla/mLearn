@@ -135,10 +135,10 @@ impl Runtime {
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
-                    capabilities,
+                    abilities,
                 } => {
                     self.store
-                        .review_collection_first(selection_id, capabilities)
+                        .review_collection_first(selection_id, abilities)
                         .map_err(storage_failure)?;
                 }
                 ReviewMode::WordSync { query, items } => {
@@ -312,10 +312,10 @@ impl Runtime {
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
-                    capabilities,
+                    abilities,
                 } => {
                     self.store
-                        .review_collection_first(selection_id, capabilities)
+                        .review_collection_first(selection_id, abilities)
                         .map_err(storage_failure)?;
                 }
                 ReviewMode::WordSync { query, items } => {
@@ -463,10 +463,10 @@ impl ReviewWork {
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
-                    capabilities,
+                    abilities,
                 } => {
                     let item = store
-                        .review_collection_first(selection_id, capabilities)
+                        .review_collection_first(selection_id, abilities)
                         .map_err(storage_failure)?;
                     return self
                         .run_target_practice(

@@ -35,7 +35,7 @@ fn check(level: u32, timed: bool) -> AssessmentBlueprint {
             id: id(&format!("section-n{level}")),
             label: format!("{label} vocabulary"),
             group: id(&format!("vocabulary-n{level}")),
-            capability: format!("{PACKAGE}:spelling"),
+            ability: format!("{PACKAGE}:spelling"),
             items: CHECK_ITEMS,
             minimum_correct: None,
         }],
@@ -103,7 +103,7 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
                     presentation::vocabulary_level(level).label
                 ),
                 groups: vec![id(&format!("vocabulary-n{level}"))],
-                capability: format!("{PACKAGE}:spelling"),
+                ability: format!("{PACKAGE}:spelling"),
             })
             .collect(),
         assessments: levels

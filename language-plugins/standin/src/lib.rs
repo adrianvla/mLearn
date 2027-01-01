@@ -1,7 +1,7 @@
 //! A stand-in for a written language, for tests only. Its asset names the language, its writing and
 //! a few words, so one module can be several packages that share characters and nothing else.
 use mlearn_core::{
-    Capability, CollectionDescription, LinguisticLabel,
+    CollectionDescription, LinguisticLabel,
     history::Dot,
     package::{
         Ability, AskPage, AskRequest, Channel, Description, EndKind, Found, FoundItem, Heard, Item,
@@ -122,14 +122,8 @@ impl Language {
             level_scales: None,
             text_coloring: None,
             catalog: Some(CollectionDescription {
-                capabilities: abilities
-                    .iter()
-                    .map(|ability| Capability {
-                        id: ability.id.clone(),
-                        label: ability.label.clone(),
-                    })
-                    .collect(),
-                word_sync_capabilities: None,
+                abilities: abilities.clone(),
+                word_sync_abilities: None,
                 kinds: vec![LinguisticLabel {
                     id: format!("{}:word", self.package),
                     label: "Word".into(),

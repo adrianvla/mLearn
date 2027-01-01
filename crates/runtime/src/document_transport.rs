@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(Path::new(&resolved.path), path);
         assert_eq!(resolved.mime_type, "image/svg+xml");
         let artifact = json!({"path": "code.wasm", "sha256": "", "byteLength": 1});
-        let manifest = json!({"id": "package", "version": "1", "abiVersion": 3, "capabilities": [],
+        let manifest = json!({"id": "package", "version": "1", "abiVersion": 4, "capabilities": [],
             "writing": "zh-Hant", "letters": "骨", "code": artifact, "assets": {}});
         ProfileStore::open(&root.path().join("profile.sqlite3"))
             .unwrap()

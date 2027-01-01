@@ -13,7 +13,6 @@ function mediaTrack(v: unknown): boolean {
   &&typeof v.default==='boolean'&&['available','image_subtitles','unsupported_codec'].includes(String(v.availability));
 }
 function cue(v: unknown): boolean { return object(v) && integer(v.index) && integer(v.startMs) && integer(v.endMs) && Number(v.endMs)>Number(v.startMs) && string(v.text); }
-function capability(v: unknown): boolean { return object(v) && string(v.id) && string(v.label); }
 function levelMetadata(v: unknown): boolean {
  return object(v)&&string(v.scaleId)&&v.scaleId.includes(':')&&v.scaleId.length<=512
   &&string(v.level)&&v.level.length>0&&v.level.length<=128&&string(v.label)&&v.label.length>0&&v.label.length<=512
@@ -25,16 +24,16 @@ function inlineLevel(v: unknown): boolean {
 }
 export function isCollectionDescription(v: unknown): v is CollectionDescription {
  if(!object(v))return false;
- const capabilities=v.capabilities;
+ const abilities=v.abilities;
  const label=(value:unknown)=>object(value)&&string(value.id)&&value.id.includes(':')&&value.id.length<=512
   &&string(value.label)&&value.label.length>0&&value.label.length<=256
   &&(value.color===null||string(value.color)&&value.color.length>0&&value.color.length<=64)
   &&string(value.attribution)&&value.attribution.length>0&&value.attribution.length<=2048;
- return list(capabilities,32,capability)&&Array.isArray(capabilities)&&capabilities.length>0
-  &&(v.wordSyncCapabilities===undefined||v.wordSyncCapabilities===null
-   ||Array.isArray(v.wordSyncCapabilities)&&list(v.wordSyncCapabilities,32,id=>string(id)&&id.length>0&&id.length<=512)
-    &&new Set(v.wordSyncCapabilities).size===v.wordSyncCapabilities.length
-    &&v.wordSyncCapabilities.every(id=>capabilities.some(value=>object(value)&&value.id===id)))
+ return list(abilities,32,ability)&&Array.isArray(abilities)&&abilities.length>0
+  &&(v.wordSyncAbilities===undefined||v.wordSyncAbilities===null
+   ||Array.isArray(v.wordSyncAbilities)&&list(v.wordSyncAbilities,32,id=>string(id)&&id.length>0&&id.length<=512)
+    &&new Set(v.wordSyncAbilities).size===v.wordSyncAbilities.length
+    &&v.wordSyncAbilities.every(id=>abilities.some(value=>object(value)&&value.id===id)))
   &&list(v.kinds,64,label)&&Array.isArray(v.kinds)&&v.kinds.length>0&&list(v.scopes,128,label)
   &&list(v.levels,256,level=>levelMetadata(level)&&object(level)&&string(level.label)&&level.label.length<=256)
   &&new TextEncoder().encode(JSON.stringify(v)).length<=65536;

@@ -51,12 +51,12 @@ const captureReceipt = JSON.stringify({ type: 'review', commit: {
 } });
 
 const wordSyncQuery: WordSyncQuery = {
-  packageId: 'package', capability: 'package:meaning',
+  packageId: 'package', ability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
 const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => ({
   packageId: 'package', packageRevision: 'revision', itemId,
-  capabilities: ['package:meaning'], source: null,
+  abilities: ['package:meaning'], source: null,
 }));
 
 test('authored preview binds saved revisions and admits only assisted self-report sessions', async () => {
@@ -118,7 +118,7 @@ test('Word Sync preparation freezes its query and rejects broadened native membe
   assert.deepEqual(requested, { type: 'prepare_word_sync', query: wordSyncQuery });
   for (const items of [
     [{ ...wordSyncItems[0], packageId: 'foreign' }],
-    [{ ...wordSyncItems[0], capabilities: ['package:reading'] }],
+    [{ ...wordSyncItems[0], abilities: ['package:reading'] }],
     [wordSyncItems[0], { ...wordSyncItems[1], packageRevision: 'changed' }],
     [wordSyncItems[0], wordSyncItems[0]],
     [...wordSyncItems, { ...wordSyncItems[0], itemId: 'third' }],
@@ -157,7 +157,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
     { ...projection, total: null },
     { ...projection, state: 'complete' },
     { ...projection, encounter: { ...current, itemId: 'foreign' } },
-    { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, capability: 'package:reading' } } },
+    { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, ability: 'package:reading' } } },
     { ...projection, mode: { ...projection.mode, items: [] } },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
 });
@@ -203,7 +203,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
       text: 'word', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
         selectionStart: 0, selectionEnd: 4, positionMs: 0, subtitleOffsetMs: 0, playbackRate: 1 } },
   }];
-  const item = { packageId: 'package', packageRevision: 'revision', ...targets[0], capabilities: ['package:meaning'] };
+  const item = { packageId: 'package', packageRevision: 'revision', ...targets[0], abilities: ['package:meaning'] };
   let response: unknown = { type: 'source_practice', items: [item] };
   const client = createReviewClient(async request => {
     assert.equal(request.type, 'prepare_source_practice');
@@ -216,7 +216,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
     { ...item, itemId: 'another' },
     { ...item, packageRevision: 'another' },
     { ...item, source: { ...targets[0]?.source, text: 'another' } },
-    { ...item, capabilities: [] },
+    { ...item, abilities: [] },
   ]) {
     response = { type: 'source_practice', items: [changed] };
     await assert.rejects(client.sourcePractice('package', 'revision', targets), protocol);
@@ -515,10 +515,10 @@ test('Review takes a question that the package checks', () => {
   assert.equal(isReviewResponse({ type: 'review_session', session: checked }), true);
 });
 
-test('canonical Practice confines target identity revision and tested capabilities', () => {
+test('canonical Practice confines target identity revision and tested abilities', () => {
   // Given one explicit canonical scope, with no authored identity.
   const item = { packageId: 'package', packageRevision: 'revision', itemId: 'target',
-    capabilities: ['package:meaning'], source: null };
+    abilities: ['package:meaning'], source: null };
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, itemId: 'target', task: {
@@ -561,7 +561,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
     attribution: 'Package content', limitations: 'Recall only',
   }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };
   const practice = { ...session, total: null, mode: {
-    kind: 'collection_practice', selectionId: 'frozen', capabilities: ['package:meaning'],
+    kind: 'collection_practice', selectionId: 'frozen', abilities: ['package:meaning'],
   }, encounter: current };
   // When the bounded wire projection is admitted without enumerating the selection.
   assert.equal(isReviewResponse({ type: 'review_session', session: practice }), true);
@@ -581,7 +581,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   // Then stripped scaffolds, broadened keys and false terminal states fail closed.
   for (const invalid of [
     { ...practice, encounter: { ...current, conditions: encounter.conditions } },
-    { ...practice, mode: { ...practice.mode, capabilities: ['package:reading'] } },
+    { ...practice, mode: { ...practice.mode, abilities: ['package:reading'] } },
     { ...practice, state: 'stopped' },
     { ...practice, state: 'complete' },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);

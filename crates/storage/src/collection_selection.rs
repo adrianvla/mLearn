@@ -133,8 +133,8 @@ pub(crate) fn compile_selection(
         None => None,
     }
     .unwrap_or(CollectionDescription {
-        capabilities: vec![],
-        word_sync_capabilities: None,
+        abilities: vec![],
+        word_sync_abilities: None,
         kinds: vec![],
         scopes: vec![],
         levels: vec![],

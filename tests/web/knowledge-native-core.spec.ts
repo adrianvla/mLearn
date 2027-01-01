@@ -105,7 +105,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const entries = first.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
     expect(entries).toHaveLength(24);
     expect(first.page.next).not.toBeNull();
-    const capability = await colouringAbility(client, packageId);
+    const ability = await colouringAbility(client, packageId);
     await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
       const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
@@ -141,7 +141,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.setViewportSize({ width: 1080, height: 900 });
 
     // When: the user pages, inspects an entry, claims its package-selected
-    // capability and captures it through the existing Inspector.
+    // ability and captures it through the existing Inspector.
     await page.getByRole('button', { name: 'Next page', exact: true }).click();
     const second = await client.collection({ ...query, after: first.page.next });
     if (second.state !== 'ready') throw new Error('Next native collection page was not ready');
@@ -153,14 +153,14 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
     const inspector = page.getByTestId('inspector-panel');
-    const claimed = next.find(entry => entry.main[capability.id]);
-    if (!claimed) throw new Error('Next page has no target supporting the claimed capability');
+    const claimed = next.find(entry => entry.main[ability.id]);
+    if (!claimed) throw new Error('Next page has no target supporting the claimed ability');
     await page.getByTestId(`knowledge-target-${claimed.summary.itemId}`).getByRole('button').click();
     await openKnowledge(inspector);
-    await page.screenshot({ path: info.outputPath('knowledge-capability-picker.png') });
-    await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.screenshot({ path: info.outputPath('knowledge-ability-picker.png') });
+    await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.screenshot({ path: info.outputPath('knowledge-claim-controls.png') });
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
@@ -206,7 +206,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await evidence.getByRole('button', { name: 'Stop loading evidence', exact: true }).click();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-stopped.png') });
       const word = named(packageId, claimed.summary.itemId);
-      await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', fromList));
+      await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), ability.id), 'unknown', fromList));
       await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
       await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
       await expect(events).toHaveCount(2);
@@ -228,23 +228,23 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     }
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeDisabled();
-    const target = entries.find(entry => entry.main[capability.id]);
-    if (!target) throw new Error('First page has no target supporting the captured capability');
+    const target = entries.find(entry => entry.main[ability.id]);
+    if (!target) throw new Error('First page has no target supporting the captured ability');
     const word = page.getByTestId(`knowledge-target-${target.summary.itemId}`)
       .getByRole('button', { name: `${target.summary.title}: untracked`, exact: true });
     await word.click();
     await expect(inspector).toBeVisible();
     await expect(inspector.getByRole('button', { name: 'Explain', exact: true })).toHaveCount(0);
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Save ${target.summary.title}`, exact: true }).click();
     await openSavedCard(inspector);

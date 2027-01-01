@@ -66,7 +66,7 @@ export function KnowledgeScreen() {
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const meetings = useMeetings(host.available ? host.client : null);
   const writing = useDrawnWriting(useLanguageLook(packageId).writing);
-  const [practiceCapability, setPracticeCapability] = useState('');
+  const [practiceAbility, setPracticeAbility] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);
   const practiceCommand = useRef<ReviewCommand | null>(null);
@@ -148,7 +148,7 @@ export function KnowledgeScreen() {
     return () => { active = false; };
   }, [host, packageId, collectionQuery, after, queryKey, reload]));
   useEffect(() => { setInspection(null); }, [packageId, query, filter, entityKind, sort, after]);
-  useEffect(() => { setPracticeCapability(''); }, [packageId]);
+  useEffect(() => { setPracticeAbility(''); }, [packageId]);
   async function practice() {
     if (!host.available || !owner.current || practiceFlight.current) return;
     const scope = owner.current;
@@ -159,7 +159,7 @@ export function KnowledgeScreen() {
         const selected = selection.selection;
         if (!selected || selected.itemCount === 0 || selected.materialCount !== 0 || !practiceChoice) return;
         command = host.client.prepareReviewStart({
-          kind: 'collection_practice', selectionId: selected.id, capabilities: [practiceChoice],
+          kind: 'collection_practice', selectionId: selected.id, abilities: [practiceChoice],
         });
         practiceCommand.current = command;
       }
@@ -222,9 +222,9 @@ export function KnowledgeScreen() {
   // Practice offers only what every selected target on this page supports; the runtime owns the final check.
   const selectedTargets = page?.items.flatMap(item => item.kind === 'target'
     && selection.selected({ kind: 'item', itemId: item.target.summary.itemId }) ? [item.target] : []) ?? [];
-  const practiceOptions = description?.abilities.filter(capability =>
-    selectedTargets.every(target => !!target.main[capability.id])) ?? [];
-  const practiceChoice = practiceOptions.some(option => option.id === practiceCapability) ? practiceCapability : '';
+  const practiceOptions = description?.abilities.filter(ability =>
+    selectedTargets.every(target => !!target.main[ability.id])) ?? [];
+  const practiceChoice = practiceOptions.some(option => option.id === practiceAbility) ? practiceAbility : '';
   const activePreparation = preparation?.phase === 'preparing' || preparation?.phase === 'cancelling';
   // Preparation runs as one long native command. One that this screen did not start (after a reload or remount) is
   // followed to its end as well.
@@ -268,10 +268,10 @@ export function KnowledgeScreen() {
   const practiceControls = <View style={styles.practice(compact)}>
     <View style={styles.practiceChoice(compact)}><Select label={text('practice.title')} value={practiceChoice} disabled={practicePending || !selectedItemCount || !practiceOptions.length}
       options={[{ value: '', label: practiceOptions.length ? text('practice.choose') : text('practice.nothing') },
-        ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
+        ...practiceOptions.map(ability => ({ value: ability.id, label: ability.label }))]}
       onValueChange={value => {
         // A new choice replaces a failed start; Retry only ever resends the choice shown.
-        practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
+        practiceCommand.current = null; setPracticeError(null); setPracticeAbility(value);
       }} /></View>
     <Button label={text('practice.selected')} size="compact"
       accessibilityHint={!selectedItemCount ? text('practice.needsWords') : !practiceChoice ? text('practice.needsChoice') : undefined}
@@ -345,7 +345,7 @@ export function KnowledgeScreen() {
     : progress ? <>{bodyControls}
       {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />
         : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview} onClearSearch={clearSearch}
-          language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
+          language={{ query: collectionQuery, narrowed, abilities: description.abilities }} />
         : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>{text('progress.loading')}</Text></View> : null)}
           {preparationNotice}</>}
     </>

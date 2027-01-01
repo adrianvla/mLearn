@@ -46,7 +46,7 @@ impl Policy {
             bounded(&a.id, 128)?;
             bounded(&a.title, 128)?;
             bounded(&a.key.item_id, 512)?;
-            bounded(&a.key.capability, 512)?;
+            bounded(&a.key.ability, 512)?;
             bounded(&a.phrase, 2048)?;
             bounded(&a.meaning, 4096)?;
             if !ids.insert(&a.id) || !self.required.contains(&a.key.package_id) {

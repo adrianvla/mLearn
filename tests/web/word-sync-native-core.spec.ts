@@ -13,9 +13,9 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
   const itemId = `${packageId}:grammar/past-simple-negative`;
-  const capability = `${packageId}:grammar-form`;
+  const ability = `${packageId}:grammar-form`;
   const query = {
-    packageId, capability,
+    packageId, ability,
     filter: { kind: 'text' as const, text: 'Past simple negative' },
     limit: 4,
   };
@@ -25,11 +25,11 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     await client.installPackage(client.prepareInstall(packageId));
     expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const word = named(packageId, itemId);
-    const link = mainLink(await client.lookUp(word), capability);
+    const link = mainLink(await client.lookUp(word), ability);
     expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
     const items = await client.wordSyncCandidates(query);
     expect(items.map(item => item.itemId)).toEqual([itemId]);
-    expect(items[0]?.capabilities).toEqual([capability]);
+    expect(items[0]?.abilities).toEqual([ability]);
     expect(items[0]?.source).toBeNull();
     const started = (await client.review(client.prepareReviewStart({
       kind: 'word_sync', query, items,
