@@ -508,12 +508,14 @@ fn b01_a_restore_in_the_middle_of_an_import_loses_nothing_of_either_profile() {
     archive(&deck, "deck", 400);
     let (started, wait) = std::sync::mpsc::channel();
     let restored = std::thread::scope(|scope| {
-        let importing = scope.spawn(|| {
-            app.import(&deck, |_| {
+        let (app, deck) = (&app, &deck);
+        // The sender goes with the import: one that ends before its first step fails here, and nobody waits.
+        let importing = scope.spawn(move || {
+            app.import(deck, |_| {
                 started.send(()).ok();
             })
         });
-        wait.recv().unwrap();
+        wait.recv().expect("the import ended before its first step");
         let before = app.items();
         let reply = app.restore(Some(&file));
         let at_once = app.items();
