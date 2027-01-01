@@ -150,10 +150,34 @@ record!(
     }
 );
 
-record!(MixUpGuess {
-    link: LinkEnd,
-    shown: String,
-});
+record!(
+    MixUpGuess {
+        link: LinkEnd,
+        shown: String,
+        /// How it sounds and what it means, where words that are written the same have to be told
+        /// apart.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        sound: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        meaning: Option<String>,
+    }
+);
+
+/// What the language package made of a text the learner typed. The text itself is saved already.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum TypedGuess {
+    /// It is a form of this word and of no other, so it counts until the learner takes that back.
+    Taken { text: String, guess: MixUpGuess },
+    /// It fits several words, or none and is close to these. Only the learner can say which.
+    Offered {
+        text: String,
+        guesses: Vec<MixUpGuess>,
+    },
+}
 
 record!(
     /// "What did you think it was?", about the part that was missed again.
@@ -175,6 +199,12 @@ record!(
         writing: Option<WritingTag>,
         /// At most four, the likeliest mix-up first.
         guesses: Vec<MixUpGuess>,
+        /// The language has a text that something else could be typed in.
+        #[serde(default)]
+        takes_text: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        typed: Option<TypedGuess>,
     }
 );
 
@@ -184,5 +214,7 @@ record!(
 pub enum MixUpAnswer {
     Guess { link: LinkEnd },
     Text { text: String },
+    /// What was typed is none of the words it was taken for.
+    AsWritten,
     Skip,
 }

@@ -8,7 +8,7 @@ use crate::{
     review_receipts::{commit, identity, receipt},
 };
 use mlearn_core::{
-    AttemptQuality, Environment, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
+    AttemptQuality, Environment, MixUpAnswer, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
     ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
@@ -164,6 +164,26 @@ impl ProfileStore {
             return Err(StorageError::Invalid(
                 "Only a miss asks for a mix-up".into(),
             ));
+        }
+        self.review_mutate(command, &[], Some(mix_up), now)
+    }
+
+    /// Saves what the learner typed instead of a guess, and shows what it was taken for or could be.
+    pub fn review_typed(
+        &mut self,
+        command: &ReviewCommand,
+        mix_up: MixUpQuestion,
+        now: i64,
+    ) -> Result<ReviewCommit, StorageError> {
+        let is_text = matches!(
+            command,
+            ReviewCommand::MixUp {
+                answer: MixUpAnswer::Text { .. },
+                ..
+            }
+        );
+        if !is_text || mix_up.typed.is_none() {
+            return Err(StorageError::Invalid("Nothing was typed".into()));
         }
         self.review_mutate(command, &[], Some(mix_up), now)
     }

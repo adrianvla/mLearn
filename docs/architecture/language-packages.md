@@ -5,7 +5,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 ## Building a package
 
 - Write the package in Rust against `crates/language-sdk` and build for `wasm32-unknown-unknown`. `language-plugins/hello` is the minimal example; `language-plugins/english` and `language-plugins/japanese` are complete analyzers.
-- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `1`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value.
+- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `2`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value.
 - Messages are JSON and at most `MAX_MESSAGE_BYTES` (256 KiB). The guest has no filesystem, network, clock or database access; it reads only its declared data through `read_asset`, `read_resource`, `resource_get` and `resource_keys`.
 
 ## Manifest (`plugin.json` plus catalog artifacts)
@@ -17,7 +17,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 | `writing` | The writing of its texts and of `displayName`, as a language tag of at most 35 bytes in its usual capitals (`ja`, `zh-Hant`). The app draws them in the letter shapes of that writing and saves in which shapes a text was shown. `describe` must name the same one. A package without written texts names none in either place. |
 | `letters` | 1–64 sample letters of that writing, no spaces. Required with `writing`, refused without it. Desktop systems count as having a font only if it has all of them, so choose letters that fonts of related languages lack or draw differently. |
 | `version` | 1–128 chars. Learners see the part before `-`/`+`; build metadata after it is not shown. |
-| `abiVersion` | Must be `1`. |
+| `abiVersion` | Must be `2`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
 | `assets` | At most 32 artifacts, each `{path, sha256, byteLength}`; checked on download and on every load. |
 | `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) or `key-value-sqlite-v1` (read-only key/value index). |
@@ -27,7 +27,7 @@ Budgets: code ≤ 4 MiB. With `fresh`, each asset ≤ 8 MiB, each SQLite resourc
 
 ## Calls
 
-A package answers seven calls. The types are in `crates/core/src/package.rs`, helpers for package authors in `crates/language-sdk/src/links.rs`, and what the app keeps of an answer is in [learner-history.md](learner-history.md). The app checks every reply and refuses one that breaks a rule.
+A package answers eight calls. The types are in `crates/core/src/package.rs`, helpers for package authors in `crates/language-sdk/src/links.rs`, and what the app keeps of an answer is in [learner-history.md](learner-history.md). The app checks every reply and refuses one that breaks a rule.
 
 | Call | Question | Answer |
 |---|---|---|
@@ -38,8 +38,9 @@ A package answers seven calls. The types are in `crates/core/src/package.rs`, he
 | `check` | Was this answer right? | A result for each part |
 | `sample` | What could these values be? They come from one field of somebody else's notes | How many can be read as words, as sounds and as running text in this language, and how many of them hardly any other language would write like that |
 | `match` | Which item is each of these notes about? | The one item if that is certain, the meanings that fit, and whether the form, the sound and the meaning are known. If it is not certain, no item |
+| `typed` | Which words could somebody have meant by this text? | Every item the whole text is a form of, or at most three it may be a slip of. Never both |
 
-`language-plugins/tide` is a small invented language without writing that answers the first five. A package without `sample` and `match` works, but notes from another program are not recognised as its language. Packages for text recognition also declare the `image.ocr.*.v1` calls (profile, geometry, recognition, post-processing).
+`language-plugins/tide` is a small invented language without writing that answers the first five. A package without `sample` and `match` works, but notes from another program are not recognised as its language. Without `typed`, what a learner types about a mix-up is kept as it is. Packages for text recognition also declare the `image.ocr.*.v1` calls (profile, geometry, recognition, post-processing).
 
 What a package has to keep to:
 - **A name never changes its meaning and is never used again.** The learner's history is stored under the names of links. They must not depend on array order, labels or the build. If exactly the same thing gets a new name, the new link lists the old one, and its history counts fully.
@@ -54,6 +55,7 @@ What a package has to keep to:
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
 - **A text says whether it is in the language.** `Shown.writing` names the writing of a cue, an option or the end of a link. In the Rust SDK, `written` builds such a text and `shown` builds one that claims nothing, such as a meaning in English. A text of the language built with `shown` still looks right on most screens, but the history does not know in which shapes it was shown. Nothing warns about this.
 - **A channel says what a voice can do with it.** `heard` is `written` for the usual writing, `reading` for how something sounds in a writing that a voice can read aloud, such as kana, and `notation` for signs that are only for the eye, such as IPA. A voice is given the reading, and without one the usual writing. On a channel without `heard` nothing is about sound, so a package that names it nowhere, such as Tide, is offered no voice. A reading above a word, such as furigana, gives away the ends of its links that stand on a `reading` or `notation` channel, and the history keeps that.
+- **`typed` never chooses in silence.** If a text fits two words, both are in `exact`; the app takes a word only if it is alone there, and one press undoes that. A word nobody would think of can be left out: the German package drops one that is met fifty times less than the likeliest, so that *haus* is *Haus* and not also *der Hau*. What only stands for another spelling (*Strasse*, *schoen*, *Tur*, ラーメン in the other kana) is always `close`. `slips` in the Rust SDK finds what is one sign away, except in the first sign. If a search has to end before it found anything, the call fails: that is not the same as nothing being close.
 - Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
 - Unknown namespaced fields are preserved through storage and export but carry no authority.
 - A package that cannot provide something returns an error for that call. It never invents a result.

@@ -39,6 +39,14 @@ impl ProfileStore {
             .collect()
     }
 
+    /// What was asked by a question that this device has opened.
+    pub fn review_admitted(
+        &self,
+        encounter: &ReviewEncounterId,
+    ) -> Result<ReviewAdmission, StorageError> {
+        admission(&self.connection, encounter)
+    }
+
     pub fn review_session(&self, id: &ReviewSessionId) -> Result<ReviewSession, StorageError> {
         let session = session(&self.connection, id)?;
         shown(&self.connection, &self.names, session)

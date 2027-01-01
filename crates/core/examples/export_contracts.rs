@@ -290,6 +290,7 @@ fn main() {
         LearningPause::decl(),
         LearningReport::decl(),
         MixUpGuess::decl(),
+        TypedGuess::decl(),
         ReviewEnd::decl(),
         MixUpQuestion::decl(),
         MixUpAnswer::decl(),

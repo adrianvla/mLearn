@@ -1661,6 +1661,11 @@ fn common_words_are_read_like_all_others() {
         (ENGLISH, "sample", json!({"values": sentences(&english)})),
         (JAPANESE, "match", json!({"notes": japanese.map(|word| note(word, ""))})),
         (JAPANESE, "sample", json!({"values": vec![long.repeat(2); 24]})),
+        // Texts that are no word and begin like as many as possible.
+        (ENGLISH, "typed", json!({"text": "straingtht"})),
+        (ENGLISH, "typed", json!({"text": "sxt"})),
+        (JAPANESE, "typed", json!({"text": "しょうかぬ"})),
+        (JAPANESE, "typed", json!({"text": "こうしょうかいく"})),
     ] {
         let request = json!({"type": "invoke_plugin", "pluginId": package, "capability": call, "input": input});
         let found = reply(&runtime, &request);

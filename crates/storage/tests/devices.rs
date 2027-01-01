@@ -1697,6 +1697,35 @@ fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
     }
 }
 
+#[test]
+fn a_typed_text_reaches_the_other_device_also_after_its_word_was_taken_back() {
+    let (dir, mut a, mut b, peer) = two();
+    let item = admission_for(&mut a, "card", "card");
+    let review = || ReviewMode::Continuous { package_id: None };
+    miss(&mut a, &item, "one", review());
+    let (session, _) = miss(&mut a, &item, "two", review());
+    let guess = MixUpGuess {
+        link: link("taken"),
+        shown: "taken".into(),
+        sound: None,
+        meaning: None,
+    };
+    let typed = TypedGuess::Taken { text: "taken".into(), guess };
+    let question = MixUpQuestion { typed: Some(typed), ..session.mix_up.clone().unwrap() };
+    let say = |session: &ReviewSession, id: &str, answer| ReviewCommand::MixUp {
+        mutation: mutation(session, id),
+        answer,
+    };
+    let text = say(&session, "text", MixUpAnswer::Text { text: "taken".into() });
+    let shown = a.review_typed(&text, question, 103).unwrap().session;
+    a.review_apply(&say(&shown, "back", MixUpAnswer::AsWritten), 104).unwrap();
+    both(&mut a, &mut b, &peer);
+    let there = history(&dir, "b");
+    assert_eq!(history(&dir, "a"), there);
+    let has = |text: &str| there.iter().any(|row| row.contains(text));
+    assert!(has(r#""text":"taken""#) && has(r#""undo""#));
+}
+
 /// A newer version may show help that this one has no name for. What it gave away stands beside it.
 #[test]
 fn help_of_an_unknown_kind_counts_as_help_and_is_passed_on_unchanged() {

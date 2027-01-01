@@ -5,7 +5,7 @@ use crate::{
     items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
-    LinkAsked, ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
+    ChanceBasis, LinkAsked, ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{EventId, Got, Stamp},
 };
 use mlearn_language_host::CodePolicy;
@@ -528,6 +528,32 @@ fn grounds(app: &RuntimeExecutor, link: &LinkEnd) -> (Value, Value) {
     let query = json!({"packageId": TIDE, "links": [{"link": link, "kind": "means"}]});
     let chance = call(app, json!({"type": "link_chances", "query": query}))["chances"][0].clone();
     (chance["basis"].clone(), chance["last"].clone())
+}
+
+/// The first answer about a word that is on no card needs a new brain. Until it is there, the reason
+/// is not ready, and never the one from before.
+#[test]
+fn what_was_just_answered_is_the_reason_or_there_is_none_yet() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let before = learner(&app);
+    let wave = link("wave", "idea");
+    let query = LinkChanceQuery {
+        package_id: TIDE.into(),
+        links: vec![LinkAsked {
+            link: wave.clone(),
+            kind: "means".into(),
+        }],
+    };
+    let basis = |learner: &Learner| {
+        let chances = learner.chances(&query, now_ms()).unwrap();
+        chances.map(|chances| chances[0].basis)
+    };
+    assert_eq!(basis(&before), Some(ChanceBasis::Usual));
+    // Written beside the app, so nobody wakes the worker that makes the new brain.
+    answered(profile.path(), "first", &wave, now_ms() - 1_000, "right");
+    assert_eq!(basis(&before), None);
+    assert_eq!(basis(&learner(&app)), Some(ChanceBasis::Answers));
 }
 
 #[test]

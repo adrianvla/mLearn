@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -253,14 +253,25 @@ function encounter(value: unknown): value is ReviewEncounter {
     ? value.requiredMedia !== null && conditions.delivery !== 'not_required'
     : value.requiredMedia === null && conditions.delivery === 'not_required';
 }
+const guess = (value: unknown): value is MixUpGuess =>
+  record(value, ['link', 'shown', ...present(value, ['sound', 'meaning'])]) && link(value.link) && text(value.shown, 16384)
+    && (value.sound === undefined || text(value.sound, 16384)) && (value.meaning === undefined || text(value.meaning, 16384));
+function typedGuess(value: unknown): value is TypedGuess {
+  if (!object(value) || !text(value.text, 256)) return false;
+  switch (value.kind) {
+    case 'taken': return record(value, ['kind', 'text', 'guess']) && guess(value.guess);
+    case 'offered': return record(value, ['kind', 'text', 'guesses']) && list(value.guesses, 3, guess) && value.guesses.length > 0;
+    default: return false;
+  }
+}
 function mixUp(value: unknown): value is MixUpQuestion {
-  return record(value, ['encounterId', 'link', 'cue', 'guesses', ...present(value, ['writing', 'answer', 'answerWriting'])]) && text(value.encounterId)
+  return record(value, ['encounterId', 'link', 'cue', 'guesses', 'takesText', ...present(value, ['writing', 'answer', 'answerWriting', 'typed'])]) && text(value.encounterId)
+    && typeof value.takesText === 'boolean' && (value.typed === undefined || typedGuess(value.typed))
     && (value.answer === undefined || text(value.answer, 32768))
     && (value.answerWriting === undefined || value.answer !== undefined && written(value.answerWriting))
     && (value.writing === undefined || writing(value.writing)) && link(value.link)
     && text(value.cue, 32768)
-    && list(value.guesses, 4, (guess): guess is MixUpGuess =>
-      record(guess, ['link', 'shown']) && link(guess.link) && text(guess.shown, 16384))
+    && list(value.guesses, 4, guess)
     && value.guesses.length > 0;
 }
 export function isReviewSession(value: unknown): value is ReviewSession {
@@ -373,7 +384,7 @@ export function isReviewCommand(value: unknown): value is ReviewCommand {
     case 'capture_response': return record(value, ['kind', 'mutation', 'encounterId', 'response'])
       && mutation(value.mutation) && text(value.encounterId) && taskResponse(value.response);
     case 'mix_up': return record(value, ['kind', 'mutation', 'answer']) && mutation(value.mutation)
-      && (record(value.answer, ['kind']) && value.answer.kind === 'skip'
+      && (record(value.answer, ['kind']) && member(value.answer.kind, ['skip', 'as_written'])
         || record(value.answer, ['kind', 'link']) && value.answer.kind === 'guess' && link(value.answer.link)
         || record(value.answer, ['kind', 'text']) && value.answer.kind === 'text' && text(value.answer.text, 256));
     case 'submit': case 'correct': return record(value, ['kind', 'mutation', 'response'])

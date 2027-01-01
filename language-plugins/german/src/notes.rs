@@ -20,15 +20,15 @@ const LOOKS: usize = 40;
 const SAME: usize = 6;
 
 /// A word as people write it on a card: *der Tisch, -e*, *Tisch, der*, *sich freuen*.
-struct Written<'a> {
+pub struct Written<'a> {
     /// All of it up to the first note about its forms.
-    whole: &'a str,
+    pub whole: &'a str,
     /// The same without the article or *sich*.
-    bare: &'a str,
-    article: Option<String>,
+    pub bare: &'a str,
+    pub article: Option<String>,
 }
 
-fn written(text: &str) -> Written<'_> {
+pub fn written(text: &str) -> Written<'_> {
     let text = text.trim();
     let (whole, rest) = text.split_once([',', ';', '(']).unwrap_or((text, ""));
     let whole = whole.trim_end();

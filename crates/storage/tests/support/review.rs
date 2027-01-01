@@ -306,3 +306,41 @@ pub fn ability(id: &str, kind: &str, label: &str) -> package::Ability {
         end: history::End::parse("end").unwrap(),
     }
 }
+
+/// Misses a card, and says whether the learner may be asked what they thought it was.
+pub fn miss(
+    store: &mut ProfileStore,
+    item: &ReviewAdmission,
+    id: &str,
+    mode: ReviewMode,
+) -> (ReviewSession, bool) {
+    let session = start(store, id, std::slice::from_ref(item), mode);
+    let session = reveal(store, &session, &format!("{id}-reveal"));
+    let missed = response(&session, Some(AttemptQuality::Missed));
+    let command = ReviewCommand::Submit {
+        mutation: mutation(&session, &format!("{id}-submit")),
+        response: missed.clone(),
+    };
+    let Some(link) = store.review_missed_again(&session, &missed).unwrap() else {
+        return (store.review_apply(&command, 102).unwrap().session, false);
+    };
+    let question = MixUpQuestion {
+        encounter_id: missed.encounter_id,
+        link,
+        cue: "word".into(),
+        answer: None,
+        answer_writing: Vec::new(),
+        guesses: vec![MixUpGuess {
+            link: tested("other", "meaning"),
+            shown: "other".into(),
+            sound: None,
+            meaning: None,
+        }],
+        writing: None,
+        takes_text: true,
+        typed: None,
+    };
+    let asked = store.review_submit_asking(&command, question, 102).unwrap();
+    assert!(asked.session.mix_up.is_some());
+    (asked.session, true)
+}

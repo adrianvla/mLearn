@@ -1,4 +1,4 @@
-//! What a language package tells the app, through seven calls. The core compares the names in
+//! What a language package tells the app, through eight calls. The core compares the names in
 //! it and never looks inside them: no script, no kind of link and no idea of a "word" is built in.
 //!
 //! | Call | Question | Input | Output |
@@ -10,6 +10,7 @@
 //! | `check` | Was this answer right? | [`CheckRequest`] | [`CheckResult`] |
 //! | `sample` | What could these values be? | [`SampleRequest`] | [`SamplePage`] |
 //! | `match` | Which item is this note about? | [`MatchRequest`] | [`MatchPage`] |
+//! | `typed` | Which words could somebody have meant by this? | [`TypedRequest`] | [`TypedPage`] |
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
@@ -33,6 +34,8 @@ pub const MAX_SAMPLE: usize = 24;
 pub const MAX_NOTES: usize = 8;
 pub const MAX_NOTE_BYTES: usize = 512;
 pub const MAX_SAMPLE_BYTES: usize = 6_144;
+/// So many close words are offered for a text that is no word.
+pub const MAX_CLOSE: usize = 3;
 
 macro_rules! record {
     ($(#[$doc:meta])* $name:ident { $($(#[$attr:meta])* $field:ident : $ty:ty),* $(,)? }) => {
@@ -851,6 +854,43 @@ impl MatchPage {
                     && (note.item.is_some() || note.senses.is_empty())
             }),
             "only a note with a known form and sound is certain",
+        )
+    }
+}
+
+// typed
+
+record!(
+    /// What somebody typed. It may be no word, or none of this language.
+    TypedRequest { text: String }
+);
+record!(TypedPage {
+    /// Every item the whole text is a form of, the likeliest first. If several fit, all are here:
+    /// nobody may choose between them in silence.
+    exact: Vec<FoundItem>,
+    /// Only if there is none: what the text may be a slip of, the likeliest first.
+    close: Vec<Dot>,
+});
+
+impl TypedRequest {
+    pub fn check(&self) -> Result<(), Refused> {
+        rule(
+            !self.text.trim().is_empty() && self.text.len() <= MAX_NOTE_BYTES,
+            "a typed text is short",
+        )
+    }
+}
+
+impl TypedPage {
+    pub fn check(&self) -> Result<(), Refused> {
+        rule(self.exact.len() <= MAX_ITEMS, "too many items for a text")?;
+        rule(
+            distinct(self.exact.iter().map(|found| &found.item)) && distinct(&self.close),
+            "an item is named once for a text",
+        )?;
+        rule(
+            self.close.len() <= MAX_CLOSE && (self.exact.is_empty() || self.close.is_empty()),
+            "a few close items are named, and only for a text that is none",
         )
     }
 }

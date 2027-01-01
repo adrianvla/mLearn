@@ -608,7 +608,7 @@ fn place(at: (usize, usize)) -> Result<(u32, u32), String> {
     Ok((number(at.0)?, number(at.1)?))
 }
 
-fn named(line: &Line) -> Result<FoundItem, String> {
+pub fn named(line: &Line) -> Result<FoundItem, String> {
     let names = line.names()?;
     Ok(FoundItem {
         item: names.item.clone(),

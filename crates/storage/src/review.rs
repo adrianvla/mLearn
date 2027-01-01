@@ -328,6 +328,9 @@ impl ProfileStore {
                 "UPDATE review_encounters SET mixed=1 WHERE id=?1",
                 [&asked.encounter_id.0],
             )?;
+            if let Some(TypedGuess::Taken { guess, .. }) = &asked.typed {
+                writing.taken(&asked, guess)?;
+            }
             session.mix_up = Some(asked);
         }
         let result = commit(&tx, command, &session)?;

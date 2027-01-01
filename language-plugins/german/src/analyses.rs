@@ -357,7 +357,7 @@ pub fn same(text: &str, spelling: &str) -> Option<How> {
 }
 
 #[inline(never)]
-fn umlauts(text: &str) -> Option<String> {
+pub fn umlauts(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     let mut changed = false;

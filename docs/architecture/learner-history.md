@@ -48,6 +48,8 @@ or erasing in `edit/1`; hovering in `meeting/1`; pauses in `answer/1`.
   the package through the history to the brain. An event keeps the name of a kind that only a newer
   version knows, and what it gave away counts all the same. In Review only what was there before the answer was
   shown is help. An answer that was shown helps with the same card for an hour.
+- **What a learner typed about a mix-up is two events:** the text, and the word it was taken for. Undoing
+  the second leaves the first.
 - **A recording that was not played to its end** (`cut_short`) is no scaffold, but the answer says as
   little as one with help.
 - **A meeting** lists what was there with its places. Several places are scattered, a
