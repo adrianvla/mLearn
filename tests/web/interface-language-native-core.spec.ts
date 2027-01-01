@@ -30,7 +30,7 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   if (width < 700) { await page.getByRole('combobox', { name: 'Settings section' }).click(); await page.getByRole('option', { name: 'Developer', exact: true }).click(); }
   else await page.getByRole('button', { name: 'Developer', exact: true }).click();
-  await expect(page.getByTestId('interface-texts')).toContainText(/Deutsch\s*[\d,]+ of [\d,]+ missing/);
+  await expect(page.getByTestId('interface-texts')).toContainText(/Deutsch\s*\d+ of \d+ missing/);
   await page.getByRole('switch', { name: 'Long test language', exact: true }).click();
   const long = page.getByRole('switch', { name: lengthened('Long test language'), exact: true });
   await expect(long).toBeChecked();
@@ -64,4 +64,15 @@ test.describe('on a French system', () => {
     await page.getByRole('option', { name: /^français/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   });
+});
+
+test('on a phone long words cut no choice: a segment that has no room takes the next row @settings', async ({ page, nativeCore }) => {
+  await createRuntimeBrowserClient(nativeCore).chooseInterfaceLanguage('xx-long');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings?section=data');
+  for (const format of ['mLearn archive', 'Anki deck', 'Anki collection']) {
+    const label = page.getByRole('button', { name: lengthened(format), exact: true }).getByText(lengthened(format), { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth), format).toBe(true);
+  }
 });

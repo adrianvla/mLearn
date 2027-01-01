@@ -17,8 +17,9 @@ export function SegmentedControl({ value, options, onValueChange }: {
 }
 
 const styles = StyleSheet.create(theme => ({
-  group: { flexDirection: 'row', padding: theme.spacing.tiny, gap: theme.spacing.tiny,
+  group: { flexDirection: 'row', flexWrap: 'wrap', padding: theme.spacing.tiny, gap: theme.spacing.tiny,
     ...surface(theme, 'control', { outline: false }) },
-  // Segments share the track but size to their labels, so a long label never wraps onto a second line.
+  // Segments share the track but size to their labels, so a long label never wraps onto a second line. Where the labels
+  // of a language do not fit beside each other, a segment takes the next row and is not cut.
   segment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
 }));
