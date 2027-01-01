@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { enterSession, followSessionState, leaveSession } from './sessionReads';
 
@@ -16,14 +17,14 @@ export type SharedPlayer = {
 const DRIFT_MS = 1500;
 const PUBLISH_SPACING_MS = 100;
 
-const messages: Readonly<Record<string, string>> = {
-  watch_together_unavailable: 'Watch Together isn’t available here.',
-  watch_together_unreachable: 'Couldn’t reach Watch Together. Try again.',
-  room_not_found: 'No room has this code.',
-  room_full: 'This room is full.',
-  invalid_request: 'Enter the room code you were given.',
+const messages: Readonly<Record<string, Phrase>> = {
+  watch_together_unavailable: text('together.unavailable'),
+  watch_together_unreachable: text('together.unreachable'),
+  room_not_found: text('together.noRoom'),
+  room_full: text('together.full'),
+  invalid_request: text('together.needsCode'),
 };
-function together(cause: unknown, fallback: string): Failure {
+function together(cause: unknown, fallback: Phrase): Failure {
   const mapped = cause instanceof RuntimeError ? messages[cause.code] : undefined;
   return { ...failure(cause, fallback), ...(mapped ? { message: mapped } : {}) };
 }
@@ -84,7 +85,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
     if (!client || !focused) return;
     return followSessionState(client, {
       state: next => { present(next); reconcile(next); },
-      failed: cause => setError(together(cause, 'Watch Together stopped responding.')),
+      failed: cause => setError(together(cause, text('together.stopped'))),
       recovered: () => setError(null),
     });
   }, [client, focused, inSession, present, reconcile]);
@@ -106,7 +107,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
           applied.current = shared.playback ? `${shared.playback.revision}:${shared.playback.own}` : '';
           present(shared);
         } catch (cause) {
-          setError(together(cause, 'Your playback change wasn’t shared. Try again.'));
+          setError(together(cause, text('together.notShared')));
         }
         if (queue.next) await new Promise(resolve => setTimeout(resolve, PUBLISH_SPACING_MS));
       }
@@ -126,7 +127,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
       present(next);
       return next;
     } catch (cause) {
-      setError(together(cause, kind === 'create' ? 'Couldn’t start Watch Together.' : 'Couldn’t join the room.'));
+      setError(together(cause, kind === 'create' ? text('together.notStarted') : text('together.notJoined')));
       return null;
     } finally { setPending(null); }
   }, [client, present]);
@@ -141,7 +142,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
       present(null);
       setNeedsPlay(false);
     } catch (cause) {
-      setError(together(cause, 'Couldn’t leave the room. Try again.'));
+      setError(together(cause, text('together.notLeft')));
     } finally { setPending(null); }
   }, [client, present]);
 

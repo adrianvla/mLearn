@@ -15,6 +15,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { around } from '../meeting';
 import { surface } from '@mlearn/ui/surface';
+import { text } from '@mlearn/texts';
 
 type NearbyWord = {
     readonly id: string;
@@ -107,7 +108,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
             void client.inspectTargets(batch.sourceId, batch.subtitleRevision, batch.packageRevision, missing)
                 .then(value => { if (latest.current === wanted) present(value.items); })
                 .catch((cause: unknown) => {
-                    if (latest.current === wanted) setError(failure(cause, 'Meanings for these words couldn’t be looked up.'));
+                    if (latest.current === wanted) setError(failure(cause, text('watch.meaningsLost')));
                 }).finally(() => { if (latest.current === wanted) setPending(false); });
         }
     }, [client, ready, wanted, asked]);
@@ -138,16 +139,16 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                 ...around({ sound: nearby.result.state === 'available' && !!nearby.result.summary.sound, meaning: true }),
                 initialTargetId: nearby.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
-        } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }
+        } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, text('watch.wordNotOpened'))); }
     }
     // An open translator always says what it is doing, so an empty line never looks like a broken one.
     const waiting = pending || asked !== wanted;
     const empty = !words.length && !waiting && !error;
     return <MediaOverlay testID="nearby-words" variant="words"
-        closeLabel="Hide live word translator" onClose={onClose}>
+        closeLabel={text('watch.hideTranslator')} onClose={onClose}>
         <View style={styles.column}>
             {empty ? <View style={styles.feedback}><Text variant="caption" tone="media" accessibilityLiveRegion="polite">
-                {visible.size ? 'No words to look up in this line.' : 'No subtitle line on screen.'}</Text></View> : null}
+                {visible.size ? text('watch.noWordsInLine') : text('watch.noLine')}</Text></View> : null}
             {shown.map(nearby => nearby.result.state === 'available' ?
                 <View key={nearby.id} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
                     <WordPreview meaning={meaningLine(nearby.result.summary.summary)}
@@ -156,14 +157,14 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                         onActivate={anchor => void inspect(nearby, anchor)} />
                 </View> :
                 <View key={nearby.id} style={styles.feedback}>
-                    <FailureNotice tone="media" message={`No dictionary entry for ${nearby.sourceForm} right now.`} detail={nearby.result.message}>
-                        <Button label="Retry" accessibilityLabel="Retry dictionary entry" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+                    <FailureNotice tone="media" message={text('watch.noEntryFor', { word: nearby.sourceForm })} detail={nearby.result.message}>
+                        <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
                     </FailureNotice>
                 </View>)}
             {waiting && !words.length && !error ? <View style={styles.feedback}>
-                <Text variant="caption" tone="media" accessibilityLiveRegion="polite">Looking up dictionary meanings…</Text></View> : null}
+                <Text variant="caption" tone="media" accessibilityLiveRegion="polite">{text('watch.lookingUp')}</Text></View> : null}
             {error ? <View style={styles.feedback}><FailureNotice tone="media" message={error.message} detail={error.detail}>
-                <Button label="Retry" accessibilityLabel="Retry live word lookup" size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
+                <Button label={text('action.retry')} accessibilityLabel={text('watch.retryLookUp')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
         </View>
     </MediaOverlay>;
 }

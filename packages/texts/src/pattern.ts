@@ -1,6 +1,6 @@
 /** What a variable can be. The type stands in the text, `{count:number}`, and decides how the value is written. `plural` picks
  * the form and writes nothing, for a word whose number stands beside it. */
-export const kinds = ['text', 'number', 'plural', 'numeral', 'tenths', 'percent', 'duration', 'date', 'datetime', 'time', 'clock', 'day', 'month', 'ago', 'list', 'series', 'quote'] as const;
+export const kinds = ['text', 'number', 'plural', 'numeral', 'tenths', 'hundredths', 'percent', 'duration', 'date', 'datetime', 'time', 'clock', 'day', 'month', 'ago', 'list', 'series', 'language', 'quote'] as const;
 export type Kind = typeof kinds[number];
 export type Piece = string | { readonly name: string; readonly kind: Kind };
 export const categories = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;

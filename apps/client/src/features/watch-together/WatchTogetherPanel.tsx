@@ -9,9 +9,10 @@ import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Row } from '@mlearn/ui/layout';
 import type { WatchTogether } from './useWatchTogether';
 import { divider } from '@mlearn/ui/surface';
+import { text, type Phrase } from '@mlearn/texts';
 
 type Tone = 'content' | 'media';
-const people = (count: number) => count <= 1 ? 'Only you so far' : `${count} watching`;
+const people = (count: number): Phrase => count <= 1 ? text('together.onlyYou') : text('together.watching', { count });
 
 function SessionState({ together, sourceId, tone, onGoTo, onOpenCopy }: {
   readonly together: WatchTogether;
@@ -23,23 +24,23 @@ function SessionState({ together, sourceId, tone, onGoTo, onOpenCopy }: {
   const { session, error, pending } = together;
   const buttonVariant = tone === 'media' ? 'media' : 'secondary';
   return <>
-    {session?.connection === 'reconnecting' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">Reconnecting…</Text> : null}
+    {session?.connection === 'reconnecting' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{text('together.reconnecting')}</Text> : null}
     {session?.connection === 'lost' ? <Row>
-      <Text tone={tone} variant="caption" accessibilityRole="alert">The connection to the room was lost.</Text>
-      <Button label="Rejoin" size="compact" variant={buttonVariant} disabled={pending !== null}
+      <Text tone={tone} variant="caption" accessibilityRole="alert">{text('together.lost')}</Text>
+      <Button label={text('together.rejoin')} size="compact" variant={buttonVariant} disabled={pending !== null}
         onPress={() => void together.join(session.roomCode)} />
     </Row> : null}
     {session && session.localSourceId === null ? <Row>
       <Text tone={tone} variant="caption" testID="watch-together-unavailable">
-        {`“${session.source.title}” isn’t in your library. Open your own copy of it to watch together.`}</Text>
-      {onOpenCopy ? <Button label="Open your copy" size="compact" variant={buttonVariant} onPress={onOpenCopy} /> : null}
+        {text('together.notInLibrary', { title: session.source.title })}</Text>
+      {onOpenCopy ? <Button label={text('together.openCopy')} size="compact" variant={buttonVariant} onPress={onOpenCopy} /> : null}
     </Row> : null}
     {session?.localSourceId && session.localSourceId !== sourceId ? <Row>
-      {sourceId ? <Text tone={tone} variant="caption">{`The room is watching “${session.source.title}”.`}</Text> : null}
-      <Button label={`Watch “${session.source.title}”`} size="compact" variant={buttonVariant}
+      {sourceId ? <Text tone={tone} variant="caption">{text('together.roomWatches', { title: session.source.title })}</Text> : null}
+      <Button label={text('together.watchTitle', { title: session.source.title })} size="compact" variant={buttonVariant}
         onPress={() => onGoTo(session.localSourceId ?? '')} />
     </Row> : null}
-    {together.needsPlay ? <Text tone={tone} variant="caption" accessibilityRole="alert">Press Play to catch up with the room.</Text> : null}
+    {together.needsPlay ? <Text tone={tone} variant="caption" accessibilityRole="alert">{text('together.needsPlay')}</Text> : null}
     {error ? <FailureNotice tone={tone === 'media' ? 'media' : undefined} message={error.message} detail={error.detail} /> : null}
   </>;
 }
@@ -58,14 +59,14 @@ export function WatchTogetherPanel({ together, sourceId, copyText, onHide, onGoT
   if (!session) return together.error ? <View style={styles.failure}>
     <FailureNotice tone="media" message={together.error.message} detail={together.error.detail} />
   </View> : null;
-  return <MediaOverlay variant="synchronization" testID="watch-together" closeLabel="Hide Watch Together"
+  return <MediaOverlay variant="synchronization" testID="watch-together" closeLabel={text('together.hide')}
     focusTarget={focusTarget} onClose={onHide} controls={<>
-      <Text tone="media" variant="mediaTitle" muted>Room</Text>
+      <Text tone="media" variant="mediaTitle" muted>{text('together.room')}</Text>
       <Text tone="media" variant="mediaTitle" selectable testID="watch-together-code">{session.roomCode}</Text>
-      <Button label={copied ? 'Copied' : 'Copy code'} size="compact" variant="media" tone="info" surface="media"
+      <Button label={copied ? text('together.copied') : text('together.copyCode')} size="compact" variant="media" tone="info" surface="media"
         onPress={() => void copyText(session.roomCode).then(() => setCopied(true), () => setCopied(false))} />
       <Text tone="media" variant="mediaTitle" testID="watch-together-people">{people(session.participants)}</Text>
-      <Button label="Leave room" size="compact" variant="media" tone="negative" surface="media" disabled={together.pending !== null}
+      <Button label={text('together.leave')} size="compact" variant="media" tone="negative" surface="media" disabled={together.pending !== null}
         onPress={() => void together.leave()} />
     </>}>
     <View style={styles.state}>
@@ -81,15 +82,15 @@ export function JoinWatchTogether({ together, onGoTo }: {
   const [code, setCode] = useState('');
   const session = together.session;
   return <View style={styles.join}>
-    <Text variant="heading" accessibilityRole="header">Watch together</Text>
+    <Text variant="heading" accessibilityRole="header">{text('together.title')}</Text>
     {session ? <Row>
-      <Text>{`Room ${session.roomCode} · ${people(session.participants)}`}</Text>
-      <Button label="Leave room" variant="secondary" tone="negative" disabled={together.pending !== null} onPress={() => void together.leave()} />
+      <Text>{text('together.roomLine', { code: session.roomCode, people: people(session.participants) })}</Text>
+      <Button label={text('together.leave')} variant="secondary" tone="negative" disabled={together.pending !== null} onPress={() => void together.leave()} />
     </Row> : <Row>
-      <View style={styles.code}><TextField label="Room code" value={code} onChangeText={setCode} maxLength={20}
+      <View style={styles.code}><TextField label={text('together.code')} value={code} onChangeText={setCode} maxLength={20}
         autoCapitalize="characters" autoCorrect={false}
         onSubmitEditing={() => { if (code.trim()) void together.join(code).then(joined => { if (joined?.localSourceId) onGoTo(joined.localSourceId); }); }} /></View>
-      <Button label="Join room" variant="secondary" busy={together.pending === 'join'}
+      <Button label={text('together.join')} variant="secondary" busy={together.pending === 'join'}
         disabled={!code.trim() || together.pending !== null}
         onPress={() => void together.join(code).then(joined => { if (joined?.localSourceId) onGoTo(joined.localSourceId); })} />
     </Row>}

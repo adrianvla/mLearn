@@ -14,8 +14,8 @@ export const quote = (text: string, writing: WritingTag | null): Quote => ({ tex
 
 /** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
 export interface Values {
-  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; percent: number; duration: number; date: number; datetime: number;
-  time: number; clock: number; day: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; quote: Quote;
+  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; hundredths: number; percent: number; duration: number; date: number; datetime: number;
+  time: number; clock: number; day: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; language: string; quote: Quote;
 }
 export type Key = keyof Texts;
 type Variables = Readonly<Record<string, Values[Kind]>>;
@@ -48,6 +48,7 @@ function value(language: Language, kind: Kind, filled: Values[Kind] | undefined,
       return format[kind](language, items.map(() => 'x')).flatMap(part => part.type === 'element' ? item(items[at++]!) : plain(part.value));
     }
     case 'plural': return [];
+    case 'language': return plain(format.language(language, filled as string));
     case 'ago': return plain(format.ago(language, filled as number, now));
     default: return plain(format[kind](language, filled as number));
   }

@@ -10,6 +10,7 @@ import '@formatjs/intl-pluralrules/locale-data/ja.js';
 import '@formatjs/intl-pluralrules/locale-data/ru.js';
 import '@formatjs/intl-listformat/polyfill.js';
 import '@formatjs/intl-listformat/locale-data/en.js';
+import '@formatjs/intl-listformat/locale-data/en-GB.js';
 import '@formatjs/intl-listformat/locale-data/de.js';
 import '@formatjs/intl-listformat/locale-data/fr.js';
 import '@formatjs/intl-listformat/locale-data/ja.js';

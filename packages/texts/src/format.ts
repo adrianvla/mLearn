@@ -16,9 +16,10 @@ export const plural = (language: Language, count: number) => keep(language, 'plu
 export const number = (language: Language, value: number) => numbers(language, 'number', {}).format(value);
 /** A number as it is, such as that of a page: 1234 and never 1,234, and every digit after the point. */
 export const numeral = (language: Language, value: number) => numbers(language, 'numeral', { useGrouping: false, maximumFractionDigits: 20 }).format(value);
-/** A measured number with one digit after the point: 2.0. */
-export const tenths = (language: Language, value: number) =>
-  numbers(language, 'tenths', { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+const measured = (name: string, digits: number) => (language: Language, value: number) =>
+  numbers(language, name, { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+/** A measured number with one digit after the point, 2.0, or with two, 2.00. */
+export const tenths = measured('tenths', 1), hundredths = measured('hundredths', 2);
 /** `value` is a share: 0.5 is 50 %. */
 export const percent = (language: Language, value: number) => numbers(language, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value);
 /** A length of time in ms, as a player shows it: 1:05 or 1:02:05. */
@@ -50,14 +51,18 @@ export function ago(language: Language, at: number, now: number, zone?: string):
   const [unit, length] = spans.find(([, least]) => days >= least * (least === 1 ? 1 : 2)) ?? spans[3];
   return keep(language, 'ago', tag => new Intl.RelativeTimeFormat(tag, { numeric: 'auto' })).format(-Math.floor(days / length), unit);
 }
-/** Where the items of a list stand, and what stands between them. */
+/** Where the items of a list stand, and what stands between them. Our English is British: no comma before the "and". */
 export const list = (language: Language, items: readonly string[]) =>
-  keep(language, 'list', tag => new Intl.ListFormat(tag, { style: 'long', type: 'conjunction' })).formatToParts(items);
+  keep(language, 'list', tag => new Intl.ListFormat(tag === 'en' ? 'en-GB' : tag, { style: 'long', type: 'conjunction' })).formatToParts(items);
 /** The same without an "and", where the items only stand beside each other. */
 export const series = (language: Language, items: readonly string[]) =>
   keep(language, 'series', tag => new Intl.ListFormat(tag, { style: 'short', type: 'unit' })).formatToParts(items);
 /** The languages the learner prefers, as this system says. A phone names one. */
 export const systemLanguages = (): readonly string[] => typeof navigator !== 'undefined' && navigator.languages?.length
   ? navigator.languages : [new Intl.DateTimeFormat().resolvedOptions().locale];
+/** The name of a language in the language of the interface, from its code, such as that of a track in a video. */
+export function language(shown: Language, code: string): string {
+  try { return keep(shown, 'language', tag => new Intl.DisplayNames([tag], { type: 'language' })).of(code) ?? code; } catch { return code; }
+}
 /** The name of a language in that language. */
 export const endonym = (tag: string): string => new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;

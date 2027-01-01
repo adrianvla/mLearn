@@ -20,6 +20,8 @@ import { around, reads, type Help } from '../meeting';
 import { tileHelp, cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
+import { text } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 
 
 export function cueTime(milliseconds: number) {
@@ -52,6 +54,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   menuRef?: RefObject<View | null>;
   moreActions?: ComponentProps<typeof Menu>['actions'];
 }>) {
+  const read = useTexts();
   const router = useRouter();
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
@@ -112,7 +115,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       setReturnPosition(value => value ?? previous);
     } catch (cause) {
       if (current.current === identity && generation.current === owner)
-        setNavigationError({ cueIndex, failure: failure(cause, 'This line couldn’t be opened.') });
+        setNavigationError({ cueIndex, failure: failure(cause, text('transcript.lineNotOpened')) });
     } finally {
       if (generation.current === owner) setNavigating(false);
     }
@@ -124,7 +127,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         throw new Error('Playback is not ready. Close Transcript and retry after the video loads.');
       setReturnPosition(null); setNavigationError(null);
     } catch (cause) {
-      setNavigationError({ cueIndex: -1, failure: failure(cause, 'Playback couldn’t return to where you were.') });
+      setNavigationError({ cueIndex: -1, failure: failure(cause, text('transcript.notReturned')) });
     }
   }
   useEffect(() => {
@@ -140,13 +143,13 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     setAnalysisPending(true);
     if (analysed.current !== lines) onAnalysis(null);
     void refreshAnalysis().catch((cause: unknown) => {
-      if (active) setAnalysisError(failure(cause, 'Words in this transcript couldn’t be analyzed.'));
+      if (active) setAnalysisError(failure(cause, text('transcript.analysisLost')));
     }).finally(() => { if (active) setAnalysisPending(false); });
     void client.transcript(source.id, after, query).then(value => {
       if (active && value.sourceId === source.id && value.subtitleRevision === source.subtitleRevision)
         setPage(value);
     }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'The transcript couldn’t be loaded.'));
+      if (active) setError(failure(cause, text('transcript.lost')));
     }).finally(() => { if (active) setPending(false); });
     return () => { active = false; generation.current++; if (current.current === identity) current.current = ''; };
   }, [client, source.id, source.subtitleRevision, source.packageId, source.packageVersion, source.subtitleOffsetMs, open, after, query, reload, onAnalysis]);
@@ -164,7 +167,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
       if (current.current === identity && owner === generation.current)
-        setNavigationError({ cueIndex: cue.index, failure: failure(cause, 'This line couldn’t be opened.') });
+        setNavigationError({ cueIndex: cue.index, failure: failure(cause, text('transcript.lineNotOpened')) });
     }
   }
   const captureCandidates: TextCandidate[] = [];
@@ -202,29 +205,29 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const failing = open && !!(sourceError ?? dictionaryError);
   useEffect(() => { onFailing(failing); return () => onFailing(false); }, [failing, onFailing]);
   const sourceFeedback = <>
-    {pending ? <Text accessibilityLiveRegion="polite">Loading transcript…</Text> : null}
-    {analysisPending ? <Text accessibilityLiveRegion="polite">Analyzing transcript…</Text> : null}
+    {pending ? <Text accessibilityLiveRegion="polite">{text('transcript.loading')}</Text> : null}
+    {analysisPending ? <Text accessibilityLiveRegion="polite">{text('transcript.analyzing')}</Text> : null}
     {sourceError ? <FailureNotice message={sourceError.message} detail={sourceError.detail}>
-      <Button label="Retry" accessibilityLabel="Retry transcript" onPress={() => { onRetry(); setReload(value => value + 1); }} /></FailureNotice> : null}
-    {!pending && !error && page?.cues.length === 0 ? <Text>No matching lines</Text> : null}
+      <Button label={text('action.retry')} accessibilityLabel={text('transcript.retry')} onPress={() => { onRetry(); setReload(value => value + 1); }} /></FailureNotice> : null}
+    {!pending && !error && page?.cues.length === 0 ? <Text>{text('transcript.noMatch')}</Text> : null}
   </>;
   const dictionaryFeedback = <>
-    {dictionaryPending ? <Text variant="caption" accessibilityLiveRegion="polite">Loading dictionary entries…</Text> : null}
+    {dictionaryPending ? <Text variant="caption" accessibilityLiveRegion="polite">{text('transcript.loadingEntries')}</Text> : null}
     {dictionaryError && !sourceError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
-      <Button label="Retry" accessibilityLabel="Retry source dictionary" size="compact" onPress={() => { onRetry(); meanings.retry(); }} /></FailureNotice> : null}
+      <Button label={text('action.retry')} accessibilityLabel={text('transcript.retryEntries')} size="compact" onPress={() => { onRetry(); meanings.retry(); }} /></FailureNotice> : null}
     {dictionaryItems.map(item => item.state === 'unavailable'
       ? <Text key={item.targetId} variant="caption">{item.message}</Text> : null)}
   </>;
   const vocabularyControls = <>
     <Row>
-      <Button label={practice.retry ? 'Retry Practise' : 'Practise'} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
+      <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
         onPress={() => void practice.start()} />
     </Row>
-    <View style={styles.order}><Select label="Word order" size="compact" value={order}
-      options={[{ value: 'subtitle', label: 'Subtitle order' }, { value: 'unknown', label: 'Unknown first' }]}
+    <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}
+      options={[{ value: 'subtitle', label: text('transcript.inSubtitleOrder') }, { value: 'unknown', label: text('reader.unknownFirst') }]}
       onValueChange={value => setOrder(value === 'unknown' ? 'unknown' : 'subtitle')} /></View>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Words shown"><Row>
-      {([['all', 'All'], ['dictionary', 'Dictionary only'], ['hovered', 'Hovered words']] as const).map(([value, label]) =>
+    <View accessibilityRole="radiogroup" accessibilityLabel={read(text('reader.wordsShown'))}><Row>
+      {([['all', text('reader.allWords')], ['dictionary', text('reader.dictionaryOnly')], ['hovered', text('reader.hoveredWords')]] as const).map(([value, label]) =>
         <Button key={value} label={label} variant="pill" tone={filter === value ? 'info' : 'neutral'} size="compact"
           accessibilityRole="radio" accessibilityState={{ checked: filter === value }} onPress={() => setFilter(value)} />)}
     </Row></View>
@@ -233,39 +236,39 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {dictionaryFeedback}
   </>;
   return <View>
-    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label="More" icon="transcript" variant="mediaSelect" selected={open} actions={[
-      { id: 'transcript', label: 'Transcript', current: open && !vocabulary, disabled: !source.subtitleRevision,
+    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label={text('action.more')} icon="transcript" variant="mediaSelect" selected={open} actions={[
+      { id: 'transcript', label: text('transcript.title'), current: open && !vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(false); onOpenChange(true); } },
-      { id: 'vocabulary', label: 'Vocabulary', current: open && vocabulary, disabled: !source.subtitleRevision,
+      { id: 'vocabulary', label: text('reader.vocabulary'), current: open && vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(true); onOpenChange(true); } },
       ...moreActions,
     ]} />
-    <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? 'Vocabulary' : 'Transcript'} presentation="sidebar" modal={false}
-    description={vocabulary && prepared && !sourceError ? dictionaryPending ? 'Loading words…'
-      : dictionaryError ? 'Words unavailable' : `${resolvedCandidates.length} ${resolvedCandidates.length === 1 ? 'word' : 'words'}`
+    <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? text('reader.vocabulary') : text('transcript.title')} presentation="sidebar" modal={false}
+    description={vocabulary && prepared && !sourceError ? dictionaryPending ? text('transcript.loadingWords')
+      : dictionaryError ? text('transcript.wordsUnavailable') : text('reader.words', { count: resolvedCandidates.length })
       : undefined}
     floatingControls={floatingControls}
     focusTarget={() => trigger.current}>
-    {!vocabulary ? <><TextField testID="transcript-search-input" label="Search transcript" variant="search" value={draft} onChangeText={setDraft}
-      help="Matches exact case." maxLength={128} autoCapitalize="none" autoCorrect={false} />
+    {!vocabulary ? <><TextField testID="transcript-search-input" label={text('transcript.search')} variant="search" value={draft} onChangeText={setDraft}
+      help={text('transcript.searchHelp')} maxLength={128} autoCapitalize="none" autoCorrect={false} />
     <Row>
-      <Button label="Search" size="compact" variant="secondary" disabled={pending} onPress={() => {
+      <Button label={text('action.search')} size="compact" variant="secondary" disabled={pending} onPress={() => {
         setPage(null); setAfter(null); setQuery(draft); setReload(value => value + 1);
       }} />
-      <Button label="First page" icon="arrowLeft" iconOnly size="compact" variant="secondary" disabled={pending || after === null}
+      <Button label={text('action.firstPage')} icon="arrowLeft" iconOnly size="compact" variant="secondary" disabled={pending || after === null}
         onPress={() => { setPage(null); setAfter(null); }} />
-      <Button label="Next page" icon="chevronRight" iconOnly size="compact" variant="secondary" disabled={pending || page?.nextIndex == null}
+      <Button label={text('action.nextPage')} icon="chevronRight" iconOnly size="compact" variant="secondary" disabled={pending || page?.nextIndex == null}
         onPress={() => { setAfter(page?.nextIndex ?? null); setPage(null); }} />
     </Row></> : null}
     {returnPosition !== null ? <Row>
-      <Button label="Return to playback position" variant="secondary" size="compact"
+      <Button label={text('transcript.return')} variant="secondary" size="compact"
         disabled={navigating} onPress={returnToPlayback} />
       {navigationError?.cueIndex === -1 ? <FailureNotice message={navigationError.failure.message} detail={navigationError.failure.detail} /> : null}
     </Row> : null}
     {!vocabulary ? sourceFeedback : null}
     {!vocabulary ? page?.cues.map(cue => <View key={cue.index} style={styles.cue}>
       <View style={styles.cueTime}><Button label={cueTime(cue.startMs - source.subtitleOffsetMs)}
-        accessibilityLabel={`Go to cue ${cue.index + 1} at ${cueTime(cue.startMs - source.subtitleOffsetMs)}`}
+        accessibilityLabel={text('watch.goToLine', { line: cue.index + 1, time: cueTime(cue.startMs - source.subtitleOffsetMs) })}
         size="compact" variant="quiet" disabled={navigating} onPress={() => void seek(cue.index)} /></View>
       {navigationError?.cueIndex === cue.index ? <FailureNotice message={navigationError.failure.message} detail={navigationError.failure.detail} /> : null}
       <AnnotatedText rawText={cue.text} variant="body" inspectionMode={source.inspectionTrigger}
