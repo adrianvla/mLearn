@@ -16,6 +16,11 @@ test('a refused file says so plainly, and of our own mistake only its number is 
   const refused = of({ kind: 'refused', why: 'not_importable' });
   assert.match(said(refused.message)!, /^This file can’t be imported\./);
   assert.equal(refused.detail, null);
+  // Where only the screen knows what was tried, its sentence stays and what to do follows.
+  const tried = worded('en', text('exchange.notChecked')).text;
+  assert.equal(said(of({ kind: 'not_ready' }).message), `${tried} mLearn is still preparing it. Try again in a moment.`);
+  assert.equal(said(of({ kind: 'source_missing', part: 'original' }).message), `${tried} Its file is missing or was changed. Open the file again.`);
+  assert.equal(said(of({ kind: 'cancelled' }).message), tried);
   const bug = of({ kind: 'bug', number: 12 });
   assert.equal(said(bug.message), worded('en', text('exchange.notChecked')).text);
   assert.equal(said(bug.detail), 'Failure 12. The log has more under this number.');

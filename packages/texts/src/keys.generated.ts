@@ -630,11 +630,15 @@ export interface Texts {
   readonly 'explanation.writing': Record<never, never>;
   readonly 'facts.line': { readonly facts: Values['facts'] };
   readonly 'failure.busy': Record<never, never>;
+  readonly 'failure.chooseLess': Record<never, never>;
   readonly 'failure.details': Record<never, never>;
   readonly 'failure.noLanguage': Record<never, never>;
   readonly 'failure.noPermission': Record<never, never>;
   readonly 'failure.noSpace': Record<never, never>;
   readonly 'failure.number': { readonly number: Values['number'] };
+  readonly 'failure.openFileAgain': Record<never, never>;
+  readonly 'failure.stillPreparing': Record<never, never>;
+  readonly 'failure.withAdvice': { readonly tried: Values['text']; readonly next: Values['text'] };
   readonly 'file.choose': Record<never, never>;
   readonly 'file.noLines': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;

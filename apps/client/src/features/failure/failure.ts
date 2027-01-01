@@ -63,13 +63,29 @@ function describe(why: Why): Phrase | null {
   }
 }
 
+/** What to do about it, where only the screen can say what happened. It stands after the sentence of the screen. */
+function advice(why: Why): Phrase | null {
+  switch (why.kind) {
+    case 'source_missing': return why.part === 'original' ? text('failure.openFileAgain') : null;
+    case 'not_ready': return text('failure.stillPreparing');
+    case 'too_much': return why.what === 'message' ? text('failure.chooseLess') : null;
+    // The screens that look for a line, a package or others to watch with say themselves what to do.
+    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'no_space':
+    case 'no_permission': case 'refused': case 'bug': return null;
+  }
+}
+const explained = (why: Why, tried: Said): Said => {
+  const next = advice(why);
+  return describe(why) ?? (next ? text('failure.withAdvice', { tried, next }) : tried);
+};
+
 /**
  * What a screen says about a call that did not work. The runtime tells a kind and never a sentence; where the kind says
  * nothing by itself, `message` does. Of our own mistakes only the number is shown, under which the log has the rest.
  */
 export function failure(error: unknown, message: Said): Failure {
   const why = failureOf(error);
-  if (why) return { message: describe(why) ?? message, detail: why.kind === 'bug' ? text('failure.number', { number: why.number }) : null, why };
+  if (why) return { message: explained(why, message), detail: why.kind === 'bug' ? text('failure.number', { number: why.number }) : null, why };
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
   const code = error instanceof RuntimeError ? error.code : null;
   return { message: code === 'busy' ? text('failure.busy') : message, detail: raw ? (code ? `${code}: ${raw}` : raw) : null };
