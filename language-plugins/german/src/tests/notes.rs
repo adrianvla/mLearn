@@ -157,8 +157,8 @@ fn a_typed_text_is_every_word_it_is_a_form_of_or_a_few_close_ones() {
     }
     for respelled in ["uebersetzen", "ubersetzen", "Ubersetzen"] {
         let (exact, close) = typed(respelled);
-        assert_eq!((exact.len(), close.len()), (0, 2), "{respelled}: {close:?}");
-        assert!(close.iter().all(|item| item.starts_with("de:word/übersetzen/")));
+        // It is two words, and one spelling.
+        assert_eq!((exact, close), (vec![], one("de:word/übersetzen/verb/insep")));
     }
     assert_eq!(typed("Abrechnnug"), (vec![], one("de:word/Abrechnung/noun/die")));
     assert_eq!(typed("Regenschirm"), (vec![], vec![]));

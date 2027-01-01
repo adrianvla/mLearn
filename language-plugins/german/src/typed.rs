@@ -131,10 +131,13 @@ pub fn typed(request: &TypedRequest, lexicon: &Lexicon<'_>) -> Result<TypedPage,
         let keys = |prefix: &str, after: Option<&str>, limit| lexicon.keys(prefix, after, limit);
         near = words(lexicon, &slips("form/", &folded, &keys)?)?;
     }
-    for line in near {
-        let item = &line.names()?.item;
-        if page.close.len() < MAX_CLOSE && !page.close.contains(item) {
-            page.close.push(item.clone());
+    // *über* is three words. A learner who wrote *Uber* means the spelling, so the most usual of them
+    // stands for it, and there is room for another one.
+    let mut spelled: Vec<&str> = Vec::new();
+    for line in &near {
+        if page.close.len() < MAX_CLOSE && !spelled.contains(&line.lemma()) {
+            spelled.push(line.lemma());
+            page.close.push(line.names()?.item.clone());
         }
     }
     Ok(page)

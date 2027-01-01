@@ -1,14 +1,12 @@
 /// <reference types="node" />
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { expect, installPackage, test, type NativeCore } from './journeys/fixture';
-import { mainLink, named } from './words';
+import { mainLink, meetWord, named, saveWord } from './words';
 
 const DAY = 86_400_000;
 const german = { package: 'example.german', name: 'german', label: 'Deutsch', words: [['Haltestelle', 'stop'], ['Haltestrecke', 'stopping distance'],
@@ -20,20 +18,9 @@ const languages = [
   { language: 'Deutsch', id: german.package, words: ['Haltestelle', 'Haltestrecke'], exact: ['Straßenbahnhaltestelle', 'Straßenbahnhaltestelle'], slip: ['Handstele', 'Handstelle'], none: 'Regenschirm' },
 ] as const;
 
-async function meet(client: RuntimeClient, file: string, id: string, word: string) {
-  await writeFile(file, `${word}\n`);
-  const opened = await client.openDocument(file, id);
-  const found = (await client.analyzeDocument(opened.source.id, null)).blocks.flatMap(block => block.tokens).flatMap(token => token.candidates);
-  return client.lookUp(named(id, found[0]!.item));
-}
-
 /** Two cards the learner once missed in Review and said to mix up, and a Review that asks what one was taken for. */
 async function mixedUp(client: RuntimeClient, native: NativeCore, id: string, known: readonly Awaited<ReturnType<RuntimeClient['lookUp']>>[]) {
-  for (const one of known) {
-    const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(id), phrase: one.item.shown[0]!.v, targetId: one.item.item,
-      packageRevision: one.packageRevision, meaning: one.item.senses?.[0]?.definitions[0] ?? 'meaning' }));
-    if (saved.status !== 'saved') throw new Error('The card was not saved');
-  }
+  for (const one of known) await saveWord(client, id, one);
   // Review may ask in any direction, so each was missed before and is mixed up.
   const pairs = Object.keys(known[0]!.item.main).filter(ability => known.every(one => one.item.main[ability]))
     .map(ability => known.map(one => mainLink(one, ability)));
@@ -81,7 +68,7 @@ for (const { language, id, words, exact, slip, none } of languages) for (const w
     await installPackage(page, language);
     const client = createRuntimeBrowserClient(nativeCore);
     const known = [];
-    for (const word of words) known.push(await meet(client, info.outputPath('word.txt'), id, word));
+    for (const word of words) known.push(await meetWord(client, info.outputPath('word.txt'), id, word));
     const session = await mixedUp(client, nativeCore, id, known);
     const question = page.getByTestId('review-mix-up'), field = question.getByRole('textbox', { name: 'Something else', exact: true });
     const picture = (name: string) => page.screenshot({ path: info.outputPath(`5-typed-${language.toLowerCase()}-${name}-${width}.png`) });
@@ -131,6 +118,18 @@ for (const { language, id, words, exact, slip, none } of languages) for (const w
     await close.click();
     await expect(question).toHaveCount(0);
     expect(said(nativeCore).at(-1)).toMatchObject({ text: null, counts: true });
+
+    if (id === 'org.mlearn.japanese') {
+      // Three words that sound the same are told apart by how they are usually written.
+      await again();
+      await type('はし');
+      for (const word of ['橋', '端', '箸']) await expect(question.getByRole('button', { name: word, exact: true })).toBeVisible();
+      await expect(question.getByRole('button')).toHaveCount(4);
+      await expect(asWritten).toBeInViewport({ ratio: 1 });
+      await picture('several');
+      await asWritten.click();
+      await expect(question).toHaveCount(0);
+    }
 
     await again();
     await type(none);
