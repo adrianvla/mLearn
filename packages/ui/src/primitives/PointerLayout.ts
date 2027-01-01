@@ -1,8 +1,15 @@
-import { Platform } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
+import { useFormFactor } from './FormFactor';
 
 /** Pointer layouts (web at desktop width) use the dense control heights; touch layouts keep 44 pt targets. */
 export function pointerLayout(touchLayout: boolean) {
   return Platform.OS === 'web' && !touchLayout;
+}
+
+/** A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls. */
+export function useTouchLayout() {
+  const narrow = useWindowDimensions().width < 720;
+  return useFormFactor() !== 'desktop' || narrow;
 }
 
 /** A pointer control painted shorter than the touch target extends its hit box on the one styled element:

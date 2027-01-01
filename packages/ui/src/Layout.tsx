@@ -12,6 +12,7 @@ import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
 import { OnSurface, useGround } from './primitives/Ground';
+import { RowHeight } from './primitives/RowHeight';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
@@ -103,14 +104,16 @@ export function Row({ children, wrap = true, tight = false }: PropsWithChildren<
 }
 /** Keep related setting information and actions together as the row wraps. A result or failure is the
  * `notice`: it takes its own line below, so the control it belongs to stays where it was. */
-export function SettingRow({ label, description, notice, children }: PropsWithChildren<{
+export function SettingRow({ label, description, notice, size = 'regular', children }: PropsWithChildren<{
   readonly label: Said;
   readonly description?: ReactNode;
   readonly notice?: ReactNode;
+  /** How tall its controls are. A narrow panel has compact rows. */
+  readonly size?: 'regular' | 'compact';
 }>) {
   return <View style={styles.setting}>
     <View style={styles.settingLabel}><Text variant="caption">{label}</Text>{description}</View>
-    {children}
+    <RowHeight.Provider value={size}>{children}</RowHeight.Provider>
     {notice ? <View style={styles.settingNotice}>{notice}</View> : null}
   </View>;
 }

@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
-import { Platform, Pressable, View, useWindowDimensions, type PressableProps } from 'react-native';
+import { Platform, Pressable, View, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import { text, type Said } from '@mlearn/texts';
@@ -9,10 +9,11 @@ import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { useGround } from './primitives/Ground';
+import { useTouchLayout } from './primitives/PointerLayout';
+import { useRowHeight } from './primitives/RowHeight';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { chainHandlers, tooltipContent } from './primitives/StylePart';
-import { useFormFactor } from './primitives/FormFactor';
 import { Words, type Learned } from './primitives/Text';
 import type { InWriting } from './primitives/Writing';
 
@@ -55,12 +56,11 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const read = useTexts();
   const { theme } = useUnistyles();
   const surface = useGround();
+  const rowHeight = useRowHeight();
   const variant = drawnAs(asked, surface, size, iconOnly);
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
-  // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.
-  const narrow = useWindowDimensions().width < 720;
-  const touchLayout = useFormFactor() !== 'desktop' || narrow;
+  const touchLayout = useTouchLayout();
   const interaction = useInteractionState(disabled || busy, target);
   const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
@@ -93,7 +93,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       aria-expanded={props['aria-expanded'] ?? state.expanded}
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
-      style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
+      style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition, rowHeight),
         joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, open, extendsHit(variant, size, touchLayout), hovered, pressed, focused, blocked)]}>
       {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop(hovered || pressed || open)} /> : null}
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}

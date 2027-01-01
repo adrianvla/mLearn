@@ -81,7 +81,7 @@ export const layersBackdrop = (variant: ButtonLook, size: ButtonSize, tone: Butt
   variant === 'glass' && !iconOnly && !filled(variant, tone) && extendsHit(variant, size, touchLayout);
 
 export default StyleSheet.create(theme => ({
-  root: (variant: ButtonLook, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: Ground, iconPosition: 'leading' | 'trailing') => {
+  root: (variant: ButtonLook, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: Ground, iconPosition: 'leading' | 'trailing', rowHeight: 'regular' | 'compact' | null) => {
     const transparent = variant === 'capsule' || variant === 'navigation' || variant === 'segment' || variant === 'option' || variant === 'glyph' || variant === 'adjust' || variant === 'dismiss'
       || variant === 'status';
     const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'link' || variant === 'option' || variant === 'glyph' || variant === 'adjust' || variant === 'dismiss'
@@ -91,7 +91,7 @@ export default StyleSheet.create(theme => ({
     const selectedSurface = selected && (variant === 'capsule' || variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const media = surface === 'media';
     const tinted = filled(variant, tone);
-    const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
+    const height = theme.controls.height[touchLayout ? 'touch' : rowHeight ?? (size === 'compact' ? 'compact' : 'regular')];
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
     const radius = variant === 'preview' ? height / 2 : theme.radius;
     // Segments share one track, so their labels keep only a small inset to fit side by side.

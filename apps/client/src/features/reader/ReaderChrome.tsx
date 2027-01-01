@@ -293,7 +293,7 @@ function Stepper({ label, value, display, disabled, decrease, increase, onChange
     readonly increase: { readonly label: Phrase; readonly next: number; readonly allowed: boolean };
     readonly onChange: (value: number) => void;
 }) {
-    return <SettingRow label={label}><Row wrap={false}>
+    return <SettingRow size="compact" label={label}><Row wrap={false}>
         <Button label={decrease.label} icon="minus" iconOnly variant="secondary" size="compact"
             disabled={disabled || !decrease.allowed} onPress={() => onChange(decrease.next)} />
         <Text variant="caption" accessibilityLabel={text('control.labelled', { label, value: String(value) })}>{display}</Text>
@@ -316,11 +316,11 @@ export function ReaderAppearancePanel({ appearance, pages, layoutControls, disab
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
         <PanelHeading title={appearanceLabel} onClose={onClose} />
-        {pages ? <SettingRow label={text('reader.layout')}><Select label={text('reader.textLayout')} size="compact" value={pages.on ? 'pages' : 'scroll'} disabled={disabled || pages.disabled}
+        {pages ? <SettingRow size="compact" label={text('reader.layout')}><Select label={text('reader.textLayout')} size="compact" value={pages.on ? 'pages' : 'scroll'} disabled={disabled || pages.disabled}
             options={[{ value: 'scroll', label: text('reader.scroll') }, { value: 'pages', label: text('reader.pages') }]}
             onValueChange={value => { if ((value === 'pages') !== pages.on) pages.onChange(value === 'pages'); }} /></SettingRow> : null}
         {layoutControls ? <Row><ImageLayoutControls reader={layoutControls} onBeforeAction={() => undefined} /></Row> : null}
-        <SettingRow label={text('reader.font')}><Select label={text('reader.fontLabel')} size="compact" value={appearance.font} disabled={disabled}
+        <SettingRow size="compact" label={text('reader.font')}><Select label={text('reader.fontLabel')} size="compact" value={appearance.font} disabled={disabled}
             options={[{ value: 'source', label: text('reader.fontOfSource') }, { value: 'serif', label: text('reader.serif') }, { value: 'sans', label: text('reader.sansSerif') }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>
         <Stepper label={text('reader.textSize')} value={appearance.fontSize} display={String(appearance.fontSize)} disabled={disabled}
@@ -346,7 +346,7 @@ export function ReaderSourceLanguage({ source, reader }: {
     readonly source: DocumentRecord;
     readonly reader: ReturnType<typeof useReader>;
 }) {
-    return <SettingRow label={text('language.ofSource')}><Select testID="reader-language-select" label={text('language.ofSource')} size="compact"
+    return <SettingRow size="compact" label={text('language.ofSource')}><Select testID="reader-language-select" label={text('language.ofSource')} size="compact"
         value={source.packageId} disabled={reader.pending}
         options={reader.languages.map(plugin => ({ ...languageOption(plugin, text('language.unnamed')),
             testID: `reader-language-${plugin.id}` }))}
