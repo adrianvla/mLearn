@@ -2,6 +2,7 @@
 set -euo pipefail
 device="$1"
 export PATH="$PWD/tests/mobile/ios-driver:$PATH"
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
 mkdir -p test-results/letter-shapes
 {
   maestro --device "$device" test --config tests/mobile/config.yaml -e FONTS=ios \

@@ -22,7 +22,15 @@ name: Letter shapes of each language
       platform: iOS
       visible: "Open"
     commands:
-      - tapOn: "Open"
+      # A slow simulator can lose the tap, and the question would stand over every later flow.
+      - repeat:
+          times: 5
+          while:
+            visible: "Open"
+          commands:
+            - tapOn:
+                text: "Open"
+                optional: true
 - extendedWaitUntil:
     visible:
       id: letter-shapes-ready
