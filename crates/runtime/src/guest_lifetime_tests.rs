@@ -211,8 +211,8 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
     let eventual = worker.join().unwrap();
     drop(response);
     // Then busy is returned without waiting for either occupied owner.
-    assert_eq!(eventual["code"], "busy");
-    assert_eq!(before_release.unwrap()["code"], "busy");
+    assert_eq!(eventual["failure"]["kind"], "busy");
+    assert_eq!(before_release.unwrap()["failure"]["kind"], "busy");
 }
 
 #[test]
@@ -280,18 +280,18 @@ fn total_admission_rejects_a_fourth_call_and_recovers_after_release_and_errors()
     let eventual = worker.join().unwrap();
     drop(response);
     // Then it is rejected before Runtime, and releasing capacity works on every exit path.
-    assert_eq!(eventual["code"], "busy");
-    assert_eq!(before_release.unwrap()["code"], "busy");
+    assert_eq!(eventual["failure"]["kind"], "busy");
+    assert_eq!(before_release.unwrap()["failure"]["kind"], "busy");
     drop(permits.pop());
     for (request, expected) in [
-        ("not-json".to_owned(), "invalid_request"),
+        ("not-json".to_owned(), "declined"),
         (
             json!({"type":"analyze_source","sourceId":"missing","positionMs":0}).to_string(),
-            "operation_failed",
+            "bug",
         ),
     ] {
         let failed: Value = serde_json::from_str(&executor.execute(&request)).unwrap();
-        assert_eq!(failed["code"], expected);
+        assert_eq!(failed["failure"]["kind"], expected);
     }
     let available: Value = serde_json::from_str(
         &executor.execute(

@@ -1,12 +1,13 @@
 import { isFailure, RuntimeError } from '@mlearn/runtime-client';
 
-/** Expo coded exceptions and the desktop's error answers keep what the runtime said about them. */
+/** What the desktop and the modules of the phones refuse, with what the runtime said about it. A phone can only hand on text. */
 export function nativeControlFailure(error: unknown): never {
-  if (error instanceof RuntimeError) throw error;
-  if (typeof error === 'object' && error !== null
-    && 'code' in error && typeof error.code === 'string' && error.code.length > 0 && error.code.length <= 128) {
-    if ('failure' in error && isFailure(error.failure)) throw new RuntimeError(error.code, error.failure.kind, error.failure);
-    if ('message' in error && typeof error.message === 'string' && error.message.length <= 2048) throw new RuntimeError(error.code, error.message);
-  }
+  if (error instanceof RuntimeError || typeof error !== 'object' || error === null) throw error;
+  const told = 'code' in error && error.code === 'failure' && 'message' in error && typeof error.message === 'string' ? read(error.message) : error;
+  if ('failure' in told && isFailure(told.failure)) throw new RuntimeError(told.failure);
   throw error;
+}
+function read(text: string): object {
+  try { const value: unknown = JSON.parse(text); return typeof value === 'object' && value !== null ? value : {}; }
+  catch { return {}; }
 }

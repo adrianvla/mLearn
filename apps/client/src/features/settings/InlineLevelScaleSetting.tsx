@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LevelScale, Request, Snapshot } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failedAs } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { SettingRow } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -61,7 +61,7 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
       await onSaved();
       setPending(null);
     } catch (cause) {
-      if (cause instanceof RuntimeError && (cause.code === 'conflict' || cause.code === 'invalid_settings')) {
+      if (failedAs(cause, 'changed', 'declined')) {
         setPending(null);
         try { await onSaved(); }
         catch (refreshError) {

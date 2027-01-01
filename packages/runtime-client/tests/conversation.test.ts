@@ -17,7 +17,7 @@ const batch: ConversationAnalysisBatch = { conversationId: conversation.id, pack
   packageRevision: revision, messages: [{ messageId: message.id, messageRevision: 1, contentRevision: revision,
     text: message.text, tokens: [{ start: 0, end: 3, text: '猫', candidates: [{ item: 'cat', seen: [], link: 'cat>meaning' }] }, { start: 3, end: 7, text: '🌱', candidates: [] }] }],
   annotations: [{ messageId: message.id, tokenStart: 0, status: 'untracked' }] };
-const protocolError = (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol';
+const protocolError = (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug';
 
 test('character retry preserves the admitted command and rejects another identity', async () => {
   // Given an uncertain transport outcome, not an uncommitted UI-generated person.

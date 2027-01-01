@@ -16,12 +16,12 @@ function identity(command: MaterialBulkStart): readonly unknown[] {
     }
     default: {
       const unexpected: never = command.action;
-      throw new RuntimeError('invalid_request', `Unsupported bulk action: ${String(unexpected)}`);
+      throw new RuntimeError('declined', `Unsupported bulk action: ${String(unexpected)}`);
     }
   }
 }
 export function createMaterialBulkClient(execute: (request: Request) => Promise<Response>, commandId: () => string) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched bulk management receipt.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched bulk management receipt.');
   async function read(command: MaterialBulkCommand) {
     // Admission is a long native call. Its status/cancel/recovery must not join
     // an action queue behind it, and source navigation cannot discard its intent.
@@ -37,11 +37,11 @@ export function createMaterialBulkClient(execute: (request: Request) => Promise<
   return {
     prepareMaterialBulk(selectionId: string, action: MaterialBulkAction): MaterialBulkStart {
       const command = { commandId: commandId(), selectionId, action: structuredClone(action) };
-      if (!isMaterialBulkStart(command)) throw new RuntimeError('invalid_request', 'Bulk edit or selection exceeds its bounds.');
+      if (!isMaterialBulkStart(command)) throw new RuntimeError('declined', 'Bulk edit or selection exceeds its bounds.');
       return command;
     },
     async startMaterialBulk(command: MaterialBulkStart) {
-      if (!isMaterialBulkStart(command)) throw new RuntimeError('invalid_request', 'Bulk edit or selection exceeds its bounds.');
+      if (!isMaterialBulkStart(command)) throw new RuntimeError('declined', 'Bulk edit or selection exceeds its bounds.');
       const status = await control({ kind: 'start', command }, command.commandId);
       if (JSON.stringify(identity(status.command)) !== JSON.stringify(identity(command))) throw malformed();
       return status;

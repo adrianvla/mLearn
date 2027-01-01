@@ -26,7 +26,7 @@ function isSpeechResult(v: unknown): v is SpeechResult {
 }
 
 export function createSpeechClient(request: (request: Request) => Promise<unknown>, identity: () => string) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed speech response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed speech response.');
   async function read(command: SpeechCommand): Promise<SpeechResult> {
     const response = await request({ type: 'speech', command });
     if (!object(response) || response.type !== 'speech' || !isSpeechResult(response.result)) throw malformed();

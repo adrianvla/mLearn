@@ -63,9 +63,9 @@ test('chances come back for exactly the links that were asked', async () => {
   assert.deepEqual(await reply([chance]), [chance]);
   const workedOut = { ...chance, basis: 'worked_out', answers: 0, misses: 0 };
   assert.deepEqual(await reply([workedOut]), [workedOut]);
-  await assert.rejects(reply([{ ...chance, basis: 'guessed' }]), { code: 'protocol' });
+  await assert.rejects(reply([{ ...chance, basis: 'guessed' }]), { failure: { kind: 'bug', number: null } });
   assert.equal(await reply(null), null);
-  await assert.rejects(reply([{ ...chance, link: 'x:b>end' }]), { code: 'protocol' });
-  await assert.rejects(reply([{ ...chance, manages: 1.2 }]), { code: 'protocol' });
-  await assert.rejects(reply([]), { code: 'protocol' });
+  await assert.rejects(reply([{ ...chance, link: 'x:b>end' }]), { failure: { kind: 'bug', number: null } });
+  await assert.rejects(reply([{ ...chance, manages: 1.2 }]), { failure: { kind: 'bug', number: null } });
+  await assert.rejects(reply([]), { failure: { kind: 'bug', number: null } });
 });

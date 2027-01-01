@@ -41,7 +41,7 @@ function EncounterAudio({ ref, encounter, media, mediaId, disabled = false, onDe
       // Recover that interruption before admitting another playback attempt.
       initialDelivery: attempt === 0 || initialDelivery.current === 'started' ? initialDelivery.current : 'pending',
       uri: id => {
-        if (media === null) return Promise.reject(new RuntimeError('unavailable', 'Your audio can’t be played on this device.'));
+        if (media === null) return Promise.reject(new RuntimeError('declined', 'Your audio can’t be played on this device.'));
         return media.uri(id);
       },
       onDelivery: (id, value) => callback.current(id, value),

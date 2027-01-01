@@ -24,13 +24,13 @@ mod document_projection;
 mod document_recovery;
 mod document_transport;
 mod exchange;
-mod files;
 mod exchange_anki;
 mod exchange_archive;
 mod exchange_export;
 mod exchange_source;
 mod exchange_write;
 mod execution;
+mod files;
 mod guest;
 mod guest_gate;
 mod imported;
@@ -74,16 +74,16 @@ mod watch;
 mod watch_together;
 mod watch_together_transport;
 pub use backup::ProfileProblem;
-pub use changes::Changes;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
+pub use changes::Changes;
 pub use execution::RuntimeExecutor;
+pub use log::logged;
 use mlearn_core::PROTOCOL_VERSION;
 use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot, Topic};
 use mlearn_language_host::{CodeOrigin, CodePolicy, CompiledPlugin};
 use mlearn_storage::{ProfileStore, StorageError};
-pub use log::logged;
-pub use operation_leases::BoundedReadError;
+pub use operation_leases::{BoundedReadError, told};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -463,14 +463,7 @@ impl Runtime {
                 let revision = self
                     .store
                     .save_theme(&document, expected_revision, &command_id)
-                    .map_err(|e| {
-                        let code = if matches!(e, StorageError::Conflict) {
-                            "conflict"
-                        } else {
-                            "invalid_settings"
-                        };
-                        Failure::Protocol(code, e.to_string())
-                    })?;
+                    .map_err(execution::declined)?;
                 Ok(Response::Saved { revision })
             }
             Request::SaveInlineLevelScale {
@@ -480,8 +473,7 @@ impl Runtime {
                 command_id,
             } => {
                 if language_default && scale_id.is_some() {
-                    return Err(Failure::Protocol(
-                        "invalid_settings",
+                    return Err(Failure::Declined(
                         "A language default carries no scale".into(),
                     ));
                 }
@@ -495,24 +487,14 @@ impl Runtime {
                         &command_id,
                     )
                 };
-                let revision = saved.map_err(|e| {
-                    Failure::Protocol(
-                        if matches!(e, StorageError::Conflict) {
-                            "conflict"
-                        } else {
-                            "invalid_settings"
-                        },
-                        e.to_string(),
-                    )
-                })?;
+                let revision = saved.map_err(execution::declined)?;
                 Ok(Response::Saved { revision })
             }
             Request::ChooseLearningLanguage { package_id } => {
                 if !self.installed.contains_key(&package_id) {
-                    return Err(Failure::Protocol(
-                        "not_found",
-                        "This language package is not installed".into(),
-                    ));
+                    return Err(Failure::Told(mlearn_core::Failure::Missing {
+                        what: mlearn_core::Thing::Package,
+                    }));
                 }
                 self.store
                     .save_learning_language(&package_id)
@@ -539,16 +521,7 @@ impl Runtime {
                 let revision = self
                     .store
                     .save_star_collapse(collapse, expected_revision, &command_id)
-                    .map_err(|e| {
-                        Failure::Protocol(
-                            if matches!(e, StorageError::Conflict) {
-                                "conflict"
-                            } else {
-                                "invalid_settings"
-                            },
-                            e.to_string(),
-                        )
-                    })?;
+                    .map_err(execution::declined)?;
                 Ok(Response::Saved { revision })
             }
             request @ (Request::MaterialProposals { .. }

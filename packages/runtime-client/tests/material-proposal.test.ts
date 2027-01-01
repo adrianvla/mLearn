@@ -55,7 +55,7 @@ test('proposal packets reject foreign receipts, invalid decisions and unbounded 
     { ...receipt, acceptance: { state: 'saved', materialId: 'material-one', committedRevision: 1, reused: false } },
   ]) {
     response = { type: 'material_proposal_reviewed', receipt: invalid };
-    await assert.rejects(client.suggestMaterial(command), { code: 'protocol' });
+    await assert.rejects(client.suggestMaterial(command), { failure: { kind: 'bug', number: null } });
   }
   const accept = client.prepareMaterialProposalReview(proposal, { kind: 'accept', distinct: false });
   for (const invalid of [
@@ -63,7 +63,7 @@ test('proposal packets reject foreign receipts, invalid decisions and unbounded 
     { ...receipt, proposal: { ...proposal, revision: 2 }, acceptance: { state: 'duplicate', materialIds: ['a', 'a'] } },
   ]) {
     response = { type: 'material_proposal_reviewed', receipt: invalid };
-    await assert.rejects(client.reviewMaterialProposal(accept), { code: 'protocol' });
+    await assert.rejects(client.reviewMaterialProposal(accept), { failure: { kind: 'bug', number: null } });
   }
   for (const items of [
     [proposal, proposal],
@@ -72,7 +72,7 @@ test('proposal packets reject foreign receipts, invalid decisions and unbounded 
     [{ ...proposal, state: { state: 'rejected' } }],
   ]) {
     response = { type: 'material_proposals', page: { items, next: null } };
-    await assert.rejects(client.materialProposals({ after: null, packageId: content.packageId, pendingOnly: true }), { code: 'protocol' });
+    await assert.rejects(client.materialProposals({ after: null, packageId: content.packageId, pendingOnly: true }), { failure: { kind: 'bug', number: null } });
   }
   // Then a matching accepted receipt remains usable without requiring the optional provider.
   const accepted: MaterialProposalReceipt = {

@@ -92,7 +92,7 @@ function response(value: unknown): value is ProposalResponse {
 
 export function createMaterialProposalClient(request: (command: Request) => Promise<unknown>, commandId: () => string,
   control: (command: Request) => Promise<unknown> = request) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched Material proposal response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched Material proposal response.');
   async function read(command: Request) {
     const execute = command.type === 'material_generation' || command.type === 'material_generations'
       || command.type === 'collect_material_generation' ? control : request;
@@ -105,7 +105,7 @@ export function createMaterialProposalClient(request: (command: Request) => Prom
       if (!Number.isInteger(maximum) || maximum < 1 || maximum > 8
         || new TextEncoder().encode(instruction).length > 2048
         || (basis.kind === 'source' ? !isSourceAnchor(basis.source) : !text(basis.material.id) || !revision(basis.material.revision)))
-        throw new RuntimeError('invalid_request', 'Choose source text or existing Material and request 1–8 proposals.');
+        throw new RuntimeError('declined', 'Choose source text or existing Material and request 1–8 proposals.');
       return { commandId: commandId(), basis: structuredClone(basis), instruction, maximum };
     },
     async generateMaterial(command: MaterialGenerationStart) {
@@ -151,7 +151,7 @@ export function createMaterialProposalClient(request: (command: Request) => Prom
     },
     prepareMaterialSuggestion(content: MaterialContent, replaces: MaterialReference | null = null): MaterialSuggestion {
       if (!isMaterialContent(content) || content.attachments.length !== 0 || content.source === null && replaces === null)
-        throw new RuntimeError('invalid_request', 'Choose source text or existing Material for a text proposal.');
+        throw new RuntimeError('declined', 'Choose source text or existing Material for a text proposal.');
       return { commandId: commandId(), content: structuredClone(content), replaces: structuredClone(replaces) };
     },
     async suggestMaterial(command: MaterialSuggestion) {

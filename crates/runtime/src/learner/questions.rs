@@ -2,9 +2,9 @@
 use super::shortlist::{MOST, Short};
 use crate::{
     Installed,
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{LanguageAction, LanguageWork},
-    review::{Asked, storage_failure},
+    review::Asked,
 };
 use mlearn_brain::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
@@ -192,7 +192,7 @@ pub(super) fn asked(
 ) -> Result<Vec<Asked>, Failure> {
     match candidate {
         Candidate::Material { material_id, .. } => {
-            let material = store.material(material_id).map_err(storage_failure)?;
+            let material = store.material(material_id).map_err(declined)?;
             work(package).material_questions(&material)
         }
         Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
@@ -598,7 +598,7 @@ pub(super) fn admission(
 ) -> Result<Option<ReviewAdmission>, Failure> {
     let id = package_of(&subject.candidate);
     if let Some(item) = item_of(&subject.candidate)
-        && store.is_excluded(id, item).map_err(storage_failure)?
+        && store.is_excluded(id, item).map_err(declined)?
     {
         return Ok(None);
     }
@@ -625,7 +625,7 @@ pub(super) fn admission(
             revision,
             ..
         } => {
-            let material = store.material(material_id).map_err(storage_failure)?;
+            let material = store.material(material_id).map_err(declined)?;
             if material.revision != *revision || material.excluded {
                 return Ok(None);
             }

@@ -36,7 +36,7 @@ test('document transport preserves authored partial ruby and rejects split sourc
   response.blocks[0].readings[0].start = 1;
 
   await assert.rejects(client.resumeDocument(expected.source.id),
-    (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+    (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
 });
 
 test('checkpoint admission snapshots its source position and appearance before awaiting transport', { timeout: 5000 }, async () => {
@@ -97,7 +97,7 @@ test('document source return rejects a different original block despite matching
   anchor.locator.blockId = 'same-quotation-in-another-block';
 
   await assert.rejects(client.returnMaterialSource('material'),
-    (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+    (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
 });
 
 function searchFixture() {
@@ -147,13 +147,13 @@ test('document search rejects broadened scope, false progress and forged UTF-8 s
     { ...page, hits: [{ ...hit, anchor: { ...hit.anchor, locator: { ...hit.anchor.locator, selectionStart: 8, selectionEnd: 11 } } }] },
   ]) {
     packet = malformed;
-    await assert.rejects(client.searchDocument(query), { code: 'protocol' });
+    await assert.rejects(client.searchDocument(query), { failure: { kind: 'bug', number: null } });
   }
 
   // Then: even a structurally valid cursor must advance the exact prior continuation.
   const cursor = { identity: 'a'.repeat(64), index: 0, region: 0, offset: 5, unavailable: 0 };
   packet = { ...page, scanned: 0, next: cursor };
-  await assert.rejects(client.searchDocument({ ...query, after: cursor }), { code: 'protocol' });
+  await assert.rejects(client.searchDocument({ ...query, after: cursor }), { failure: { kind: 'bug', number: null } });
 });
 
 test('search admission freezes the query and original cursor before awaiting native transport', { timeout: 5000 }, async () => {
@@ -199,11 +199,11 @@ test('shared source Return preserves the requested anchor and rejects a late rep
   });
   assert.deepEqual((await client.returnSourceAnchor(anchor)).anchor, anchor);
   returned.text = 'Fabricated quotation';
-  await assert.rejects(client.returnSourceAnchor(anchor), { code: 'protocol' });
+  await assert.rejects(client.returnSourceAnchor(anchor), { failure: { kind: 'bug', number: null } });
   returned = structuredClone(anchor);
   hold = true;
   const pending = client.returnSourceAnchor(anchor);
-  const refused = assert.rejects(pending, { code: 'cancelled' });
+  const refused = assert.rejects(pending, { failure: { kind: 'cancelled' } });
   await admitted;
 
   // When: another source replaces the current navigation epoch before delivery.
@@ -235,14 +235,14 @@ test('a held search receipt permits one bounded replacement and cannot block sou
     },
   });
   const first = client.searchDocument(query);
-  const firstCancelled = assert.rejects(first, { code: 'cancelled' });
+  const firstCancelled = assert.rejects(first, { failure: { kind: 'cancelled' } });
   await firstEntered;
   assert.deepEqual(await client.searchDocument(query), page);
   assert.deepEqual(await client.resumeDocument(query.sourceId), window);
   const third = client.searchDocument(query);
-  const thirdCancelled = assert.rejects(third, { code: 'cancelled' });
+  const thirdCancelled = assert.rejects(third, { failure: { kind: 'cancelled' } });
   await thirdEntered;
-  await assert.rejects(client.searchDocument(query), { code: 'busy' });
+  await assert.rejects(client.searchDocument(query), { failure: { kind: 'busy' } });
   await client.cancelSourceOpen();
   release();
   await Promise.all([firstCancelled, thirdCancelled]);

@@ -61,10 +61,10 @@ export function createHost(): Host {
     reload:()=>reloadAppAsync('Profile restored'), documents:{
     supportsFolders:false,
     async pickImages(folder,signal){
-      if(folder)throw new RuntimeError('unavailable','Select image files on this device; folder selection is not supported.');
+      if(folder)throw new RuntimeError('declined','Select image files on this device; folder selection is not supported.');
       const result=await DocumentPicker.getDocumentAsync({type:'image/*',copyToCacheDirectory:false,multiple:true});
       if(result.canceled)return null;
-      if(result.assets.length>128)throw new RuntimeError('invalid_request','Select at most 128 source images.');
+      if(result.assets.length>128)throw new RuntimeError('declined','Select at most 128 source images.');
       const directory=new Directory(Paths.cache,'mlearn-images',randomUUID());directory.create({intermediates:true});
       const paths:string[]=[];
       let total=0;
@@ -77,7 +77,7 @@ export function createHost(): Host {
             if(signal?.aborted)throw new RuntimeError('cancelled','Image selection cancelled.');
             const file=new File(`file://${staged.split('/').map(encodeURIComponent).join('/')}`);
             total+=file.size;
-            if(total>64*1024*1024)throw new RuntimeError('invalid_request','Image collection exceeds its 64 MiB import limit.');
+            if(total>64*1024*1024)throw new RuntimeError('declined','Image collection exceeds its 64 MiB import limit.');
             const page=new Directory(directory,String(index).padStart(4,'0'));page.create();
             const destination=new File(page,asset.name);
             await file.move(destination);

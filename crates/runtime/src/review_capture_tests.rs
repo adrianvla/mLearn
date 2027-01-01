@@ -454,7 +454,7 @@ fn validation_lease_binds_raw_response_and_rejects_foreign_scope() {
         executor.execute_review_validation(&read, &raw),
     ] {
         let value: serde_json::Value = serde_json::from_str(&result).unwrap();
-        assert_eq!(value["code"], "invalid_bounded_read");
+        assert_eq!(value["failure"]["kind"], "declined");
     }
     assert!(matches!(
         executor.cancel_bounded_read(&id),
@@ -516,7 +516,7 @@ fn validation_cancel_before_claim_rejects_late_execution_without_a_capture() {
     let result: serde_json::Value =
         serde_json::from_str(&executor.execute_review_validation(&id, &raw)).unwrap();
     // Then the old identity cannot commit and a fresh reservation safely recovers.
-    assert_eq!(result["code"], "invalid_bounded_read");
+    assert_eq!(result["failure"]["kind"], "declined");
     let unsupported = json!({"type":"review_session","sessionId":session.id}).to_string();
     assert!(matches!(
         executor.begin_review_validation(&unsupported),
@@ -568,7 +568,7 @@ fn validation_cancel_wakes_queued_work_without_unlocking_unrelated_guest() {
         // Then actual drainage acknowledges before the unrelated owner unlocks.
         before_unlock.unwrap().unwrap();
         let result: serde_json::Value = serde_json::from_str(&raw).unwrap();
-        assert_eq!(result["code"], "cancelled");
+        assert_eq!(result["failure"]["kind"], "cancelled");
     });
 }
 
@@ -619,7 +619,7 @@ fn validation_cancel_drains_actual_guest_result_before_capacity_and_retry() {
             executor.cancel_bounded_read(&read),
             Err(crate::BoundedReadError::Busy)
         ));
-        assert_eq!(held.finish()["code"], "cancelled");
+        assert_eq!(held.finish()["failure"]["kind"], "cancelled");
         for _ in 0..2 {
             receipts
                 .recv_timeout(Duration::from_secs(10))
@@ -782,7 +782,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
                 };
                 assert!(matches!(
                     runtime.prepare_review(invalid.clone(), Cancellation::durable()),
-                    Err(Failure::Protocol("invalid_review", _))
+                    Err(Failure::Declined(_))
                 ));
                 assert!(runtime.store.review_receipt(&invalid).unwrap().is_none());
                 assert_eq!(runtime.store.review_session(&session.id).unwrap(), session);
@@ -812,7 +812,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             let invalid = capture(&session, "recall-cannot-validate");
             assert!(matches!(
                 runtime.prepare_review(invalid, Cancellation::durable()),
-                Err(Failure::Protocol("invalid_review", _))
+                Err(Failure::Declined(_))
             ));
         }
         session = execute(

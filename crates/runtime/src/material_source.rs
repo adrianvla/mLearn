@@ -210,10 +210,7 @@ impl Runtime {
         if path.is_some_and(|path| std::path::Path::new(&path).is_file()) {
             Ok(())
         } else {
-            Err(Failure::Protocol(
-                "source_missing",
-                "This source is not on this device".into(),
-            ))
+            Err(Failure::Told(mlearn_core::Failure::NO_SOURCE))
         }
     }
 

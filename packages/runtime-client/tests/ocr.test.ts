@@ -43,7 +43,7 @@ test('Review image Return retains its original region revision rather than accep
   assert.deepEqual(result.anchor, anchor);
   returnedPage = { ...page, ocrRevision: 2 };
   await assert.rejects(client.returnReviewSource('review', 'encounter'),
-    (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+    (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
 });
 
 test('OCR recovery preserves terminal native state and rejects a receipt for different source or provider', async () => {
@@ -67,7 +67,7 @@ test('OCR recovery preserves terminal native state and rejects a receipt for dif
   ]) {
     recovery = invalid;
     await assert.rejects(client.ocrRecovery(request),
-      (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+      (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
   }
 });
 
@@ -80,5 +80,5 @@ test('image Capture accepts exact UTF8 source bytes and rejects a split suppleme
   assert.deepEqual(client.prepareMaterial(content).content.source, anchor);
   assert.throws(() => client.prepareMaterial({ ...content, source: {
     ...anchor, locator: { ...anchor.locator, selectionStart: 1 },
-  } }), (cause: unknown) => cause instanceof RuntimeError && cause.code === 'invalid_request');
+  } }), (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'declined');
 });

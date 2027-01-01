@@ -10,7 +10,9 @@ mod shortlist;
 pub(crate) mod tests;
 
 use crate::{
-    exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, review::storage_failure,
+    exchange_write::now_ms,
+    execution::{Failure, declined},
+    guest_gate::GuestGate,
 };
 use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order};
 use mlearn_core::{
@@ -188,10 +190,7 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub(super) fn getting_ready() -> Failure {
-    Failure::Protocol(
-        "getting_ready",
-        "mLearn is working out what to ask; try again in a moment".into(),
-    )
+    Failure::Told(mlearn_core::Failure::NotReady)
 }
 
 fn fingerprint(map: &Map) -> u64 {
@@ -468,7 +467,7 @@ impl Learner {
             return Ok(0);
         }
         let whole = self.mind().as_ref().map_or(0, |mind| mind.whole);
-        let cards = self.store()?.copied_after(whole).map_err(storage_failure)?;
+        let cards = self.store()?.copied_after(whole).map_err(declined)?;
         if cards > 0 {
             self.wake(None);
         }
@@ -503,7 +502,7 @@ impl Learner {
     }
 
     fn store(&self) -> Result<ProfileStore, Failure> {
-        ProfileStore::open_to_read(&self.0.profile).map_err(storage_failure)
+        ProfileStore::open_to_read(&self.0.profile).map_err(declined)
     }
 
     fn follow(&self) {
@@ -561,20 +560,19 @@ impl Learner {
         let store = self.store()?;
         self.catch_up(&store)?;
         self.define(&store)?;
-        let cache =
-            BrainCache::open(&self.0.cache, &questions::made_by()).map_err(storage_failure)?;
+        let cache = BrainCache::open(&self.0.cache, &questions::made_by()).map_err(declined)?;
         let source = Source {
             store: &store,
             cache: &cache,
             packages,
             gate: &self.0.guest,
         };
-        let history = store.history_mark().map_err(storage_failure)?;
+        let history = store.history_mark().map_err(declined)?;
         let (is_thought, is_waiting) = self.mind().as_ref().map_or((false, false), |mind| {
             let is_whole = mind.mark == history && !mind.has_new && mind.behind.others == 0;
             (is_whole, mind.is_waiting())
         });
-        let mark = store.candidate_mark().map_err(storage_failure)?;
+        let mark = store.candidate_mark().map_err(declined)?;
         let mut now = match reading.take() {
             Some(now)
                 if (is_thought || is_waiting)
@@ -646,7 +644,7 @@ impl Learner {
     /// Builds the brain again where the one in use was told another map or another history. The
     /// old one goes on answering until the new one is there.
     fn think(&self, store: &ProfileStore, askable: &Askable) -> Result<(), Failure> {
-        let mark = store.history_mark().map_err(storage_failure)?;
+        let mark = store.history_mark().map_err(declined)?;
         let renamed = store.renamed_links();
         let print = fingerprint(&askable.map(BTreeMap::new(), renamed.clone()));
         let is_right = self.mind().as_ref().is_some_and(|mind| {
@@ -681,7 +679,7 @@ impl Learner {
     /// Everything the learner did here counts. What was copied or arrived from another device can be
     /// very much and belong before everything else, so in a long history the worker takes it.
     fn catch_up(&self, store: &ProfileStore) -> Result<(), Failure> {
-        let mark = store.history_mark().map_err(storage_failure)?;
+        let mark = store.history_mark().map_err(declined)?;
         loop {
             let known = self.mind().as_ref().map(|mind| {
                 let is_same = mind.mark.is_same_history(&mark);
@@ -821,9 +819,7 @@ impl Learner {
 
     /// What was shown a moment ago, and how long one part of a question takes.
     fn around(&self, store: &ProfileStore, now: i64) -> Result<(BTreeSet<LinkEnd>, f64), Failure> {
-        let shown = store
-            .review_open_cues(now / 1000)
-            .map_err(storage_failure)?;
+        let shown = store.review_open_cues(now / 1000).map_err(declined)?;
         let mut shown: BTreeSet<_> = shown.into_iter().collect();
         let mind = self.mind();
         let Some(mind) = mind.as_ref() else {
@@ -877,7 +873,7 @@ impl Learner {
         may_look: bool,
     ) -> Result<Option<Chosen>, Failure> {
         let mut askable = self.askable();
-        let mark = store.candidate_mark().map_err(storage_failure)?;
+        let mark = store.candidate_mark().map_err(declined)?;
         let mut is_behind = askable.is_partial
             || askable.mark != mark
             || !askable.is_open(now)
@@ -1056,7 +1052,7 @@ impl Learner {
         let store = self.store()?;
         self.catch_up(&store)?;
         let grounds = query.links.iter();
-        let grounds = grounds.map(|asked| store.grounds(&asked.link).map_err(storage_failure));
+        let grounds = grounds.map(|asked| store.grounds(&asked.link).map_err(declined));
         let grounds = grounds.collect::<Result<Vec<_>, _>>()?;
         let is_near = self.askable().is_near;
         let mind = self.mind();

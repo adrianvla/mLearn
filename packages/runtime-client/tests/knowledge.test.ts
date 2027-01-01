@@ -40,10 +40,10 @@ test('evidence of another link and malformed, repeated or unbounded events are r
     { ...page, next: tap.id },
   ]) {
     packet = malformed;
-    await assert.rejects(client.evidence(query), { code: 'protocol' }, JSON.stringify(malformed).slice(0, 160));
+    await assert.rejects(client.evidence(query), { failure: { kind: 'bug', number: null } }, JSON.stringify(malformed).slice(0, 160));
   }
   packet = page;
-  await assert.rejects(client.evidence({ ...query, after: answer.id }), { code: 'protocol' }, 'the next page does not repeat its start');
+  await assert.rejects(client.evidence({ ...query, after: answer.id }), { failure: { kind: 'bug', number: null } }, 'the next page does not repeat its start');
 });
 
 test('evidence keeps the link it was asked for before awaiting a held native receipt', { timeout: 5000 }, async () => {
@@ -77,7 +77,7 @@ test('a late evidence page cannot publish into a replaced source session', { tim
     execute: async () => { entered(); await gate; return JSON.stringify({ type: 'evidence', page }); },
   });
   const pending = client.evidence(query);
-  const cancelled = assert.rejects(pending, { code: 'cancelled' });
+  const cancelled = assert.rejects(pending, { failure: { kind: 'cancelled' } });
   await admitted;
   await client.cancelSourceOpen();
   release();
@@ -106,7 +106,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
   const second = client.evidence(query);
   try {
     await admitted;
-    await assert.rejects(client.evidence(query), { code: 'busy' });
+    await assert.rejects(client.evidence(query), { failure: { kind: 'busy' } });
     assert.deepEqual(await client.lookUp(metItem), knownItem);
   } finally {
     release();

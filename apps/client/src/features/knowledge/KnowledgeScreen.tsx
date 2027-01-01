@@ -10,7 +10,7 @@ import { Select } from '@mlearn/ui/select';
 import { TextField } from '@mlearn/ui/text-field';
 import { Badge } from '@mlearn/ui/badge';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
-import { follow, RuntimeError } from '@mlearn/runtime-client';
+import { failedAs, follow } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { around, lookUpMetText, reads, useMeetings } from '../meeting';
@@ -171,7 +171,7 @@ export function KnowledgeScreen() {
     } catch (cause) {
       if (owner.current !== scope) return;
       // A rejected choice is final: resending it cannot succeed, so the learner changes the choice instead.
-      const rejected = cause instanceof RuntimeError && cause.code === 'invalid_review';
+      const rejected = failedAs(cause, 'declined');
       if (rejected) practiceCommand.current = null;
       setPracticeError(failure(cause, rejected
         ? text('practice.rejected')

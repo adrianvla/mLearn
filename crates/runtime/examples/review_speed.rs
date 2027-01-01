@@ -209,7 +209,7 @@ fn first_question<'a>(app: &'a RuntimeExecutor, id: &str, since: Instant) -> Rev
     let request = json!({"type": "review", "command": {"kind": "start", "start": start}});
     loop {
         let reply = ask(app, &request);
-        if reply["code"] == "getting_ready" {
+        if reply["failure"]["kind"] == "not_ready" {
             println!(
                 "  still getting ready after {:.1} s",
                 since.elapsed().as_secs_f64()

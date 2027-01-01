@@ -65,7 +65,7 @@ fn malformed_requests_have_explicit_errors() {
     let mut runtime =
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
     let reply: serde_json::Value = serde_json::from_str(&runtime.execute("not-json")).unwrap();
-    assert_eq!(reply["code"], "invalid_request");
+    assert_eq!(reply["failure"]["kind"], "declined");
 }
 
 #[test]
@@ -88,11 +88,11 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
     let invalid: serde_json::Value = serde_json::from_str(&runtime.execute(
         r#"{"type":"save_star_collapse","collapse":"unknown","expectedRevision":2,"commandId":"invalid"}"#
     )).unwrap();
-    assert_eq!(invalid["code"], "invalid_request");
+    assert_eq!(invalid["failure"]["kind"], "declined");
     let contradictory: serde_json::Value = serde_json::from_str(&runtime.execute(
         r#"{"type":"save_inline_level_scale","scaleId":"org.example:university","languageDefault":true,"expectedRevision":2,"commandId":"contradictory"}"#
     )).unwrap();
-    assert_eq!(contradictory["code"], "invalid_settings");
+    assert_eq!(contradictory["failure"]["kind"], "declined");
     drop(runtime);
     let mut runtime =
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
@@ -286,7 +286,7 @@ fn the_languages_and_the_page_rail_stay_as_chosen() {
         &mut runtime,
         serde_json::json!({"type":"choose_learning_language","packageId":"org.mlearn.none"}),
     );
-    assert_eq!(unknown["code"], "not_found");
+    assert_eq!(unknown["failure"]["kind"], "missing");
     let kept = view(&mut runtime);
     assert_eq!(kept["learningLanguage"], SECOND);
     assert_eq!(kept["pageRail"], false);

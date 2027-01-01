@@ -296,7 +296,7 @@ fn source_practice_cancellation_rejects_real_guest_publication_and_recovers() {
     let (_, cancelled) =
         with_held_guest(&executor, request.clone(), || executor.cancel_source_open());
     // Then no stale preparation is published, and a fresh bounded operation can reuse the owner.
-    assert_eq!(cancelled["code"], "cancelled", "{cancelled}");
+    assert_eq!(cancelled["failure"]["kind"], "cancelled", "{cancelled}");
     let ticket = executor.begin_bounded_read().unwrap();
     let recovered: Value = serde_json::from_str(
         &executor.execute_bounded_read(&ticket, &serde_json::to_string(&request).unwrap()),
@@ -319,7 +319,7 @@ fn cancelled_document_import_discards_real_parsed_bytes_before_publication_and_r
             .cancellation_handle()
             .fetch_add(1, Ordering::Relaxed);
     });
-    assert_eq!(result["code"], "cancelled");
+    assert_eq!(result["failure"]["kind"], "cancelled");
     let runtime = executor.runtime.lock().unwrap();
     assert!(runtime.store.recent_documents().unwrap().is_empty());
     assert_eq!(
@@ -358,7 +358,7 @@ fn cancelled_image_import_releases_staged_originals_without_replacing_the_librar
             .fetch_add(1, Ordering::Relaxed);
     });
     // Then no original/assets were published, and a fresh action can recover.
-    assert_eq!(result["code"], "cancelled");
+    assert_eq!(result["failure"]["kind"], "cancelled");
     let runtime = executor.runtime.lock().unwrap();
     assert!(runtime.store.recent_documents().unwrap().is_empty());
     assert_eq!(
@@ -421,7 +421,7 @@ fn correction_while_real_ocr_analysis_returns_rejects_stale_publication_and_keep
         },
     );
     // Then stale analysis is neither published nor cached under the new revision.
-    assert_eq!(analyzed["code"], "cancelled");
+    assert_eq!(analyzed["failure"]["kind"], "cancelled");
     let runtime = executor.runtime.lock().unwrap();
     assert!(
         runtime
@@ -720,7 +720,7 @@ fn subtitle_replacement_rejects_the_held_analysis_completion() {
         completed["type"], "error",
         "Replaced source published stale real guest output"
     );
-    assert_eq!(completed["code"], "cancelled");
+    assert_eq!(completed["failure"]["kind"], "cancelled");
     assert!(
         executor.runtime.lock().unwrap().analysis_cache.is_empty(),
         "Rejected completion populated the analysis cache"
@@ -750,7 +750,7 @@ fn timing_change_rejects_held_analysis_without_rewriting_source_coordinates() {
     assert_eq!(changed["window"]["cues"][1]["index"], 20);
     assert_eq!(changed["window"]["cues"][1]["startMs"], 20_000);
     assert_eq!(completed["type"], "error");
-    assert_eq!(completed["code"], "cancelled");
+    assert_eq!(completed["failure"]["kind"], "cancelled");
     assert!(executor.runtime.lock().unwrap().analysis_cache.is_empty());
     let store = ProfileStore::open(&directory.path().join("profile/profile.sqlite3")).unwrap();
     assert_eq!(store.source(&source.id).unwrap().subtitle_offset_ms, 20_000);
@@ -773,7 +773,7 @@ fn explicit_cancellation_rejects_the_held_analysis_without_losing_a_checkpoint()
     );
     // Then cancellation rejects publication but does not discard checkpoints.
     assert_eq!(completed["type"], "error");
-    assert_eq!(completed["code"], "cancelled");
+    assert_eq!(completed["failure"]["kind"], "cancelled");
     assert!(executor.runtime.lock().unwrap().analysis_cache.is_empty());
     let saved: Value = serde_json::from_str(&executor.execute(
         &json!({"type":"save_position","sourceId":source.id,"positionMs":31_789,"durationMs":40_000}).to_string(),

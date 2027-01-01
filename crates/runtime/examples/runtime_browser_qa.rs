@@ -214,7 +214,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     mpsc::TrySendError::Disconnected(invocation) => (
                         invocation,
-                        serde_json::json!({"code":"operation_failed","message":"QA worker disconnected"}),
+                        serde_json::json!({"type":"error","failure":mlearn_runtime::logged("host", "QA worker disconnected")}),
                     ),
                 };
                 reply(&stdout, invocation.id, Err(error))?;

@@ -53,6 +53,11 @@ pub enum Failure {
     Refused {
         why: FileProblem,
     },
+    /// It was not taken, and the same request never will be. What was asked for has to change. The log says under
+    /// this number what was wrong with it.
+    Declined {
+        number: u32,
+    },
     /// Our own mistake. Nobody can act on it, so its sentence is only in the log, under this number.
     Bug {
         number: u32,

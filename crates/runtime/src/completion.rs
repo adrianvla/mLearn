@@ -1,6 +1,6 @@
 use crate::{
     Installed, Runtime,
-    execution::Failure,
+    execution::{Failure, declined},
     guest::{GuestOutput, GuestWork, LanguageAction},
 };
 use mlearn_core::{Request, Response};
@@ -28,10 +28,7 @@ impl Runtime {
             }
             GuestWork::Language(work) => {
                 if let LanguageAction::ReviewCapture { command, .. } = &work.action
-                    && let Some(commit) = self
-                        .store
-                        .review_receipt(command)
-                        .map_err(crate::review::storage_failure)?
+                    && let Some(commit) = self.store.review_receipt(command).map_err(declined)?
                 {
                     return Ok((Response::Review { commit }, None));
                 }
@@ -201,7 +198,7 @@ impl Runtime {
                                 material_id: material.id.clone(),
                                 source: None,
                             }])
-                            .map_err(crate::review::storage_failure)?
+                            .map_err(declined)?
                             .pop()
                             .ok_or_else(|| Failure::Operation("Material is unavailable".into()))?;
                         if current.revision != material.revision {

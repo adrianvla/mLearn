@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AuthoredMediaId, Material, MaterialContent, MaterialCreate, MaterialEdit } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { MaterialMedia } from './MaterialMedia';
 import { MaterialFields } from './MaterialFields';
 import { useAwaitedMedia } from './useAwaitedMedia';
@@ -164,7 +164,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       }
     } catch (cause) {
       if (scope && owner.current === scope) {
-        const conflicted = cause instanceof RuntimeError && cause.code === 'conflict';
+        const conflicted = failedAs(cause, 'changed');
         setError(failure(cause, conflicted ? text('material.changedElsewhere') : text('material.changesNotSaved')));
         setRetry(command);
         setConflict(conflicted);

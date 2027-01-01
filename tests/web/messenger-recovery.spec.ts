@@ -91,7 +91,7 @@ test('a rejected oversized draft can be corrected without replaying the rejected
   });
   await composer.press('Enter');
   const native = JSON.parse((await (await rejected).json()).value);
-  expect(native).toMatchObject({ type: 'error', code: 'invalid_conversation' });
+  expect(native).toMatchObject({ type: 'error', failure: { kind: 'declined' } });
   await expect(page.getByRole('alert').first()).toBeVisible();
   await composer.fill('Recovered draft');
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();

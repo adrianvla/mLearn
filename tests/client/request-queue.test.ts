@@ -55,7 +55,7 @@ test('a read that nobody waits for any more leaves the queue and is never sent',
   const closed = new AbortController();
   const left = Array.from({ length: 7 }, () => client.learning(closed.signal));
   const refused = Promise.allSettled(left);
-  await assert.rejects(client.learning(), { code: 'busy' });
+  await assert.rejects(client.learning(), { failure: { kind: 'busy' } });
   closed.abort();
   const next = client.learning();
   await settled();

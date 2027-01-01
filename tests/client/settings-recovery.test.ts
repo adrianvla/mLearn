@@ -11,7 +11,7 @@ import { failure } from '../../apps/client/src/features/failure/failure';
 import { failureNoticeStub } from './failure-notice-stub';
 
 test('a refused file says so plainly, and of our own mistake only its number is shown', () => {
-  const of = (why: Failure) => failure(new RuntimeError('any', 'The file can\'t be opened', why), text('exchange.notChecked'));
+  const of = (why: Failure) => failure(new RuntimeError(why, 'The file can\'t be opened'), text('exchange.notChecked'));
   const said = (value: Said | null) => value === null ? null : worded('en', value).text;
   const refused = of({ kind: 'refused', why: 'not_importable' });
   assert.match(said(refused.message)!, /^This file can’t be imported\./);
@@ -168,7 +168,7 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
       createBackup: async path => { calls.push('create ' + path.replace(/[0-9-]{10}/, 'DATE')); return { counts, missing: 1 }; },
       checkBackup: async path => {
         calls.push('check ' + path);
-        if (refusal) throw new RuntimeError('any', 'raw reason', refusal);
+        if (refusal) throw new RuntimeError(refusal, 'raw reason');
         return { counts, createdAtMs: 1766486400000 };
       },
       restoreBackup: async path => { calls.push('restore ' + path); return counts; },
@@ -235,7 +235,7 @@ test('cards that could not be read offer Retry only where it can help', { timeou
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
       import { StagedCards } from './apps/client/src/features/exchange/StagedCards';
-      const client = { importedSets: async () => { throw new RuntimeError('any', 'refused', ${JSON.stringify(why)}); }, availablePackages: async () => [] };
+      const client = { importedSets: async () => { throw new RuntimeError(${JSON.stringify(why)}, 'refused'); }, availablePackages: async () => [] };
       createRoot(document.getElementById('root')).render(<StagedCards client={client} source="file" packages={[]} />);
     `);
     try {

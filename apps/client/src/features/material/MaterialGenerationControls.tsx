@@ -5,7 +5,7 @@ import type { GenerationStatus,
   MaterialGenerationBasis, MaterialGenerationPage, MaterialGenerationReport,
 } from '@mlearn/contracts';
 import { useRouter } from 'expo-router';
-import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -99,7 +99,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
       }
     } catch (cause) {
       if (mounted.current && actionOwner.current === actionScope) {
-        if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
+        if (failedAs(cause, 'unreachable')) {
           // Nothing was admitted: there is no job to cancel or recover, and Generate works again once a provider exists.
           uncertain.current = null;
           setNeedsProvider(true); setRetry(null);

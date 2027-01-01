@@ -701,5 +701,19 @@ fn poisoned() -> Failure {
 }
 
 fn provider_failure(error: ProviderError) -> Failure {
-    Failure::Protocol("provider_unavailable", error.to_string())
+    let why = match error {
+        ProviderError::Configuration => mlearn_core::Reach::NoAddress,
+        ProviderError::Rejected(_) | ProviderError::Refused => mlearn_core::Reach::Refuses,
+        ProviderError::Network
+        | ProviderError::Protocol
+        | ProviderError::Limit
+        | ProviderError::Cancelled
+        | ProviderError::Incomplete
+        | ProviderError::Truncated
+        | ProviderError::Tool
+        | ProviderError::Publication(_) => mlearn_core::Reach::Silent,
+    };
+    let service = mlearn_core::Service::Provider;
+    let told = mlearn_core::Failure::Unreachable { service, why };
+    crate::log::because(told, &error.to_string())
 }

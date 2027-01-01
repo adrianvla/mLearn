@@ -22,7 +22,7 @@ impl Asked {
 }
 
 fn unsupported(message: &str) -> Failure {
-    Failure::Protocol("invalid_review", message.into())
+    Failure::Declined(message.into())
 }
 
 fn text(shown: &[Shown]) -> String {

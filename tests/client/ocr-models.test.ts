@@ -51,10 +51,10 @@ test('native OCR host rejects duplicate profiles, inconsistent state and malform
         { ...inventory, models: [{ ...row, profile: { ...row.profile, runtime: { byteLength: -1 } } }] },
     ]) {
         value = invalid;
-        await assert.rejects(host.list(), (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+        await assert.rejects(host.list(), (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
     }
     for (const rawRecognition of [null, [], ['invented array'], '', 'nul\0', 'x'.repeat(32769)]) {
         value = { detectedRegions: 1, rawRecognition, elapsedMs: 1 };
-        await assert.rejects(host.test('profile'), (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+        await assert.rejects(host.test('profile'), (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
     }
 });

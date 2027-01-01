@@ -8,13 +8,13 @@ export function createRuntimeBrowserClient(backend: {
 }) {
   async function stringCommand(command: string, args: Record<string, unknown>) {
     const value = await backend.invoke(command, args).catch(nativeControlFailure);
-    if (typeof value !== 'string') throw new RuntimeError('protocol', 'Malformed native string response.');
+    if (typeof value !== 'string') throw new RuntimeError('bug', 'Malformed native string response.');
     return value;
   }
   async function control(command: string, args: Record<string, unknown>) {
     const value = await backend.invoke(command, args).catch(nativeControlFailure);
     if (value !== null && value !== undefined)
-      throw new RuntimeError('protocol', 'Malformed native control acknowledgement.');
+      throw new RuntimeError('bug', 'Malformed native control acknowledgement.');
   }
   return createRuntimeClient({
     commandId: randomUUID,

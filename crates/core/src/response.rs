@@ -318,8 +318,6 @@ pub enum Response {
     },
     Error {
         failure: crate::Failure,
-        /// Until every place reads the kind.
-        code: String,
     },
 }
 

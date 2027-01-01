@@ -13,7 +13,7 @@ function identity(item: CollectionItemId): string {
     case 'material': return JSON.stringify(['material', item.id]);
     default: {
       const unexpected: never = item;
-      throw new RuntimeError('protocol', `Unsupported selection identity: ${String(unexpected)}`);
+      throw new RuntimeError('bug', `Unsupported selection identity: ${String(unexpected)}`);
     }
   }
 }
@@ -24,10 +24,10 @@ export function createCollectionClient(request: Execute, commandId: () => string
     // Task control must not join the display queue behind its own pending call.
     const response = await execute(command);
     if (!isCollectionResponse(response) || response.type !== 'collection_preparation')
-      throw new RuntimeError('protocol', 'Malformed collection preparation status.');
+      throw new RuntimeError('bug', 'Malformed collection preparation status.');
     if (response.status !== null && expectedId !== null
       && response.status.command.commandId !== expectedId)
-      throw new RuntimeError('protocol', 'Mismatched collection preparation identity.');
+      throw new RuntimeError('bug', 'Mismatched collection preparation identity.');
     return response.status;
   }
   return {
@@ -37,20 +37,20 @@ export function createCollectionClient(request: Execute, commandId: () => string
     async createCollectionSelection(command: CollectionSelectionCreate) {
       const response = await request({ type: 'create_collection_selection', command });
       if (!isCollectionResponse(response) || response.type !== 'collection_selection')
-        throw new RuntimeError('protocol', 'Malformed frozen selection.');
+        throw new RuntimeError('bug', 'Malformed frozen selection.');
       return response.selection;
     },
     async collectionSelection(id: string) {
       const response = await request({ type: 'collection_selection', id });
       if (!isCollectionResponse(response) || response.type !== 'collection_selection'
         || response.selection.id !== id)
-        throw new RuntimeError('protocol', 'Mismatched frozen selection.');
+        throw new RuntimeError('bug', 'Mismatched frozen selection.');
       return response.selection;
     },
     async collectionSelections() {
       const response = await request({ type: 'collection_selections' });
       if (!isCollectionResponse(response) || response.type !== 'collection_selections')
-        throw new RuntimeError('protocol', 'Malformed retained selections.');
+        throw new RuntimeError('bug', 'Malformed retained selections.');
       return response.selections;
     },
     async collectionSelectionMembership(
@@ -66,32 +66,32 @@ export function createCollectionClient(request: Execute, commandId: () => string
       if (!isCollectionResponse(response) || response.type !== 'collection_selection_membership'
         || response.id !== id || response.items.length !== requested.length
         || response.items.some((row, index) => identity(row.item) !== identity(requested[index])))
-        throw new RuntimeError('protocol', 'Mismatched bounded selection membership.');
+        throw new RuntimeError('bug', 'Mismatched bounded selection membership.');
       return response.items;
     },
     async collectionSelectionPage(id: string, after: string | null = null) {
       const response = await request({ type: 'collection_selection_page', id, after });
       if (!isCollectionResponse(response) || response.type !== 'collection_selection_page'
         || response.id !== id)
-        throw new RuntimeError('protocol', 'Malformed frozen selection page.');
+        throw new RuntimeError('bug', 'Malformed frozen selection page.');
       return response.page;
     },
     async releaseCollectionSelection(id: string) {
       const response = await request({ type: 'release_collection_selection', id });
       if (!isCollectionResponse(response) || response.type !== 'collection_selection_released'
         || response.id !== id)
-        throw new RuntimeError('protocol', 'Mismatched selection release.');
+        throw new RuntimeError('bug', 'Mismatched selection release.');
     },
     async collection(query: CollectionQuery, signal?: AbortSignal) {
       const response = await request({ type: 'collection', query }, signal);
       if (!isCollectionResponse(response) || response.type !== 'collection')
-        throw new RuntimeError('protocol', 'Malformed bounded collection.');
+        throw new RuntimeError('bug', 'Malformed bounded collection.');
       return response.result;
     },
     async refreshMaterialCollection(query: CollectionQuery) {
       const response = await request({ type: 'refresh_material_collection', query });
       if (!isCollectionResponse(response) || response.type !== 'collection')
-        throw new RuntimeError('protocol', 'Malformed refreshed Material collection.');
+        throw new RuntimeError('bug', 'Malformed refreshed Material collection.');
       return response.result;
     },
     prepareCollection(packageId: string): CollectionPreparationCommand {
@@ -100,7 +100,7 @@ export function createCollectionClient(request: Execute, commandId: () => string
     async prepareItemList(command: CollectionPreparationCommand) {
       const status = await control({ type: 'prepare_collection', command }, command.commandId);
       if (status === null || status.command.packageId !== command.packageId)
-        throw new RuntimeError('protocol', 'Missing collection preparation receipt.');
+        throw new RuntimeError('bug', 'Missing collection preparation receipt.');
       return status;
     },
     collectionPreparationStatus(commandId: string) {

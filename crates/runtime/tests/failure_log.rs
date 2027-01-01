@@ -58,12 +58,12 @@ fn a_failing_import_leaves_nothing_of_the_learner_in_the_log() {
         let reply = ask(&runtime, &json!({"type": "exchange", "command": command}));
         assert_eq!(reply["type"], "error", "{reply}");
         assert!(!reply.to_string().contains(MARKER), "{reply}");
-        if reply["failure"]["kind"] == "bug" {
-            last = reply["failure"]["number"].clone();
+        if let Some(number) = reply["failure"].get("number") {
+            last = number.clone();
         }
     }
     let text = log(profile.path(), &last);
-    assert!(text.contains(" invalid_request "), "{text}");
+    assert!(text.contains(" declined "), "{text}");
     assert!(!text.contains(MARKER), "{text}");
 
     let saved = work.path().join("backup.zip");

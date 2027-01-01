@@ -3,13 +3,10 @@ use crate::{
     changes::Changes,
     guest::{GuestOutput, GuestWork, Prepared},
     guest_gate::{GuestGate, GuestGuard},
-    log::logged,
+    log::{because, logged, numbered},
     operation_leases::{BoundedReadError, OperationLeases},
 };
-use mlearn_core::{
-    Failure as Told, Limit, Reach, Request, Response, SPEECH_MESSAGE_BYTES, Service, SourcePart,
-    Thing,
-};
+use mlearn_core::{Failure as Told, Limit, Request, Response, SPEECH_MESSAGE_BYTES};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
@@ -33,8 +30,9 @@ pub(super) enum Failure {
     /// The package was asked for more than one call may cost.
     #[error("Plugin exhausted its fuel allowance")]
     Exhausted,
-    #[error("{1}")]
-    Protocol(&'static str, String),
+    /// It was not taken, and the same request never will be.
+    #[error("{0}")]
+    Declined(String),
 }
 impl From<mlearn_core::Failure> for Failure {
     fn from(told: mlearn_core::Failure) -> Self {
@@ -381,8 +379,7 @@ impl RuntimeExecutor {
                         | Request::SearchDocument { .. }
                 )
             {
-                return Err(Failure::Protocol(
-                    "invalid_bounded_read",
+                return Err(Failure::Declined(
                     "Request is not an operation-scoped bounded read".into(),
                 ));
             }
@@ -797,14 +794,14 @@ fn guest_bearing(request: &Request) -> bool {
 }
 pub(super) fn parse(request: &str) -> Result<Request, Failure> {
     let too_large = |limit: usize| {
-        let message = format!("Request exceeds {} KiB", limit / 1024);
-        Failure::Protocol("request_too_large", message)
+        let sentence = format!("Request exceeds {} KiB", limit / 1024);
+        because(TOO_MUCH, &sentence)
     };
     if request.len() > SPEECH_MESSAGE_BYTES {
         return Err(too_large(SPEECH_MESSAGE_BYTES));
     }
-    let parsed: Request = serde_json::from_str(request)
-        .map_err(|e| Failure::Protocol("invalid_request", e.to_string()))?;
+    let parsed: Request =
+        serde_json::from_str(request).map_err(|e| Failure::Declined(e.to_string()))?;
     if request.len() > parsed.byte_limit() {
         return Err(too_large(parsed.byte_limit()));
     }
@@ -815,11 +812,18 @@ pub(super) fn encode(result: Result<Response, Failure>) -> String {
     let encoded =
         serde_json::to_string(&response).expect("Runtime response types are JSON serializable");
     if encoded.len() > response.byte_limit() {
-        let too_large = Failure::Protocol("response_too_large", "The answer is too large".into());
+        let too_large = because(TOO_MUCH, "The answer is too large");
         return serde_json::to_string(&error_response(&too_large))
             .expect("Runtime response types are JSON serializable");
     }
     encoded
+}
+/// What storage did not take is declined. Everything else is what it is everywhere.
+pub(super) fn declined(error: mlearn_storage::StorageError) -> Failure {
+    match error {
+        mlearn_storage::StorageError::Invalid(found) => Failure::Declined(found),
+        error => error.into(),
+    }
 }
 /// Every failure leaves through here. Only what somebody can act on goes to the screen with its values;
 /// the sentence of anything else stays in the log.
@@ -828,79 +832,18 @@ pub(super) fn error_response(error: &Failure) -> Response {
         Failure::Told(told) => told.clone(),
         Failure::Cancelled => Told::Cancelled,
         Failure::Busy => Told::Busy,
-        Failure::Protocol(code, message) => {
-            // Also of what the learner can act on, the log knows more than the screen says.
-            let bug = logged(code, message);
-            coded(code).unwrap_or(bug)
-        }
+        Failure::Declined(sentence) => Told::Declined {
+            number: numbered("declined", sentence),
+        },
         Failure::Operation(sentence) => logged("operation", sentence),
         Failure::Exhausted => logged("exhausted", &error.to_string()),
     };
-    let code = match error {
-        Failure::Protocol(code, _) => code,
-        _ => named(&failure),
-    };
-    Response::Error {
-        code: code.into(),
-        failure,
-    }
+    Response::Error { failure }
 }
 
-/// The codes that are not kinds yet. Each family takes its own out of here.
-fn coded(code: &str) -> Option<Told> {
-    Some(match code {
-        "conflict" => Told::Changed { what: Thing::Saved },
-        "not_found" => Told::Missing {
-            what: Thing::Package,
-        },
-        "party_not_found" => Told::Missing {
-            what: Thing::WatchParty,
-        },
-        "not_in_session" => Told::Missing {
-            what: Thing::Session,
-        },
-        "source_missing" => Told::SourceMissing {
-            part: SourcePart::Original,
-        },
-        "getting_ready" => Told::NotReady,
-        "provider_unavailable" => unreachable(Service::Provider, Reach::Silent),
-        "watch_together_unavailable" => unreachable(Service::WatchTogether, Reach::NotHere),
-        "watch_together_unreachable" => unreachable(Service::WatchTogether, Reach::Silent),
-        "rate_limited" => unreachable(Service::WatchTogether, Reach::TooFast),
-        "party_full" => Told::TooMuch {
-            what: Limit::WatchParty,
-        },
-        "request_too_large" | "response_too_large" => Told::TooMuch {
-            what: Limit::Message,
-        },
-        "cancelled" => Told::Cancelled,
-        "busy" => Told::Busy,
-        _ => return None,
-    })
-}
-
-const fn unreachable(service: Service, why: Reach) -> Told {
-    Told::Unreachable { service, why }
-}
-
-/// What the screens that still ask for a code call a kind.
-const fn named(failure: &Told) -> &'static str {
-    match failure {
-        Told::Busy => "busy",
-        Told::Cancelled => "cancelled",
-        Told::Changed { .. } => "conflict",
-        Told::Missing { .. } => "not_found",
-        Told::SourceMissing { .. } => "source_missing",
-        Told::NotReady => "getting_ready",
-        Told::NeedsSetup { .. } => "needs_setup",
-        Told::Unreachable { .. } => "unreachable",
-        Told::TooMuch { .. } | Told::TooLarge { .. } | Told::TooMany { .. } => "too_much",
-        Told::NoSpace => "no_space",
-        Told::NoPermission => "no_permission",
-        Told::Refused { .. } => "refused",
-        Told::Bug { .. } => "operation_failed",
-    }
-}
+const TOO_MUCH: Told = Told::TooMuch {
+    what: Limit::Message,
+};
 
 #[cfg(test)]
 #[path = "bounded_read_tests.rs"]

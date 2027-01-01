@@ -17,7 +17,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -397,7 +397,7 @@ function WatchWorkspace() {
                 setMomentError(null);
             }
         }).catch(e => {
-            if (active && current?.isCurrent() && e.code !== 'cancelled')
+            if (active && current?.isCurrent() && !failedAs(e, 'cancelled'))
                 setMomentError(failure(e, text('watch.momentLost')));
         });
         return () => { active = false; };
@@ -416,7 +416,7 @@ function WatchWorkspace() {
                 setAnalysisError(null);
             }
         }).catch(e => {
-            if (active && current?.isCurrent() && e.code !== 'cancelled') {
+            if (active && current?.isCurrent() && !failedAs(e, 'cancelled')) {
                 // Words that were found in these subtitles are still right.
                 setBatch(kept => kept && isAnalysisOf(kept, source) ? kept : null);
                 setAnalysisError(failure(e, text('watch.analysisLost')));

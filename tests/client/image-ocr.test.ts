@@ -39,7 +39,7 @@ test('recognition for a different original page is rejected rather than displaye
     const native = host({ recognize: async () => ({ type: 'ocr_page', page: { ...page, resourceId: 'page-1' } }) });
     // When it crosses the selected page boundary, then publication fails explicitly.
     await assert.rejects(native.recognize(request),
-        (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+        (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
 });
 
 test('cancellation racing native reservation drains that reservation without publishing a result', { timeout: 5000 }, async () => {
@@ -63,7 +63,7 @@ test('cancellation racing native reservation drains that reservation without pub
     const controller = new AbortController();
     const pending = native.recognize(request, controller.signal);
     const rejection = assert.rejects(pending,
-        (cause: unknown) => cause instanceof RuntimeError && cause.code === 'cancelled');
+        (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'cancelled');
     // When cancellation occurs before reservation's reply, then completion is rejected
     // and the native owner is available rather than leaking a reserved request.
     await enteredNative;
@@ -101,12 +101,12 @@ test('source display forwards the original crop and rejects non-raster or unboun
     assert.equal(await native.uri(page.sourceId, page.resourceId, crop), uri);
     assert.deepEqual(observed, [[page.sourceId, page.resourceId, crop]]);
     await assert.rejects(native.uri(page.sourceId, page.resourceId, { ...crop, width: 1 }),
-        (cause: unknown) => cause instanceof RuntimeError && cause.code === 'invalid_request');
+        (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'declined');
     assert.equal(observed.length, 1);
     for (const invalid of ['https://outside.invalid/image.png', 'data:image/svg+xml,<svg/>',
         'data:image/png;base64,', 'data:image/png;base64,' + 'A'.repeat(8 * 1024 * 1024)]) {
         await assert.rejects(host({ uri: async () => invalid }).uri(page.sourceId, page.resourceId),
-            (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
+            (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
     }
 });
 

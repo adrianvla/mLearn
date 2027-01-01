@@ -1,21 +1,12 @@
 use crate::{
     Runtime,
     analysis::{AnalysisInput, AnalysisSource},
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{LanguageAction, Prepared},
 };
 use mlearn_core::*;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-
-fn conversation_failure(error: mlearn_storage::StorageError) -> Failure {
-    let code = if matches!(error, mlearn_storage::StorageError::Conflict) {
-        "conflict"
-    } else {
-        "invalid_conversation"
-    };
-    Failure::Protocol(code, error.to_string())
-}
 
 #[cfg(test)]
 #[path = "conversation_tests.rs"]
@@ -115,7 +106,7 @@ impl Runtime {
         }
         self.store
             .conversation_command(command, credential_ready)
-            .map_err(conversation_failure)
+            .map_err(declined)
     }
 
     fn save_character_picture(
@@ -124,27 +115,25 @@ impl Runtime {
         import: &MaterialMediaImport,
     ) -> Result<ConversationResult, Failure> {
         if import.kind != MaterialMediaKind::Image {
-            return Err(Failure::Protocol(
-                "invalid_conversation",
+            return Err(Failure::Declined(
                 "A contact picture must be an image".into(),
             ));
         }
         let prepared = self
             .prepare_media_files(std::slice::from_ref(import))
             .map_err(|error| match error {
-                Failure::Operation(message) => Failure::Protocol("invalid_conversation", message),
+                Failure::Operation(message) => Failure::Declined(message),
                 error => error,
             })?;
         let picture = &prepared.media[0].media;
         let result = if u64::from(picture.byte_length) > CHARACTER_PICTURE_BYTES {
-            Err(Failure::Protocol(
-                "invalid_conversation",
+            Err(Failure::Declined(
                 "A contact picture may be at most 8 MiB".into(),
             ))
         } else {
             self.store
                 .save_character_picture(command, picture)
-                .map_err(conversation_failure)
+                .map_err(declined)
         };
         self.finish_media_write(prepared, result)
     }

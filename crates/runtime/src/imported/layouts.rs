@@ -67,7 +67,7 @@ impl std::ops::Deref for Layout {
 pub(crate) type Layouts = BTreeMap<LayoutKey, Layout>;
 
 pub(super) fn refused(message: &str) -> Failure {
-    Failure::Protocol("invalid_exchange", message.into())
+    Failure::Declined(message.into())
 }
 
 impl Layout {

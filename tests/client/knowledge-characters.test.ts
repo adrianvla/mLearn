@@ -101,7 +101,7 @@ function bundleKnowledgeScreen() {
                     prepareReviewStart: mode => ({ commandId: 'practice-' + window.reviews.length, mode }),
                     review: async command => {
                       window.reviews.push(command);
-                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested ability');
+                      throw new RuntimeError('declined', 'Canonical Practice omitted a requested ability');
                     },
                     collection: async query => {
                       window.requests.push(query);

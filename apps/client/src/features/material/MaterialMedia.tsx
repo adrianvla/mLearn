@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AuthoredMediaId, Material, MaterialAttachment, MaterialMediaKind, MediaCaptureRequest, SourceAnchor } from '@mlearn/contracts';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failedAs } from '@mlearn/runtime-client';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
 import { Badge } from '@mlearn/ui/badge';
@@ -127,7 +127,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       setNotice(text('media.added', { file: result.file.name }));
     } catch (cause) {
       if (owner.current) {
-        if (cause instanceof RuntimeError && cause.code === 'cancelled') setNotice(text('media.captureCancelled'));
+        if (failedAs(cause, 'cancelled')) setNotice(text('media.captureCancelled'));
         else {
           setError(failure(cause, text('media.notCaptured')));
           setCaptureRetry(asked);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SpeechSettings } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { SettingField } from '@mlearn/ui/text-field';
@@ -68,7 +68,7 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
     }, (cause: unknown) => {
       if (!alive.current) return;
       // Rejections before admission release the command; an unknown outcome keeps it for an exact retry.
-      const rejected = cause instanceof RuntimeError && (cause.code === 'invalid_speech' || cause.code === 'conflict');
+      const rejected = failedAs(cause, 'declined', 'changed');
       if (rejected) setPending(null);
       setError({ target: 'save', failure: failure(cause, rejected
         ? text('voice.rejected')

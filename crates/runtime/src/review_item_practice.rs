@@ -11,13 +11,12 @@ impl Runtime {
     ) -> Result<(), Failure> {
         self.store
             .review_practice_items(items, scaffolds)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         for item in items {
             if let Some(anchor) = &item.source {
                 self.validate_capture_source(anchor)?;
                 if anchor.package_id != item.package_id {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Practice source belongs to another package".into(),
                     ));
                 }
@@ -37,7 +36,7 @@ impl ReviewWork {
     ) -> Result<Vec<ReviewAdmission>, Failure> {
         store
             .review_practice_items(items, scaffolds)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         let mut admissions = Vec::new();
         for (index, item) in items.iter().enumerate() {
             let package = self.packages.get(&item.package_id).ok_or_else(|| {
@@ -48,8 +47,7 @@ impl ReviewWork {
             })?;
             let revision = package.revision()?;
             if revision != item.package_revision {
-                return Err(Failure::Protocol(
-                    "invalid_review",
+                return Err(Failure::Declined(
                     "Selected item package revision or ability is unavailable".into(),
                 ));
             }

@@ -54,7 +54,7 @@ test('cancellation rejects obsolete analysis without discarding an admitted chec
  });
  const checkpoint=client.savePosition('old',0,30000);await started;
  const obsolete=client.analyzeSource('old',0);
- const rejected=assert.rejects(obsolete,{code:'cancelled'});
+ const rejected=assert.rejects(obsolete,{ failure: { kind: 'cancelled' } });
  await client.cancelSourceOpen();release();
  await checkpoint;await rejected;
  assert.equal((await client.analyzeSource('new',0)).sourceId,'new');
@@ -76,7 +76,7 @@ test('source and transcript display work share the latest desired read without b
  }});
  const first=client.analyzeSource('source',0);await started;
  const second=client.analyzeTranscript('source',null,'came');
- const superseded=assert.rejects(second,{code:'cancelled'});
+ const superseded=assert.rejects(second,{ failure: { kind: 'cancelled' } });
  const latest=client.analyzeSource('source',4000);
  try{await client.savePosition('source',4000,30000);await superseded;assert.deepEqual(positions,[0]);}
  finally{release();}
@@ -109,7 +109,7 @@ test('source cancellation drops queued Inspector lookups without dropping durabl
   }});
   const checkpoint=client.savePosition('source',4000,30000);await started;
   const obsolete=lookup(client);
-  const rejected=assert.rejects(obsolete,{code:'cancelled'});
+  const rejected=assert.rejects(obsolete,{ failure: { kind: 'cancelled' } });
   try{await client.cancelSourceOpen();}finally{release();}
   await checkpoint;await rejected;
   assert.deepEqual(admitted,['save_position']);
@@ -156,8 +156,8 @@ test('dictionary batches reject mismatched source and target identities',async()
  const client=createRuntimeClient({commandId:()=> 'dictionary',execute:async()=>JSON.stringify({type:'dictionary',
   batch:{sourceId:'source',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:revision,
    items:[{state:'unavailable',itemId:'other',message:'Unavailable'}]}})});
- await assert.rejects(client.inspectItems('source','r',revision,[{item:'target',seen:[],link:null}]),{code:'protocol'});
- await assert.rejects(client.inspectItems('replacement','r',revision,[{item:'other',seen:[],link:null}]),{code:'protocol'});
+ await assert.rejects(client.inspectItems('source','r',revision,[{item:'target',seen:[],link:null}]),{ failure: { kind: 'bug', number: null } });
+ await assert.rejects(client.inspectItems('replacement','r',revision,[{item:'other',seen:[],link:null}]),{ failure: { kind: 'bug', number: null } });
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
  const token={start:0,end:12,text:'a(reading)',candidates:[{item:'t',seen:[],link:null}],nearbyMeaning:false,

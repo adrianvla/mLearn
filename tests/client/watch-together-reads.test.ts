@@ -39,7 +39,7 @@ test('no session state is read before the learner creates or joins a party', asy
 
 test('a session is read when it changed, also after a failed read, and no longer once it ends', async () => {
   enterSession();
-  const party = runtime([session, new RuntimeError('watch_together_unreachable', 'down'), session, null]);
+  const party = runtime([session, new RuntimeError({ kind: 'unreachable', service: 'watch_together', why: 'silent' }, 'down'), session, null]);
   followSessionState(party.client, party.handlers);
   await settled();
   assert.equal(party.reads(), 1);

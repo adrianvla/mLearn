@@ -2,7 +2,7 @@
 //! Material transaction owners. Status/cancel calls never wait behind its guest.
 use crate::{
     Runtime,
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{GuestOutput, GuestWork, LanguageAction, Prepared},
     guest_gate::GuestGate,
 };
@@ -43,16 +43,6 @@ struct Transfer<'a> {
 
 fn poisoned() -> Failure {
     Failure::Operation("Bulk management lock poisoned".into())
-}
-
-fn storage(error: mlearn_storage::StorageError) -> Failure {
-    match error {
-        mlearn_storage::StorageError::Conflict => Failure::Protocol(
-            "conflict",
-            "Selected Material changed or the operation stopped; reselect before retrying".into(),
-        ),
-        error => Failure::Operation(error.to_string()),
-    }
 }
 
 fn message(error: &Failure) -> String {
@@ -101,7 +91,7 @@ impl MaterialBulkOwner {
                     .map_err(|_| poisoned())?
                     .store
                     .cancel_material_bulk(&command_id)
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(Response::MaterialBulkStatus { status })
             }
             MaterialBulkCommand::Undo { command_id } => {
@@ -113,7 +103,7 @@ impl MaterialBulkOwner {
                         .map_err(|_| poisoned())?
                         .store
                         .undo_material_bulk(&command_id)
-                        .map_err(storage)?;
+                        .map_err(declined)?;
                     brought += count;
                     if count == 0 && brought == 0 && status.restored < status.succeeded {
                         return Err(Failure::Operation(
@@ -131,7 +121,7 @@ impl MaterialBulkOwner {
                     .map_err(|_| poisoned())?
                     .store
                     .material_bulk_status(&command_id)
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(Response::MaterialBulkStatus { status })
             }
             MaterialBulkCommand::Jobs => {
@@ -140,7 +130,7 @@ impl MaterialBulkOwner {
                     .map_err(|_| poisoned())?
                     .store
                     .material_bulk_jobs()
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(Response::MaterialBulkJobs { jobs })
             }
             MaterialBulkCommand::Results { command_id, after } => {
@@ -149,7 +139,7 @@ impl MaterialBulkOwner {
                     .map_err(|_| poisoned())?
                     .store
                     .material_bulk_page(&command_id, after.as_deref())
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(Response::MaterialBulkPage { command_id, page })
             }
             MaterialBulkCommand::Release { command_id } => {
@@ -164,7 +154,7 @@ impl MaterialBulkOwner {
                     .map_err(|_| poisoned())?
                     .store
                     .release_material_bulk(&command_id)
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(Response::MaterialBulkReleased { command_id })
             }
         }
@@ -200,12 +190,12 @@ impl MaterialBulkOwner {
                 MaterialBulkCommand::Start { command } => runtime
                     .store
                     .begin_material_bulk(&command)
-                    .map_err(storage)?,
+                    .map_err(declined)?,
                 MaterialBulkCommand::Retry { command_id } => {
                     let status = runtime
                         .store
                         .retry_material_bulk(&command_id)
-                        .map_err(storage)?;
+                        .map_err(declined)?;
                     let admitted = status.phase == MaterialBulkPhase::Running;
                     (status, admitted)
                 }
@@ -250,7 +240,7 @@ impl MaterialBulkOwner {
                     .finish_material_bulk(&transfer.command.command_id, error.as_deref())
             }
         };
-        let status = completion.map_err(storage)?;
+        let status = completion.map_err(declined)?;
         transfer.finished = true;
         Ok(Response::MaterialBulkStatus { status })
     }
@@ -360,7 +350,7 @@ impl Transfer<'_> {
             runtime
                 .store
                 .apply_material_bulk_item(&self.command.command_id, entry_id, content.as_ref())
-                .map_err(storage)
+                .map_err(declined)
         });
         match outcome {
             Ok(_) => Ok(()),
@@ -369,7 +359,7 @@ impl Transfer<'_> {
                 runtime
                     .store
                     .fail_material_bulk_item(&self.command.command_id, entry_id, &message(&error))
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 Ok(())
             }
         }
@@ -384,7 +374,7 @@ impl Transfer<'_> {
                 .map_err(|_| poisoned())?
                 .store
                 .next_material_bulk_item(&self.command.command_id)
-                .map_err(storage)?;
+                .map_err(declined)?;
             let Some(selected) = selected else {
                 return Ok(());
             };
@@ -397,7 +387,7 @@ impl Transfer<'_> {
                     .map_err(|_| poisoned())?
                     .store
                     .material_bulk_status(&self.command.command_id)
-                    .map_err(storage)?
+                    .map_err(declined)?
                     .processed;
                 observation
                     .committed

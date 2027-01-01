@@ -1282,9 +1282,7 @@ fn home_does_not_wait_for_ever_for_a_card_its_package_goes_on_refusing() {
     let app = open(profile.path());
     save(&app, "boat");
     let settled = learner(&app);
-    let is_waiting = |answer: Result<bool, Failure>| {
-        matches!(answer, Err(Failure::Protocol("getting_ready", _)))
-    };
+    let is_waiting = |answer: Result<bool, Failure>| matches!(answer, Err(Failure::Told(_)));
     refuse_all(&settled);
     assert!(is_waiting(settled.has_question(TIDE, now_ms())));
     // The worker reads it again, and it is still refused.
@@ -1312,7 +1310,7 @@ fn home_leaves_looking_at_everything_to_the_worker() {
     assert!(!settled.has_question(TIDE, now_ms()).unwrap());
     held(&settled.0.swept).0 -= STALE_MS;
     let answer = settled.has_question(TIDE, now_ms());
-    assert!(matches!(answer, Err(Failure::Protocol("getting_ready", _))));
+    assert!(matches!(answer, Err(Failure::Told(_))));
     learner(&app);
     assert!(!settled.has_question(TIDE, now_ms()).unwrap());
 }
@@ -1322,7 +1320,10 @@ fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     let _working = [(); 3].map(|()| app.admit().unwrap());
-    assert_eq!(ask(&app, json!({"type": "snapshot"}))["code"], "busy");
+    assert_eq!(
+        ask(&app, json!({"type": "snapshot"}))["failure"]["kind"],
+        "busy"
+    );
     let ready = call(&app, json!({"type": "learner_ready"}));
     assert_eq!(ready["ready"], true);
 }

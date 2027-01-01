@@ -62,14 +62,14 @@ export function captureAuthoredMedia(transport: MediaCaptureTransport): Authored
         if (error !== null) throw error;
       }
       const value = await transport.capture(id, request);
-      if (!isCapturedMedia(value)) throw new RuntimeError('protocol', 'Malformed captured media output.');
+      if (!isCapturedMedia(value)) throw new RuntimeError('bug', 'Malformed captured media output.');
       if (signal?.aborted) {
         await transport.release(value.path);
         throw cancelled();
       }
       if (value.segment.sourceId !== request.sourceId || value.segment.contentRevision !== request.contentRevision) {
         await transport.release(value.path);
-        throw new RuntimeError('protocol', 'Captured media has a different source revision.');
+        throw new RuntimeError('bug', 'Captured media has a different source revision.');
       }
       return { file: value, release: () => transport.release(value.path) };
     } catch (error) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { ConversationAnalysisBatch, Character, CharacterPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
-import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
 import { failure, type Failure } from '../failure';
@@ -216,7 +216,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         } catch (cause) {
           // An explicit validation rejection admitted no write. Keep the exact
           // command for uncertain receipts, but let corrected input replace this one.
-          if (scope.current === owned && cause instanceof RuntimeError && cause.code === 'invalid_conversation') {
+          if (scope.current === owned && failedAs(cause, 'declined')) {
             draftCommand.current = null;
             rejectedDraft.current = true;
           }
@@ -249,9 +249,9 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     try { await action.run(); }
     catch (cause) {
       if (scope.current !== owned) return;
-      if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
+      if (failedAs(cause, 'unreachable')) {
         setError(failure(cause, text('provider.missing'))); setNeedsProvider(true);
-      } else if (action.refused && cause instanceof RuntimeError && cause.code === 'invalid_conversation') {
+      } else if (action.refused && failedAs(cause, 'declined')) {
         setError(failure(cause, action.refused));
       } else { setError(failure(cause, text('action.notFinished'))); setRetry(action); }
     } finally {

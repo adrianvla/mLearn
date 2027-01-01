@@ -99,9 +99,9 @@ type Kind = ExchangeResult['kind'];
 export function createExchangeClient(request: (request: Request, signal?: AbortSignal) => Promise<unknown>, identity: () => string) {
   async function read<K extends Kind>(command: ExchangeCommand, kind: K, signal?: AbortSignal): Promise<Extract<ExchangeResult, { kind: K }>> {
     const response = await request({ type: 'exchange', command }, signal);
-    if (!object(response) || response.type !== 'exchange') throw new RuntimeError('protocol', 'Malformed exchange response.');
+    if (!object(response) || response.type !== 'exchange') throw new RuntimeError('bug', 'Malformed exchange response.');
     const result = (response as Extract<Response, { type: 'exchange' }>).result;
-    if (!isResult(result) || result.kind !== kind) throw new RuntimeError('protocol', 'Malformed exchange response.');
+    if (!isResult(result) || result.kind !== kind) throw new RuntimeError('bug', 'Malformed exchange response.');
     return result as Extract<ExchangeResult, { kind: K }>;
   }
   return {
@@ -117,7 +117,7 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
     ankiSettings: async (signal?: AbortSignal) => (await read({ action: 'read_anki' }, 'anki_settings', signal)).settings,
     async saveAnkiSettings(previous: AnkiSettings, value: Omit<AnkiSettings, 'revision'>) {
       const saved = (await read({ action: 'save_anki', commandId: identity(), expectedRevision: previous.revision, ...value }, 'anki_settings')).settings;
-      if (saved.revision !== previous.revision + 1 || saved.endpoint !== value.endpoint) throw new RuntimeError('protocol', 'Malformed exchange response.');
+      if (saved.revision !== previous.revision + 1 || saved.endpoint !== value.endpoint) throw new RuntimeError('bug', 'Malformed exchange response.');
       return saved;
     },
     checkAnki: async (signal?: AbortSignal) => (await read({ action: 'check_anki' }, 'anki_status', signal)).status,

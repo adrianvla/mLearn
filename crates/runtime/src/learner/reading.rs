@@ -4,8 +4,11 @@ use super::questions::{
     package_of, question, releases, work,
 };
 use crate::{
-    Installed, exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, items::Met,
-    review::storage_failure,
+    Installed,
+    exchange_write::now_ms,
+    execution::{Failure, declined},
+    guest_gate::GuestGate,
+    items::Met,
 };
 use mlearn_core::{
     history::{Dot, LinkEnd},
@@ -96,7 +99,7 @@ fn languages(
     for (id, package) in source.packages {
         let release = &releases[id];
         let known = source.cache.get("language", id, release);
-        if let Some(known) = known.map_err(storage_failure)? {
+        if let Some(known) = known.map_err(declined)? {
             found.insert(id.clone(), Arc::new(known));
             continue;
         }
@@ -108,7 +111,7 @@ fn languages(
             Ok(description) => {
                 let told = language(id, &description);
                 let kept = source.cache.put("language", id, release, &told);
-                kept.map_err(storage_failure)?;
+                kept.map_err(declined)?;
                 found.insert(id.clone(), Arc::new(told));
             }
             // A broken package does not take the others with it.
@@ -123,12 +126,12 @@ impl Reading {
     /// Lists what may be asked now. What `before` was told already is not asked again.
     pub fn new(source: &Source<'_>, before: Option<Self>) -> Result<Self, Failure> {
         let store = source.store;
-        let mark = store.candidate_mark().map_err(storage_failure)?;
+        let mark = store.candidate_mark().map_err(declined)?;
         // A plan whose day has passed counts as no plan.
-        let mut planned = store.planned().map_err(storage_failure)?;
+        let mut planned = store.planned().map_err(declined)?;
         let now = now_ms();
         planned.retain(|plan| plan.by.is_none_or(|by| by > now));
-        let mut candidates = store.candidates().map_err(storage_failure)?;
+        let mut candidates = store.candidates().map_err(declined)?;
         let mut listed: BTreeSet<(String, String)> = candidates
             .iter()
             .filter_map(|one| Some((package_of(one).to_owned(), item_of(one)?.to_owned())))
@@ -147,7 +150,7 @@ impl Reading {
         // How links lead to each other is learned from everything that was answered, so it must not
         // change when the learner takes something out of Review.
         let asked = candidates.len();
-        for (package_id, item_id) in store.answered_items().map_err(storage_failure)? {
+        for (package_id, item_id) in store.answered_items().map_err(declined)? {
             if listed.insert((package_id.clone(), item_id.clone())) {
                 candidates.push(Candidate::Item {
                     package_id,
@@ -185,7 +188,7 @@ impl Reading {
                 may_be_asked,
             });
         }
-        let (_, history) = store.history_after(0, 1).map_err(storage_failure)?;
+        let (_, history) = store.history_after(0, 1).map_err(declined)?;
         let languages = if list.is_empty() && history.is_empty() {
             BTreeMap::new()
         } else {
@@ -216,7 +219,7 @@ impl Reading {
     pub fn forget(&mut self, source: &Source<'_>, keys: &[String]) -> Result<(), Failure> {
         for key in keys {
             let forgotten = source.cache.forget("subject", key);
-            forgotten.map_err(storage_failure)?;
+            forgotten.map_err(declined)?;
             self.subjects.remove(key);
         }
         self.told = 0;
@@ -255,7 +258,7 @@ impl Reading {
                 self.keep(source, self.told, Told::default())?;
             } else if !self.subjects.contains_key(&entry.key) {
                 let told = source.cache.get("subject", &entry.key, &entry.stamp);
-                match told.map_err(storage_failure)? {
+                match told.map_err(declined)? {
                     Some(told) => self.keep(source, self.told, told)?,
                     None => {
                         let id = package_of(&entry.candidate).to_owned();
@@ -306,7 +309,7 @@ impl Reading {
                 }
             }
             let kept = source.cache.put("subject", &entry.key, &entry.stamp, &told);
-            kept.map_err(storage_failure)?;
+            kept.map_err(declined)?;
             self.keep(source, at, told)?;
         }
         Ok(())
@@ -320,7 +323,7 @@ impl Reading {
                 let known = source
                     .cache
                     .get("near", &format!("{id} {item}"), &self.releases[id]);
-                known.map_err(storage_failure)?
+                known.map_err(declined)?
             }
             None => Some(Near::default()),
         };
@@ -352,7 +355,7 @@ impl Reading {
                 };
                 let name = format!("{id} {item}");
                 let kept = source.cache.put("near", &name, &self.releases[id], &found);
-                kept.map_err(storage_failure)?;
+                kept.map_err(declined)?;
                 subject.near.get_or_init(|| found);
                 count += 1;
             }

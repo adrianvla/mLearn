@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { SourceAnchor } from '@mlearn/contracts';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failedAs } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, Stack } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { text, type Phrase } from '@mlearn/texts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 
-export const isSourceMissing = (cause: unknown) => cause instanceof RuntimeError && cause.code === 'source_missing';
+export const isSourceMissing = (cause: unknown) => failedAs(cause, 'source_missing');
 
 const words: Record<SourceAnchor['locator']['kind'], { readonly missing: Phrase; readonly different: Phrase }> = {
   document: { missing: text('source.bookMissing'), different: text('source.otherBook') },

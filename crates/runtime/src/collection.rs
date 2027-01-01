@@ -375,8 +375,7 @@ impl Runtime {
         refresh_material: bool,
     ) -> Result<Response, Failure> {
         if refresh_material && query.list != mlearn_core::CollectionList::Material {
-            return Err(Failure::Protocol(
-                "invalid_request",
+            return Err(Failure::Declined(
                 "Only Material bookmarks support explicit refresh".into(),
             ));
         }
@@ -601,7 +600,9 @@ mod tests {
         query.package_id = Some("not-installed".into());
         assert!(matches!(
             call(&executor, Request::RefreshMaterialCollection { query }),
-            Response::Error { code, .. } if code == "invalid_request"
+            Response::Error {
+                failure: mlearn_core::Failure::Declined { .. }
+            }
         ));
     }
 

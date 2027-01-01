@@ -54,7 +54,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
         }}}),
     );
     // Then native target analysis rejects that retarget and accepts the original source-linked word.
-    assert_eq!(failed["code"], "invalid_review");
+    assert_eq!(failed["failure"]["kind"], "declined");
     let started = call(
         &mut runtime,
         json!({"type":"review","command":{"kind":"start","start":{

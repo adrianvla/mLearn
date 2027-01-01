@@ -28,7 +28,7 @@ function gate<T>() {
   const promise = new Promise<T>(resolve => { release = resolve; });
   return { promise, release };
 }
-const protocol = (error: unknown) => error instanceof RuntimeError && error.code === 'protocol';
+const protocol = (error: unknown) => error instanceof RuntimeError && error.failure.kind === 'bug';
 
 const typedEncounter: ReviewEncounter = {
   ...encounter,
@@ -189,9 +189,9 @@ test('Word Sync cancellation drains its own bounded slot and permits a fresh rea
   await entered.promise;
   controller.abort();
   await cancelled.promise;
-  terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } }));
+  terminal.release(JSON.stringify({ type: 'error', failure: { kind: 'cancelled' } }));
   // Then the stale response is rejected and its acknowledged slot is reusable.
-  await assert.rejects(pending, error => error instanceof RuntimeError && error.code === 'cancelled');
+  await assert.rejects(pending, error => error instanceof RuntimeError && error.failure.kind === 'cancelled');
   assert.deepEqual(await client.wordSyncCandidates(wordSyncQuery), wordSyncItems);
 });
 
@@ -290,7 +290,7 @@ test('registration abort retains its shared operation slot until native acknowle
     kind: 'capture_response', encounterId: 'encounter', response: { kind: 'typed_text', text: '  RAW  ' },
   });
   const controller = new AbortController();
-  const stopped = assert.rejects(client.review(command, controller.signal), { code: 'cancelled' });
+  const stopped = assert.rejects(client.review(command, controller.signal), { failure: { kind: 'cancelled' } });
   await begun.promise;
   // When Stop precedes ticket delivery, native cancellation still owns that slot.
   controller.abort();
@@ -299,7 +299,7 @@ test('registration abort retains its shared operation slot until native acknowle
   controller.abort();
   const reading = client.evidence({ link: 'target>meaning', after: null });
   await readEntered.promise;
-  await assert.rejects(client.review(command), { code: 'busy' });
+  await assert.rejects(client.review(command), { failure: { kind: 'busy' } });
   assert.equal(registrations, 1);
   assert.equal(executions, 0);
   assert.equal(cancellations, 1);
@@ -330,7 +330,7 @@ test('active validation discards late success until execution and cancellation b
     kind: 'capture_response', encounterId: 'encounter', response: { kind: 'typed_text', text: '  RAW  ' },
   });
   const controller = new AbortController();
-  const stopped = assert.rejects(client.review(command, controller.signal), { code: 'cancelled' });
+  const stopped = assert.rejects(client.review(command, controller.signal), { failure: { kind: 'cancelled' } });
   await entered.promise;
   // When Stop races an already-committed result whose delivery arrives late.
   controller.abort();
@@ -364,15 +364,15 @@ test('stopped validation preserves uncertain registration failures instead of ac
     kind: 'capture_response', encounterId: 'encounter', response: { kind: 'typed_text', text: '  RAW  ' },
   });
   const controller = new AbortController();
-  const stopped = assert.rejects(client.review(command, controller.signal), { code: 'transport' });
+  const stopped = assert.rejects(client.review(command, controller.signal), { failure: { kind: 'bug', number: null } });
   await entered.promise;
   // When Stop races loss of registration identity, no drainage receipt exists.
   controller.abort();
   release.release();
   await stopped;
   // Then both uncertain slots remain charged and no third registration starts.
-  await assert.rejects(client.review(command), { code: 'transport' });
-  await assert.rejects(client.review(command), { code: 'transport' });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
   assert.equal(registrations, 2);
 });
 
@@ -387,7 +387,7 @@ test('captured responses require the cancellable host capability without ordinar
     kind: 'capture_response', encounterId: 'encounter', response: { kind: 'typed_text', text: '  RAW  ' },
   });
   // When a response is submitted without an AbortSignal.
-  await assert.rejects(client.review(command), { code: 'transport' });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
   // Then an uncancellable path cannot masquerade as the supported operation.
   assert.equal(ordinary, 0);
 });
@@ -449,7 +449,7 @@ test('prepared capture retries preserve raw bytes and reject renderer-supplied g
   const wire: Request[] = [];
   const client = createReviewClient(async request => {
     wire.push(structuredClone(request));
-    if (wire.length === 1) throw new RuntimeError('transport', 'Receipt lost');
+    if (wire.length === 1) throw new RuntimeError('bug', 'Receipt lost');
     return { type: 'review', commit: { commandId: 'capture', committedRevision: 2,
       session: { ...typedSession, revision: 2, encounter: capturedEncounter } } };
   }, () => 'capture');
@@ -459,7 +459,7 @@ test('prepared capture retries preserve raw bytes and reject renderer-supplied g
   });
   raw.text = 'edited after admission';
   // When the same frozen command retries after uncertain transport.
-  await assert.rejects(client.review(command), { code: 'transport' });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
   await client.review(command);
   // Then original input survives without a client-authored success or oversized payload.
   assert.deepEqual(wire[0], wire[1]);
@@ -481,13 +481,13 @@ test('Word Practice validates explicit membership and preserves a prepared selec
   const practice: ReviewSession = { ...session, mode: { kind: 'practice', items: structuredClone(items) }, total: 2 };
   const client = createReviewClient(async request => {
     requests.push(structuredClone(request));
-    if (requests.length === 1) throw new RuntimeError('transport', 'Receipt lost');
+    if (requests.length === 1) throw new RuntimeError('bug', 'Receipt lost');
     return { type: 'review', commit: { commandId: 'once', committedRevision: 1, session: { ...practice, id: 'once' } } };
   }, () => 'once');
   const command = client.prepareReviewStart({ kind: 'practice', items });
   items[0].materialId = 'different';
   // When the same prepared intent is retried after the selection changes in its caller.
-  await assert.rejects(client.review(command), { code: 'transport' });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
   const result = await client.review(command);
   // Then exact selected scope survives and malformed/broadened projections are rejected.
   assert.deepEqual(requests[0], requests[1]);
@@ -674,7 +674,7 @@ test('prepared Review retries retain their complete identity and detached grade 
   let attempts = 0;
   const client = createReviewClient(async request => {
     wire.push(structuredClone(request));
-    if (attempts++ === 0) throw new RuntimeError('transport', 'Receipt lost');
+    if (attempts++ === 0) throw new RuntimeError('bug', 'Receipt lost');
     return { type: 'review', commit: { commandId: 'once', committedRevision: 3,
       session: { ...revealed, revision: 7, encounter: null, completed: 1, canUndo: true } } };
   }, () => 'once');
@@ -684,7 +684,7 @@ test('prepared Review retries retain their complete identity and detached grade 
   const command = client.prepareReviewMutation(revealed, action);
   action.response.grades[0].quality = 'missed';
   // When the same prepared intent is retried after a lost receipt.
-  await assert.rejects(client.review(command), { code: 'transport' });
+  await assert.rejects(client.review(command), { failure: { kind: 'bug', number: null } });
   const result = await client.review(command);
   // Then the exact payload replays and the original receipt is distinct from current state.
   assert.deepEqual(wire[0], wire[1]);
@@ -759,7 +759,7 @@ test('Review fences delayed reads after a newer committed session becomes visibl
     ? delayed.promise : { type: 'review', commit: { commandId: 'reveal', committedRevision: 2, session: revealed } },
   () => 'reveal');
   const old = client.reviewSession('session');
-  const rejected = assert.rejects(old, { code: 'stale_result' });
+  const rejected = assert.rejects(old, { failure: { kind: 'changed', what: 'saved' } });
   // When Reveal commits before the older hidden-answer read resolves.
   await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: 'encounter' }));
   delayed.release({ type: 'review_session', session });
@@ -777,7 +777,7 @@ test('Review fences whole stale lists without poisoning unrelated session revisi
   const client = createReviewClient(async () => responses.shift(), () => 'id');
   await client.reviewSession('session');
   // When one list item is stale.
-  await assert.rejects(client.reviewSessions(), { code: 'stale_result' });
+  await assert.rejects(client.reviewSessions(), { failure: { kind: 'changed', what: 'saved' } });
   // Then the rejected list has not partially advanced another session's fence.
   assert.equal((await client.reviewSession('other')).revision, 1);
 });

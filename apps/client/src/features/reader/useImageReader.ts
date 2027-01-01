@@ -3,7 +3,7 @@ import type { Said } from '@mlearn/texts';
 import { AppState } from 'react-native';
 import type { DocumentPosition, DocumentRecord, ImagePageDescriptor, ImageReaderSettings, OcrAnalysisBatch,
     OcrPage, OcrProvider, OcrRect, OcrRequest } from '@mlearn/contracts';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failedAs, RuntimeError } from '@mlearn/runtime-client';
 import type { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { imageAnalysisWindow, pageSpread, recognitionProvider } from './imageFlow';
 import { notices, type ReaderNotice } from './readerNotice';
@@ -21,7 +21,7 @@ const noticeOf = (notice: ReaderNotice, cause?: unknown): ImageReaderNotice => {
  */
 async function whenReleased<T>(running: { readonly settled: Promise<void> } | null, read: () => Promise<T>): Promise<T> {
     try { return await read(); } catch (cause) {
-        if (!running || !(cause instanceof RuntimeError && cause.code === 'busy')) throw cause;
+        if (!running || !(failedAs(cause, 'busy'))) throw cause;
         await running.settled;
         return read();
     }
@@ -104,7 +104,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     async function spreadPicture(resourceId: string, opened: readonly ImageReaderPage[], isLast: boolean, live?: () => boolean) {
         try { return await displayImage(resourceId, live); }
         catch (cause) {
-            const isRefused = cause instanceof RuntimeError && (cause.code === 'cancelled' || cause.code === 'busy');
+            const isRefused = failedAs(cause, 'cancelled', 'busy');
             if (isRefused || isLast && opened.every(item => item.uri === null)) throw cause;
             return null;
         }
@@ -205,7 +205,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                         const original = frozen?.resourceId === descriptor.resourceId ? frozen : null;
                         const page = original ?? await host.client.readOcr(source.id, descriptor.resourceId);
                         if (page && page.contentRevision !== source.contentRevision)
-                            throw new RuntimeError('protocol', 'Cached recognition belongs to a different source revision.');
+                            throw new RuntimeError('bug', 'Cached recognition belongs to a different source revision.');
                         loaded.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, lookup: 'fine' });
                     }
                 }
@@ -260,7 +260,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                 }
                 if (recovery.state === 'cancelled') {
                     const original = providers?.find(value => value.id === request.providerId);
-                    if (!original) throw new RuntimeError('unavailable', 'The original recognition provider is unavailable.');
+                    if (!original) throw new RuntimeError('declined', 'The original recognition provider is unavailable.');
                     request = host.client.prepareOcr(source, request.resourceId, original, request.recognitionLanguages, request.crop);
                     retry.current = { owner, request };
                 }
@@ -276,7 +276,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             if (scope.current === owner) {
                 if (controller.signal.aborted) retry.current = null;
                 if (stoppedByLearner) setStopped(true);
-                else if (!(controller.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled'))
+                else if (!(controller.signal.aborted && failedAs(cause, 'cancelled')))
                     setRecognitionFailed(true);
             }
         } finally {

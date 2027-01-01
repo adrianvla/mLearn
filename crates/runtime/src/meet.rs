@@ -86,8 +86,7 @@ pub(super) fn around(thing: &MetThing) -> Result<Around, Failure> {
             | ScaffoldKind::CardFront
             | ScaffoldKind::Package(_)
             | ScaffoldKind::Newer(_) => {
-                return Err(Failure::Protocol(
-                    "invalid_meeting",
+                return Err(Failure::Declined(
                     "This does not stand around a word".into(),
                 ));
             }
@@ -161,7 +160,7 @@ fn event_of(meeting: &MeetingReport) -> EventId {
 
 impl Runtime {
     fn package_met(&self, meeting: &MeetingReport) -> Result<&Installed, Failure> {
-        let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
+        let refused = |why: &str| Failure::Declined(why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
         if !named(&meeting.command_id, 128) {
             return Err(refused("A meeting has a command"));

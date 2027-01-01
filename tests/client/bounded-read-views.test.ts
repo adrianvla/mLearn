@@ -32,7 +32,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
                             page: { ...request.query, hits: [], scanned: 1, total: 2, unavailable: 0,
                                 next: { identity: 'a'.repeat(64), index: 1, region: 0, offset: 0, unavailable: 0 } }
                         });
-                        return JSON.stringify({ type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } });
+                        return JSON.stringify({ type: 'error', failure: { kind: 'cancelled' } });
                     }
                 });
                 for (const name of ['evidence', 'searchDocument']) {

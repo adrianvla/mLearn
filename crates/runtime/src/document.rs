@@ -98,9 +98,10 @@ impl Runtime {
                 page: self.store.document_contents(&source_id, after)?,
             }),
             Request::SearchDocument { query } => {
-                let page = self.store.search_document(&query).map_err(|error| {
-                    Failure::Protocol("invalid_document_search", error.to_string())
-                })?;
+                let page = self
+                    .store
+                    .search_document(&query)
+                    .map_err(|error| Failure::Declined(error.to_string()))?;
                 cancellation.check()?;
                 Ok(Response::DocumentSearch { page })
             }
@@ -150,10 +151,7 @@ impl Runtime {
                 let location = in_writing(&self.root, location, writing).map_err(Failure::Operation)?;
                 Ok(Response::DocumentResource { location })
             }
-            _ => Err(Failure::Protocol(
-                "invalid_document",
-                "Not a document source action".into(),
-            )),
+            _ => Err(Failure::Declined("Not a document source action".into())),
         }
     }
 }

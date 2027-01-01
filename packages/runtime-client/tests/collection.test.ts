@@ -86,7 +86,7 @@ test('Material bookmark refresh is explicit and validates the bounded native pro
   response = { type: 'collection', result: {
     ...result, page: { ...result.page, next: 'x'.repeat(8193) },
   } };
-  await assert.rejects(client.refreshMaterialCollection(materialQuery), { code: 'protocol' });
+  await assert.rejects(client.refreshMaterialCollection(materialQuery), { failure: { kind: 'bug', number: null } });
 });
 
 test('selection amendment freezes its draft and visible membership validates exact requested keys', async () => {
@@ -132,7 +132,7 @@ test('selection amendment freezes its draft and visible membership validates exa
     { id: selected.id, items: Array.from({ length: 65 }, () => membership[0]) },
   ]) {
     response = { type: 'collection_selection_membership', ...invalid };
-    await assert.rejects(client.collectionSelectionMembership(selected.id, query, [first,second]), { code: 'protocol' });
+    await assert.rejects(client.collectionSelectionMembership(selected.id, query, [first,second]), { failure: { kind: 'bug', number: null } });
   }
 });
 
@@ -172,7 +172,7 @@ test('frozen selection retries retain the command and reject foreign or unbounde
   response = { type: 'collection_selections', selections: [selected] };
   assert.deepEqual(await client.collectionSelections(), [selected]);
   response = { type: 'collection_selections', selections: Array.from({ length: 9 }, () => selected) };
-  await assert.rejects(client.collectionSelections(), { code: 'protocol' });
+  await assert.rejects(client.collectionSelections(), { failure: { kind: 'bug', number: null } });
   response = { type: 'collection_selection_page', id: selected.id, page: { items: [entry], next: null } };
   assert.deepEqual(await client.collectionSelectionPage(selected.id), { items: [entry], next: null });
   for (const invalid of [
@@ -181,12 +181,12 @@ test('frozen selection retries retain the command and reject foreign or unbounde
     { type: 'collection_selection_page', id: selected.id, page: { items: [{ ...entry, materialRevision: 2 }], next: null } },
   ]) {
     response = invalid;
-    await assert.rejects(client.collectionSelectionPage(selected.id), { code: 'protocol' });
+    await assert.rejects(client.collectionSelectionPage(selected.id), { failure: { kind: 'bug', number: null } });
   }
   response = { type: 'collection_selection', selection: { ...selected, id: 'foreign' } };
-  await assert.rejects(client.collectionSelection(selected.id), { code: 'protocol' });
+  await assert.rejects(client.collectionSelection(selected.id), { failure: { kind: 'bug', number: null } });
   response = { type: 'collection_selection_released', id: 'foreign' };
-  await assert.rejects(client.releaseCollectionSelection(selected.id), { code: 'protocol' });
+  await assert.rejects(client.releaseCollectionSelection(selected.id), { failure: { kind: 'bug', number: null } });
   response = { type: 'collection_selection_released', id: selected.id };
   await client.releaseCollectionSelection(selected.id);
 });
@@ -257,7 +257,7 @@ test('collection preparation rejects impossible progress and foreign receipts', 
       commandId: () => 'unused',
       execute: async () => JSON.stringify({ type: 'collection_preparation', status }),
     });
-    await assert.rejects(client.collectionPreparationStatus(command.commandId), { code: 'protocol' });
+    await assert.rejects(client.collectionPreparationStatus(command.commandId), { failure: { kind: 'bug', number: null } });
   }
 });
 
@@ -304,7 +304,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
     { ...page, items: [{ ...item, item: { ...item.item, extensions: { 'org.future:data': 'x'.repeat(16384) } } }] },
   ]) {
     response = { type: 'collection', result: { state: 'ready', page: invalid } };
-    await assert.rejects(client.collection(query), { code: 'protocol' });
+    await assert.rejects(client.collection(query), { failure: { kind: 'bug', number: null } });
   }
 });
 
@@ -328,5 +328,5 @@ test('language catalog metadata is optional but checked before the filter UI con
   });
   assert.deepEqual(await client.describeLanguage('org.example'), description);
   response = { type: 'language', description: { ...description, catalog: { ...catalog, scopes: false } } };
-  await assert.rejects(client.describeLanguage('org.example'), { code: 'protocol' });
+  await assert.rejects(client.describeLanguage('org.example'), { failure: { kind: 'bug', number: null } });
 });

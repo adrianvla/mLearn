@@ -1,5 +1,5 @@
 import type { Topic } from '@mlearn/contracts';
-import { RuntimeError } from './errors';
+import { failedAs } from './errors';
 
 /** Answers with the number of changes so far, once it differs from `after` or a moment has passed. */
 export type NextChange = { nextChange(topic: Topic, after: number | null): Promise<number> };
@@ -31,7 +31,7 @@ export async function follow<T>(client: NextChange, topic: Topic, read: () => Pr
       } catch (cause) {
         if (signal.aborted) return;
         hasRead = false;
-        if (!(cause instanceof RuntimeError && cause.code === 'busy')) { hasFailed = true; failed(cause); }
+        if (!(failedAs(cause, 'busy'))) { hasFailed = true; failed(cause); }
       }
       let next: number;
       do next = await client.nextChange(topic, seen);

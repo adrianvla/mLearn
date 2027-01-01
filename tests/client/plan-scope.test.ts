@@ -53,7 +53,7 @@ function bundlePlanScreen() {
                   collection: async () => ({ state: 'unavailable', message: 'Not prepared' }),
                   savePlanGoal: async value => {
                     window.saves.push(value);
-                    if (window.failNextSave) { window.failNextSave = false; throw new RuntimeError('invalid_plan', 'Plan goal deadline is invalid'); }
+                    if (window.failNextSave) { window.failNextSave = false; throw new RuntimeError('declined', 'Plan goal deadline is invalid'); }
                     return { ...value, revision: value.revision + 1 };
                   },
                 };

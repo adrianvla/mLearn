@@ -395,7 +395,7 @@ mod readiness {
             execute(
                 &executor,
                 json!({"type":"install_package","command":{"pluginId":candidate.id,"commandId":"competing-install"}})
-            )["code"],
+            )["failure"]["kind"],
             "busy"
         );
         // Source cancellation has its own epoch, independent from the transfer.
@@ -429,7 +429,7 @@ mod readiness {
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
         worker.join().unwrap();
-        assert_eq!(cancelled["code"], "cancelled", "{cancelled}");
+        assert_eq!(cancelled["failure"]["kind"], "cancelled", "{cancelled}");
         assert_eq!(
             execute(
                 &executor,

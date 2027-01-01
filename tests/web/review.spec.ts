@@ -90,7 +90,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       value.encounter = suspended; value.canUndo = true;
       value.state = value.total === value.completed && !suspended ? 'complete' : 'active';
     };
-    const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+    const failure = () => JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
     Object.assign(window, {
       isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __reviewTest: state,
       // Home installs host drag listeners; this fixture supplies no drag events.

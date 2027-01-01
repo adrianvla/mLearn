@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import type { CollectionFilter, Description, PluginSummary, ReviewMode } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, SettingRow, Stack } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -87,7 +87,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       await onStart({ kind: 'word_sync', query, items });
     } catch (cause) {
       if (owner.current !== scope) return;
-      if (controller.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled')
+      if (controller.signal.aborted && failedAs(cause, 'cancelled'))
         setNotice('cancelled');
       else {
         // Selection reads the prepared Knowledge catalog; retrying cannot help until it is prepared.

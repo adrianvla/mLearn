@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 import type { PagesReport, Visit } from './usePages';
@@ -119,7 +119,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (result) {
                 if (result.type === 'material_source' || result.type === 'conversation_material_source'
                     || result.window.source.id !== id)
-                    throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+                    throw new RuntimeError('declined', 'This source return does not match the selected document.');
                 returning = result.anchor;
                 if (result.type === 'image_material_source') image = result.page;
                 return result.window;
@@ -220,7 +220,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                         entries.set(positionKey({ ...point, offset: slice.start }), result);
                         publishAnalysis(loaded, entries);
                     } catch (cause) {
-                        if (!valid() || cause instanceof RuntimeError && cause.code === 'cancelled') return;
+                        if (!valid() || failedAs(cause, 'cancelled')) return;
                         failed.set(blockKey(point.resource, point.blockId), message(cause));
                     }
                 }
@@ -273,7 +273,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             const result = await client.returnSourceAnchor(anchor);
             if (result.type === 'material_source' || result.type === 'conversation_material_source'
                 || result.window.source.id !== id)
-                throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+                throw new RuntimeError('declined', 'This source return does not match the selected document.');
             return result;
         });
     }

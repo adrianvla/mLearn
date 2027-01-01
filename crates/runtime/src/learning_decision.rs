@@ -2,10 +2,9 @@
 use crate::{
     Runtime,
     exchange_write::now_ms,
-    execution::Failure,
+    execution::{Failure, declined},
     guest::{GuestWork, Prepared},
     learner::Learner,
-    review::storage_failure,
 };
 use mlearn_core::{LearningAction, LearningDecision, LinkChanceQuery, MAX_CHANCES, Response};
 use std::path::Path;
@@ -47,7 +46,7 @@ impl LearnerWork {
                             }
                         }
                         Ok(false) => {}
-                        Err(Failure::Protocol("getting_ready", _)) => decision.getting_ready = true,
+                        Err(Failure::Told(_)) => decision.getting_ready = true,
                         Err(error) => return Err(error),
                     }
                 }
@@ -62,10 +61,7 @@ impl Runtime {
         if let Question::Chances(query) = &question
             && query.links.len() > MAX_CHANCES
         {
-            return Err(Failure::Protocol(
-                "invalid_request",
-                "Too many links in one request".into(),
-            ));
+            return Err(Failure::Declined("Too many links in one request".into()));
         }
         Ok(Prepared::Work(GuestWork::Learner(Box::new(LearnerWork {
             learner: self.learner.learner.clone(),
@@ -83,19 +79,16 @@ impl Runtime {
             || package_id.len() > 512
             || outcome_id.is_some_and(|id| id.len() > 512)
         {
-            return Err(Failure::Protocol(
-                "invalid_plan",
-                "Invalid decision scope".into(),
-            ));
+            return Err(Failure::Declined("Invalid decision scope".into()));
         }
-        let goals = self.store.plan_goals().map_err(storage_failure)?;
+        let goals = self.store.plan_goals().map_err(declined)?;
         let goal = goals.into_iter().find(|goal| {
             goal.package_id == package_id && Some(goal.outcome_id.as_str()) == outcome_id
         });
         let description = self
             .store
             .collection_description(package_id)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         let outcome = goal.as_ref().and_then(|goal| {
             let mut outcomes = description.as_ref()?.outcomes.iter().flatten();
             outcomes.find(|outcome| outcome.id == goal.outcome_id)
@@ -105,10 +98,7 @@ impl Runtime {
             let mut capabilities = package.manifest.capabilities.iter();
             capabilities.any(|capability| capability == "ask")
         });
-        let resume = self
-            .store
-            .unfinished_review(package_id)
-            .map_err(storage_failure)?;
+        let resume = self.store.unfinished_review(package_id).map_err(declined)?;
         let asks = (resume.is_none() && learning_available).then(|| package_id.to_owned());
         let mut options: Vec<_> = resume
             .map(|session_id| LearningAction::Resume { session_id })
@@ -136,7 +126,7 @@ impl Runtime {
         let document = self
             .store
             .recent_documents()
-            .map_err(storage_failure)?
+            .map_err(declined)?
             .into_iter()
             .find(|source| {
                 source.package_id == package && Path::new(&source.document_path).exists()
@@ -144,7 +134,7 @@ impl Runtime {
         let video = self
             .store
             .recents()
-            .map_err(storage_failure)?
+            .map_err(declined)?
             .into_iter()
             .find(|source| {
                 source.package_id == package
@@ -154,7 +144,7 @@ impl Runtime {
         let conversation = self
             .store
             .recent_conversation_for_language(package)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         let read = document.map(|source| LearningAction::Read {
             source_id: source.id,
             title: source.title,

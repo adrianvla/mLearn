@@ -7,13 +7,12 @@ impl Runtime {
         let materials = self
             .store
             .review_practice_materials(items)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         for (item, material) in items.iter().zip(materials) {
             if let Some(anchor) = &item.source {
                 self.validate_capture_source(anchor)?;
                 if anchor.package_id != material.content.package_id {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Word Practice source and Material must use the same language package"
                             .into(),
                     ));
@@ -66,9 +65,7 @@ impl ReviewWork {
         store: &ProfileStore,
         items: &[PracticeItem],
     ) -> Result<Vec<ReviewAdmission>, Failure> {
-        let materials = store
-            .review_practice_materials(items)
-            .map_err(storage_failure)?;
+        let materials = store.review_practice_materials(items).map_err(declined)?;
         let mut admissions = Vec::new();
         for (item, material) in items.iter().zip(materials) {
             let package_id = &material.content.package_id;
@@ -88,8 +85,7 @@ impl ReviewWork {
             }
             let questions = work.material_questions(&material)?;
             if questions.is_empty() {
-                return Err(Failure::Protocol(
-                    "invalid_review",
+                return Err(Failure::Declined(
                     "A selected Material has no supported Word Practice question".into(),
                 ));
             }

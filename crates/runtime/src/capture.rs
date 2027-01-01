@@ -31,10 +31,7 @@ impl Runtime {
         delivery: CaptureDelivery,
     ) -> Result<Prepared, Failure> {
         if batch.commands.len() > 16 {
-            return Err(Failure::Protocol(
-                "invalid_request",
-                "Capture batch exceeds 16 items".into(),
-            ));
+            return Err(Failure::Declined("Capture batch exceeds 16 items".into()));
         }
         let mut identities = std::collections::BTreeSet::new();
         let inputs = batch

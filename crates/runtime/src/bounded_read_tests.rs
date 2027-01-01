@@ -158,7 +158,7 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
     // Then cancellation joins cleanup without entering preparing related items.
     entered.unwrap();
     before_unlock.unwrap().unwrap();
-    assert_eq!(result["code"], "cancelled"); // Missing package would fail if preparation ran.
+    assert_eq!(result["failure"]["kind"], "cancelled"); // Missing package would fail if preparation ran.
     assert_eq!(metadata["type"], "plan_goals");
     assert!(source_survived.is_ok());
     assert_eq!(executor.admitted.load(Ordering::Relaxed), 0);
@@ -205,14 +205,14 @@ fn bounded_read_cancellation_retains_lease_permit_and_both_control_slots_until_e
             Err(BoundedReadError::Busy)
         ));
         assert_eq!(
-            decoded(&executor.execute(r#"{"type":"snapshot"}"#))["code"],
+            decoded(&executor.execute(r#"{"type":"snapshot"}"#))["failure"]["kind"],
             "busy"
         );
         assert_eq!(
-            decoded(&executor.execute_bounded_read(&id, &related()))["code"],
-            "invalid_bounded_read"
+            decoded(&executor.execute_bounded_read(&id, &related()))["failure"]["kind"],
+            "declined"
         );
-        assert_eq!(held.finish()["code"], "cancelled");
+        assert_eq!(held.finish()["failure"]["kind"], "cancelled");
         receipts
             .recv_timeout(Duration::from_secs(10))
             .unwrap()
@@ -238,13 +238,13 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
     let id = executor.begin_bounded_read().unwrap();
     executor.cancel_bounded_read(&id).unwrap();
     assert_eq!(
-        decoded(&executor.execute_bounded_read(&id, &related()))["code"],
-        "invalid_bounded_read"
+        decoded(&executor.execute_bounded_read(&id, &related()))["failure"]["kind"],
+        "declined"
     );
     // When an admitted read fails, it must still consume its identity exactly once.
     for (request, expected) in [
-        ("not-json".to_owned(), "invalid_request"),
-        (r#"{"type":"snapshot"}"#.to_owned(), "invalid_bounded_read"),
+        ("not-json".to_owned(), "declined"),
+        (r#"{"type":"snapshot"}"#.to_owned(), "declined"),
         (related(), "needs_setup"),
         (
             json!({"type":"search_document","query":{
@@ -252,17 +252,17 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
                 "scope":"text","text":"needle","after":null,
             }})
             .to_string(),
-            "invalid_document_search",
+            "declined",
         ),
     ] {
         let id = executor.begin_bounded_read().unwrap();
         assert_eq!(
-            decoded(&executor.execute_bounded_read(&id, &request))["code"],
+            decoded(&executor.execute_bounded_read(&id, &request))["failure"]["kind"],
             expected
         );
         assert_eq!(
-            decoded(&executor.execute_bounded_read(&id, &request))["code"],
-            "invalid_bounded_read"
+            decoded(&executor.execute_bounded_read(&id, &request))["failure"]["kind"],
+            "declined"
         );
         executor.cancel_bounded_read(&id).unwrap();
     }
@@ -275,8 +275,8 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
     let (_sibling_directory, sibling) = fixture();
     let foreign = executor.begin_bounded_read().unwrap();
     assert_eq!(
-        decoded(&sibling.execute_bounded_read(&foreign, &related()))["code"],
-        "invalid_bounded_read"
+        decoded(&sibling.execute_bounded_read(&foreign, &related()))["failure"]["kind"],
+        "declined"
     );
 }
 
@@ -294,15 +294,15 @@ fn bounded_read_heavy_admission_failure_releases_only_the_claimed_lease() {
     // When execution cannot obtain its normal heavy permit.
     let failed = decoded(&executor.execute_bounded_read(&id, &related()));
     // Then that identity is retired and its slot is reusable, not its sibling's.
-    assert_eq!(failed["code"], "busy");
+    assert_eq!(failed["failure"]["kind"], "busy");
     let replacement = executor.begin_bounded_read().unwrap();
     assert!(matches!(
         executor.begin_bounded_read(),
         Err(BoundedReadError::Busy)
     ));
     assert_eq!(
-        decoded(&executor.execute_bounded_read(&id, &related()))["code"],
-        "invalid_bounded_read"
+        decoded(&executor.execute_bounded_read(&id, &related()))["failure"]["kind"],
+        "declined"
     );
     executor.cancel_bounded_read(&other).unwrap();
     executor.cancel_bounded_read(&replacement).unwrap();
@@ -409,7 +409,7 @@ fn bounded_read_source_epoch_change_wakes_a_queued_read() {
     worker.join().unwrap();
     // Then the queued read acknowledges without requiring guest capacity.
     entered.unwrap();
-    assert_eq!(before_unlock.unwrap()["code"], "cancelled");
+    assert_eq!(before_unlock.unwrap()["failure"]["kind"], "cancelled");
 }
 
 #[test]
@@ -435,7 +435,7 @@ fn bounded_read_immediate_evidence_rejects_cancelled_publication_after_quantum()
         });
         signal.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(matches!(receipt.try_recv(), Err(mpsc::TryRecvError::Empty)));
-        assert_eq!(held.finish()["code"], "cancelled");
+        assert_eq!(held.finish()["failure"]["kind"], "cancelled");
         // Then the terminal control receipt follows cleanup and suppresses the page.
         receipt
             .recv_timeout(Duration::from_secs(10))

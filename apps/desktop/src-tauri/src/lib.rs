@@ -142,7 +142,6 @@ fn cancel_source_open(state: tauri::State<'_, NativeState>) {
 fn unheard(sentence: &str) -> mlearn_core::Response {
     mlearn_core::Response::Error {
         failure: mlearn_runtime::logged("unheard", sentence),
-        code: "operation_failed".into(),
     }
 }
 

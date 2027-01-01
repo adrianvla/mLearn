@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from '
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
-import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -192,7 +192,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const send = async (): Promise<ReviewCommit | null> => {
       for (;;) {
         try { return await client.review(command, controller?.signal); } catch (cause) {
-          if (!(cause instanceof RuntimeError && cause.code === 'getting_ready')) throw cause;
+          if (!(failedAs(cause, 'not_ready'))) throw cause;
           if (scope.current !== active) return null;
           setGettingReady(true);
           await client.learnerReady();
@@ -212,7 +212,7 @@ function ReviewWorkspace({ client, media, speech }: {
       return commit.session;
     }).catch(async (cause: unknown) => {
       let rejection = cause;
-      if (controller?.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled'
+      if (controller?.signal.aborted && failedAs(cause, 'cancelled')
         && command.kind === 'capture_response') {
         // Only confirmed native termination permits retiring this intent.
         // A commit can win the Stop race, so reload the authoritative capture.
@@ -292,7 +292,7 @@ function ReviewWorkspace({ client, media, speech }: {
     if (failedCommand.current)
       throw new RuntimeError('busy', 'Retry the pending Review save first.');
     const saved = await execute(client.prepareReviewMutation(latest, { kind: 'delivery', encounterId, delivery: value }));
-    if (!saved) throw new RuntimeError('unavailable', 'Audio delivery could not be saved. Retry the Review save.');
+    if (!saved) throw new RuntimeError('declined', 'Audio delivery could not be saved. Retry the Review save.');
   }, [client]);
 
   async function depart(complete: () => void) {

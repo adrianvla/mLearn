@@ -95,7 +95,7 @@ fn audio_passes_both_ways_up_to_its_limit_and_other_requests_keep_theirs() {
         json!({"type": "snapshot", "padding": long}),
         json!({"type": "speech", "command": {"action": "synthesize", "text": "Hi", "voice": long}}),
     ] {
-        assert_eq!(send(&runtime, command)["code"], "request_too_large");
+        assert_eq!(send(&runtime, command)["failure"]["kind"], "too_much");
     }
 }
 

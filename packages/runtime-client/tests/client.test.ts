@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createRuntimeClient, RuntimeError } from '../src/client.ts';
 
 test('native failure never becomes a success-shaped UI value', async () => {
-  const client = createRuntimeClient({ commandId: () => 'test', execute: async () => JSON.stringify({ type: 'error', code: 'conflict', failure: { kind: 'changed', what: 'saved' } }) });
+  const client = createRuntimeClient({ commandId: () => 'test', execute: async () => JSON.stringify({ type: 'error', failure: { kind: 'changed', what: 'saved' } }) });
   await assert.rejects(client.snapshot(), (error: unknown) => error instanceof RuntimeError && error.failure?.kind === 'changed');
-  const unknown = createRuntimeClient({ commandId: () => 'test', execute: async () => JSON.stringify({ type: 'error', code: 'new', failure: { kind: 'new' } }) });
-  await assert.rejects(unknown.snapshot(), { code: 'protocol' });
+  const unknown = createRuntimeClient({ commandId: () => 'test', execute: async () => JSON.stringify({ type: 'error', failure: { kind: 'new' } }) });
+  await assert.rejects(unknown.snapshot(), { failure: { kind: 'bug', number: null } });
 });
 test('protocol mismatch is explicit', async () => {
   const client = createRuntimeClient({ commandId: () => 'test', execute: async () => JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 99 } }) });
@@ -122,6 +122,6 @@ test('package status rejects unbounded bytes and mismatched identities', async (
     {command:{...command,commandId:'other'},phase:'downloading',downloadedBytes:20,totalBytes:100,message:null},
   ]){
     const client=createRuntimeClient({commandId:()=> 'unused',execute:async()=>JSON.stringify({type:'package_install_status',status})});
-    await assert.rejects(client.packageInstallStatus('expected'),{code:'protocol'});
+    await assert.rejects(client.packageInstallStatus('expected'),{ failure: { kind: 'bug', number: null } });
   }
 });

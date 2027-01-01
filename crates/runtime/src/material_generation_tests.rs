@@ -189,7 +189,12 @@ fn proposal_generation_shares_worker_admission_and_cancellation_prevents_late_re
             },
         },
     );
-    assert!(matches!(concurrent, Response::Error { code, .. } if code == "busy"));
+    assert!(matches!(
+        concurrent,
+        Response::Error {
+            failure: mlearn_core::Failure::Busy
+        }
+    ));
     action(
         &runtime,
         ConversationCommand::CancelGeneration {
@@ -285,7 +290,12 @@ fn missing_optional_provider_does_not_admit_generation_or_hide_existing_material
         },
     );
     // Then no task is admitted and the exact saved content remains available.
-    assert!(matches!(refused, Response::Error { code, .. } if code == "provider_unavailable"));
+    assert!(matches!(
+        refused,
+        Response::Error {
+            failure: mlearn_core::Failure::Unreachable { .. }
+        }
+    ));
     match execute(
         &runtime,
         Request::Material {

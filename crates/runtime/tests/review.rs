@@ -298,7 +298,7 @@ fn unavailable_package_failure_keeps_start_identity_retryable_after_recovery() {
         "commandId":"start","sessionId":"recovery","mode":{"kind":"continuous"}
     }});
     let failed = execute(&mut runtime, json!({"type":"review","command":command}));
-    assert_eq!(failed["code"], "operation_failed");
+    assert_eq!(failed["failure"]["kind"], "bug");
     drop(runtime);
     let mut runtime = open(directory.path(), true);
 
@@ -415,7 +415,7 @@ fn review_source_return_uses_admitted_anchor_after_material_source_edit() {
             "type":"return_review_source","sessionId":"source-review","encounterId":encounter_id
         }),
     );
-    assert_eq!(unmarked["code"], "invalid_review");
+    assert_eq!(unmarked["failure"]["kind"], "declined");
     mutate(
         &mut runtime,
         &started["commit"]["session"],

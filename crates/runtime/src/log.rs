@@ -50,8 +50,15 @@ fn number(line: &str) -> Option<u32> {
     line.split(' ').nth(1)?.parse().ok()
 }
 
-/// Writes a sentence into the log and returns the number that it stands under. `kind` is a name in the code.
+/// Our own mistake, with its sentence in the log.
 pub fn logged(kind: &str, sentence: &str) -> Failure {
+    Failure::Bug {
+        number: numbered(kind, sentence),
+    }
+}
+
+/// Writes a sentence into the log and returns the number that it stands under. `kind` is a name in the code.
+pub(crate) fn numbered(kind: &str, sentence: &str) -> u32 {
     let number = LAST.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
     let line = format!("{} {number} {kind} {}\n", now(), clean(sentence));
     if cfg!(debug_assertions) {
@@ -60,7 +67,7 @@ pub fn logged(kind: &str, sentence: &str) -> Failure {
     if let Some(writer) = WRITER.as_ref() {
         let _lost = writer.try_send(line);
     }
-    Failure::Bug { number }
+    number
 }
 
 /// What the learner can act on, while the log keeps what exactly was wrong.

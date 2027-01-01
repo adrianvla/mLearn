@@ -4,9 +4,9 @@ import { RuntimeError } from './errors';
 import { encodedBytes, isMaterialContent, isMaterialResponse } from './materialProtocol';
 
 export function createMaterialClient(request: (command: Request) => Promise<unknown>, commandId: () => string) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched Material response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched Material response.');
   function content(value: MaterialContent) {
-    if (!isMaterialContent(value)) throw new RuntimeError('invalid_request', 'Material content or source selection exceeds its bounds.');
+    if (!isMaterialContent(value)) throw new RuntimeError('declined', 'Material content or source selection exceeds its bounds.');
   }
   async function read(command: Request) {
     const response = await request(command);
@@ -62,10 +62,10 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
     },
     async captureMaterials(batch: MaterialCaptureBatch): Promise<MaterialCaptureResult[]> {
       if (new Set(batch.commands.map(command => command.commandId)).size !== batch.commands.length)
-        throw new RuntimeError('invalid_request', 'Capture commands must have unique identities.');
+        throw new RuntimeError('declined', 'Capture commands must have unique identities.');
       for (const command of batch.commands) {
         content(command.content);
-        if (command.content.packageId !== batch.packageId) throw new RuntimeError('invalid_request', 'Capture language mismatch.');
+        if (command.content.packageId !== batch.packageId) throw new RuntimeError('declined', 'Capture language mismatch.');
       }
       const results: MaterialCaptureResult[] = [];
       // Every group uses the existing action queue. A lost group retains its
@@ -79,7 +79,7 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
           if (encodedBytes(candidate) > 131072) break;
           commands.push(command); offset++;
         }
-        if (!commands.length) throw new RuntimeError('invalid_request', 'Capture entry exceeds the request budget.');
+        if (!commands.length) throw new RuntimeError('declined', 'Capture entry exceeds the request budget.');
         try {
           const r = await read({ type: 'capture_materials', batch: { packageId: batch.packageId, commands } });
           if (r.type !== 'material_captured' || r.results.length !== commands.length

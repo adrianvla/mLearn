@@ -24,21 +24,15 @@ pub enum BoundedReadError {
 }
 
 impl BoundedReadError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Busy => "busy",
-            Self::InvalidHandle => "invalid_bounded_read",
-            Self::InvalidValidation => "invalid_review",
-            Self::IdExhausted | Self::Poisoned => "operation_failed",
-        }
-    }
-}
-
-impl BoundedReadError {
     /// The same for the hosts, which call past the one answer of the runtime.
     pub fn response(self) -> mlearn_core::Response {
         crate::execution::error_response(&self.into())
     }
+}
+
+/// The kind as text, for a bridge that can only carry text.
+pub fn told(error: BoundedReadError) -> String {
+    crate::execution::encode(Ok(error.response()))
 }
 
 impl From<BoundedReadError> for Failure {
@@ -46,7 +40,7 @@ impl From<BoundedReadError> for Failure {
         match error {
             BoundedReadError::Busy => Self::Busy,
             BoundedReadError::InvalidHandle | BoundedReadError::InvalidValidation => {
-                Self::Protocol(error.code(), error.to_string())
+                Self::Declined(error.to_string())
             }
             BoundedReadError::IdExhausted | BoundedReadError::Poisoned => {
                 Self::Operation(error.to_string())

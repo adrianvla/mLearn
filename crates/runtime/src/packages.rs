@@ -99,10 +99,7 @@ impl InstallOwner {
                             })?,
                         })))
                     }
-                    PackageInstallPhase::Cancelled => Err(Failure::Protocol(
-                        "cancelled",
-                        "Package installation cancelled".into(),
-                    )),
+                    PackageInstallPhase::Cancelled => Err(Failure::Cancelled),
                     PackageInstallPhase::Failed => Err(Failure::Operation(
                         record.status.message.clone().unwrap_or_default(),
                     )),
@@ -263,10 +260,7 @@ impl InstallTransfer {
                 record.status.message = Some(error.to_string().chars().take(2048).collect());
                 record.active = false;
                 if cancelled {
-                    Err(Failure::Protocol(
-                        "cancelled",
-                        "Package installation cancelled".into(),
-                    ))
+                    Err(Failure::Cancelled)
                 } else {
                     Err(error)
                 }
