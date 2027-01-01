@@ -21,7 +21,8 @@ use crate::{
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, ColumnPart, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat,
     ExchangeGroup, ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult,
-    ExchangeTally, ImportColumns, ImportSetup, ImportedSets, MaterialId, MaterialOrigin, Response,
+    ExchangeTally, Failure as Told, ImportColumns, ImportSetup, ImportedSets, MaterialId,
+    MaterialOrigin, Response, Setup, Thing,
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{
@@ -98,7 +99,7 @@ fn empty_preview(source: &str, format: ExchangeFormat, title: String) -> Exchang
 }
 
 fn stale() -> Failure {
-    Failure::Protocol("exchange_stale", "Choose the file again".into())
+    Failure::Told(Told::Changed { what: Thing::File })
 }
 
 fn peer(runtime: &Arc<Mutex<Runtime>>) -> Result<(Peer, mlearn_core::AnkiSettings), PeerError> {
@@ -824,10 +825,10 @@ fn written(
             };
             Ok((fields, None))
         }
-        Err(_) => Err(Failure::Protocol(
-            "anki_no_setup",
-            "Get notes of this type from Anki first".into(),
-        )),
+        Err(_) => Err(Told::NeedsSetup {
+            what: Setup::AnkiNotes,
+        }
+        .into()),
     }
 }
 
@@ -837,10 +838,10 @@ fn send(
 ) -> Result<(AnkiSent, Option<MaterialId>), Failure> {
     let (peer, settings) = peer(runtime)?;
     if settings.deck.is_empty() || settings.note_type.is_empty() {
-        return Err(Failure::Protocol(
-            "anki_unconfigured",
-            "Choose a deck and note type".into(),
-        ));
+        return Err(Told::NeedsSetup {
+            what: Setup::AnkiTarget,
+        }
+        .into());
     }
     let (named, package) = written(runtime, &peer, &settings)?;
     let page = lock(runtime)?

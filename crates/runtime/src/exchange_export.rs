@@ -10,7 +10,8 @@ use crate::{
     material_media::asset_path,
 };
 use mlearn_core::{
-    ExchangeExportFormat, ExchangeExported, ExchangeFormat, MaterialId, MaterialMediaKind,
+    ExchangeExportFormat, ExchangeExported, ExchangeFormat, Failure as Told, FileProblem,
+    MaterialId, MaterialMediaKind,
 };
 use mlearn_storage::{
     ExchangeEntry,
@@ -38,7 +39,10 @@ fn lock(runtime: &Arc<Mutex<Runtime>>) -> Result<std::sync::MutexGuard<'_, Runti
 }
 
 fn zipped(error: zip::result::ZipError) -> Failure {
-    Failure::Operation(format!("Export failed: {error}"))
+    match error {
+        zip::result::ZipError::Io(error) => io(error),
+        error => Failure::Operation(error.to_string()),
+    }
 }
 
 fn pages(
@@ -48,10 +52,7 @@ fn pages(
     let mut after: Option<String> = None;
     loop {
         let guard = lock(runtime)?;
-        let page = guard
-            .store
-            .exchange_export_page(after.as_deref(), PAGE)
-            .map_err(|e| Failure::Operation(e.to_string()))?;
+        let page = guard.store.exchange_export_page(after.as_deref(), PAGE)?;
         let Some(last) = page.last() else {
             return Ok(());
         };
@@ -133,7 +134,7 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
         if counts.items > 0 {
             zip.write_all(b",").map_err(io)?;
         }
-        serde_json::to_writer(&mut zip, &item).map_err(|e| Failure::Operation(e.to_string()))?;
+        serde_json::to_writer(&mut zip, &item)?;
         counts.items += 1;
         Ok(())
     })?;
@@ -184,7 +185,7 @@ impl Written {
                 .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?;
             runtime.store.material_ids()
         };
-        let items = items.map_err(|error| Failure::Operation(error.to_string()))?;
+        let items = items?;
         let (mut numbers, mut marks) = (BTreeMap::new(), BTreeMap::new());
         for item in items {
             let (number, mark) = own_note(&item.0);
@@ -310,8 +311,7 @@ fn anki(
         field_names: OWN_FIELDS.map(str::to_owned).to_vec(),
         notes,
     };
-    write_anki_collection(&collection, &deck, now)
-        .map_err(|e| Failure::Operation(e.to_string()))?;
+    write_anki_collection(&collection, &deck, now)?;
     let mut zip = zip::ZipWriter::new(output);
     let deflated = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
@@ -325,7 +325,7 @@ fn anki(
         .map(|(index, (name, _))| (index.to_string(), name.clone()))
         .collect();
     zip.start_file("media", deflated).map_err(zipped)?;
-    serde_json::to_writer(&mut zip, &names).map_err(|e| Failure::Operation(e.to_string()))?;
+    serde_json::to_writer(&mut zip, &names)?;
     for (index, (_, path)) in media.iter().enumerate() {
         zip.start_file(index.to_string(), deflated)
             .map_err(zipped)?;
@@ -353,11 +353,8 @@ pub(crate) fn export(
     let parent = destination
         .parent()
         .filter(|parent| !path.is_empty() && path.len() <= 4096 && parent.is_dir())
-        .ok_or_else(|| {
-            Failure::Protocol(
-                "exchange_rejected",
-                "Choose a folder to save the export in".into(),
-            )
+        .ok_or(Told::Refused {
+            why: FileProblem::NoPlace,
         })?;
     let temporary = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     let output = temporary.reopen().map_err(io)?;

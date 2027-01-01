@@ -161,14 +161,14 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
     import { RuntimeError } from './packages/runtime-client/src/errors';
     const calls = []; window.calls = calls;
     const counts = { items: 2, answers: 1, links: 0, documents: 0, media: 3 };
-    let refusal = 'backup_damaged';
+    let refusal = { kind: 'refused', why: 'damaged' };
     window.accept = () => { refusal = null; };
     const client = {
       backupStatus: async () => 1766486400000,
       createBackup: async path => { calls.push('create ' + path.replace(/[0-9-]{10}/, 'DATE')); return { counts, missing: 1 }; },
       checkBackup: async path => {
         calls.push('check ' + path);
-        if (refusal) throw new RuntimeError(refusal, 'raw reason');
+        if (refusal) throw new RuntimeError('any', 'raw reason', refusal);
         return { counts, createdAtMs: 1766486400000 };
       },
       restoreBackup: async path => { calls.push('restore ' + path); return counts; },

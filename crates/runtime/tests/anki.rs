@@ -1104,7 +1104,7 @@ fn after_a_restore_waiting_notes_are_worked_out_and_a_file_from_before_is_gone()
     }
     let command = json!({"action": "import_rows", "source": staged, "offset": 0});
     let refused = reply(&runtime, &json!({"type": "exchange", "command": command}));
-    assert_eq!(refused["code"], "exchange_stale", "{refused}");
+    assert_eq!(refused["failure"]["what"], "file", "{refused}");
 }
 
 #[test]

@@ -7,8 +7,8 @@ use crate::{
     operation_leases::{BoundedReadError, OperationLeases},
 };
 use mlearn_core::{
-    Failure as Told, FileProblem, Limit, Reach, Request, Response, SPEECH_MESSAGE_BYTES, Service,
-    Setup, SourcePart, Thing,
+    Failure as Told, Limit, Reach, Request, Response, SPEECH_MESSAGE_BYTES, Service, SourcePart,
+    Thing,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
@@ -853,7 +853,6 @@ fn coded(code: &str) -> Option<Told> {
         "stale_authored_preview" => Told::Changed {
             what: Thing::Preview,
         },
-        "exchange_stale" => Told::Changed { what: Thing::File },
         "not_found" => Told::Missing {
             what: Thing::Package,
         },
@@ -867,16 +866,6 @@ fn coded(code: &str) -> Option<Told> {
             part: SourcePart::Original,
         },
         "getting_ready" => Told::NotReady,
-        "speech_unavailable" => Told::NeedsSetup { what: Setup::Voice },
-        "anki_unconfigured" => Told::NeedsSetup {
-            what: Setup::AnkiTarget,
-        },
-        "anki_no_setup" => Told::NeedsSetup {
-            what: Setup::AnkiNotes,
-        },
-        "exchange_package" => Told::NeedsSetup {
-            what: Setup::Language,
-        },
         "provider_unavailable" => unreachable(Service::Provider, Reach::Silent),
         "watch_together_unavailable" => unreachable(Service::WatchTogether, Reach::NotHere),
         "watch_together_unreachable" => unreachable(Service::WatchTogether, Reach::Silent),
@@ -887,12 +876,6 @@ fn coded(code: &str) -> Option<Told> {
         "request_too_large" | "response_too_large" => Told::TooMuch {
             what: Limit::Message,
         },
-        "exchange_rejected" => refused(FileProblem::NotImportable),
-        "exchange_newer_anki" => refused(FileProblem::NewerAnki),
-        "backup_newer" => refused(FileProblem::Newer),
-        "backup_older" => refused(FileProblem::Older),
-        "backup_damaged" => refused(FileProblem::Damaged),
-        "backup_unsupported" => refused(FileProblem::NoBackup),
         "cancelled" => Told::Cancelled,
         "busy" => Told::Busy,
         _ => return None,
@@ -901,10 +884,6 @@ fn coded(code: &str) -> Option<Told> {
 
 const fn unreachable(service: Service, why: Reach) -> Told {
     Told::Unreachable { service, why }
-}
-
-const fn refused(why: FileProblem) -> Told {
-    Told::Refused { why }
 }
 
 /// What the screens that still ask for a code call a kind.

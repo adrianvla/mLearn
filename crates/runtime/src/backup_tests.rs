@@ -288,52 +288,44 @@ fn a_cut_short_damaged_foreign_or_newer_backup_changes_nothing() {
     let (old, new) = digests.into_inner();
     let newer_profile = edited(&newer_profile, &old, &new);
     let cases: Vec<(&str, Vec<u8>, &str)> = vec![
-        (
-            "cut short",
-            whole[..whole.len() / 2].to_vec(),
-            "backup_damaged",
-        ),
+        ("cut short", whole[..whole.len() / 2].to_vec(), "damaged"),
         (
             "last byte missing",
             whole[..whole.len() - 1].to_vec(),
-            "backup_damaged",
+            "damaged",
         ),
-        ("empty", vec![], "backup_damaged"),
-        ("one bit changed", flipped, "backup_damaged"),
+        ("empty", vec![], "damaged"),
+        ("one bit changed", flipped, "damaged"),
         (
             "a media file missing",
             rewritten(&whole, |name, bytes| {
                 (!name.starts_with("authored/")).then_some((name, bytes))
             }),
-            "backup_damaged",
+            "damaged",
         ),
         (
             "a path outside the profile",
             edited(&whole, "authored/media-a.png", "authored/../../escaped"),
-            "backup_damaged",
+            "damaged",
         ),
         (
             "another program's zip",
             edited(&whole, "\"mlearn-backup\"", "\"other\""),
-            "backup_unsupported",
+            "no_backup",
         ),
         (
             "a newer backup format",
             edited(&whole, "\"version\":1", "\"version\":2"),
-            "backup_newer",
+            "newer",
         ),
-        (
-            "a profile of a newer version",
-            newer_profile,
-            "backup_newer",
-        ),
+        ("a profile of a newer version", newer_profile, "newer"),
     ];
     for (case, bytes, code) in cases {
         let path = directory.path().join("bad.mlearnbackup");
         fs::write(&path, bytes).unwrap();
         for command in ["check", "restore"] {
             let answer = backup(&app, command, Some(&path));
-            assert_eq!(answer["code"], code, "{command} {case}: {answer}");
+            assert_eq!(answer["failure"]["why"], code, "{command} {case}: {answer}");
         }
         assert_eq!(contents(&root), before, "{case} changed the profile");
         assert!(backup(&app, "status", None)["result"]["previousAtMs"].is_null());

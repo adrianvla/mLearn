@@ -8,7 +8,9 @@ use crate::{
     imported::layouts::{Layouts, Samples},
     imported::recognize::Refused,
 };
-use mlearn_core::{EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason};
+use mlearn_core::{
+    EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason, Failure as Told, FileProblem,
+};
 use mlearn_storage::{
     LayoutKey,
     anki_source::{AnkiSource, media_list, package_version, read_anki_source},
@@ -85,10 +87,10 @@ fn collection(source: &mut Source, staging: &Path) -> Result<(&'static str, bool
         Some(1) => Ok(("collection.anki2", false)),
         Some(2) => Ok(("collection.anki21", false)),
         Some(3) => Ok(("collection.anki21b", true)),
-        Some(_) => Err(Failure::Protocol(
-            "exchange_newer_anki",
-            "This file was made by a newer Anki than mLearn can read".into(),
-        )),
+        Some(_) => Err(Told::Refused {
+            why: FileProblem::NewerAnki,
+        }
+        .into()),
         None => Err(rejected("The archive is damaged")),
     }
 }

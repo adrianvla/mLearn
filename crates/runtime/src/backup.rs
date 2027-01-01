@@ -5,7 +5,9 @@ use crate::{
     Runtime, exchange::ExchangeOwner, exchange_write::now_ms, execution::Failure,
     material_media::asset_path,
 };
-use mlearn_core::{BackupCommand, BackupCounts, BackupResult, Response};
+use mlearn_core::{
+    BackupCommand, BackupCounts, BackupResult, Failure as Told, FileProblem, Response,
+};
 use mlearn_storage::{ProfileStore, StorageError, check_copy, complete_copy};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -55,42 +57,29 @@ fn lock(runtime: &Arc<Mutex<Runtime>>) -> Result<MutexGuard<'_, Runtime>, Failur
         .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
 }
 fn disk(error: io::Error) -> Failure {
-    match error.into() {
-        Failure::Operation(found) => Failure::Protocol("backup_failed", found),
-        told => told,
-    }
+    error.into()
 }
 fn stored(error: StorageError) -> Failure {
     match error {
         StorageError::Newer => newer(),
         StorageError::Older => older(),
-        StorageError::Invalid(found) => Failure::Protocol("backup_failed", found),
         error => error.into(),
     }
 }
+fn refused(why: FileProblem) -> Failure {
+    Told::Refused { why }.into()
+}
 fn newer() -> Failure {
-    Failure::Protocol(
-        "backup_newer",
-        "This backup was made by a newer version of mLearn".into(),
-    )
+    refused(FileProblem::Newer)
 }
 fn older() -> Failure {
-    Failure::Protocol(
-        "backup_older",
-        "This backup was made by an earlier version of mLearn".into(),
-    )
+    refused(FileProblem::Older)
 }
 fn damaged() -> Failure {
-    Failure::Protocol(
-        "backup_damaged",
-        "This backup is incomplete or damaged".into(),
-    )
+    refused(FileProblem::Damaged)
 }
 fn foreign() -> Failure {
-    Failure::Protocol(
-        "backup_unsupported",
-        "This file is not an mLearn backup".into(),
-    )
+    refused(FileProblem::NoBackup)
 }
 
 /// Runs one backup or restore at a time: they share the staging folder.
@@ -232,22 +221,14 @@ fn create(runtime: &Arc<Mutex<Runtime>>, root: &Path, path: &str) -> Result<Back
     let parent = destination
         .parent()
         .filter(|parent| !path.is_empty() && path.len() <= 4096 && parent.is_dir())
-        .ok_or_else(|| {
-            Failure::Protocol(
-                "backup_failed",
-                "Choose a folder to save the backup in".into(),
-            )
-        })?;
+        .ok_or_else(|| refused(FileProblem::NoPlace))?;
     // Inside the profile a backup could take the place of the profile itself.
     if parent
         .canonicalize()
         .map_err(disk)?
         .starts_with(root.canonicalize().map_err(disk)?)
     {
-        return Err(Failure::Protocol(
-            "backup_failed",
-            "Choose a folder outside the profile".into(),
-        ));
+        return Err(refused(FileProblem::NoPlace));
     }
     let staging = staging(root)?;
     let database = staging.path().join(DATABASE);
@@ -270,8 +251,10 @@ fn create(runtime: &Arc<Mutex<Runtime>>, root: &Path, path: &str) -> Result<Back
     }
     let temporary = tempfile::NamedTempFile::new_in(parent).map_err(disk)?;
     let mut archive = ZipWriter::new(temporary.reopen().map_err(disk)?);
-    let zipped =
-        |error: zip::result::ZipError| Failure::Protocol("backup_failed", error.to_string());
+    let zipped = |error: zip::result::ZipError| match error {
+        zip::result::ZipError::Io(error) => disk(error),
+        error => Failure::Operation(error.to_string()),
+    };
     let mut files = Vec::new();
     for path in std::iter::once(DATABASE.to_owned()).chain(paths) {
         let (source, compression) = if path == DATABASE {
@@ -304,9 +287,8 @@ fn create(runtime: &Arc<Mutex<Runtime>>, root: &Path, path: &str) -> Result<Back
     let text =
         serde_json::to_vec(&manifest).map_err(|error| Failure::Operation(error.to_string()))?;
     if text.len() as u64 >= MANIFEST_BYTES {
-        return Err(Failure::Protocol(
-            "backup_failed",
-            "The profile has too many files for one backup".into(),
+        return Err(Failure::from(
+            "The profile has too many files for one backup",
         ));
     }
     archive.write_all(&text).map_err(disk)?;
@@ -503,8 +485,8 @@ fn keep_database(root: &Path, reason: &str) -> Result<PathBuf, String> {
 fn put_back(runtime: &Arc<Mutex<Runtime>>, root: &Path) -> Result<BackupCounts, Failure> {
     let staging = staging(root)?;
     let copy = staging.path().join(DATABASE);
-    let previous = previous(&*lock(runtime)?)?
-        .ok_or_else(|| Failure::Protocol("backup_failed", "There is no restore to undo".into()))?;
+    let previous =
+        previous(&*lock(runtime)?)?.ok_or_else(|| Failure::from("There is no restore to undo"))?;
     fs::copy(previous.path, &copy).map_err(disk)?;
     check_copy(&copy).map_err(stored)?;
     replace(&mut *lock(runtime)?, &staging, &copy)

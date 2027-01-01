@@ -1,10 +1,10 @@
 //! Reads an exchange archive within fixed bounds and stages what an import
 //! needs into a private directory. The source itself is only ever opened for reading.
-use crate::{execution::Failure, media_format};
+use crate::{execution::Failure, log::because, media_format};
 use mlearn_core::{
     EXCHANGE_ARCHIVE_BYTES, EXCHANGE_ENTRIES, EXCHANGE_ENTRY_BYTES, EXCHANGE_EXPANDED_BYTES,
-    EXCHANGE_RATIO, ExchangeFormat, ExchangeIssue, ExchangeIssueReason, ImportedReview,
-    MaterialMediaKind,
+    EXCHANGE_RATIO, ExchangeFormat, ExchangeIssue, ExchangeIssueReason, Failure as Told,
+    FileProblem, ImportedReview, MaterialMediaKind,
 };
 use mlearn_storage::ExchangeText;
 use sha2::{Digest, Sha256};
@@ -60,7 +60,8 @@ pub(crate) struct StagedItem {
 }
 
 pub(crate) fn rejected(message: &str) -> Failure {
-    Failure::Protocol("exchange_rejected", message.into())
+    let why = FileProblem::NotImportable;
+    because(Told::Refused { why }, message)
 }
 
 /// Counts one issue per (reason, subject); the report lists each kind once with its count.

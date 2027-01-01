@@ -13,7 +13,7 @@ export interface Failure {
 export function unreachable({ service, why }: Pick<Why & { kind: 'unreachable' }, 'service' | 'why'>): Phrase | null {
   switch (service) {
     case 'anki': return ankiUnreachable(why);
-    case 'provider': case 'watch_together': return null;
+    case 'provider': case 'watch_together': case 'voice': return null;
   }
 }
 function ankiUnreachable(why: Reach): Phrase {
@@ -40,7 +40,12 @@ function refusedFile(why: FileProblem): Phrase | null {
     case 'no_lines': return text('file.noLines');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
-    case 'newer': case 'older': case 'damaged': case 'no_backup': return null;
+    case 'damaged': return text('backup.damaged');
+    case 'older': return text('backup.older');
+    case 'newer': return text('backup.newer');
+    case 'no_backup': return text('backup.notABackup');
+    case 'no_place': return text('file.noPlace');
+    case 'unheard': return text('file.unheard');
   }
 }
 

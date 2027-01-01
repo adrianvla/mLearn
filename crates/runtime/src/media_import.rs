@@ -261,7 +261,7 @@ impl Runtime {
 }
 
 pub(super) fn io_failure(error: std::io::Error) -> Failure {
-    Failure::Operation(format!("Authored media operation failed: {error}"))
+    error.into()
 }
 
 #[cfg(test)]

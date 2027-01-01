@@ -356,13 +356,13 @@ export type SourcePart = "original" | "subtitles";
 
 export type Setup = "voice" | "anki_target" | "anki_notes" | "language";
 
-export type Service = "provider" | "anki" | "watch_together";
+export type Service = "provider" | "anki" | "watch_together" | "voice";
 
 export type Reach = "no_address" | "this_device" | "silent" | "refuses" | "too_fast" | "not_here";
 
 export type Limit = "watch_party" | "message" | "selections";
 
-export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup";
+export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup" | "unheard" | "no_place";
 
 export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "imported_sets", sets: ImportedSets, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 

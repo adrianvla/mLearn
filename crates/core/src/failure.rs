@@ -125,6 +125,7 @@ pub enum Service {
     Provider,
     Anki,
     WatchTogether,
+    Voice,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -177,4 +178,8 @@ pub enum FileProblem {
     Older,
     Damaged,
     NoBackup,
+    /// A recording without anything to understand, or in a form nobody reads.
+    Unheard,
+    /// Nothing can be saved at the place that was chosen.
+    NoPlace,
 }

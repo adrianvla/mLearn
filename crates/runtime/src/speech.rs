@@ -1,11 +1,12 @@
 //! Native speech transport: one OpenAI-compatible provider for synthesis and
 //! transcription, shared by Inspector, Review and conversation calls. The provider
 //! that actually ran is reported with every result; nothing falls back silently.
-use crate::{Runtime, execution::Failure};
+use crate::{Runtime, execution::Failure, log::because};
 use base64::Engine;
 use mlearn_core::{
-    CONVERSATION_TEXT_BYTES, Response, SPEECH_AUDIO_BYTES, SPEECH_PART_BYTES, SPEECH_TEXT_BYTES,
-    SpeechCommand, SpeechResult, SpeechSettings,
+    CONVERSATION_TEXT_BYTES, Failure as Told, FileProblem, Limit, Reach, Response,
+    SPEECH_AUDIO_BYTES, SPEECH_PART_BYTES, SPEECH_TEXT_BYTES, Service, Setup, SpeechCommand,
+    SpeechResult, SpeechSettings,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,16 +19,18 @@ pub(crate) struct SpeechOwner {
 }
 
 fn unavailable() -> Failure {
-    Failure::Protocol(
-        "speech_unavailable",
-        "Set up a voice provider in Settings".into(),
-    )
+    Failure::Told(Told::NeedsSetup { what: Setup::Voice })
 }
 
 fn failed(message: &str) -> Failure {
-    Failure::Protocol("speech_failed", message.into())
+    let (service, why) = (Service::Voice, Reach::Silent);
+    because(Told::Unreachable { service, why }, message)
 }
 
+fn unreadable(found: &str) -> Failure {
+    let why = FileProblem::Unheard;
+    because(Told::Refused { why }, found)
+}
 fn endpoint(settings: &SpeechSettings, path: &str, model: &str) -> Result<reqwest::Url, Failure> {
     if settings.endpoint.is_empty() || model.trim().is_empty() {
         return Err(unavailable());
@@ -172,10 +175,10 @@ impl SpeechOwner {
             }
             SpeechCommand::Synthesize { text, voice } => {
                 if text.trim().is_empty() || text.len() > CONVERSATION_TEXT_BYTES {
-                    return Err(Failure::Protocol(
-                        "invalid_speech",
-                        "Choose shorter text to speak".into(),
-                    ));
+                    return Err(Told::TooMuch {
+                        what: Limit::Message,
+                    }
+                    .into());
                 }
                 let (text, rest) = part(&text);
                 let settings = self.settings(runtime)?;
@@ -208,12 +211,7 @@ impl SpeechOwner {
             SpeechCommand::Transcribe { audio, mime } => {
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(audio.as_bytes())
-                    .map_err(|_| {
-                        Failure::Protocol(
-                            "invalid_speech",
-                            "The recording could not be read".into(),
-                        )
-                    })?;
+                    .map_err(|_| unreadable("The recording could not be read"))?;
                 // Only these names go on: the caller's own text could add lines to the request.
                 let (extension, mime) = match mime.split(';').next().unwrap_or("") {
                     "audio/webm" => ("webm", "audio/webm"),
@@ -221,17 +219,11 @@ impl SpeechOwner {
                     "audio/wav" | "audio/x-wav" => ("wav", "audio/wav"),
                     "audio/mp4" | "audio/m4a" => ("m4a", "audio/mp4"),
                     _ => {
-                        return Err(Failure::Protocol(
-                            "invalid_speech",
-                            "This recording format isn't supported".into(),
-                        ));
+                        return Err(unreadable("This recording format isn't supported"));
                     }
                 };
                 if bytes.is_empty() || bytes.len() > SPEECH_AUDIO_BYTES {
-                    return Err(Failure::Protocol(
-                        "invalid_speech",
-                        "The recording is empty or too long".into(),
-                    ));
+                    return Err(unreadable("The recording is empty or too long"));
                 }
                 let settings = self.settings(runtime)?;
                 let url = endpoint(

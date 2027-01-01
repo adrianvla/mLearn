@@ -641,10 +641,12 @@ export interface Texts {
   readonly 'failure.withAdvice': { readonly tried: Values['text']; readonly next: Values['text'] };
   readonly 'file.choose': Record<never, never>;
   readonly 'file.noLines': Record<never, never>;
+  readonly 'file.noPlace': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;
   readonly 'file.notText': Record<never, never>;
   readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
   readonly 'file.tooMany': { readonly most: Values['number'] };
+  readonly 'file.unheard': Record<never, never>;
   readonly 'file.unreadable': Record<never, never>;
   readonly 'filter.addCondition': Record<never, never>;
   readonly 'filter.addConditionTo': { readonly place: Values['text'] };

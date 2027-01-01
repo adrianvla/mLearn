@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text as say } from '@mlearn/texts';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
@@ -41,7 +41,7 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
         const { heard, cause } = await speakText({ client, speech, text, voice: null, signal,
             onPlaying: () => setState({ kind: 'playing' }) });
         if (signal.aborted) return;
-        if (cause) setState(cause instanceof RuntimeError && cause.code === 'speech_unavailable'
+        if (cause) setState(failureOf(cause)?.kind === 'needs_setup'
             ? { kind: 'no_voice' }
             : { kind: 'failed', failure: failure(cause, say('pronunciation.notPlayed')) });
         // A rejected or broken element never reached the speaker; do not imply it did.

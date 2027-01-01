@@ -1,5 +1,7 @@
 use crate::{execution::Failure, media_import::io_failure};
-use mlearn_core::{AuthoredMedia, AuthoredMediaId, MaterialMediaImport};
+use mlearn_core::{
+    AuthoredMedia, AuthoredMediaId, Failure as Told, FileProblem, MaterialMediaImport,
+};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -9,6 +11,11 @@ use std::{
 
 pub(super) const ASSET_BYTES: u64 = 128 * 1024 * 1024;
 const HEADER_BYTES: usize = 16;
+
+fn too_large() -> Failure {
+    let megabytes = (ASSET_BYTES >> 20) as u32;
+    Told::TooLarge { megabytes }.into()
+}
 
 pub(super) fn same_bytes(first: &Path, second: &Path) -> Result<bool, Failure> {
     let second = match fs::File::open(second) {
@@ -39,9 +46,12 @@ pub(super) fn copy_asset(
     let mut input = fs::File::open(&import.path).map_err(io_failure)?;
     let before = input.metadata().map_err(io_failure)?;
     if !before.is_file() || before.len() == 0 || before.len() > ASSET_BYTES {
-        return Err(Failure::Operation(
-            "Select an ordinary media file up to 128 MiB".into(),
-        ));
+        return Err(if before.len() > ASSET_BYTES {
+            too_large()
+        } else {
+            let why = FileProblem::Unreadable;
+            Told::Refused { why }.into()
+        });
     }
     let mut output = fs::File::create(destination).map_err(io_failure)?;
     let Copied {
@@ -54,9 +64,10 @@ pub(super) fn copy_asset(
         || bytes != before.len()
         || before.modified().map_err(io_failure)? != after.modified().map_err(io_failure)?
     {
-        return Err(Failure::Operation(
-            "Media changed while copying; select it again".into(),
-        ));
+        return Err(Told::Changed {
+            what: mlearn_core::Thing::File,
+        }
+        .into());
     }
     output.sync_all().map_err(io_failure)?;
     let mime_type = super::media_format::mime(&header, import.kind)?;
@@ -66,7 +77,7 @@ pub(super) fn copy_asset(
             kind: import.kind,
             name: import.name.clone(),
             mime_type: mime_type.into(),
-            byte_length: u32::try_from(bytes).map_err(|e| Failure::Operation(e.to_string()))?,
+            byte_length: u32::try_from(bytes)?,
         },
         bytes,
     ))
@@ -92,10 +103,10 @@ fn copy(input: &mut impl Read, output: &mut impl Write) -> Result<Copied, Failur
         let missing = HEADER_BYTES - header.len();
         header.extend_from_slice(&buffer[..count.min(missing)]);
         bytes = bytes
-            .checked_add(u64::try_from(count).map_err(|e| Failure::Operation(e.to_string()))?)
+            .checked_add(u64::try_from(count)?)
             .ok_or_else(|| Failure::Operation("Media size overflow".into()))?;
         if bytes > ASSET_BYTES {
-            return Err(Failure::Operation("Media exceeds 128 MiB".into()));
+            return Err(too_large());
         }
         output.write_all(&buffer[..count]).map_err(io_failure)?;
         hash.update(&buffer[..count]);
