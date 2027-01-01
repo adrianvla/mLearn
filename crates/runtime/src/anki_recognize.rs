@@ -1,5 +1,5 @@
-//! Finds out which field of a note type is what, from what the notes hold. Packages say what they
-//! can read; nothing here knows a language, and the names of the fields decide nothing. A part is
+//! Finds out which column of imported rows is what, from what the rows hold. Packages say what they
+//! can read; nothing here knows a language or a source, and the names of the columns decide nothing. A part is
 //! sure only if something proves it: the dictionary, a text that holds the word, or a recording.
 use crate::{
     Installed,
@@ -8,13 +8,12 @@ use crate::{
     guest_gate::{GuestGate, GuestGuard},
 };
 use mlearn_core::{
-    AnkiFields, AnkiFinding, AnkiLanguage, AnkiPart, AnkiReason, AnkiSetup,
+    Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage, ImportSetup,
     package::{
         MAX_NOTE_BYTES, MAX_NOTES, MAX_SAMPLE, MAX_SAMPLE_BYTES, MatchPage, MatchRequest,
         NoteMatch, NoteText, SamplePage, SampleRequest,
     },
 };
-use mlearn_storage::anki_text;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -155,12 +154,12 @@ pub(crate) fn cut(text: &str, most: usize) -> &str {
     &text[..end]
 }
 
-/// Notes that are read alike: the names of their fields, the ones their first card shows on its
-/// front, and the fields of some of the notes as Anki has them.
+/// Rows that are read alike: the names of their columns, the ones that are asked first, and the
+/// cells of some of the rows.
 pub(crate) struct Group {
     pub names: Vec<String>,
     pub front: Vec<String>,
-    pub rows: Vec<Vec<String>>,
+    pub rows: Vec<Vec<Cell>>,
 }
 
 struct Column {
@@ -251,21 +250,23 @@ fn is_number(value: &str) -> bool {
 
 fn columns(group: &Group) -> Vec<Column> {
     let column = |at: usize| {
-        let raw = group.rows.iter();
-        let raw: Vec<_> = raw
-            .map(|row| row.get(at).map_or("", String::as_str))
-            .collect();
-        let values: Vec<_> = raw.iter().map(|value| anki_text::plain(value)).collect();
+        let cells: Vec<_> = group.rows.iter().map(|row| row.get(at)).collect();
+        let values = cells.iter();
+        let values = values.map(|cell| cell.map_or_else(String::new, |cell| cell.text.clone()));
+        let values: Vec<_> = values.collect();
         let filled = values.iter().filter(|value| !value.is_empty()).count();
-        let heard = raw.iter().zip(&values);
-        let heard = heard.filter(|(raw, value)| value.is_empty() && raw.contains("[sound:"));
+        let heard = cells.iter().flatten();
+        let heard = heard.filter(|cell| cell.text.is_empty() && cell.sounds().next().is_some());
         let heard = heard.count();
         let numbers = values.iter().filter(|value| is_number(value)).count();
         Column {
             is_recording: heard > 0 && heard >= filled * 4,
             is_numbers: filled > 0 && rate(numbers, filled) >= MOST,
             is_front: group.front.contains(&group.names[at]),
-            sounds: raw.iter().map(|value| anki_text::sounded(value)).collect(),
+            sounds: cells
+                .iter()
+                .map(|cell| cell.and_then(|cell| cell.sounded.clone()))
+                .collect(),
             values,
             filled,
         }
@@ -464,7 +465,7 @@ impl Readers {
 }
 
 /// The setup that is found, and for each part whether it is sure and why.
-pub(crate) type Found = (AnkiSetup, Vec<AnkiFinding>);
+pub(crate) type Found = (ImportSetup, Vec<ColumnFinding>);
 
 /// Whether a field says something that nothing explains: it is no part of the note that was proven,
 /// and no package reads it. Then the notes may be about a language that no package reads.
@@ -510,62 +511,67 @@ fn is_far_off(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> bool {
 
 /// Whether the notes are certainly about the language of this reading, or why not. That they are few
 /// is only said if nothing else speaks against it.
-fn doubt(guess: &Guess, rivals: &[&Guess], columns: &[Column], rows: usize) -> Option<AnkiReason> {
-    let few = (rows < ENOUGH).then_some(AnkiReason::Few);
+fn doubt(
+    guess: &Guess,
+    rivals: &[&Guess],
+    columns: &[Column],
+    rows: usize,
+) -> Option<ColumnReason> {
+    let few = (rows < ENOUGH).then_some(ColumnReason::Few);
     doubt_in(guess, rivals, columns).or(few)
 }
 
-fn doubt_in(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> Option<AnkiReason> {
+fn doubt_in(guess: &Guess, rivals: &[&Guess], columns: &[Column]) -> Option<ColumnReason> {
     let agrees = holds(guess.reading, MOST);
     if guess.knows < if agrees { 0.7 } else { 0.9 } {
-        return Some(AnkiReason::Partly);
+        return Some(ColumnReason::Partly);
     }
     let reads = rivals.iter().map(|rival| rival.read.as_slice());
     let reads: Vec<_> = reads.chain([guess.read.as_slice()]).collect();
     if has_unexplained(columns, &guess.proven(rivals), &reads) {
-        return Some(AnkiReason::Unexplained);
+        return Some(ColumnReason::Unexplained);
     }
     // Another language that knows a field as well is only out if its proof is weaker.
     let is_close = |rival: &&Guess| rival.knows >= MOST && rival.proof() >= guess.proof();
     if rivals.iter().any(is_close) {
-        return Some(AnkiReason::Close);
+        return Some(ColumnReason::Close);
     }
     if agrees {
         return None;
     }
     // Two texts side by side do not say which of them is learned.
     let Some(word) = guess.word else {
-        return Some(AnkiReason::Close);
+        return Some(ColumnReason::Close);
     };
     let is_proven = guess.proof() > 0 || holds(guess.meaning, AGREES);
     let is_own = guess.read[word].own >= OWN || holds(guess.sentence, MOST);
     let is_sure = columns[word].is_front && is_proven && is_own;
-    (!is_sure).then_some(AnkiReason::Close)
+    (!is_sure).then_some(ColumnReason::Close)
 }
 
-fn finding(part: AnkiPart, sure: bool, reason: AnkiReason) -> AnkiFinding {
-    AnkiFinding { part, sure, reason }
+fn finding(part: ColumnPart, sure: bool, reason: ColumnReason) -> ColumnFinding {
+    ColumnFinding { part, sure, reason }
 }
 
 /// The field that holds the recordings.
-fn sound(group: &Group, columns: &[Column]) -> (Option<String>, AnkiFinding) {
+fn sound(group: &Group, columns: &[Column]) -> (Option<String>, ColumnFinding) {
     let mut recordings = (0..columns.len()).filter(|at| columns[*at].is_recording);
     let first = recordings.next().map(|at| group.names[at].clone());
     let (sure, reason) = match (&first, recordings.next()) {
-        (Some(_), None) => (true, AnkiReason::Recordings),
-        (Some(_), Some(_)) => (false, AnkiReason::Close),
-        (None, _) => (true, AnkiReason::NothingLeft),
+        (Some(_), None) => (true, ColumnReason::Recordings),
+        (Some(_), Some(_)) => (false, ColumnReason::Close),
+        (None, _) => (true, ColumnReason::NothingLeft),
     };
-    (first, finding(AnkiPart::Sound, sure, reason))
+    (first, finding(ColumnPart::Sound, sure, reason))
 }
 
 /// Why a part is open: nobody reads the fields that could be it, or somebody does.
-fn open(could_be: &[usize], guesses: &[&Guess], otherwise: AnkiReason) -> AnkiReason {
+fn open(could_be: &[usize], guesses: &[&Guess], otherwise: ColumnReason) -> ColumnReason {
     let is_read = |at: &usize| guesses.iter().any(|guess| guess.read[*at].reads());
     if could_be.iter().any(is_read) {
         otherwise
     } else {
-        AnkiReason::Unread
+        ColumnReason::Unread
     }
 }
 
@@ -575,32 +581,32 @@ fn unread(
     group: &Group,
     columns: &[Column],
     guesses: &[&Guess],
-    language: (Option<AnkiLanguage>, AnkiFinding),
+    language: (Option<ImportLanguage>, ColumnFinding),
 ) -> Found {
     let (sound, heard) = sound(group, columns);
     let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
     let word = says().find(|at| columns[*at].is_front);
     let word = word.or_else(|| says().next());
     let left: Vec<_> = says().filter(|at| Some(*at) != word).collect();
-    let missing = open(&left, guesses, AnkiReason::Close);
+    let missing = open(&left, guesses, ColumnReason::Close);
     let part = |part| finding(part, false, missing);
-    let word_is = open(word.as_slice(), guesses, AnkiReason::Close);
-    let setup = AnkiSetup {
+    let word_is = open(word.as_slice(), guesses, ColumnReason::Close);
+    let setup = ImportSetup {
         language: language.0,
-        fields: AnkiFields {
+        columns: ImportColumns {
             word: word.map(|at| group.names[at].clone()),
             sound,
-            ..AnkiFields::default()
+            ..ImportColumns::default()
         },
         left_out: false,
     };
     let findings = vec![
         language.1,
-        finding(AnkiPart::Word, false, word_is),
-        part(AnkiPart::Reading),
-        part(AnkiPart::Meaning),
+        finding(ColumnPart::Word, false, word_is),
+        part(ColumnPart::Reading),
+        part(ColumnPart::Meaning),
         heard,
-        part(AnkiPart::Sentence),
+        part(ColumnPart::Sentence),
     ];
     (setup, findings)
 }
@@ -623,7 +629,7 @@ fn told(
     columns: &[Column],
     guess: &Guess,
     others: &[&Guess],
-    language: (AnkiLanguage, AnkiFinding),
+    language: (ImportLanguage, ColumnFinding),
 ) -> Found {
     let name = |at: usize| group.names[at].clone();
     let is_sure = language.1.sure;
@@ -658,37 +664,37 @@ fn told(
             let is_close = |at: usize| guess.read[at].words + 0.15 >= guess.read[word].words;
             let has_rival = (0..columns.len()).any(|at| at != word && !is_part(at) && is_close(at));
             if has_rival {
-                finding(AnkiPart::Word, false, AnkiReason::Close)
+                finding(ColumnPart::Word, false, ColumnReason::Close)
             } else {
-                finding(AnkiPart::Word, is_sure, AnkiReason::Read)
+                finding(ColumnPart::Word, is_sure, ColumnReason::Read)
             }
         }
-        None => finding(AnkiPart::Word, is_sure, AnkiReason::NothingLeft),
+        None => finding(ColumnPart::Word, is_sure, ColumnReason::NothingLeft),
     };
     let all: Vec<_> = others.iter().copied().chain([guess]).collect();
     let read = match reading {
-        Some((_, rate)) if rate >= MOST => (is_sure, AnkiReason::Agrees),
-        Some(_) => (false, AnkiReason::Partly),
-        None if has_more => (false, open(&left, &all, AnkiReason::Close)),
-        None => (is_sure, AnkiReason::NothingLeft),
+        Some((_, rate)) if rate >= MOST => (is_sure, ColumnReason::Agrees),
+        Some(_) => (false, ColumnReason::Partly),
+        None if has_more => (false, open(&left, &all, ColumnReason::Close)),
+        None => (is_sure, ColumnReason::NothingLeft),
     };
     let meant = match (agreed, alone) {
-        (Some(_), _) => (is_sure, AnkiReason::Agrees),
-        (None, Some(_)) => (false, AnkiReason::OnlyOneLeft),
-        (None, None) if has_more => (false, AnkiReason::Close),
-        (None, None) => (is_sure, AnkiReason::NothingLeft),
+        (Some(_), _) => (is_sure, ColumnReason::Agrees),
+        (None, Some(_)) => (false, ColumnReason::OnlyOneLeft),
+        (None, None) if has_more => (false, ColumnReason::Close),
+        (None, None) => (is_sure, ColumnReason::NothingLeft),
     };
     let is_text = |at: &usize| guess.read[*at].texts >= 0.3 && Some(*at) != alone;
     let said = match (sentence, guess.word) {
-        (Some(_), None) => (is_sure, AnkiReason::Read),
-        (Some((_, rate)), _) if rate >= MOST => (is_sure, AnkiReason::HoldsWord),
-        (Some(_), _) => (false, AnkiReason::Partly),
-        (None, _) if left.iter().any(is_text) => (false, AnkiReason::Partly),
-        (None, _) => (is_sure, AnkiReason::NothingLeft),
+        (Some(_), None) => (is_sure, ColumnReason::Read),
+        (Some((_, rate)), _) if rate >= MOST => (is_sure, ColumnReason::HoldsWord),
+        (Some(_), _) => (false, ColumnReason::Partly),
+        (None, _) if left.iter().any(is_text) => (false, ColumnReason::Partly),
+        (None, _) => (is_sure, ColumnReason::NothingLeft),
     };
-    let setup = AnkiSetup {
+    let setup = ImportSetup {
         language: Some(language.0),
-        fields: AnkiFields {
+        columns: ImportColumns {
             word: guess.word.map(name),
             // A reading above the word needs no field of its own.
             reading: reading
@@ -703,10 +709,10 @@ fn told(
     let findings = vec![
         language.1,
         word,
-        finding(AnkiPart::Reading, read.0, read.1),
-        finding(AnkiPart::Meaning, meant.0, meant.1),
+        finding(ColumnPart::Reading, read.0, read.1),
+        finding(ColumnPart::Meaning, meant.0, meant.1),
         heard,
-        finding(AnkiPart::Sentence, said.0, said.1),
+        finding(ColumnPart::Sentence, said.0, said.1),
     ];
     (setup, findings)
 }
@@ -716,7 +722,7 @@ impl Readers {
     pub fn recognize(
         &self,
         group: &Group,
-        chosen: Option<&AnkiLanguage>,
+        chosen: Option<&ImportLanguage>,
     ) -> Result<Found, Failure> {
         let mut found = self.recognize_all(std::slice::from_ref(group), chosen)?;
         Ok(found.remove(0))
@@ -727,7 +733,7 @@ impl Readers {
     pub fn recognize_all(
         &self,
         groups: &[Group],
-        chosen: Option<&AnkiLanguage>,
+        chosen: Option<&ImportLanguage>,
     ) -> Result<Vec<Found>, Failure> {
         let columns: Vec<_> = groups.iter().map(columns).collect();
         let mut guesses: Vec<_> = groups.iter().map(|_| Guesses::default()).collect();
@@ -738,7 +744,7 @@ impl Readers {
                     Ok(guess) => guess,
                     Err(error @ (Failure::Busy | Failure::Cancelled)) => return Err(error),
                     Err(error) => {
-                        eprintln!("{} did not read a deck from Anki: {error}", reader.id);
+                        eprintln!("{} did not read a group of rows: {error}", reader.id);
                         guesses.has_failed = true;
                         None
                     }
@@ -758,7 +764,7 @@ impl Readers {
         group: &Group,
         columns: &[Column],
         guesses: &Guesses,
-        chosen: Option<&AnkiLanguage>,
+        chosen: Option<&ImportLanguage>,
     ) -> Found {
         let Guesses {
             each: guesses,
@@ -771,7 +777,7 @@ impl Readers {
             others.filter_map(|(_, guess)| guess.as_ref()).collect()
         };
         if let Some(chosen) = chosen {
-            let sure = finding(AnkiPart::Language, true, AnkiReason::Chosen);
+            let sure = finding(ColumnPart::Language, true, ColumnReason::Chosen);
             let package = chosen.package_id.as_ref();
             let at = self
                 .list
@@ -784,12 +790,13 @@ impl Readers {
             let mut found = told(group, columns, guess, &others(at), (chosen.clone(), sure));
             // Only the language was said, so a word that the package hardly knows stays unsure.
             let doubt = match () {
-                () if group.rows.len() < ENOUGH => Some(AnkiReason::Few),
-                () if guess.knows < MOST => Some(AnkiReason::Partly),
+                () if group.rows.len() < ENOUGH => Some(ColumnReason::Few),
+                () if guess.knows < MOST => Some(ColumnReason::Partly),
                 () => None,
             };
-            let named =
-                |one: &&mut AnkiFinding| matches!(one.part, AnkiPart::Word | AnkiPart::Sentence);
+            let named = |one: &&mut ColumnFinding| {
+                matches!(one.part, ColumnPart::Word | ColumnPart::Sentence)
+            };
             if let Some(reason) = doubt {
                 for one in found.1.iter_mut().filter(named) {
                     (one.sure, one.reason) = (false, reason);
@@ -798,7 +805,7 @@ impl Readers {
             return found;
         }
         if *has_failed {
-            let none = finding(AnkiPart::Language, false, AnkiReason::Unread);
+            let none = finding(ColumnPart::Language, false, ColumnReason::Unread);
             return unread(group, columns, &all, (None, none));
         }
         let mut best: Option<(usize, &Guess)> = None;
@@ -815,19 +822,19 @@ impl Readers {
             let says: Vec<_> = (0..columns.len())
                 .filter(|at| columns[*at].says_something())
                 .collect();
-            let reason = open(&says, &all, AnkiReason::Partly);
-            let none = finding(AnkiPart::Language, false, reason);
+            let reason = open(&says, &all, ColumnReason::Partly);
+            let none = finding(ColumnPart::Language, false, reason);
             return unread(group, columns, &all, (None, none));
         };
         let reader = &self.list[at];
-        let language = AnkiLanguage {
+        let language = ImportLanguage {
             package_id: Some(reader.id.clone()),
             name: reader.label.clone(),
         };
         let others = others(at);
         let doubt = doubt(guess, &others, columns, group.rows.len());
-        let reason = doubt.unwrap_or(AnkiReason::Read);
-        let sure = finding(AnkiPart::Language, doubt.is_none(), reason);
+        let reason = doubt.unwrap_or(ColumnReason::Read);
+        let sure = finding(ColumnPart::Language, doubt.is_none(), reason);
         if doubt.is_some() && is_far_off(guess, &others, columns) {
             return unread(group, columns, &all, (None, sure));
         }

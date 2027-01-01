@@ -3,8 +3,9 @@
 use crate::{
     Runtime,
     anki_connect::{Peer, PeerError, Pulling},
-    anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
+    anki_layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
     anki_recognize::Readers,
+    anki_rows::{self, NoteRows},
     anki_work::{Background, Worked, Worker, current},
     changes::Changes,
     exchange_anki::{self, StagedAnki},
@@ -16,16 +17,13 @@ use crate::{
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    AnkiFields, AnkiLayouts, AnkiPeer, AnkiSent, AnkiSetup, AnkiStatus, EXCHANGE_CHUNK,
-    ExchangeCommand, ExchangeFormat, ExchangeGroup, ExchangeIssueReason, ExchangePreview,
-    ExchangeProgress, ExchangeResult, ExchangeTally, MaterialId, MaterialOrigin, Response,
+    AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
+    ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExchangeTally,
+    ImportColumns, ImportSetup, ImportedSets, MaterialId, MaterialOrigin, Response,
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{
-    ANKI_NOTE, LayoutKey,
-    anki_collection::own_kind,
-    anki_source::{AnkiSource, SourceNote},
-    anki_storage,
+    ANKI_NOTE, LayoutKey, anki_collection::own_kind, anki_source::SourceNote, anki_storage,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -107,13 +105,13 @@ fn readers(runtime: &Arc<Mutex<Runtime>>, gate: &Arc<GuestGate>) -> Result<Reade
 }
 
 fn unknown() -> Failure {
-    Failure::Protocol("invalid_exchange", "No such note type".into())
+    Failure::Protocol("invalid_exchange", "There is no such set of rows".into())
 }
 
-fn keys(note_type: &str, decks: &[String]) -> Result<Vec<LayoutKey>, Failure> {
+fn keys(kind: &str, groups: &[String]) -> Result<Vec<LayoutKey>, Failure> {
     let number = |text: &str| text.parse::<i64>().map_err(|_| unknown());
-    let kind = number(note_type)?;
-    let keys = decks.iter().map(|deck| {
+    let kind = number(kind)?;
+    let keys = groups.iter().map(|deck| {
         let deck = number(deck)?;
         Ok(LayoutKey { kind, deck })
     });
@@ -126,7 +124,7 @@ fn keys(note_type: &str, decks: &[String]) -> Result<Vec<LayoutKey>, Failure> {
 
 /// What the learner says about how the notes of some decks are read.
 enum Decision {
-    Setup(AnkiSetup),
+    Setup(ImportSetup),
     /// Each deck is shown by itself.
     Split,
 }
@@ -135,7 +133,7 @@ impl Decision {
     fn take(
         self,
         readers: &Readers,
-        source: &AnkiSource,
+        source: &Kinds,
         samples: &Samples,
         layouts: &mut Layouts,
         keys: &[LayoutKey],
@@ -151,7 +149,7 @@ impl Decision {
         for (layout, keys) in before {
             let layout = match &self {
                 Self::Setup(wanted) => {
-                    let kind = source.kinds.get(&keys[0].kind).cloned().unwrap_or_default();
+                    let kind = source.get(keys[0].kind);
                     let group = anki_layouts::group(&kind, &samples.of(&keys).1);
                     anki_layouts::choose(readers, &group, &layout, wanted.clone())?
                 }
@@ -172,7 +170,10 @@ impl StagedAnki {
         readers: &Readers,
         until: Option<Instant>,
     ) -> Result<Samples, Failure> {
-        let samples = Samples::staged(&self.source.notes);
+        let (samples, kinds) = (
+            anki_rows::staged(&self.source),
+            anki_rows::kinds(&self.source),
+        );
         let mut layouts = match self.layouts.take() {
             Some(layouts) => layouts,
             None => {
@@ -180,7 +181,7 @@ impl StagedAnki {
                     Some(begun) => begun,
                     None => self.known(runtime)?,
                 };
-                let found = anki_layouts::find(readers, &self.source, &samples, known, until)?;
+                let found = anki_layouts::find(readers, &kinds, &samples, known, until)?;
                 let (read, total) = samples.read(&found);
                 if read < total {
                     self.begun = Some(found);
@@ -198,7 +199,7 @@ impl StagedAnki {
                 *layout = known;
             }
         }
-        let layouts = anki_layouts::renew(readers, &self.source, &samples, &layouts)?;
+        let layouts = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
         self.layouts = Some(layouts);
         Ok(samples)
     }
@@ -251,7 +252,7 @@ impl StagedAnki {
                 continue;
             };
             let own = if key.kind == own_kind() {
-                anki_layouts::own(readers, &package)?
+                anki_layouts::own(readers, &package, anki_rows::own_columns())?
             } else {
                 anki_layouts::known(readers, &layouts, key.kind, &package)?
             };
@@ -345,33 +346,33 @@ impl ExchangeOwner {
             ExchangeCommand::PullAnki { offset } => ExchangeResult::Progress {
                 progress: self.pull(runtime, offset)?,
             },
-            ExchangeCommand::AnkiLayouts { source } => ExchangeResult::AnkiLayouts {
-                layouts: self.layouts(runtime, gate, source)?,
+            ExchangeCommand::ImportedSets { source } => ExchangeResult::ImportedSets {
+                sets: self.layouts(runtime, gate, source)?,
             },
-            ExchangeCommand::SetUpAnki {
+            ExchangeCommand::SetUpImported {
                 source,
-                note_type,
-                decks,
+                kind,
+                groups,
                 setup,
             } => {
-                let (keys, said) = (keys(&note_type, &decks)?, Decision::Setup(setup));
+                let (keys, said) = (keys(&kind, &groups)?, Decision::Setup(setup));
                 self.decide(runtime, gate, source.as_deref(), &keys, said)?;
-                ExchangeResult::AnkiLayouts {
-                    layouts: self.layouts(runtime, gate, source)?,
+                ExchangeResult::ImportedSets {
+                    sets: self.layouts(runtime, gate, source)?,
                 }
             }
-            ExchangeCommand::SplitAnki {
+            ExchangeCommand::SplitImported {
                 source,
-                note_type,
-                decks,
+                kind,
+                groups,
             } => {
-                let keys = keys(&note_type, &decks)?;
+                let keys = keys(&kind, &groups)?;
                 self.decide(runtime, gate, source.as_deref(), &keys, Decision::Split)?;
-                ExchangeResult::AnkiLayouts {
-                    layouts: self.layouts(runtime, gate, source)?,
+                ExchangeResult::ImportedSets {
+                    sets: self.layouts(runtime, gate, source)?,
                 }
             }
-            ExchangeCommand::ImportAnki { source, offset } => ExchangeResult::Progress {
+            ExchangeCommand::ImportRows { source, offset } => ExchangeResult::Progress {
                 progress: self.import_anki(runtime, gate, &source, offset)?,
             },
             ExchangeCommand::SendToAnki { after } => {
@@ -506,7 +507,7 @@ impl ExchangeOwner {
         runtime: &Arc<Mutex<Runtime>>,
         gate: &Arc<GuestGate>,
         source: Option<String>,
-    ) -> Result<AnkiLayouts, Failure> {
+    ) -> Result<ImportedSets, Failure> {
         let readers = readers(runtime, gate)?;
         if let Some(id) = &source {
             let mut staged = held(&self.staged)?;
@@ -514,10 +515,10 @@ impl ExchangeOwner {
             let samples = anki.find(runtime, &readers, Some(Instant::now() + SHOWN))?;
             let found = anki.layouts.as_ref();
             let (read, total) = samples.read(found.or(anki.begun.as_ref()).ok_or_else(stale)?);
-            let layouts =
-                found.map(|found| anki_layouts::view(&readers, &anki.source, &samples, found));
-            return Ok(AnkiLayouts {
-                layouts: layouts.transpose()?.unwrap_or_default(),
+            let kinds = anki_rows::kinds(&anki.source);
+            let sets = found.map(|found| anki_layouts::view(&readers, &kinds, &samples, found));
+            return Ok(ImportedSets {
+                sets: sets.transpose()?.unwrap_or_default(),
                 read: read as u32,
                 total: total as u32,
                 source,
@@ -526,17 +527,17 @@ impl ExchangeOwner {
         }
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let layouts = current(runtime, &readers)?;
-        let samples = Samples::kept(runtime)?;
+        let samples = anki_rows::kept(runtime, &names)?;
         let (_, total) = samples.read(&layouts);
         let worker = Worker::new(runtime, &readers);
         let left = self.background.left(&worker, &layouts, &names.kinds)?;
         let learner = lock(runtime)?.learner.learner.clone();
-        Ok(AnkiLayouts {
+        Ok(ImportedSets {
             source,
             read: total as u32,
             total: total as u32,
             left: left.max(learner.uncounted()?),
-            layouts: anki_layouts::view(&readers, &names, &samples, &layouts)?,
+            sets: anki_layouts::view(&readers, &anki_rows::kinds(&names), &samples, &layouts)?,
         })
     }
 
@@ -554,15 +555,27 @@ impl ExchangeOwner {
             let anki = anki_of(&mut staged, id)?;
             let samples = anki.find(runtime, &readers, None)?;
             let layouts = anki.layouts.as_mut().ok_or_else(stale)?;
-            said.take(&readers, &anki.source, &samples, layouts, keys)?;
+            said.take(
+                &readers,
+                &anki_rows::kinds(&anki.source),
+                &samples,
+                layouts,
+                keys,
+            )?;
             anki.decided.extend(keys);
             return Ok(());
         }
         let _alone = self.background.alone();
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let mut layouts = current(runtime, &readers)?;
-        let samples = Samples::kept(runtime)?;
-        said.take(&readers, &names, &samples, &mut layouts, keys)?;
+        let samples = anki_rows::kept(runtime, &names)?;
+        said.take(
+            &readers,
+            &anki_rows::kinds(&names),
+            &samples,
+            &mut layouts,
+            keys,
+        )?;
         let decided = keys.iter().copied().collect();
         lock(runtime)?.save_anki_layouts(&layouts, &decided)
     }
@@ -607,12 +620,12 @@ impl ExchangeOwner {
                 parts.entry(key).or_default().push(note);
             }
         }
-        let worker = Worker::new(runtime, &readers);
+        let (worker, rows) = (Worker::new(runtime, &readers), NoteRows::new(runtime));
         let kinds = lock(runtime)?.store.anki_names().map_err(stored)?.kinds;
         for (key, notes) in parts {
             let layout: &Layout = &layouts[&key];
             let kind = kinds.get(&key.kind).cloned().unwrap_or_default();
-            let mark = layout.mark(&kind, &readers)?;
+            let mark = layout.mark(&anki_rows::kind(&kind), &readers)?;
             let (done, new): (Vec<_>, Vec<_>) = {
                 let runtime = lock(runtime)?;
                 let is_done = |note: &SourceNote| {
@@ -628,12 +641,17 @@ impl ExchangeOwner {
             let new: Vec<_> = new.iter().map(|note| note.id).collect();
             let new = lock(runtime)?.store.anki_notes(&new).map_err(stored)?;
             let mut files = |name: &str| anki.file(name);
-            let part = worker.work_out(layout, &kind, &new, Some(&mut files), &mut issues)?;
-            let Worked::Done(part) = part else {
-                issues.add(ExchangeIssueReason::Invalid, &kind.name);
-                let doubted = worker.doubt(key, layout)?;
-                anki.layouts.get_or_insert_default().insert(key, doubted);
-                continue;
+            let worked =
+                rows.work_out(&worker, layout, &kind, &new, Some(&mut files), &mut issues)?;
+            let part = match worked {
+                Worked::Done(part) => part,
+                Worked::Open => continue,
+                Worked::Unread => {
+                    issues.add(ExchangeIssueReason::Invalid, &kind.name);
+                    let doubted = worker.doubt(key, layout)?;
+                    anki.layouts.get_or_insert_default().insert(key, doubted);
+                    continue;
+                }
             };
             tally.created += part.created;
             tally.updated += part.updated;
@@ -707,7 +725,7 @@ fn written(
     runtime: &Arc<Mutex<Runtime>>,
     peer: &Peer,
     settings: &mlearn_core::AnkiSettings,
-) -> Result<(AnkiFields, Option<String>), Failure> {
+) -> Result<(ImportColumns, Option<String>), Failure> {
     let (names, layouts) = {
         let runtime = lock(runtime)?;
         let names = runtime.store.anki_names().map_err(stored)?;
@@ -722,23 +740,23 @@ fn written(
     let kinds: BTreeSet<_> = kind.collect();
     let mine = layouts
         .iter()
-        .filter(|(key, layout)| kinds.contains(&key.kind) && layout.setup.fields.word.is_some());
+        .filter(|(key, layout)| kinds.contains(&key.kind) && layout.setup.columns.word.is_some());
     // A deck that is new there gets what the type has elsewhere.
     let known = mine.max_by_key(|(key, _)| key.deck == deck);
     if let Some((_, layout)) = known {
         let language = layout.setup.language.clone();
         let package = language.and_then(|language| language.package_id);
-        return Ok((layout.setup.fields.clone(), package));
+        return Ok((layout.setup.columns.clone(), package));
     }
     let names = peer
         .field_names(&settings.note_type)
         .map_err(peer_failure)?;
     match <[String; 2]>::try_from(names) {
         Ok([word, meaning]) => {
-            let fields = AnkiFields {
+            let fields = ImportColumns {
                 word: Some(word),
                 meaning: Some(meaning),
-                ..AnkiFields::default()
+                ..ImportColumns::default()
             };
             Ok((fields, None))
         }

@@ -1,4 +1,5 @@
-//! Anki field markup: plain text for v3 fields and the media files a field names.
+//! Anki field markup: what a field says, how it sounds and the files it names.
+use mlearn_core::{Cell, CellFile};
 
 fn entity(name: &str) -> Option<char> {
     match name {
@@ -138,14 +139,27 @@ pub fn plain(html: &str) -> String {
         .join("\n")
 }
 
-/// Media file names a field refers to, in document order, without duplicates.
-pub fn media(html: &str) -> Vec<String> {
-    let mut found: Vec<(usize, &str)> = Vec::new();
+/// A field as a cell.
+#[must_use]
+pub fn cell(html: &str) -> Cell {
+    Cell {
+        text: plain(html),
+        sounded: sounded(html),
+        files: files(html),
+        filled: !html.trim().is_empty(),
+    }
+}
+
+/// The files a field refers to, in document order, without duplicates.
+#[must_use]
+pub fn files(html: &str) -> Vec<CellFile> {
+    type Found<'a> = (usize, &'a str, fn(String) -> CellFile);
+    let mut found: Vec<Found> = Vec::new();
     let mut from = 0;
     while let Some(start) = html[from..].find("[sound:") {
         let begin = from + start + 7;
         let Some(end) = html[begin..].find(']') else { break };
-        found.push((from + start, &html[begin..begin + end]));
+        found.push((from + start, &html[begin..begin + end], CellFile::Sound));
         from = begin + end;
     }
     let lower = html.to_ascii_lowercase();
@@ -162,19 +176,19 @@ pub fn media(html: &str) -> Vec<String> {
             } else {
                 value.find(|c: char| c.is_whitespace() || c == '/')
             };
-            found.push((tag_start, &value[..end.unwrap_or(value.len())]));
+            found.push((tag_start, &value[..end.unwrap_or(value.len())], CellFile::Picture));
         }
         from = tag_end;
     }
-    found.sort_by_key(|(position, _)| *position);
-    let mut names: Vec<String> = Vec::new();
-    for (_, name) in found {
+    found.sort_by_key(|(position, _, _)| *position);
+    let mut files: Vec<CellFile> = Vec::new();
+    for (_, name, file) in found {
         let name = name.trim();
-        if !name.is_empty() && !names.iter().any(|known| known == name) {
-            names.push(name.to_owned());
+        if !name.is_empty() && !files.iter().any(|known| known.name() == name) {
+            files.push(file(name.to_owned()));
         }
     }
-    names
+    files
 }
 
 #[cfg(test)]
@@ -185,9 +199,9 @@ mod tests {
     fn plain_text_and_media_follow_anki_markup() {
         let field = "<div>gehen&nbsp;<b>(to go)</b></div><script>x()</script>[sound:gehen.mp3]<img src=\"walk.jpg\">";
         assert_eq!(plain(field), "gehen (to go)");
-        assert_eq!(media(field), vec!["gehen.mp3", "walk.jpg"]);
+        assert_eq!(files(field), [CellFile::Sound("gehen.mp3".into()), CellFile::Picture("walk.jpg".into())]);
         assert_eq!(plain("a<br>b &#x41;&lt;"), "a\nb A<");
-        assert_eq!(media("<img src='a.png'>[sound:b.wav]<img src=a.png>"), vec!["a.png", "b.wav"]);
+        assert_eq!(files("<img src='a.png'>[sound:b.wav]<img src=a.png>"), [CellFile::Picture("a.png".into()), CellFile::Sound("b.wav".into())]);
     }
 
     #[test]

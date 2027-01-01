@@ -165,11 +165,66 @@ pub struct AnkiSettings {
     pub note_type: String,
 }
 
-/// Which field of a note type holds what. Any of them can be missing.
+/// Where cards come from. Each source has a reader that makes rows of them; nothing behind it asks which one it was.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum CardSource {
+    /// A package of either format, or a running Anki.
+    Anki,
+}
+
+impl From<CardSource> for ExchangeFormat {
+    fn from(source: CardSource) -> Self {
+        match source {
+            CardSource::Anki => Self::Anki,
+        }
+    }
+}
+
+/// What one cell of an imported row holds, as the reader of its source understands it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Cell {
+    /// What is written in it, without readings above other signs.
+    pub text: String,
+    /// How it sounds, if it says so above its signs.
+    pub sounded: Option<String>,
+    /// The files it names, in their order and each once.
+    pub files: Vec<CellFile>,
+    /// Whether there is anything in it at all.
+    pub filled: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CellFile {
+    Sound(String),
+    Picture(String),
+}
+
+impl CellFile {
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Sound(name) | Self::Picture(name) => name,
+        }
+    }
+}
+
+impl Cell {
+    /// The names of its sounds.
+    pub fn sounds(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().filter_map(|file| match file {
+            CellFile::Sound(name) => Some(name.as_str()),
+            CellFile::Picture(_) => None,
+        })
+    }
+}
+
+/// Which column holds what. Any of them can be missing.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiFields {
+pub struct ImportColumns {
     pub word: Option<String>,
     pub reading: Option<String>,
     pub meaning: Option<String>,
@@ -180,26 +235,26 @@ pub struct AnkiFields {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiLanguage {
-    /// Its package. Missing: nobody made one yet, and the notes wait under the name.
+pub struct ImportLanguage {
+    /// Its package. Missing: nobody made one yet, and the rows wait under the name.
     pub package_id: Option<String>,
     pub name: String,
 }
 
-/// How the notes of a type are read, from a file and from a running Anki alike.
+/// How the rows of a set are read.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiSetup {
-    pub language: Option<AnkiLanguage>,
-    pub fields: AnkiFields,
+pub struct ImportSetup {
+    pub language: Option<ImportLanguage>,
+    pub columns: ImportColumns,
     pub left_out: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum AnkiPart {
+pub enum ColumnPart {
     Language,
     Word,
     Reading,
@@ -212,10 +267,10 @@ pub enum AnkiPart {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum AnkiReason {
+pub enum ColumnReason {
     /// The learner said so.
     Chosen,
-    /// mLearn wrote these notes itself, and they are all here.
+    /// mLearn wrote these rows itself, and they are all here.
     Own,
     /// The package reads nearly all of it.
     Read,
@@ -225,40 +280,40 @@ pub enum AnkiReason {
     HoldsWord,
     /// It holds nothing but sounds.
     Recordings,
-    /// No field is left that could be it.
+    /// No column is left that could be it.
     NothingLeft,
-    /// Nobody can read it, and no other field is left.
+    /// Nobody can read it, and no other column is left.
     OnlyOneLeft,
-    /// Another field, or another language, fits nearly as well.
+    /// Another column, or another language, fits nearly as well.
     Close,
     /// Only some of it can be read.
     Partly,
     /// No installed package can read it.
     Unread,
-    /// Another field says something that nothing explains, so the notes may be about a language that
+    /// Another column says something that nothing explains, so the rows may be about a language that
     /// no installed package reads.
     Unexplained,
-    /// There are too few notes to tell.
+    /// There are too few rows to tell.
     Few,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiFinding {
-    pub part: AnkiPart,
+pub struct ColumnFinding {
+    pub part: ColumnPart,
     pub sure: bool,
-    pub reason: AnkiReason,
+    pub reason: ColumnReason,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum AnkiLayoutState {
-    /// Something is unsure. Without a sure language and a sure word its notes stay where they are.
+pub enum ImportedSetState {
+    /// Something is unsure. Without a sure language and a sure word its rows stay where they are.
     Unsure,
     Ready,
-    /// Its language has no installed package. The notes are kept, and become cards once it arrives.
+    /// Its language has no installed package. The rows are kept, and become items once it arrives.
     Waiting,
     LeftOut,
 }
@@ -266,45 +321,47 @@ pub enum AnkiLayoutState {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiDeck {
-    /// The number Anki gives it, as text.
+pub struct ImportedGroup {
+    /// What its source calls it by.
     pub id: String,
     pub name: String,
 }
 
-/// The decks of a note type that are surely read alike, or one deck.
+/// Rows of one kind that are surely read alike: a note type of Anki in one or several decks.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiLayout {
-    /// The number Anki gives it, as text.
-    pub note_type: String,
-    pub note_type_name: String,
-    pub decks: Vec<AnkiDeck>,
-    pub field_names: Vec<String>,
-    pub notes: u32,
-    pub setup: AnkiSetup,
+pub struct ImportedSet {
+    pub from: CardSource,
+    /// What its source calls the kind by.
+    pub kind: String,
+    pub name: String,
+    /// Where the rows lie in their source, such as decks.
+    pub groups: Vec<ImportedGroup>,
+    pub column_names: Vec<String>,
+    pub rows: u32,
+    pub setup: ImportSetup,
     /// One for each part, in the order of the parts.
-    pub findings: Vec<AnkiFinding>,
-    pub state: AnkiLayoutState,
-    /// Whether its notes are taken in as it is now.
+    pub findings: Vec<ColumnFinding>,
+    pub state: ImportedSetState,
+    /// Whether its rows are taken in as it is now.
     pub importable: bool,
-    /// The fields of a few of its notes as plain text, in the order of the names.
+    /// A few of its rows as plain text, in the order of the names.
     pub examples: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct AnkiLayouts {
-    /// The staged notes they are about. Missing: the notes that are already here.
+pub struct ImportedSets {
+    /// The staged rows they are about. Missing: the rows that are already here.
     pub source: Option<String>,
     /// Empty until all of them are read. Asking again goes on.
-    pub layouts: Vec<AnkiLayout>,
-    /// How many note types are read, of how many there are.
+    pub sets: Vec<ImportedSet>,
+    /// How many kinds are read, of how many there are.
     pub read: u32,
     pub total: u32,
-    /// Notes that are here and still wait to be worked out in the background, or whose answers do not
+    /// Rows that are here and still wait to be worked out in the background, or whose answers do not
     /// count yet.
     pub left: u32,
 }
@@ -387,25 +444,25 @@ pub enum ExchangeCommand {
     PullAnki {
         offset: u32,
     },
-    /// How the staged notes are read, or those that are already here.
-    AnkiLayouts {
+    /// How the staged rows are read, or those that are already here.
+    ImportedSets {
         source: Option<String>,
     },
-    /// Read these decks of a note type in this way.
-    SetUpAnki {
+    /// Read these groups of a kind in this way.
+    SetUpImported {
         source: Option<String>,
-        note_type: String,
-        decks: Vec<String>,
-        setup: AnkiSetup,
+        kind: String,
+        groups: Vec<String>,
+        setup: ImportSetup,
     },
-    /// Show each of these decks of a note type by itself from now on.
-    SplitAnki {
+    /// Show each of these groups of a kind by itself from now on.
+    SplitImported {
         source: Option<String>,
-        note_type: String,
-        decks: Vec<String>,
+        kind: String,
+        groups: Vec<String>,
     },
-    /// Take in the staged notes whose setup is sure, from `offset`, one bounded chunk per call.
-    ImportAnki {
+    /// Take in the staged rows whose setup is sure, from `offset`, one bounded chunk per call.
+    ImportRows {
         source: String,
         offset: u32,
     },
@@ -442,8 +499,8 @@ pub enum ExchangeResult {
     AnkiStatus {
         status: AnkiStatus,
     },
-    AnkiLayouts {
-        layouts: AnkiLayouts,
+    ImportedSets {
+        sets: ImportedSets,
     },
     AnkiSent {
         sent: AnkiSent,

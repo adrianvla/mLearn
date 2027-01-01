@@ -1,32 +1,28 @@
-//! Makes cards and answers out of the notes that Anki gave. The import goes through here with the
+//! Makes items and answers out of imported rows. The import goes through here with the
 //! recordings at hand. Whatever a new setup or a new package changes is worked out again in the
 //! background from the notes that were kept, a few at a time, while the learner goes on.
 use crate::{
     Runtime,
-    anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
+    anki_layouts::{self, Kind, Layout, Layouts, lock, stored},
     anki_recognize::{Reader, Readers, cut},
+    anki_rows::{self, NoteRows},
     changes::Changes,
-    exchange_export::Written,
     exchange_source::{Issues, StagedMedia},
     exchange_write::{card_of, now_ms},
     execution::Failure,
 };
 use mlearn_core::{
-    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ImportedReview, MaterialAudioBinding,
-    MaterialContent, MaterialId, MaterialMediaImport, MaterialMediaKind, Topic,
+    CardSource, Cell, CellFile, ExchangeIssueReason, ExchangeTally, ExternalStorageRef,
+    ImportedReview, MaterialAudioBinding, MaterialContent, MaterialId, MaterialMediaImport,
+    MaterialMediaKind, Topic,
     history::Understood,
     package::{MAX_NOTE_BYTES, NoteMatch, NoteText},
 };
 use mlearn_storage::{
-    ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading,
-    anki_collection::own_kind,
-    anki_front,
-    anki_source::{AnkiKind, AnkiReview, SourceNote},
-    anki_storage, anki_text,
+    ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading, anki_source::AnkiKind,
 };
 use serde_json::{Map, Value};
 use std::{
-    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread::JoinHandle,
@@ -49,31 +45,52 @@ const WITHOUT_FILES: &str = "-";
 /// Finds a file that a note names. Nothing if it is not there or is no picture or recording.
 pub(crate) type Files<'a> = dyn FnMut(&str) -> Result<Option<StagedMedia>, Failure> + 'a;
 
-/// What the fields of a note say, as its setup names them.
+/// One past review: the row it belongs to, its name there, and what was answered.
+pub(crate) type PastReview = (String, String, ImportedReview);
+
+/// A row as the reader of its source gives it.
+pub(crate) struct ImportedRow {
+    pub source: CardSource,
+    /// Names the row for good, so that it comes once however often it is imported.
+    pub origin: String,
+    pub cells: Vec<Cell>,
+    /// Each cell as it came.
+    pub raw: Vec<String>,
+    /// Oldest first.
+    pub history: Vec<PastReview>,
+    pub modified: i64,
+    /// What else the source says about the row. It is kept with the item.
+    pub about: Value,
+    /// The item here that a new row was written from.
+    pub written_from: Option<MaterialId>,
+    /// Where the row lives outside, if it is surely there.
+    pub membership: Option<(ExternalStorageRef, String)>,
+}
+
+/// What the cells of a row say, as its setup names them.
 struct Said {
     text: ExchangeText,
-    /// The first file of the field that holds the sound.
+    /// The first sound of the column that holds it.
     recording: Option<String>,
     unmapped: Map<String, Value>,
 }
 
-fn said(layout: &Layout, kind: &AnkiKind, names: &[String], note: &SourceNote) -> Said {
-    let fields = &layout.setup.fields;
-    let values = anki_front::values(kind.fronts(), names, &note.values);
-    let value = |name: &Option<String>| {
+fn said(layout: &Layout, names: &[String], row: &ImportedRow) -> Said {
+    let columns = &layout.setup.columns;
+    let cell = |name: &Option<String>| {
         let at = names.iter().position(|own| Some(own) == name.as_ref())?;
-        values.get(at).map(String::as_str)
+        row.cells.get(at)
     };
-    let sounded = |name: &Option<String>| value(name).and_then(anki_text::sounded);
-    let plain = |name: &Option<String>| value(name).map(anki_text::plain);
+    let sounded = |name: &Option<String>| cell(name).and_then(|cell| cell.sounded.clone());
+    let plain = |name: &Option<String>| cell(name).map(|cell| cell.text.clone());
     let named = [
-        &fields.word,
-        &fields.reading,
-        &fields.meaning,
-        &fields.sound,
-        &fields.sentence,
+        &columns.word,
+        &columns.reading,
+        &columns.meaning,
+        &columns.sound,
+        &columns.sentence,
     ];
-    let rest = names.iter().zip(&note.values).filter(|(name, value)| {
+    let rest = names.iter().zip(&row.raw).filter(|(name, value)| {
         let is_named = named.iter().any(|named| named.as_ref() == Some(*name));
         !is_named && !value.trim().is_empty()
     });
@@ -81,70 +98,36 @@ fn said(layout: &Layout, kind: &AnkiKind, names: &[String], note: &SourceNote) -
         let value = value.chars().take(UNMAPPED_CHARS).collect();
         (name.clone(), Value::String(value))
     });
-    let sentence = plain(&fields.sentence);
-    let phrase = match &fields.word {
-        Some(_) => plain(&fields.word),
+    let sentence = plain(&columns.sentence);
+    let phrase = match &columns.word {
+        Some(_) => plain(&columns.word),
         None => sentence.clone(),
     };
     let lines = |text: String| text.lines().take(16).map(str::to_owned).collect();
     Said {
-        recording: value(&fields.sound).and_then(|value| {
-            let mut files = anki_text::media(value).into_iter();
-            files.next()
-        }),
+        recording: cell(&columns.sound)
+            .and_then(|cell| cell.sounds().next())
+            .map(str::to_owned),
         text: ExchangeText {
             phrase: phrase.unwrap_or_default(),
             // The word itself can say how it sounds.
-            sound: sounded(&fields.reading)
-                .or_else(|| plain(&fields.reading))
-                .or_else(|| sounded(&fields.word)),
-            meaning: plain(&fields.meaning),
+            sound: sounded(&columns.reading)
+                .or_else(|| plain(&columns.reading))
+                .or_else(|| sounded(&columns.word)),
+            meaning: plain(&columns.meaning),
             context: None,
             notes: None,
-            examples: sentence.filter(|_| fields.word.is_some()).map(lines),
+            examples: sentence.filter(|_| columns.word.is_some()).map(lines),
         },
         unmapped: unmapped.collect(),
     }
 }
 
-/// The reviews of a note with what the front of each card showed when its review was first read.
-pub(crate) fn reviews(
-    kind: &AnkiKind,
-    names: &[String],
-    note: &SourceNote,
-) -> Vec<(String, String, ImportedReview)> {
-    let values = anki_front::values(kind.fronts(), names, &note.values);
-    let look = |review: &AnkiReview| review.look.and_then(|id| kind.looks.get(&id));
-    let shown = |review: &AnkiReview, ord: i64| {
-        let look = look(review).unwrap_or(&kind.look);
-        anki_front::of_note(look.fronts.get(&ord)?, &look.named(names, &values))
-    };
-    let origin = format!("{ANKI_NOTE}{}", note.id);
-    let mut all = Vec::new();
-    for card in note.cards.iter().filter(|card| !card.reviews.is_empty()) {
-        let mut fronts = BTreeMap::new();
-        all.extend(card.reviews.iter().map(|review| {
-            let front = fronts
-                .entry(review.look)
-                .or_insert_with(|| shown(review, card.ord));
-            let copied = ImportedReview {
-                answered_at_ms: review.id,
-                rating: review.ease,
-                interval_days: review.interval_days,
-                duration_ms: review.duration_ms,
-                card: Some(card.id),
-                front: front.clone(),
-            };
-            (origin.clone(), format!("anki:revlog:{}", review.id), copied)
-        }));
-    }
-    all.sort_by_key(|(_, _, review)| review.answered_at_ms);
-    all
-}
-
-/// What became of some notes of one layout.
+/// What became of some rows of one layout.
 pub(crate) enum Worked {
     Done(ExchangeTally),
+    /// Nobody decided yet what they are. They stay as they are.
+    Open,
     /// The package failed on them. They stay as they are.
     Unread,
 }
@@ -152,35 +135,11 @@ pub(crate) enum Worked {
 pub(crate) struct Worker<'a> {
     pub runtime: &'a Mutex<Runtime>,
     pub readers: &'a Readers,
-    written: OnceCell<Written>,
 }
 
 impl<'a> Worker<'a> {
     pub fn new(runtime: &'a Mutex<Runtime>, readers: &'a Readers) -> Self {
-        Self {
-            runtime,
-            readers,
-            written: OnceCell::new(),
-        }
-    }
-
-    /// The item here that a new note was written from.
-    fn written_from(&self, note: &SourceNote, origin: &str) -> Result<Option<MaterialId>, Failure> {
-        if !Written::is_possible(note) {
-            return Ok(None);
-        }
-        let link = lock(self.runtime)?.store.exchange_link(origin);
-        if link.map_err(stored)?.is_some() {
-            return Ok(None);
-        }
-        let written = match self.written.get() {
-            Some(written) => written,
-            None => {
-                let read = Written::read(self.runtime)?;
-                self.written.get_or_init(|| read)
-            }
-        };
-        Ok(written.item(note).cloned())
+        Self { runtime, readers }
     }
 
     /// Which word each note is about, or nothing if the package failed on them. Only a note with a
@@ -191,7 +150,7 @@ impl<'a> Worker<'a> {
         layout: &Layout,
         all: &[Said],
     ) -> Result<Option<Vec<Option<NoteMatch>>>, Failure> {
-        if layout.setup.fields.word.is_none() {
+        if layout.setup.columns.word.is_none() {
             return Ok(Some(all.iter().map(|_| None).collect()));
         }
         let short = |text: &str| cut(text, MAX_NOTE_BYTES).to_owned();
@@ -205,7 +164,7 @@ impl<'a> Worker<'a> {
             Ok(found) => Ok(Some(found.into_iter().map(Some).collect())),
             Err(error @ (Failure::Busy | Failure::Cancelled)) => Err(error),
             Err(error) => {
-                eprintln!("{} did not match notes from Anki: {error}", reader.id);
+                eprintln!("{} did not match imported rows: {error}", reader.id);
                 Ok(None)
             }
         }
@@ -219,45 +178,39 @@ impl<'a> Worker<'a> {
         Ok(doubted)
     }
 
-    /// Makes these notes of one layout what the layout says they are.
+    /// Makes these rows of one layout what the layout says they are.
     pub fn work_out(
         &self,
         layout: &Layout,
-        kind: &AnkiKind,
-        notes: &[SourceNote],
+        kind: &Kind,
+        rows: &[ImportedRow],
         mut files: Option<&mut Files<'_>>,
         issues: &mut Issues,
     ) -> Result<Worked, Failure> {
         let mut tally = ExchangeTally::default();
         let mark = layout.mark(kind, self.readers)?;
-        let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
-        let width = notes.iter().map(|note| note.values.len()).max();
-        let names = anki_layouts::field_names(kind, width.unwrap_or(0));
-        let all = notes.iter().map(|note| said(layout, kind, &names, note));
-        let all: Vec<_> = all.collect();
+        let width = rows.iter().map(|row| row.cells.len()).max();
+        let names = anki_layouts::column_names(kind, width.unwrap_or(0));
+        let all: Vec<_> = rows.iter().map(|row| said(layout, &names, row)).collect();
         if layout.setup.left_out {
-            for (note, said) in notes.iter().zip(all) {
-                self.leave_out(note, kind, said, &mark)?;
+            for (row, said) in rows.iter().zip(all) {
+                self.leave_out(row, said, &mark)?;
             }
-            lock(self.runtime)?
-                .store
-                .anki_worked(&ids, &mark)
-                .map_err(stored)?;
             return Ok(Worked::Done(tally));
         }
         let language = layout.setup.language.as_ref();
         let reader = language.and_then(|one| self.readers.get(one.package_id.as_deref()?));
         let Some(reader) = reader.filter(|_| layout.is_importable(self.readers)) else {
-            return Ok(Worked::Done(tally));
+            return Ok(Worked::Open);
         };
         let Some(found) = self.matched(reader, layout, &all)? else {
             return Ok(Worked::Unread);
         };
         let mut readings = Vec::new();
-        for ((note, said), found) in notes.iter().zip(all).zip(found) {
+        for ((row, said), found) in rows.iter().zip(all).zip(found) {
             if said.text.phrase.is_empty() {
                 issues.add(ExchangeIssueReason::MissingField, &kind.name);
-                self.leave_out(note, kind, said, &mark)?;
+                self.leave_out(row, said, &mark)?;
                 continue;
             }
             let subject: String = said.text.phrase.chars().take(60).collect();
@@ -268,10 +221,8 @@ impl<'a> Worker<'a> {
                 worker: self,
                 reader,
                 mark: &mark,
-                kind,
-                names: &names,
             };
-            match made.card(note, said, found.as_ref(), &mut files, issues) {
+            match made.card(row, said, found.as_ref(), &mut files, issues) {
                 Ok((outcome, reading)) => {
                     readings.extend(reading.map(|reading| (subject.clone(), reading)));
                     if readings.len() == SAVED {
@@ -290,10 +241,6 @@ impl<'a> Worker<'a> {
             }
         }
         tally.reviews += self.save(readings, issues)?;
-        lock(self.runtime)?
-            .store
-            .anki_worked(&ids, &mark)
-            .map_err(stored)?;
         Ok(Worked::Done(tally))
     }
 
@@ -315,18 +262,11 @@ impl<'a> Worker<'a> {
         Ok(added)
     }
 
-    /// The card stays, is not asked, and its copied answers prove nothing. A note that has no card
+    /// The item stays, is not asked, and its copied answers prove nothing. A row that has no item
     /// gets none.
-    fn leave_out(
-        &self,
-        note: &SourceNote,
-        kind: &AnkiKind,
-        said: Said,
-        mark: &str,
-    ) -> Result<(), Failure> {
-        let origin = format!("{ANKI_NOTE}{}", note.id);
+    fn leave_out(&self, row: &ImportedRow, said: Said, mark: &str) -> Result<(), Failure> {
         let mut runtime = lock(self.runtime)?;
-        let Some(link) = runtime.store.exchange_link(&origin).map_err(stored)? else {
+        let Some(link) = runtime.store.exchange_link(&row.origin).map_err(stored)? else {
             return Ok(());
         };
         let Ok(material) = runtime.store.material(&link.material_id) else {
@@ -353,8 +293,8 @@ impl<'a> Worker<'a> {
         let mut content = material.content;
         content.attachments.clear();
         let record = ExchangeRecord {
-            origin,
-            format: ExchangeFormat::Anki,
+            origin: row.origin.clone(),
+            format: row.source.into(),
             material_id: None,
             text: ExchangeText {
                 phrase: content.phrase.clone(),
@@ -362,8 +302,8 @@ impl<'a> Worker<'a> {
             },
             content,
             media_imports: Vec::new(),
-            payload: payload(note, kind, said.unmapped),
-            peer_modified: Some(note.modified),
+            payload: payload(row, said.unmapped),
+            peer_modified: Some(row.modified),
             read_by: mark.to_owned(),
             linked: Vec::new(),
             membership: None,
@@ -374,10 +314,10 @@ impl<'a> Worker<'a> {
     }
 }
 
-fn payload(note: &SourceNote, kind: &AnkiKind, unmapped: Map<String, Value>) -> Value {
-    serde_json::json!({
-        "guid": note.guid, "noteType": kind.name, "tags": note.tags, "unmapped": unmapped,
-    })
+fn payload(row: &ImportedRow, unmapped: Map<String, Value>) -> Value {
+    let mut payload = row.about.clone();
+    payload["unmapped"] = Value::Object(unmapped);
+    payload
 }
 
 /// The reading that comes after what is here, unless it is the same one.
@@ -395,14 +335,12 @@ struct Made<'a> {
     worker: &'a Worker<'a>,
     reader: &'a Reader,
     mark: &'a str,
-    kind: &'a AnkiKind,
-    names: &'a [String],
 }
 
 impl Made<'_> {
     fn card(
         &self,
-        note: &SourceNote,
+        row: &ImportedRow,
         said: Said,
         found: Option<&NoteMatch>,
         files: &mut Option<&mut Files<'_>>,
@@ -410,13 +348,9 @@ impl Made<'_> {
     ) -> Result<(ExchangeOutcome, Option<Reading>), Failure> {
         let package = self.reader.id.clone();
         let target = found.and_then(|found| Some(found.item.as_ref()?.to_string()));
-        let wanted: Vec<_> = note
-            .values
-            .iter()
-            .flat_map(|value| anki_text::media(value))
-            .collect();
+        let wanted: Vec<_> = row.cells.iter().flat_map(|cell| &cell.files).collect();
         let mut media = Vec::new();
-        for name in &wanted {
+        for name in wanted.iter().map(|file| CellFile::name(file)) {
             let Some(files) = files else { break };
             if media.len() == FILES {
                 issues.add(ExchangeIssueReason::Invalid, "more than eight media files");
@@ -454,27 +388,22 @@ impl Made<'_> {
             target_id: target,
             ..card_of(&said.text, package)
         };
-        let origin = format!("{ANKI_NOTE}{}", note.id);
-        // A file that mLearn wrote proves nothing about Anki, unless the note was answered there.
-        let is_there = note.kind != own_kind()
-            || note.guid.is_empty()
-            || note.cards.iter().any(|card| !card.reviews.is_empty());
         let record = ExchangeRecord {
-            material_id: self.worker.written_from(note, &origin)?,
-            origin,
-            format: ExchangeFormat::Anki,
+            material_id: row.written_from.clone(),
+            origin: row.origin.clone(),
+            format: row.source.into(),
             content,
             text: said.text,
             media_imports,
-            payload: payload(note, self.kind, said.unmapped),
-            peer_modified: Some(note.modified),
+            payload: payload(row, said.unmapped),
+            peer_modified: Some(row.modified),
             read_by: if has_files {
                 self.mark.to_owned()
             } else {
                 format!("{}{WITHOUT_FILES}", self.mark)
             },
             linked: Vec::new(),
-            membership: is_there.then(|| (anki_storage(), note.id.to_string())),
+            membership: row.membership.clone(),
             excluded: false,
             now_ms: now_ms(),
         };
@@ -487,13 +416,13 @@ impl Made<'_> {
             issues.add(ExchangeIssueReason::MissingMedia, name);
         }
         let is_vague = found.is_some_and(|found| found.item.is_some() && found.senses.is_empty());
-        Ok((outcome, self.copied(note, id, is_vague)?))
+        Ok((outcome, self.copied(row, id, is_vague)?))
     }
 
     /// The past reviews of a card as they are read now.
     fn copied(
         &self,
-        note: &SourceNote,
+        row: &ImportedRow,
         id: MaterialId,
         is_vague: bool,
     ) -> Result<Option<Reading>, Failure> {
@@ -505,8 +434,7 @@ impl Made<'_> {
             };
             (material, runtime.store.copied_reading(&id).map_err(stored)?)
         };
-        let reviews = reviews(self.kind, self.names, note);
-        if reviews.is_empty() && latest.is_none() {
+        if row.history.is_empty() && latest.is_none() {
             return Ok(None);
         }
         let read = reading(latest, self.mark);
@@ -517,7 +445,7 @@ impl Made<'_> {
             let _slot = self.worker.readers.turn()?;
             reader.work.copied_answers(
                 &material,
-                &reviews,
+                &row.history,
                 Some(&read),
                 // An item from here can say itself which sense it is about.
                 is_vague && material.content.sense.is_none(),
@@ -583,8 +511,8 @@ pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Lay
         return Ok(layouts);
     }
     let source = lock(runtime)?.store.anki_names().map_err(stored)?;
-    let samples = Samples::kept(runtime)?;
-    let renewed = anki_layouts::renew(readers, &source, &samples, &layouts)?;
+    let samples = anki_rows::kept(runtime, &source)?;
+    let renewed = anki_layouts::renew(readers, &anki_rows::kinds(&source), &samples, &layouts)?;
     lock(runtime)?.save_anki_layouts(&renewed, &BTreeSet::new())?;
     Ok(renewed)
 }
@@ -612,7 +540,7 @@ impl Background {
         &self,
         worker: &Worker<'_>,
         layouts: &Layouts,
-        kinds: &Kinds,
+        kinds: &AnkiKinds,
     ) -> Result<u32, Failure> {
         let mut all = 0;
         for (key, mark) in self.shared.tasks(worker, layouts, kinds)? {
@@ -714,7 +642,7 @@ impl Shared {
         &self,
         worker: &Worker<'_>,
         layouts: &Layouts,
-        kinds: &Kinds,
+        kinds: &AnkiKinds,
     ) -> Result<Vec<Task>, Failure> {
         let mut tasks = marks(worker, layouts, kinds)?;
         let failed = held(&self.failed);
@@ -741,22 +669,23 @@ fn work_some(
         return Ok(false);
     }
     let mut issues = Issues::default();
-    if let Worked::Unread = worker.work_out(layout, kind, &notes, None, &mut issues)? {
+    let rows = NoteRows::new(worker.runtime);
+    if let Worked::Unread = rows.work_out(worker, layout, kind, &notes, None, &mut issues)? {
         worker.doubt(key, layout)?;
     }
     Ok(true)
 }
 
-type Kinds = BTreeMap<i64, AnkiKind>;
+type AnkiKinds = BTreeMap<i64, AnkiKind>;
 
 /// The marks of the layouts whose notes can be worked out.
-fn marks(worker: &Worker<'_>, layouts: &Layouts, kinds: &Kinds) -> Result<Vec<Task>, Failure> {
+fn marks(worker: &Worker<'_>, layouts: &Layouts, kinds: &AnkiKinds) -> Result<Vec<Task>, Failure> {
     let is_settled =
         |layout: &Layout| layout.setup.left_out || layout.is_importable(worker.readers);
     let settled = layouts.iter().filter(|(_, layout)| is_settled(layout));
     let marks = settled.map(|(key, layout)| {
         let kind = kinds.get(&key.kind).cloned().unwrap_or_default();
-        Ok((*key, layout.mark(&kind, worker.readers)?))
+        Ok((*key, layout.mark(&anki_rows::kind(&kind), worker.readers)?))
     });
     marks.collect()
 }

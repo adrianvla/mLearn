@@ -4,6 +4,9 @@ mod anki_connect;
 mod anki_connect_tests;
 mod anki_layouts;
 mod anki_recognize;
+mod anki_rows;
+#[cfg(test)]
+mod imported_tests;
 mod anki_work;
 mod backup;
 #[cfg(test)]

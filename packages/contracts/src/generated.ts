@@ -251,70 +251,76 @@ linked: number, };
 
 export type AnkiSent = { sent: number, issues: Array<ExchangeIssue>, };
 
-export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "anki_layouts", source: string | null, } | { "action": "set_up_anki", source: string | null, noteType: string, decks: Array<string>, setup: AnkiSetup, } | { "action": "split_anki", source: string | null, noteType: string, decks: Array<string>, } | { "action": "import_anki", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
+export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, } | { "action": "check_anki" } | { "action": "pull_anki", offset: number, } | { "action": "imported_sets", source: string | null, } | { "action": "set_up_imported", source: string | null, kind: string, groups: Array<string>, setup: ImportSetup, } | { "action": "split_imported", source: string | null, kind: string, groups: Array<string>, } | { "action": "import_rows", source: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
 
-export type AnkiFields = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
+export type CardSource = "anki";
 
-export type AnkiLanguage = {
+export type ImportColumns = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
+
+export type ImportLanguage = {
 /**
- * Its package. Missing: nobody made one yet, and the notes wait under the name.
+ * Its package. Missing: nobody made one yet, and the rows wait under the name.
  */
 packageId: string | null, name: string, };
 
-export type AnkiSetup = { language: AnkiLanguage | null, fields: AnkiFields, leftOut: boolean, };
+export type ImportSetup = { language: ImportLanguage | null, columns: ImportColumns, leftOut: boolean, };
 
-export type AnkiPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence";
+export type ColumnPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence";
 
-export type AnkiReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
+export type ColumnReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
 
-export type AnkiFinding = { part: AnkiPart, sure: boolean, reason: AnkiReason, };
+export type ColumnFinding = { part: ColumnPart, sure: boolean, reason: ColumnReason, };
 
-export type AnkiLayoutState = "unsure" | "ready" | "waiting" | "left_out";
+export type ImportedSetState = "unsure" | "ready" | "waiting" | "left_out";
 
-export type AnkiDeck = {
+export type ImportedGroup = {
 /**
- * The number Anki gives it, as text.
+ * What its source calls it by.
  */
 id: string, name: string, };
 
-export type AnkiLayout = {
+export type ImportedSet = { from: CardSource,
 /**
- * The number Anki gives it, as text.
+ * What its source calls the kind by.
  */
-noteType: string, noteTypeName: string, decks: Array<AnkiDeck>, fieldNames: Array<string>, notes: number, setup: AnkiSetup,
+kind: string, name: string,
+/**
+ * Where the rows lie in their source, such as decks.
+ */
+groups: Array<ImportedGroup>, columnNames: Array<string>, rows: number, setup: ImportSetup,
 /**
  * One for each part, in the order of the parts.
  */
-findings: Array<AnkiFinding>, state: AnkiLayoutState,
+findings: Array<ColumnFinding>, state: ImportedSetState,
 /**
- * Whether its notes are taken in as it is now.
+ * Whether its rows are taken in as it is now.
  */
 importable: boolean,
 /**
- * The fields of a few of its notes as plain text, in the order of the names.
+ * A few of its rows as plain text, in the order of the names.
  */
 examples: Array<Array<string>>, };
 
-export type AnkiLayouts = {
+export type ImportedSets = {
 /**
- * The staged notes they are about. Missing: the notes that are already here.
+ * The staged rows they are about. Missing: the rows that are already here.
  */
 source: string | null,
 /**
  * Empty until all of them are read. Asking again goes on.
  */
-layouts: Array<AnkiLayout>,
+sets: Array<ImportedSet>,
 /**
- * How many note types are read, of how many there are.
+ * How many kinds are read, of how many there are.
  */
 read: number, total: number,
 /**
- * Notes that are here and still wait to be worked out in the background, or whose answers do not
+ * Rows that are here and still wait to be worked out in the background, or whose answers do not
  * count yet.
  */
 left: number, };
 
-export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "anki_layouts", layouts: AnkiLayouts, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
+export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "imported_sets", sets: ImportedSets, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 
 export type BackupCommand = { "kind": "status" } | { "kind": "create", path: string, } | { "kind": "check", path: string, } | { "kind": "restore", path: string | null, };
 

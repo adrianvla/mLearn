@@ -120,8 +120,8 @@ fn look(
 
 /// Until the notes are worked out and the brain knows them.
 fn settle(runtime: &RuntimeExecutor, began: Instant) {
-    let left = json!({"action": "anki_layouts", "source": null});
-    while exchange(runtime, left.clone())["layouts"]["left"] != 0 {
+    let left = json!({"action": "imported_sets", "source": null});
+    while exchange(runtime, left.clone())["sets"]["left"] != 0 {
         assert!(began.elapsed() < LIMIT, "the background did not finish");
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -140,10 +140,10 @@ fn first_deck(runtime: &RuntimeExecutor, path: &Path) {
     anki_collections::one("numbered").write_newer(path);
     let preview = exchange(runtime, json!({"action": "inspect", "path": path}));
     let source = &preview["preview"]["source"];
-    exchange(runtime, json!({"action": "anki_layouts", "source": source}));
+    exchange(runtime, json!({"action": "imported_sets", "source": source}));
     let mut offset = json!(0);
     while !offset.is_null() {
-        let command = json!({"action": "import_anki", "source": source, "offset": offset});
+        let command = json!({"action": "import_rows", "source": source, "offset": offset});
         offset = exchange(runtime, command)["progress"]["next"].clone();
     }
     settle(runtime, Instant::now());
@@ -220,31 +220,31 @@ fn main() {
     let source = &preview["preview"]["source"];
     let found = exchange(
         &runtime,
-        json!({"action": "anki_layouts", "source": source}),
+        json!({"action": "imported_sets", "source": source}),
     );
     println!(
         "setup shown after {:.1} s: {}",
         began.elapsed().as_secs_f64(),
-        found["layouts"]["layouts"][0]["state"]
+        found["sets"]["sets"][0]["state"]
     );
     // Most of these notes are no words, so mLearn asks. The learner says what the fields are.
-    let layout = &found["layouts"]["layouts"][0];
+    let layout = &found["sets"]["sets"][0];
     let mut setup = json!({"leftOut": false,
         "language": {"packageId": "org.mlearn.japanese", "name": "Japanese"},
-        "fields": {"word": "Expression", "reading": "Reading", "meaning": "Meaning", "sound": null, "sentence": null}});
+        "columns": {"word": "Expression", "reading": "Reading", "meaning": "Meaning", "sound": null, "sentence": null}});
     for _ in 0..2 {
-        let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-            "decks": [layout["decks"][0]["id"]], "setup": setup});
+        let command = json!({"action": "set_up_imported", "source": source, "kind": layout["kind"],
+            "groups": [layout["groups"][0]["id"]], "setup": setup});
         let said = exchange(&runtime, command);
-        setup = said["layouts"]["layouts"][0]["setup"].clone();
-        if said["layouts"]["layouts"][0]["importable"] == true {
+        setup = said["sets"]["sets"][0]["setup"].clone();
+        if said["sets"]["sets"][0]["importable"] == true {
             break;
         }
     }
     let (mut offset, mut steps) = (json!(0), Vec::new());
     while !offset.is_null() {
         let step = Instant::now();
-        let command = json!({"action": "import_anki", "source": source, "offset": offset});
+        let command = json!({"action": "import_rows", "source": source, "offset": offset});
         offset = exchange(&runtime, command)["progress"]["next"].clone();
         let end = offset.as_u64().map_or(notes, |next| next as usize);
         taken.store(end, Ordering::Relaxed);

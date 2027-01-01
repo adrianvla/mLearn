@@ -7,7 +7,7 @@ mod questions;
 mod reading;
 mod shortlist;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::{
     exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, review::storage_failure,

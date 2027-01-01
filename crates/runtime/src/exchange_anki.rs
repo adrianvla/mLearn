@@ -170,15 +170,16 @@ impl StagedAnki {
                 .iter()
                 .map(|card| card.reviews.len())
                 .sum::<usize>();
-            for name in note.values.iter().flat_map(|value| anki_text::media(value)) {
+            for file in note.values.iter().flat_map(|value| anki_text::files(value)) {
+                let name = file.name();
                 let is_there = match &self.files {
-                    Files::Package { names, .. } => names.contains_key(&name),
+                    Files::Package { names, .. } => names.contains_key(name),
                     Files::Peer(_) => true,
                 };
-                if is_there && media_kind(&name).is_some() {
+                if is_there && media_kind(name).is_some() {
                     files += 1;
                 } else {
-                    issues.add(ExchangeIssueReason::MissingMedia, &name);
+                    issues.add(ExchangeIssueReason::MissingMedia, name);
                 }
             }
         }

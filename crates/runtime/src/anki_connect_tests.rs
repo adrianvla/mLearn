@@ -141,23 +141,23 @@ fn exchange(runtime: &RuntimeExecutor, command: Value) -> Value {
 fn pull(runtime: &RuntimeExecutor) -> Value {
     let read = exchange(runtime, json!({"action": "pull_anki", "offset": 0}));
     let source = &read["progress"]["source"];
-    let found = exchange(runtime, json!({"action": "anki_layouts", "source": source}));
-    let layout = &found["layouts"]["layouts"][0];
+    let found = exchange(runtime, json!({"action": "imported_sets", "source": source}));
+    let layout = &found["sets"]["sets"][0];
     if layout["importable"] == false {
         let setup = json!({"language": {"packageId": ENGLISH, "name": "English"}, "leftOut": false,
-            "fields": {"word": "Front", "meaning": "Back", "reading": null, "sound": null, "sentence": null}});
-        let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-            "decks": [layout["decks"][0]["id"]], "setup": setup});
+            "columns": {"word": "Front", "meaning": "Back", "reading": null, "sound": null, "sentence": null}});
+        let command = json!({"action": "set_up_imported", "source": source, "kind": layout["kind"],
+            "groups": [layout["groups"][0]["id"]], "setup": setup});
         let found = exchange(runtime, command);
         // Too few notes to be sure by itself, so the learner says that it is right.
-        let layout = &found["layouts"]["layouts"][0];
-        let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-            "decks": [layout["decks"][0]["id"]], "setup": layout["setup"]});
+        let layout = &found["sets"]["sets"][0];
+        let command = json!({"action": "set_up_imported", "source": source, "kind": layout["kind"],
+            "groups": [layout["groups"][0]["id"]], "setup": layout["setup"]});
         exchange(runtime, command);
     }
     exchange(
         runtime,
-        json!({"action": "import_anki", "source": source, "offset": 0}),
+        json!({"action": "import_rows", "source": source, "offset": 0}),
     )["progress"]["tally"]
         .clone()
 }

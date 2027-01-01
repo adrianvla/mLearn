@@ -288,11 +288,11 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     anki.answerSent(149);
     const pulled = await client.pullAnki(0);
     if (!pulled.source) throw new Error('The notes of the running Anki were not read');
-    const basic = (await client.ankiLayouts(pulled.source)).layouts.find(layout => layout.noteTypeName === 'Basic');
+    const basic = (await client.importedSets(pulled.source)).sets.find(set => set.name === 'Basic');
     if (!basic) throw new Error('The note type is missing');
-    await client.setUpAnki(pulled.source, basic, { language: { packageId: english, name: 'English' }, leftOut: false,
-      fields: { word: 'Front', reading: null, meaning: 'Back', sound: null, sentence: null } });
-    await client.importAnki(pulled.source, 0);
+    await client.setUpImported(pulled.source, basic, { language: { packageId: english, name: 'English' }, leftOut: false,
+      columns: { word: 'Front', reading: null, meaning: 'Back', sound: null, sentence: null } });
+    await client.importRows(pulled.source, 0);
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');

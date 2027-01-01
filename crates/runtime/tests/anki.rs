@@ -111,21 +111,21 @@ fn stage(runtime: &RuntimeExecutor, made: &Collection) -> Value {
 
 fn layouts(runtime: &RuntimeExecutor, source: &Value) -> Vec<Value> {
     loop {
-        let found = exchange(runtime, json!({"action": "anki_layouts", "source": source}));
-        let found = &found["layouts"];
+        let found = exchange(runtime, json!({"action": "imported_sets", "source": source}));
+        let found = &found["sets"];
         if found["read"] == found["total"] {
-            return found["layouts"].as_array().unwrap().clone();
+            return found["sets"].as_array().unwrap().clone();
         }
     }
 }
 
 fn set_up(runtime: &RuntimeExecutor, source: &Value, layout: &Value, setup: &Value) -> Vec<Value> {
-    let decks = layout["decks"].as_array().into_iter().flatten();
+    let decks = layout["groups"].as_array().into_iter().flatten();
     let decks: Vec<_> = decks.map(|deck| deck["id"].clone()).collect();
-    let command = json!({"action": "set_up_anki", "source": source, "noteType": layout["noteType"],
-        "decks": decks, "setup": setup});
+    let command = json!({"action": "set_up_imported", "source": source, "kind": layout["kind"],
+        "groups": decks, "setup": setup});
     let found = exchange(runtime, command);
-    found["layouts"]["layouts"].as_array().unwrap().clone()
+    found["sets"]["sets"].as_array().unwrap().clone()
 }
 
 fn import(runtime: &RuntimeExecutor, source: &Value) -> Value {
@@ -134,7 +134,7 @@ fn import(runtime: &RuntimeExecutor, source: &Value) -> Value {
         json!({"created": 0, "reused": 0, "updated": 0, "reviews": 0}),
     );
     while !offset.is_null() {
-        let command = json!({"action": "import_anki", "source": source, "offset": offset});
+        let command = json!({"action": "import_rows", "source": source, "offset": offset});
         let progress = exchange(runtime, command)["progress"].clone();
         for (key, sum) in all.as_object_mut().unwrap() {
             *sum = json!(sum.as_u64().unwrap() + progress["tally"][key].as_u64().unwrap());
@@ -148,9 +148,9 @@ fn import(runtime: &RuntimeExecutor, source: &Value) -> Value {
 fn settled(runtime: &RuntimeExecutor) -> Vec<Value> {
     let until = Instant::now() + Duration::from_secs(240);
     loop {
-        let found = exchange(runtime, json!({"action": "anki_layouts", "source": null}));
-        if found["layouts"]["left"] == 0 {
-            return found["layouts"]["layouts"].as_array().unwrap().clone();
+        let found = exchange(runtime, json!({"action": "imported_sets", "source": null}));
+        if found["sets"]["left"] == 0 {
+            return found["sets"]["sets"].as_array().unwrap().clone();
         }
         assert!(Instant::now() < until, "the background did not finish");
         // Every look takes a turn at the packages, which the background needs to get done.
@@ -178,7 +178,7 @@ fn wanted(collection: &str, layout: &Value) -> Value {
     let all = expected()["setups"].as_array().unwrap().clone();
     let decks = deck_names(layout);
     let mine = all.iter().filter(|one| one["collection"] == collection);
-    let mut mine = mine.filter(|one| one["noteType"] == layout["noteTypeName"]);
+    let mut mine = mine.filter(|one| one["noteType"] == layout["name"]);
     let found = mine.find(|one| decks.iter().any(|deck| one["deck"] == *deck));
     found.expect("an expected note type").clone()
 }
@@ -192,7 +192,7 @@ fn by_hand(collection: &str, layout: &Value) -> Value {
         _ => json!({"packageId": null, "name": "Chinese"}),
     }});
     for part in PARTS {
-        setup["fields"][part] = match &wanted[part] {
+        setup["columns"][part] = match &wanted[part] {
             Value::Array(names) => names[0].clone(),
             name => name.clone(),
         };
@@ -405,7 +405,7 @@ fn every_layout_is_read_right_or_says_that_it_is_unsure() {
                 let value = if *part == "language" {
                     &language
                 } else {
-                    &layout["setup"]["fields"][*part]
+                    &layout["setup"]["columns"][*part]
                 };
                 let grade = match () {
                     () if finding["sure"] == false => "unsure",
@@ -421,7 +421,7 @@ fn every_layout_is_read_right_or_says_that_it_is_unsure() {
                 );
             }
             rows.push(
-                json!({"noteType": layout["noteTypeName"], "decks": deck_names(layout),
+                json!({"noteType": layout["name"], "decks": deck_names(layout),
                 "state": layout["state"], "parts": parts}),
             );
         }
@@ -438,7 +438,7 @@ fn every_layout_is_read_right_or_says_that_it_is_unsure() {
                 .unwrap();
             let wanted = wanted(
                 made.name,
-                &json!({"noteTypeName": kind.name, "decks": [{"name": deck.1}]}),
+                &json!({"name": kind.name, "groups": [{"name": deck.1}]}),
             );
             let field = |part: &str| {
                 let name = wanted[part].as_str()?;
@@ -520,7 +520,7 @@ fn a_language_that_does_not_read_the_front_is_not_offered() {
     let source = stage(&runtime, &few("characters"));
     let found = layouts(&runtime, &source).remove(0);
     assert_eq!(found["setup"]["language"], Value::Null, "{found}");
-    assert_eq!(found["setup"]["fields"]["word"], "Simplified");
+    assert_eq!(found["setup"]["columns"]["word"], "Simplified");
     let same = set_up(&runtime, &source, &found, &found["setup"]).remove(0);
     assert_eq!(same, found, "there is nothing to confirm yet");
     assert_eq!(import(&runtime, &source)["created"], 0);
@@ -529,14 +529,14 @@ fn a_language_that_does_not_read_the_front_is_not_offered() {
     setup["language"] = json!({"packageId": null, "name": "Chinese"});
     let chosen = set_up(&runtime, &source, &found, &setup).remove(0);
     assert_eq!(chosen["state"], "waiting", "{chosen}");
-    assert_eq!(chosen["setup"]["fields"]["word"], "Simplified");
+    assert_eq!(chosen["setup"]["columns"]["word"], "Simplified");
 
     // Only the explanations cannot be read here, so the language that reads the front is offered.
     let source = stage(&runtime, &few("named"));
     let found = layouts(&runtime, &source);
     let explained = found
         .iter()
-        .find(|one| one["noteTypeName"] == "일본어 단어");
+        .find(|one| one["name"] == "일본어 단어");
     let explained = explained.unwrap();
     assert_eq!(explained["setup"]["language"]["packageId"], JAPANESE);
     assert_eq!(explained["state"], "unsure");
@@ -686,7 +686,7 @@ fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
         for _ in 0..2 {
             confirm(&runtime, &source, |_| {
                 json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
-                    "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
+                    "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
             });
         }
         let said = import(&runtime, &source);
@@ -713,7 +713,7 @@ fn notes_that_are_unsure_wait_for_the_learner_and_are_not_decided_behind_them() 
     let source = stage(&runtime, &anki_collections::large(1_500, 1_500));
     let shown = layouts(&runtime, &source).remove(0);
     assert_eq!(shown["importable"], false, "{shown}");
-    let first = json!({"action": "import_anki", "source": source, "offset": 0});
+    let first = json!({"action": "import_rows", "source": source, "offset": 0});
     exchange(&runtime, first);
     let kept = settled(&runtime).remove(0);
     let said = |layout: &Value| (layout["setup"].clone(), layout["findings"].clone());
@@ -721,7 +721,7 @@ fn notes_that_are_unsure_wait_for_the_learner_and_are_not_decided_behind_them() 
     assert!(copied(profile.path()).is_empty());
     let mut setup = kept["setup"].clone();
     setup["language"] = json!({"packageId": JAPANESE, "name": "Japanese"});
-    setup["fields"] = json!({"word": "Expression", "reading": "Reading", "meaning": "Meaning",
+    setup["columns"] = json!({"word": "Expression", "reading": "Reading", "meaning": "Meaning",
         "sound": null, "sentence": null});
     let kept = set_up(&runtime, &Value::Null, &kept, &setup).remove(0);
     if kept["importable"] == false {
@@ -944,8 +944,8 @@ fn another_field_works_out_the_same_history_anew_and_replaces_what_was_wrong() {
     let source = stage(&runtime, &made);
     let layout = layouts(&runtime, &source).remove(0);
     let mut wrong = by_hand("numbered", &layout);
-    wrong["fields"]["word"] = json!("English");
-    wrong["fields"]["meaning"] = json!("Vocab");
+    wrong["columns"]["word"] = json!("English");
+    wrong["columns"]["meaning"] = json!("Vocab");
     set_up(&runtime, &source, &layout, &wrong);
     import(&runtime, &source);
     settled(&runtime);
@@ -1096,7 +1096,7 @@ fn after_a_restore_waiting_notes_are_worked_out_and_a_file_from_before_is_gone()
         assert!(Instant::now() < until, "the restored notes still wait");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let command = json!({"action": "import_anki", "source": staged, "offset": 0});
+    let command = json!({"action": "import_rows", "source": staged, "offset": 0});
     let refused = reply(&runtime, &json!({"type": "exchange", "command": command}));
     assert_eq!(refused["code"], "exchange_stale", "{refused}");
 }
@@ -1124,7 +1124,7 @@ fn a_file_and_a_running_anki_give_the_same_answers() {
     made.notes.extend(named.notes);
     made.media.extend(named.media);
     let right = |layout: &Value| {
-        let is_named = layout["noteTypeName"] != "Vocabulary";
+        let is_named = layout["name"] != "Vocabulary";
         by_hand(if is_named { "named" } else { "sides" }, layout)
     };
     let (file, live) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1427,11 +1427,11 @@ fn a_language_that_the_notes_do_not_tell_is_never_sure() {
             for layout in layouts(&runtime, &source) {
                 println!(
                     "{name} with {packages:?}: {} {} {}",
-                    layout["decks"], layout["setup"]["language"], layout["findings"]
+                    layout["groups"], layout["setup"]["language"], layout["findings"]
                 );
                 // Only that other deck is Japanese, and it is no more than its own notes.
                 let is_japanese = deck_names(&layout) == ["Everything"]
-                    && layout["notes"] == 10
+                    && layout["rows"] == 10
                     && layout["setup"]["language"]["packageId"] == JAPANESE;
                 let is_sure = layout["findings"][0]["sure"] == true || layout["importable"] == true;
                 if is_sure && !is_japanese {
@@ -1467,7 +1467,7 @@ fn a_sentence_with_another_form_of_the_word_proves_it(runtime: &RuntimeExecutor)
         "{layout}"
     );
     assert_eq!(
-        layout["setup"]["fields"]["sentence"], "Sentence",
+        layout["setup"]["columns"]["sentence"], "Sentence",
         "{layout}"
     );
     assert_eq!(layout["findings"][5]["reason"], "holds_word", "{layout}");
@@ -1499,7 +1499,7 @@ fn beside(names: [&'static str; 2], mut one: Collection, other: Collection) -> C
 }
 
 fn deck_names(layout: &Value) -> Vec<&str> {
-    let decks = layout["decks"].as_array().into_iter().flatten();
+    let decks = layout["groups"].as_array().into_iter().flatten();
     decks.map(|deck| deck["name"].as_str().unwrap()).collect()
 }
 
@@ -1564,9 +1564,9 @@ fn decks_that_are_read_alike_are_one_row_until_one_of_them_differs() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(deck_names(&found[0]), ["Home", "Work"]);
     assert_eq!(found[0]["state"], "ready");
-    let split = json!({"action": "split_anki", "source": source, "noteType": found[0]["noteType"],
-        "decks": found[0]["decks"].as_array().unwrap().iter().map(|deck| deck["id"].clone()).collect::<Vec<_>>()});
-    let found = exchange(&runtime, split)["layouts"]["layouts"].clone();
+    let split = json!({"action": "split_imported", "source": source, "kind": found[0]["kind"],
+        "groups": found[0]["groups"].as_array().unwrap().iter().map(|deck| deck["id"].clone()).collect::<Vec<_>>()});
+    let found = exchange(&runtime, split)["sets"]["sets"].clone();
     let found = found.as_array().unwrap();
     assert_eq!(found.len(), 2, "{found:?}");
     let work = of_deck(found, "Work");
@@ -1633,7 +1633,7 @@ fn common_words_are_read_like_all_others() {
     for _ in 0..2 {
         confirm(&runtime, &source, |_| {
             json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
-                "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
+                "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
         });
     }
     assert_eq!(import(&runtime, &source)["created"], made.notes.len());
@@ -1772,7 +1772,7 @@ fn a_deck_that_a_package_fails_on_stops_no_other_deck() {
     assert_eq!(of_deck(&found, "Refused")["state"], "left_out");
 
     let setup = json!({"leftOut": false, "language": {"packageId": STUB, "name": "Stub"},
-        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+        "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
     let chosen = |source: &Value, mut found: Vec<Value>| {
         for _ in 0..2 {
             found = set_up(&runtime, source, of_deck(&found, "Unmatched"), &setup);
@@ -1820,7 +1820,7 @@ fn a_small_deck_of_a_type_that_was_set_up_is_asked_about_with_that_setup() {
     let first = layouts(&runtime, &source).remove(0);
     assert_eq!(first["importable"], false, "{first}");
     let setup = json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
-        "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+        "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
     for _ in 0..2 {
         confirm(&runtime, &source, |_| setup.clone());
     }
@@ -1998,13 +1998,13 @@ fn a_changed_front_counts_only_for_the_reviews_that_come_with_it() {
         // Another setup reads all of them anew, each with its own front.
         let layout = settled(&runtime).remove(0);
         let mut setup = layout["setup"].clone();
-        setup["fields"]["meaning"] = Value::Null;
+        setup["columns"]["meaning"] = Value::Null;
         let layout = set_up(&runtime, &Value::Null, &layout, &setup).remove(0);
         settled(&runtime);
         for (id, answer) in copied(profile.path()) {
             assert_eq!(answer["cue"], all[&id]["cue"]);
         }
-        setup["fields"]["meaning"] = json!("Meaning");
+        setup["columns"]["meaning"] = json!("Meaning");
         set_up(&runtime, &Value::Null, &layout, &setup);
         settled(&runtime);
         let again = copied(profile.path());
@@ -2112,7 +2112,7 @@ fn what_the_learner_decided_about_a_deck_holds_on_the_other_device() {
     change(1, &|setup| setup["leftOut"] = json!(false));
     same("ready", all, "taken back on the second");
     // Both change it before they speak. The later one holds for every note.
-    change(0, &|setup| setup["fields"]["meaning"] = Value::Null);
+    change(0, &|setup| setup["columns"]["meaning"] = Value::Null);
     change(1, &|setup| setup["leftOut"] = json!(true));
     same("left_out", 0, "changed apart");
 }

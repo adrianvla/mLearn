@@ -240,9 +240,13 @@ impl LanguageWork {
                 need,
                 scaffolds,
             } = questions.tested(material, review.front.as_deref())?;
-            let raw = serde_json::json!({
-                "rating": review.rating, "days": review.interval_days, "card": review.card,
+            let mut raw = serde_json::json!({
+                "rating": review.rating, "days": review.interval_days,
             });
+            // Not every source numbers its cards, and the history keeps no empty places.
+            if let Some(card) = review.card {
+                raw["card"] = card.into();
+            }
             let part = Part {
                 need,
                 got: match review.rating {

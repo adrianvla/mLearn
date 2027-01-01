@@ -1,21 +1,15 @@
-//! The setups of the note types: found, chosen by the learner, kept, and found again when a package
-//! arrives. Staged notes and those that are already here go through the same functions.
+//! How imported rows are read: found, chosen by the learner, kept, and found again when a package
+//! arrives. Staged rows and those that are already here go through the same functions.
 use crate::{
     Runtime,
     anki_recognize::{ENOUGH, Found, Group, Readers, SAMPLE, cut},
     execution::Failure,
 };
 use mlearn_core::{
-    AnkiDeck, AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart,
-    AnkiReason, AnkiSetup,
+    CardSource, Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage,
+    ImportSetup, ImportedGroup, ImportedSet, ImportedSetState,
 };
-use mlearn_storage::{
-    KeptLayout, LayoutKey, SETUP_CHARS, StorageError,
-    anki_collection::OWN_FIELDS,
-    anki_front,
-    anki_source::{AnkiKind, AnkiSource, SourceNote},
-    anki_text,
-};
+use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS, StorageError};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -30,8 +24,34 @@ const VIEW_BYTES: usize = 480 * 1024;
 /// More note types and decks than this are no learner's collection.
 const LAYOUTS: usize = 1_000;
 const NAME_CHARS: usize = 128;
+/// Stands for the sound in an example that is nothing else.
+const HEARD: &str = "♪";
 /// So many decks are read by one package before the next one wakes.
 const TOGETHER: usize = 8;
+
+/// Rows of one shape, such as a note type: what their columns are called.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Kind {
+    pub name: String,
+    pub columns: Vec<String>,
+    /// The columns that are asked first.
+    pub front: Vec<String>,
+    /// The columns in which readings stand above the signs.
+    pub annotated: Vec<String>,
+}
+
+/// Every kind of a source and the names of its groups.
+pub(crate) struct Kinds {
+    pub from: CardSource,
+    pub kinds: BTreeMap<i64, Kind>,
+    pub groups: BTreeMap<i64, String>,
+}
+
+impl Kinds {
+    pub fn get(&self, id: i64) -> Kind {
+        self.kinds.get(&id).cloned().unwrap_or_default()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Layout(pub KeptLayout);
@@ -57,7 +77,7 @@ fn refused(message: &str) -> Failure {
 impl Layout {
     /// A deck whose language is unsure is shown by itself: nothing says that it is like another one.
     fn found((setup, findings): Found, packages: &[String]) -> Self {
-        let is_sure = |one: &AnkiFinding| one.part == AnkiPart::Language && one.sure;
+        let is_sure = |one: &ColumnFinding| one.part == ColumnPart::Language && one.sure;
         Self(KeptLayout {
             alone: !findings.iter().any(is_sure),
             setup,
@@ -77,8 +97,8 @@ impl Layout {
     pub fn doubted(&self) -> Self {
         let mut layout = self.0.clone();
         for one in &mut layout.findings {
-            if one.part == AnkiPart::Language {
-                (one.sure, one.reason) = (false, AnkiReason::Unread);
+            if one.part == ColumnPart::Language {
+                (one.sure, one.reason) = (false, ColumnReason::Unread);
             }
         }
         layout.alone = true;
@@ -88,7 +108,7 @@ impl Layout {
     /// Nobody decided anything about its deck. mLearn only knew every note in it.
     pub fn is_own(&self) -> bool {
         let mut all = self.findings.iter();
-        all.all(|one| one.reason == AnkiReason::Own)
+        all.all(|one| one.reason == ColumnReason::Own)
     }
 
     fn package(&self) -> Option<&String> {
@@ -98,50 +118,50 @@ impl Layout {
     /// Whether the notes of another deck are surely read like these: nothing that is sure about them
     /// says something else, and the same is asked.
     fn covers(&self, other: &Self) -> bool {
-        let agrees = |one: &AnkiFinding| {
+        let agrees = |one: &ColumnFinding| {
             let (mine, theirs) = (field(&self.setup, one.part), field(&other.setup, one.part));
-            let is_asked = one.part == AnkiPart::Word
-                || one.part == AnkiPart::Sentence && other.setup.fields.word.is_none();
+            let is_asked = one.part == ColumnPart::Word
+                || one.part == ColumnPart::Sentence && other.setup.columns.word.is_none();
             mine == theirs || !is_asked && (!one.sure || theirs == Some(&None))
         };
-        self.is_sure(AnkiPart::Language)
-            && other.is_sure(AnkiPart::Language)
+        self.is_sure(ColumnPart::Language)
+            && other.is_sure(ColumnPart::Language)
             && self.package() == other.package()
             && other.findings.iter().all(agrees)
     }
 
     /// The same notes, asked about with this setup filled in.
-    fn proposing(&self, setup: &AnkiSetup) -> Self {
+    fn proposing(&self, setup: &ImportSetup) -> Self {
         let mut layout = self.0.clone();
         layout.setup.clone_from(setup);
         for one in &mut layout.findings {
             one.sure = false;
             one.reason = match field(setup, one.part) {
-                None => AnkiReason::Few,
-                Some(Some(_)) => AnkiReason::Read,
-                Some(None) => AnkiReason::NothingLeft,
+                None => ColumnReason::Few,
+                Some(Some(_)) => ColumnReason::Read,
+                Some(None) => ColumnReason::NothingLeft,
             };
         }
         layout.alone = true;
         Self(layout)
     }
 
-    fn is_sure(&self, part: AnkiPart) -> bool {
+    fn is_sure(&self, part: ColumnPart) -> bool {
         self.findings.iter().any(|one| one.part == part && one.sure)
     }
 
     /// Whether its notes become cards. A wrong language or a wrong word would spoil every card, so
     /// both have to be sure. A wrong meaning or sentence shows, and is changed in place.
     pub fn is_importable(&self, readers: &Readers) -> bool {
-        let fields = &self.setup.fields;
+        let fields = &self.setup.columns;
         let has_text = match &fields.word {
-            Some(_) => self.is_sure(AnkiPart::Word),
-            None => fields.sentence.is_some() && self.is_sure(AnkiPart::Sentence),
+            Some(_) => self.is_sure(ColumnPart::Word),
+            None => fields.sentence.is_some() && self.is_sure(ColumnPart::Sentence),
         };
         !self.setup.left_out
             && self.setup.language.is_some()
             && !self.is_waiting(readers)
-            && self.is_sure(AnkiPart::Language)
+            && self.is_sure(ColumnPart::Language)
             && has_text
     }
 
@@ -153,31 +173,27 @@ impl Layout {
         })
     }
 
-    fn state(&self, readers: &Readers) -> AnkiLayoutState {
+    fn state(&self, readers: &Readers) -> ImportedSetState {
         match () {
-            () if self.setup.left_out => AnkiLayoutState::LeftOut,
+            () if self.setup.left_out => ImportedSetState::LeftOut,
             // Nobody can read the fields before the package is here, so there is nothing to ask.
-            () if self.is_waiting(readers) => AnkiLayoutState::Waiting,
-            () if !self.is_importable(readers) => AnkiLayoutState::Unsure,
-            () if self.findings.iter().any(|one| !one.sure) => AnkiLayoutState::Unsure,
-            () => AnkiLayoutState::Ready,
+            () if self.is_waiting(readers) => ImportedSetState::Waiting,
+            () if !self.is_importable(readers) => ImportedSetState::Unsure,
+            () if self.findings.iter().any(|one| !one.sure) => ImportedSetState::Unsure,
+            () => ImportedSetState::Ready,
         }
     }
 
     /// Names everything that decides what becomes of a note: the setup first, then the package.
     /// Another mark: it is worked out again. What the cards show is no part of it, because each review
-    /// keeps the look it came with. Only a filter that says how to read a field changes the note.
-    pub fn mark(&self, kind: &AnkiKind, readers: &Readers) -> Result<String, Failure> {
+    /// keeps the look it came with. Only what says how to read a column changes the row.
+    pub fn mark(&self, kind: &Kind, readers: &Readers) -> Result<String, Failure> {
         let language = self.setup.language.as_ref();
         let reader = language.and_then(|one| readers.get(one.package_id.as_deref()?));
         let revision = reader
             .map(|reader| reader.work.package.revision())
             .transpose()?;
-        let names = kind.look.fields.iter();
-        let annotated: Vec<_> = names
-            .filter(|name| anki_front::is_annotated(kind.fronts(), name))
-            .collect();
-        let setup = serde_json::to_vec(&(&self.setup, &kind.look.fields, annotated))
+        let setup = serde_json::to_vec(&(&self.setup, &kind.columns, &kind.annotated))
             .map_err(|error| Failure::Operation(error.to_string()))?;
         let short = |bytes: &[u8]| {
             let mut name = format!("{:x}", Sha256::digest(bytes));
@@ -189,59 +205,31 @@ impl Layout {
     }
 }
 
-pub(crate) fn field_names(kind: &AnkiKind, width: usize) -> Vec<String> {
-    let mut names = kind.look.fields.clone();
+pub(crate) fn column_names(kind: &Kind, width: usize) -> Vec<String> {
+    let mut names = kind.columns.clone();
     names.extend((names.len()..width).map(|at| format!("Field {}", at + 1)));
     names
 }
 
-pub(crate) fn group(kind: &AnkiKind, notes: &[SourceNote]) -> Group {
-    let width = notes.iter().map(|note| note.values.len()).max();
-    let names = field_names(kind, width.unwrap_or(0));
-    let front = kind.look.fronts.values().next();
-    let front = front.map_or_else(Vec::new, |front| anki_front::names(front));
+pub(crate) fn group(kind: &Kind, rows: &[Vec<Cell>]) -> Group {
+    let width = rows.iter().map(Vec::len).max();
     Group {
-        front: front.into_iter().map(str::to_owned).collect(),
-        rows: notes
-            .iter()
-            .map(|note| anki_front::values(kind.fronts(), &names, &note.values))
-            .collect(),
-        names,
+        names: column_names(kind, width.unwrap_or(0)),
+        front: kind.front.clone(),
+        rows: rows.to_vec(),
     }
 }
 
-/// Some of the notes, spread over all of them.
-fn spread<'a>(notes: &[&'a SourceNote]) -> Vec<&'a SourceNote> {
-    let step = notes.len().div_ceil(SAMPLE).max(1);
-    notes.iter().step_by(step).copied().collect()
+/// Some of them, spread over all.
+pub(crate) fn spread<'a, T>(all: &[&'a T]) -> Vec<&'a T> {
+    let step = all.len().div_ceil(SAMPLE).max(1);
+    all.iter().step_by(step).copied().collect()
 }
 
-/// Notes by type and deck, with how many there are.
-pub(crate) struct Samples(pub BTreeMap<(i64, i64), (u32, Vec<SourceNote>)>);
+/// Some of the rows by kind and deck, with how many there are.
+pub(crate) struct Samples(pub BTreeMap<(i64, i64), (u32, Vec<Vec<Cell>>)>);
 
 impl Samples {
-    pub fn staged(notes: &[SourceNote]) -> Self {
-        let mut all: BTreeMap<_, Vec<&SourceNote>> = BTreeMap::new();
-        for note in notes {
-            all.entry((note.kind, note.deck())).or_default().push(note);
-        }
-        let samples = all.into_iter().map(|(key, notes)| {
-            let some = spread(&notes).into_iter().cloned().collect();
-            (key, (notes.len() as u32, some))
-        });
-        Self(samples.collect())
-    }
-
-    pub fn kept(runtime: &Mutex<Runtime>) -> Result<Self, Failure> {
-        let runtime = lock(runtime)?;
-        let counts = runtime.store.anki_counts().map_err(stored)?;
-        let samples = counts.into_iter().map(|((kind, deck), count)| {
-            let some = runtime.store.anki_sample(kind, deck, SAMPLE as u32);
-            Ok(((kind, deck), (count, some.map_err(stored)?)))
-        });
-        Ok(Self(samples.collect::<Result<_, Failure>>()?))
-    }
-
     /// How many note types have a layout in each of their decks, and how many there are.
     pub fn read(&self, layouts: &Layouts) -> (usize, usize) {
         let kinds = |keys: &mut dyn Iterator<Item = (i64, i64)>| -> BTreeSet<_> {
@@ -258,7 +246,7 @@ impl Samples {
         (all - open, all)
     }
 
-    fn of_kind(&self, kind: i64) -> Vec<(i64, u32, &[SourceNote])> {
+    fn of_kind(&self, kind: i64) -> Vec<(i64, u32, &[Vec<Cell>])> {
         let decks = self.0.range((kind, i64::MIN)..=(kind, i64::MAX));
         let decks = decks.map(|((_, deck), (count, notes))| (*deck, *count, notes.as_slice()));
         let mut decks: Vec<_> = decks.collect();
@@ -267,7 +255,7 @@ impl Samples {
     }
 
     /// Some notes of decks that are read alike, spread over all of them, with how many there are.
-    pub fn of(&self, keys: &[LayoutKey]) -> (u32, Vec<SourceNote>) {
+    pub fn of(&self, keys: &[LayoutKey]) -> (u32, Vec<Vec<Cell>>) {
         let found = keys
             .iter()
             .filter_map(|key| self.0.get(&(key.kind, key.deck)));
@@ -291,7 +279,7 @@ pub(crate) fn lock(
 /// `until` it stops, and goes on from there with what it found.
 pub(crate) fn find(
     readers: &Readers,
-    source: &AnkiSource,
+    source: &Kinds,
     samples: &Samples,
     known: Layouts,
     until: Option<Instant>,
@@ -305,7 +293,7 @@ pub(crate) fn find(
     // That all notes of a deck were from here says nothing about the ones that came since.
     let is_own = |layout: &Layout| {
         let mut all = layout.findings.iter();
-        !layout.setup.left_out && all.all(|one| one.reason == AnkiReason::Own)
+        !layout.setup.left_out && all.all(|one| one.reason == ColumnReason::Own)
     };
     layouts.retain(|key, layout| kinds.contains(&key.kind) && !is_own(layout));
     let mut open = Vec::new();
@@ -327,7 +315,7 @@ pub(crate) fn find(
     }
     for some in open.chunks(TOGETHER) {
         let groups = some.iter().map(|(key, notes)| {
-            let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+            let kind = source.get(key.kind);
             group(&kind, notes)
         });
         let found = readers.recognize_all(&groups.collect::<Vec<_>>(), None)?;
@@ -355,8 +343,8 @@ pub(crate) fn propose(readers: &Readers, samples: &Samples, layouts: &mut Layout
     let is_open = |layout: &Layout| {
         let mut all = layout.findings.iter();
         !layout.setup.left_out
-            && !layout.is_sure(AnkiPart::Language)
-            && all.all(|one| one.reason != AnkiReason::Chosen)
+            && !layout.is_sure(ColumnPart::Language)
+            && all.all(|one| one.reason != ColumnReason::Chosen)
     };
     let is_small = |key: &LayoutKey| {
         let notes = samples.0.get(&(key.kind, key.deck));
@@ -396,43 +384,40 @@ pub(crate) fn known(
     like.map(|setup| certain(readers, setup)).transpose()
 }
 
-/// How the notes that mLearn wrote itself are read, where all of them are items of this package here.
-pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Failure> {
+/// How the rows that mLearn wrote itself are read, where all of them are items of this package here.
+pub(crate) fn own(
+    readers: &Readers,
+    package: &str,
+    columns: ImportColumns,
+) -> Result<Option<Layout>, Failure> {
     let Some(reader) = readers.get(package) else {
         return Ok(None);
     };
-    let [word, reading, meaning, _, _, sentence, sound] = OWN_FIELDS.map(|name| Some(name.into()));
-    let setup = AnkiSetup {
+    let setup = ImportSetup {
         left_out: false,
-        language: Some(AnkiLanguage {
+        language: Some(ImportLanguage {
             package_id: Some(reader.id.clone()),
             name: reader.label.clone(),
         }),
-        fields: AnkiFields {
-            word,
-            reading,
-            meaning,
-            sound,
-            sentence,
-        },
+        columns,
     };
     certain(readers, setup).map(Some)
 }
 
 /// Nothing about notes that are items here already has to be asked.
-fn certain(readers: &Readers, setup: AnkiSetup) -> Result<Layout, Failure> {
+fn certain(readers: &Readers, setup: ImportSetup) -> Result<Layout, Failure> {
     let parts = [
-        AnkiPart::Language,
-        AnkiPart::Word,
-        AnkiPart::Reading,
-        AnkiPart::Meaning,
-        AnkiPart::Sound,
-        AnkiPart::Sentence,
+        ColumnPart::Language,
+        ColumnPart::Word,
+        ColumnPart::Reading,
+        ColumnPart::Meaning,
+        ColumnPart::Sound,
+        ColumnPart::Sentence,
     ];
-    let findings = parts.map(|part| AnkiFinding {
+    let findings = parts.map(|part| ColumnFinding {
         part,
         sure: true,
-        reason: AnkiReason::Own,
+        reason: ColumnReason::Own,
     });
     let packages = readers.revisions()?;
     Ok(Layout::found((setup, findings.into()), &packages))
@@ -445,7 +430,7 @@ fn rows(samples: &Samples, layouts: &Layouts) -> Vec<Vec<LayoutKey>> {
         if !samples.0.contains_key(&(key.kind, key.deck)) {
             continue;
         }
-        let can_join = |layout: &Layout| !layout.alone && layout.is_sure(AnkiPart::Language);
+        let can_join = |layout: &Layout| !layout.alone && layout.is_sure(ColumnPart::Language);
         let is_alike = |row: &&mut Vec<LayoutKey>| {
             let other = &layouts[&row[0]];
             row[0].kind == key.kind
@@ -464,46 +449,45 @@ fn rows(samples: &Samples, layouts: &Layouts) -> Vec<Vec<LayoutKey>> {
 /// The layouts as a screen shows them, what is unsure first.
 pub(crate) fn view(
     readers: &Readers,
-    source: &AnkiSource,
+    source: &Kinds,
     samples: &Samples,
     layouts: &Layouts,
-) -> Result<Vec<AnkiLayout>, Failure> {
+) -> Result<Vec<ImportedSet>, Failure> {
     let rows = rows(samples, layouts);
     let mut views = Vec::with_capacity(rows.len());
     for keys in rows {
         let (key, layout) = (keys[0], &layouts[&keys[0]]);
-        let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
-        let (notes, some) = samples.of(&keys);
-        let decks = keys.iter().map(|key| AnkiDeck {
+        let kind = source.get(key.kind);
+        let (count, some) = samples.of(&keys);
+        let groups = keys.iter().map(|key| ImportedGroup {
             id: key.deck.to_string(),
-            name: source.decks.get(&key.deck).cloned().unwrap_or_default(),
+            name: source.groups.get(&key.deck).cloned().unwrap_or_default(),
         });
-        let width = some.iter().map(|note| note.values.len()).max();
-        let names = field_names(&kind, width.unwrap_or(0));
-        let plain = |value: &String| cut(&anki_text::plain(value), EXAMPLE_BYTES).to_owned();
-        // Notes with many filled fields say the most.
+        let width = some.iter().map(Vec::len).max();
+        let names = column_names(&kind, width.unwrap_or(0));
+        // Rows with many filled cells say the most.
         let mut some: Vec<_> = some.iter().collect();
-        let filled = |note: &&SourceNote| {
-            let filled = note.values.iter().filter(|value| !value.is_empty());
+        let filled = |row: &&Vec<Cell>| {
+            let filled = row.iter().filter(|cell| cell.filled);
             std::cmp::Reverse(filled.count())
         };
         some.sort_by_key(filled);
         let examples = some.iter().take(EXAMPLES);
-        let examples = examples.map(|note| {
-            let recorded = |value: &String| match plain(value) {
-                text if text.is_empty() && value.contains("[sound:") => "♪".to_owned(),
-                text => text,
+        let examples = examples.map(|row| {
+            let shown = |cell: &Cell| match cut(&cell.text, EXAMPLE_BYTES) {
+                "" if cell.sounds().next().is_some() => HEARD.to_owned(),
+                text => text.to_owned(),
             };
-            let values = anki_front::values(kind.fronts(), &names, &note.values);
-            values.iter().map(recorded).collect()
+            row.iter().map(shown).collect()
         });
         let examples = examples.collect();
-        views.push(AnkiLayout {
-            note_type: key.kind.to_string(),
-            note_type_name: kind.name.clone(),
-            decks: decks.collect(),
-            field_names: names,
-            notes,
+        views.push(ImportedSet {
+            from: source.from,
+            kind: key.kind.to_string(),
+            name: kind.name.clone(),
+            groups: groups.collect(),
+            column_names: names,
+            rows: count,
             setup: layout.setup.clone(),
             findings: layout.findings.clone(),
             state: layout.state(readers),
@@ -511,14 +495,14 @@ pub(crate) fn view(
             examples,
         });
     }
-    let order = |layout: &AnkiLayout| match layout.state {
-        AnkiLayoutState::Unsure if !layout.importable => 0,
-        AnkiLayoutState::Unsure => 1,
-        AnkiLayoutState::Ready => 2,
-        AnkiLayoutState::Waiting => 3,
-        AnkiLayoutState::LeftOut => 4,
+    let order = |layout: &ImportedSet| match layout.state {
+        ImportedSetState::Unsure if !layout.importable => 0,
+        ImportedSetState::Unsure => 1,
+        ImportedSetState::Ready => 2,
+        ImportedSetState::Waiting => 3,
+        ImportedSetState::LeftOut => 4,
     };
-    views.sort_by_key(|layout| (order(layout), std::cmp::Reverse(layout.notes)));
+    views.sort_by_key(|layout| (order(layout), std::cmp::Reverse(layout.rows)));
     let mut longest = EXAMPLE_BYTES;
     while longest > 0 {
         let size =
@@ -537,27 +521,27 @@ pub(crate) fn view(
     Ok(views)
 }
 
-fn field(setup: &AnkiSetup, part: AnkiPart) -> Option<&Option<String>> {
-    let fields = &setup.fields;
+fn field(setup: &ImportSetup, part: ColumnPart) -> Option<&Option<String>> {
+    let fields = &setup.columns;
     match part {
-        AnkiPart::Language => None,
-        AnkiPart::Word => Some(&fields.word),
-        AnkiPart::Reading => Some(&fields.reading),
-        AnkiPart::Meaning => Some(&fields.meaning),
-        AnkiPart::Sound => Some(&fields.sound),
-        AnkiPart::Sentence => Some(&fields.sentence),
+        ColumnPart::Language => None,
+        ColumnPart::Word => Some(&fields.word),
+        ColumnPart::Reading => Some(&fields.reading),
+        ColumnPart::Meaning => Some(&fields.meaning),
+        ColumnPart::Sound => Some(&fields.sound),
+        ColumnPart::Sentence => Some(&fields.sentence),
     }
 }
 
-fn set(setup: &mut AnkiSetup, part: AnkiPart, value: Option<String>) {
-    let fields = &mut setup.fields;
+fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
+    let fields = &mut setup.columns;
     match part {
-        AnkiPart::Language => {}
-        AnkiPart::Word => fields.word = value,
-        AnkiPart::Reading => fields.reading = value,
-        AnkiPart::Meaning => fields.meaning = value,
-        AnkiPart::Sound => fields.sound = value,
-        AnkiPart::Sentence => fields.sentence = value,
+        ColumnPart::Language => {}
+        ColumnPart::Word => fields.word = value,
+        ColumnPart::Reading => fields.reading = value,
+        ColumnPart::Meaning => fields.meaning = value,
+        ColumnPart::Sound => fields.sound = value,
+        ColumnPart::Sentence => fields.sentence = value,
     }
 }
 
@@ -567,15 +551,15 @@ pub(crate) fn choose(
     readers: &Readers,
     group: &Group,
     before: &Layout,
-    wanted: AnkiSetup,
+    wanted: ImportSetup,
 ) -> Result<Layout, Failure> {
     let parts = before.findings.iter().map(|one| one.part);
-    let parts: Vec<_> = parts.filter(|part| *part != AnkiPart::Language).collect();
+    let parts: Vec<_> = parts.filter(|part| *part != ColumnPart::Language).collect();
     for part in &parts {
         if let Some(Some(name)) = field(&wanted, *part)
             && !group.names.contains(name)
         {
-            return Err(refused("This note type has no such field"));
+            return Err(refused("There is no such column"));
         }
     }
     if let Some(language) = &wanted.language {
@@ -586,7 +570,7 @@ pub(crate) fn choose(
         }
     }
     if wanted.left_out != before.setup.left_out {
-        let setup = AnkiSetup {
+        let setup = ImportSetup {
             left_out: wanted.left_out,
             ..before.setup.clone()
         };
@@ -595,13 +579,13 @@ pub(crate) fn choose(
             ..before.0.clone()
         }));
     }
-    let mut chosen: BTreeSet<AnkiPart> = parts
+    let mut chosen: BTreeSet<ColumnPart> = parts
         .iter()
         .copied()
         .filter(|part| field(&wanted, *part) != field(&before.setup, *part))
         .collect();
     let was_chosen = before.findings.iter();
-    let was_chosen = was_chosen.filter(|one| one.reason == AnkiReason::Chosen);
+    let was_chosen = was_chosen.filter(|one| one.reason == ColumnReason::Chosen);
     let is_other = wanted.language != before.setup.language;
     if wanted == before.setup && wanted.language.is_some() {
         let unsure = before.findings.iter().filter(|one| !one.sure);
@@ -611,7 +595,7 @@ pub(crate) fn choose(
     let (setup, findings): Found = match &wanted.language {
         Some(language) if is_other => {
             let (mut setup, findings) = readers.recognize(group, Some(language))?;
-            for part in chosen.iter().filter(|part| **part != AnkiPart::Language) {
+            for part in chosen.iter().filter(|part| **part != ColumnPart::Language) {
                 let value = field(&wanted, *part).cloned().flatten();
                 set(&mut setup, *part, value);
             }
@@ -620,13 +604,13 @@ pub(crate) fn choose(
         _ => (wanted.clone(), before.findings.clone()),
     };
     if setup.language.is_none() {
-        chosen.remove(&AnkiPart::Language);
+        chosen.remove(&ColumnPart::Language);
     }
     let findings = findings.into_iter().map(|one| {
         if chosen.contains(&one.part) {
-            AnkiFinding {
+            ColumnFinding {
                 sure: true,
-                reason: AnkiReason::Chosen,
+                reason: ColumnReason::Chosen,
                 ..one
             }
         } else {
@@ -649,7 +633,7 @@ pub(crate) fn is_current(readers: &Readers, layouts: &Layouts) -> Result<bool, F
 /// language has just got a package, and those nobody could read. What the learner chose stays.
 pub(crate) fn renew(
     readers: &Readers,
-    source: &AnkiSource,
+    source: &Kinds,
     samples: &Samples,
     layouts: &Layouts,
 ) -> Result<Layouts, Failure> {
@@ -661,10 +645,10 @@ pub(crate) fn renew(
         if layout.packages == packages || count == 0 {
             continue;
         }
-        let is_unread = |one: &AnkiFinding| {
-            !one.sure && (one.reason == AnkiReason::Unread || one.part == AnkiPart::Language)
+        let is_unread = |one: &ColumnFinding| {
+            !one.sure && (one.reason == ColumnReason::Unread || one.part == ColumnPart::Language)
         };
-        let is_doubted = !layout.is_sure(AnkiPart::Language);
+        let is_doubted = !layout.is_sure(ColumnPart::Language);
         let language = layout.setup.language.as_ref();
         let arrived = language
             .filter(|one| one.package_id.is_none())
@@ -677,7 +661,7 @@ pub(crate) fn renew(
             });
         let is_here = |id: &str| readers.get(id).is_some();
         let language = match (arrived, language) {
-            (Some(reader), _) => Some(AnkiLanguage {
+            (Some(reader), _) => Some(ImportLanguage {
                 package_id: Some(reader.id.clone()),
                 name: reader.label.clone(),
             }),
@@ -688,17 +672,17 @@ pub(crate) fn renew(
             }
             (None, Some(_)) => {
                 // A package that reads the notes well may be the one that was meant by another name.
-                let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+                let kind = source.get(key.kind);
                 let (setup, mut findings) = readers.recognize(&group(&kind, &notes), None)?;
                 if let Some(language) = findings.first_mut().filter(|one| one.sure) {
-                    (language.sure, language.reason) = (false, AnkiReason::Close);
+                    (language.sure, language.reason) = (false, ColumnReason::Close);
                     renewed.insert(*key, Layout::found((setup, findings), &packages));
                 }
                 continue;
             }
             (None, None) => None,
         };
-        let is_new = |one: &AnkiFinding| is_unread(one) || arrived.is_some() && !one.sure;
+        let is_new = |one: &ColumnFinding| is_unread(one) || arrived.is_some() && !one.sure;
         if layout.setup.left_out || !layout.findings.iter().any(is_new) {
             if arrived.is_some() {
                 let mut layout = layout.clone();
@@ -707,18 +691,18 @@ pub(crate) fn renew(
             }
             continue;
         }
-        let kind = source.kinds.get(&key.kind).cloned().unwrap_or_default();
+        let kind = source.get(key.kind);
         let group = group(&kind, &notes);
         let (mut setup, mut findings) = readers.recognize(&group, language.as_ref())?;
         for (one, before) in findings.iter_mut().zip(&layout.findings) {
-            if before.reason == AnkiReason::Chosen && before.part != AnkiPart::Language {
+            if before.reason == ColumnReason::Chosen && before.part != ColumnPart::Language {
                 let value = field(&layout.setup, before.part).cloned().flatten();
                 set(&mut setup, before.part, value);
                 *one = before.clone();
             }
         }
         let mut found = Layout::found((setup, findings), &packages);
-        found.0.alone |= layout.alone && layout.is_sure(AnkiPart::Language);
+        found.0.alone |= layout.alone && layout.is_sure(ColumnPart::Language);
         renewed.insert(*key, found);
     }
     for layout in renewed.values_mut() {

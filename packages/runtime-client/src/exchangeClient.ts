@@ -1,5 +1,5 @@
 import type {
-  AnkiFinding, AnkiLayout, AnkiLayouts, AnkiPeer, AnkiReason, AnkiSettings, AnkiSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
+  ColumnFinding, ImportedSet, ImportedSets, AnkiPeer, ColumnReason, AnkiSettings, ImportSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
   ExchangeTally, ImportedReview, MaterialId, MaterialOrigin, Request, Response,
 } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
@@ -35,21 +35,21 @@ const parts = ['language', 'word', 'reading', 'meaning', 'sound', 'sentence'];
 const partReasons = Object.keys({
   chosen: true, own: true, read: true, agrees: true, holds_word: true, recordings: true, nothing_left: true, only_one_left: true,
   close: true, partly: true, unread: true, unexplained: true, few: true,
-} satisfies Record<AnkiReason, true>);
+} satisfies Record<ColumnReason, true>);
 const states = ['unsure', 'ready', 'waiting', 'left_out'];
 const name = (v: unknown) => text(v, 2048);
-const isSetup = (v: unknown): v is AnkiSetup =>
+const isSetup = (v: unknown): v is ImportSetup =>
   object(v) && typeof v.leftOut === 'boolean' && optional(v.language, l => object(l) && optional(l.packageId, name) && name(l.name))
-  && object(v.fields) && parts.slice(1).every(part => optional((v.fields as Record<string, unknown>)[part], name));
-const isFinding = (v: unknown): v is AnkiFinding =>
+  && object(v.columns) && parts.slice(1).every(part => optional((v.columns as Record<string, unknown>)[part], name));
+const isFinding = (v: unknown): v is ColumnFinding =>
   object(v) && parts.includes(v.part as string) && typeof v.sure === 'boolean' && partReasons.includes(v.reason as string);
-const isLayout = (v: unknown): v is AnkiLayout =>
-  object(v) && text(v.noteType, 32) && name(v.noteTypeName) && list(v.decks, 1000, d => object(d) && text(d.id, 32) && name(d.name)) && v.decks.length > 0
-  && list(v.fieldNames, 256, name) && uint(v.notes) && isSetup(v.setup) && list(v.findings, 6, isFinding) && v.findings.length === 6
+const isSet = (v: unknown): v is ImportedSet =>
+  object(v) && v.from === 'anki' && text(v.kind, 32) && name(v.name) && list(v.groups, 1000, g => object(g) && text(g.id, 32) && name(g.name)) && v.groups.length > 0
+  && list(v.columnNames, 256, name) && uint(v.rows) && isSetup(v.setup) && list(v.findings, 6, isFinding) && v.findings.length === 6
   && states.includes(v.state as string) && typeof v.importable === 'boolean'
   && list(v.examples, 3, row => list(row, 256, value => text(value, 256)));
-const isLayouts = (v: unknown): v is AnkiLayouts =>
-  object(v) && optional(v.source, s => text(s, 64)) && list(v.layouts, 1000, isLayout) && uint(v.left)
+const isSets = (v: unknown): v is ImportedSets =>
+  object(v) && optional(v.source, s => text(s, 64)) && list(v.sets, 1000, isSet) && uint(v.left)
   && uint(v.read) && uint(v.total) && v.read <= v.total;
 const isPeer = (v: unknown): v is AnkiPeer => {
   if (!object(v)) return false;
@@ -76,7 +76,7 @@ function isResult(v: unknown): v is ExchangeResult {
     case 'exported': return object(v.exported) && uint(v.exported.items) && uint(v.exported.media) && uint(v.exported.reviews);
     case 'origins': return list(v.origins, 16, isOrigin);
     case 'anki_settings': return isSettings(v.settings);
-    case 'anki_layouts': return isLayouts(v.layouts);
+    case 'imported_sets': return isSets(v.sets);
     case 'anki_status': return object(v.status) && isPeer(v.status.peer) && uint(v.status.linked);
     case 'anki_sent': return object(v.sent) && uint(v.sent.sent) && list(v.sent.issues, 200, isIssue)
       && optional(v.next, n => text(n, 512));
@@ -111,20 +111,20 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
     checkAnki: async (signal?: AbortSignal) => (await read({ action: 'check_anki' }, 'anki_status', signal)).status,
     pullAnki: async (offset: number) => (await read({ action: 'pull_anki', offset }, 'progress')).progress,
     /** How the notes of a staged source are read, or those that are already here. A long list is read in several goes. */
-    async ankiLayouts(source: string | null, signal?: AbortSignal, onRead?: (read: number, total: number) => void) {
+    async importedSets(source: string | null, signal?: AbortSignal, onRead?: (read: number, total: number) => void) {
       for (;;) {
-        const { layouts } = await read({ action: 'anki_layouts', source }, 'anki_layouts', signal);
-        if (layouts.read === layouts.total) return layouts;
+        const { sets } = await read({ action: 'imported_sets', source }, 'imported_sets', signal);
+        if (sets.read === sets.total) return sets;
         signal?.throwIfAborted();
-        onRead?.(layouts.read, layouts.total);
+        onRead?.(sets.read, sets.total);
       }
     },
-    setUpAnki: async (source: string | null, layout: AnkiLayout, setup: AnkiSetup) =>
-      (await read({ action: 'set_up_anki', source, noteType: layout.noteType, decks: layout.decks.map(deck => deck.id), setup }, 'anki_layouts')).layouts,
-    /** From now on each deck of this layout is one by itself. */
-    splitAnki: async (source: string | null, layout: AnkiLayout) =>
-      (await read({ action: 'split_anki', source, noteType: layout.noteType, decks: layout.decks.map(deck => deck.id) }, 'anki_layouts')).layouts,
-    importAnki: async (source: string, offset: number) => (await read({ action: 'import_anki', source, offset }, 'progress')).progress,
+    setUpImported: async (source: string | null, set: ImportedSet, setup: ImportSetup) =>
+      (await read({ action: 'set_up_imported', source, kind: set.kind, groups: set.groups.map(group => group.id), setup }, 'imported_sets')).sets,
+    /** From now on each group of this set is one by itself. */
+    splitImported: async (source: string | null, set: ImportedSet) =>
+      (await read({ action: 'split_imported', source, kind: set.kind, groups: set.groups.map(group => group.id) }, 'imported_sets')).sets,
+    importRows: async (source: string, offset: number) => (await read({ action: 'import_rows', source, offset }, 'progress')).progress,
     sendToAnki: async (after: MaterialId | null) => {
       const result = await read({ action: 'send_to_anki', after }, 'anki_sent');
       return { sent: result.sent, next: result.next };

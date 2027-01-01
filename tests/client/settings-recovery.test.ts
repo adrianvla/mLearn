@@ -202,7 +202,7 @@ test('anki: why the connection failed and what stays usable is visible without h
     const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
-      ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+      importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
@@ -225,7 +225,7 @@ test('note types that could not be read offer Retry only where it can help', { t
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
       import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
-      const client = { ankiLayouts: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
+      const client = { importedSets: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
       createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source="file" packages={[]} />);
     `);
     try {
@@ -316,11 +316,11 @@ test('what goes on by itself is followed past a read that failed, and nobody has
       createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
     { name: 'Anki', going: 'Updating 2 notes…', failed: 'The note types couldn’t be read.', done: 'Updating 1 note…', source: `
       import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
-      const kind = { noteType: '1', noteTypeName: 'Basic', decks: [{ id: '1', name: 'Words' }], fieldNames: ['Front'], notes: 2, findings: [],
-        setup: { leftOut: true, language: null, fields: {} }, state: 'left_out', importable: false, examples: [] };
-      const left = left => ({ source: null, layouts: [kind], read: 2, total: 2, left });
+      const kind = { from: 'anki', kind: '1', name: 'Basic', groups: [{ id: '1', name: 'Words' }], columnNames: ['Front'], rows: 2, findings: [],
+        setup: { leftOut: true, language: null, columns: {} }, state: 'left_out', importable: false, examples: [] };
+      const left = left => ({ source: null, sets: [kind], read: 2, total: 2, left });
       const now = { going: () => left(2), failed: () => { throw new Error('lost'); }, done: () => left(1) };
-      const client = { nextChange, availablePackages: async () => [], ankiLayouts: async () => now[window.now]() };
+      const client = { nextChange, availablePackages: async () => [], importedSets: async () => now[window.now]() };
       createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source={null} packages={[]} />);` },
   ];
   for (const { name, going, failed, done, source } of pages) {
@@ -353,7 +353,7 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
-        ankiLayouts: async () => ({ source: null, layouts: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+        importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },

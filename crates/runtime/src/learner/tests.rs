@@ -34,7 +34,7 @@ fn japanese_plugin() -> BundledPlugin {
     compiled_plugin(JAPANESE)
 }
 
-fn compiled_plugin(id: &str) -> BundledPlugin {
+pub(crate) fn compiled_plugin(id: &str) -> BundledPlugin {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();

@@ -1,6 +1,6 @@
 //! What the front of an Anki card showed: the template filled in. Which link a review tested depends on it.
-use crate::anki_text::{furigana, media, plain, sounded};
-use mlearn_core::history::Shown;
+use crate::anki_text::{cell, files, furigana, plain, sounded};
+use mlearn_core::{Cell, CellFile, history::Shown};
 
 const LINES: usize = 16;
 const LINE_CHARS: usize = 512;
@@ -45,6 +45,17 @@ pub fn values<'a>(
         _ => value.clone(),
     });
     values.collect()
+}
+
+/// The same values as cells.
+#[must_use]
+pub fn cells<'a>(
+    fronts: impl Iterator<Item = &'a String> + Clone,
+    names: &[String],
+    raw: &[String],
+) -> Vec<Cell> {
+    let values = values(fronts, names, raw);
+    values.iter().map(|value| cell(value)).collect()
 }
 
 /// A front with its fields filled in.
@@ -138,9 +149,11 @@ impl Front {
             span: None,
             writing: None,
         };
-        let media = media(html).into_iter();
-        let sounds = media.filter(|name| html.contains(&format!("[sound:{name}]")));
-        let sounds: Vec<_> = sounds.map(|name| shown("sound", &name)).collect();
+        let sounds = files(html).into_iter().filter_map(|file| match file {
+            CellFile::Sound(name) => Some(shown("sound", &name)),
+            CellFile::Picture(_) => None,
+        });
+        let sounds: Vec<_> = sounds.collect();
         let lines = plain(html);
         let mut readings = sounded(html).unwrap_or_default();
         if readings == lines {

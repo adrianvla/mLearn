@@ -209,7 +209,7 @@ test('M16 a change of a note type that is not saved says so where it was made, a
       const [pressed, said] = await Promise.all([control.boundingBox(), alert.boundingBox()]);
       return said!.y - pressed!.y - pressed!.height;
     };
-    failing = 'set_up_anki';
+    failing = 'set_up_imported';
     const leaveOut = type.getByRole('button', { name: /^Leave out/ });
     await leaveOut.click();
     await expect(alert).toHaveCount(1);
@@ -223,7 +223,7 @@ test('M16 a change of a note type that is not saved says so where it was made, a
     await expect(type.getByTestId('anki-note-type-state')).toHaveText('Not sure');
 
     // A field says it in its own row.
-    failing = 'set_up_anki';
+    failing = 'set_up_imported';
     const back = type.getByRole('combobox', { name: /^Back is/ });
     await back.click();
     await page.getByRole('option', { name: 'Sentence', exact: true }).click();

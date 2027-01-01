@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AnkiLayout, AnkiLayouts, AnkiSetup, ExchangeTally } from '@mlearn/contracts';
+import type { ImportedSet, ImportedSets, ImportSetup, ExchangeTally } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -33,12 +33,12 @@ function Doubt({ why }: { readonly why: Phrase }) {
 
 /** Where in a note type a change was made. */
 type Place = 'language' | 'actions' | { readonly field: string };
-const placeKey = (layout: AnkiLayout, place: Place) =>
+const placeKey = (layout: ImportedSet, place: Place) =>
   JSON.stringify([layoutKey(layout), place]);
 
 /** One note type: its language, and each field with a few real values and what it is. */
 function NoteType({ layout, title, startsOpen, packages, installable, busy, unsaved, onChange, onSplit }: {
-  readonly layout: AnkiLayout;
+  readonly layout: ImportedSet;
   readonly title: string;
   readonly startsOpen: boolean;
   readonly packages: readonly LanguageOption<Said>[];
@@ -46,7 +46,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
   readonly busy: boolean;
   /** What to say where a change was made that is not saved. */
   readonly unsaved: (place: Place) => ReactNode;
-  readonly onChange: (setup: AnkiSetup, place: Place) => void;
+  readonly onChange: (setup: ImportSetup, place: Place) => void;
   readonly onSplit: () => void;
 }) {
   const read = useTexts();
@@ -94,7 +94,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
           <Select label={text('anki.languageOf', { type: title })} value={naming ? OTHER : current?.value ?? ''} placeholder={text('language.choose')}
             options={languages} disabled={busy} onValueChange={chooseLanguage} />
         </SettingRow>
-        {layout.fieldNames.map((field, index) => {
+        {layout.columnNames.map((field, index) => {
           const part = fieldPart(setup, field);
           const unsure = doubtOf(layout, part, field);
           const examples = exampleOf(layout, index);
@@ -112,7 +112,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
           disabled={busy || !setup.language} accessibilityHint={setup.language ? undefined : chooseFirst} onPress={() => onChange(setup, 'actions')} /> : null}
         <Button label={setup.leftOut ? text('anki.include') : text('anki.leaveOut')} accessibilityLabel={text(setup.leftOut ? 'anki.includeType' : 'anki.leaveOutType', { type: title })}
           variant="secondary" disabled={busy} onPress={() => onChange({ ...setup, leftOut: !setup.leftOut }, 'actions')} />
-        {layout.decks.length > 1 ? <Button label={text('anki.split')} accessibilityLabel={text('anki.splitType', { type: title })} variant="secondary"
+        {layout.groups.length > 1 ? <Button label={text('anki.split')} accessibilityLabel={text('anki.splitType', { type: title })} variant="secondary"
           disabled={busy} onPress={onSplit} /> : null}
         {unsaved('actions')}
         {needsCheck && !setup.language ? <Text variant="detail" muted>{chooseFirst}</Text> : null}
@@ -136,7 +136,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   readonly onImported?: () => void;
 }) {
   const packages = loaded ?? [];
-  const [value, setValue] = useState<AnkiLayouts | null>(null);
+  const [value, setValue] = useState<ImportedSets | null>(null);
   const [reading, setReading] = useState<{ read: number; total: number } | null>(null);
   const [installable, setInstallable] = useState<readonly LanguageOption<Said>[]>([]);
   const [busy, setBusy] = useState<'load' | 'save' | 'import' | null>('load');
@@ -148,7 +148,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   async function load(signal?: AbortSignal) {
     setBusy('load'); setError(null);
     try {
-      const found = await client.ankiLayouts(source, signal, (read, total) => { if (alive.current && !signal?.aborted) setReading({ read, total }); });
+      const found = await client.importedSets(source, signal, (read, total) => { if (alive.current && !signal?.aborted) setReading({ read, total }); });
       if (alive.current && !signal?.aborted) setValue(found);
     } catch (cause) {
       if (alive.current && !signal?.aborted) setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) });
@@ -174,7 +174,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   useEffect(() => {
     if (!hasLeft || busy) return;
     const gone = new AbortController();
-    void follow(client, 'anki_notes', () => client.ankiLayouts(source, gone.signal), {
+    void follow(client, 'anki_notes', () => client.importedSets(source, gone.signal), {
       signal: gone.signal,
       told: found => { setValue(found); return found.left ? undefined : 'done'; },
       failed: cause => setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) }),
@@ -183,7 +183,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
     return () => gone.abort();
   }, [client, source, hasLeft, busy]);
 
-  async function save(place: string, change: () => Promise<AnkiLayouts>) {
+  async function save(place: string, change: () => Promise<ImportedSets>) {
     if (busy) return;
     setBusy('save'); setError(null);
     try {
@@ -203,7 +203,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
     let tally: ExchangeTally = resumed !== null && progress ? progress.tally : { created: 0, reused: 0, updated: 0, reviews: 0, issues: [] };
     try {
       while (offset !== null) {
-        const step = await client.importAnki(source, offset);
+        const step = await client.importRows(source, offset);
         tally = { created: tally.created + step.tally.created, reused: tally.reused + step.tally.reused,
           updated: tally.updated + step.tally.updated, reviews: tally.reviews + step.tally.reviews,
           issues: [...tally.issues, ...step.tally.issues].slice(0, 200) };
@@ -221,15 +221,15 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
     {error.canRetry ? <Button label={text('action.retry')} accessibilityLabel={text('anki.retryTypes')} variant="secondary" onPress={() => void load()} /> : null}
   </FailureNotice> : null;
   if (!value) return unreadNotice ?? <Text variant="detail" muted accessibilityLiveRegion="polite">{reading ? text('anki.readingOf', { done: reading.read, all: reading.total }) : text('anki.readingTypes')}</Text>;
-  if (!value.layouts.length) return source === null ? null : <Text variant="detail" muted>{text('anki.noNotes')}</Text>;
+  if (!value.sets.length) return source === null ? null : <Text variant="detail" muted>{text('anki.noNotes')}</Text>;
 
-  const count = (which: (layout: AnkiLayout) => boolean) => value.layouts.filter(which).reduce((sum, layout) => sum + layout.notes, 0);
+  const count = (which: (layout: ImportedSet) => boolean) => value.sets.filter(which).reduce((sum, layout) => sum + layout.rows, 0);
   const ready = count(layout => layout.importable);
-  const waits = (layout: AnkiLayout) => layout.state === 'unsure' && !layout.importable;
+  const waits = (layout: ImportedSet) => layout.state === 'unsure' && !layout.importable;
   const open = count(waits);
-  const startsOpen = value.layouts.filter(waits).length <= OPEN_AT_ONCE;
+  const startsOpen = value.sets.filter(waits).length <= OPEN_AT_ONCE;
   const waiting = open && source !== null ? <Text variant="detail" muted>{text('anki.notesWait', { count: open })}</Text> : null;
-  const unsavedAt = (layout: AnkiLayout) => (place: Place) => error?.at === 'save' && error.place === placeKey(layout, place)
+  const unsavedAt = (layout: ImportedSet) => (place: Place) => error?.at === 'save' && error.place === placeKey(layout, place)
     ? <FailureNotice size="bar" message={error.failure.message} detail={error.failure.detail}>
       {error.retry ? <Button label={text('action.retry')} variant="secondary" size="compact" onPress={error.retry} /> : null}
     </FailureNotice> : null;
@@ -238,10 +238,10 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
   return <View style={styles.root} testID="anki-note-types">
     {unreadNotice}
     {startsOpen ? null : waiting}
-    {value.layouts.map(layout => <NoteType key={layoutKey(layout)} layout={layout} title={layoutTitle(layout, value.layouts)}
+    {value.sets.map(layout => <NoteType key={layoutKey(layout)} layout={layout} title={layoutTitle(layout, value.sets)}
       startsOpen={startsOpen && waits(layout)} packages={packages} installable={installable} busy={busy !== null} unsaved={unsavedAt(layout)}
-      onChange={(setup, place) => void save(placeKey(layout, place), () => client.setUpAnki(source, layout, setup))}
-      onSplit={() => void save(placeKey(layout, 'actions'), () => client.splitAnki(source, layout))} />)}
+      onChange={(setup, place) => void save(placeKey(layout, place), () => client.setUpImported(source, layout, setup))}
+      onSplit={() => void save(placeKey(layout, 'actions'), () => client.splitImported(source, layout))} />)}
     {source === null ? value.left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('anki.updating', { count: value.left })}</Text> : null : <View style={styles.actions}>
       <Row>
         <Button label={stopped?.canRetry ? text('exchange.retryImport') : done ? text('exchange.importAgain') : text('anki.import', { count: ready })} variant={isMain ? 'primary' : 'secondary'} busy={busy === 'import'}

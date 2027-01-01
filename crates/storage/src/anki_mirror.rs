@@ -7,7 +7,7 @@ use crate::{
     anki_storage,
     devices::{self, EntryKind, JournalEntry},
 };
-use mlearn_core::{AnkiFinding, AnkiSetup, MaterialId, history::Understood};
+use mlearn_core::{ColumnFinding, ImportSetup, MaterialId, history::Understood};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,8 +26,8 @@ pub struct LayoutKey {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptLayout {
-    pub setup: AnkiSetup,
-    pub findings: Vec<AnkiFinding>,
+    pub setup: ImportSetup,
+    pub findings: Vec<ColumnFinding>,
     /// The packages it was read with. Others may read the same notes differently.
     pub packages: Vec<String>,
     /// It is shown by itself, also if other decks are read in the same way.

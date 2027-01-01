@@ -53,32 +53,32 @@ fn refused(runtime: &RuntimeExecutor, command: Value) -> Value {
 }
 
 fn deck_ids(layout: &Value) -> Vec<&Value> {
-    let decks = layout["decks"].as_array().unwrap().iter();
+    let decks = layout["groups"].as_array().unwrap().iter();
     decks.map(|deck| &deck["id"]).collect()
 }
 
 /// Says which field is what, for the types of these tests and for the one mLearn writes itself.
 fn set_up(runtime: &RuntimeExecutor, source: &Value, package: &str) {
     let found = loop {
-        let found = exchange(runtime, json!({"action":"anki_layouts","source":source}));
-        if found["layouts"]["read"] == found["layouts"]["total"] {
+        let found = exchange(runtime, json!({"action":"imported_sets","source":source}));
+        if found["sets"]["read"] == found["sets"]["total"] {
             break found;
         }
     };
-    for layout in found["layouts"]["layouts"].as_array().unwrap() {
-        let is_own = layout["fieldNames"][0] == "Phrase";
+    for layout in found["sets"]["sets"].as_array().unwrap() {
+        let is_own = layout["columnNames"][0] == "Phrase";
         let fields = if is_own {
             json!({"word":"Phrase","reading":"Reading","meaning":"Meaning","sound":null,"sentence":"Examples"})
         } else {
             json!({"word":"Front","reading":null,"meaning":"Back","sound":null,"sentence":null})
         };
-        let setup = json!({"language":{"packageId":package,"name":"English"},"fields":fields,"leftOut":false});
-        let command = json!({"action":"set_up_anki","source":source,"noteType":layout["noteType"],"decks":deck_ids(layout),"setup":setup});
+        let setup = json!({"language":{"packageId":package,"name":"English"},"columns":fields,"leftOut":false});
+        let command = json!({"action":"set_up_imported","source":source,"kind": layout["kind"],"groups": deck_ids(layout),"setup":setup});
         let after = exchange(runtime, command.clone());
-        let after = after["layouts"]["layouts"].as_array().unwrap().clone();
+        let after = after["sets"]["sets"].as_array().unwrap().clone();
         let mine = after
             .iter()
-            .find(|one| one["noteType"] == layout["noteType"] && one["decks"] == layout["decks"]);
+            .find(|one| one["kind"] == layout["kind"] && one["groups"] == layout["groups"]);
         if mine.unwrap()["state"] == "unsure" {
             exchange(runtime, command);
         }
@@ -96,7 +96,7 @@ fn import_all(runtime: &RuntimeExecutor, preview: &Value, package: &str) -> Valu
     );
     loop {
         let command = if is_anki {
-            json!({"action":"import_anki","source":preview["source"],"offset":offset})
+            json!({"action":"import_rows","source":preview["source"],"offset":offset})
         } else {
             json!({"action":"import","source":preview["source"],"packageId":package,"offset":offset})
         };
