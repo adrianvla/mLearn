@@ -11,7 +11,7 @@ import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
-import { useGround } from './primitives/Ground';
+import { OnSurface, useGround } from './primitives/Ground';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
@@ -83,9 +83,7 @@ export function Panel({ children, inset = 'standard', look = 'glass', onPress, a
 }>) {
   const read = useTexts();
   const interaction = useInteractionState();
-  const content = <>
-    {children}
-  </>;
+  const content = <OnSurface role="tile">{children}</OnSurface>;
   if (!onPress) return <View testID={testID} style={styles.panel(inset, look)}>{content}</View>;
   return <Pressable testID={testID} accessibilityLabel={read(accessibilityLabel)}
     {...interaction.handlers}
