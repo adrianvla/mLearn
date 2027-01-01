@@ -1963,6 +1963,7 @@ export interface Texts {
   readonly 'watch.translatorNeedsSubtitles': Record<never, never>;
   readonly 'watch.waitingForAnalysis': Record<never, never>;
   readonly 'watch.wordNotOpened': Record<never, never>;
+  readonly 'word.alone': { readonly word: Values['quote'] };
   readonly 'word.named': { readonly word: Values['quote']; readonly state: Values['text'] };
   readonly 'word.namedWithReadings': { readonly word: Values['quote']; readonly state: Values['text']; readonly readings: Values['quote'] };
   readonly 'word.state.known': Record<never, never>;

@@ -119,7 +119,7 @@ const styles = StyleSheet.create(theme => ({
     tile: { width: '100%', minHeight: 72, padding: theme.spacing.small, justifyContent: 'center', alignItems: 'center' },
     mark: (state: 'hover' | 'selected', media: boolean) => ({ ...surfaceState(theme, 'word', state, media), borderRadius: theme.surfaceRoles.word.radius }),
     tileWord: { maxWidth: '100%', position: 'relative', alignItems: 'center' },
-    word: (status: string, variant: 'subtitle' | 'body') => ({
+    word: (status: string | undefined, variant: 'subtitle' | 'body') => ({
         ...theme.typography[variant],
         flexShrink: 1,
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),

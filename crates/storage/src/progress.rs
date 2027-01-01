@@ -5,7 +5,7 @@ use crate::{
 };
 use mlearn_core::*;
 use rusqlite::{
-    Connection, Row, params_from_iter,
+    Connection, OptionalExtension, Row, params_from_iter,
     types::{Type, Value},
 };
 use sha2::{Digest, Sha256};
@@ -92,6 +92,34 @@ fn environment(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Environment>
     Ok(saved.map_err(refused)?.known())
 }
 
+/// The word of an answer: as the list of its language has it, or as the learner saved it.
+fn word(db: &Connection, entry: &HistoryEntry) -> Result<Option<AnsweredWord>, StorageError> {
+    let listed = format!(
+        "SELECT t.package_id,t.document FROM result res
+         JOIN listed_abilities cap ON {}
+         JOIN listed_items t ON t.package_id=cap.package_id AND t.item_id=cap.item_id
+         WHERE res.id=?1 ORDER BY t.package_id,t.ordinal LIMIT 1",
+        events::names_sql("cap.link", "res.link"),
+    );
+    let mut listed = db.prepare_cached(&listed)?;
+    let pair = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?));
+    if let Some((package_id, document)) = listed.query_row([&entry.id], pair).optional()? {
+        let summary = serde_json::from_str::<ListedItem>(&document)?.summary;
+        return Ok(Some(AnsweredWord::Listed {
+            package_id,
+            summary,
+        }));
+    }
+    let Some(material) = &entry.material_id else {
+        return Ok(None);
+    };
+    let saved = "SELECT package_id,content->>'$.phrase' FROM materials WHERE id=?1";
+    let saved = db.prepare_cached(saved)?.query_row([&material.0], pair);
+    Ok(saved
+        .optional()?
+        .map(|(package_id, phrase)| AnsweredWord::Saved { package_id, phrase }))
+}
+
 fn items(
     db: &Connection,
     scope: &Scope,
@@ -118,6 +146,7 @@ fn items(
                 at: r.get(1)?,
                 environment: environment(r, 2)?,
                 material_id: r.get::<_, Option<String>>(3)?.map(MaterialId),
+                word: None,
                 observations: Vec::new(),
             })
         })?
@@ -133,6 +162,7 @@ fn items(
         filter.unwrap_or("1"),
     ))?;
     for entry in &mut entries {
+        entry.word = word(db, entry)?;
         values.truncate(at);
         values.push(Value::Text(entry.id.clone()));
         let mut rows = results.query(params_from_iter(&values))?;

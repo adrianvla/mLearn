@@ -914,11 +914,17 @@ export type ProgressObservation = {
  */
 label: string | null, got: Got, };
 
+export type AnsweredWord = { "kind": "listed", packageId: string, summary: ItemSummary, } | { "kind": "saved", packageId: string, phrase: string, };
+
 export type HistoryEntry = { id: string, at: number,
 /**
  * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-environment: Environment | null, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
+environment: Environment | null, materialId: MaterialId | null,
+/**
+ * Missing: its language is gone, or never had a list with it.
+ */
+word: AnsweredWord | null, observations: Array<ProgressObservation>, };
 
 export type ProgressPage = { attempts: number,
 /**

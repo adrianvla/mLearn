@@ -287,6 +287,7 @@ fn main() {
         StorageUsage::decl(),
         ProgressQuery::decl(),
         ProgressObservation::decl(),
+        AnsweredWord::decl(),
         HistoryEntry::decl(),
         ProgressPage::decl(),
         ChanceBasis::decl(),

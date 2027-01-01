@@ -2185,6 +2185,7 @@
   "watch.translatorNeedsSubtitles": "Add subtitles to translate words.",
   "watch.waitingForAnalysis": "Waiting for subtitle analysis…",
   "watch.wordNotOpened": "This word couldn’t be opened.",
+  "word.alone": "{word:quote}",
   "word.named": "{word:quote}: {state:text}",
   "word.namedWithReadings": "{word:quote}: {state:text}. {readings:quote}",
   "word.state.known": "known",

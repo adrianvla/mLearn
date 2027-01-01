@@ -15,6 +15,9 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { divider } from '@mlearn/ui/surface';
 import { failure, type Failure } from '../failure';
 import { environmentLabel, verdict } from '../results';
+import { Inspector } from '../inspector';
+import { useMeetings } from '../meeting';
+import { AnsweredWord, type OpenedWord } from './AnsweredWord';
 import { LearningView } from './LearningView';
 
 /** The Knowledge view progress can be narrowed to: its language, search and filters. */
@@ -65,6 +68,8 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const [reload, setReload] = useState(0);
+  const [opened, setOpened] = useState<OpenedWord | null>(null);
+  const meetings = useMeetings(client);
   const query = language?.query ?? null;
   const queryKey = JSON.stringify(query);
   useEffect(() => { setAfter(null); setAbility(''); }, [queryKey]);
@@ -105,7 +110,8 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
       {page.items.map(entry => <View key={entry.id} testID="progress-entry" style={styles.entry(compact)}>
         <View style={styles.when(compact)}><Text variant="caption" muted>{text('time.date', { at: entry.at * 1000 })}</Text></View>
         <View style={styles.what}>
-          <Text variant="listTitle">{environmentLabel(entry.environment)}</Text>
+          {entry.word ? <AnsweredWord word={entry.word} meetings={meetings} onOpen={setOpened} /> : null}
+          <Text variant={entry.word ? 'caption' : 'listTitle'} muted={!!entry.word}>{environmentLabel(entry.environment)}</Text>
           <View style={styles.outcomes}>
             {outcomes(entry).map(outcome => <Badge key={outcome.id} size="compact" state={outcome.state}
               label={outcome.count > 1 ? text('progress.times', { result: outcome.label, times: outcome.count }) : outcome.label} />)}
@@ -128,6 +134,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
           accessibilityHint={page.next === null ? text('state.lastPage') : undefined} onPress={() => setAfter(page.next)} />
       </Row></View> : null}
     </> : null}
+    {opened ? <Inspector inspection={opened.inspection} packageId={opened.packageId} client={client} onClose={() => setOpened(null)} onChanged={async () => {}} /> : null}
   </View>;
 }
 

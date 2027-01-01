@@ -1,7 +1,8 @@
-import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import type { AnsweredWord, BackupCommand, BackupCounts, BackupResult, HistoryEntry, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { isCollectionFilter } from './collectionProtocol';
 import { isEnvironment, isGot } from './knowledgeProtocol';
 import { RuntimeError } from './errors';
+import { isItemSummary } from './watchProtocol';
 
 const categories = new Set<StorageCategory>([
   'presentation', 'traces', 'learner',
@@ -18,9 +19,13 @@ function observation(value: unknown): value is ProgressObservation {
   return object(value) && (value.label === null || text(value.label)) && isGot(value.got);
 }
 
+function answeredWord(value: unknown): value is AnsweredWord {
+  if (!object(value) || !text(value.packageId)) return false;
+  return value.kind === 'listed' ? isItemSummary(value.summary) : value.kind === 'saved' && typeof value.phrase === 'string';
+}
 function entry(value: unknown): value is HistoryEntry {
   return object(value) && text(value.id) && Number.isSafeInteger(value.at) && isEnvironment(value.environment)
-    && (value.materialId === null || text(value.materialId))
+    && (value.materialId === null || text(value.materialId)) && (value.word === null || answeredWord(value.word))
     && Array.isArray(value.observations) && value.observations.length <= 32 && value.observations.every(observation);
 }
 

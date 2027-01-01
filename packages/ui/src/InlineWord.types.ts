@@ -40,7 +40,8 @@ export type InlineWordProps = {
     /** Presentation only; children must not contain nested controls. */
     readonly children?: ReactNode;
     readonly accessibilityLabel?: Said;
-    readonly status: string;
+    /** Missing where the place claims none. */
+    readonly status?: string;
     readonly inspectionMode?: InspectionMode;
     readonly variant?: 'subtitle' | 'body';
     readonly layout?: 'inline' | 'tile';
