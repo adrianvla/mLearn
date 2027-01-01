@@ -67,12 +67,18 @@ fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
         "s.tbl_name IN ('ability','listed_items','listed_abilities',
          'collection_scopes','item_lists','collection_levels')",
     );
+    // What Anki gave is one thing. How it is brought in is a setting.
+    let learner = bytes(
+        "s.tbl_name IN ('event','about','state','last','alias','here','answered','copied','result',
+         'kept_meeting') OR (s.tbl_name LIKE 'anki%' AND s.tbl_name<>'anki_settings')",
+    );
     let conversations = bytes(
         "s.tbl_name<>'conversation_traces'
          AND (s.tbl_name LIKE 'conversation%' OR s.tbl_name IN ('characters','room_scenes'))",
     );
     let category = |key| usage.iter().find(|row| row.category == key).unwrap();
     assert_eq!(category(StorageCategory::Catalogs).bytes, catalogs);
+    assert_eq!(category(StorageCategory::Learner).bytes, learner);
     assert_eq!(
         category(StorageCategory::Conversations).bytes,
         conversations
