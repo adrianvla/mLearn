@@ -1669,6 +1669,17 @@ export interface Texts {
   readonly 'source.videoFacts': { readonly at: Values['text']; readonly language: Values['text'] };
   readonly 'source.videoMissing': Record<never, never>;
   readonly 'source.videos': Record<never, never>;
+  readonly 'start.backupFile': Record<never, never>;
+  readonly 'start.kept': { readonly reason: Values['text']; readonly place: Values['text'] };
+  readonly 'start.new': Record<never, never>;
+  readonly 'start.newer': Record<never, never>;
+  readonly 'start.notMoved': Record<never, never>;
+  readonly 'start.notRestored': Record<never, never>;
+  readonly 'start.older': { readonly place: Values['text'] };
+  readonly 'start.quit': Record<never, never>;
+  readonly 'start.restore': Record<never, never>;
+  readonly 'start.title': Record<never, never>;
+  readonly 'start.unreadable': Record<never, never>;
   readonly 'state.cancelled': Record<never, never>;
   readonly 'state.cancelling': Record<never, never>;
   readonly 'state.copied': Record<never, never>;
