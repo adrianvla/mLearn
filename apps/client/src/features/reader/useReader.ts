@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Said } from '@mlearn/texts';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 import type { PagesReport, Visit } from './usePages';
 
@@ -26,8 +27,8 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [pending, setPending] = useState(false);
     const [analysisPending, setAnalysisPending] = useState(false);
     const [contentsPending, setContentsPending] = useState(false);
-    const [error, setError] = useState('');
-    const [analysisError, setAnalysisError] = useState('');
+    const [error, setError] = useState<Said>('');
+    const [analysisError, setAnalysisError] = useState<Said>('');
     const [contentsError, setContentsError] = useState('');
     const [saveError, setSaveError] = useState('');
     const [reload, setReload] = useState(0);
@@ -181,7 +182,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         let live = true;
         let running = false;
         const entries = projections.current;
-        const failed = new Map<string, string>();
+        const failed = new Map<string, Said>();
         const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
         const viewport = () => visiblePassages(loaded);
         function nextPassage(): DocumentPosition | null {
@@ -213,7 +214,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                             && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
                             || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion) {
-                            failed.set(blockKey(point.resource, point.blockId), 'No analysis for this passage.');
+                            failed.set(blockKey(point.resource, point.blockId), text('reader.notAnalyzed'));
                             continue;
                         }
                         entries.set(positionKey({ ...point, offset: slice.start }), result);
@@ -282,7 +283,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         try {
             await session.current?.cancel();
             if (scope.current === active)
-                setError('Document loading cancelled. The current passage is retained; retry to resume analysis.');
+                setError(text('reader.loadingCancelled'));
         }
         catch (cause) { if (scope.current === active) setError(message(cause)); }
         if (scope.current === active) {

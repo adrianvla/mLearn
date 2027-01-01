@@ -13,6 +13,8 @@ import type { TextAnchor } from '@mlearn/ui/inline-word';
 import type { InspectedWord } from '../inspector';
 import { CaptureList, tileHelp, emptyMaterial, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { documentAnchor } from './documentFlow';
 import { imageAnalysisWindow, imageAnchor, imageContext } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
@@ -82,7 +84,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     /** False while the Reader is opening or analysing: dictionary reads share that native guest and would be refused. */
     readonly ready: boolean;
     readonly hovered: ReadonlySet<string>;
-    readonly status: string | null;
+    readonly status: Said | null;
     readonly languageRecovery?: ReactNode;
     readonly pages?: readonly ImageReaderPage[];
     readonly onAnalyze?: (page: OcrPage, offset: number) => Promise<void>;
@@ -120,29 +122,29 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     const header = <View style={styles.controls}>
         <View style={styles.heading}>
             <View style={styles.title}>
-                <Text variant="groupTitle" accessibilityRole="header">Vocabulary</Text>
-                {words.length ? <Text variant="caption" muted>{filtered.length} {filtered.length === 1 ? 'word' : 'words'}</Text> : null}
+                <Text variant="groupTitle" accessibilityRole="header">{text('reader.vocabulary')}</Text>
+                {words.length ? <Text variant="caption" muted>{text('reader.words', { count: filtered.length })}</Text> : null}
             </View>
-            <Button ref={close} label="Close vocabulary" icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
+            <Button ref={close} label={text('reader.closeVocabulary')} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>
         <Row wrap={false}>
-            <Button label={practice.retry ? 'Retry Practise' : 'Practise'} variant="primary" size="compact"
+            <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} variant="primary" size="compact"
                 busy={practice.pending} disabled={!visible.length && !practice.retry} onPress={() => void practice.start()} />
         </Row>
-        {practice.error ? <Text variant="caption" accessibilityRole="alert">Practice couldn’t start.</Text> : null}
+        {practice.error ? <Text variant="caption" accessibilityRole="alert">{text('practice.didNotStart')}</Text> : null}
         {meanings.error ? <FailureNotice message={meanings.error.message} detail={meanings.error.detail}>
-            <Button label="Retry" accessibilityLabel="Retry dictionary entries" variant="secondary" size="compact" onPress={meanings.retry} />
+            <Button label={text('action.retry')} accessibilityLabel={text('reader.retryEntries')} variant="secondary" size="compact" onPress={meanings.retry} />
         </FailureNotice> : null}
-        <View style={styles.order}><Select label="Word order" size="compact" value={order}
-            options={[{ value: 'reading', label: 'Reading order' }, { value: 'unknown', label: 'Unknown first' }]}
+        <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}
+            options={[{ value: 'reading', label: text('reader.inReadingOrder') }, { value: 'unknown', label: text('reader.unknownFirst') }]}
             onValueChange={value => { setOrder(value === 'unknown' ? 'unknown' : 'reading'); setOffset(0); }} /></View>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Words shown"><Row>
-            {([['all', 'All'], ['dictionary', 'Dictionary only'], ['hovered', 'Hovered words']] as const).map(([value, label]) =>
+        <View accessibilityRole="radiogroup" accessibilityLabel={useTexts()(text('reader.wordsShown'))}><Row>
+            {([['all', text('reader.allWords')], ['dictionary', text('reader.dictionaryOnly')], ['hovered', text('reader.hoveredWords')]] as const).map(([value, label]) =>
                 <Button key={value} label={label} variant="pill" tone={filter === value ? 'info' : 'neutral'} size="compact"
                     accessibilityRole="radio" accessibilityState={{ checked: filter === value }}
                     onPress={() => { setFilter(value); setOffset(0); }} />)}
         </Row></View>
-        {more.map(item => <Button key={item.descriptor.resourceId} label={`More text on page ${item.descriptor.pageIndex + 1}`}
+        {more.map(item => <Button key={item.descriptor.resourceId} label={text('reader.moreOnPage', { page: item.descriptor.pageIndex + 1 })}
             variant="quiet" size="compact" disabled={item.analyzing} onPress={() => {
                 const next = item.page ? imageAnalysisWindow(item.page, item.analysisOffset).next : null;
                 if (item.page && next !== null) void onAnalyze?.(item.page, next);
@@ -164,13 +166,13 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
             onLocate={candidate => { if (candidate.content.source) onLocate(candidate.content.source); }}
             onOpenMaterial={id => router.push({ pathname: '../materials', params: { id, sourceId: source.id } })} />
         {!visible.length ? <Text muted accessibilityLiveRegion="polite">
-            {status ?? (filter === 'hovered' ? 'Words you inspect appear here.' : 'No words here yet.')}
+            {status ?? (filter === 'hovered' ? text('reader.hoveredHelp') : text('knowledge.empty'))}
         </Text> : null}
         {languageRecovery}
         {filtered.length > pageSize ? <Row>
-            <Button label="Previous words" variant="secondary" size="compact" disabled={first === 0}
+            <Button label={text('reader.previousWords')} variant="secondary" size="compact" disabled={first === 0}
                 onPress={() => setOffset(Math.max(0, first - pageSize))} />
-            <Button label="More words" variant="secondary" size="compact" disabled={first + visible.length >= filtered.length}
+            <Button label={text('reader.moreWords')} variant="secondary" size="compact" disabled={first + visible.length >= filtered.length}
                 onPress={() => setOffset(first + pageSize)} />
         </Row> : null}
     </View>;

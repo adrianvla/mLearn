@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentRecord, ImageReaderSettings, OcrRect, SourceAnchor } from '@mlearn/contracts';
+import { text } from '@mlearn/texts';
 import type { InspectionMode, TextAnchor } from '@mlearn/ui/inline-word';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useDocumentWriting } from '@mlearn/ui/writing';
@@ -146,16 +147,16 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         {content}
         {loading ? <View pointerEvents="none" style={styles.opening} testID="reader-page-opening">
             <ActivityIndicator size="small" color={theme.media.muted} />
-            <Text tone="media" variant="caption" muted accessibilityLiveRegion="polite">Opening page…</Text>
+            <Text tone="media" variant="caption" muted accessibilityLiveRegion="polite">{text('reader.openingPage')}</Text>
         </View> : null}
         {recognizing ? <View style={[styles.status, corner(recognizing)]} testID="reader-recognizing">
             <View style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></View>
-            <Button label="Recognizing…" accessibilityHint="Stops text recognition" variant="media" size="compact"
+            <Button label={text('reader.recognizing')} accessibilityHint={text('reader.stopsRecognition')} variant="media" size="compact"
                 onPress={onCancelRecognition} />
         </View> : null}
         {waiting.map(resourceId => <View key={resourceId} style={[styles.status, corner(resourceId)]} testID="reader-recognition-pending">
             <View style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></View>
-            <View style={styles.pending(touched)}><Text tone="media" variant="caption">Pending…</Text></View>
+            <View style={styles.pending(touched)}><Text tone="media" variant="caption">{text('state.pending')}</Text></View>
         </View>)}
     </View>;
 }

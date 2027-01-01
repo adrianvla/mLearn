@@ -4,6 +4,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentAnalysisBatch, DocumentPosition, DocumentWindow, SourceAnchor } from '@mlearn/contracts';
+import { text } from '@mlearn/texts';
 import type { InspectionMode, TextAnchor } from '@mlearn/ui/inline-word';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { Button } from '@mlearn/ui/button';
@@ -93,7 +94,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 } catch (cause) {
                     if (live && active.current === identity)
                         updateImages(previous => previous.map(item => item.resourceId === resourceId
-                            ? { ...item, uri: null, error: 'This image couldn’t be shown.' } : item));
+                            ? { ...item, uri: null, error: text('reader.imageLost') } : item));
                 }
             }
         })();
@@ -145,7 +146,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             }}
             onImageError={async (key, resourceId) => {
                 if (key === active.current) updateImages(previous => previous.map(item => item.resourceId === resourceId
-                    ? { ...item, uri: null, error: 'This image couldn’t be shown.' } : item));
+                    ? { ...item, uri: null, error: text('reader.imageLost') } : item));
             }}
             onThumbnail={async (key, resourceId, thumbnail) => {
                 if (key === active.current) handlers.current.onThumbnail(resourceId, thumbnail);
@@ -159,11 +160,11 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         onLayout={anchors.notify}>
         {content}
         {renderedIdentity !== identity ? <View pointerEvents="none" style={styles.loading}>
-            <Text variant="caption" accessibilityLiveRegion="polite">Loading document…</Text>
+            <Text variant="caption" accessibilityLiveRegion="polite">{text('reader.loadingDocument')}</Text>
         </View> : null}
         {!pages && images.some(image => image.error) ? <View style={styles.imageFeedback}>
-            <Text accessibilityRole="alert" variant="caption">An image in this passage couldn’t be shown.</Text>
-            <Button label="Retry" accessibilityLabel="Retry showing images" variant="secondary" size="compact" onPress={() => setImageReload(value => value + 1)} />
+            <Text accessibilityRole="alert" variant="caption">{text('reader.imageInPassageLost')}</Text>
+            <Button label={text('action.retry')} accessibilityLabel={text('reader.retryImages')} variant="secondary" size="compact" onPress={() => setImageReload(value => value + 1)} />
         </View> : null}
     </View>;
 }

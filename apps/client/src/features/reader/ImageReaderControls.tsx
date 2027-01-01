@@ -1,12 +1,13 @@
 import type { ImageReaderSettings } from '@mlearn/contracts';
+import { text } from '@mlearn/texts';
 import { Button } from '@mlearn/ui/button';
 import { Select } from '@mlearn/ui/select';
 import type { PageLayout } from './usePageLayout';
 
 // Whole pages are what `contain` and `height` both show; the learner chooses between those and the full width.
-const fits = [{ value: 'height', label: 'Fit Height ↕' }, { value: 'width', label: 'Fit Width ↔' }];
-const spreads = [{ value: 'single', label: 'Single Page' }, { value: 'paired', label: 'Double Page' }];
-const directions = [{ value: 'rtl', label: 'Pages R→L' }, { value: 'ltr', label: 'Pages L→R' }];
+const fits = [{ value: 'height', label: text('reader.fitHeight') }, { value: 'width', label: text('reader.fitWidth') }];
+const spreads = [{ value: 'single', label: text('reader.singlePage') }, { value: 'paired', label: text('reader.doublePage') }];
+const directions = [{ value: 'rtl', label: text('reader.rightToLeft') }, { value: 'ltr', label: text('reader.leftToRight') }];
 
 /** The same layout choices as menu actions, for windows too narrow for the selects. */
 export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof ImageLayoutControls>[0]) {
@@ -23,7 +24,7 @@ export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof
             onPress: () => change({ paired: item.value === 'paired' }) })),
         ...directions.map(item => ({ id: `order-${item.value}`, label: item.label, current: direction === item.value, disabled,
             onPress: () => change({ direction: item.value === 'rtl' ? 'rtl' : 'ltr' }) })),
-        ...(paired ? [{ id: 'first-solo', label: 'First page alone', current: !!settings?.firstPageSingle, disabled,
+        ...(paired ? [{ id: 'first-solo', label: text('reader.firstPageAlone'), current: !!settings?.firstPageSingle, disabled,
             onPress: () => { if (settings) change({ firstPageSingle: !settings.firstPageSingle }); } }] : []),
     ];
 }
@@ -43,17 +44,17 @@ export function ImageLayoutControls({ reader, onBeforeAction }: {
         onBeforeAction(); void reader.changeSettings(value);
     }
     return <>
-        <Select label="Image fit" size="compact" value={settings?.fit === 'width' ? 'width' : 'height'} disabled={disabled}
+        <Select label={text('reader.imageFit')} size="compact" value={settings?.fit === 'width' ? 'width' : 'height'} disabled={disabled}
             options={fits}
             onValueChange={value => { if (value === 'height' || value === 'width') change({ fit: value }); }} />
-        <Select label="Page layout" size="compact" value={!settings || settings.paired ? 'paired' : 'single'} disabled={disabled}
+        <Select label={text('reader.pageLayout')} size="compact" value={!settings || settings.paired ? 'paired' : 'single'} disabled={disabled}
             options={spreads}
             onValueChange={value => change({ paired: value === 'paired' })} />
-        <Select label="Page order" size="compact" value={settings?.direction ?? 'rtl'} disabled={disabled}
+        <Select label={text('reader.pageOrder')} size="compact" value={settings?.direction ?? 'rtl'} disabled={disabled}
             options={directions}
             onValueChange={value => change({ direction: value === 'rtl' ? 'rtl' : 'ltr' })} />
-        <Button label="First solo" accessibilityLabel="First page alone" variant={solo ? 'primary' : 'secondary'} size="compact"
-            disabled={disabled || !paired} accessibilityHint={paired ? undefined : 'Available with Double Page.'}
+        <Button label={text('reader.firstSolo')} accessibilityLabel={text('reader.firstPageAlone')} variant={solo ? 'primary' : 'secondary'} size="compact"
+            disabled={disabled || !paired} accessibilityHint={paired ? undefined : text('reader.needsDoublePage')}
             accessibilityState={{ selected: solo }}
             onPress={() => { if (settings) change({ firstPageSingle: !settings.firstPageSingle }); }} />
     </>;

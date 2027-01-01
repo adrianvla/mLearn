@@ -1,4 +1,5 @@
-import type { Said } from '@mlearn/texts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { useEffect, useState, type RefObject } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -21,22 +22,25 @@ import type { useReader } from './useReader';
 import { divider } from '@mlearn/ui/surface';
 
 export type ReaderPanel = 'vocabulary' | 'appearance' | 'options';
-type Strip = { readonly message: Said; readonly detail?: string | null; readonly action: ReaderNotice['action'];
+type Strip = { readonly message: Said; readonly detail?: Said | null; readonly action: ReaderNotice['action'];
     readonly onAction: () => void; readonly onRetry?: () => void };
 
-const triggers: readonly { value: InspectionMode; label: string }[] = [
-    { value: 'click', label: 'Click' }, { value: 'immediate', label: 'Hover' },
-    { value: 'delayed', label: 'Delayed hover' }, { value: 'modifier', label: 'Shift + Hover' },
+const triggers: readonly { value: InspectionMode; label: Phrase }[] = [
+    { value: 'click', label: text('reader.onClick') }, { value: 'immediate', label: text('reader.onHover') },
+    { value: 'delayed', label: text('reader.onDelayedHover') }, { value: 'modifier', label: text('reader.onShiftHover') },
 ];
-const appearanceLabel = 'Themes & Settings', optionsLabel = 'View options';
-const onOff = (value: boolean) => value ? 'On' : 'Off';
-const writingDirections: readonly { value: DocumentWritingMode; label: string }[] = [
-    { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
+const appearanceLabel = text('reader.appearance'), optionsLabel = text('reader.options');
+const turns = {
+    page: { both: text('reader.turnPages'), previous: text('reader.previousPage'), next: text('reader.nextPage'), first: text('reader.firstPage'), last: text('reader.lastPage') },
+    passage: { both: text('reader.turnPassages'), previous: text('reader.previousPassage'), next: text('reader.nextPassage'), first: text('reader.firstPassage'), last: text('reader.lastPassage') },
+};
+const writingDirections: readonly { value: DocumentWritingMode; label: Phrase }[] = [
+    { value: 'auto', label: text('reader.automaticDirection') }, { value: 'horizontal', label: text('reader.horizontalText') }, { value: 'vertical', label: text('reader.verticalText') }];
 
 export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
     disabled, homeDisabled, writingMode, pageLayout, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
     onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext, annotations, crop }: {
-    readonly title: string;
+    readonly title: Said;
     readonly position: string | null;
     readonly imageMode: boolean;
     readonly wide: boolean;
@@ -68,10 +72,10 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     readonly annotations: { readonly on: boolean; readonly disabled: boolean; readonly onToggle: () => void };
     readonly crop: CropControl | null;
 }) {
-    const vocabulary = <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
+    const vocabulary = <Button label={panelOpen ? text('reader.hideVocabulary') : text('reader.showVocabulary')} icon="sidebarRight" iconOnly size="compact"
         variant="secondary" accessibilityState={{ expanded: panelOpen }} onPress={onPanel} />;
-    const writing = !imageMode ? <Select label="Writing direction" size="compact" value={writingMode} disabled={disabled}
-        options={[{ value: 'auto', label: 'Automatic' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
+    const writing = !imageMode ? <Select label={text('reader.writingDirection')} size="compact" value={writingMode} disabled={disabled}
+        options={[{ value: 'auto', label: text('reader.automatic') }, { value: 'horizontal', label: text('reader.horizontal') }, { value: 'vertical', label: text('reader.vertical') }]}
         onValueChange={value => {
             if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
         }} /> : null;
@@ -85,21 +89,21 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     // Narrow windows keep one row: Home, the title and Vocabulary stay visible; the page rail, layout
     // and settings move into one More menu, and page turns sit beside the position in the status strip,
     // so the title keeps the row's free width even beside the window controls.
-    const more = !wide ? <Menu ref={optionsRef} label="More reader controls" icon="more" variant="quiet" recessive={false} actions={[
-        { id: 'rail', label: 'Page rail', current: railOpen, onPress: onRail },
+    const more = !wide ? <Menu ref={optionsRef} label={text('reader.moreControls')} icon="more" variant="quiet" recessive={false} actions={[
+        { id: 'rail', label: text('reader.rail'), current: railOpen, onPress: onRail },
         ...(pageLayout ? imageLayoutActions({ reader: pageLayout, onBeforeAction: onBeforeLayout }) : []),
         ...(imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
                 current: writingMode === direction.value, disabled, onPress: () => onWritingMode(direction.value) }))),
         ...(imageMode ? [] : [{ id: 'appearance', label: appearanceLabel, current: appearanceOpen, disabled, onPress: onAppearance }]),
         ...cropAction(crop),
-        { id: 'annotations', label: 'Reading annotations', current: annotations.on, disabled: annotations.disabled, onPress: annotations.onToggle },
+        { id: 'annotations', label: text('reader.annotations'), current: annotations.on, disabled: annotations.disabled, onPress: annotations.onToggle },
         { id: 'options', label: optionsLabel, current: optionsOpen, disabled, onPress: onOptions },
     ]} /> : null;
     return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
         <View style={[styles.leading, !wide && styles.narrowLeading]}>
-            {wide ? <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
+            {wide ? <Button label={railOpen ? text('reader.hideRail') : text('reader.showRail')} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} /> : null}
-            <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
+            <Button label={text('place.home')} icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
             {/* The position is repeated beside the title so it is in reach at the top and bottom. */}
             <View style={[styles.title, !wide && styles.narrowTitle]}>
                 <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
@@ -118,9 +122,9 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
 }
 
 /** Area recognition on page images, toggled where its effect is seen; `reason` says why it can't be used. */
-type CropControl = { readonly active: boolean; readonly disabled: boolean; readonly reason: string | null; readonly onToggle: () => void };
+type CropControl = { readonly active: boolean; readonly disabled: boolean; readonly reason: Said | null; readonly onToggle: () => void };
 const cropAction = (crop: CropControl | null) => crop
-    ? [{ id: 'crop', label: 'Crop', current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : [];
+    ? [{ id: 'crop', label: text('reader.crop'), current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : [];
 
 type PageTurnsProps = {
     readonly unit: 'page' | 'passage';
@@ -133,11 +137,12 @@ type PageTurnsProps = {
 };
 /** Previous and next, joined; a disabled turn says why. */
 export function PageTurns({ unit, opening, previousDisabled, nextDisabled, onPrevious, onNext }: PageTurnsProps) {
-    return <View style={styles.segmented} accessibilityRole="toolbar" accessibilityLabel={`Previous or next ${unit}`}>
-        <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="secondary" size="compact" joined="start"
-            disabled={previousDisabled} accessibilityHint={!previousDisabled ? undefined : opening ? 'Opening…' : `This is the first ${unit}.`} onPress={onPrevious} />
-        <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="secondary" size="compact" joined="end"
-            disabled={nextDisabled} accessibilityHint={!nextDisabled ? undefined : opening ? 'Opening…' : `This is the last ${unit}.`} onPress={onNext} />
+    const read = useTexts(), said = turns[unit];
+    return <View style={styles.segmented} accessibilityRole="toolbar" accessibilityLabel={read(said.both)}>
+        <Button label={said.previous} icon="chevronLeft" iconOnly variant="secondary" size="compact" joined="start"
+            disabled={previousDisabled} accessibilityHint={!previousDisabled ? undefined : opening ? text('state.opening') : said.first} onPress={onPrevious} />
+        <Button label={said.next} icon="chevronRight" iconOnly variant="secondary" size="compact" joined="end"
+            disabled={nextDisabled} accessibilityHint={!nextDisabled ? undefined : opening ? text('state.opening') : said.last} onPress={onNext} />
     </View>;
 }
 
@@ -152,7 +157,8 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
     readonly pageTurns?: PageTurnsProps | null;
     /** Narrow windows keep only the controls and the state; captions and key hints go to tooltips. */
     readonly compact?: boolean;
-    readonly status: string;
+    /** What it is busy with; nothing: it is ready. */
+    readonly status: Phrase | null;
     readonly inspectionMode: InspectionMode;
     readonly onInspectionMode: (value: InspectionMode) => void;
     readonly annotations: boolean;
@@ -176,30 +182,30 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
             keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
             {where}
             <View style={styles.trigger}>
-                {compact ? null : <Text variant="detail" muted>Show Tooltip On:</Text>}
-                <Select label="Show tooltip on" variant="status" value={inspectionMode} options={triggers}
+                {compact ? null : <Text variant="detail" muted>{text('reader.showOn')}</Text>}
+                <Select label={text('reader.showOnLabel')} variant="status" value={inspectionMode} options={triggers}
                     onValueChange={value => {
                         const selected = triggers.find(item => item.value === value);
                         if (selected) onInspectionMode(selected.value);
                     }} />
             </View>
-            {crop && (!compact || crop.active) ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
-                accessibilityHint={crop.reason ?? 'Drag over the page to recognize that area'} accessibilityState={{ selected: crop.active }}
+            {crop && (!compact || crop.active) ? <Button label={text(crop.active ? 'reader.cropOn' : 'reader.cropOff')} variant="status" disabled={crop.disabled}
+                accessibilityHint={crop.reason ?? text('reader.cropHelp')} accessibilityState={{ selected: crop.active }}
                 onPress={crop.onToggle} /> : null}
-            {compact ? null : <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
+            {compact ? null : <Button label={text(annotations ? 'reader.annotationsOn' : 'reader.annotationsOff')} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />}
             {options && !compact ? <Button ref={options.ref} label={optionsLabel} variant="status" disabled={options.disabled}
                 accessibilityState={{ expanded: options.open }} onPress={options.onToggle} /> : null}
-            {crop && !compact ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
+            {crop && !compact ? <Text variant="detail" muted>{text('reader.magnifierKey')}</Text> : null}
         </ScrollView>}
         {/* A failure is one line of the strip: it never grows the strip over the page. Its full
             explanation (and any raw detail) is beside its consequence, in the Vocabulary panel. */}
         {notice ? <View style={styles.notice} testID="reader-status-notice">
             <View style={styles.noticeText}><Text variant="detail" numberOfLines={compact ? 2 : 1} accessibilityRole="alert">{notice.message}</Text></View>
             {notice.action ? <Button label={noticeActionLabel(notice.action)} variant="status" onPress={notice.onAction} /> : null}
-            {notice.onRetry ? <Button label="Retry" variant="status" onPress={notice.onRetry} /> : null}
-        </View> : compact && status === 'Ready' ? null : <View style={styles.state}><Text variant="detail" muted numberOfLines={1}
-            accessibilityLiveRegion="polite" testID="reader-status-text">{status}</Text></View>}
+            {notice.onRetry ? <Button label={text('action.retry')} variant="status" onPress={notice.onRetry} /> : null}
+        </View> : compact && !status ? null : <View style={styles.state}><Text variant="detail" muted numberOfLines={1}
+            accessibilityLiveRegion="polite" testID="reader-status-text">{status ?? text('state.ready')}</Text></View>}
         {engine && !compact ? <Text variant="detail" muted numberOfLines={1} testID="reader-engine">{engine}</Text> : null}
     </View>;
 }
@@ -213,32 +219,32 @@ export function ReaderCapsule({ toolbar, strip, onNoticeHeight }: {
     readonly strip: Parameters<typeof ReaderStatusStrip>[0];
     readonly onNoticeHeight: (height: number) => void;
 }) {
-    const unit = toolbar.pageLayout ? 'page' : 'passage';
+    const said = turns[toolbar.pageLayout ? 'page' : 'passage'];
     const { notice, crop } = strip;
-    return <ControlCapsule label="Reader controls" testID="reader-toolbar" onNoticeHeight={onNoticeHeight} notice={notice
+    return <ControlCapsule label={text('reader.controls')} testID="reader-toolbar" onNoticeHeight={onNoticeHeight} notice={notice
         ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
             {notice.action ? <Button label={noticeActionLabel(notice.action)}
                 variant="media" size="compact" onPress={notice.onAction} /> : null}
-            {notice.onRetry ? <Button label="Retry" variant="media" size="compact" onPress={notice.onRetry} /> : null}
+            {notice.onRetry ? <Button label={text('action.retry')} variant="media" size="compact" onPress={notice.onRetry} /> : null}
         </FailureNotice>
-        : strip.status !== 'Ready' ? <Text tone="media" variant="detail" numberOfLines={1} accessibilityLiveRegion="polite"
+        : strip.status ? <Text tone="media" variant="detail" numberOfLines={1} accessibilityLiveRegion="polite"
             testID="reader-status-text">{strip.status}</Text> : undefined}>
-        <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" disabled={toolbar.homeDisabled} onPress={toolbar.onHome} />
+        <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" disabled={toolbar.homeDisabled} onPress={toolbar.onHome} />
         <CapsuleDivider />
-        <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="capsule" size="compact"
+        <Button label={said.previous} icon="chevronLeft" iconOnly variant="capsule" size="compact"
             disabled={toolbar.previousDisabled} onPress={toolbar.onPrevious} />
         {toolbar.position ? <CapsuleLabel testID="reader-toolbar-position">{toolbar.position}</CapsuleLabel> : null}
-        <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="capsule" size="compact"
+        <Button label={said.next} icon="chevronRight" iconOnly variant="capsule" size="compact"
             disabled={toolbar.nextDisabled} onPress={toolbar.onNext} />
         <CapsuleDivider />
-        <Button label={toolbar.panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly variant="capsule" size="compact"
+        <Button label={toolbar.panelOpen ? text('reader.hideVocabulary') : text('reader.showVocabulary')} icon="sidebarRight" iconOnly variant="capsule" size="compact"
             accessibilityState={{ expanded: toolbar.panelOpen }} onPress={toolbar.onPanel} />
-        <Menu label="More reader controls" icon="more" variant="capsule" actions={[
-            { id: 'rail', label: 'Page rail', current: toolbar.railOpen, onPress: toolbar.onRail },
+        <Menu label={text('reader.moreControls')} icon="more" variant="capsule" actions={[
+            { id: 'rail', label: text('reader.rail'), current: toolbar.railOpen, onPress: toolbar.onRail },
             ...(toolbar.imageMode ? [] : [{ id: 'appearance', label: appearanceLabel, current: toolbar.appearanceOpen,
                 disabled: toolbar.disabled, onPress: toolbar.onAppearance }]),
             { id: 'options', label: optionsLabel, current: toolbar.optionsOpen, disabled: toolbar.disabled, onPress: toolbar.onOptions },
-            { id: 'annotations', label: 'Reading annotations', current: strip.annotations, disabled: strip.controlsDisabled,
+            { id: 'annotations', label: text('reader.annotations'), current: strip.annotations, disabled: strip.controlsDisabled,
                 onPress: strip.onAnnotations },
             ...cropAction(crop),
             ...(toolbar.imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
@@ -260,37 +266,37 @@ export function ImagePageTools({ magnifier, onMagnifier, covers, onCovers, annot
     readonly disabled: boolean;
 }) {
     return <View style={styles.group} testID="reader-page-tools">
-        <Text variant="groupTitle">Page tools</Text>
+        <Text variant="groupTitle">{text('reader.pageTools')}</Text>
         <Row>
-            <Button label="Magnifier" variant={magnifier ? 'primary' : 'secondary'} size="compact" disabled={disabled}
-                accessibilityHint="You can also hold Z over the page" accessibilityState={{ selected: magnifier }} onPress={onMagnifier} />
-            <Button label="Cover printed readings" variant={covers && annotations ? 'primary' : 'secondary'} size="compact"
+            <Button label={text('reader.magnifier')} variant={magnifier ? 'primary' : 'secondary'} size="compact" disabled={disabled}
+                accessibilityHint={text('reader.magnifierHelp')} accessibilityState={{ selected: magnifier }} onPress={onMagnifier} />
+            <Button label={text('reader.coverReadings')} variant={covers && annotations ? 'primary' : 'secondary'} size="compact"
                 disabled={disabled || !annotations} accessibilityState={{ selected: covers && annotations }} onPress={onCovers} />
         </Row>
-        {!annotations ? <Text variant="detail" muted>Turn on reading annotations to cover printed readings.</Text> : null}
+        {!annotations ? <Text variant="detail" muted>{text('reader.coverNeedsAnnotations')}</Text> : null}
     </View>;
 }
 
-function PanelHeading({ title, onClose }: { readonly title: string; readonly onClose: () => void }) {
+function PanelHeading({ title, onClose }: { readonly title: Said; readonly onClose: () => void }) {
     return <View style={styles.heading}>
         <View style={styles.headingTitle}><Text variant="groupTitle" accessibilityRole="header">{title}</Text></View>
-        <Button label={`Close ${title}`} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
+        <Button label={text('panel.close', { panel: title })} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
     </View>;
 }
 
 function Stepper({ label, value, display, disabled, decrease, increase, onChange }: {
-    readonly label: string;
+    readonly label: Phrase;
     readonly value: number;
     readonly display: string;
     readonly disabled: boolean;
-    readonly decrease: { readonly label: string; readonly next: number; readonly allowed: boolean };
-    readonly increase: { readonly label: string; readonly next: number; readonly allowed: boolean };
+    readonly decrease: { readonly label: Phrase; readonly next: number; readonly allowed: boolean };
+    readonly increase: { readonly label: Phrase; readonly next: number; readonly allowed: boolean };
     readonly onChange: (value: number) => void;
 }) {
     return <SettingRow label={label}><Row wrap={false}>
         <Button label={decrease.label} icon="minus" iconOnly variant="secondary" size="compact"
             disabled={disabled || !decrease.allowed} onPress={() => onChange(decrease.next)} />
-        <Text variant="caption" accessibilityLabel={`${label} ${value}`}>{display}</Text>
+        <Text variant="caption" accessibilityLabel={text('control.labelled', { label, value: String(value) })}>{display}</Text>
         <Button label={increase.label} icon="plus" iconOnly variant="secondary" size="compact"
             disabled={disabled || !increase.allowed} onPress={() => onChange(increase.next)} />
     </Row></SettingRow>;
@@ -310,26 +316,26 @@ export function ReaderAppearancePanel({ appearance, pages, layoutControls, disab
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
         <PanelHeading title={appearanceLabel} onClose={onClose} />
-        {pages ? <SettingRow label="Layout"><Select label="Text layout" size="compact" value={pages.on ? 'pages' : 'scroll'} disabled={disabled || pages.disabled}
-            options={[{ value: 'scroll', label: 'Scroll' }, { value: 'pages', label: 'Pages' }]}
+        {pages ? <SettingRow label={text('reader.layout')}><Select label={text('reader.textLayout')} size="compact" value={pages.on ? 'pages' : 'scroll'} disabled={disabled || pages.disabled}
+            options={[{ value: 'scroll', label: text('reader.scroll') }, { value: 'pages', label: text('reader.pages') }]}
             onValueChange={value => { if ((value === 'pages') !== pages.on) pages.onChange(value === 'pages'); }} /></SettingRow> : null}
         {layoutControls ? <Row><ImageLayoutControls reader={layoutControls} onBeforeAction={() => undefined} /></Row> : null}
-        <SettingRow label="Font"><Select label="Reader font" size="compact" value={appearance.font} disabled={disabled}
-            options={[{ value: 'source', label: 'Source default' }, { value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }]}
+        <SettingRow label={text('reader.font')}><Select label={text('reader.fontLabel')} size="compact" value={appearance.font} disabled={disabled}
+            options={[{ value: 'source', label: text('reader.fontOfSource') }, { value: 'serif', label: text('reader.serif') }, { value: 'sans', label: text('reader.sansSerif') }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>
-        <Stepper label="Text size" value={appearance.fontSize} display={String(appearance.fontSize)} disabled={disabled}
-            decrease={{ label: 'Smaller text', next: Math.max(12, appearance.fontSize - 2), allowed: appearance.fontSize > 12 }}
-            increase={{ label: 'Larger text', next: Math.min(48, appearance.fontSize + 2), allowed: appearance.fontSize < 48 }}
+        <Stepper label={text('reader.textSize')} value={appearance.fontSize} display={String(appearance.fontSize)} disabled={disabled}
+            decrease={{ label: text('reader.smallerText'), next: Math.max(12, appearance.fontSize - 2), allowed: appearance.fontSize > 12 }}
+            increase={{ label: text('reader.largerText'), next: Math.min(48, appearance.fontSize + 2), allowed: appearance.fontSize < 48 }}
             onChange={value => onChange({ fontSize: value })} />
-        <Stepper label="Line height" value={appearance.lineHeight} display={appearance.lineHeight.toFixed(1)} disabled={disabled}
-            decrease={{ label: 'Tighter lines', next: Math.max(1, tenth(appearance.lineHeight - 0.1)), allowed: appearance.lineHeight > 1 }}
-            increase={{ label: 'Looser lines', next: Math.min(2.5, tenth(appearance.lineHeight + 0.1)), allowed: appearance.lineHeight < 2.5 }}
+        <Stepper label={text('reader.lineHeight')} value={appearance.lineHeight} display={appearance.lineHeight.toFixed(1)} disabled={disabled}
+            decrease={{ label: text('reader.tighterLines'), next: Math.max(1, tenth(appearance.lineHeight - 0.1)), allowed: appearance.lineHeight > 1 }}
+            increase={{ label: text('reader.looserLines'), next: Math.min(2.5, tenth(appearance.lineHeight + 0.1)), allowed: appearance.lineHeight < 2.5 }}
             onChange={value => onChange({ lineHeight: value })} />
-        <Stepper label="Letter spacing" value={appearance.letterSpacing} display={appearance.letterSpacing.toFixed(1)} disabled={disabled}
-            decrease={{ label: 'Tighter letters', next: Math.max(-1, appearance.letterSpacing - 0.5), allowed: appearance.letterSpacing > -1 }}
-            increase={{ label: 'Looser letters', next: Math.min(4, appearance.letterSpacing + 0.5), allowed: appearance.letterSpacing < 4 }}
+        <Stepper label={text('reader.letterSpacing')} value={appearance.letterSpacing} display={appearance.letterSpacing.toFixed(1)} disabled={disabled}
+            decrease={{ label: text('reader.tighterLetters'), next: Math.max(-1, appearance.letterSpacing - 0.5), allowed: appearance.letterSpacing > -1 }}
+            increase={{ label: text('reader.looserLetters'), next: Math.min(4, appearance.letterSpacing + 0.5), allowed: appearance.letterSpacing < 4 }}
             onChange={value => onChange({ letterSpacing: value })} />
-        <Button label="App themes" variant="quiet" size="compact" onPress={onAppAppearance} />
+        <Button label={text('reader.appThemes')} variant="quiet" size="compact" onPress={onAppAppearance} />
     </View>;
 }
 
@@ -340,9 +346,9 @@ export function ReaderSourceLanguage({ source, reader }: {
     readonly source: DocumentRecord;
     readonly reader: ReturnType<typeof useReader>;
 }) {
-    return <SettingRow label="Source language"><Select testID="reader-language-select" label="Source language" size="compact"
+    return <SettingRow label={text('language.ofSource')}><Select testID="reader-language-select" label={text('language.ofSource')} size="compact"
         value={source.packageId} disabled={reader.pending}
-        options={reader.languages.map(plugin => ({ ...languageOption(plugin, 'Unnamed language'),
+        options={reader.languages.map(plugin => ({ ...languageOption(plugin, text('language.unnamed')),
             testID: `reader-language-${plugin.id}` }))}
         onValueChange={packageId => { if (packageId !== source.packageId) void reader.setLanguage(packageId); }} /></SettingRow>;
 }
@@ -371,31 +377,31 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
                 source.packageId, source.packageVersion, imageMode])} client={client} source={source}
                 scope={imageMode ? 'recognized_pages' : 'text'} position={reader.position} disabled={reader.pending}
                 onOpen={onInspect} onLocate={onLocate} onReturn={onReturn} /> : null}
-            {source.format === 'pdf' ? <Button label={imageMode ? 'Read PDF text' : 'View PDF pages'} variant="secondary" size="compact"
+            {source.format === 'pdf' ? <Button label={imageMode ? text('reader.pdfText') : text('reader.pdfPages')} variant="secondary" size="compact"
                 disabled={reader.pending} onPress={onTogglePdf} /> : null}
-            <Button label="Save position" variant="secondary" size="compact" disabled={reader.pending}
+            <Button label={text('reader.savePosition')} variant="secondary" size="compact" disabled={reader.pending}
                 onPress={() => void reader.persist().catch(() => undefined)} />
-            {<Button label="Open another document" variant="secondary" size="compact" disabled={reader.pending}
+            {<Button label={text('reader.openAnother')} variant="secondary" size="compact" disabled={reader.pending}
                 onPress={onOpenDocument} />}
         </Row>
         <ReaderSourceLanguage source={source} reader={reader} />
-        {outdated ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
+        {outdated ? <Button label={text('reader.useInstalledLanguage')} variant="secondary" size="compact" disabled={reader.pending}
             onPress={() => void reader.setLanguage(source.packageId)} /> : null}
         {!imageMode ? <View style={styles.group}>
-            <Text variant="groupTitle">Contents</Text>
-            {reader.contentsPending ? <Text variant="caption" accessibilityLiveRegion="polite">Loading contents…</Text> : null}
+            <Text variant="groupTitle">{text('reader.contents')}</Text>
+            {reader.contentsPending ? <Text variant="caption" accessibilityLiveRegion="polite">{text('reader.loadingContents')}</Text> : null}
             {reader.contentsError ? <Row><Text variant="caption" accessibilityRole="alert">{notices.contentsFailed.message}</Text>
-                <Button label="Retry" accessibilityLabel="Retry contents" variant="secondary" size="compact" disabled={reader.contentsPending}
+                <Button label={text('action.retry')} accessibilityLabel={text('reader.retryContents')} variant="secondary" size="compact" disabled={reader.contentsPending}
                     onPress={() => void reader.loadContents(after)} /></Row> : null}
             {reader.contents?.items.map(item => <Button key={JSON.stringify(item.position)} label={item.label} variant="quiet" size="compact"
                 disabled={reader.pending} accessibilityState={{ selected: reader.position?.resource === item.position.resource
                     && reader.position.blockId === item.position.blockId }}
                 onPress={() => void reader.navigate(item.position)} />)}
-            {reader.contents && !reader.contents.items.length ? <Text variant="caption" muted>No contents in this document.</Text> : null}
+            {reader.contents && !reader.contents.items.length ? <Text variant="caption" muted>{text('reader.noContents')}</Text> : null}
             {after !== null || reader.contents?.nextOffset != null ? <Row>
-                <Button label="First contents" variant="quiet" size="compact" disabled={reader.contentsPending || after === null}
+                <Button label={text('reader.firstContents')} variant="quiet" size="compact" disabled={reader.contentsPending || after === null}
                     onPress={() => { setAfter(null); void reader.loadContents(); }} />
-                <Button label="More contents" variant="quiet" size="compact" disabled={reader.contentsPending || reader.contents?.nextOffset == null}
+                <Button label={text('reader.moreContents')} variant="quiet" size="compact" disabled={reader.contentsPending || reader.contents?.nextOffset == null}
                     onPress={() => {
                         const next = reader.contents?.nextOffset;
                         if (next != null) { setAfter(next); void reader.loadContents(next); }
@@ -403,7 +409,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
             </Row> : null}
         </View> : null}
         {source.fidelity.length ? <View style={styles.group}>
-            <Button label="Format details" variant="disclosure" size="compact" accessibilityState={{ expanded: notesOpen }}
+            <Button label={text('reader.formatDetails')} variant="disclosure" size="compact" accessibilityState={{ expanded: notesOpen }}
                 onPress={() => setNotesOpen(open => !open)} />
             {notesOpen ? <Text variant="detail" muted selectable testID="reader-fidelity">{source.fidelity.join('\n\n')}</Text> : null}
         </View> : null}

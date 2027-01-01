@@ -35,6 +35,8 @@ import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
 import { PageRail, type RailEntry } from './PageRail';
 import { surface } from '@mlearn/ui/surface';
+import { text } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -43,8 +45,8 @@ export function ReaderScreen() {
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="document" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
     if (!host.available) return <AppShell header={<Row>
-        <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-        <Text variant="heading" accessibilityRole="header">Reader</Text>
+        <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
+        <Text variant="heading" accessibilityRole="header">{text('place.reader')}</Text>
     </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <ReaderWorkspace client={host.client} id={typeof params.id === 'string' ? params.id : ''}
         materialId={typeof params.materialId === 'string' ? params.materialId : undefined}
@@ -61,6 +63,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     readonly client: RuntimeClient; readonly id: string; readonly materialId?: string; readonly proposalId?: string;
     readonly reviewSessionId?: string; readonly reviewEncounterId?: string;
 }) {
+    const read = useTexts();
     const [imageView, setImageView] = useState<boolean | null>(null);
     const reader = useReader(client, id, materialId, reviewSessionId, reviewEncounterId, imageView, proposalId);
     const router = useRouter();
@@ -281,8 +284,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : imageMode ? imageWords(source, imageReader.pages) : documentWords(source, reader.batch),
     [source, panel, imageMode, imageReader.pages, reader.batch]);
     const analyzing = imageMode ? imageReader.pages.some(item => item.analyzing) : reader.analysisPending;
-    const status = imageMode && imageReader.progress ? `Processing ${imageReader.progress.current}/${imageReader.progress.total}`
-        : reader.pending || imageReader.pending ? 'Opening…' : analyzing ? 'Looking up words…' : 'Ready';
+    const status = imageMode && imageReader.progress ? text('reader.processing', { done: imageReader.progress.current, all: imageReader.progress.total })
+        : reader.pending || imageReader.pending ? text('state.opening') : analyzing ? text('reader.lookingUp') : null;
     // Recognition is set up in Settings › Components, where its models are installed.
     const recognitionSettings = () => void depart(() => router.push({ pathname: '/settings', params: { section: 'components' } }));
     // Recognition that isn't set up is a state of the reader, reported in the strip; it never covers the page.
@@ -323,20 +326,20 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
             ready={!analyzing && !reader.pending && !imageReader.pending}
-            status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
-                : analyzing && !words.length ? 'Looking up words…'
+            status={imageMode && imageReader.recognition === 'working' && !words.length ? text('reader.recognizing')
+                : analyzing && !words.length ? text('reader.lookingUp')
                 // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
                 : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : notices.lookupFailed.message
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
                     : imageLookup ? imageLookup.message
-                    : 'Text recognized, but no words were found with the current language.' : null}
+                    : text('reader.noWordsFound') : null}
             languageRecovery={imageMode && imageReader.outdated && !imageReader.recognizing
                 && imageReader.provider?.packageId === source.packageId ? <>
-                <Text variant="caption" muted>This language has its own text recognition. Corrections stay with the earlier recognition.</Text>
-                <Button label="Recognize again" variant="secondary" size="compact" disabled={imageReader.pending}
+                <Text variant="caption" muted>{text('reader.ownRecognition')}</Text>
+                <Button label={text('reader.recognizeAgain')} variant="secondary" size="compact" disabled={imageReader.pending}
                     onPress={imageReader.recognizeAgain} />
             </> : recognizedWithoutWords ? languageUpdated
-                ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
+                ? <Button label={text('reader.useInstalledLanguage')} variant="secondary" size="compact" disabled={reader.pending}
                     onPress={() => void reader.setLanguage(source.packageId)} />
                 : imageLookup ? null : <ReaderSourceLanguage source={source} reader={reader} /> : null}
             pages={imageMode ? imageReader.pages : undefined} onAnalyze={imageReader.analyze}
@@ -384,7 +387,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // name), so it is named by what it is.
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
-        ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
+        ? text('source.images', { count: source.totalPages }) : '');
     const controlsDisabled = !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving));
     const readingAnnotations = {
         on: imageMode ? imageReader.settings?.showOverlay ?? true : annotations, disabled: controlsDisabled,
@@ -430,7 +433,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onPress: () => { setNarrowRailOpen(false); setInspection(null); void imageReader.turnTo(page); },
     })) : railBlocks.map(({ block, index }) => ({
         key: blockKey(block.resource, block.id), ordinal: sourceWindow.firstOrdinal + index, page: block.page,
-        text: block.image ? block.image.alt : block.text || 'No text',
+        text: block.image ? block.image.alt : block.text || read(text('reader.noText')),
         thumbnail: block.image ? thumbnails[block.image.resourceId] : undefined, open: inView.has(blockKey(block.resource, block.id)),
         onPress: () => {
             setNarrowRailOpen(false);
@@ -505,10 +508,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     }} /> : <View style={styles.empty}>
                     {reader.error ? <>
                         <Text accessibilityRole="alert">{notices.openFailed.message}</Text>
-                        <Row><Button label="Retry" variant="secondary" size="compact" onPress={reader.retry} /></Row>
+                        <Row><Button label={text('action.retry')} variant="secondary" size="compact" onPress={reader.retry} /></Row>
                     </> : reader.pending ? <>
-                        <Text accessibilityLiveRegion="polite">Opening…</Text>
-                        <Row><Button label="Cancel" variant="secondary" size="compact" onPress={() => void reader.cancel()} /></Row>
+                        <Text accessibilityLiveRegion="polite">{text('state.opening')}</Text>
+                        <Row><Button label={text('action.cancel')} variant="secondary" size="compact" onPress={() => void reader.cancel()} /></Row>
                     </> : null}
                 </View>}
             </View>

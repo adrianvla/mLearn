@@ -10,8 +10,8 @@ import { cutAfterPage, cutBeforePage, passageGap, pictureRoom, sheetFor, type Pi
 import { usePageTurns } from './pageTurns';
 import { usePages, type PageSheet, type PagesReport, type Visit } from './usePages';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
-import type { Language } from '@mlearn/texts';
-import { TextsProvider } from '@mlearn/texts/react';
+import { text, worded, type Language, type Said } from '@mlearn/texts';
+import { TextsProvider, useTexts } from '@mlearn/texts/react';
 import type { DocumentWriting } from '@mlearn/ui/writing';
 
 export type DocumentCanvasRef = {
@@ -36,7 +36,7 @@ export type DocumentDisplay = InlineDocumentFlow & {
     readonly textScale: number;
     readonly caption: Parameters<typeof DocumentFigure>[0]['caption'];
 };
-export type DocumentImageView = { readonly resourceId: string; readonly uri: string | null; readonly error: string };
+export type DocumentImageView = { readonly resourceId: string; readonly uri: string | null; readonly error: Said };
 type Selection = { readonly resource: string; readonly blockId: string; readonly start: number; readonly end: number };
 
 const flowOf = (block: DocumentBlock, writingMode: DocumentAppearance['writingMode']): DocumentFlow =>
@@ -122,7 +122,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             page={piece?.start ? null : block.page}>
             <DocumentWordContent documentFlow={display} segments={(piece ? sliceSegments(segments, piece.start, piece.end) : segments).map(segment => ({
                 text: segment.text,
-                reading: segment.reading ? { text: segment.reading.text, attribution: 'Publisher-authored reading' } : undefined,
+                reading: segment.reading ? { text: segment.reading.text, attribution: worded(display.language, text('reader.publisherReading')).text } : undefined,
                 content: segment.phrases.map(phrase => {
                     const token = phrase.token;
                     const selected = selection?.resource === block.resource && selection.blockId === block.id
@@ -142,7 +142,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
                         sourceStart={phrase.start} />;
                 }),
             }))} />
-            {!block.text ? <span role="status" style={{ color: display.muted }}>{block.page === null ? 'No text here.' : 'No text on this page.'}</span> : null}
+            {!block.text ? <span role="status" style={{ color: display.muted }}>{worded(display.language, text(block.page === null ? 'reader.noTextHere' : 'reader.noTextOnPage')).text}</span> : null}
         </InlineDocumentBlock>;
     };
     return <TextsProvider value={display.language}>{pages ? <PagedText ref={turn} pages={pages} parserRevision={parserRevision} blocks={blocks} batch={batch} appearance={appearance}
@@ -284,7 +284,7 @@ function ScrolledText({ identity, parserRevision, blocks, batch, appearance, tar
         container.addEventListener('scrollend', finished);
         return () => container.removeEventListener('scrollend', finished);
     }, [layoutKey]);
-    return <div ref={viewport} role="document" aria-label="Document text" tabIndex={0}
+    return <div ref={viewport} role="document" aria-label={useTexts()(text('reader.documentText'))} tabIndex={0}
         onScroll={() => report(false)} onPointerUp={() => report(true)} onKeyUp={() => report(true)}
         onBlur={() => report(true)}
         onKeyDown={event => {
@@ -412,7 +412,7 @@ function PagedText({ ref, pages, parserRevision, blocks, batch, appearance, sele
     const { frames } = layoutSpread(Array.from({ length: book.count }, () => sheet), size, 'height', 0);
     const palette = JSON.stringify([display, selection]);
     let open = 0;
-    return <div ref={root} role="document" aria-label="Document text" aria-busy={!book.ready || undefined} tabIndex={0}
+    return <div ref={root} role="document" aria-label={useTexts()(text('reader.documentText'))} aria-busy={!book.ready || undefined} tabIndex={0}
         style={{ ...ground(display), overflow: 'hidden', touchAction: 'pinch-zoom' }}>
         {size.width > 0 ? book.sheets.map(item => {
             const place = item.role === 'open' ? open++ : 0;

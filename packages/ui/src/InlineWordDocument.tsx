@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import type { CSSProperties } from 'react';
 import type { DocumentAppearance, DocumentFlow, LinguisticPresentation } from '@mlearn/contracts';
-import { text as say } from '@mlearn/texts';
+import { text as say, type Said } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import type { InlineDocumentFlow, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
@@ -51,7 +51,7 @@ export function DocumentFigure({ uri, alt, error, room, caption, writing, muted,
     /** The space on its page, which it never exceeds with its caption. */
     readonly room?: { readonly width: number; readonly height: number };
     readonly alt: string;
-    readonly error: string;
+    readonly error: Said;
     readonly caption: { readonly fontSize: number; readonly lineHeight: number; readonly fontWeight: CSSProperties['fontWeight']; readonly _web: { readonly fontFamily: string } };
     readonly writing: DocumentWriting;
     readonly muted: string;
@@ -80,7 +80,7 @@ export function DocumentFigure({ uri, alt, error, room, caption, writing, muted,
                 onThumbnail({ uri: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
             }} onError={onError}
             style={{ display: 'block', maxWidth: '100%', maxHeight: room === undefined ? '80vh' : Math.max(1, room.height - captionRoom), minHeight: 0, alignSelf: 'center', objectFit: 'contain', margin: '0 auto' }} />
-            : <figcaption role={error ? 'alert' : 'status'}>{error || read(say('image.loading'))}</figcaption>}
+            : <figcaption role={error ? 'alert' : 'status'}>{read(error || say('image.loading'))}</figcaption>}
         {alt ? <figcaption style={{ textAlign: room === undefined ? undefined : 'center' }}>{alt}</figcaption> : null}
     </figure>;
 }

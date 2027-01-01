@@ -6,7 +6,7 @@ import type { ImageReaderSettings, OcrAnalysisBatch, OcrPage, OcrRect, OcrRegion
 import { DocumentImageLens, DocumentReadingCover, DocumentWord, DocumentWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { imageCrop, layoutSpread } from './imageFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
-import type { Language } from '@mlearn/texts';
+import { text, worded, type Language } from '@mlearn/texts';
 import { TextsProvider } from '@mlearn/texts/react';
 import type { DocumentWriting } from '@mlearn/ui/writing';
 
@@ -175,7 +175,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
         const end = !spread.joined || index === ordered.length - 1 ? display.pageRadius : 0;
         return `${start}px ${end}px ${end}px ${start}px`;
     };
-    return <TextsProvider value={display.language}><div ref={root} lang={display.writing.lang} role="document" aria-label="Image pages" tabIndex={0}
+    return <TextsProvider value={display.language}><div ref={root} lang={display.writing.lang} role="document" aria-label={worded(display.language, text('reader.imagePages')).text} tabIndex={0}
         onKeyDown={event => {
             if (event.target instanceof Element && event.target.closest('button,input,select,textarea')) return;
             const next = event.key === 'PageDown' || event.key === (settings.direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
@@ -223,7 +223,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
                     onPointerCancel={() => { drag.current = null; setCrop(null); }}>
                     <img ref={node => { if (node) images.current.set(page.resourceId, node); else images.current.delete(page.resourceId); }}
                         src={shown.uris[page.resourceId]}
-                        alt={`Page ${page.index + 1}`} draggable={false}
+                        alt={worded(display.language, text('source.page', { page: page.index + 1 })).text} draggable={false}
                         onLoad={event => {
                             const node = event.currentTarget;
                             setLoads(value => value + 1);

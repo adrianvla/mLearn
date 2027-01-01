@@ -9,6 +9,7 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { text as say, type Phrase } from '@mlearn/texts';
 
 export function ReaderSearch({ client, source, scope, position, disabled, onLocate, onReturn, onOpen }: {
     readonly client: RuntimeClient;
@@ -26,8 +27,8 @@ export function ReaderSearch({ client, source, scope, position, disabled, onLoca
     const [origin, setOrigin] = useState<DocumentPosition | null>(null);
     const [pending, setPending] = useState(false);
     const [navigating, setNavigating] = useState(false);
-    const [error, setError] = useState('');
-    const [status, setStatus] = useState('');
+    const [error, setError] = useState<Phrase | null>(null);
+    const [status, setStatus] = useState<Phrase | null>(null);
     const operation = useRef<AbortController | null>(null);
     const live = useRef(true);
     const retry = useRef<{ text: string; after: DocumentSearchCursor | null } | null>(null);
@@ -38,15 +39,15 @@ export function ReaderSearch({ client, source, scope, position, disabled, onLoca
 
     function stop() {
         operation.current?.abort();
-        operation.current = null; setPending(false); setStatus('Search stopped. Search again to restart.');
+        operation.current = null; setPending(false); setStatus(say('search.stopped'));
     }
     async function search(query: string, after: DocumentSearchCursor | null = null) {
         if (operation.current || disabled) return;
         if (!query.length || new TextEncoder().encode(query).length > 1024) {
-            setError(query.length ? 'This search text is too long. Shorten it and search again.' : 'Enter text to search for.'); return;
+            setError(query.length ? say('search.tooLong') : say('search.needsText')); return;
         }
         const owner = new AbortController(); operation.current = owner;
-        setPending(true); setError(''); setStatus('');
+        setPending(true); setError(null); setStatus(null);
         if (!after) setPage(null);
         let cursor = after;
         try {
@@ -62,7 +63,7 @@ export function ReaderSearch({ client, source, scope, position, disabled, onLoca
             } while (operation.current === owner);
             retry.current = null;
         } catch {
-            if (live.current && operation.current === owner) setError('Search didn’t finish.');
+            if (live.current && operation.current === owner) setError(say('search.failed'));
         } finally {
             if (live.current && operation.current === owner) {
                 operation.current = null; setPending(false);
@@ -73,58 +74,58 @@ export function ReaderSearch({ client, source, scope, position, disabled, onLoca
         if (operation.current || disabled) return;
         const owner = new AbortController(); operation.current = owner;
         const previous = position;
-        setPending(true); setNavigating(true); setError(''); setStatus('');
+        setPending(true); setNavigating(true); setError(null); setStatus(null);
         try {
             const accepted = hit ? await onLocate(hit) : origin ? await onReturn(origin) : false;
             if (!live.current || operation.current !== owner) return;
-            if (!accepted) { setError('Couldn’t go to that result.'); return; }
+            if (!accepted) { setError(say('search.notReached')); return; }
             if (hit) setOrigin(value => value ?? previous);
             else setOrigin(null);
             setOpen(false);
         } catch {
-            if (live.current && operation.current === owner) setError('Couldn’t go to that result.');
+            if (live.current && operation.current === owner) setError(say('search.notReached'));
         } finally {
             if (live.current && operation.current === owner) {
                 operation.current = null; setPending(false); setNavigating(false);
             }
         }
     }
-    return <Dialog title="Search source" description={scope === 'text'
-        ? 'Case-sensitive.'
-        : 'Case-sensitive. Searches pages whose text is already recognized.'}
+    return <Dialog title={say('search.source')} description={scope === 'text'
+        ? say('search.caseSensitive')
+        : say('search.recognizedOnly')}
         open={open} onOpenChange={value => {
             setOpen(value);
             if (value) onOpen();
             else if (operation.current && !navigating) stop();
-        }} trigger={<Button label="Search source" icon="search" iconOnly
+        }} trigger={<Button label={say('search.source')} icon="search" iconOnly
             variant="quiet" size="compact" disabled={disabled} />}>
         <View style={styles.stack}>
-            <TextField label="Search this source" value={text} maxLength={1024} editable={!pending}
-                onChangeText={value => { setText(value); setError(''); }}
+            <TextField label={say('search.thisSource')} value={text} maxLength={1024} editable={!pending}
+                onChangeText={value => { setText(value); setError(null); }}
                 onSubmitEditing={() => void search(text)} returnKeyType="search" />
             <Row>
-                <Button label="Search" disabled={pending || disabled || !text.length} onPress={() => void search(text)} />
-                {pending && !navigating ? <Button label="Stop search" variant="secondary" onPress={stop} /> : null}
-                {origin ? <Button label="Return to reading position" variant="secondary" disabled={pending || disabled}
+                <Button label={say('action.search')} disabled={pending || disabled || !text.length} onPress={() => void search(text)} />
+                {pending && !navigating ? <Button label={say('search.stop')} variant="secondary" onPress={stop} /> : null}
+                {origin ? <Button label={say('search.return')} variant="secondary" disabled={pending || disabled}
                     onPress={() => void locate()} /> : null}
             </Row>
-            {pending ? <Text accessibilityLiveRegion="polite">{navigating ? 'Opening…' : 'Searching…'}</Text> : null}
+            {pending ? <Text accessibilityLiveRegion="polite">{navigating ? say('state.opening') : say('search.searching')}</Text> : null}
             {status ? <Text accessibilityLiveRegion="polite">{status}</Text> : null}
             {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-            {error && retry.current ? <Button label="Retry search" disabled={pending || disabled}
+            {error && retry.current ? <Button label={say('search.retry')} disabled={pending || disabled}
                 onPress={() => { const held = retry.current; if (held) void search(held.text, held.after); }} /> : null}
             {page ? <>
-                {pending && !navigating ? <Text variant="caption" muted>{page.scanned} of {page.total} {scope === 'text' ? 'blocks' : 'pages'} scanned</Text>
-                    : page.hits.length ? <Text variant="caption" muted>{page.hits.length} {page.hits.length === 1 ? 'match' : 'matches'} shown</Text> : null}
-                {page.unavailable ? <Text variant="caption" muted>{page.unavailable} {scope === 'text'
-                    ? 'blocks without searchable text' : 'pages without available recognition'}</Text> : null}
-                {!pending && !page.hits.length && !page.next ? <Text>No matches in available {scope === 'text' ? 'text' : 'recognition'}.</Text> : null}
+                {pending && !navigating ? <Text variant="caption" muted>{say(scope === 'text' ? 'search.blocksScanned' : 'search.pagesScanned', { done: page.scanned, all: page.total })}</Text>
+                    : page.hits.length ? <Text variant="caption" muted>{say('search.matches', { count: page.hits.length })}</Text> : null}
+                {page.unavailable ? <Text variant="caption" muted>{say(scope === 'text' ? 'search.blocksWithoutText' : 'search.pagesWithoutText',
+                    { count: page.unavailable })}</Text> : null}
+                {!pending && !page.hits.length && !page.next ? <Text>{say(scope === 'text' ? 'search.noMatchInText' : 'search.noMatchInRecognition')}</Text> : null}
                 {page.hits.map((hit, index) => <Button key={JSON.stringify([hit.position, index])}
                     label={hit.anchor.text} detail={hit.anchor.locator.kind === 'image'
-                        ? `Page ${(hit.anchor.locator.pageIndex ?? 0) + 1}`
+                        ? say('source.page', { page: (hit.anchor.locator.pageIndex ?? 0) + 1 })
                         : undefined}
                     variant="secondary" disabled={pending || disabled} onPress={() => void locate(hit)} />)}
-                {page.next ? <Button label="More search results" variant="secondary" disabled={pending || disabled}
+                {page.next ? <Button label={say('search.more')} variant="secondary" disabled={pending || disabled}
                     onPress={() => { if (page.next) void search(page.text, page.next); }} /> : null}
             </> : null}
         </View>
