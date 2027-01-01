@@ -1,4 +1,4 @@
-//! What may be asked next: the learner's cards, what they answered, and what their plans name.
+//! What may be asked next: what the learner saved, what they answered, and what their plans name.
 //! What was only in front of them is not in here unless a plan names it.
 use crate::{ProfileStore, StorageError, plan};
 use mlearn_core::{MaterialId, PlanGoal, history::LinkEnd};
@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 /// Something questions can be made about.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Candidate {
-    /// The learner's own card, with the item it was made from.
-    Card {
+    /// What the learner saved, with the item it was made from.
+    Material {
         package_id: String,
         item_id: Option<String>,
         material_id: MaterialId,
@@ -17,7 +17,7 @@ pub enum Candidate {
         /// A file of it is still on another device, so not everything about it can be asked.
         is_waiting: bool,
     },
-    /// An item of a package without a card.
+    /// An item of a package that nothing is saved about.
     Item { package_id: String, item_id: String },
 }
 
@@ -88,12 +88,12 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
     Ok((!found.links.is_empty()).then_some(found))
 }
 
-/// The learner answered this card, here or in another program.
+/// The learner answered this Material, here or in another program.
 const ANSWERED: &str = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
     OR EXISTS(SELECT 1 FROM copied c WHERE c.item=o.id))";
 
-/// The items without a card that may be asked, because they were answered or are unknown.
-fn without_card() -> String {
+/// The items without a Material that may be asked, because they were answered or are unknown.
+fn without_material() -> String {
     format!(
         "FROM state s JOIN listed_abilities o ON o.link=s.link
          WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
@@ -103,7 +103,10 @@ fn without_card() -> String {
 }
 
 fn is_without_card(db: &Connection, link: &str) -> Result<bool, StorageError> {
-    let sql = format!("SELECT EXISTS(SELECT 1 {} AND s.link=?1)", without_card());
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 {} AND s.link=?1)",
+        without_material()
+    );
     let mut statement = db.prepare_cached(&sql)?;
     Ok(statement.query_row([link], |row| row.get(0))?)
 }
@@ -124,14 +127,14 @@ pub(crate) fn marked(
 }
 
 impl ProfileStore {
-    /// One card for each item, and the items without a card that were answered or are unknown.
-    /// A card the learner took out of Review takes its item with it. What was answered comes
+    /// One Material for each item, and the items without one that were answered or are unknown.
+    /// A Material the learner took out of Review takes its item with it. What was answered comes
     /// first, so that a long list starts with what may be fading.
     pub fn candidates(&self) -> Result<Vec<Candidate>, StorageError> {
-        let mut found = self.cards(ANSWERED)?;
+        let mut found = self.saved(ANSWERED)?;
         let mut statement = self.connection.prepare(&format!(
             "SELECT DISTINCT o.package_id,o.item_id {} ORDER BY o.package_id,o.item_id",
-            without_card()
+            without_material()
         ))?;
         let items = statement.query_map([], |row| {
             Ok(Candidate::Item {
@@ -142,7 +145,7 @@ impl ProfileStore {
         for item in items {
             found.push(item?);
         }
-        found.extend(self.cards(&format!("NOT {ANSWERED}"))?);
+        found.extend(self.saved(&format!("NOT {ANSWERED}"))?);
         Ok(found)
     }
 
@@ -162,7 +165,7 @@ impl ProfileStore {
         Ok(items.collect::<Result<_, _>>()?)
     }
 
-    fn cards(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {
+    fn saved(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {
         let mut statement = self.connection.prepare(&format!(
             "SELECT o.package_id,o.item_id,o.id,o.revision,EXISTS(SELECT 1 FROM material_assets r
                 JOIN awaited_media w ON w.id=r.media_id WHERE r.material_id=o.id) FROM materials o
@@ -172,8 +175,8 @@ impl ProfileStore {
                       AND same.excluded=0))
              ORDER BY o.id"
         ))?;
-        let cards = statement.query_map([], |row| {
-            Ok(Candidate::Card {
+        let saved = statement.query_map([], |row| {
+            Ok(Candidate::Material {
                 package_id: row.get(0)?,
                 item_id: row.get(1)?,
                 material_id: MaterialId(row.get(2)?),
@@ -181,7 +184,7 @@ impl ProfileStore {
                 is_waiting: row.get(4)?,
             })
         })?;
-        Ok(cards.collect::<Result<_, _>>()?)
+        Ok(saved.collect::<Result<_, _>>()?)
     }
 
     /// The learner said that this item is never to be asked.
@@ -192,8 +195,8 @@ impl ProfileStore {
         Ok(statement.query_row([package, target], |row| row.get(0))?)
     }
 
-    /// Changes with every card, exclusion, prepared list and plan, and whenever a word without a
-    /// card starts or stops being something to ask.
+    /// Changes with every Material, exclusion, prepared list and plan, and whenever a word without
+    /// a Material starts or stops being something to ask.
     pub fn candidate_mark(&self) -> Result<i64, StorageError> {
         Ok(self.connection.query_row(
             "SELECT revision FROM collection_revision WHERE id=1",

@@ -84,7 +84,7 @@ impl ReviewWork {
             if let Some(anchor) = &item.source {
                 work.validate_practice_target(&material, anchor)?;
             }
-            let questions = work.card_questions(&material)?;
+            let questions = work.material_questions(&material)?;
             if questions.is_empty() {
                 return Err(Failure::Protocol(
                     "invalid_review",

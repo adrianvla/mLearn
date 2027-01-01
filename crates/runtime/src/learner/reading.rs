@@ -169,7 +169,7 @@ impl Reading {
                 continue;
             };
             let stamp = match &candidate {
-                Candidate::Card {
+                Candidate::Material {
                     revision,
                     is_waiting,
                     ..

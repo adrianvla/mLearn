@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 5;
+const TOLD: u32 = 6;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -123,7 +123,7 @@ pub(super) struct Askable {
 
 pub(super) fn key(candidate: &Candidate) -> String {
     match candidate {
-        Candidate::Card { material_id, .. } => format!("card {}", material_id.0),
+        Candidate::Material { material_id, .. } => format!("material {}", material_id.0),
         Candidate::Item {
             package_id,
             item_id,
@@ -133,13 +133,13 @@ pub(super) fn key(candidate: &Candidate) -> String {
 
 pub(super) fn package_of(candidate: &Candidate) -> &str {
     match candidate {
-        Candidate::Card { package_id, .. } | Candidate::Item { package_id, .. } => package_id,
+        Candidate::Material { package_id, .. } | Candidate::Item { package_id, .. } => package_id,
     }
 }
 
 pub(super) fn item_of(candidate: &Candidate) -> Option<&str> {
     match candidate {
-        Candidate::Card { item_id, .. } => item_id.as_deref(),
+        Candidate::Material { item_id, .. } => item_id.as_deref(),
         Candidate::Item { item_id, .. } => Some(item_id),
     }
 }
@@ -191,9 +191,9 @@ pub(super) fn asked(
     candidate: &Candidate,
 ) -> Result<Vec<Asked>, Failure> {
     match candidate {
-        Candidate::Card { material_id, .. } => {
+        Candidate::Material { material_id, .. } => {
             let material = store.material(material_id).map_err(storage_failure)?;
-            work(package).card_questions(&material)
+            work(package).material_questions(&material)
         }
         Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
     }
@@ -620,7 +620,7 @@ pub(super) fn admission(
         return Ok(None);
     }
     let (review_subject, source) = match &subject.candidate {
-        Candidate::Card {
+        Candidate::Material {
             material_id,
             revision,
             ..

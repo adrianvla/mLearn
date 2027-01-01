@@ -575,7 +575,7 @@ impl LanguageWork {
         material: &Material,
     ) -> Result<mlearn_core::AuthoredPracticePreview, Failure> {
         let revision = self.package.revision()?;
-        let questions = self.card_questions(material)?.into_iter();
+        let questions = self.material_questions(material)?.into_iter();
         // The learner practises what they wrote, not a question the package brings along.
         let theirs = [&material.content.phrase, &material.content.meaning].map(|text| text.trim());
         let self_rated = questions.filter(|asked| {
@@ -691,8 +691,8 @@ mod tests {
             let mut command = start_command();
             if practice {
                 let candidate = runtime.store.candidates().unwrap().remove(0);
-                let mlearn_storage::Candidate::Card { material_id, .. } = candidate else {
-                    panic!("a saved card")
+                let mlearn_storage::Candidate::Material { material_id, .. } = candidate else {
+                    panic!("a saved Material")
                 };
                 let ReviewCommand::Start { start } = &mut command else {
                     unreachable!()
@@ -867,7 +867,7 @@ mod tests {
                 "mediaId":"clip","segment":null,"audioBinding":binding
             }]))
             .unwrap();
-            let asked = work.card_questions(&card).unwrap();
+            let asked = work.material_questions(&card).unwrap();
             let media = asked
                 .into_iter()
                 .filter_map(|asked| asked.probe.required_media);
