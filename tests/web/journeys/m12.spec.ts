@@ -42,7 +42,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   // Coverage counts shared words once and keeps the unavailable group out of every count.
   const coverage = page.getByTestId('plan-coverage');
   await expect(coverage.getByText(/in more than one group, counted once$/)).toBeVisible();
-  await expect(coverage.getByText('This package supplies no grammar items')).toBeVisible();
+  await expect(coverage.getByText('This language package has nothing for this part yet.')).toBeVisible();
   const inspected = await client.planCoverage(saved!);
   expect(inspected.overlappingItems).toBeGreaterThan(0);
   const memberships = inspected.groups.map(group => group.items);
@@ -83,7 +83,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   const resultLimits = page.getByTestId('assessment-limits');
   await expect(resultLimits.getByText('Self-graded after seeing the answer', { exact: true })).toBeVisible();
   await expect(resultLimits.getByText(/^10 of [\d,]+ asked, [\d,]+ untested$/)).toBeVisible();
-  await expect(resultLimits.getByText(/they are not JLPT scores and do not predict a pass/)).toBeVisible();
+  await expect(resultLimits.getByText(/They aren’t exam scores and don’t predict whether you pass/)).toBeVisible();
   await result.screenshot({ path: info.outputPath('m12-result.png') });
   await result.getByRole('button', { name: 'Practise 3 missed items', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
