@@ -197,6 +197,9 @@ impl Chooser for Study {
         let brain = self.brain.borrow();
         brain.next(probes, goals, at, now, self.turn).ask
     }
+    fn soon(&self, kind: &str) -> Option<(f64, f64)> {
+        Some(self.brain.borrow().soon(kind))
+    }
 }
 
 /// What a scheduler does: the most overdue first, then something new, one at a time.

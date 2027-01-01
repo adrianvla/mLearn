@@ -3,7 +3,6 @@
     "apps/client/src/features/collection/CollectionFilters.tsx = apps/client/src/features/messenger/RoomDialogs.tsx": 1,
     "apps/desktop/src-tauri/src/lib.rs = apps/desktop/src-tauri/src/lib.rs": 1,
     "apps/desktop/src-tauri/src/media_capture.rs = apps/desktop/src-tauri/src/media_capture.rs": 1,
-    "crates/brain/src/habits.rs = crates/brain/src/habits.rs": 1,
     "crates/class-list/src/curriculum.rs = crates/core/src/package.rs": 1,
     "crates/core/src/conversation.rs = crates/core/src/document.rs": 1,
     "crates/core/src/conversation.rs = crates/core/src/review.rs": 1,
@@ -39,7 +38,6 @@
   },
   "renamed": {
     "apps/desktop/src-tauri/src/lib.rs = apps/desktop/src-tauri/src/lib.rs": 1,
-    "crates/brain/src/habits.rs = crates/brain/src/habits.rs": 1,
     "crates/core/examples/export_contracts.rs = crates/core/examples/export_contracts.rs": 4,
     "crates/runtime/src/collection.rs = crates/runtime/src/collection.rs": 1,
     "crates/runtime/src/material_source.rs = crates/runtime/src/ocr_source.rs": 1,

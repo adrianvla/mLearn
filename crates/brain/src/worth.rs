@@ -1,70 +1,166 @@
-//! What asking something saves later. Whenever a wanted link is needed and does not come, it
-//! costs about as long as the question itself. Asking pays by how much less often that happens.
+//! What asking something is worth: how much more will be held on the days that count. Whenever a
+//! wanted link is needed and does not come, it costs about as long as the question itself.
 use crate::curve::{Curve, Grade};
+use crate::habits::{Habits, Number, Pull, USUAL_FADED, USUAL_RECORD};
 use crate::index::{Index, LinkId, Tree};
-use crate::math::exp;
+use crate::math::{chance, exp, ln, logit, sane};
 use crate::pause::Elapsed;
-use crate::state::{LINKED, Own, State, Tally};
+use crate::state::{KEPT, LINKED, Own, State};
 
-/// The time until then in four stretches: the middle of each, and its share.
-const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
+/// For how long something is wanted.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Span {
+    /// At least one.
+    pub days: f64,
+    /// Whether only the last of them counts, such as the day of a test.
+    pub is_one_day: bool,
+}
 
 /// How much a link is wanted.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Want {
-    /// For how many days it must last, at least one.
-    pub days: f64,
-    /// How often it is needed in that time.
-    pub needed: f64,
+    /// For each goal: for how long, and how often the link is needed in that time.
+    pub spans: Vec<(Span, f64)>,
+    /// Drawn by chance, from 0 to 1: below the share of words that are tried again only to find out what
+    /// that brings, this is one of them.
+    pub draw: f64,
+    /// Another try right away that adds less than this is not worth it.
+    pub least: f64,
 }
 
 /// In questions, each as long as the one that is asked.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Worth {
-    /// Saved until the goal, against never asking.
+    /// Saved by asking now.
     pub saves: f64,
     /// Lost by asking a day later.
     pub waiting: f64,
+}
+
+/// What is remembered of one record after any number of ordinary days. The same numbers as
+/// `State::remembers`, put together once, because choosing looks at very many days.
+struct Forecast {
+    curve: Curve,
+    base: f64,
+    slope: f64,
+    fading: f64,
+    /// The doubt as a square form of 1, what the record says, and what has faded.
+    doubt: [f64; 6],
+}
+
+impl Forecast {
+    /// `more`: what is taken to come on top of the record, in log-odds.
+    fn new(habits: &Habits, kind: usize, own: &Own, more: f64) -> Self {
+        let at = |number| habits.at(number);
+        let fixed: Pull = vec![
+            (at(Number::Memory(kind)), 1.0),
+            (at(Number::AllMemory), 1.0),
+            (at(Number::OwnWord), -own.said),
+            (at(Number::Haste), -own.haste),
+        ];
+        let record: Pull = vec![(at(Number::Slope(kind)), 1.0)];
+        let faded: Pull = vec![
+            (at(Number::Fading(kind)), -1.0),
+            (at(Number::AllFading), -1.0),
+        ];
+        let both = |one: &Pull, other: &Pull| habits.shared(one, other);
+        Self {
+            curve: own.curve,
+            base: habits.sum(&fixed) + USUAL_RECORD + own.tried(habits, kind) + more,
+            slope: habits.sum(&record),
+            fading: habits.sum(&faded),
+            doubt: [
+                both(&fixed, &fixed),
+                both(&record, &record),
+                both(&faded, &faded),
+                2.0 * both(&fixed, &record),
+                2.0 * both(&fixed, &faded),
+                2.0 * both(&record, &faded),
+            ],
+        }
+    }
+
+    fn after(&self, days: f64) -> f64 {
+        let record = logit(self.curve.after(days)) - USUAL_RECORD;
+        let faded = ln(1.0 + days) - USUAL_FADED;
+        let [one, records, fades, record_too, fades_too, both] = self.doubt;
+        let doubt = one
+            + record * (record_too + record * records + faded * both)
+            + faded * (fades_too + faded * fades);
+        let soften = libm::sqrt(1.0 + std::f64::consts::PI * doubt.max(0.0) / 8.0);
+        sane(chance(
+            (self.base + self.slope * record + self.fading * faded) / soften,
+        ))
+    }
 }
 
 impl Own {
     /// This link after one more answer. Who will judge it is not known, so it is taken to be judged
     /// like the ones before: otherwise a learner who rates themselves would seem to gain from any
     /// question, only because a checked answer says more.
-    fn after(own: Option<&Self>, grade: Grade, elapsed: f64, now: i64) -> Self {
-        match own.filter(|own| own.weight > 0.0) {
-            Some(own) => Self {
-                curve: own.curve.answered(grade, elapsed),
-                last: now,
-                weight: own.weight + 1.0,
-                ..*own
-            },
-            None => Self {
-                plain: Curve::first(grade),
-                plain_last: now,
-                curve: Curve::first(grade),
-                last: now,
+    fn after(own: Option<&Self>, grade: Grade, elapsed: f64) -> Self {
+        let Some(own) = own.filter(|own| own.weight > 0.0) else {
+            return Self {
                 weight: 1.0,
-                misses: 0.0,
-                recent: Tally::default(),
-                said: 0.0,
-                haste: 0.0,
-            },
+                ..Self::first(grade, 0, 0.0, 0.0)
+            };
+        };
+        let (soon, sitting) = own.sat(grade, elapsed);
+        Self {
+            curve: own.curve.spaced(grade, elapsed),
+            weight: own.weight + 1.0,
+            soon,
+            sitting,
+            missed: own.began_missed(grade, elapsed),
+            ..*own
         }
     }
 }
 
+/// How much better the chooser would do on average if it knew for sure whether something helps, when it
+/// believes `helps` with this standard error and does what it believes. Close to 0 once it is sure. So often
+/// it is worth finding out.
+fn could_change(helps: f64, unsure: f64) -> f64 {
+    if unsure <= 0.0 {
+        return 0.0;
+    }
+    let far = helps.abs() / unsure;
+    let here = exp(-far * far / 2.0) / libm::sqrt(std::f64::consts::TAU);
+    let beyond = libm::erfc(far / std::f64::consts::SQRT_2) / 2.0;
+    unsure * (here - far * beyond)
+}
+
+/// The answers that follow this one in a short plan, by the days between them. What is hard pays only
+/// after a few of them.
+const PLAN: [f64; 2] = [1.0, 3.0];
+
+/// Nobody gains anything from less than one chance in a thousand, so it is not asked.
+const CRUMB: f64 = 0.001;
+
+/// The time until the end in four stretches: the middle of each, and its share.
+const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
+
+impl Span {
+    /// The days that count, each with its share.
+    fn parts(self) -> Vec<(f64, f64)> {
+        if self.is_one_day {
+            return vec![(self.days, 1.0)];
+        }
+        STRETCHES
+            .map(|(middle, share)| (middle * self.days, share))
+            .to_vec()
+    }
+}
+
 impl State {
-    /// For each link of a question that is wanted. The same learner is compared
-    /// with and without the question. What they manage now, it only makes last longer. What
-    /// they do not manage would not have come back by itself, so the answer is all they get.
-    /// Something hard pays only after a few answers, so a question is worth the best average
-    /// of the short plan it starts.
+    /// For each link of a question that is wanted. The same learner is compared with and without the
+    /// question. What they manage now, it only makes last longer. What they do not manage would not
+    /// have come back by itself, so the answer is all they get. Something hard pays only after a few
+    /// answers, so a question is worth the best average of the short plan it starts.
     ///
-    /// An answer can only gain what is not there: what has faded since the last one, and what never
-    /// sat, unless that was shown a moment ago. As long as this is less than what the question is
-    /// worth by the curve, waiting makes it worth more, so it is not asked yet. How long that takes
-    /// follows from how fast this learner forgets this link.
+    /// An answer can only gain what is not there. As long as that is less than what the question is worth
+    /// by the curve, waiting makes it worth more. What was answered a moment ago has nothing to gain
+    /// that way: it is worth asking again as far as another try right away helps this learner.
     pub fn worth(
         &self,
         index: &Index,
@@ -74,63 +170,151 @@ impl State {
     ) -> Vec<(LinkId, Worth)> {
         let views = self.views(index, tree, now);
         let each = views.iter().filter_map(|(link, view)| {
-            let Want { days: span, needed } = want(*link)?;
+            let want = want(*link)?;
             let own = self.record(*link);
+            let kind = index.links.get(*link).map_or(0, |info| info.kind);
             let elapsed = own.map(|own| self.pauses.between(own.last, now));
             let since = elapsed.as_ref().map_or(0.0, Elapsed::average);
-            // This answer, and two more right ones after a day and three.
+            // What was shown yesterday is still partly there, so it is not gained again by asking once more.
+            let fresh = own.map_or(0.0, |_| exp(-since));
+            let forecast = |own: &Own| Forecast::new(&self.habits, kind, own, 0.0);
+            // This answer, and the right ones that follow in the plan.
             let [good, miss] = [Grade::Good, Grade::Miss].map(|grade| {
-                let first = Own::after(own, grade, since, now);
-                let second = Own::after(Some(&first), Grade::Good, 1.0, now);
-                let third = Own::after(Some(&second), Grade::Good, 3.0, now);
-                [first, second, third]
+                let mut each = vec![Own::after(own, grade, since)];
+                for days in PLAN {
+                    let next = Own::after(each.last(), Grade::Good, days);
+                    each.push(next);
+                }
+                each.iter().map(forecast).collect::<Vec<_>>()
             });
-            let remembers = |own: Option<&Own>, elapsed: Option<Elapsed>| {
-                self.remembers(index, *link, own, elapsed).0
-            };
             // Links between items count here: what can be worked out needs asking less.
             let manages = view.manages(LINKED);
-            // What was shown a moment ago is not gained again by asking once more.
-            let fresh = own.map_or(0.0, |_| exp(-since));
             let unasked = |days: f64| {
                 let later = elapsed.as_ref().map(|elapsed| elapsed.later(days));
-                remembers(own, later)
+                self.remembers(index, *link, own, later).0
             };
             let better = |step: usize, days: f64, without: f64| -> f64 {
                 let lasts = (without / view.remembers).min(1.0);
-                let taught = fresh * without;
-                let days = Some(Elapsed::known(days));
-                let right = remembers(Some(&good[step]), days) - lasts;
-                let wrong = remembers(Some(&miss[step]), days) - taught;
+                let right = good[step].after(days) - lasts;
+                let wrong = miss[step].after(days) - fresh * without;
                 manages * right.max(0.0) + (1.0 - manages) * wrong.max(0.0)
             };
-            let stretches = STRETCHES.map(|(middle, share)| {
-                let days = middle * span;
-                (days, share, unasked(days))
-            });
-            let after = |step: usize| -> f64 {
-                let each = stretches.iter();
-                each.map(|(days, share, without)| share * better(step, *days, *without))
-                    .sum()
-            };
-            let first = after(0);
             let missing = own.map_or(1.0, |own| {
-                let sat = remembers(Some(own), Some(Elapsed::known(0.0)));
+                let sat = forecast(own).after(0.0);
                 sat - view.remembers + (1.0 - fresh) * (1.0 - sat)
             });
-            // The later answers of the plan do not need this one if it adds nothing itself.
-            let plan = if first > 0.0 {
-                first.max(after(1) / 2.0).max(after(2) / 3.0)
-            } else {
-                0.0
+            let mut worth = Worth {
+                saves: 0.0,
+                waiting: 0.0,
             };
-            let saves = if plan <= missing { plan } else { 0.0 };
-            let worth = Worth {
-                saves: needed * saves,
-                waiting: needed / span * better(0, 0.5, unasked(0.5)),
-            };
+            for (span, needed) in &want.spans {
+                let parts = span.parts();
+                let after = |step: usize| -> f64 {
+                    let each = parts.iter();
+                    each.map(|(days, share)| share * better(step, *days, unasked(*days)))
+                        .sum()
+                };
+                let first = after(0);
+                // The later answers of the plan do not need this one if it adds nothing itself.
+                let plan = if first > 0.0 {
+                    first.max(after(1) / 2.0).max(after(2) / 3.0)
+                } else {
+                    0.0
+                };
+                let is_time = plan <= missing && plan > CRUMB;
+                let later = if is_time { plan } else { 0.0 };
+                let again = own.map_or(0.0, |own| self.again(own, kind, since, want.draw, &parts));
+                let again = if again > want.least { again } else { 0.0 };
+                worth.saves += needed * later.max(again);
+                worth.waiting += needed / span.days * better(0, 0.5, unasked(0.5));
+            }
             Some((*link, worth))
         });
         each.collect()
+    }
+
+    /// What another try right after the last one adds on the days that count, whether the answers that
+    /// follow on other days come or not. Much of it shows only in those, because they build on it.
+    fn again(&self, own: &Own, kind: usize, since: f64, draw: f64, parts: &[(f64, f64)]) -> f64 {
+        let (soon, _) = own.sat(Grade::Good, since);
+        let more = own.more(soon);
+        let (helps, unsure) = self.habits.soon(kind, own.missed);
+        // Only after a miss, and once that day. What was right is most of what is asked, so trying it out would
+        // cost far more than it could bring, and a second try would say little more.
+        let finds_out = own.missed && own.fresh < 0.5 && draw < could_change(helps, unsure);
+        let hoped = if finds_out {
+            helps + 2.0 * unsure
+        } else {
+            helps
+        };
+        let by = hoped * more;
+        if by <= 0.0 {
+            return 0.0;
+        }
+        let gains = (0..=PLAN.len()).map(|steps| {
+            let held = |more: f64| self.held(own, more, kind, since, &PLAN[..steps], parts);
+            held(by) - held(0.0)
+        });
+        gains.fold(0.0, f64::max)
+    }
+
+    /// What is held on the days that count, if the answers of a plan follow as likely right or wrong as
+    /// they are.
+    fn held(
+        &self,
+        own: &Own,
+        more: f64,
+        kind: usize,
+        since: f64,
+        plan: &[f64],
+        parts: &[(f64, f64)],
+    ) -> f64 {
+        let forecast = Forecast::new(&self.habits, kind, own, more);
+        let Some((next, rest)) = plan.split_first() else {
+            let each = parts.iter();
+            return each
+                .map(|(days, share)| share * forecast.after(since + days))
+                .sum();
+        };
+        let right = forecast.after(since + next);
+        let [good, miss] = [(Grade::Good, 1.0), (Grade::Miss, KEPT)].map(|(grade, kept)| {
+            let own = Own::after(Some(own), grade, since + next);
+            self.held(&own, kept * more, kind, 0.0, rest, parts)
+        });
+        right * good + (1.0 - right) * miss
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finding_out_ends_once_it_is_sure() {
+        let share = |unsure: f64| could_change(0.1, unsure);
+        assert!(share(0.35) > 0.05 && share(0.35) < 0.15);
+        assert!(share(0.1) < share(0.35) / 5.0 && share(0.03) < 1e-4);
+        assert!((could_change(0.1, 0.2) - could_change(-0.1, 0.2)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_forecast_says_the_same_as_the_record_itself() {
+        let index = Index::new(&crate::Map::default());
+        let state = State::new(&index);
+        let own = Own {
+            weight: 1.0,
+            said: 0.4,
+            haste: 0.3,
+            soon: [0.0, 1.5],
+            ..Own::first(Grade::Good, 0, 0.0, 0.0)
+        };
+        let forecast = Forecast::new(&state.habits, 0, &own, 0.0);
+        for days in [0.01, 1.0, 30.0, 400.0] {
+            let known = Some(Elapsed::known(days));
+            let (remembers, ..) = state.remembers(&index, 0, Some(&own), known);
+            let gap = forecast.after(days) - remembers;
+            // Its doubt leaves out that of the soon tries, which moves a chance by very little.
+            assert!(gap.abs() < 0.01, "after {days} days: {gap}");
+        }
     }
 }

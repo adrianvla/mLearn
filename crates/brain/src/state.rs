@@ -3,7 +3,7 @@ use crate::curve::{Curve, Grade};
 use crate::evidence::{Evidence, Slip, Trial};
 use crate::habits::{Habits, Number, Pull};
 use crate::index::{Index, LinkId, Tree};
-use crate::math::{chance, days, ln, logit, sane};
+use crate::math::{chance, days, exp, ln, logit, sane};
 use crate::mix_up::weight;
 use crate::pause::Pauses;
 use crate::proof::Proof;
@@ -41,6 +41,95 @@ pub(crate) struct Own {
     /// How much of the newest evidence is the learner's own rating, and how hasty it was.
     pub said: f64,
     pub haste: f64,
+    /// How many tries right after another the memory holds. Each further one counts less.
+    /// Apart for days that began with a right answer and with a miss.
+    pub soon: [f64; 2],
+    /// How many answers are still close together, this one included.
+    pub sitting: f64,
+    /// The soon tries since the last new day, and whether that day began with a miss.
+    pub fresh: f64,
+    pub missed: bool,
+}
+
+/// How near two answers are fades by half in two hours, and is next to nothing after a day. It only
+/// says what counts as soon. What a soon try is worth is learned.
+const NEARNESS: f64 = 12.0 * std::f64::consts::LN_2;
+/// What a miss leaves of the soon tries: as much as the published curve leaves of the rest.
+pub(crate) const KEPT: f64 = 0.26;
+
+impl Own {
+    pub fn first(grade: Grade, at: i64, said: f64, haste: f64) -> Self {
+        Self {
+            plain: Curve::first(grade),
+            plain_last: at,
+            curve: Curve::first(grade),
+            last: at,
+            weight: 0.0,
+            misses: 0.0,
+            recent: Tally::default(),
+            said,
+            haste,
+            soon: [0.0; 2],
+            sitting: 1.0,
+            fresh: 0.0,
+            missed: grade == Grade::Miss,
+        }
+    }
+
+    /// How much a try counts as a soon one.
+    pub fn nearness(elapsed: f64) -> f64 {
+        exp(-NEARNESS * elapsed)
+    }
+
+    /// Counts one more answer among the tries of its day, as far as it is believed (`share`).
+    fn try_once(&mut self, grade: Grade, elapsed: f64, share: f64) {
+        let near = Self::nearness(elapsed);
+        let (soon, sitting) = self.sat(grade, elapsed);
+        let more = self.more(soon);
+        self.fresh += share * (self.fresh * near + more - self.fresh);
+        self.missed = self.began_missed(grade, elapsed);
+        for (held, soon) in self.soon.iter_mut().zip(soon) {
+            *held += share * (soon - *held);
+        }
+        self.sitting += share * (sitting - self.sitting);
+    }
+
+    /// Whether the day of the last answer began with a miss, after one more.
+    pub fn began_missed(&self, grade: Grade, elapsed: f64) -> bool {
+        if Self::nearness(elapsed) < 0.5 {
+            grade == Grade::Miss
+        } else {
+            self.missed
+        }
+    }
+
+    /// How many soon tries came on top.
+    pub fn more(&self, soon: [f64; 2]) -> f64 {
+        let gaps = soon.iter().zip(self.soon).map(|(soon, held)| soon - held);
+        gaps.sum::<f64>().max(0.0)
+    }
+
+    /// What all its soon tries add to the log-odds of knowing it on a later day.
+    pub fn tried(&self, habits: &Habits, kind: usize) -> f64 {
+        let each = [false, true].map(|missed| habits.soon(kind, missed).0);
+        each.iter()
+            .zip(self.soon)
+            .map(|(helps, soon)| helps * soon)
+            .sum()
+    }
+
+    /// The soon tries after one more answer, and how many answers are then close together.
+    pub fn sat(&self, grade: Grade, elapsed: f64) -> ([f64; 2], f64) {
+        let near = Self::nearness(elapsed);
+        let sitting = self.sitting * near;
+        let mut soon = self.soon;
+        if grade == Grade::Miss {
+            soon = soon.map(|soon| KEPT * soon);
+        } else {
+            soon[usize::from(self.missed)] += near / sitting.max(1.0);
+        }
+        (soon, sitting + 1.0)
+    }
 }
 
 /// Misses against how many were to be expected. Older ones count less.
@@ -79,6 +168,8 @@ pub(crate) struct State {
     pub habits: Habits,
     pub pauses: Pauses,
     fit: [f64; 2],
+    /// Per kind and how the day began: soon tries, and the later answers they are counted over.
+    tries: BTreeMap<(usize, bool), (f64, f64)>,
     /// Right and all first answers.
     pub firsts: (f64, f64),
     /// The usual logarithm of the answer time, and how many it rests on.
@@ -101,6 +192,7 @@ impl State {
             habits: Habits::new(index),
             pauses: Pauses::default(),
             fit: START.map(ln),
+            tries: BTreeMap::new(),
             firsts: (1.0, 2.0),
             pace: (0.0, 0.0),
             swaps: BTreeMap::new(),
@@ -115,7 +207,7 @@ impl State {
     /// How much the plain curve and the personal numbers count.
     pub fn trust(&self) -> [f64; 2] {
         let best = self.fit.iter().copied().fold(f64::MIN, f64::max);
-        let raw = self.fit.map(|fit| crate::math::exp(fit - best));
+        let raw = self.fit.map(|fit| exp(fit - best));
         let total: f64 = raw.iter().sum();
         raw.map(|raw| raw / total)
     }
@@ -144,6 +236,11 @@ impl State {
         }
         for trial in &evidence.trials {
             self.learn(index, trial, evidence);
+            if trial.right >= 1.0 {
+                for link in trial.tree.given() {
+                    self.try_again(link, evidence);
+                }
+            }
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {
@@ -157,6 +254,19 @@ impl State {
         }
         self.told_mixed.extend(&evidence.told_mixed);
         self.bad_tasks.extend(evidence.bad.clone());
+    }
+
+    /// Right a moment after the solution proves nothing, and may still have helped.
+    fn try_again(&mut self, link: LinkId, evidence: &Evidence) {
+        let Some(own) = self.own[link].as_mut() else {
+            return;
+        };
+        if !evidence.shown.contains(&link) || own.weight <= 0.0 {
+            return;
+        }
+        let elapsed = days(own.last, evidence.at);
+        own.try_once(Grade::Good, elapsed, 1.0);
+        own.last += part_of(evidence.at - own.last, Own::nearness(elapsed));
     }
 
     fn learn(&mut self, index: &Index, trial: &Trial, evidence: &Evidence) {
@@ -184,7 +294,8 @@ impl State {
         }
         let chances = [PLAIN, PERSONAL]
             .map(|model| self.trial_chance(trial, &|link| known(&views, link, model)));
-        if trial.judge != Judge::Learner && trial.right.fract() == 0.0 {
+        let is_later = views.iter().all(|(_, view)| view.later() > 0.5);
+        if is_later && trial.judge != Judge::Learner && trial.right.fract() == 0.0 {
             for (fit, chance) in self.fit.iter_mut().zip(chances) {
                 let hit = if trial.right > 0.0 {
                     chance
@@ -196,6 +307,9 @@ impl State {
         }
         self.learn_pause(trial, &views);
         self.learn_habits(trial, &views);
+        for (link, _) in &views {
+            self.note_tries(index, *link, at);
+        }
         let haste = self.haste(trial);
         for (link, proof) in proofs {
             self.move_own(link, trial, &proof, haste, at);
@@ -210,6 +324,24 @@ impl State {
                 tally.links.insert(link);
             }
         }
+    }
+
+    /// How many soon tries are usual after a day that began like this one. What a word had beyond that is
+    /// what its later answer says something about.
+    pub fn usual_tries(&self, kind: usize, missed: bool) -> f64 {
+        let (tries, answers) = self.tries.get(&(kind, missed)).copied().unwrap_or_default();
+        if answers > 0.0 { tries / answers } else { 0.0 }
+    }
+
+    fn note_tries(&mut self, index: &Index, link: LinkId, at: i64) {
+        let Some(own) = self.own[link].as_ref().filter(|own| own.weight > 0.0) else {
+            return;
+        };
+        let later = 1.0 - Own::nearness(days(own.last, at));
+        let kind = index.links.get(link).map_or(0, |info| info.kind);
+        let (tries, answers) = self.tries.entry((kind, own.missed)).or_default();
+        *tries = *tries * MEMORY + later * own.fresh;
+        *answers = *answers * MEMORY + later;
     }
 
     fn learn_pause(&mut self, trial: &Trial, views: &[(LinkId, View)]) {
@@ -268,8 +400,11 @@ impl State {
         for (link, view) in views {
             let swing = swing(*link);
             let works_out = if model == LINKED { view.works_out } else { 0.0 };
+            // Minutes after the last answer this one says much about the word, and next to nothing about how
+            // this learner forgets.
+            let says = swing * (1.0 - works_out) * view.later();
             for (at, x) in &view.pull {
-                *memory.entry(*at).or_default() += swing * (1.0 - works_out) * x;
+                *memory.entry(*at).or_default() += says * x;
             }
             for (at, x) in &view.inference_pull {
                 *inferences.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
@@ -326,15 +461,8 @@ impl State {
             self.firsts.0 += trial.right;
             self.firsts.1 += 1.0;
             Own {
-                plain: Curve::first(trial.grade),
-                plain_last: at,
                 curve: Curve::first(Grade::Hard),
-                last: at,
-                weight: 0.0,
-                misses: 0.0,
-                recent: Tally::default(),
-                said,
-                haste,
+                ..Own::first(trial.grade, at, said, haste)
             }
         });
         if self.own[link].is_some() {
@@ -344,7 +472,8 @@ impl State {
         let share = proof.share;
         let elapsed = self.pauses.between(own.last, at).average();
         let next = if own.weight > 0.0 {
-            own.curve.answered(trial.grade, elapsed)
+            own.try_once(trial.grade, elapsed, share);
+            own.curve.spaced(trial.grade, elapsed)
         } else {
             Curve::first(trial.grade)
         };

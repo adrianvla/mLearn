@@ -6,7 +6,7 @@ use crate::{
     guest::{LanguageAction, LanguageWork},
     review::{Asked, storage_failure},
 };
-use mlearn_brain::{AbilityFacts, Ask, Confusion, Goal, Inference, Map, Probe, RULE};
+use mlearn_brain::{AbilityFacts, Ask, Confusion, Counts, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
     ResponseSpec, ReviewAdmission, ReviewSubject, ReviewWorkId,
     history::{Dot, Event, LinkEnd, LinkUse, Need, Scaffold, ScaffoldKind, Share},
@@ -90,7 +90,7 @@ pub(super) struct Subject {
 pub(super) struct Wish {
     name: String,
     links: HashSet<LinkEnd>,
-    by: Option<i64>,
+    counts: Counts,
 }
 
 /// Everything that may be asked, and why it is wanted.
@@ -306,7 +306,7 @@ impl Askable {
         let plans = planned.iter().map(|plan| Wish {
             name: plan.outcome_id.clone(),
             links: plan.links.iter().map(first).collect(),
-            by: plan.by,
+            counts: plan.by.map_or(Counts::Lasting, Counts::At),
         });
         let own = self.subjects[..self.own].iter();
         let questions = own.flat_map(|subject| &subject.told.questions);
@@ -314,7 +314,7 @@ impl Askable {
         let own = Wish {
             name: "own".into(),
             links: parts.map(|part| first(&part.link)).collect(),
-            by: None,
+            counts: Counts::Lasting,
         };
         plans.chain([own]).collect()
     }
@@ -366,14 +366,15 @@ impl Askable {
         let open = self
             .wishes
             .iter()
-            .filter(|wish| wish.by.is_none_or(|by| by > now));
+            .filter(|wish| wish.counts.is_open(now));
         open.map(|wish| {
             let asked = probes.iter().flat_map(|probe| probe.ask.need.uses());
             let wanted = asked.filter(|link| wish.links.contains(self.first(&link.of)));
             Goal {
                 name: wish.name.clone(),
                 links: wanted.map(|link| link.of.clone()).collect(),
-                by: wish.by,
+                weight: 1.0,
+                counts: wish.counts,
             }
         })
         .collect()

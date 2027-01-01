@@ -4,7 +4,7 @@ use crate::{
     bench::{Learner, models::results},
     learners::{Again, DAY, Dice, Kind, LATER, ORIGIN, Player, Size, World, probes},
 };
-use mlearn_brain::{Goal, Map, Moment, Probe};
+use mlearn_brain::{Counts, Goal, Map, Moment, Probe};
 use mlearn_core::{Environment, history::LinkEnd};
 use std::collections::HashMap;
 
@@ -75,6 +75,11 @@ pub struct Held {
     pub stretches: Vec<f64>,
     /// Of the misses in a stretch, the share after which the link was asked again on the same day.
     pub back: Vec<f64>,
+    /// Of all answers, the share for a link that was right already on the same day.
+    pub repeats: f64,
+    /// What the chooser believed at the end of each stretch about soon tries, for what is heard and for
+    /// what is read. Empty: it learns nothing about them.
+    pub learned: Vec<[(f64, f64); 2]>,
 }
 
 fn wanted(seat: &Seat, aim: Aim, seed: u64) -> Vec<LinkEnd> {
@@ -111,22 +116,32 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
     let goals = [Goal {
         name: aim.name().to_owned(),
         links: links.clone(),
-        by: (aim == Aim::Test).then_some(seat.start + 2 * DAY),
+        weight: 1.0,
+        counts: match aim {
+            Aim::Test => Counts::At(seat.start + 2 * DAY),
+            Aim::OneKind | Aim::Months => Counts::Lasting,
+        },
     }];
     let menu: Vec<Probe> = links.iter().map(|link| probes::typed(&map, link)).collect();
     let review = Moment {
         environment: Environment::Review,
         interruption: 0.0,
     };
-    let (mut shares, mut minutes) = (Vec::new(), 0.0);
+    let (mut shares, mut minutes, mut learned) = (Vec::new(), 0.0, Vec::new());
     let (mut missed, mut back) = (
         vec![0.0; counted.div_ceil(STRETCH)],
         vec![0.0; counted.div_ceil(STRETCH)],
     );
+    let (mut answers, mut repeats) = (0.0_f64, 0.0);
     for day in 0..=counted {
         let mut now = seat.start + day as i64 * DAY;
         let each = links.iter().map(|link| seat.learner.truth(link, now));
         shares.push(mean(&each.collect::<Vec<_>>()));
+        if day % STRETCH == 0 || day == counted {
+            let [heard, read] = ["heard", "read"].map(|kind| desk.chooser.soon(kind));
+            learned.extend(heard.zip(read).map(|(heard, read)| [heard, read]));
+        }
+        let mut sat = HashMap::<LinkEnd, bool>::new();
         let (mut today, mut open) = (0.0, HashMap::<LinkEnd, i64>::new());
         while day < days && today < daily {
             let probes = chosen(desk.chooser.as_mut(), &menu, &goals, &review, now);
@@ -136,6 +151,10 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
             let stretch = day / STRETCH;
             let (record, took) = seat.learner.answer(&probes, &review, now);
             for (link, right) in results(&record) {
+                answers += 1.0;
+                if sat.insert(link.clone(), right >= 0.5) == Some(true) {
+                    repeats += 1.0;
+                }
                 let is_again = open.remove(&link).is_some_and(|at| now - at < SITTING);
                 back[stretch] += f64::from(u8::from(is_again));
                 if right < 0.5 {
@@ -162,6 +181,8 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
         share,
         minutes,
         stretches: later.chunks(STRETCH).map(mean).collect(),
+        learned,
+        repeats: repeats / answers.max(1.0),
         back: back
             .iter()
             .zip(&missed)

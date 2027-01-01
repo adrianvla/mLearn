@@ -1,6 +1,6 @@
 //! Asking again on the same day: what each rule holds over half a year, world by world.
 //!
-//! `cargo run --release -p mlearn-brain --example again -- [first seed] [last seed] [world]`
+//! `cargo run --release -p mlearn-brain --example again -- [first seed] [last seed] [world or all] [rule,rule]`
 #[path = "../tests/bench/mod.rs"]
 mod bench;
 #[path = "../tests/judge/mod.rs"]
@@ -30,21 +30,25 @@ fn planners(again: Again) -> Vec<Planner> {
     vec![
         ruled("never", again, |_| Back::Never),
         ruled("once", again, |_| Back::Once),
-        ruled("until right", again, |_| Back::UntilRight),
+        ruled("until-right", again, |_| Back::UntilRight),
         ruled("everything", again, |_| Back::Everything),
-        ruled("knows: missed", again, |helps| {
+        ruled("knows-missed", again, |helps| {
             if helps > 0.0 {
                 Back::UntilRight
             } else {
                 Back::Never
             }
         }),
-        ruled("knows: all", again, |helps| {
+        ruled("knows-all", again, |helps| {
             if helps > 0.0 {
                 Back::Everything
             } else {
                 Back::Never
             }
+        }),
+        Planner::new("chooser", |map| Desk {
+            chooser: Box::new(Study::new(map)),
+            right: None,
         }),
         Planner::new("loop", |_| Desk {
             chooser: Box::new(Loop::default()),
@@ -53,8 +57,10 @@ fn planners(again: Again) -> Vec<Planner> {
     ]
 }
 
-/// So many of them, from the first on, can be the best policy of a world.
-const RULES: usize = 6;
+/// Whether it can be the best policy of a world. The others are measured against that.
+fn is_rule(name: &str) -> bool {
+    !matches!(name, "chooser" | "loop")
+}
 
 fn show(runs: &[Held], names: &[String]) {
     let share = |name: &String| -> Vec<f64> {
@@ -62,9 +68,10 @@ fn show(runs: &[Held], names: &[String]) {
         own.map(|held| 100.0 * held.share).collect()
     };
     let shares: Vec<Vec<f64>> = names.iter().map(share).collect();
-    let best = (0..RULES)
+    let best = (0..names.len())
+        .filter(|at| is_rule(&names[*at]))
         .max_by(|one, other| mean(&shares[*one]).total_cmp(&mean(&shares[*other])))
-        .expect("there are rules");
+        .unwrap_or(0);
     println!(
         "\n{}, {}: best {}",
         runs[0].world,
@@ -89,12 +96,34 @@ fn show(runs: &[Held], names: &[String]) {
         };
         let minutes: Vec<f64> = mine.iter().map(|held| held.minutes).collect();
         println!(
-            "  {name:<13} holds {:5.1}  regret {regret:5.1} ± {error:3.1}  {:4.0} min  by month {}  asked again {}",
+            "  {name:<13} holds {:5.1}  regret {regret:5.1} ± {error:3.1}  {:4.0} min  by month {}  asked again {}  right ones repeated {:.0}",
             mean(own),
             mean(&minutes),
             over(&|held| &held.stretches, 100.0),
             over(&|held| &held.back, 100.0),
+            100.0 * mean(&mine.iter().map(|held| held.repeats).collect::<Vec<_>>()),
         );
+        let learned = (0..mine[0].learned.len()).map(|at| {
+            let of = |kind: usize, part: fn((f64, f64)) -> f64| {
+                let each = mine.iter().map(|held| part(held.learned[at][kind]));
+                mean(&each.collect::<Vec<_>>())
+            };
+            let one = |kind| {
+                format!(
+                    "{:+.2}±{:.2}",
+                    of(kind, |soon| soon.0),
+                    of(kind, |soon| soon.1)
+                )
+            };
+            format!("{} {}", one(0), one(1))
+        });
+        let learned: Vec<String> = learned.collect();
+        if !learned.is_empty() && name == "chooser" {
+            println!(
+                "                learned, heard and read, month by month: {}",
+                learned.join(" | ")
+            );
+        }
     }
 }
 
@@ -107,9 +136,14 @@ fn main() {
     };
     let seeds: Vec<u64> = (number(0, 1)..=number(1, 4)).collect();
     let is_wanted = |again: &Again| {
-        words
-            .get(2)
-            .is_none_or(|world| World::Spaced(*again).name() == world)
+        let world = words.get(2).map_or("all", String::as_str);
+        world == "all" || World::Spaced(*again).name() == world
+    };
+    let rules: Option<Vec<&str>> = words.get(3).map(|names| names.split(',').collect());
+    let planners = |again: Again| -> Vec<Planner> {
+        let all = planners(again).into_iter();
+        let is_asked = |name: &str| rules.as_ref().is_none_or(|rules| rules.contains(&name));
+        all.filter(|planner| is_asked(&planner.name)).collect()
     };
     let worlds: Vec<Again> = Again::ALL.into_iter().filter(is_wanted).collect();
     let names: Vec<String> = planners(Again::Flint)

@@ -8,7 +8,7 @@ use crate::{
     bench::Learner,
     learners::{DAY, Dice, probes},
 };
-use mlearn_brain::{Goal, Map, Moment, Probe};
+use mlearn_brain::{Counts, Goal, Map, Moment, Probe};
 use mlearn_core::{Environment, history::LinkEnd};
 
 const LINKS: usize = 40;
@@ -81,7 +81,8 @@ fn study(planner: &Planner, case: &Case, seed: u64) -> Study {
     let goals = [Goal {
         name: "goal".to_owned(),
         links: links.clone(),
-        by: None,
+        weight: 1.0,
+        counts: Counts::Lasting,
     }];
     let review = Moment {
         environment: Environment::Review,

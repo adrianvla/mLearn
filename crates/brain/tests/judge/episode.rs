@@ -4,7 +4,7 @@ use crate::{
     bench::Chooser,
     learners::{DAY, Dice, probes},
 };
-use mlearn_brain::{Goal, Map, Moment, Probe};
+use mlearn_brain::{Counts, Goal, Map, Moment, Probe};
 use mlearn_core::{
     Environment,
     history::{LinkEnd, Share},
@@ -54,7 +54,8 @@ fn goal(links: &[LinkEnd], by: Option<i64>) -> [Goal; 1] {
     [Goal {
         name: "goal".to_owned(),
         links: links.iter().take(30).cloned().collect(),
-        by,
+        weight: 1.0,
+        counts: by.map_or(Counts::Lasting, Counts::At),
     }]
 }
 

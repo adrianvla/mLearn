@@ -285,6 +285,14 @@ impl Brain {
         }
     }
 
+    /// What one more try right after a miss adds for this learner to knowing a kind of link on a later day,
+    /// in log-odds, with its standard error.
+    #[must_use]
+    pub fn soon(&self, kind: &str) -> (f64, f64) {
+        let at = self.index.kinds.iter().position(|known| known == kind);
+        self.state.habits.soon(at.unwrap_or(0), true)
+    }
+
     fn through(&self, link: LinkId) -> Vec<LinkEnd> {
         let Some(info) = self.index.links.get(link) else {
             return Vec::new();

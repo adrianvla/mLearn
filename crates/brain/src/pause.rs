@@ -2,7 +2,6 @@
 //! lived with the language. How much of that time counted is one unknown for all links,
 //! and the first answers afterwards settle it.
 use crate::math::{days, exp, ln};
-use std::sync::LazyLock;
 
 /// How much faster than the clock time may have counted, each four times the one before.
 const PACES: [f64; 12] = [
@@ -64,8 +63,9 @@ pub(crate) struct Elapsed {
 
 impl Elapsed {
     /// So many days that count as they are.
+    #[cfg(test)]
     pub fn known(days: f64) -> Self {
-        static CERTAIN: LazyLock<Shares> = LazyLock::new(|| before(0.0));
+        static CERTAIN: std::sync::LazyLock<Shares> = std::sync::LazyLock::new(|| before(0.0));
         Self {
             shares: *CERTAIN,
             days: [days; PACES.len()],

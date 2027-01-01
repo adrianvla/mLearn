@@ -111,7 +111,30 @@ pub struct Moment {
 pub struct Goal {
     pub name: String,
     pub links: Vec<LinkEnd>,
-    /// The day it must work, in milliseconds. Missing: from now on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<i64>,
+    /// How much it counts beside the other goals.
+    pub weight: f64,
+    pub counts: Counts,
+}
+
+/// On which days it counts that the links of a goal work.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum Counts {
+    /// At this moment only, such as a test, in milliseconds.
+    At(i64),
+    /// Every day from now on until this moment.
+    Until(i64),
+    /// Every day from now on. Nothing says when it ends.
+    Lasting,
+}
+
+impl Counts {
+    /// Whether there is anything left to study for.
+    #[must_use]
+    pub fn is_open(self, now: i64) -> bool {
+        match self {
+            Self::At(end) | Self::Until(end) => end > now,
+            Self::Lasting => true,
+        }
+    }
 }

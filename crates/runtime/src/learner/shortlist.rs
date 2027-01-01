@@ -81,7 +81,7 @@ pub(super) fn named(choice: &Choice, probes: &[Probe], places: &[(usize, usize)]
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mlearn_brain::{AbilityFacts, Ask, Brain, Goal, Map, Moment};
+    use mlearn_brain::{AbilityFacts, Ask, Brain, Counts, Goal, Map, Moment};
     use mlearn_core::{
         Environment,
         history::{Dot, Event, EventId, LinkEnd, LinkUse, Need, Record},
@@ -169,7 +169,8 @@ mod tests {
         let goal = Goal {
             name: "some".into(),
             links: (0..words / 2).map(|number| link(number, "sense")).collect(),
-            by: Some(NOW + 30 * DAY),
+            weight: 1.0,
+            counts: Counts::At(NOW + 30 * DAY),
         };
         for goals in [vec![], vec![goal]] {
             for interruption in [0.0, 0.2] {

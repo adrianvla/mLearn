@@ -1,8 +1,8 @@
 //! The examples of the knowledge plan that are about knowing, forgetting, choosing and failing.
 //! The names are made up; the library must work for any of them.
 use mlearn_brain::{
-    AbilityFacts, Ask, Brain, Confusion, Goal, Inference, LeechReason, Map, Moment, NOTHING, Probe,
-    Trait,
+    AbilityFacts, Ask, Brain, Confusion, Counts, Goal, Inference, LeechReason, Map, Moment,
+    NOTHING, Probe, Trait,
 };
 use mlearn_core::{
     Environment,
@@ -484,7 +484,8 @@ fn moving_a_deadline_away_restores_the_choice_and_never_changes_a_chance() {
             links: (0..60)
                 .map(|word| link(&format!("w{word}/read>m")))
                 .collect(),
-            by,
+            weight: 1.0,
+            counts: by.map_or(Counts::Lasting, Counts::At),
         }]
     };
     let chances = || (0..60).map(|word| brain.chance(&link(&format!("w{word}/read>m")), now));
@@ -663,7 +664,8 @@ fn a_fitting_part_comes_along_even_if_only_the_other_one_is_wanted() {
     let goal = Goal {
         name: "read".into(),
         links: vec![link("w1/read>m")],
-        by: None,
+        weight: 1.0,
+        counts: Counts::Lasting,
     };
     let choice = brain.next(&probes, &[goal], &review(), START, 1);
     assert_eq!(choice.ask.len(), 2, "the same link is not asked twice");
@@ -678,7 +680,8 @@ fn an_undone_answer_changes_no_choice_in_any_order() {
     let goal = [Goal {
         name: "new".into(),
         links: vec![link("x/new>m")],
-        by: None,
+        weight: 1.0,
+        counts: Counts::Lasting,
     }];
     let next = |records: Vec<&Record>| {
         let mut brain = Brain::new(&Map::default());
@@ -814,7 +817,8 @@ fn a_part_that_comes_along_costs_its_minutes() {
     let goal = [Goal {
         name: "read".into(),
         links: vec![link("w1/read>m")],
-        by: None,
+        weight: 1.0,
+        counts: Counts::Lasting,
     }];
     let value = |minutes: f64| {
         let mut along = probe("w1/heard>m", "w1");
@@ -843,7 +847,8 @@ fn a_part_comes_along_at_any_price_only_where_nothing_is_interrupted() {
     let goal = [Goal {
         name: "read".into(),
         links: vec![link("w1/read>m")],
-        by: None,
+        weight: 1.0,
+        counts: Counts::Lasting,
     }];
     let mut along = probe("w1/heard>m", "w1");
     along.minutes = 2_000.0;
@@ -943,7 +948,7 @@ fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
 }
 
 #[test]
-fn a_goal_needs_each_of_its_links_on_the_day_and_what_is_met_until_then() {
+fn a_test_needs_each_of_its_links_alike_and_a_lasting_goal_what_comes_up_more() {
     let mut map = map();
     map.inferences.clear();
     for ability in map.links.values_mut() {
@@ -968,13 +973,17 @@ fn a_goal_needs_each_of_its_links_on_the_day_and_what_is_met_until_then() {
     let goal = |by: Option<i64>| Goal {
         name: "test".into(),
         links: names.map(link).to_vec(),
-        by,
+        weight: 1.0,
+        counts: by.map_or(Counts::Lasting, Counts::At),
     };
     let is = |found: f64, expected: f64| (found - expected).abs() < 1e-6;
     assert!(is(often_to_never(&[]), 41.0));
     assert!(is(often_to_never(&[goal(None)]), 42.0 / 2.0));
     let soon = goal(Some(now + 4 * DAY));
-    assert!(is(often_to_never(&[soon]), (1.0 + 4.1) / (1.0 + 0.1)));
+    assert!(
+        is(often_to_never(&[soon]), 1.0),
+        "only the day of a test counts"
+    );
 }
 
 #[test]
@@ -1203,7 +1212,26 @@ fn different(asked: &[(usize, bool)]) -> usize {
 }
 
 #[test]
-fn what_was_just_answered_is_not_asked_again_within_minutes() {
+fn a_second_miss_within_minutes_says_nothing_about_the_other_words() {
+    let mut sitting = Sitting::new(13, &[[true; 6]; 4]);
+    for word in 0..13 {
+        sitting.answer(word, word < 4);
+    }
+    let known = |sitting: &Sitting, word: usize| {
+        let link = link(&format!("w{word}/read>m"));
+        sitting.brain.chance(&link, sitting.now + DAY).manages
+    };
+    let before = known(&sitting, 0);
+    for word in 8..13 {
+        sitting.answer(word, false);
+    }
+    let (right, missed) = (known(&sitting, 0), known(&sitting, 12));
+    assert!((before - right).abs() < 0.05, "{before} to {right}");
+    assert!(missed < right, "{missed} against {right}");
+}
+
+#[test]
+fn a_missed_word_comes_back_in_the_same_review_and_a_right_one_rests() {
     let (strong, weak) = ([true; 6], [false, true, false, true, false, true]);
     let past = [strong, strong, strong, strong, weak, weak, weak, weak];
     let new = |word: usize, times: usize| match word {
@@ -1217,18 +1245,58 @@ fn what_was_just_answered_is_not_asked_again_within_minutes() {
     ] {
         let mut sitting = Sitting::new(13, past);
         let asked = sitting.until_the_end(right);
-        assert_eq!(different(&asked[..13]), 13, "each once before any twice");
-        for (at, (word, _)) in asked.iter().enumerate() {
-            let again = asked[at + 1..].iter().position(|(of, _)| of == word);
-            let is_soon = again.is_some_and(|after| (after as i64 + 1) * PACE < 2 * MINUTE);
-            assert!(!is_soon, "{word} at {at}: {asked:?}");
-        }
+        assert_eq!(different(&asked), 13, "every word has its turn: {asked:?}");
+        let again = |at: usize, word: usize| asked[at + 1..].iter().any(|(of, _)| *of == word);
+        let first = (0..13).map(|word| {
+            let at = asked.iter().position(|(of, _)| *of == word);
+            let at = at.expect("every word was asked");
+            (asked[at].1, again(at, word))
+        });
+        let (rested, missed): (Vec<_>, Vec<_>) = first.partition(|(right, _)| *right);
+        assert!(rested.iter().all(|(_, again)| !again), "{asked:?}");
+        assert!(missed.iter().any(|(_, again)| *again), "{asked:?}");
         // What was missed fades first, so it comes back before what was right.
-        sitting.now += DAY;
+        sitting.now += 2 * DAY;
         let word = sitting.next().expect("a missed word helps again");
-        let last = asked.iter().rev().find(|(of, _)| *of == word);
-        assert_eq!(last, Some(&(word, false)), "{asked:?}");
+        let first = asked.iter().find(|(of, _)| *of == word);
+        assert_eq!(first, Some(&(word, false)), "{asked:?}");
     }
+}
+
+/// Whether a word is asked again a minute after it was missed follows from what that brought this learner
+/// before. A fixed block, or fixed steps, would treat both learners alike.
+#[test]
+fn when_a_missed_word_comes_back_is_learned_from_this_learner() {
+    let asked_again = |helps: bool| {
+        let mut device = Device::default();
+        let need = |word: i64| json!(format!("w{}/read>m", word % 60));
+        for day in 0..40 {
+            let now = START + day * 6 * DAY;
+            for word in 0..30 {
+                let is_tried = (word + day) % 2 == 0;
+                let at = now + word * 2 * MINUTE;
+                device.answer(at, &need(word), "wrong");
+                if is_tried {
+                    device.answer(at + MINUTE, &need(word), "right");
+                }
+                let later = if is_tried == helps { "right" } else { "wrong" };
+                device.answer(at + 3 * DAY, &need(word), later);
+            }
+        }
+        let now = START + 241 * DAY;
+        let again = (0..30).filter(|word| {
+            device.answer(now, &need(*word), "wrong");
+            let brain = device.brain();
+            let word = format!("w{word}");
+            let probes = [probe(&format!("{word}/read>m"), &word)];
+            let choice = brain.next(&probes, &[], &review(), now + MINUTE, 1);
+            !choice.ask.is_empty()
+        });
+        again.count()
+    };
+    let (helped, not_helped) = (asked_again(true), asked_again(false));
+    assert!(helped > 25, "asked again {helped} times of 30");
+    assert!(not_helped < 5, "asked again {not_helped} times of 30");
 }
 
 #[test]
@@ -1267,7 +1335,7 @@ fn sixty_known_words_are_asked_once_each_and_then_nothing() {
 }
 
 #[test]
-fn a_single_card_rests_after_its_answer_and_comes_back_when_that_helps() {
+fn a_single_card_rests_after_a_right_answer_and_comes_back_when_that_helps() {
     let after = |right: bool, wait: i64| {
         let mut sitting = Sitting::new(1, &[]);
         assert_eq!(sitting.next(), Some(0));
@@ -1275,10 +1343,11 @@ fn a_single_card_rests_after_its_answer_and_comes_back_when_that_helps() {
         sitting.now += wait;
         sitting.next().is_some()
     };
+    assert!(!after(true, 0), "it was right just now");
+    assert!(!after(true, MINUTE));
     for right in [false, true] {
-        assert!(!after(right, 0), "the answer was shown just now");
-        assert!(!after(right, MINUTE));
         assert!(after(right, 3 * DAY));
     }
+    assert!(after(false, MINUTE), "a missed one in the same sitting");
     assert!(after(false, 6 * 60 * MINUTE), "a missed one the same day");
 }

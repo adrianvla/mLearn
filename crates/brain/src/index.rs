@@ -37,6 +37,17 @@ impl Tree {
         found
     }
 
+    /// Every link that help gave away whole.
+    pub fn given(&self) -> Vec<LinkId> {
+        match self {
+            Self::Leaf { link, help } => {
+                let is_given = *help == Some(Share::All);
+                is_given.then_some(*link).into_iter().collect()
+            }
+            Self::All(inner) | Self::Any(inner) => inner.iter().flat_map(Self::given).collect(),
+        }
+    }
+
     /// Whether help alone satisfies it.
     fn is_given(&self) -> bool {
         match self {

@@ -1,19 +1,29 @@
 //! What to ask next, if anything. Everything is measured in study minutes: how many this
-//! encounter saves until the goal, minus the minutes it takes and those the interruption
-//! costs. Interrupting pays only if waiting a day would cost more. Without an interruption the
+//! encounter saves on the days that count, minus the minutes it takes and those the interruption
+//! costs. That a missed word comes back in two minutes, tomorrow or next week follows from this. Interrupting pays only if waiting a day would cost more. Without an interruption the
 //! learner has given the time already: the best use of a minute comes first, and it goes on
 //! while anything still helps.
 use crate::brain::Brain;
-use crate::given::{Goal, Moment, Probe};
-use crate::math::days;
-use crate::worth::{Want, Worth};
+use crate::given::{Counts, Goal, Moment, Probe};
+use crate::index::LinkId;
+use crate::math::{DAY, days};
+use crate::worth::{Span, Want, Worth};
 use mlearn_core::history::{LinkEnd, Need, PickOption};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
-pub const RULE: &str = "study-minutes/3";
+pub const RULE: &str = "study-minutes/4";
 /// Values this close are the same for all that can be known, so chance may decide.
 const SAME: f64 = 0.01;
+/// What a try shows is seen days later, and has to pay after that. Closer to its end than this, a goal
+/// gets what is believed to be best, and nothing is tried out.
+const NEAR: f64 = 14.0;
+/// Within one sitting nobody would notice a gain of less than one chance in a hundred. Without this there
+/// would always be one more try that helps a little, and Review would never end. On another day whatever
+/// helps is asked.
+const LEAST: f64 = 0.01;
+/// Close to a test there is no other day for it, so less counts as well.
+const LEAST_NEAR: f64 = 0.002;
 
 /// Which probes to ask together. Empty: ask nothing.
 #[derive(Clone, Debug, PartialEq)]
@@ -218,15 +228,13 @@ impl Brain {
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         let tree = self.index.tree(&probe.ask);
         let unheard = self.index.unheard(&probe.ask);
-        let name = |link| self.index.name(link, &unheard);
-        let want = |link| {
-            let days = wanted.days(name(link)?)?;
+        let name = |link: LinkId| self.index.name(link, &unheard);
+        let want = |link: LinkId| {
             let info = self.index.links.get(link);
             let about = info.and_then(|info| info.about.as_ref());
             let frequency = info.and_then(|info| info.frequency);
             let expected = self.meetings.expected(about, frequency, self.index.usual);
-            let needed = wanted.needed(days, expected);
-            Some(Want { days, needed })
+            wanted.want(name(link)?, expected)
         };
         let worth = self.state.worth(&self.index, &tree, now, &want);
         let minutes = |worth: Worth| Worth {
@@ -270,55 +278,91 @@ fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
 }
 
-/// Which links the goals want, and for how many days.
-struct Wanted {
+/// Which links the goals want, and on which days.
+struct Wanted<'a> {
     /// Without a goal, everything is wanted.
-    goals: Option<HashMap<LinkEnd, f64>>,
-    /// Without a day to be ready by, a link is wanted for as long as the learner has been
-    /// learning so far: nothing else says how long they will go on.
-    lasting: f64,
+    goals: Option<HashMap<LinkEnd, Vec<&'a Goal>>>,
+    now: i64,
+    /// For how many days the learner has been learning. What they met in that time says how often
+    /// it will come up. And a goal without an end is wanted for as long again: nothing else says how long
+    /// they will go on.
+    learning: f64,
 }
 
-impl Wanted {
-    fn new(brain: &Brain, goals: &[Goal], now: i64) -> Self {
-        let lasting = brain.learning_for(now).max(1.0);
-        if goals.is_empty() {
-            return Self {
-                goals: None,
-                lasting,
-            };
-        }
-        let mut spans: HashMap<LinkEnd, f64> = HashMap::new();
-        let open = goals
-            .iter()
-            .filter(|goal| goal.by.is_none_or(|by| by > now));
-        for goal in open {
-            let span = goal.by.map_or(lasting, |by| days(now, by).max(1.0));
+impl<'a> Wanted<'a> {
+    fn new(brain: &Brain, goals: &'a [Goal], now: i64) -> Self {
+        let mut wanted: HashMap<LinkEnd, Vec<&Goal>> = HashMap::new();
+        for goal in goals.iter().filter(|goal| goal.counts.is_open(now)) {
             for link in &goal.links {
                 let link = brain.index.names.same(link);
-                let soonest = spans.entry(link.clone()).or_insert(span);
-                *soonest = soonest.min(span);
+                wanted.entry(link.clone()).or_default().push(goal);
             }
         }
         Self {
-            goals: Some(spans),
-            lasting,
+            goals: (!goals.is_empty()).then_some(wanted),
+            now,
+            learning: brain.learning_for(now).max(1.0),
         }
     }
 
-    /// How often a link is needed within so many days, if it is `expected` to come up so often
-    /// in as long as the learner has been learning. A goal says that each of its links must
-    /// work on its day, however rarely it comes up: that is once more.
-    fn needed(&self, days: f64, expected: f64) -> f64 {
-        let on_the_day = f64::from(u8::from(self.goals.is_some()));
-        on_the_day + expected * days / self.lasting
+    /// `expected` is how often the link will come up in as long as the learner has been learning. A
+    /// goal says that each of its links must work, however rarely it comes up: that is once more.
+    fn want(&self, link: &LinkEnd, expected: f64) -> Option<Want> {
+        let lasting = |needed: f64, end: f64| {
+            let span = Span {
+                days: end.max(1.0),
+                is_one_day: false,
+            };
+            (span, needed + expected * span.days / self.learning)
+        };
+        let Some(goals) = &self.goals else {
+            return Some(Want {
+                spans: vec![lasting(0.0, self.learning)],
+                draw: self.draw(link),
+                least: LEAST,
+            });
+        };
+        let mut is_near = false;
+        let spans = goals.get(link)?.iter().map(|goal| {
+            let (span, needed) = match goal.counts {
+                Counts::At(end) => {
+                    let days = days(self.now, end);
+                    is_near |= days < NEAR;
+                    let span = Span {
+                        days: days.max(1.0),
+                        is_one_day: true,
+                    };
+                    (span, 1.0)
+                }
+                Counts::Until(end) => {
+                    let end = days(self.now, end);
+                    is_near |= end < NEAR;
+                    lasting(1.0, end)
+                }
+                Counts::Lasting => lasting(1.0, self.learning),
+            };
+            (span, goal.weight * needed)
+        });
+        let spans = spans.collect();
+        Some(Want {
+            spans,
+            draw: if is_near { 1.0 } else { self.draw(link) },
+            least: if is_near { LEAST_NEAR } else { LEAST },
+        })
     }
 
-    fn days(&self, link: &LinkEnd) -> Option<f64> {
-        match &self.goals {
-            Some(spans) => spans.get(link).copied(),
-            None => Some(self.lasting),
+    /// Chance alone decides which words are tried again only to find out what that brings, so that what comes of
+    /// them later can be compared with the others. From 0 to 1, the same all day and on every device.
+    fn draw(&self, link: &LinkEnd) -> f64 {
+        #[expect(clippy::cast_possible_truncation, reason = "a whole number of days")]
+        let day = self.now.div_euclid(DAY as i64).unsigned_abs();
+        let mut seed = day;
+        for byte in link.to_string().bytes() {
+            seed = mixed(seed ^ u64::from(byte));
         }
+        #[expect(clippy::cast_precision_loss, reason = "53 bits fit")]
+        let part = (mixed(seed) >> 11) as f64;
+        part / (1_u64 << 53) as f64
     }
 }
 

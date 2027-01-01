@@ -19,6 +19,12 @@ pub(crate) struct View {
 }
 
 impl View {
+    /// How far the last answer lies back in another sitting: 0 right after it, 1 from the next day on.
+    pub fn later(&self) -> f64 {
+        let paced = self.paced.as_ref();
+        paced.map_or(1.0, |(elapsed, _)| 1.0 - Own::nearness(elapsed.average()))
+    }
+
     /// How far the unknown pause spreads the logit.
     pub fn pause_doubt(&self) -> f64 {
         let Some((elapsed, each)) = &self.paced else {
@@ -91,7 +97,7 @@ impl State {
         let kind = info.map_or(0, |info| info.kind);
         let at = |number| self.habits.at(number);
         let known = own.map_or(0.0, |own| own.weight.min(1.0));
-        let mut pull = Vec::with_capacity(6);
+        let mut pull = Vec::with_capacity(10);
         if known < 1.0 {
             pull.push((at(Number::Level(kind)), 1.0 - known));
             if let Some(rank) = info.and_then(|info| info.rank) {
@@ -103,6 +109,8 @@ impl State {
             let pull = scaled(&pull, chance * (1.0 - chance));
             return (chance, pull, None, doubt);
         };
+        let (helps, _) = self.habits.soon(kind, own.missed);
+        let tried = known * own.tried(&self.habits, kind);
         let left = each(elapsed.days, |days| own.curve.after(days));
         let average = |each: Shares| -> f64 {
             let shares = elapsed.shares.iter().zip(each);
@@ -119,14 +127,23 @@ impl State {
             (at(Number::Slope(kind)), known * record),
             (at(Number::Fading(kind)), -known * average(faded)),
         ]);
+        let steep = self.habits.get(Number::Slope(kind)) * known;
+        // What the soon tries did is counted below, so here they only say how it would change. An answer shows
+        // that only against words that had fewer tries, and only on a later day: minutes after a try nearly
+        // everything is right.
+        let beyond = own.fresh - self.usual_tries(kind, own.missed);
+        let moves = known * beyond * average(each(elapsed.days, |days| 1.0 - Own::nearness(days)));
+        if moves != 0.0 {
+            pull.extend(self.habits.soon_pull(kind, own.missed, moves));
+        }
+        let counted = helps * moves;
         // What the record says beyond the personal numbers, and what the pause may have taught.
         let taught = elapsed.taught().map(|taught| known * taught);
-        let given = known * USUAL_RECORD + average(taught);
+        let given = known * USUAL_RECORD + average(taught) + tried - counted;
         let (result, doubt) = self.settle(&pull, given);
-        let steep = self.habits.get(Number::Slope(kind)) * known;
         let fading = self.habits.get(Number::Fading(kind)) + self.habits.get(Number::AllFading);
         let fading = fading * known;
-        let base = self.habits.sum(&pull) + known * USUAL_RECORD - steep * record
+        let base = self.habits.sum(&pull) + known * USUAL_RECORD + tried - counted - steep * record
             + fading * average(faded);
         let mut paced = each(left, |left| base + steep * (logit(left) - USUAL_RECORD));
         for (at, logit) in paced.iter_mut().enumerate() {

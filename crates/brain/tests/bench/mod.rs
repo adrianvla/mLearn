@@ -35,6 +35,11 @@ pub trait Chooser {
     fn take(&mut self, record: &Record);
     /// Positions in `probes` to ask together as one encounter. Empty: ask nothing.
     fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Moment, now: i64) -> Vec<usize>;
+    /// What it has found out about soon tries for a kind of link, if it learns that: by how much one
+    /// makes a memory last longer, in steps of e, with its standard error.
+    fn soon(&self, _kind: &str) -> Option<(f64, f64)> {
+        None
+    }
 }
 
 /// A made-up learner in a made-up world.

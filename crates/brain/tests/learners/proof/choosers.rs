@@ -7,7 +7,7 @@ use crate::{
     },
     learners::USUAL,
 };
-use mlearn_brain::{Goal, Moment, Probe};
+use mlearn_brain::{Counts, Goal, Moment, Probe};
 use mlearn_core::history::Record;
 
 /// Asks what a goal needs, one link after the other. `lazy`: never asks.
@@ -31,7 +31,10 @@ impl Chooser for Steady {
         if self.lazy {
             return Vec::new();
         }
-        self.seen |= self.haunted && goals.iter().any(|goal| goal.by.is_some());
+        self.seen |= self.haunted
+            && goals
+                .iter()
+                .any(|goal| matches!(goal.counts, Counts::At(_)));
         let wanted = |probe: &Probe| {
             let uses = probe.ask.need.uses();
             let mut goals = goals.iter();

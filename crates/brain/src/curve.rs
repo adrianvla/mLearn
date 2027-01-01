@@ -55,20 +55,26 @@ impl Curve {
         pow(1.0 + *FACTOR * days / self.stability, -W[20])
     }
 
+    /// After one more answer, as the published curve has it for everyone.
     pub fn answered(self, grade: Grade, days: f64) -> Self {
+        if days >= 1.0 {
+            return self.spaced(grade, days);
+        }
+        let s = self.stability;
+        let change = exp(W[17] * (grade.number() - 3.0 + W[18])) * pow(s, -W[19]);
+        let least = if grade == Grade::Good { 1.0 } else { 0.0 };
+        self.moved(s * change.max(least), grade)
+    }
+
+    /// After one more answer, as far as that follows from how much had faded. What a try adds only
+    /// because it comes soon is not in here: that is learned for each learner.
+    pub fn spaced(self, grade: Grade, days: f64) -> Self {
         let Self {
             stability: s,
             difficulty: d,
         } = self;
         let left = self.after(days);
-        let next = if days < 1.0 {
-            let change = exp(W[17] * (grade.number() - 3.0 + W[18])) * pow(s, -W[19]);
-            s * if grade == Grade::Good {
-                change.max(1.0)
-            } else {
-                change
-            }
-        } else if grade == Grade::Miss {
+        let next = if grade == Grade::Miss {
             let fallen =
                 W[11] * pow(d, -W[12]) * (pow(s + 1.0, W[13]) - 1.0) * exp(W[14] * (1.0 - left));
             fallen.min(s / exp(W[17] * W[18]))
@@ -78,9 +84,14 @@ impl Curve {
                 exp(W[8]) * (11.0 - d) * pow(s, -W[9]) * (exp(W[10] * (1.0 - left)) - 1.0) * hard;
             s * (1.0 + growth)
         };
+        self.moved(next, grade)
+    }
+
+    fn moved(self, stability: f64, grade: Grade) -> Self {
+        let d = self.difficulty;
         let moved = d - W[6] * (grade.number() - 3.0) * (10.0 - d) / 9.0;
         Self {
-            stability: next.clamp(0.001, 36_500.0),
+            stability: stability.clamp(0.001, 36_500.0),
             difficulty: (W[7] * first_difficulty(4.0) + (1.0 - W[7]) * moved).clamp(1.0, 10.0),
         }
     }
