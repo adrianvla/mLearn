@@ -393,6 +393,27 @@ pub struct ImportedSet {
     pub examples: Vec<Vec<String>>,
 }
 
+/// One thing to ask about staged rows, with the row that it is about. Yes or no answers it. Without a
+/// language in the setup there is nothing to say yes to: the learner names one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct ImportQuestion {
+    pub kind: String,
+    pub groups: Vec<String>,
+    /// How many rows the answer is about.
+    pub rows: u32,
+    pub part: ColumnPart,
+    pub reason: ColumnReason,
+    pub language: Option<ImportLanguage>,
+    /// What the row says there. For a language it is the text that is learned.
+    pub value: String,
+    /// The word of the row, if the question is about something beside it.
+    pub word: Option<String>,
+    /// Everything that the row says, in its order.
+    pub card: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -401,6 +422,10 @@ pub struct ImportedSets {
     pub source: Option<String>,
     /// Empty until all of them are read. Asking again goes on.
     pub sets: Vec<ImportedSet>,
+    /// What to ask next about staged rows, if anything.
+    pub question: Option<ImportQuestion>,
+    /// How many questions are open now. An answer can settle several, or open one.
+    pub questions: u32,
     /// How many kinds are read, of how many there are.
     pub read: u32,
     pub total: u32,
@@ -457,6 +482,10 @@ pub enum ExchangeCommand {
     Inspect {
         path: String,
     },
+    /// What was said about a source when it was staged, for the screen that goes on with it.
+    Staged {
+        source: String,
+    },
     /// Import one group of the staged source, from `offset`, one bounded chunk per call.
     Import {
         source: String,
@@ -497,6 +526,15 @@ pub enum ExchangeCommand {
         kind: String,
         groups: Vec<String>,
         setup: ImportSetup,
+    },
+    /// The answer to a question about staged rows. Yes: it is so. No: the next best column is taken for
+    /// this part, or none.
+    AnswerImported {
+        source: String,
+        kind: String,
+        groups: Vec<String>,
+        part: ColumnPart,
+        right: bool,
     },
     /// Show each of these groups of a kind by itself from now on.
     SplitImported {

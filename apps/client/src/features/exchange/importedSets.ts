@@ -8,7 +8,7 @@ const parts: readonly FieldPart[] = ['word', 'reading', 'meaning', 'sound', 'sen
 
 export const partOptions: readonly { readonly value: FieldPart | 'none'; readonly label: Phrase }[] = [
   { value: 'word', label: text('card.word') }, { value: 'reading', label: text('card.reading') }, { value: 'meaning', label: text('knowledge.meaning') },
-  { value: 'sound', label: text('anki.sound') }, { value: 'sentence', label: text('anki.sentence') }, { value: 'picture', label: text('anki.picture') }, { value: 'none', label: text('anki.notUsed') },
+  { value: 'sound', label: text('imported.sound') }, { value: 'sentence', label: text('imported.sentence') }, { value: 'picture', label: text('imported.picture') }, { value: 'none', label: text('imported.notUsed') },
 ];
 
 export const layoutKey = (layout: ImportedSet) => [layout.kind, ...layout.groups.map(group => group.id)].join(' ');
@@ -42,14 +42,14 @@ export function languageValue(setup: ImportSetup, options: readonly LanguageOpti
 export function layoutState(layout: ImportedSet): { readonly label: Phrase; readonly state: BadgeState } {
   switch (layout.state) {
     // Its notes come in as they are now. What is unsure stands beside the field.
-    case 'unsure': return layout.importable ? { label: text('state.ready'), state: 'positive' } : { label: text('anki.notSure'), state: 'warning' };
+    case 'unsure': return layout.importable ? { label: text('state.ready'), state: 'positive' } : { label: text('imported.notSure'), state: 'warning' };
     case 'ready': return { label: text('state.ready'), state: 'positive' };
-    case 'waiting': return { label: layout.setup.language ? text('anki.waitsFor', { language: layout.setup.language.name }) : text('anki.waitsForLanguage'), state: 'info' };
-    case 'left_out': return { label: text('anki.isLeftOut'), state: 'neutral' };
+    case 'waiting': return { label: layout.setup.language ? text('imported.waitsFor', { language: layout.setup.language.name }) : text('imported.waitsForLanguage'), state: 'info' };
+    case 'left_out': return { label: text('imported.isLeftOut'), state: 'neutral' };
   }
 }
 
-const partNames: Record<ColumnPart, Phrase> = { language: text('language.title'), word: text('card.word'), reading: text('card.reading'), meaning: text('knowledge.meaning'), sound: text('anki.sound'), sentence: text('anki.sentence'), picture: text('anki.picture') };
+const partNames: Record<ColumnPart, Phrase> = { language: text('language.title'), word: text('card.word'), reading: text('card.reading'), meaning: text('knowledge.meaning'), sound: text('imported.sound'), sentence: text('imported.sentence'), picture: text('imported.picture') };
 
 /** How many notes and decks there are, and what is unsure though the notes are taken in. */
 export function layoutSummary(layout: ImportedSet): Phrase {
@@ -57,7 +57,7 @@ export function layoutSummary(layout: ImportedSet): Phrase {
     ? layout.findings.filter(one => !one.sure).map(one => partNames[one.part]) : [];
   return text('facts.line', { facts: [text('anki.notes', { count: layout.rows }),
     ...layout.groups.length > 1 ? [text('anki.decks', { count: layout.groups.length })] : [],
-    ...unsure.length ? [text('anki.unsureParts', { parts: unsure })] : []] });
+    ...unsure.length ? [text('imported.unsureParts', { parts: unsure })] : []] });
 }
 
 /** Whether the learner can settle it by looking at this one choice. Too few notes make every part unsure alike, and a
@@ -75,11 +75,11 @@ export function doubtOf(layout: ImportedSet, part: ColumnPart | null, field?: st
   if (part) {
     const finding = layout.findings.find(one => one.part === part);
     if (!finding || !canSettle(finding)) return null;
-    return finding.reason === 'holds_more' ? text('anki.holdsMore') : text('anki.isThisRight');
+    return finding.reason === 'holds_more' ? text('imported.holdsMore') : text('imported.isThisRight');
   }
   const isFilled = field !== undefined && layout.examples.some(values => !!values[layout.columnNames.indexOf(field)]);
   const missing = layout.findings.find(one => canSettle(one) && one.part !== 'language' && layout.setup.columns[one.part] === null);
-  return isFilled && missing ? text('anki.isThisPart', { part: partNames[missing.part] }) : null;
+  return isFilled && missing ? text('imported.isThisPart', { part: partNames[missing.part] }) : null;
 }
 
 /** The values of a field in a few real notes, on one line. */

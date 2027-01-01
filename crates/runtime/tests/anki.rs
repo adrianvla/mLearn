@@ -2341,6 +2341,96 @@ fn a_column_of_pictures_is_read_as_one() {
     assert_eq!(layout["state"], "ready", "{layout}");
 }
 
+fn asked(runtime: &RuntimeExecutor, source: &Value) -> Value {
+    exchange(runtime, json!({"action": "imported_sets", "source": source}))["sets"].clone()
+}
+
+fn answered(runtime: &RuntimeExecutor, source: &Value, is_right: bool) -> Value {
+    let question = asked(runtime, source)["question"].clone();
+    let command = json!({"action": "answer_imported", "source": source, "kind": question["kind"],
+        "groups": question["groups"], "part": question["part"], "right": is_right});
+    exchange(runtime, command)["sets"].clone()
+}
+
+/// The sample would never show this note, and its question would make no sense without it.
+#[test]
+fn a_question_shows_the_note_that_raised_it_and_yes_settles_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    let (word, meaning) = (rows[1][0].clone(), rows[1][2].clone());
+    rows[1][0].push_str(DRAWING);
+    let made = deck(vec!["Word", "Reading", "Meaning"], rows);
+    let source = stage(&runtime, &made);
+    let sets = asked(&runtime, &source);
+    let question = &sets["question"];
+    assert_eq!(sets["questions"], 1, "{question}");
+    assert_eq!(question["part"], "word", "{question}");
+    assert_eq!(question["reason"], "holds_more", "{question}");
+    assert_eq!(question["value"], word, "{question}");
+    assert_eq!(question["rows"], made.notes.len(), "{question}");
+    assert!(question["card"].as_array().unwrap().contains(&json!(meaning)), "{question}");
+
+    let sets = answered(&runtime, &source, true);
+    assert_eq!((&sets["question"], &sets["questions"]), (&Value::Null, &json!(0)));
+    assert_eq!(sets["sets"][0]["importable"], true);
+}
+
+/// A column that was refused is never offered again for the same part, and whatever was said before
+/// stays said.
+#[test]
+fn no_offers_the_next_best_column_and_then_none() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    rows[1][0].push_str(DRAWING);
+    let source = stage(&runtime, &deck(vec!["Word", "Reading", "Meaning"], rows));
+    let mut offered = vec![asked(&runtime, &source)["sets"][0]["setup"]["columns"]["word"].clone()];
+    for _ in 0..4 {
+        let sets = answered(&runtime, &source, false);
+        if sets["question"]["part"] != "word" {
+            break;
+        }
+        offered.push(sets["sets"][0]["setup"]["columns"]["word"].clone());
+    }
+    assert_eq!(offered, ["Word", "Reading", "Meaning"]);
+    let set = asked(&runtime, &source)["sets"][0].clone();
+    assert_eq!(set["setup"]["columns"]["word"], Value::Null, "{set}");
+    assert_eq!(finding(&set, "word")["reason"], "chosen", "{set}");
+    assert_eq!(set["importable"], false, "{set}");
+}
+
+/// Once the word was refused, a package can take the other column for the text to learn without any
+/// doubt. The learner still has to hear of it.
+#[test]
+fn what_takes_the_place_of_a_refused_column_is_asked_about() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &[ENGLISH]);
+    let rows = anki_collections::english().into_iter().take(40);
+    let mut rows: Vec<Vec<String>> = rows.map(|row| vec![row[0].into(), row[2].into()]).collect();
+    rows[7][0].push_str(DRAWING);
+    let source = stage(&runtime, &deck(vec!["Front", "Back"], rows));
+    assert_eq!(asked(&runtime, &source)["question"]["part"], "word");
+    let sets = answered(&runtime, &source, false);
+    let set = &sets["sets"][0];
+    assert_eq!(set["setup"]["columns"]["word"], "Back", "{set}");
+    assert_eq!(finding(set, "word")["sure"], false, "{set}");
+    assert_eq!(sets["question"]["part"], "word", "{sets}");
+    assert_eq!(set["importable"], false, "{set}");
+
+    let sets = answered(&runtime, &source, false);
+    let set = &sets["sets"][0];
+    assert_eq!(set["setup"]["columns"]["word"], Value::Null, "{set}");
+    assert_eq!(finding(set, "word")["reason"], "chosen", "{set}");
+    assert_eq!(sets["question"]["part"], "meaning", "{sets}");
+    assert_eq!(set["importable"], false, "{set}");
+
+    // The text that is left was never confirmed, and another answer does not change that.
+    let sets = answered(&runtime, &source, false);
+    assert_eq!(sets["question"]["part"], "sentence", "{sets}");
+    assert_eq!(sets["sets"][0]["importable"], false, "{sets}");
+}
+
 /// The sentence was sure to hold the word. That does not say that somebody learns the sentence, also if
 /// nothing else is left.
 #[test]
@@ -2371,6 +2461,28 @@ fn without_its_word_a_card_teaches_nothing_until_the_learner_says_what() {
     let said = set_up(&runtime, &Value::Null, &asked, &asked["setup"]).remove(0);
     assert_eq!(finding(&said, "sentence")["reason"], "chosen", "{said}");
     assert_eq!(said["importable"], true, "{said}");
+}
+
+/// Three notes prove nothing, so the language is asked first. What was only unsure because of it is
+/// settled with the answer.
+#[test]
+fn the_language_is_asked_before_anything_else() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    rows.truncate(3);
+    let source = stage(&runtime, &deck(vec!["Word", "Reading", "Meaning"], rows));
+    let sets = asked(&runtime, &source);
+    assert_eq!(sets["question"]["part"], "language", "{sets}");
+    assert_eq!(sets["question"]["language"]["packageId"], JAPANESE, "{sets}");
+    assert_eq!(sets["questions"], 1, "{sets}");
+    let mut left = 0;
+    while !asked(&runtime, &source)["question"].is_null() {
+        answered(&runtime, &source, true);
+        left += 1;
+        assert!(left < 5, "it never ends");
+    }
+    assert_eq!(asked(&runtime, &source)["sets"][0]["importable"], true);
 }
 
 /// What the learner has in Anki is theirs. mLearn only ever adds notes of its own.

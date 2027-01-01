@@ -1,6 +1,6 @@
 import type {
   ColumnPart, ColumnFinding, ImportedSet, ImportedSets, AnkiPeer, ColumnReason, AnkiSettings, ImportSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
-  ExchangeTally, ImportedReview, MaterialId, MaterialOrigin, Request, Response,
+  ExchangeTally, ImportedReview, ImportQuestion, MaterialId, MaterialOrigin, Request, Response,
 } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 
@@ -50,8 +50,13 @@ const isSet = (v: unknown): v is ImportedSet =>
   && list(v.columnNames, 256, name) && uint(v.rows) && isSetup(v.setup) && list(v.findings, parts.length, isFinding) && v.findings.length === parts.length
   && states.includes(v.state as string) && typeof v.importable === 'boolean'
   && list(v.examples, 3, row => list(row, 256, value => text(value, 256)));
+const isQuestion = (v: unknown): v is ImportQuestion =>
+  object(v) && text(v.kind, 32) && list(v.groups, 1000, g => text(g, 32)) && v.groups.length > 0 && uint(v.rows)
+  && parts.includes(v.part as string) && partReasons.includes(v.reason as string)
+  && optional(v.language, l => object(l) && optional(l.packageId, name) && name(l.name))
+  && text(v.value, 256) && optional(v.word, w => text(w, 256)) && list(v.card, 256, value => text(value, 256));
 const isSets = (v: unknown): v is ImportedSets =>
-  object(v) && optional(v.source, s => text(s, 64)) && list(v.sets, 1000, isSet) && uint(v.left)
+  object(v) && optional(v.question, isQuestion) && uint(v.questions) && optional(v.source, s => text(s, 64)) && list(v.sets, 1000, isSet) && uint(v.left)
   && uint(v.read) && uint(v.total) && v.read <= v.total;
 const isPeer = (v: unknown): v is AnkiPeer => {
   if (!object(v)) return false;
@@ -98,6 +103,8 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
   }
   return {
     inspectExchange: async (path: string) => (await read({ action: 'inspect', path }, 'preview')).preview,
+    /** What was said about a file when it was staged. */
+    stagedExchange: async (source: string, signal?: AbortSignal) => (await read({ action: 'staged', source }, 'preview', signal)).preview,
     importExchange: async (source: string, packageId: string, offset: number) =>
       (await read({ action: 'import', source, packageId, offset }, 'progress')).progress,
     releaseExchange: async (source: string) => { await read({ action: 'release', source }, 'released'); },
@@ -123,6 +130,8 @@ export function createExchangeClient(request: (request: Request, signal?: AbortS
     },
     setUpImported: async (source: string | null, set: ImportedSet, setup: ImportSetup) =>
       (await read({ action: 'set_up_imported', source, kind: set.kind, groups: set.groups.map(group => group.id), setup }, 'imported_sets')).sets,
+    answerImported: async (source: string, { kind, groups, part }: ImportQuestion, right: boolean) =>
+      (await read({ action: 'answer_imported', source, kind, groups, part, right }, 'imported_sets')).sets,
     /** From now on each group of this set is one by itself. */
     splitImported: async (source: string | null, set: ImportedSet) =>
       (await read({ action: 'split_imported', source, kind: set.kind, groups: set.groups.map(group => group.id) }, 'imported_sets')).sets,

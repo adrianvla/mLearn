@@ -24,6 +24,7 @@ mod document_projection;
 mod document_recovery;
 mod document_transport;
 mod exchange;
+mod files;
 mod exchange_anki;
 mod exchange_archive;
 mod exchange_export;

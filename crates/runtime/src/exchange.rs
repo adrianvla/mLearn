@@ -14,13 +14,14 @@ use crate::{
     execution::Failure,
     guest_gate::GuestGate,
     imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
-    imported::recognize::Readers,
+    imported::questions,
+    imported::recognize::{Readers, Refused},
     imported::work::{Worked, Worker},
 };
 use mlearn_core::{
-    AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
-    ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExchangeTally,
-    ImportColumns, ImportSetup, ImportedSets, MaterialId, MaterialOrigin, Response,
+    AnkiPeer, AnkiSent, AnkiStatus, ColumnPart, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat,
+    ExchangeGroup, ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult,
+    ExchangeTally, ImportColumns, ImportSetup, ImportedSets, MaterialId, MaterialOrigin, Response,
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{
@@ -58,6 +59,7 @@ enum Contents {
 
 struct Staged {
     id: String,
+    preview: ExchangePreview,
     contents: Contents,
 }
 
@@ -82,6 +84,19 @@ fn storage(error: mlearn_storage::StorageError) -> Failure {
 
 pub(crate) fn peer_failure(error: PeerError) -> Failure {
     Failure::Protocol("anki_unavailable", error.reason().into())
+}
+
+/// What is said about a source before anything in it was counted.
+fn empty_preview(source: &str, format: ExchangeFormat, title: String) -> ExchangePreview {
+    ExchangePreview {
+        source: source.to_owned(),
+        format,
+        title,
+        groups: Vec::new(),
+        media: 0,
+        reviews: 0,
+        issues: Vec::new(),
+    }
 }
 
 fn stale() -> Failure {
@@ -126,6 +141,10 @@ fn keys(kind: &str, groups: &[String]) -> Result<Vec<LayoutKey>, Failure> {
 /// What the learner says about how the notes of some decks are read.
 enum Decision {
     Setup(ImportSetup),
+    Answer {
+        part: ColumnPart,
+        is_right: bool,
+    },
     /// Each deck is shown by itself.
     Split,
 }
@@ -138,6 +157,7 @@ impl Decision {
         samples: &Samples,
         layouts: &mut Layouts,
         keys: &[LayoutKey],
+        refused: &BTreeMap<LayoutKey, Refused>,
     ) -> Result<(), Failure> {
         let mut before: Vec<(Layout, Vec<LayoutKey>)> = Vec::new();
         for key in keys {
@@ -153,6 +173,13 @@ impl Decision {
                     let kind = source.get(keys[0].kind);
                     let group = layouts::group(&kind, &samples.of(&keys).1);
                     layouts::choose(readers, &group, &layout, wanted.clone())?
+                }
+                Self::Answer { part, is_right } => {
+                    let kind = source.get(keys[0].kind);
+                    let mut group = layouts::group(&kind, &samples.of(&keys).1);
+                    let all = keys.iter().filter_map(|key| refused.get(key));
+                    group.refused = all.flatten().cloned().collect();
+                    questions::answer(readers, &group, &layout, *part, *is_right)?
                 }
                 Self::Split => layout.split(),
             };
@@ -301,6 +328,13 @@ impl ExchangeOwner {
             ExchangeCommand::Inspect { path } => ExchangeResult::Preview {
                 preview: self.inspect(runtime, &path)?,
             },
+            ExchangeCommand::Staged { source } => {
+                let staged = held(&self.staged)?;
+                let staged = staged.as_ref().filter(|staged| staged.id == source);
+                ExchangeResult::Preview {
+                    preview: staged.ok_or_else(stale)?.preview.clone(),
+                }
+            }
             ExchangeCommand::Import {
                 source,
                 package_id,
@@ -360,6 +394,22 @@ impl ExchangeOwner {
                     sets: self.layouts(runtime, gate, source)?,
                 }
             }
+            ExchangeCommand::AnswerImported {
+                source,
+                kind,
+                groups,
+                part,
+                right,
+            } => {
+                let said = Decision::Answer {
+                    part,
+                    is_right: right,
+                };
+                self.decide(runtime, gate, Some(&source), &keys(&kind, &groups)?, said)?;
+                ExchangeResult::ImportedSets {
+                    sets: self.layouts(runtime, gate, Some(source))?,
+                }
+            }
             ExchangeCommand::SplitImported {
                 source,
                 kind,
@@ -401,18 +451,9 @@ impl ExchangeOwner {
         let directory = tempfile::tempdir_in(&root).map_err(io)?;
         let mut source = Source::open(path)?;
         let mut issues = Issues::default();
-        let mut preview = ExchangePreview {
-            source: id.clone(),
-            format: ExchangeFormat::Anki,
-            title: path
-                .file_stem()
-                .map(|name| name.to_string_lossy().chars().take(128).collect())
-                .unwrap_or_default(),
-            groups: Vec::new(),
-            media: 0,
-            reviews: 0,
-            issues: Vec::new(),
-        };
+        let title = path.file_stem().map(|name| name.to_string_lossy());
+        let title = title.map(|name| name.chars().take(128).collect());
+        let mut preview = empty_preview(&id, ExchangeFormat::Anki, title.unwrap_or_default());
         let contents = if exchange_archive::is_archive(&mut source) {
             let items = exchange_archive::read(&mut source, directory.path(), &mut issues)?;
             preview.format = ExchangeFormat::MlearnArchive;
@@ -431,7 +472,11 @@ impl ExchangeOwner {
             return Err(rejected("This file is not a supported export"));
         };
         preview.issues = issues.into_list();
-        *held(&self.staged)? = Some(Staged { id, contents });
+        *held(&self.staged)? = Some(Staged {
+            id,
+            preview: preview.clone(),
+            contents,
+        });
         Ok(preview)
     }
 
@@ -494,6 +539,7 @@ impl ExchangeOwner {
             let anki = StagedAnki::peer(done.peer, done.source, directory);
             progress.source = Some(id.clone());
             *held(&self.staged)? = Some(Staged {
+                preview: empty_preview(&id, ExchangeFormat::Anki, String::new()),
                 id,
                 contents: Contents::Anki(Box::new(anki)),
             });
@@ -516,7 +562,11 @@ impl ExchangeOwner {
             let (read, total) = samples.read(found.or(anki.begun.as_ref()).ok_or_else(stale)?);
             let kinds = anki_rows::kinds(&anki.source);
             let sets = found.map(|found| layouts::view(&readers, &kinds, &samples, found));
+            let asked = found.map(|found| questions::next(&readers, &kinds, &samples, found));
+            let (question, questions) = asked.unwrap_or_default();
             return Ok(ImportedSets {
+                question,
+                questions,
                 sets: sets.transpose()?.unwrap_or_default(),
                 read: read as u32,
                 total: total as u32,
@@ -532,6 +582,8 @@ impl ExchangeOwner {
         let left = self.background.left(&worker, &layouts, &names.kinds)?;
         let learner = lock(runtime)?.learner.learner.clone();
         Ok(ImportedSets {
+            question: None,
+            questions: 0,
             source,
             read: total as u32,
             total: total as u32,
@@ -554,12 +606,26 @@ impl ExchangeOwner {
             let anki = anki_of(&mut staged, id)?;
             let samples = anki.find(runtime, &readers, None)?;
             let layouts = anki.layouts.as_mut().ok_or_else(stale)?;
+            if let Decision::Answer {
+                part,
+                is_right: false,
+            } = &said
+            {
+                for key in keys {
+                    let setup = &layouts.get(key).ok_or_else(unknown)?.setup;
+                    if let Some(Some(column)) = layouts::field(setup, *part) {
+                        let refused = anki.refused.entry(*key).or_default();
+                        refused.insert((*part, column.clone()));
+                    }
+                }
+            }
             said.take(
                 &readers,
                 &anki_rows::kinds(&anki.source),
                 &samples,
                 layouts,
                 keys,
+                &anki.refused,
             )?;
             anki.decided.extend(keys);
             return Ok(());
@@ -571,7 +637,14 @@ impl ExchangeOwner {
             anki_rows::kinds(&names),
             anki_rows::kept(runtime, &names, true)?,
         );
-        said.take(&readers, &kinds, &samples, &mut layouts, keys)?;
+        said.take(
+            &readers,
+            &kinds,
+            &samples,
+            &mut layouts,
+            keys,
+            &BTreeMap::new(),
+        )?;
         layouts::doubt_markup(&kinds, &samples, &mut layouts);
         let decided = keys.iter().copied().collect();
         lock(runtime)?.save_anki_layouts(&layouts, &decided)

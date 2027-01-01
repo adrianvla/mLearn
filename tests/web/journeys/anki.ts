@@ -58,6 +58,42 @@ export async function fakeAnki() {
     close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
 }
 
+/** Every set of cards with every column, one press away from the plain question. */
+export async function openAdvanced(page: Page) {
+  await page.getByTestId('staged-cards').getByRole('button', { name: 'Advanced', exact: true }).click({ timeout: 60_000 });
+}
+
+/** Drops files on the window, as the desktop host reports it. Call it before the page is opened, then drop. */
+export async function dropper(page: Page, url: string) {
+  let handler: number | null = null;
+  // Another page registers anew. Going on within the app is no such request.
+  page.on('request', request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) handler = null; });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', { value: { unregisterListener(_event: string, id: number) {
+      Reflect.get(window, '__TAURI_INTERNALS__').unregisterCallback(id);
+    } } });
+  });
+  // The window registers for entering and moving before it registers for dropping, one after the other.
+  await page.route(`${url}/invoke`, async route => {
+    const { command, args } = route.request().postDataJSON() ?? {};
+    if (command === 'plugin:event|unlisten') {
+      if (args.eventId === handler) handler = null;
+      return route.fulfill({ json: { value: null } });
+    }
+    if (command !== 'plugin:event|listen') return route.fallback();
+    if (args.event === 'tauri://drag-drop') handler = args.handler;
+    await route.fulfill({ json: { value: args.handler } });
+  });
+  return async (...paths: string[]) => {
+    await expect.poll(() => handler).not.toBeNull();
+    await page.evaluate(({ handler, paths }) => {
+      const callback = Reflect.get(window, `_${handler}`);
+      if (typeof callback !== 'function') throw new Error('Nobody takes dropped files');
+      callback({ event: 'tauri://drag-drop', id: handler, payload: { paths, position: { x: 0, y: 0 } } });
+    }, { handler, paths });
+  };
+}
+
 /** What the learner does with a note type that nobody can be sure about: its language, each field, and that it is right. */
 export async function setUp(page: Page, list: Locator, name: string, language: string, fields: Record<string, string>) {
   const type = list.getByTestId('imported-set').filter({ hasText: name });
@@ -137,7 +173,7 @@ export async function ankiPackage(work: string, file: string) {
 
 /** One note type in several decks, as Anki exports it. */
 export async function decksOf(directory: string, decks: Record<string, readonly (readonly [string, string])[]>) {
-  const collection = path.join(directory, 'collection.anki2'), file = path.join(directory, 'Decks.apkg');
+  const collection = path.join(directory, 'collection.anki2'), file = path.join(directory, 'Words.apkg');
   const db = new DatabaseSync(collection);
   db.exec(`CREATE TABLE col(models TEXT, decks TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
     CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER, did INTEGER, odid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);

@@ -18,7 +18,7 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-const MANIFEST: &str = "mlearn-backup.json";
+pub(crate) const MANIFEST: &str = "mlearn-backup.json";
 const FORMAT: &str = "mlearn-backup";
 const VERSION: u32 = 1;
 const MANIFEST_BYTES: u64 = 64 * 1024 * 1024;

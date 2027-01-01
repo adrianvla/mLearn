@@ -201,6 +201,9 @@ pub enum Response {
     Snapshot {
         snapshot: Snapshot,
     },
+    FileKind {
+        kind: crate::FileKind,
+    },
     Sources {
         sources: Vec<SourceRecord>,
     },

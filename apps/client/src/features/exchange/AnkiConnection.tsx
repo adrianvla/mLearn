@@ -12,6 +12,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { Failure } from '../failure';
 import { ImportedSetups } from './ImportedSetups';
+import { StagedCards } from './StagedCards';
 import { IssueList } from './IssueList';
 import { exchangeFailure, peerMessage } from './copy';
 import type { LanguageOption } from '../linguistic';
@@ -150,9 +151,9 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
       <Button label={text('anki.get')} variant="secondary" busy={busy === 'pull'} disabled={!canRead} onPress={() => void pull()}
         accessibilityHint={canRead ? undefined : unready} />
     </SettingRow>
-    {pulled?.source ? <ImportedSetups key={pulled.source} client={client} source={pulled.source} packages={packages}
+    {pulled?.source ? <StagedCards key={pulled.source} client={client} source={pulled.source} packages={packages}
       onImported={() => { setImported(value => value + 1); void check(); }} />
-      : <ImportedSetups key={`${imported} ${taken}`} client={client} source={null} packages={packages} />}
+      : <ImportedSetups key={`${imported} ${taken}`} client={client} packages={packages} />}
     <SettingRow label={text('anki.sendTitle')} description={sent || error?.target === 'send' || sendReason ? <>
       {sendReason ? <Text variant="detail" muted>{sendReason}</Text> : null}
       {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{text('exchange.sent', { count: sent.sent })}</Text> : null}

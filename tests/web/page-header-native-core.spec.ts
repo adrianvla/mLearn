@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, installPackage, test } from './journeys/fixture';
-import { ankiPackage, pickThrough } from './journeys/anki';
+import { ankiPackage, openAdvanced, pickThrough } from './journeys/anki';
 
 const box = async (target: Locator) => (await target.boundingBox())!;
 const middle = ({ y, height }: { readonly y: number; readonly height: number }) => y + height / 2;
@@ -32,6 +32,7 @@ for (const width of [390, 1280]) {
       await pickThrough(page, nativeCore.url, picks);
       await page.goto('/settings?section=data');
       await button(page, 'Choose file to import').click();
+      await openAdvanced(page);
       const type = page.getByTestId('imported-set').first();
       const [state, show] = [type.getByTestId('imported-set-state').locator(':scope > *'), type.getByRole('button', { name: /^(Show|Hide) / })];
       await expect(show).toBeVisible();

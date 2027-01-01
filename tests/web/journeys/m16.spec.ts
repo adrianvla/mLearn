@@ -6,7 +6,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { test, expect, installPackage } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
-import { ankiPackage, fakeAnki, pickThrough, setUp, zip } from './anki';
+import { ankiPackage, fakeAnki, openAdvanced, pickThrough, setUp, zip } from './anki';
 
 /** An mLearn archive with one item of a language package that is not installed. */
 const foreignArchive = () => zip({ 'mlearn-exchange.json': Buffer.from(JSON.stringify({ format: 'mlearn-exchange', version: 1,
@@ -38,6 +38,9 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await choose.click();
     const preview = page.getByTestId('exchange-preview');
     await expect(preview.getByText('Anki · 2 media files · 2 past reviews', { exact: true })).toBeVisible();
+    // What is asked first is plain: one of these cards, and its language.
+    await expect(preview.getByTestId('card-question')).toContainText('Which language are you learning with this card?', { timeout: 60_000 });
+    await openAdvanced(page);
     const types = preview.getByTestId('imported-set');
     await expect(types).toHaveCount(1);
     await expect(types).toContainText('2 notes');
@@ -54,7 +57,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
 
     // Say what the fields are, and import the notes.
     await setUp(page, preview, 'Basic', 'English', { Front: 'Word', Back: 'Meaning' });
-    await preview.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await preview.getByRole('button', { name: 'Add 2 cards', exact: true }).click();
     await expect(preview.getByText('2 added · 0 already here · 2 past reviews kept', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.screenshot({ path: info.outputPath('m16-import.png') });
 
@@ -89,9 +92,10 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     // Rerun the same import: nothing is duplicated, and what the learner said stays.
     await page.goto('/settings?section=import');
     await choose.click();
+    await openAdvanced(page);
     // The setup is remembered.
     await expect(types.getByTestId('imported-set-state')).toHaveText('Ready');
-    await preview.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await preview.getByRole('button', { name: 'Add 2 cards', exact: true }).click();
     await expect(preview.getByText('0 added · 2 already here', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.goto(`/reader?id=${sourceText.source.id}`);
     await expect(word).toHaveAccessibleName(/^river: known$/i);
@@ -104,7 +108,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     picks.source = picks.destination;
     await choose.click();
     await expect(preview.getByText(/^Anki · 2 media files\b/)).toBeVisible();
-    await preview.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await preview.getByRole('button', { name: 'Add 2 cards', exact: true }).click();
     await expect(preview.getByText('0 added · 2 already here', { exact: true })).toBeVisible({ timeout: 60_000 });
 
     // The same round trip as an mLearn archive, whose items name their language package.
@@ -140,9 +144,10 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await pick('Send as note type', 'Basic');
     await page.getByRole('button', { name: 'Save Anki settings', exact: true }).click();
     const get = page.getByRole('button', { name: 'Get notes', exact: true });
-    const live = page.getByTestId('imported-sets').last();
+    const live = page.getByTestId('staged-cards').last();
     await expect(get).toBeEnabled();
     await get.click();
+    await openAdvanced(page);
     // The file was about another deck, so this one is asked about, with what was said there filled in.
     const basic = live.getByTestId('imported-set').filter({ hasText: 'Basic' });
     await expect(basic.getByTestId('imported-set-state')).toHaveText('Not sure');
@@ -154,7 +159,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(cloze.getByTestId('imported-set-state')).toHaveText('Not sure');
     await cloze.getByRole('button', { name: /^Leave out/ }).click();
     await expect(cloze.getByTestId('imported-set-state')).toHaveText('Left out');
-    await live.getByRole('button', { name: 'Import 1 note', exact: true }).click();
+    await live.getByRole('button', { name: 'Add 1 card', exact: true }).click();
     await expect(live.getByText('1 added · 0 already here · 1 past reviews kept', { exact: true })).toBeVisible({ timeout: 60_000 });
     // Only what was made here is sent. What came from Anki would be there twice.
     await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase: 'pebble', meaning: 'a small round stone' }));
@@ -162,7 +167,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(page.getByText('1 sent', { exact: true })).toBeVisible({ timeout: 60_000 });
     expect(anki.added.map(fields => (fields as { Front: string }).Front)).toEqual(['pebble']);
     await get.click();
-    await live.getByRole('button', { name: 'Import 1 note', exact: true }).click();
+    await live.getByRole('button', { name: 'Add 1 card', exact: true }).click();
     await expect(live.getByText('0 added · 1 already here', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.screenshot({ path: info.outputPath('m16-anki.png') });
 
@@ -203,6 +208,7 @@ test('M16 a change of a note type that is not saved says so where it was made, a
     });
     await page.goto('/settings?section=import');
     await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
+    await openAdvanced(page);
     const type = page.getByTestId('exchange-preview').getByTestId('imported-set');
     const alert = type.getByRole('alert'), retry = type.getByRole('button', { name: 'Retry', exact: true });
     const near = async (control: import('@playwright/test').Locator) => {

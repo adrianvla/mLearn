@@ -93,7 +93,7 @@ impl Runtime {
     }
     pub fn source_media_path(&self, id: &str) -> Result<PathBuf, String> {
         let source = self.source_record(id)?;
-        local(&source.media_path, &["mp4", "mov", "m4v", "webm", "mkv"])
+        local(&source.media_path, &crate::files::VIDEOS)
     }
     /// Reads canonical admitted SQLite records without retaining the execution owner.
     pub fn media_source_reader(
@@ -106,7 +106,7 @@ impl Runtime {
             .map_err(|e| e.to_string())?;
         Ok(move |id: &str| {
             let source = reader.source(id).map_err(|e| e.to_string())?;
-            local(&source.media_path, &["mp4", "mov", "m4v", "webm", "mkv"])
+            local(&source.media_path, &crate::files::VIDEOS)
         })
     }
     pub(super) fn window(&self, source: SourceRecord, time: u32) -> Result<SourceWindow, String> {
@@ -220,7 +220,7 @@ impl Runtime {
                     .collect(),
             }),
             Request::OpenSource { path, package_id } => {
-                let path = local(&path, &["mp4", "mov", "m4v", "webm", "mkv"])?;
+                let path = local(&path, &crate::files::VIDEOS)?;
                 let media_revision = hash(&path, &self.cancellation, epoch)?;
                 let id = format!("video-{media_revision}");
                 let old = self

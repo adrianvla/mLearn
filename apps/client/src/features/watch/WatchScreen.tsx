@@ -660,18 +660,8 @@ function WatchWorkspace() {
             return;
         let active = true;
         let stop: (() => void) | undefined;
-        host.media.subscribeDrop(paths => {
-            if (!active || busy)
-                return;
-            if (paths.length !== 1) {
-                setError({ message: text('watch.dropOne'), detail: null });
-                return;
-            }
-            const path = paths[0];
-            if (/\.(srt|vtt|ass|ssa)$/i.test(path)) {
-                void attach(path);
-                return;
-            }
+        function replaceWith(path: string) {
+            if (!host.available || !window) return;
             setBusy(true);
             setError(null);
             const owner = focused.current;
@@ -698,6 +688,20 @@ function WatchWorkspace() {
                     setBusy(false);
                 }
             })();
+        }
+        host.media.subscribeDrop(paths => {
+            if (!active || busy)
+                return;
+            void host.client.whatIs(paths).then(kind => {
+                if (!active) return;
+                switch (kind) {
+                    case 'subtitles': return void attach(paths[0]);
+                    case 'video': return replaceWith(paths[0]);
+                    // What belongs elsewhere does not take the film away.
+                    case 'document': case 'images': case 'cards': case 'archive': case 'backup': case 'several': case 'unknown':
+                        setError({ message: text('watch.dropOne'), detail: null });
+                }
+            }, (cause: unknown) => { if (active) setError(failure(cause, text('source.notOpened'))); });
         }).then(unsubscribe => {
             if (active)
                 stop = unsubscribe;

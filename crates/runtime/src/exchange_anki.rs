@@ -7,6 +7,7 @@ use crate::{
     exchange_source::{Issues, Source, StagedMedia, io, media_kind, rejected},
     execution::Failure,
     imported::layouts::{Layouts, Samples},
+    imported::recognize::Refused,
 };
 use mlearn_core::{EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason};
 use mlearn_storage::{
@@ -47,6 +48,8 @@ pub(crate) struct StagedAnki {
     pub begun: Option<Layouts>,
     /// What the learner said about these notes since they were staged. It holds once they are taken in.
     pub decided: BTreeSet<LayoutKey>,
+    /// What the learner said that a column is not. It only steers what is asked next.
+    pub refused: BTreeMap<LayoutKey, Refused>,
     files: Files,
     /// Holds the files of the notes that are just taken in, and is removed with this.
     directory: TempDir,
@@ -143,6 +146,7 @@ impl StagedAnki {
             layouts: None,
             begun: None,
             decided: BTreeSet::new(),
+            refused: BTreeMap::new(),
             files: Files::Package {
                 source: Box::new(source),
                 names,
@@ -160,6 +164,7 @@ impl StagedAnki {
             layouts: None,
             begun: None,
             decided: BTreeSet::new(),
+            refused: BTreeMap::new(),
             files: Files::Peer(peer),
             directory,
             counter: 0,

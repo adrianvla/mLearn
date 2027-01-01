@@ -2,7 +2,7 @@ use crate::{
     document_projection::{DocumentProjection, number, project},
     document_recovery::DocumentJournal,
     execution::{Cancellation, Failure},
-    source_file,
+    files, source_file,
 };
 use mlearn_core::{
     DocumentAppearance, DocumentBlock, DocumentFormat, DocumentImage, DocumentNavigation,
@@ -94,13 +94,8 @@ pub(super) fn prepare_images(
                 if !entry.file_type().map_err(io_error)?.is_file() {
                     continue;
                 }
-                let extension = entry
-                    .path()
-                    .extension()
-                    .and_then(|v| v.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if ["png", "jpg", "jpeg", "gif", "webp"].contains(&extension.as_str()) {
+                let extension = files::extension(&entry.path());
+                if files::PICTURES.contains(&extension.as_str()) {
                     paths.push(entry.path());
                     if paths.len() > 128 {
                         return Err(Failure::Operation(

@@ -60,6 +60,9 @@ impl Runtime {
             Request::Backup { .. } => Err(Failure::Operation(
                 "Backup requires the shared native executor".into(),
             )),
+            Request::WhatIs { .. } => Err(Failure::Operation(
+                "Files are looked at by the shared native executor".into(),
+            )),
             Request::Exchange { .. } => Err(Failure::Operation(
                 "Exchange requires the shared native executor".into(),
             )),

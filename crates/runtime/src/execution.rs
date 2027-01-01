@@ -444,6 +444,11 @@ impl RuntimeExecutor {
             Request::Backup { command } => {
                 return self.backup.execute(&self.runtime, &self.exchange, command);
             }
+            Request::WhatIs { paths } => {
+                return Ok(Response::FileKind {
+                    kind: crate::files::what_is(&paths),
+                });
+            }
             Request::Exchange { command } => {
                 let result = self.exchange.execute(&self.runtime, &self.guest, command);
                 self.exchange.wake(&self.runtime);
@@ -621,6 +626,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::Speech { .. }
         | Request::WatchTogether { .. }
         | Request::Exchange { .. }
+        | Request::WhatIs { .. }
         | Request::Backup { .. } => false,
         Request::Conversation { command } => matches!(
             command,

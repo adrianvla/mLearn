@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { selectionAction } from './collection-actions';
-import { decksOf, pickThrough } from './journeys/anki';
+import { decksOf, openAdvanced, pickThrough } from './journeys/anki';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 // Invented for this test: traditional shapes, which no system draws unless it is told to.
@@ -502,6 +502,7 @@ async function chooseFile(page: Page) {
   await page.goto('/settings?section=import');
   await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
   const list = page.getByTestId('exchange-preview');
+  await openAdvanced(page);
   await expect(list.getByTestId('imported-set').first()).toBeVisible({ timeout: 60_000 });
   return (deck: string) => list.getByTestId('imported-set').filter({ hasText: deck });
 }
@@ -568,6 +569,8 @@ test('the list of note types says once that this device has no font, and only fo
       await expect(notice).toHaveCount(1);
       await deck(name).getByRole('button', { name: /^Hide/ }).click();
     }
+    await expect(notice, 'the card that is asked about').toHaveCount(1);
+    for (let left = 2; left; left--) await page.getByRole('button', { name: 'Leave these cards out', exact: true }).click();
     await expect(notice, 'no example is on the screen').toHaveCount(0);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
@@ -588,7 +591,7 @@ test('an imported card has the shapes of its language in Material, Vocabulary, I
       await type.getByRole('button', { name: /is right$/ }).click();
       await expect(type.getByTestId('imported-set-state')).toHaveText('Ready');
     }
-    await page.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add 2 cards', exact: true }).click();
     await expect(page.getByText(/^2 added/)).toBeVisible({ timeout: 60_000 });
 
     await page.goto('/materials');

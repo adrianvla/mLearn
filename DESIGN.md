@@ -829,9 +829,18 @@ is read in, unless the picture names its own.
 - **Home and Plan** share one panel with the next step.
 - **Getting ready** is a muted line in the place of the answer, never a spinner and never an alert.
 
+## Bringing in cards, 2027-01-01
+
+- It starts on Home, or where a file is dropped, and has a page of its own (`/cards`). Settings, Data takes the
+  same files with the same questions (`features/exchange/StagedCards.tsx`).
+- What recognition only guesses is one question at a time, under one real card: the one that raised the doubt.
+  Yes settles it, No offers the next best. The page says nothing of decks, note types, fields or states.
+- Advanced is one press away and shows every set with every column. There the words of the other app are allowed.
+- Cards that wait or were left out are counted, with what brings them in.
+
 ## How notes from Anki are read, 2026-12-27
 
-- Settings, Data. One list serves a file, a running Anki and the notes that are already here
+- Settings, Data, and Advanced while cards come in. One list serves a file, a running Anki and the notes that are already here
   (`features/exchange/ImportedSetups.tsx`). Each note type is a `SettingRow` with its count and a
   `Badge`: Check this, Ready, Waits for a language, Left out. What has to be checked comes first and
   is open; the rest is one line. With more than three to check, all of them are closed.

@@ -36,6 +36,7 @@ async function mount(contents: string) {
           export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
           export const LanguageScope = ({ children }) => children;
           export const WritingNotice = () => null;
+          export const useWritingOf = () => () => null;
           export const forgetLanguages = () => {};` }));
         builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|@mlearn\/ui\/.*)$/ }, args => ({ path: args.path, namespace: 'presentation' }));
@@ -43,6 +44,7 @@ async function mount(contents: string) {
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             export const View = ({ children }) => <div>{children}</div>;
+            export const Panel = View;
             export const Platform = { OS: 'web' };
             export const StyleSheet = { create: () => ({}) };
             ${failureNoticeStub}
@@ -202,7 +204,7 @@ test('anki: why the connection failed and what stays usable is visible without h
     const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
-      importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+      importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
@@ -217,20 +219,20 @@ test('anki: why the connection failed and what stays usable is visible without h
   } finally { await close(); }
 });
 
-test('note types that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
+test('cards that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
   for (const [code, message, retries] of [
-    ['operation_failed', 'The note types couldn’t be read.', 1],
+    ['operation_failed', 'The cards couldn’t be read.', 1],
     ['exchange_stale', 'The file changed since it was checked. Choose it again.', 0],
   ] as const) {
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
-      import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
+      import { StagedCards } from './apps/client/src/features/exchange/StagedCards';
       const client = { importedSets: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
-      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source="file" packages={[]} />);
+      createRoot(document.getElementById('root')).render(<StagedCards client={client} source="file" packages={[]} />);
     `);
     try {
       await expect(page.getByRole('alert')).toContainText(message);
-      await expect(page.getByRole('button', { name: 'Retry reading note types', exact: true })).toHaveCount(retries);
+      await expect(page.getByRole('button', { name: 'Retry reading the cards', exact: true })).toHaveCount(retries);
       assert.deepEqual(errors, []);
     } finally { await close(); }
   }
@@ -318,10 +320,10 @@ test('what goes on by itself is followed past a read that failed, and nobody has
       import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
       const kind = { from: 'anki', kind: '1', name: 'Basic', groups: [{ id: '1', name: 'Words' }], columnNames: ['Front'], rows: 2, findings: [],
         setup: { leftOut: true, language: null, columns: {} }, state: 'left_out', importable: false, examples: [] };
-      const left = left => ({ source: null, sets: [kind], read: 2, total: 2, left });
+      const left = left => ({ source: null, question: null, questions: 0, sets: [kind], read: 2, total: 2, left });
       const now = { going: () => left(2), failed: () => { throw new Error('lost'); }, done: () => left(1) };
       const client = { nextChange, availablePackages: async () => [], importedSets: async () => now[window.now]() };
-      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source={null} packages={[]} />);` },
+      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} packages={[]} />);` },
   ];
   for (const { name, going, failed, done, source } of pages) {
     const { page, errors, close } = await mount(`window.now = 'going';${goesOn}${source}`);
@@ -353,7 +355,7 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
-        importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+        importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },

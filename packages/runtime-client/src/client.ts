@@ -1,6 +1,6 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
 import { RESPONSE_BYTES, SPEECH_MESSAGE_BYTES } from '@mlearn/contracts';
-import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, MeetingReport, TapKind, MetItem } from '@mlearn/contracts';
+import type { FileKind, Candidate, DeviceCommand, DeviceStatus, Shown, Tap, MeetingReport, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -64,6 +64,10 @@ function waitsForNetwork(command: Request): boolean {
   return command.type === 'available_packages'
     || command.type === 'managed' && (command.action.kind === 'connect' || command.action.kind === 'sync');
 }
+
+const fileKinds = Object.keys({
+  video: true, subtitles: true, document: true, images: true, cards: true, archive: true, backup: true, several: true, unknown: true,
+} satisfies Record<FileKind, true>) as FileKind[];
 
 export function createRuntimeClient(transport: Transport) {
   let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
@@ -323,6 +327,8 @@ export function createRuntimeClient(transport: Transport) {
     },
     async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
     async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    /** What the learner chose or dropped. Every way in asks this and nothing else decides it. */
+    async whatIs(paths:readonly string[]):Promise<FileKind>{const r=await request({type:'what_is',paths:[...paths]});if(r===null||typeof r!=='object'||!('type' in r)||r.type!=='file_kind'||!('kind' in r)||!fileKinds.includes(r.kind as FileKind))throw new RuntimeError('protocol','Malformed file kind.');return r.kind as FileKind;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},

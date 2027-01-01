@@ -1,14 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { text } from '@mlearn/texts';
+import { text, type Phrase } from '@mlearn/texts';
 import { useRuntime, type ExternalCaptureKind } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
 
-type ImportKind = 'video' | 'document' | 'images' | 'folder' | ExternalCaptureKind;
+type ImportKind = 'video' | 'document' | 'images' | 'folder' | 'cards' | 'dropped' | ExternalCaptureKind;
 
-/** Own picker/staging/session lifetimes for Home drops and source entry screens. */
-export function useSourceImport(packageId: string) {
+/**
+ * Every way in for a file, chosen or dropped: what it is, where it opens, and who lets go of it.
+ * `onStaged` keeps cards on the screen that asks; otherwise they get a screen of their own.
+ */
+export function useSourceImport(packageId: string, { onStaged }: { readonly onStaged?: (source: string) => void } = {}) {
   const host = useRuntime();
   const router = useRouter();
   const busyRef = useRef(false);
@@ -31,10 +34,6 @@ export function useSourceImport(packageId: string) {
 
   async function run(kind: ImportKind, operation: (current: () => boolean) => Promise<void>) {
     if (!host.available || busyRef.current) return;
-    if (!packageId) {
-      setError({ message: text('source.needsLanguage'), detail: null });
-      return;
-    }
     busyRef.current = true;
     const ownedIntent = {};
     const ownedSession = host.client.beginSourceSession();
@@ -58,53 +57,76 @@ export function useSourceImport(packageId: string) {
     }
   }
 
-  async function openVideo(droppedPath?: string) {
+  const refuse = (message: Phrase) => setError({ message, detail: null });
+  /** Opens files wherever they belong. Whatever they are is said by Rust, for every way in alike. */
+  async function open(paths: string[], current: () => boolean, title?: string) {
     if (!host.available) return;
-    await run('video', async current => {
-      const path = droppedPath ?? await host.media.pick(false);
-      if (!path) return;
-      try {
-        if (!current()) return;
-        const opened = await host.client.openSource(path, packageId);
+    const { client } = host;
+    const kind = await client.whatIs(paths);
+    if (!current()) return;
+    const [path] = paths;
+    const needsLanguage = () => { if (!packageId) refuse(text('source.needsLanguage')); return !packageId; };
+    switch (kind) {
+      case 'video': {
+        if (needsLanguage()) return;
+        const opened = await client.openSource(path, packageId);
         if (current()) router.push({ pathname: '/watch', params: { id: opened.source.id } });
-      } finally {
-        if (!droppedPath) await host.media.releasePicked(path);
+        return;
       }
-    });
-  }
-
-  async function openDocument(droppedPath?: string) {
-    if (!host.available) return;
-    await run('document', async current => {
-      const path = droppedPath ?? await host.documents.pick();
-      if (!path) return;
-      try {
-        if (!current()) return;
-        const opened = await host.client.openDocument(path, packageId);
+      case 'document': {
+        if (needsLanguage()) return;
+        const opened = await client.openDocument(path, packageId);
         if (current()) router.push({ pathname: '/reader', params: { id: opened.source.id } });
-      } finally {
-        if (!droppedPath) await host.documents.releasePicked(path);
+        return;
       }
+      case 'images': {
+        if (needsLanguage()) return;
+        const opened = await client.importImages(paths, title ?? 'Image collection', packageId);
+        if (current()) router.push({ pathname: '/reader', params: { id: opened.source.id } });
+        return;
+      }
+      case 'cards': case 'archive': {
+        const { source } = await client.inspectExchange(path);
+        if (!current()) { await client.releaseExchange(source); return; }
+        if (onStaged) onStaged(source);
+        else router.push({ pathname: '/cards', params: { source } });
+        return;
+      }
+      case 'subtitles': return refuse(text('source.subtitlesAlone'));
+      case 'backup': return refuse(text('source.isBackup'));
+      case 'several': return refuse(text('source.dropOne'));
+      case 'unknown': return refuse(text('source.unknownFile'));
+    }
+  }
+
+  async function openPicked(kind: ImportKind, pick: () => Promise<string | null>, release: (path: string) => Promise<void>) {
+    await run(kind, async current => {
+      const path = await pick();
+      if (!path) return;
+      try { if (current()) await open([path], current); } finally { await release(path); }
+    });
+  }
+  const openVideo = () => host.available ? openPicked('video', () => host.media.pick(false), host.media.releasePicked) : Promise.resolve();
+  const openDocument = () => host.available ? openPicked('document', () => host.documents.pick(), host.documents.releasePicked) : Promise.resolve();
+  async function openCards() {
+    const exchange = host.available ? host.exchange : undefined;
+    if (!exchange) return;
+    await run('cards', async current => {
+      const picked = await exchange.pickSource();
+      if (!picked) return;
+      try { if (current()) await open([picked.path], current); } finally { await picked.release(); }
     });
   }
 
-  async function openImages(folder: boolean, droppedPaths?: string[]) {
+  async function openImages(folder: boolean) {
     if (!host.available) return;
     await run(folder ? 'folder' : 'images', async current => {
       const controller = new AbortController();
       selection.current = controller;
       try {
-        const picked = droppedPaths ? null : await host.documents.pickImages(folder, controller.signal);
-        const paths = droppedPaths ?? picked?.paths;
-        if (!paths) return;
-        try {
-          if (!current() || controller.signal.aborted) return;
-          const opened = await host.client.importImages(paths, picked?.title ?? 'Image collection', packageId);
-          if (current() && !controller.signal.aborted)
-            router.push({ pathname: '/reader', params: { id: opened.source.id } });
-        } finally {
-          await picked?.release();
-        }
+        const picked = await host.documents.pickImages(folder, controller.signal);
+        if (!picked) return;
+        try { if (!controller.signal.aborted) await open(picked.paths, () => current() && !controller.signal.aborted, picked.title); } finally { await picked.release(); }
       } finally {
         if (selection.current === controller) selection.current = null;
       }
@@ -114,6 +136,7 @@ export function useSourceImport(packageId: string) {
   async function openExternal(kind: ExternalCaptureKind) {
     const external = host.available ? host.externalCapture : undefined;
     if (!external) return;
+    if (!packageId) { refuse(text('source.needsLanguage')); return; }
     await run(kind, async current => {
       const outcome = await external.capture(kind, packageId);
       if (!current()) return;
@@ -140,15 +163,7 @@ export function useSourceImport(packageId: string) {
     let stop: (() => void) | undefined;
     host.media.subscribeDrop(paths => {
       if (!active) return;
-      if (paths.length && paths.every(path => /\.(?:png|jpe?g|gif|webp)$/i.test(path))) {
-        void openImages(false, paths);
-      } else if (paths.length !== 1) {
-        setError({ message: text('source.dropOne'), detail: null });
-      } else if (/\.(?:txt|epub|pdf)$/i.test(paths[0])) {
-        void openDocument(paths[0]);
-      } else {
-        void openVideo(paths[0]);
-      }
+      void run('dropped', current => open(paths, current));
     }).then(unsubscribe => {
       if (active) { stop = unsubscribe; setDroppable(true); }
       else unsubscribe();
@@ -158,5 +173,5 @@ export function useSourceImport(packageId: string) {
     return () => { active = false; stop?.(); setDroppable(false); };
   }, [host, packageId]));
 
-  return { busy, opening, error, droppable, openVideo, openDocument, openImages, openExternal, cancel };
+  return { busy, opening, error, droppable, openVideo, openDocument, openImages, openCards, openExternal, cancel };
 }
