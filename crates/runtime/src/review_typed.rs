@@ -73,10 +73,12 @@ impl Typed {
         let text = self.text.clone();
         let page = work.typed(&TypedRequest { text: text.clone() })?;
         let is_one = page.exact.len() == 1;
+        // As it was written, if it is this word. はし is three: there each shows its usual spelling,
+        // or nobody could tell 橋 from 箸.
         let exact = page.exact.into_iter().map(|found| Met {
             item: found.item,
-            seen: found.dots,
-            hints: found.hints,
+            seen: if is_one { found.dots } else { Vec::new() },
+            hints: if is_one { found.hints } else { Vec::new() },
         });
         let close = page.close.into_iter().map(|item| Met {
             item,
