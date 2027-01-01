@@ -904,9 +904,8 @@ try {
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Exact source position after native restart');
   await click('Children: known');await closeInspector();await click('Home');
   await rename(fixture,fixture+'.missing');
-  // The notice is a plain sentence; the native cause stays behind Details.
   // Reselect video leads to the video entry, whose Home returns to the recent source.
-  try {await resumeWatch();await click('Details');await text('reselect');await click('Reselect video');await text('Open a video');}
+  try {await resumeWatch();await click('Reselect video');await text('Open a video');}
   finally {await rename(fixture+'.missing',fixture);}
   await click('Home');await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Missing-source recovery keeps progress');
@@ -932,7 +931,7 @@ try {
     video.getClientRects().length&&video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-20)<0.01)`);
   await resumeWatch();
   await observedSourceView('Raw-subtitle source must finish restoring its native position before the seek');
-  await click('Details');await text('English');await text('字幕');
+  await text('Words in these subtitles couldn’t be analyzed.');await text('字幕');
   await observeSourceView(`Array.from(document.querySelectorAll('video')).some(video=>
     video.getClientRects().length&&!video.seeking&&Math.abs(video.currentTime-2)<0.01)&&document.body.innerText.includes('日本語')`);
   await script('document.querySelector("video").currentTime=2');
