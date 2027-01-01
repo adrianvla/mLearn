@@ -2,7 +2,7 @@ name: v3 foundation
 on:
   push:
     branches: ['agent/**', rewrite/v3]
-    paths: ['.github/workflows/v3-foundation.yml', 'apps/**', 'packages/**', 'resources/**', 'tools/**', 'tests/**', '!tests/mobile/ocr/**', 'language-plugins/**', 'crates/**', 'package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tsconfig*', 'playwright.config.ts']
+    paths: ['.github/workflows/v3-foundation.yml', 'apps/**', 'packages/**', 'resources/**', 'tools/**', 'tests/**', '!tests/mobile/ocr/**', 'language-plugins/**', 'crates/**', 'package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tsconfig*', 'playwright.config.ts', 'docs/development/copies.md']
   workflow_dispatch:
     inputs:
       web_check:
@@ -16,6 +16,16 @@ concurrency:
   group: v3-foundation-${{ github.ref }}${{ inputs.web_check == 'messenger' && '-messenger' || '' }}
   cancel-in-progress: false
 jobs:
+  copies:
+    runs-on: ubuntu-latest
+    # Lists the copied blocks a change adds, on the page of the run too. docs/development/working.md, "Copies".
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm run check:copies
   web-build:
     runs-on: ubuntu-latest
     # Unit checks and every browser fixture are built once and shared with the

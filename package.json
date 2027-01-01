@@ -22,6 +22,7 @@
     "dev:gallery": "npm run web -w @mlearn/ui-gallery",
     "lint:ui": "eslint apps/client/src packages/ui/src apps/ui-gallery/src apps/ui-gallery/fixtures",
     "check:deps": "depcruise apps/client/src packages/ui/src packages/theme/src packages/contracts/src packages/texts/src packages/runtime-client/src --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json",
+    "check:copies": "node tools/checks/copies.mjs",
     "check:gallery": "npm run lint:ui && npm run check:deps && node tools/checks/ui-gallery.mjs",
     "test": "node --test tools/checks/*.test.mjs && tsx --test packages/*/tests/*.test.ts tests/client/*.test.ts",
     "test:native": "npm run build:plugin && npm run build:documents && cargo test --workspace --exclude mlearn-desktop --exclude mlearn-ffi --exclude mlearn-bindgen",
@@ -39,6 +40,7 @@
     "@typescript-eslint/parser": "^8.76.0",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
+    "jscpd": "5.5.0",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3"
   },

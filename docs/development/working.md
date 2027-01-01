@@ -15,6 +15,7 @@ npm run typecheck
 npm run lint                    # ownership and boundary checks (tools/checks/policy.mjs)
 npm run check:gallery
 npm run check:contracts         # generated TypeScript contracts match Rust
+npm run check:copies            # copied blocks this change adds; -- --keep lowers the baseline
 npm run codegen                 # regenerate the contracts after a Rust boundary change
 npm run build:web
 npm run test:web                # Playwright and axe
@@ -48,6 +49,15 @@ The development profile is `~/Library/Application Support/net.kikan.mlearn.v3dev
 The workflows in `.github/workflows/` run on every push to `agent/**`: unit tests, typecheck, lint, the web suite, Rust tests, the contract check, desktop builds and end-to-end tests, and mobile builds. Locally, run the cheap checks and the affected expensive tests (see `testing.md`), and push to have the rest checked.
 
 Wait for a run with `gh run watch <run-id> --exit-status`; find it with `gh run list --branch <branch> --commit <sha>`. Never poll. On failure, read `gh run view <run-id> --log-failed` and fix the cause. Save artifacts with `gh run download <run-id> --dir .mlearn/ci-<run-id>` when you need them. A failure that your change did not cause, such as a runner outage, goes into the resume file with the link. It is not ignored and not retried without end.
+
+## Copies
+
+The aim is one owner for each behaviour, not a low number. `npm run check:copies` shows where a change copies something, in CI as well, and the code reviewer reads that list on every review.
+
+- **Each copy it lists is either merged into one owner or explained** in one line in [copies.md](copies.md). It fails only when there are more copies than before and nobody said why.
+- **A cleanup lowers the baseline:** `npm run check:copies -- --keep`, committed with the cleanup.
+- **Hiding a copy is worse than having one.** Renaming variables, splitting a block, or turning code into data for a small interpreter, a template, a macro, another language or another file type so that the check no longer sees it all count as the copy they hide. The check finds only some of these, so the reviewer looks for them.
+- **A false alarm is settled in the settings** at the top of `tools/checks/copies.mjs`, for all files of that kind, never by an exception for one place. Generated files, fixtures, lock files and vendored code are left out, and a test needs a longer block than code does.
 
 ## Performance
 
