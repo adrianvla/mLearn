@@ -51,8 +51,8 @@ export function RatingMatrix({ parts, disabled, onSubmit }: {
         <View style={styles.targetHeader}>
           <View style={styles.partLabel}><Text variant="caption">{part.label}</Text>
             {part.mnemonic ? <Key label={part.mnemonic.toUpperCase()} /> : null}</View>
-          <Button label={text('review.untested')} variant="quiet" size="compact" disabled={disabled}
-            accessibilityLabel={text('review.gradePart', { part: part.label, grade: text('review.untested') })} accessibilityState={{ selected: state.drafts[part.id]?.quality === null }}
+          <Button label={text('review.skipPart')} variant="quiet" size="compact" disabled={disabled}
+            accessibilityLabel={text('review.gradePart', { part: part.label, grade: text('review.skipPart') })} accessibilityState={{ selected: state.drafts[part.id]?.quality === null }}
             onPress={() => apply(ratePart(parts, current.current, { partId: part.id, quality: null, way, easy: false }))} />
         </View>
         <View style={styles.columns(wide)}>

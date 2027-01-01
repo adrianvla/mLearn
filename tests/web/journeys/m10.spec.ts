@@ -159,8 +159,8 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto('/');
   await page.getByTestId('home-open-review').click();
   await page.getByRole('button', { name: 'Session size', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
   await expect(page.getByTestId('review-cue')).toBeVisible();
   const [reviewing] = await client.reviewSessions();
   const encounter = reviewing?.encounter;

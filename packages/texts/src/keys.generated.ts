@@ -1575,6 +1575,7 @@ export interface Texts {
   readonly 'review.help.ownMaterial': Record<never, never>;
   readonly 'review.help.source': Record<never, never>;
   readonly 'review.keep': { readonly grades: Values['facts'] };
+  readonly 'review.keepAsIs': Record<never, never>;
   readonly 'review.mixUp.other': Record<never, never>;
   readonly 'review.mixUp.question': Record<never, never>;
   readonly 'review.mixUp.save': Record<never, never>;
@@ -1635,6 +1636,7 @@ export interface Texts {
   readonly 'review.sizeLimit': Record<never, never>;
   readonly 'review.sizeRange': Record<never, never>;
   readonly 'review.sized': { readonly count: Values['numeral'] };
+  readonly 'review.skipPart': Record<never, never>;
   readonly 'review.sourceLost': Record<never, never>;
   readonly 'review.start': Record<never, never>;
   readonly 'review.startSized': Record<never, never>;
@@ -1655,7 +1657,6 @@ export interface Texts {
   readonly 'review.undo.playing': Record<never, never>;
   readonly 'review.undo.retryFirst': Record<never, never>;
   readonly 'review.undo.saving': Record<never, never>;
-  readonly 'review.untested': Record<never, never>;
   readonly 'review.workedOut': Record<never, never>;
   readonly 'scene.addCanon': Record<never, never>;
   readonly 'scene.canon': Record<never, never>;

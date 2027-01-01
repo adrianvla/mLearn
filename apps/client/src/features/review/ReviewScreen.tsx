@@ -501,6 +501,7 @@ function ReviewWorkspace({ client, media, speech }: {
       ...(ms ? { ms } : {}), ...(drawn.length ? { drawn } : {}),
     } }));
   }
+  const kept = ratingLabels(encounter?.kept ?? []);
   const finiteValid = /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= 128;
   const selectedScope = session ? practiceScope(session.mode) : null;
   const wordSyncSetup = params.activity === 'word_sync';
@@ -703,7 +704,7 @@ function ReviewWorkspace({ client, media, speech }: {
               </Row>)}
             </Stack> : null}
             {encounter.correction ? <Row>
-              <Button label={text('review.keep', { grades: ratingLabels(encounter.kept ?? []) })} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
+              <Button label={kept.length ? text('review.keep', { grades: kept }) : text('review.keepAsIs')} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
             </Row> : null}
             {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>{assistance(encounter.conditions.scaffolds, session.mode)}</Text> : null}
             {saving}{saveFailure}

@@ -126,7 +126,7 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     expect(await client.wordSyncCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    await page.getByRole('button', { name: 'Worked out', exact: true }).click();
+    await page.getByRole('button', { name: 'I worked it out', exact: true }).click();
     const workedOutCorrection = correctionCommitted();
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await workedOutCorrection;

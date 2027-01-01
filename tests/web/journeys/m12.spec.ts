@@ -135,7 +135,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByText(pick === 'right' ? 'Correct' : 'Incorrect', { exact: true })).toBeVisible();
     if (pick === 'wrong') await page.screenshot({ path: info.outputPath('m12-checked-choice.png') });
-    await page.getByRole('button', { name: 'Next item', exact: true }).click();
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
   }
   await page.getByRole('button', { name: 'End assessment', exact: true }).click();
   await page.getByRole('button', { name: 'Show results', exact: true }).click();

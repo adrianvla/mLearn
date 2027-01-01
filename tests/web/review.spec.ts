@@ -198,8 +198,8 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
     // Reader already admitted this native session; entering Review must only resume it.
     await expect(page.getByTestId('review-cue')).toBeVisible();
   } else if (finite) {
-    const field = page.getByRole('textbox', { name: 'Finite Review limit', exact: true });
-    const button = page.getByRole('button', { name: 'Start finite Review', exact: true });
+    const field = page.getByRole('textbox', { name: 'Number of questions', exact: true });
+    const button = page.getByRole('button', { name: 'Start with this many', exact: true });
     await expect(field).toBeHidden();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await field.fill('0'); await expect(button).toBeDisabled();
@@ -384,12 +384,12 @@ for (const playing of [false, true]) {
   });
 }
 
-test('Close Adjust retains explicit Missed and Untested when rating from the collapsed controls @review', async ({ page }, info) => {
+test('Close Adjust retains an explicit Missed and a skipped part when rating from the collapsed controls @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: 'Adjust', exact: true }).click();
   await page.getByRole('button', { name: 'Reading: Missed', exact: true }).click();
-  await page.getByRole('button', { name: 'Pitch: Untested', exact: true }).click();
+  await page.getByRole('button', { name: 'Pitch: Skip', exact: true }).click();
   await page.getByRole('button', { name: 'Close Adjust', exact: true }).click();
   await page.getByRole('button', { name: 'Fluent', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveCount(0);
@@ -494,7 +494,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
       conditions: { ...item.conditions, scaffolds: ['source'] } },
   });
   await start(page, info.project.name.endsWith('dark'), false, false, true);
-  await expect(page.getByTestId('review-scaffolds')).toHaveText('Assisted · chosen by you');
+  await expect(page.getByTestId('review-scaffolds')).toHaveText('With help · chosen by you');
   await expect(page.getByText(/source/)).toHaveCount(0);
 });
 
@@ -563,7 +563,7 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: 'Adjust', exact: true }).click();
   await page.getByRole('button', { name: 'Reading: Missed', exact: true }).click();
-  await page.getByRole('button', { name: 'Pitch: Untested', exact: true }).click();
+  await page.getByRole('button', { name: 'Pitch: Skip', exact: true }).click();
   await page.screenshot({ path: info.outputPath('adjust.png'), fullPage: true });
   await page.evaluate(() => { window.__reviewTest.fail = true; });
   await page.keyboard.press('4'); await page.keyboard.press('4');

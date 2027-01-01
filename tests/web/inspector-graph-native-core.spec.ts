@@ -294,8 +294,8 @@ test('packaged characters retain their identity from Knowledge through Material 
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toBeVisible();
     const started = (await client.reviewSessions())[0];
     if (!started) throw new Error('Scheduled character Review did not retain its session');

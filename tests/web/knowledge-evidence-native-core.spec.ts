@@ -34,8 +34,8 @@ test('active native Review survives management roundtrips without replacing its 
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toBeVisible();
     const started = (await client.reviewSessions())[0];
     if (!started) throw new Error('Scheduled native Review did not retain its session');
@@ -59,9 +59,9 @@ test('active native Review survives management roundtrips without replacing its 
         await page.getByRole('button', { name: 'Home', exact: true }).click();
       }
       await page.getByTestId('home-open-review').click();
-      await expect(page.getByText('1-item Review', { exact: true })).toBeVisible();
+      await expect(page.getByText('Review with 1 question', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: new RegExp(started.id) })).toHaveCount(0);
-      await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
+      await page.getByRole('button', { name: /^Continue Review: Review with 1 question/ }).click();
       await expect(page.getByTestId('review-answer')).toBeVisible();
       expect((await client.reviewSession(started.id)).encounter).toEqual(revealed.encounter);
       expect(await client.reviewSessions()).toHaveLength(1);
@@ -73,7 +73,7 @@ test('active native Review survives management roundtrips without replacing its 
         await page.getByRole('button', { name: 'Home', exact: true }).click();
       }
       await page.getByTestId('home-open-review').click();
-      await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
+      await page.getByRole('button', { name: /^Continue Review: Review with 1 question/ }).click();
       await expect(page.getByTestId('review-answer')).toBeVisible();
     }
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
@@ -86,7 +86,7 @@ test('active native Review survives management roundtrips without replacing its 
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByText('Review paused', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sessions', exact: true }).click();
-    await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
+    await page.getByRole('button', { name: /^Continue Review: Review with 1 question/ }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const resumed = await client.reviewSession(started.id);
     expect(resumed.state).toBe('active');

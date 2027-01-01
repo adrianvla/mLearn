@@ -49,8 +49,8 @@ test('M04 authored audio question is presented as a listening encounter in Revie
       await page.goto('/');
       await page.getByTestId('home-open-review').click();
       await page.getByRole('button', { name: 'Session size', exact: true }).click();
-      await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('3');
-      await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('3');
+      await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
       await expect(page.getByTestId('review-cue')).toBeVisible();
       const started = (await client.reviewSessions()).find(session => !earlier.includes(session.id));
       if (!started) throw new Error('No Review session was admitted');
@@ -148,8 +148,8 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('2');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('2');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toBeVisible();
     const [started] = await client.reviewSessions();
     if (!started) throw new Error('No Review session was admitted');

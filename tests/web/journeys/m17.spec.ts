@@ -76,8 +76,8 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toBeVisible();
     if (!(await a.reviewSessions())[0]?.encounter) await page.getByRole('button', { name: 'Next', exact: true }).click();
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();

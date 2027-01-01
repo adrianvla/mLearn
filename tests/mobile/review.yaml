@@ -1,5 +1,5 @@
 appId: net.kikan.mlearn.v3dev
-name: Finite Review commits undoes and resumes the original attempt
+name: A Review of a chosen size commits undoes and resumes the original attempt
 ---
 - evalScript: '${output.reviewPhrase = "m04review" + Date.now()}'
 - stopApp
@@ -74,7 +74,7 @@ name: Finite Review commits undoes and resumes the original attempt
 - tapOn: Review
 - tapOn: Session size
 - extendedWaitUntil:
-    visible: Finite Review limit
+    visible: Number of questions
     timeout: 60000
 # The label and number input are separate accessibility elements on iOS.
 - tapOn: '^20$'
@@ -85,7 +85,7 @@ name: Finite Review commits undoes and resumes the original attempt
       platform: Android
     commands:
       - hideKeyboard
-- tapOn: Start finite Review
+- tapOn: Start with this many
 - extendedWaitUntil:
     visible: '0 / 1'
     timeout: 60000

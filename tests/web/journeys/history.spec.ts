@@ -98,8 +98,8 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('6');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('6');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     const tested: string[] = [];
     const session = async () => (await a.reviewSessions())[0];
     const opened = async (completed: number) => {

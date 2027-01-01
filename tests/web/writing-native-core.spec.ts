@@ -269,7 +269,7 @@ test('what is typed or proposed in a language is drawn in its shapes @home @plan
     await typed('Search Material', 'the search for cards');
     await page.goto(`/review?activity=word_sync&packageId=${south}`);
     await page.getByRole('button', { name: 'Which words', exact: true }).click();
-    await typed('Scope text', 'the scope of Word Sync and the line that repeats it');
+    await typed('Search', 'the scope of Word Sync and the line that repeats it');
     await page.goto(`/knowledge?packageId=${south}`);
     await typed('Search Knowledge', 'the search for words');
     await client.saveCharacter(client.prepareCharacter(

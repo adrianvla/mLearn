@@ -26,10 +26,9 @@ export type RatingResult = {
   readonly grades: ReviewGrade[] | null;
   readonly handled: boolean;
 };
-/** What an answer counts as, in the words of the buttons that give it. */
+/** What an answer counts as, in the words of the buttons that give it. Nothing if no part was rated. */
 export function ratingLabels(grades: readonly ReviewGrade[]): readonly Phrase[] {
-  const given = ratingActions.filter(action => grades.some(grade => grade.quality === action.quality && grade.easy === action.easy));
-  return given.length ? given.map(action => action.label) : [text('review.untested')];
+  return ratingActions.filter(action => grades.some(grade => grade.quality === action.quality && grade.easy === action.easy)).map(action => action.label);
 }
 export function initialRating(expanded = false): RatingState {
   return { expanded, pending: null, drafts: {} };
