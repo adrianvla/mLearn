@@ -633,6 +633,7 @@ export interface Texts {
   readonly 'failure.busy': Record<never, never>;
   readonly 'failure.chooseLess': Record<never, never>;
   readonly 'failure.details': Record<never, never>;
+  readonly 'failure.noClips': Record<never, never>;
   readonly 'failure.noEntry': Record<never, never>;
   readonly 'failure.noLanguage': Record<never, never>;
   readonly 'failure.noPermission': Record<never, never>;
@@ -1086,6 +1087,7 @@ export interface Texts {
   readonly 'ocr.notRemoved': Record<never, never>;
   readonly 'ocr.notTested': Record<never, never>;
   readonly 'ocr.progressLost': Record<never, never>;
+  readonly 'ocr.readsWrong': Record<never, never>;
   readonly 'ocr.refresh': Record<never, never>;
   readonly 'ocr.remove': Record<never, never>;
   readonly 'ocr.removeConfirm': Record<never, never>;

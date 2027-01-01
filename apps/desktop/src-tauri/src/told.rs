@@ -4,7 +4,7 @@ use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 #[derive(Debug)]
-pub(crate) struct Told(Failure);
+pub(crate) struct Told(pub(crate) Failure);
 
 impl From<Failure> for Told {
     fn from(failure: Failure) -> Self {
@@ -15,6 +15,16 @@ impl From<Failure> for Told {
 impl From<String> for Told {
     fn from(sentence: String) -> Self {
         Self(mlearn_runtime::logged("desktop", &sentence))
+    }
+}
+impl From<std::io::Error> for Told {
+    fn from(error: std::io::Error) -> Self {
+        use std::io::ErrorKind::{PermissionDenied, QuotaExceeded, StorageFull};
+        match error.kind() {
+            StorageFull | QuotaExceeded => Failure::NoSpace.into(),
+            PermissionDenied => Failure::NoPermission.into(),
+            _ => error.to_string().into(),
+        }
     }
 }
 impl From<&str> for Told {

@@ -29,6 +29,7 @@ function needed(what: Setup): Phrase | null {
     case 'anki_target': return text('anki.unconfigured');
     case 'anki_notes': return text('anki.typeUnknown');
     case 'language': return text('failure.noLanguage');
+    case 'clips': return text('failure.noClips');
     case 'voice': return null;
   }
 }

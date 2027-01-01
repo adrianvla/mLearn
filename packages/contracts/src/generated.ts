@@ -354,7 +354,7 @@ export type Thing = "saved" | "preview" | "file" | "package" | "word" | "watch_p
 
 export type SourcePart = "original" | "subtitles";
 
-export type Setup = "voice" | "anki_target" | "anki_notes" | "language";
+export type Setup = "voice" | "anki_target" | "anki_notes" | "language" | "clips";
 
 export type Service = "provider" | "anki" | "watch_together" | "voice";
 

@@ -127,6 +127,8 @@ pub enum Setup {
     AnkiNotes,
     /// The language of this has no installed package.
     Language,
+    /// The program that takes pictures and clips out of a film. Only the Mac brings one.
+    Clips,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

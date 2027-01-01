@@ -34,7 +34,7 @@ test('native OCR inventory projects bounded metadata and large native transfers 
     assert.equal(isPackageInstallStatus(phase), false);
     assert.equal(isPackageInstallStatus(phase, 4 * 1024 ** 3), true);
     await host.install('profile'); await host.remove('profile'); await host.cancel();
-    assert.deepEqual(await host.test('profile'), { detectedRegions: 3, rawRecognition: '日本語を読む', elapsedMs: 845.2719 });
+    assert.deepEqual(await host.test('profile'), { isRight: true, detectedRegions: 3, rawRecognition: '日本語を読む', elapsedMs: 845.2719 });
     assert.deepEqual(commands.filter(item => item.command === 'install_ocr_model' || item.command === 'remove_ocr_model'),
         [{ command: 'install_ocr_model', args: { profileId: 'profile' } },
             { command: 'remove_ocr_model', args: { profileId: 'profile' } }]);
@@ -54,7 +54,7 @@ test('native OCR host rejects duplicate profiles, inconsistent state and malform
         await assert.rejects(host.list(), (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
     }
     for (const rawRecognition of [null, [], ['invented array'], '', 'nul\0', 'x'.repeat(32769)]) {
-        value = { detectedRegions: 1, rawRecognition, elapsedMs: 1 };
+        value = { isRight: true, detectedRegions: 1, rawRecognition, elapsedMs: 1 };
         await assert.rejects(host.test('profile'), (cause: unknown) => cause instanceof RuntimeError && cause.failure.kind === 'bug');
     }
 });

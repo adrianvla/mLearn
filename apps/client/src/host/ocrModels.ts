@@ -53,12 +53,12 @@ export function createOcrModelsHost(invoke: (command: string, args?: Record<stri
         async cancel() { return status(await invoke('cancel_ocr_model_install')); },
         async test(profileId: string) {
             const value = await invoke('test_ocr_model', { profileId });
-            if (!object(value) || typeof value.detectedRegions !== 'number' || !Number.isInteger(value.detectedRegions)
+            if (!object(value) || typeof value.isRight !== 'boolean' || typeof value.detectedRegions !== 'number' || !Number.isInteger(value.detectedRegions)
                 || value.detectedRegions < 0 || value.detectedRegions > 512
                 || typeof value.elapsedMs !== 'number' || !Number.isFinite(value.elapsedMs) || value.elapsedMs < 0
-                || !text(value.rawRecognition, 32768)
+                || !(text(value.rawRecognition, 32768) || !value.isRight && value.rawRecognition === '')
                 || JSON.stringify(value).length > 524288) throw malformed();
-            return { detectedRegions: value.detectedRegions, rawRecognition: value.rawRecognition, elapsedMs: value.elapsedMs };
+            return { isRight: value.isRight, detectedRegions: value.detectedRegions, rawRecognition: value.rawRecognition, elapsedMs: value.elapsedMs };
         },
     };
 }

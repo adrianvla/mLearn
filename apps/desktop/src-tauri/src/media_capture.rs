@@ -1,7 +1,7 @@
 //! Host-only extraction. Canonical plans and media locations come from Rust admission.
 use crate::told::{self, Told};
 use base64::Engine;
-use mlearn_core::{CapturedMediaFile, MaterialMediaKind, MediaCapturePlan, MediaCaptureRequest};
+use mlearn_core::{CapturedMediaFile, Failure, FileProblem, MaterialMediaKind, MediaCapturePlan, MediaCaptureRequest};
 use mlearn_runtime::RuntimeExecutor;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -48,7 +48,7 @@ impl Captures {
         }
     }
 
-    pub(crate) fn reserve(&self, id: String) -> Result<(), String> {
+    pub(crate) fn reserve(&self, id: String) -> Result<(), Told> {
         if id.is_empty() || id.len() > 128 {
             return Err("Invalid media job identity".into());
         }
@@ -62,7 +62,7 @@ impl Captures {
                 .len()
                 >= 8
         {
-            return Err("Media capture is busy; release pending files and retry".into());
+            return Err(Failure::Busy.into());
         }
         let (cancel, _) = watch::channel(false);
         let (finished, _) = watch::channel(false);
@@ -75,7 +75,7 @@ impl Captures {
         Ok(())
     }
 
-    pub(crate) fn cancel(&self, id: &str) -> Result<(), String> {
+    pub(crate) fn cancel(&self, id: &str) -> Result<(), Told> {
         let active = self.active.lock().map_err(|_| "Media owner poisoned")?;
         if let Some(job) = active.as_ref().filter(|job| job.id == id) {
             job.cancel.send_replace(true);
@@ -83,14 +83,14 @@ impl Captures {
         Ok(())
     }
 
-    fn cancellation(&self, id: &str) -> Result<watch::Receiver<bool>, String> {
+    fn cancellation(&self, id: &str) -> Result<watch::Receiver<bool>, Told> {
         let mut active = self.active.lock().map_err(|_| "Media owner poisoned")?;
         let job = active
             .as_mut()
             .filter(|job| job.id == id)
-            .ok_or("Media capture was cancelled")?;
+            .ok_or(Failure::Cancelled)?;
         if job.started {
-            return Err("This media job is already running".into());
+            return Err(Failure::Busy.into());
         }
         job.started = true;
         Ok(job.cancel.subscribe())
@@ -110,7 +110,7 @@ impl Captures {
         }
     }
 
-    pub(crate) fn release(&self, path: &str) -> Result<(), String> {
+    pub(crate) fn release(&self, path: &str) -> Result<(), Told> {
         let mut outputs = self.outputs.lock().map_err(|_| "Media files poisoned")?;
         let path = Path::new(path);
         if outputs.contains(path) {
@@ -190,7 +190,7 @@ impl CaptureGuard<'_> {
         path: &Path,
         kind: MaterialMediaKind,
         cancelled: &watch::Receiver<bool>,
-    ) -> Result<serde_json::Value, String> {
+    ) -> Result<serde_json::Value, Told> {
         let output = self.stage_file(path, SELECTION_BYTES, cancelled)?;
         Ok(
             serde_json::json!({"path":output,"name":path.file_name().and_then(|name| name.to_str()),"kind":kind}),
@@ -202,9 +202,9 @@ impl CaptureGuard<'_> {
         path: &Path,
         maximum_bytes: u64,
         cancelled: &watch::Receiver<bool>,
-    ) -> Result<PathBuf, String> {
+    ) -> Result<PathBuf, Told> {
         if *cancelled.borrow() {
-            return Err("Media selection cancelled".into());
+            return Err(Failure::Cancelled.into());
         }
         let name = path
             .file_name()
@@ -214,23 +214,24 @@ impl CaptureGuard<'_> {
         if name.len() > 255 || name.contains(['/', '\\', '\0']) {
             return Err("Invalid selected filename".into());
         }
-        let mut input = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut input = std::fs::File::open(path)?;
         let before = input.metadata().map_err(|e| e.to_string())?;
-        if !before.is_file() || before.len() == 0 || before.len() > maximum_bytes {
-            return Err(format!(
-                "Select an ordinary file up to {} MiB",
-                maximum_bytes / 1024 / 1024
-            ));
+        if before.len() > maximum_bytes {
+            return Err(too_large(maximum_bytes).into());
         }
-        std::fs::create_dir_all(&self.directory).map_err(|e| e.to_string())?;
+        if !before.is_file() || before.len() == 0 {
+            let why = FileProblem::Unreadable;
+            return Err(Failure::Refused { why }.into());
+        }
+        std::fs::create_dir_all(&self.directory)?;
         let output = self.directory.join(name);
-        let mut destination = std::fs::File::create(&output).map_err(|e| e.to_string())?;
+        let mut destination = std::fs::File::create(&output)?;
         let bytes = copy_selection_bounded(&mut input, &mut destination, maximum_bytes, cancelled)?;
         if bytes != before.len() || input.metadata().map_err(|e| e.to_string())?.len() != bytes {
             return Err("Media changed while copying; select it again".into());
         }
         if *cancelled.borrow() || self.owner.shutdown.load(Ordering::Acquire) != 0 {
-            return Err("Media selection cancelled".into());
+            return Err(Failure::Cancelled.into());
         }
         self.owner
             .outputs
@@ -242,12 +243,17 @@ impl CaptureGuard<'_> {
     }
 }
 
+fn too_large(bytes: u64) -> Failure {
+    let megabytes = u32::try_from(bytes / 1024 / 1024).unwrap_or(u32::MAX);
+    Failure::TooLarge { megabytes }
+}
+
 #[cfg(test)]
 fn copy_selection(
     input: &mut impl Read,
     output: &mut impl Write,
     cancelled: &watch::Receiver<bool>,
-) -> Result<u64, String> {
+) -> Result<u64, Told> {
     copy_selection_bounded(input, output, SELECTION_BYTES, cancelled)
 }
 
@@ -256,12 +262,12 @@ fn copy_selection_bounded(
     output: &mut impl Write,
     maximum_bytes: u64,
     cancelled: &watch::Receiver<bool>,
-) -> Result<u64, String> {
+) -> Result<u64, Told> {
     let mut buffer = [0; 65536];
     let mut bytes = 0u64;
     loop {
         if *cancelled.borrow() {
-            return Err("Media selection cancelled".into());
+            return Err(Failure::Cancelled.into());
         }
         let remaining =
             usize::try_from((maximum_bytes - bytes + 1).min(65536)).map_err(|e| e.to_string())?;
@@ -269,7 +275,7 @@ fn copy_selection_bounded(
             .read(&mut buffer[..remaining])
             .map_err(|e| e.to_string())?;
         if *cancelled.borrow() {
-            return Err("Media selection cancelled".into());
+            return Err(Failure::Cancelled.into());
         }
         if count == 0 {
             return Ok(bytes);
@@ -277,21 +283,16 @@ fn copy_selection_bounded(
         // Metadata is admission only: the selected file can grow during copying.
         bytes += u64::try_from(count).map_err(|e| e.to_string())?;
         if bytes > maximum_bytes {
-            return Err(format!(
-                "Selected file exceeds {} MiB",
-                maximum_bytes / 1024 / 1024
-            ));
+            return Err(too_large(maximum_bytes).into());
         }
-        output
-            .write_all(&buffer[..count])
-            .map_err(|e| e.to_string())?;
+        output.write_all(&buffer[..count])?;
     }
 }
 
 #[tauri::command]
 pub(crate) async fn pick_document(
     state: tauri::State<'_, super::NativeState>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Told> {
     let owner = state.captures.clone();
     let job_id = uuid::Uuid::new_v4().to_string();
     owner.reserve(job_id.clone())?;
@@ -316,7 +317,8 @@ pub(crate) async fn pick_document(
                 .as_deref(),
             Some("txt" | "epub" | "pdf")
         ) {
-            return Err("Select a TXT, EPUB or PDF document".into());
+            let why = FileProblem::UnknownKind;
+            return Err(Failure::Refused { why }.into());
         }
         let output = guard.stage_file(&path, 8 * 1024 * 1024, &cancelled)?;
         Ok(Some(
@@ -351,21 +353,21 @@ fn response(
 pub(crate) fn reserve_media_capture(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     state.captures.reserve(job_id)
 }
 #[tauri::command]
 pub(crate) fn cancel_media_capture(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     state.captures.cancel(&job_id)
 }
 #[tauri::command]
 pub(crate) async fn release_media_capture(
     state: tauri::State<'_, super::NativeState>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     let owner = state.captures.clone();
     tauri::async_runtime::spawn_blocking(move || owner.release(&path))
         .await
@@ -388,7 +390,7 @@ pub(crate) async fn capture_media(
         published: false,
     };
     if *cancelled.borrow() {
-        return Err("Media capture cancelled".into());
+        return Err(Failure::Cancelled.into());
     }
     let runtime = state.runtime.clone();
     let plan = tauri::async_runtime::spawn_blocking(move || {
@@ -403,12 +405,12 @@ pub(crate) async fn capture_media(
     .await
     .map_err(|e| e.to_string())??;
     if *cancelled.borrow() {
-        return Err("Media capture cancelled".into());
+        return Err(Failure::Cancelled.into());
     }
     std::fs::create_dir_all(&guard.directory).map_err(|e| e.to_string())?;
     let file = extract(&app, &plan, &guard.directory, &mut cancelled).await?;
     if *cancelled.borrow() {
-        return Err("Media capture cancelled".into());
+        return Err(Failure::Cancelled.into());
     }
     // The provider cannot publish a path outside this job's private directory.
     let output = PathBuf::from(&file.path);
@@ -430,7 +432,7 @@ async fn extract(
     plan: &MediaCapturePlan,
     directory: &Path,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<CapturedMediaFile, String> {
+) -> Result<CapturedMediaFile, Told> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let bundled = executable
         .parent()
@@ -466,7 +468,7 @@ async fn extract(
         biased;
         _ = cancelled.changed() => {
             child.kill().await.map_err(|e| e.to_string())?;
-            return Err("Media capture cancelled; provider terminated and reaped".into());
+            return Err(Failure::Cancelled.into());
         },
         result = child.wait() => result.map_err(|e| e.to_string())?,
     };
@@ -490,12 +492,12 @@ async fn extract(
             .await
             .map_err(|e| e.to_string())?;
         told::overheard(&printed);
-        return Err(format!("Apple media provider failed ({status})"));
+        return Err(format!("Apple media provider failed ({status})").into());
     }
     if output.len() > 524_288 {
         return Err("Media provider response is too large".into());
     }
-    serde_json::from_slice(&output).map_err(|e| e.to_string())
+    serde_json::from_slice(&output).map_err(|e| Told::from(e.to_string()))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -504,7 +506,7 @@ async fn extract(
     plan: &MediaCapturePlan,
     directory: &Path,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<CapturedMediaFile, String> {
+) -> Result<CapturedMediaFile, Told> {
     ffmpeg::extract(plan, directory, cancelled).await
 }
 
@@ -553,7 +555,7 @@ pub(crate) async fn authored_media_uri(
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
         if bytes.len() > 32 * 1024 * 1024 {
-            return Err("Authored image exceeds the 32 MiB display limit".into());
+            return Err(Failure::TooLarge { megabytes: 32 }.into());
         }
         Ok(Some(format!(
             "data:{};base64,{}",
@@ -602,7 +604,7 @@ pub(crate) async fn export_authored_media(
             return Ok(false);
         };
         if owner.shutdown.load(Ordering::Acquire) != 0 {
-            return Err("Media export cancelled by application shutdown".into());
+            return Err(Failure::Cancelled.into());
         }
         let store = Path::new(&location.path)
             .parent()
@@ -615,7 +617,7 @@ pub(crate) async fn export_authored_media(
         if destination_parent.starts_with(store) {
             return Err("Choose a destination outside the private media store".into());
         }
-        std::fs::copy(&snapshot, destination).map_err(|e| e.to_string())?;
+        std::fs::copy(&snapshot, destination)?;
         Ok(true)
     })
     .await
@@ -626,7 +628,7 @@ pub(crate) async fn export_authored_media(
 pub(crate) async fn pick_authored_media(
     state: tauri::State<'_, super::NativeState>,
     kind: MaterialMediaKind,
-) -> Result<Option<serde_json::Value>, String> {
+) -> Result<Option<serde_json::Value>, Told> {
     let owner = state.captures.clone();
     let job_id = uuid::Uuid::new_v4().to_string();
     owner.reserve(job_id.clone())?;

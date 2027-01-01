@@ -22,13 +22,13 @@ fn a_model_that_reads_another_word_does_not_pass_its_test() {
     let right = read("Open the blue book.");
     assert_eq!(
         as_expected(&right, "Open the blue book."),
-        Ok("Open the blue book.")
+        Some("Open the blue book.")
     );
     let apart = ["青 い 本 で す".to_owned(), "日 本 語 を 読 む".to_owned()];
-    assert_eq!(as_expected(&apart, "日本語を読む"), Ok("日 本 語 を 読 む"));
-    let refused = as_expected(&read("Open the blue hook."), "Open the blue book.").unwrap_err();
-    assert!(refused.contains("Open the blue hook."), "{refused}");
-    assert!(as_expected(&[], "Open the blue book.").is_err());
+    assert_eq!(as_expected(&apart, "日本語を読む"), Some("日 本 語 を 読 む"));
+    let wrong = read("Open the blue hook.");
+    assert_eq!(as_expected(&wrong, "Open the blue book."), None);
+    assert_eq!(as_expected(&[], "Open the blue book."), None);
 }
 #[test]
 fn reserved_cancellation_and_shutdown_close_admission() {
@@ -55,7 +55,7 @@ fn shutdown_remains_pending_until_the_running_owner_releases() {
 async fn framed_output_rejects_overflow_without_waiting_for_newline() {
     let data = vec![b'x'; 192 * 1024 + 1];
     let mut reader = BufReader::new(data.as_slice());
-    assert!(frame(&mut reader).await.unwrap_err().contains("192 KiB"));
+    assert!(frame(&mut reader).await.is_err());
 }
 #[tokio::test]
 #[cfg(unix)]

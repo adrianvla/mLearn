@@ -367,6 +367,9 @@ pub async fn run(
     state.ocr.reserve("after-cancel".into())?;
     state.ocr.cancel("after-cancel")?;
     let tested = ocr::test_owned(&state, profile.into()).await?;
+    if tested["isRight"] != true {
+        return Err(format!("The model does not read its own sample: {tested}"));
+    }
     let providers = ocr::providers_owned(&state).await?;
     if !providers
         .iter()
