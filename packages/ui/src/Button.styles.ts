@@ -121,7 +121,7 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: size === 'row' ? theme.spacing.compact : variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
       maxWidth: variant === 'option' ? undefined : '100%',
       // As tall as the column with the longest word.
-      ...(size === 'column' ? { flexGrow: 1 } : {}),
+    ...(size === 'column' ? { flexGrow: 1 } : {}),
       ...look,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
@@ -137,7 +137,7 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'pill' ? {
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
           ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 6 } : {}),
-          ...(size === 'column' ? { minHeight: touchLayout ? 44 : 28 } : {}),
+    ...(size === 'column' ? { minHeight: touchLayout ? 44 : 28 } : {}),
           ...(size === 'large' ? { minHeight: 56, paddingVertical: 8 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),
@@ -147,6 +147,8 @@ export default StyleSheet.create(theme => ({
       },
     };
   },
+  // In a sidebar of a fixed width a long name wraps; its icon stays whole.
+  wholeIcon: { flexShrink: 0 },
   // A word that is longer than its place breaks inside it. Over the label and not in it: a second `_web` there would take
   // the substitute fonts of the text role away.
   breaking: { minWidth: 0, _web: { overflowWrap: 'anywhere' as const, hyphens: 'auto' as const } },

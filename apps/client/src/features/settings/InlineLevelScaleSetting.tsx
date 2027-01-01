@@ -7,6 +7,7 @@ import { SettingRow } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 type Command = Extract<Request, { type: 'save_inline_level_scale' | 'save_star_collapse' }>;
@@ -42,7 +43,7 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
       if (active) setScales(available);
     }
     void load().catch((cause: unknown) => {
-      if (active) setLoadError(failure(cause, 'Level scales couldn’t be loaded.'));
+      if (active) setLoadError(failure(cause, text('levels.lost')));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [client, packages, reload]);
@@ -64,11 +65,11 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
         setPending(null);
         try { await onSaved(); }
         catch (refreshError) {
-          setError(failure(refreshError, 'Your settings couldn’t be refreshed after this change was rejected.'));
+          setError(failure(refreshError, text('settings.notRefreshed')));
           return;
         }
       }
-      setError(failure(cause, 'This change wasn’t saved.'));
+      setError(failure(cause, text('settings.changeNotSaved')));
     } finally {
       admitted.current = false;
       setBusy(false);
@@ -77,19 +78,19 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
   const chosen = snapshot.viewPreferences?.inlineLevelScaleChosen ?? false;
   const selected = snapshot.viewPreferences?.inlineLevelScale ?? null;
   const current = chosen ? selected ?? 'none' : 'language';
-  const options = [{ value: 'language', label: 'Language default' }, { value: 'none', label: 'No level marks' },
+  const options: { value: string; label: Said }[] = [{ value: 'language', label: text('levels.languageDefault') }, { value: 'none', label: text('levels.none') },
     ...scales.map(scale => ({ value: scale.id, label: scale.label }))];
   if (selected && !scales.some(scale => scale.id === selected))
-    options.push({ value: selected, label: 'Unavailable scale' });
+    options.push({ value: selected, label: text('levels.unavailable') });
   function feedback(target: 'scale' | 'collapse') {
     if (errorTarget !== target) return null;
-    const retry = pending && !busy ? <Button label={target === 'scale' ? 'Retry saving level marks' : 'Retry saving level mark display'}
+    const retry = pending && !busy ? <Button label={target === 'scale' ? text('levels.retryMarks') : text('levels.retryDisplay')}
       variant="quiet" onPress={() => void save(pending)} /> : null;
     return error ? <FailureNotice message={error.message} detail={error.detail}>{retry}</FailureNotice> : retry;
   }
-  return <><SettingRow label="Level marks" description={<Text variant="detail" muted>
-      {!loading && !loadError && !scales.length ? 'Installed languages don’t provide a level scale.' : 'Marks words by level while reading.'}</Text>}>
-    <Select label="Level marks" value={current} options={options}
+  return <><SettingRow label={text('levels.marks')} description={<Text variant="detail" muted>
+      {!loading && !loadError && !scales.length ? text('levels.noScale') : text('levels.help')}</Text>}>
+    <Select label={text('levels.marks')} value={current} options={options}
       disabled={loading || !!loadError || busy || pending !== null}
       onValueChange={value => {
         if (value === current) return;
@@ -98,15 +99,15 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
           ? client.prepareInlineLevelScale(null, revision, true)
           : client.prepareInlineLevelScale(value === 'none' ? null : value, revision));
       }} />
-    {loading ? <Text variant="detail" muted>Loading level scales…</Text> : null}
-    {busy ? <Text variant="detail" muted accessibilityLiveRegion="polite">Saving…</Text> : null}
+    {loading ? <Text variant="detail" muted>{text('levels.loading')}</Text> : null}
+    {busy ? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('state.savingNow')}</Text> : null}
     {loadError ? <FailureNotice message={loadError.message} detail={loadError.detail}>
-      <Button label="Reload level scales" variant="quiet" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
+      <Button label={text('levels.reload')} variant="quiet" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
     {feedback('scale')}
   </SettingRow>
-  <SettingRow label="Level mark display" description={<Text variant="detail" muted>How marks fit above a word.</Text>}>
-    <Select label="Level mark display" value={snapshot.viewPreferences?.starCollapse ?? 'auto'}
-      options={[{value:'auto',label:'Fit to word'},{value:'always',label:'Compact'},{value:'never',label:'Show every mark'}]}
+  <SettingRow label={text('levels.display')} description={<Text variant="detail" muted>{text('levels.displayHelp')}</Text>}>
+    <Select label={text('levels.display')} value={snapshot.viewPreferences?.starCollapse ?? 'auto'}
+      options={[{value:'auto',label:text('levels.fit')},{value:'always',label:text('levels.compact')},{value:'never',label:text('levels.showAll')}]}
       disabled={busy || pending !== null} onValueChange={value => {
         if ((value === 'auto' || value === 'always' || value === 'never') && value !== (snapshot.viewPreferences?.starCollapse ?? 'auto'))
           void save(client.prepareStarCollapse(value, snapshot.viewPreferences?.revision ?? 0));

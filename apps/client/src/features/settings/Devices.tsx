@@ -6,24 +6,28 @@ import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { SettingField } from '@mlearn/ui/text-field';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Phrase } from '@mlearn/texts';
 
-const conflictKind: Record<DeviceConflict['kind'], string> = {
-  knowledge: 'Knowledge', material: 'Material', review: 'Review', other: 'Other change',
+const conflictKind: Record<DeviceConflict['kind'], Phrase> = {
+  knowledge: text('place.knowledge'), material: text('place.material'), review: text('place.review'), other: text('devices.otherChange'),
 };
-const conflictReason: Record<DeviceConflict['reason'], string> = {
-  superseded: 'Changed on both devices; the newer change was kept',
-  diverged: 'Continued on both devices; this device kept its own progress',
-  unavailable: 'Waits for something that isn’t on this device yet. It is kept whole',
-  newer: 'Made by a newer version of mLearn. Kept until you update mLearn on this device',
+const conflictReason: Record<DeviceConflict['reason'], Phrase> = {
+  superseded: text('devices.superseded'),
+  diverged: text('devices.diverged'),
+  unavailable: text('devices.waits'),
+  newer: text('devices.newer'),
 };
 
 /** The runtime tells times in UTC; the learner reads them by their own clock. */
-const localTime = (at: string) => new Date(`${at.replace(' ', 'T')}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const localTime = (at: string) => Date.parse(`${at.replace(' ', 'T')}Z`);
 /** Between answers given apart the clocks decide, so a device whose clock is off says by how much. */
 function clockText(ahead: number) {
   const minutes = Math.abs(ahead);
-  const parts = [[Math.floor(minutes / 1440), 'd'], [Math.floor(minutes / 60) % 24, 'h'], [minutes % 60, 'min']] as const;
-  return `Its clock is ${parts.filter(([count]) => count).slice(0, 2).map(([count, unit]) => `${count} ${unit}`).join(' ')} ${ahead > 0 ? 'ahead' : 'behind'}`;
+  const [days, hours] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24];
+  const [first, second] = [days ? text('devices.days', { days }) : null, hours ? text('devices.hours', { hours }) : null,
+    minutes % 60 ? text('devices.minutes', { minutes: minutes % 60 }) : null].filter(part => part !== null);
+  const by = first && second ? text('devices.twoParts', { first, second }) : first ?? text('devices.minutes', { minutes: 0 });
+  return text(ahead > 0 ? 'devices.clockAhead' : 'devices.clockBehind', { by });
 }
 
 export function Devices({ client }: { client: RuntimeClient }) {
@@ -92,66 +96,66 @@ export function Devices({ client }: { client: RuntimeClient }) {
     finally { setPin(''); setBusy(null); }
   }
   return <>
-    <Section title="Local sync">
-      {!state && unread ? <FailureNotice message="Devices couldn’t be loaded.">
-        <Button label="Retry" accessibilityLabel="Retry loading devices" variant="secondary" onPress={() => setReload(value => value + 1)} />
+    <Section title={text('devices.localSync')}>
+      {!state && unread ? <FailureNotice message={text('devices.lost')}>
+        <Button label={text('action.retry')} accessibilityLabel={text('devices.retry')} variant="secondary" onPress={() => setReload(value => value + 1)} />
       </FailureNotice> : null}
-      {otherVersion ? <Text accessibilityRole="alert">The other device has a different version of mLearn. Update both, then try again.</Text>
-        : spent ? <Text accessibilityRole="alert">That PIN was used or has expired. Show a new PIN to try again.</Text>
-        : failed || state?.failed ? <Text accessibilityRole="alert">Connection failed. Check both devices and try again.</Text> : null}
+      {otherVersion ? <Text accessibilityRole="alert">{text('devices.otherVersion')}</Text>
+        : spent ? <Text accessibilityRole="alert">{text('devices.pinSpent')}</Text>
+        : failed || state?.failed ? <Text accessibilityRole="alert">{text('devices.connectionFailed')}</Text> : null}
       {state?.address ? <>
-        <SettingRow label={state.address} description={<Text muted variant="detail">Open for two minutes</Text>}>
-          {state.pin ? <Text testID="device-pin" variant="heading">{state.pin}</Text> : <Text>Waiting for the paired device</Text>}
+        <SettingRow label={state.address} description={<Text muted variant="detail">{text('devices.openForTwoMinutes')}</Text>}>
+          {state.pin ? <Text testID="device-pin" variant="heading">{state.pin}</Text> : <Text>{text('devices.waiting')}</Text>}
         </SettingRow>
-        <SettingActions><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></SettingActions>
+        <SettingActions><Button label={text('action.cancel')} variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></SettingActions>
       </> : state ? <>
-        <SettingRow label={state.name} description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
-          <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} variant={connecting ? 'secondary' : undefined} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
+        <SettingRow label={state.name} description={<Text muted variant="detail">{text('devices.whatSyncs')}</Text>}>
+          <Button label={peer ? text('devices.allow') : text('devices.showPin')} variant={connecting ? 'secondary' : undefined} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
         </SettingRow>
-        <SettingRow label="Other device">
-          <Button label="Find nearby" busy={busy === 'discover'} disabled={busy !== null} variant="secondary" onPress={() => void run({ kind: 'discover' })} />
+        <SettingRow label={text('devices.other')}>
+          <Button label={text('devices.findNearby')} busy={busy === 'discover'} disabled={busy !== null} variant="secondary" onPress={() => void run({ kind: 'discover' })} />
         </SettingRow>
-        {searched && !state.nearby.length ? <Text muted variant="detail">No devices found nearby. Enter the other device’s address.</Text> : null}
+        {searched && !state.nearby.length ? <Text muted variant="detail">{text('devices.noneNearby')}</Text> : null}
         {state.nearby.map(a => <Button key={a} label={a} variant="secondary" onPress={() => setAddress(a)} />)}
-        <SettingField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
-        {!peer ? <SettingField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
+        <SettingField label={text('devices.address')} value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
+        {!peer ? <SettingField label={text('devices.pin')} value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
         <SettingActions>
-          {connecting ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
+          {connecting ? <Button label={peer ? text('sync.now') : text('devices.pairAndSync')} disabled={busy !== null}
             onPress={() => void run({ kind: 'connect', address: address.trim(), peer, pin: peer ? null : pin })} /> : null}
-          {peer ? <Button label="Pair a different device" variant="secondary" onPress={() => setPeer(null)} /> : null}
+          {peer ? <Button label={text('devices.pairAnother')} variant="secondary" onPress={() => setPeer(null)} /> : null}
         </SettingActions>
       </> : null}
     </Section>
-    {state?.peers.length ? <Section title="Paired devices">
-      {state.warnLimit ? <Text>More than five devices are paired. Unpair any you no longer use.</Text> : null}
-      {state.peers.map(p => <SettingRow key={p.id} label={p.name ?? 'Paired device'}
+    {state?.peers.length ? <Section title={text('devices.paired')}>
+      {state.warnLimit ? <Text>{text('devices.tooMany')}</Text> : null}
+      {state.peers.map(p => <SettingRow key={p.id} label={p.name ?? text('devices.pairedOne')}
         description={<>
-          <Text muted variant="detail">{p.lastSync ? `Last sync ${localTime(p.lastSync)}` : 'Not synced yet'}</Text>
-          {p.unconfirmed ? <Text muted variant="detail">Changes wait at the relay until this device syncs</Text> : null}
+          <Text muted variant="detail">{p.lastSync ? text('devices.lastSync', { at: localTime(p.lastSync) }) : text('devices.notSynced')}</Text>
+          {p.unconfirmed ? <Text muted variant="detail">{text('devices.waitsAtRelay')}</Text> : null}
           {p.clockAhead === null ? null : <Text variant="detail">{clockText(p.clockAhead)}</Text>}
         </>}>
         {!state.address ? <Row>
-          <Button label={peer === p.id ? 'Selected' : 'Select'} variant="secondary" disabled={busy !== null}
+          <Button label={peer === p.id ? text('state.selected') : text('action.select')} variant="secondary" disabled={busy !== null}
             accessibilityState={{ selected: peer === p.id }} onPress={() => setPeer(p.id)} />
-          <Button label="Unpair" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'unpair', peer: p.id })} />
+          <Button label={text('devices.unpair')} variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'unpair', peer: p.id })} />
         </Row> : null}
       </SettingRow>)}
     </Section> : null}
-    {state ? <Section title="Relay">
-      <SettingField label="Relay address" value={relay ?? state.relay ?? ''} onChangeText={setRelay} maxLength={256}
-        autoCorrect={false} autoCapitalize="none" placeholder="host:port"
-        help="Optional. A relay you run; it stores encrypted changes for your paired devices." />
+    {state ? <Section title={text('relay.title')}>
+      <SettingField label={text('relay.address')} value={relay ?? state.relay ?? ''} onChangeText={setRelay} maxLength={256}
+        autoCorrect={false} autoCapitalize="none" placeholder={text('relay.addressExample')}
+        help={text('relay.help')} />
       <SettingActions>
-        {relay !== null && relay.trim() !== (state.relay ?? '') ? <Button label="Save relay" disabled={busy !== null}
+        {relay !== null && relay.trim() !== (state.relay ?? '') ? <Button label={text('relay.save')} disabled={busy !== null}
           onPress={() => void run({ kind: 'set_relay', address: relay.trim() || null })} /> : null}
-        {state.relay && relay === null ? <Button label="Sync through relay" variant="secondary" disabled={busy !== null || !state.peers.length}
+        {state.relay && relay === null ? <Button label={text('relay.sync')} variant="secondary" disabled={busy !== null || !state.peers.length}
           onPress={() => void run({ kind: 'relay_sync' })} /> : null}
       </SettingActions>
-      {state.relay && relay === null && !state.peers.length ? <Text muted variant="detail">Pair a device first.</Text> : null}
+      {state.relay && relay === null && !state.peers.length ? <Text muted variant="detail">{text('relay.needsDevice')}</Text> : null}
     </Section> : null}
-    {state?.conflicts.length ? <Section title="Changes not used">
+    {state?.conflicts.length ? <Section title={text('devices.notUsed')}>
       {state.conflicts.map((c, index) => <SettingRow key={`${c.at}-${index}`} label={conflictKind[c.kind]}
-        description={<Text muted variant="detail">{`${conflictReason[c.reason]} · ${localTime(c.at)}`}</Text>} />)}
+        description={<Text muted variant="detail">{text('devices.conflict', { reason: conflictReason[c.reason], at: localTime(c.at) })}</Text>} />)}
     </Section> : null}
   </>;
 }

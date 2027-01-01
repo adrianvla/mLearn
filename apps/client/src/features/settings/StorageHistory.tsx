@@ -6,26 +6,27 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Badge } from '@mlearn/ui/badge';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
-const categories: Record<StorageCategory, { readonly label: string; readonly description: string }> = {
-  presentation: { label: 'Review sessions', description: 'What each Review showed' },
-  traces: { label: 'AI reply records', description: 'How AI replies were produced' },
-  learner: { label: 'Knowledge', description: 'What you answered, met and know, and when to review it' },
-  material: { label: 'Material', description: 'Items you saved or wrote' },
-  documents: { label: 'Books and documents', description: 'Opened books and their pages' },
-  conversations: { label: 'Conversations', description: 'Messenger conversations' },
-  catalogs: { label: 'Prepared words', description: 'Word lists prepared for each language' },
-  packages: { label: 'Language packages', description: 'Installed languages' },
-  other: { label: 'Other', description: 'Settings and everything else' },
+const categories: Record<StorageCategory, { readonly label: Phrase; readonly description: Phrase }> = {
+  presentation: { label: text('storage.reviews'), description: text('storage.reviewsHelp') },
+  traces: { label: text('storage.traces'), description: text('storage.tracesHelp') },
+  learner: { label: text('place.knowledge'), description: text('storage.knowledgeHelp') },
+  material: { label: text('place.material'), description: text('storage.materialHelp') },
+  documents: { label: text('storage.documents'), description: text('storage.documentsHelp') },
+  conversations: { label: text('storage.conversations'), description: text('storage.conversationsHelp') },
+  catalogs: { label: text('storage.words'), description: text('storage.wordsHelp') },
+  packages: { label: text('package.many'), description: text('storage.packagesHelp') },
+  other: { label: text('storage.other'), description: text('storage.otherHelp') },
 };
 
-const units = ['KB', 'MB', 'GB'] as const;
-function size(bytes: number) {
+const units = ['storage.kilobytes', 'storage.megabytes', 'storage.gigabytes'] as const;
+function size(bytes: number): Phrase {
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  return `${value.toLocaleString(undefined, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${units[unit]}`;
+  return text(units[unit]!, { size: value < 10 ? Math.round(value * 10) / 10 : Math.round(value) });
 }
 
 export function StorageHistory({ client }: { readonly client: RuntimeClient }) {
@@ -37,24 +38,24 @@ export function StorageHistory({ client }: { readonly client: RuntimeClient }) {
     setUsageError(null);
     client.storageUsage(controller.signal).then(value => { if (!controller.signal.aborted) setUsage(value); })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setUsageError(failure(cause, 'Storage use couldn’t be read.'));
+        if (!controller.signal.aborted) setUsageError(failure(cause, text('storage.lost')));
       });
     return () => controller.abort();
   }, [client, reload]);
   return (
-    <Section title="Space used">
+    <Section title={text('storage.used')}>
       {usageError ? <FailureNotice message={usageError.message} detail={usageError.detail}>
-        <Button label="Retry" accessibilityLabel="Retry reading storage use" variant="secondary"
+        <Button label={text('action.retry')} accessibilityLabel={text('storage.retry')} variant="secondary"
           onPress={() => setReload(value => value + 1)} />
       </FailureNotice> : null}
-      {!usage && !usageError ? <Text variant="detail" muted>Loading…</Text> : null}
+      {!usage && !usageError ? <Text variant="detail" muted>{text('state.loading')}</Text> : null}
       {usage?.filter(row => row.bytes > 0 || row.budgetBytes !== null).map(row =>
         <SettingRow key={row.category} label={categories[row.category].label}
           description={<Text variant="detail" muted>{categories[row.category].description}</Text>}>
           <Row tight>
-            {row.overBudget ? <Badge label="Over limit" state="warning" size="compact" /> : null}
+            {row.overBudget ? <Badge label={text('storage.overLimit')} state="warning" size="compact" /> : null}
             <Text variant="caption" selectable={false}>
-              {row.budgetBytes === null ? size(row.bytes) : `${size(row.bytes)} of ${size(row.budgetBytes)}`}</Text>
+              {row.budgetBytes === null ? size(row.bytes) : text('storage.ofLimit', { used: size(row.bytes), limit: size(row.budgetBytes) })}</Text>
           </Row>
         </SettingRow>)}
     </Section>

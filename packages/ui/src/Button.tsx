@@ -99,7 +99,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop(hovered || pressed || open)} /> : null}
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {leading}
-      {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
+      {icon && resolvedIconPosition === 'leading' ? variant === 'navigation'
+        ? <View style={styles.wholeIcon}><Icon name={icon} size={iconSize} color={foreground} /></View>
+        : <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <>
         <View style={styles.rowCopy}>
           <Words writing={writing} quotes={quotes} numberOfLines={1} style={styles.rowTitle}>{label}</Words>
@@ -111,7 +113,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
         {items ? <><View style={styles.items}><BulletList writing={writing} quotes={quotes} items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
-          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), size === 'column' && styles.breaking, { color: foreground }]}>{busy ? text('control.busy', { action: label }) : label}</Words> : null}
+          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={singleLine || variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), (size === 'column' || variant === 'navigation') && styles.breaking, { color: foreground }]}>{busy ? text('control.busy', { action: label }) : label}</Words> : null}
         {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Words> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}

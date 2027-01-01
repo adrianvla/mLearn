@@ -13,7 +13,8 @@ import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Switch } from '@mlearn/ui/switch';
 import { applyTheme } from '@mlearn/theme/runtime';
-import type { Said } from '@mlearn/texts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { builtInThemes, initialTheme, parseThemePreview } from '@mlearn/theme';
 import { Select } from '@mlearn/ui/select';
 import { Icon, type IconName } from '@mlearn/ui/icon';
@@ -37,25 +38,25 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 
 type FeedbackTarget = 'runtime' | 'plugin' | 'theme';
-const failedAction: Record<FeedbackTarget, string> = {
-  runtime: 'Settings couldn’t be reloaded.',
-  plugin: 'The example plugin didn’t run.',
-  theme: 'This theme wasn’t saved.',
+const failedAction: Record<FeedbackTarget, Phrase> = {
+  runtime: text('settings.notReloaded'),
+  plugin: text('developer.exampleFailed'),
+  theme: text('theme.notSaved'),
 };
 type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: string | null };
 
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
-const sections: readonly { value: SectionId; label: string; icon: IconName; terms: string; developer?: true }[] = [
-  { value: 'general', label: 'General', icon: 'settings', terms: 'general app language learning appearance theme colors developer mode' },
-  { value: 'reader', label: 'Reader', icon: 'book', terms: 'reader reading aids level marks scale display' },
-  { value: 'ai', label: 'AI', icon: 'conversation', terms: 'ai voice speech service model listening default voice session key test' },
-  { value: 'plugins', label: 'Languages', icon: 'package', terms: 'languages plugins language packages install update catalog' },
-  { value: 'components', label: 'Components', icon: 'settings', terms: 'components text recognition ocr models install remove' },
-  { value: 'data', label: 'Data', icon: 'sync', terms: 'import and export backup profile archive anki deck apkg colpkg ankiconnect sync material' },
-  { value: 'storage', label: 'Storage', icon: 'clock', terms: 'storage and history space size disk compact progress answers summaries budget' },
-  { value: 'devices', label: 'Devices', icon: 'sync', terms: 'devices pair unpair pin sync nearby' },
-  { value: 'managed', label: 'Institutions', icon: 'book', terms: 'managed accounts institutions school assignments policy sharing' },
-  { value: 'developer', label: 'Developer', icon: 'settings', terms: 'developer runtime reload sdk example custom theme json', developer: true },
+const sections: readonly { value: SectionId; label: Phrase; icon: IconName; terms: Phrase; developer?: true }[] = [
+  { value: 'general', label: text('settings.general'), icon: 'settings', terms: text('settings.generalTerms') },
+  { value: 'reader', label: text('place.reader'), icon: 'book', terms: text('settings.readerTerms') },
+  { value: 'ai', label: text('settings.ai'), icon: 'conversation', terms: text('settings.aiTerms') },
+  { value: 'plugins', label: text('settings.languages'), icon: 'package', terms: text('settings.languagesTerms') },
+  { value: 'components', label: text('settings.components'), icon: 'settings', terms: text('settings.componentsTerms') },
+  { value: 'data', label: text('settings.data'), icon: 'sync', terms: text('settings.dataTerms') },
+  { value: 'storage', label: text('settings.storage'), icon: 'clock', terms: text('settings.storageTerms') },
+  { value: 'devices', label: text('settings.devices'), icon: 'sync', terms: text('settings.devicesTerms') },
+  { value: 'managed', label: text('settings.institutions'), icon: 'book', terms: text('settings.institutionsTerms') },
+  { value: 'developer', label: text('settings.developer'), icon: 'settings', terms: text('settings.developerTerms'), developer: true },
 ];
 // Older links name the previous sections; they keep opening the section that now owns that content.
 const sectionLinks: Record<string, SectionId> = {
@@ -64,13 +65,14 @@ const sectionLinks: Record<string, SectionId> = {
   managed: 'managed', data: 'data', import: 'data', export: 'data', anki: 'data',
   devices: 'devices', storage: 'storage', history: 'storage',
 };
-const unavailableHere = 'These settings need the mLearn app.';
-const codePolicyLabel: Record<string, string> = {
-  'desktop-downloaded': 'Downloaded from the language catalog',
-  'mobile-bundled': 'Included in the app',
+const unavailableHere = text('settings.needsApp');
+const codePolicyLabel: Record<string, Phrase> = {
+  'desktop-downloaded': text('package.fromCatalog'),
+  'mobile-bundled': text('package.included'),
 };
 
 export function SettingsScreen() {
+  const read = useTexts();
   const host = useRuntime();
   const viewPreferences = useViewPreferences();
   const router = useRouter();
@@ -108,7 +110,7 @@ export function SettingsScreen() {
       viewPreferences.publish(value.viewPreferences ?? null);
       setThemeJson(JSON.stringify(value.theme, null, 2));
       applyTheme(value.theme);
-    }).catch((cause: unknown) => { if (active) setLoadError(failure(cause, 'Settings couldn’t be loaded. Changes aren’t saved until they load.')); });
+    }).catch((cause: unknown) => { if (active) setLoadError(failure(cause, text('settings.lost'))); });
     return () => { active = false; };
   }, [host, loadAttempt]);
 
@@ -159,40 +161,40 @@ export function SettingsScreen() {
     && Object.keys(displayedTheme.extensions).length === 0
     && (['background', 'surface', 'text', 'muted', 'accent', 'onAccent', 'border'] as const)
       .every(key => preset.colors[key] === displayedTheme.colors[key]));
-  const themeOptions = builtInThemes.map(preset => ({ value: preset.id, label: preset.name }));
+  const themeOptions: { value: string; label: Said }[] = builtInThemes.map(preset => ({ value: preset.id, label: preset.name }));
   // A custom document may keep a preset ID. Its view-only value must still
   // let choosing that preset replace the custom document through native save.
-  if (!selectedPreset) themeOptions.push({ value: 'custom', label: `${displayedTheme.name} (custom)` });
+  if (!selectedPreset) themeOptions.push({ value: 'custom', label: text('theme.custom', { theme: displayedTheme.name }) });
   const query = search.trim().toLowerCase();
-  const visible = sections.filter(item => (!item.developer || developerMode) && item.terms.includes(query));
+  const visible = sections.filter(item => (!item.developer || developerMode) && read(item.terms).toLowerCase().includes(query));
   const current = sections.find(item => item.value === section)!;
   // Below the AppShell sidebar width the sections become one row: search beside a section switcher.
   const compact = width < 700;
   const switchable = visible.some(item => item.value === section) ? visible : [current, ...visible];
-  const searchField = <TextField label="Search settings" variant="search" value={search} maxLength={128}
-    onChangeText={setSearch} placeholder="Search settings…" autoCorrect={false} />;
-  const noMatch = !visible.length ? <Row><Text muted variant="caption" selectable={false}>No matching settings.</Text>
-    <Button label="Clear search" variant="secondary" size="compact" onPress={() => setSearch('')} /></Row> : null;
+  const searchField = <TextField label={text('settings.search')} variant="search" value={search} maxLength={128}
+    onChangeText={setSearch} placeholder={text('settings.searchPlaceholder')} autoCorrect={false} />;
+  const noMatch = !visible.length ? <Row><Text muted variant="caption" selectable={false}>{text('settings.noMatch')}</Text>
+    <Button label={text('action.clearSearch')} variant="secondary" size="compact" onPress={() => setSearch('')} /></Row> : null;
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
   const leave = () => router.canGoBack() ? router.back() : router.replace('/');
-  return <AppShell capsule={touch ? <ControlCapsule label="Settings">
-    <Button label="Home" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
+  return <AppShell capsule={touch ? <ControlCapsule label={text('place.settings')}>
+    <Button label={text('place.home')} icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
   </ControlCapsule> : undefined} header={<>
     <View style={styles.header}>
       <View style={styles.heading}>
         <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
           <Text variant="heading" accessibilityRole="header" selectable={false}>
-            {section === 'general' ? 'Settings' : current.label}</Text></View>
-        {section === 'general' ? <View style={styles.subtitle}><Text variant="caption" muted selectable={false}>Configure mLearn to your preferences</Text></View> : null}
+            {section === 'general' ? text('place.settings') : current.label}</Text></View>
+        {section === 'general' ? <View style={styles.subtitle}><Text variant="caption" muted selectable={false}>{text('settings.subtitle')}</Text></View> : null}
       </View>
-      {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary"
+      {touch ? null : <View style={styles.home}><Button label={text('place.home')} icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary"
         onPress={leave} /></View>}
     </View>
   </>} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
     <View style={styles.compactRow}>
       <View style={styles.compactItem}>{searchField}</View>
-      <View style={styles.compactItem}><Select label="Settings section" value={section}
+      <View style={styles.compactItem}><Select label={text('settings.section')} value={section}
         options={switchable.map(item => ({ value: item.value, label: item.label }))}
         onValueChange={value => router.setParams({ section: value })} /></View>
     </View>
@@ -207,33 +209,33 @@ export function SettingsScreen() {
   </View>}>
       <View style={[styles.content, styles.chrome]}>
       {loadError ? <FailureNotice testID="settings-load-failure" message={loadError.message} detail={loadError.detail}>
-        <Button label="Retry" accessibilityLabel="Retry loading settings" variant="secondary"
+        <Button label={text('action.retry')} accessibilityLabel={text('settings.retry')} variant="secondary"
           onPress={() => setLoadAttempt(value => value + 1)} />
       </FailureNotice> : null}
-      {section === 'general' ? <Section title="Language">
+      {section === 'general' ? <Section title={text('language.title')}>
         <InterfaceLanguageSetting client={host.available ? host.client : null} />
-        <SettingRow label="Learning Language" description={<Text variant="detail" muted>
-          {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
+        <SettingRow label={text('language.learning')} description={<Text variant="detail" muted>
+          {host.available ? text('language.learningHelp') : unavailableHere}</Text>}>
           <View style={styles.learningPlace(compact)}><View style={styles.learning}>
-            {snapshot && !languages.length ? <Button label="Get a language" variant="select" icon="chevronRight" iconPosition="trailing"
+            {snapshot && !languages.length ? <Button label={text('language.get')} variant="select" icon="chevronRight" iconPosition="trailing"
               onPress={() => router.setParams({ section: 'plugins' })} />
-              : <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning && !missing}
-                placeholder={missing ? 'Choose a language' : host.available && !loadError ? 'Loading…' : 'Unavailable'}
-                options={languages.map(plugin => languageOption(plugin, 'Unnamed language'))}
+              : <Select label={text('language.learning')} value={learning?.id ?? ''} disabled={!learning && !missing}
+                placeholder={missing ? text('language.choose') : host.available && !loadError ? text('state.loading') : text('state.unavailable')}
+                options={languages.map(plugin => languageOption(plugin, text('language.unnamed')))}
                 onValueChange={choose} />}
             {/* It has its place before the languages are known, so the settings below stay under a finger. */}
             <View style={styles.installed}>
-              {learningReady ? <Text variant="detail" tone="success" selectable={false} numberOfLines={1}>Language data installed</Text>
-                : missing ? <Text variant="detail" muted numberOfLines={1} accessibilityRole="alert">No longer installed</Text> : null}
+              {learningReady ? <Text variant="detail" tone="success" selectable={false} numberOfLines={1}>{text('language.installed')}</Text>
+                : missing ? <Text variant="detail" muted numberOfLines={1} accessibilityRole="alert">{text('language.gone')}</Text> : null}
             </View>
             {unsaved ? <FailureNotice size="row" message={unsaved.message} detail={unsaved.detail} /> : null}
           </View></View>
         </SettingRow>
       </Section> : null}
-      {section === 'general' ? <Section title="Appearance">
-        <SettingRow label="Theme" description={<Text variant="detail" muted>
-          {!host.available ? 'Preview only. Changes are not saved.' : loadError && !snapshot ? 'Not saved until settings load.' : 'Select the visual theme for the application'}</Text>}>
-          <Select label="Select theme" value={selectedPreset?.id ?? 'custom'}
+      {section === 'general' ? <Section title={text('settings.appearance')}>
+        <SettingRow label={text('theme.title')} description={<Text variant="detail" muted>
+          {!host.available ? text('theme.previewOnly') : loadError && !snapshot ? text('theme.notUntilLoaded') : text('theme.help')}</Text>}>
+          <Select label={text('theme.select')} value={selectedPreset?.id ?? 'custom'}
             options={themeOptions}
             disabled={busy} onValueChange={id => {
               const preset = builtInThemes.find(value => value.id === id);
@@ -242,103 +244,103 @@ export function SettingsScreen() {
               else { setPreviewTheme(preset); applyTheme(preset); }
             }} />
         </SettingRow>
-        {busy && feedback === null ? <Text variant="detail" muted accessibilityLiveRegion="polite">Saving…</Text> : null}
+        {busy && feedback === null ? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('state.savingNow')}</Text> : null}
         {!editing && feedbackAt('theme')}
-        <SettingRow label="Developer Mode" description={<Text variant="detail" muted>Enable developer tools and debugging features</Text>}>
-          <Switch label="Developer Mode" value={developerMode} onValueChange={setDeveloperMode} />
+        <SettingRow label={text('developer.mode')} description={<Text variant="detail" muted>{text('developer.modeHelp')}</Text>}>
+          <Switch label={text('developer.mode')} value={developerMode} onValueChange={setDeveloperMode} />
         </SettingRow>
       </Section> : null}
-      {section === 'reader' ? <Section title="Reading aids">
+      {section === 'reader' ? <Section title={text('settings.readingAids')}>
         {!host.available ? unavailable : (snapshot
           ? <InlineLevelScaleSetting client={host.client} snapshot={snapshot} onSaved={refresh} />
-          : <Text variant="detail" muted>Loading…</Text>)}
+          : <Text variant="detail" muted>{text('state.loading')}</Text>)}
       </Section> : null}
       {section === 'managed' ? host.available ? <ManagedAccounts client={host.client} /> : unavailable : null}
-      {section === 'ai' ? <Section title="Voice">
+      {section === 'ai' ? <Section title={text('settings.voiceSection')}>
         {!host.available ? unavailable : <VoiceSettings client={host.client} speech={host.speech} />}
       </Section> : null}
-      {section === 'plugins' ? <Section title="Language packages">
+      {section === 'plugins' ? <Section title={text('package.many')}>
         {!host.available ? unavailable : <>
-          {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label="Package unavailable" description={
-              <FailureNotice message="This language package can’t be used." detail={developerMode
+          {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label={text('package.unavailable')} description={
+              <FailureNotice message={text('package.unusable')} detail={developerMode
                 ? `${issue.packageId}: ${issue.message}` : issue.message} />} />)}
           {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')).map(plugin =>
-            <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? 'Language package'} description={
-                <Text variant="detail" muted>Version {releaseVersion(plugin.version)}</Text>
+            <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? text('package.one')} description={
+                <Text variant="detail" muted>{text('package.version', { version: releaseVersion(plugin.version) ?? '' })}</Text>
             }>
-              <Text variant="detail" tone="success">Installed</Text>
+              <Text variant="detail" tone="success">{text('package.installed')}</Text>
             </SettingRow></WritingScope.Provider>) : null}
           {snapshot?.codePolicy === 'desktop-downloaded'
             ? <LanguagePackageInstall client={host.client} snapshot={snapshot} install={packageInstall} onRemoved={refresh} />
             : snapshot ? <Text muted>{snapshot.codePolicy === 'mobile-bundled'
-              ? 'Languages are included with this app.' : 'Language downloads aren’t available here.'}</Text>
+              ? text('package.languagesIncluded') : text('package.noDownloads')}</Text>
             : <Text testID="language-packages-pending" variant="detail" muted>
-              {loadError ? 'Language packages appear once settings load.' : 'Loading…'}</Text>}
+              {loadError ? text('package.onceLoaded') : text('state.loading')}</Text>}
         </>}
       </Section> : null}
-      {section === 'components' ? <Section title="OCR models">
+      {section === 'components' ? <Section title={text('ocr.title')}>
         {!host.available ? unavailable : host.ocrModels ? <OcrModels client={host.client} models={host.ocrModels} />
-          : <Text muted>Text recognition is built into this device.</Text>}
+          : <Text muted>{text('ocr.builtIn')}</Text>}
       </Section> : null}
       {section === 'storage' ? host.available ? <StorageHistory client={host.client} /> : unavailable : null}
       {section === 'devices' ? host.available ? <Devices client={host.client} /> : unavailable : null}
       {section === 'data' ? <OneWritingNotice>
-        {!host.available ? <Section title="Backup">{unavailable}</Section> : host.exchange
+        {!host.available ? <Section title={text('backup.title')}>{unavailable}</Section> : host.exchange
           ? <Backup client={host.client} host={host.exchange} reload={host.reload} /> : null}
-        <Section title="Import">
+        <Section title={text('exchange.import')}>
           {!host.available ? unavailable : host.exchange
             ? <ExchangeImport client={host.client} host={host.exchange} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null}
               onImported={() => setTaken(value => value + 1)} />
-            : <Text muted>Importing files isn’t available on this device.</Text>}
+            : <Text muted>{text('exchange.noImport')}</Text>}
         </Section>
-        <Section title="Export">
+        <Section title={text('exchange.export')}>
           {!host.available ? unavailable : host.exchange
             ? <ExchangeExport client={host.client} host={host.exchange} />
-            : <Text muted>Exporting files isn’t available on this device.</Text>}
+            : <Text muted>{text('exchange.noExport')}</Text>}
         </Section>
-        <Section title="Anki">
+        <Section title={text('exchange.anki')}>
           {!host.available ? unavailable : <AnkiConnection client={host.client} taken={taken} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
         </Section>
       </OneWritingNotice> : null}
       {section === 'developer' ? <>
-      <Section title="Runtime">
+      <Section title={text('developer.runtime')}>
       {!host.available ? <><Text>{host.label}</Text><Text muted>{host.reason}</Text></> : <>
-        <SettingRow label="Language packages" description={<Text variant="detail" muted>
-          {snapshot ? codePolicyLabel[snapshot.codePolicy] ?? 'Provided by this device' : 'Loading…'}</Text>}>
-          <Button label="Reload settings" variant="secondary" disabled={busy} onPress={() => void perform('runtime', refresh)} />
+        <SettingRow label={text('package.many')} description={<Text variant="detail" muted>
+          {snapshot ? codePolicyLabel[snapshot.codePolicy] ?? text('package.fromDevice') : text('state.loading')}</Text>}>
+          <Button label={text('settings.reload')} variant="secondary" disabled={busy} onPress={() => void perform('runtime', refresh)} />
         </SettingRow>
         {feedbackAt('runtime')}
       </>}
       </Section>
       <InterfaceTexts client={host.available ? host.client : null} />
-      <Section title="SDK example">
+      <Section title={text('developer.example')}>
       <View style={styles.runtimeExample}>
-      <TextField label="Your name" value={name} onChangeText={setName} maxLength={128} autoCapitalize="none" editable={!busy} />
+      <TextField label={text('developer.yourName')} value={name} onChangeText={setName} maxLength={128} autoCapitalize="none" editable={!busy} />
       <Row>
-        {snapshot?.codePolicy === 'desktop-downloaded' && <Button label="Install SDK example" variant="secondary" disabled={!snapshot.catalogConfigured || busy} onPress={() => void perform('plugin', async () => {
+        {snapshot?.codePolicy === 'desktop-downloaded' && <Button label={text('developer.installExample')} variant="secondary" disabled={!snapshot.catalogConfigured || busy} onPress={() => void perform('plugin', async () => {
           if (!host.available) return;
           await host.client.installPackage(host.client.prepareInstall('example.hello')); await refresh();
         })} />}
-        <Button label="Run hello" disabled={!installed || busy || !name.trim()} onPress={() => void perform('plugin', async () => {
+        <Button label={text('developer.runExample')} disabled={!installed || busy || !name.trim()} onPress={() => void perform('plugin', async () => {
           if (!host.available) return;
           const result = await host.client.invokePlugin('example.hello', 'example::hello', { name });
           report('plugin', typeof result === 'object' && result !== null && 'message' in result && typeof result.message === 'string' ? result.message : JSON.stringify(result));
         })} />
         {feedbackAt('plugin')}
       </Row>
-      {!host.available ? <Text variant="caption" muted>Needs the native runtime.</Text>
-        : !installed && snapshot?.codePolicy === 'desktop-downloaded' && snapshot.catalogConfigured ? <Text variant="caption" muted>Install the example before running it.</Text>
-        : !installed && snapshot && snapshot.codePolicy !== 'desktop-downloaded' ? <Text variant="caption" muted>The example isn’t bundled with this app.</Text> : null}
-      {snapshot?.codePolicy === 'desktop-downloaded' && !snapshot.catalogConfigured && <Text variant="caption" muted>No trusted catalog is set up, so the example can’t be installed.</Text>}
+      {!host.available ? <Text variant="caption" muted>{text('developer.needsRuntime')}</Text>
+        : !installed && snapshot?.codePolicy === 'desktop-downloaded' && snapshot.catalogConfigured ? <Text variant="caption" muted>{text('developer.installFirst')}</Text>
+        : !installed && snapshot && snapshot.codePolicy !== 'desktop-downloaded' ? <Text variant="caption" muted>{text('developer.notBundled')}</Text> : null}
+      {snapshot?.codePolicy === 'desktop-downloaded' && !snapshot.catalogConfigured && <Text variant="caption" muted>{text('developer.noCatalog')}</Text>}
       </View>
       </Section>
-      <Section title="Custom theme">
-        <SettingRow label="Theme document" description={<Text variant="detail" muted>Edit the active theme as JSON.</Text>}>
-          <Dialog open={editing} onOpenChange={setEditing} title="Custom theme"
-            trigger={<Button label="Edit theme JSON" variant="secondary" />}>
-            <TextField testID="theme-json-input" label="Theme JSON" value={themeJson} onChangeText={setThemeJson} multiline maxLength={24000} autoCapitalize="none" autoCorrect={false} />
-            <Button label="Save custom theme" disabled={!canSave} onPress={() => void perform('theme', () => saveTheme(parseThemePreview(themeJson)))} />
-            {!canSave && <Text variant="caption" muted>Native runtime required to save.</Text>}
+      <Section title={text('theme.customTitle')}>
+        <SettingRow label={text('theme.document')} description={<Text variant="detail" muted>{text('theme.documentHelp')}</Text>}>
+          <Dialog open={editing} onOpenChange={setEditing} title={text('theme.customTitle')}
+            trigger={<Button label={text('theme.edit')} variant="secondary" />}>
+            <TextField testID="theme-json-input" label={text('theme.json')} value={themeJson} onChangeText={setThemeJson} multiline maxLength={24000} autoCapitalize="none" autoCorrect={false} />
+            <Button label={text('theme.save')} disabled={!canSave} onPress={() => void perform('theme', () => saveTheme(parseThemePreview(themeJson)))} />
+            {!canSave && <Text variant="caption" muted>{text('theme.needsRuntime')}</Text>}
             {editing && feedback?.target === 'theme' && feedback.error ? feedbackAt('theme') : null}
           </Dialog>
         </SettingRow>

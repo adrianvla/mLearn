@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { AppState } from 'react-native';
 import type { PackageInstallCommand, PackageInstallStatus } from '@mlearn/contracts';
 import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { forgetLanguages } from '../linguistic';
 
@@ -48,7 +49,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
       if (mounted.current) setRefreshError(null);
     } catch (cause: unknown) {
       refreshed.current = null;
-      if (mounted.current) setRefreshError(failure(cause, 'Installed language packages couldn’t be reloaded.'));
+      if (mounted.current) setRefreshError(failure(cause, text('package.notReloaded')));
     }
   }, []);
 
@@ -70,7 +71,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
     }
     void follow(runtime, 'package_install', readStatus, {
       signal: left.signal,
-      failed: cause => setReadError(failure(cause, 'This install’s progress couldn’t be read.')),
+      failed: cause => setReadError(failure(cause, text('package.progressLost'))),
       told: value => {
         setReadError(null);
         setReady(true);
@@ -91,7 +92,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
           observed.current = null;
           setStatus(null);
         } else {
-          setReadError({ message: 'This install’s progress is unknown. Check its status before starting another.', detail: null });
+          setReadError({ message: text('package.progressUnknown'), detail: null });
         }
       },
     });
@@ -119,7 +120,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
       forgetLanguages();
     } catch (cause: unknown) {
       if (mounted.current && !(cause instanceof RuntimeError && cause.code === 'cancelled'))
-        setInstallError(failure(cause, 'This language package wasn’t installed.'));
+        setInstallError(failure(cause, text('package.notInstalled')));
     } finally {
       pending.current = false;
       generation.current++;
@@ -146,10 +147,10 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
         setStatus(result);
         if (result.phase === 'succeeded') void refreshInstalled(commandId);
       } else {
-        setCancelError({ message: 'Cancellation wasn’t confirmed. Try cancelling again.', detail: null });
+        setCancelError({ message: text('package.cancelNotConfirmed'), detail: null });
       }
     } catch (cause: unknown) {
-      if (mounted.current) setCancelError(failure(cause, 'This installation couldn’t be cancelled.'));
+      if (mounted.current) setCancelError(failure(cause, text('package.notCancelled')));
     } finally {
       cancelling.current = false;
       generation.current++;
