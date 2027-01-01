@@ -205,10 +205,8 @@ async fn run(
         })?;
     let (status, stdout, stderr) = wait(&mut child, cancelled).await?;
     if !status.success() {
-        return Err(format!(
-            "Local media provider failed ({status}): {}",
-            String::from_utf8_lossy(&stderr)
-        ));
+        crate::told::overheard(&stderr);
+        return Err(format!("Local media provider failed ({status})"));
     }
     Ok((stdout, stderr))
 }

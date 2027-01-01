@@ -1,4 +1,5 @@
 //! Host-only extraction. Canonical plans and media locations come from Rust admission.
+use crate::told::{self, Told};
 use base64::Engine;
 use mlearn_core::{CapturedMediaFile, MaterialMediaKind, MediaCapturePlan, MediaCaptureRequest};
 use mlearn_runtime::RuntimeExecutor;
@@ -342,16 +343,8 @@ fn response(
     runtime: &RuntimeExecutor,
     request: serde_json::Value,
     expected: &str,
-) -> Result<serde_json::Value, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(&runtime.execute(&request.to_string())).map_err(|e| e.to_string())?;
-    if value["type"].as_str() != Some(expected) {
-        return Err(value["message"]
-            .as_str()
-            .unwrap_or("Runtime media action failed")
-            .to_owned());
-    }
-    Ok(value)
+) -> Result<serde_json::Value, Told> {
+    told::answer(&runtime.execute(&request.to_string()), expected)
 }
 
 #[tauri::command]
@@ -385,7 +378,7 @@ pub(crate) async fn capture_media(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
     request: MediaCaptureRequest,
-) -> Result<CapturedMediaFile, String> {
+) -> Result<CapturedMediaFile, Told> {
     let owner = &state.captures;
     let mut cancelled = owner.cancellation(&job_id)?;
     let mut guard = CaptureGuard {
@@ -404,7 +397,8 @@ pub(crate) async fn capture_media(
             serde_json::json!({"type":"plan_material_media","request":request}),
             "material_media_plan",
         )?;
-        serde_json::from_value::<MediaCapturePlan>(value["plan"].clone()).map_err(|e| e.to_string())
+        let plan = serde_json::from_value::<MediaCapturePlan>(value["plan"].clone());
+        Ok::<_, Told>(plan.map_err(|e| e.to_string())?)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -486,16 +480,17 @@ async fn extract(
         .await
         .map_err(|e| e.to_string())?;
     if !status.success() {
-        let mut error = String::new();
+        let mut printed = Vec::new();
         child
             .stderr
             .take()
             .ok_or("Media provider stderr unavailable")?
             .take(8192)
-            .read_to_string(&mut error)
+            .read_to_end(&mut printed)
             .await
             .map_err(|e| e.to_string())?;
-        return Err(format!("Apple media provider failed: {error}"));
+        told::overheard(&printed);
+        return Err(format!("Apple media provider failed ({status})"));
     }
     if output.len() > 524_288 {
         return Err("Media provider response is too large".into());
@@ -529,7 +524,7 @@ pub(crate) fn authored_resolver(
 pub(crate) async fn authored_media_uri(
     state: tauri::State<'_, super::NativeState>,
     id: String,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let runtime = state.runtime.clone();
     let checked = id.clone();
     let image = tauri::async_runtime::spawn_blocking(move || {
@@ -541,7 +536,7 @@ pub(crate) async fn authored_media_uri(
         let location: mlearn_core::MaterialMediaLocation =
             serde_json::from_value(value["location"].clone()).map_err(|e| e.to_string())?;
         if location.media.kind != MaterialMediaKind::Image {
-            return Ok::<_, String>(None);
+            return Ok::<_, Told>(None);
         }
         // img-src already permits data:, not arbitrary loopback hosts. Keep that
         // policy intact; only canonical admitted raster images cross this API.
@@ -575,7 +570,7 @@ pub(crate) async fn authored_media_uri(
 pub(crate) async fn export_authored_media(
     state: tauri::State<'_, super::NativeState>,
     id: String,
-) -> Result<bool, String> {
+) -> Result<bool, Told> {
     let runtime = state.runtime.clone();
     let owner = state.captures.clone();
     let job_id = uuid::Uuid::new_v4().to_string();

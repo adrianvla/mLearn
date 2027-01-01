@@ -1,4 +1,5 @@
 //! One desktop inference owner, separate bounded display, Rust-owned publication.
+use crate::told::{self, Told};
 use mlearn_core::{
     OcrAvailability, OcrCandidate, OcrNativeResult, OcrPlan, OcrProvider, OcrQuad, OcrRect,
     OcrRegion, OcrRequest, OcrStageEvidence,
@@ -157,8 +158,8 @@ impl OcrJobs {
     fn publish(
         &self,
         id: &str,
-        publish: impl FnOnce() -> Result<String, String>,
-    ) -> Result<String, String> {
+        publish: impl FnOnce() -> Result<String, Told>,
+    ) -> Result<String, Told> {
         let active = self
             .active
             .lock()
@@ -221,16 +222,10 @@ async fn runtime(
     runtime: Arc<RuntimeExecutor>,
     request: Value,
     expected: &'static str,
-) -> Result<(String, Value), String> {
+) -> Result<(String, Value), Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let raw = runtime.execute(&request.to_string());
-        let value: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        if value["type"].as_str() != Some(expected) {
-            return Err(value["message"]
-                .as_str()
-                .unwrap_or("Unexpected runtime OCR response")
-                .into());
-        }
+        let value = told::answer(&raw, expected)?;
         Ok((raw, value))
     })
     .await
@@ -340,10 +335,8 @@ async fn run_once(
             async { child.wait().await.map_err(|e| e.to_string()) }
         )?;
         if !status.success() {
-            return Err(format!(
-                "OCR helper failed: {}",
-                String::from_utf8_lossy(&error)
-            ));
+            told::overheard(&error);
+            return Err(format!("OCR helper failed ({status})"));
         }
         serde_json::from_slice(&output).map_err(|e| e.to_string())
     };
@@ -584,16 +577,10 @@ async fn tuned(
             Ok(result)
         }
         Err(error) => {
-            let errors = if let Some(worker) = slot.take() {
-                worker.close().await?
-            } else {
-                vec![]
-            };
-            if errors.is_empty() {
-                Err(error)
-            } else {
-                Err(format!("{error}: {}", String::from_utf8_lossy(&errors)))
+            if let Some(worker) = slot.take() {
+                told::overheard(&worker.close().await?);
             }
+            Err(error)
         }
     }
 }
@@ -643,7 +630,7 @@ pub(crate) fn reserve_ocr(
 pub(crate) async fn cancel_ocr(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     state.ocr.cancel(&job_id)?;
     runtime(
         state.runtime.clone(),
@@ -658,14 +645,14 @@ pub(crate) async fn recognize_image(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
     request: OcrRequest,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     recognize_owned(&state, job_id, request).await
 }
 pub(crate) async fn recognize_owned(
     state: &super::NativeState,
     job_id: String,
     request: OcrRequest,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let (_guard, mut cancelled) = state.ocr.start(&job_id)?;
     let result = async {
         if request.request_id != job_id {
@@ -760,13 +747,7 @@ pub(crate) async fn recognize_owned(
             owner.publish(&id, || {
                 let raw =
                     runtime.complete_native_ocr(&plan.source_id, binding.as_ref(), &native)?;
-                let value: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-                if value["type"] != "ocr_page" {
-                    return Err(value["message"]
-                        .as_str()
-                        .unwrap_or("OCR publication failed")
-                        .into());
-                }
+                told::answer(&raw, "ocr_page")?;
                 Ok(raw)
             })
         })
@@ -794,7 +775,7 @@ pub(crate) async fn image_page_uri(
     source_id: String,
     resource_id: String,
     crop: Option<OcrRect>,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     display_owned(&state, source_id, resource_id, crop).await
 }
 pub(crate) async fn display_owned(
@@ -802,7 +783,7 @@ pub(crate) async fn display_owned(
     source_id: String,
     resource_id: String,
     crop: Option<OcrRect>,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let _permit = state
         .ocr
         .display
@@ -817,15 +798,15 @@ pub(crate) async fn display_owned(
         "image_page_location",
     )
     .await?;
-    serde_json::from_value(
+    let uri = serde_json::from_value(
         helper(
             json!({"operation":"display","location":value["location"],"crop":crop}),
             8 * 1024 * 1024,
             &mut cancel,
         )
         .await?,
-    )
-    .map_err(|e| e.to_string())
+    );
+    Ok(uri.map_err(|e| e.to_string())?)
 }
 #[derive(Serialize)]
 pub(crate) struct PickedImages {
@@ -994,14 +975,8 @@ pub(crate) async fn test_owned(
         result = tokio::time::timeout(Duration::from_secs(180), work) =>
             result.map_err(|_|"Native OCR model test deadline exceeded".to_owned()).and_then(|result| result),
     };
-    let errors = worker.close().await?;
-    outcome.map_err(|error| {
-        if errors.is_empty() {
-            error
-        } else {
-            format!("{error}: {}", String::from_utf8_lossy(&errors))
-        }
-    })
+    told::overheard(&worker.close().await?);
+    outcome
 }
 #[cfg(test)]
 mod tests;

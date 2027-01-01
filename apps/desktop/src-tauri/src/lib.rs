@@ -11,6 +11,7 @@ mod ocr;
 #[cfg(feature = "ocr-probe")]
 pub mod ocr_probe;
 mod startup;
+mod told;
 mod window_material;
 mod writing_font;
 
