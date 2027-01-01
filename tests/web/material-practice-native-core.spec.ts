@@ -92,7 +92,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     await expect(client.review(client.prepareReviewStart({
       kind: 'material_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
       packageRevision: preview.packageRevision, fingerprint: '0'.repeat(64),
-    }))).rejects.toMatchObject({ code: 'stale_material_preview' });
+    }))).rejects.toMatchObject({ failure: { kind: 'changed', what: 'preview' } });
     expect(await client.reviewSessions()).toEqual([]);
 
     // A concurrent saved edit rejects the displayed preview without creating a session.

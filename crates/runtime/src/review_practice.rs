@@ -54,10 +54,9 @@ impl ReviewWork {
                 .map_err(|error| Failure::Operation(error.to_string()))?
                 != fingerprint
         {
-            return Err(Failure::Protocol(
-                "stale_material_preview",
-                "Authored preview changed or is unsupported; preview again".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::Changed {
+                what: mlearn_core::Thing::Preview,
+            }));
         }
         Ok(admissions)
     }

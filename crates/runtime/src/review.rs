@@ -556,10 +556,9 @@ impl Runtime {
             || fingerprint.len() != 64
             || !fingerprint.bytes().all(|value| value.is_ascii_hexdigit())
         {
-            return Err(Failure::Protocol(
-                "stale_material_preview",
-                "Authored preview changed; preview again".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::Changed {
+                what: mlearn_core::Thing::Preview,
+            }));
         }
         Ok(())
     }

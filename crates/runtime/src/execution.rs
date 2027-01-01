@@ -850,9 +850,6 @@ pub(super) fn error_response(error: &Failure) -> Response {
 fn coded(code: &str) -> Option<Told> {
     Some(match code {
         "conflict" => Told::Changed { what: Thing::Saved },
-        "stale_authored_preview" => Told::Changed {
-            what: Thing::Preview,
-        },
         "not_found" => Told::Missing {
             what: Thing::Package,
         },

@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from '
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -223,7 +223,8 @@ function ReviewWorkspace({ client, media, speech }: {
           return restored;
         } catch (refreshFailure) { rejection = refreshFailure; }
       }
-      const rejectedAuthored = rejection instanceof RuntimeError && rejection.code === 'stale_material_preview'
+      const why = failureOf(rejection);
+      const rejectedAuthored = why?.kind === 'changed' && why.what === 'preview'
         && command.kind === 'start' && command.start.mode.kind === 'material_practice';
       failedCommand.current = rejectedAuthored ? null : command;
       if (scope.current === active && active) {
