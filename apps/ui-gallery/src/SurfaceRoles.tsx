@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { SurfaceRole } from '@mlearn/theme';
+import { OnSurface } from '@mlearn/ui/ground';
 import { Text } from '@mlearn/ui/text';
 import { pill, surface, type PillTone, type SurfaceOptions } from '@mlearn/ui/surface';
 
@@ -23,7 +24,7 @@ export function SurfaceRoles() {
   const row = (media: boolean) => tiles.filter(tile => mediaRoles.has(tile.role) === media).map(tile =>
     <View key={tile.label} style={styles.tile(tile.role, tile.options)} testID={`surface-role:${tile.label}`}>
       {/* The label sits on its own chip: a role such as readingCover is paper of any colour. */}
-      <View style={styles.label}><Text variant="detail" tone="media">{tile.label}</Text></View>
+      <View style={styles.label}><OnSurface role="popover"><Text variant="detail">{tile.label}</Text></OnSurface></View>
     </View>);
   return <View style={styles.section} testID="gallery-surface-roles">
     <Text variant="groupTitle" accessibilityRole="header">Surface roles</Text>

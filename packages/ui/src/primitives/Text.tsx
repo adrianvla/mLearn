@@ -13,7 +13,7 @@ import { quotedParts, writtenParts } from './writingParts';
 
 type TextRole = keyof ResolvedTheme['typography'];
 /** `translation`, `meaning` and `grammar` name a part of an AI explanation in that part's colour. */
-type Tone = 'content' | 'media' | 'success' | keyof ResolvedTheme['media']['explanation'];
+type Tone = 'success' | keyof ResolvedTheme['media']['explanation'];
 /** Which part of a text is in a language that is learned: `true` for that of the screen, or a writing tag. */
 export type Learned = {
   /** The whole text. */
@@ -87,20 +87,19 @@ const LargeText = forwardRef<NativeText, Omit<Props, 'variant'> & { readonly rol
   const named = useWritingTag(props.writing) !== null || !!props.written?.length;
   return <RoleText {...props} variant={roles[step]!} breaks={breaks && named} onTextLayout={onTextLayout} ref={target} />;
 });
-const RoleText = forwardRef<NativeText, Props & { readonly breaks?: boolean }>(function RoleText({ variant = 'body', muted = false, tone: asked, align = 'left', tabIndex, breaks, ...props }, ref) {
-  const ground = useGround();
-  const tone = asked ?? ground;
+const RoleText = forwardRef<NativeText, Props & { readonly breaks?: boolean }>(function RoleText({ variant = 'body', muted = false, tone, align = 'left', tabIndex, breaks, ...props }, ref) {
+  const onMedia = useGround() === 'media';
   return <Words {...props} {...(Platform.OS === 'android' && breaks ? { android_hyphenationFrequency: 'full' as const } : {})} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
-    style={[styles.text(variant, muted, tone, ground === 'media', align), steps[variant] && styles.bounded, breaks && styles.hyphenated, tabIndex === -1 && styles.focusTarget]} />;
+    style={[styles.text(variant, muted, tone, onMedia, align), steps[variant] && styles.bounded, breaks && styles.hyphenated, tabIndex === -1 && styles.focusTarget]} />;
 });
 /** The roles drawn on media, a subtitle and the Inspector's: they take the media inks in every theme. */
 export const textOnMedia = (variant: string) => variant === 'subtitle' || variant.startsWith('inspection');
 const styles = StyleSheet.create((theme) => ({
-  text: (variant: TextRole, muted: boolean, tone: Tone, onMedia: boolean, align: 'left' | 'center' | 'right') => ({
+  text: (variant: TextRole, muted: boolean, tone: Tone | undefined, onMedia: boolean, align: 'left' | 'center' | 'right') => ({
     ...theme.typography[variant],
     color: tone === 'success' ? onMedia || textOnMedia(variant) ? theme.media.success : theme.feedback.success
       : tone === 'translation' || tone === 'meaning' || tone === 'grammar' ? theme.media.explanation[tone].ink
-      : tone === 'media' || textOnMedia(variant) ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
+      : onMedia || textOnMedia(variant) ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
     textAlign: align,
     ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
   }),

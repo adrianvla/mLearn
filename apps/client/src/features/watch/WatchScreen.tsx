@@ -750,15 +750,15 @@ function WatchWorkspace() {
             focusTarget={focusTarget}
             onClose={() => setSynchronizationOpen(false)}
             controls={<>
-                <Button label={text('watch.alignPrevious')} icon="previousCue" iconOnly size="compact" variant="mediaSync"
+                <Button label={text('watch.alignPrevious')} icon="previousCue" iconOnly size="compact" variant="adjust"
                     disabled={busy} onPress={() => alignSubtitle('previous')} />
                 <Button ref={offsetTrigger} label={text('watch.offset', { seconds: window.source.subtitleOffsetMs / 1000 })}
                     accessibilityLabel={text('watch.offsetLabel')} accessibilityValue={{ text: read(text('watch.offsetSpoken', { milliseconds: window.source.subtitleOffsetMs })) }}
-                    size="compact" variant="mediaSync" onPress={() => {
+                    size="compact" variant="adjust" onPress={() => {
                         playbackOpener.current = 'offset';
                         setOffsetDraft(String(window.source.subtitleOffsetMs)); setPlaybackOpen(true);
                     }} />
-                <Button label={text('watch.alignNext')} icon="nextCue" iconOnly size="compact" variant="mediaSync"
+                <Button label={text('watch.alignNext')} icon="nextCue" iconOnly size="compact" variant="adjust"
                     disabled={busy} onPress={() => alignSubtitle('next')} />
             </>}>
         </MediaOverlay>

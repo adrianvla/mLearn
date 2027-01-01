@@ -89,7 +89,7 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     // Narrow windows keep one row: Home, the title and Vocabulary stay visible; the page rail, layout
     // and settings move into one More menu, and page turns sit beside the position in the status strip,
     // so the title keeps the row's free width even beside the window controls.
-    const more = !wide ? <Menu ref={optionsRef} label={text('reader.moreControls')} icon="more" variant="quiet" recessive={false} actions={[
+    const more = !wide ? <Menu ref={optionsRef} label={text('reader.moreControls')} icon="more" variant="quiet" actions={[
         { id: 'rail', label: text('reader.rail'), current: railOpen, onPress: onRail },
         ...(pageLayout ? imageLayoutActions({ reader: pageLayout, onBeforeAction: onBeforeLayout }) : []),
         ...(imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,

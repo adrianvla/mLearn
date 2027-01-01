@@ -61,7 +61,7 @@ export function CapsuleDivider() { return <View style={styles.divider} />; }
 
 /** A value the capsule reports between its actions, such as the reading position. */
 export function CapsuleLabel({ children, testID }: { readonly children: Said; readonly testID?: string }) {
-  return <View style={styles.label}><Text tone="media" variant="compactAction" numberOfLines={1} testID={testID}>{children}</Text></View>;
+  return <View style={styles.label}><Text variant="compactAction" numberOfLines={1} testID={testID}>{children}</Text></View>;
 }
 
 const styles = StyleSheet.create(theme => ({

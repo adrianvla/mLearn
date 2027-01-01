@@ -33,7 +33,7 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     const close = <View pointerEvents={revealed ? 'auto' : 'none'}
         aria-hidden={!revealed} style={[styles.close(revealed, touchLayout),
             words ? styles.wordsClose(touchLayout) : styles.syncHeader(revealed, touchLayout)]}>
-        <Button label={closeLabel} icon="close" iconOnly variant="mediaClose" size="compact"
+        <Button label={closeLabel} icon="close" iconOnly variant="dismiss" size="compact"
             disabled={!revealed} onPress={() => {
                 onClose();
                 const target = focusTarget?.();

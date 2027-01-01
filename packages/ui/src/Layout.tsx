@@ -127,15 +127,13 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
 export interface Fact extends Learned { readonly label: Said; readonly value: ReactNode | Phrase; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
  * media, which is a surface of its own, they are bare rows. */
-export function Facts({ facts, testID, tone: asked }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
-  const ground = useGround();
-  const tone = asked ?? ground;
-  const bare = tone === 'media';
+export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
+  const bare = useGround() === 'media';
   return <View style={bare ? styles.bareFacts : styles.facts} testID={testID}>
     {facts.map((fact, index) => <View key={index} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
-      <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text tone={tone} variant="caption" muted>{fact.label}</Text></View>
+      <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text variant="caption" muted>{fact.label}</Text></View>
       <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string' || isPhrase(fact.value)
-        ? <Text writing={fact.writing} quotes={fact.quotes} tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+        ? <Text writing={fact.writing} quotes={fact.quotes} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
     </View>)}
   </View>;
 }

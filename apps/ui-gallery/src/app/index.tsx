@@ -7,6 +7,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { catalog } from '../catalog';
 import { ComponentSection } from '../ComponentSection';
+import { Grounds } from '../Grounds';
 import { SurfaceRoles } from '../SurfaceRoles';
 import { useGallerySettings, type ForcedState, type GallerySettings } from '../GallerySettings';
 import { surface } from '@mlearn/ui/surface';
@@ -57,7 +58,7 @@ export default function Gallery() {
     {unmigrated.length ? <Text variant="detail" muted selectable>
       {`Own interaction, not on useInteractionState yet: ${unmigrated.join(', ')}`}
     </Text> : null}
-    {!filter || 'surface roles'.includes(filter) ? <SurfaceRoles /> : null}
+    {!filter || 'surface roles'.includes(filter) ? <><SurfaceRoles /><Grounds /></> : null}
     {shown.map(entry => <ComponentSection key={entry.id} entry={entry} />)}
   </ScrollView>;
 }
