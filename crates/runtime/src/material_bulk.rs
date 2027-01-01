@@ -501,7 +501,7 @@ mod tests {
                     source: CollectionSelectionSource::Matching {
                         query: CollectionQuery {
                             package_id: None,
-                            surface: CollectionSurface::Material,
+                            list: CollectionList::Material,
                             filter: CollectionFilter::All { filters: vec![] },
                             sort: CollectionSort::Default,
                             after: None,

@@ -93,7 +93,7 @@ export function KnowledgeScreen() {
     setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind('');
   }, [opening, chosen]);
   const collectionQuery = useMemo<CollectionQuery>(() => ({
-    packageId, surface: 'knowledge', filter: { kind: 'all', filters: [
+    packageId, list: 'knowledge', filter: { kind: 'all', filters: [
       { kind: 'text', text: query }, filter,
       ...(entityKind ? [{ kind: 'entity_kind' as const, id: entityKind }] : []),
     ] }, sort, after: null,

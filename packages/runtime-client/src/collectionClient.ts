@@ -55,13 +55,13 @@ export function createCollectionClient(request: Execute, commandId: () => string
     },
     async collectionSelectionMembership(
       id: string,
-      scope: Pick<CollectionQuery, 'packageId' | 'surface'>,
+      scope: Pick<CollectionQuery, 'packageId' | 'list'>,
       items: CollectionItemId[],
     ) {
       const requested = structuredClone(items);
       const response = await request({
         type: 'collection_selection_membership', id,
-        packageId: scope.packageId, surface: scope.surface, items: requested,
+        packageId: scope.packageId, list: scope.list, items: requested,
       });
       if (!isCollectionResponse(response) || response.type !== 'collection_selection_membership'
         || response.id !== id || response.items.length !== requested.length

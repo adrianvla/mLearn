@@ -38,7 +38,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     await client.availablePackages();
     if (!(await client.snapshot()).installedPlugins.some(value => value.id === packageId))
       await client.installPackage(client.prepareInstall(packageId));
-    const query: CollectionQuery = { packageId, surface: 'knowledge', sort: 'default', after: null,
+    const query: CollectionQuery = { packageId, list: 'knowledge', sort: 'default', after: null,
       filter: { kind: 'capability', capability, states: ['untracked'] } };
     if ((await client.collection(query)).state !== 'ready')
       expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');

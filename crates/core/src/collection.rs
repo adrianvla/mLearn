@@ -166,7 +166,7 @@ impl CollectionCatalogRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum CollectionSurface {
+pub enum CollectionList {
     Knowledge,
     Material,
 }
@@ -240,7 +240,7 @@ pub enum CollectionFilter {
 pub struct CollectionQuery {
     /// None browses Material across packages; Knowledge requires one package.
     pub package_id: Option<String>,
-    pub surface: CollectionSurface,
+    pub list: CollectionList,
     pub filter: CollectionFilter,
     pub sort: CollectionSort,
     /// Opaque, query- and revision-bound cursor; never a renderer array offset.

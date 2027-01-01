@@ -106,7 +106,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
       await expect(page.getByRole('combobox', { name: /^Word Sync capability:/ })).toBeEnabled();
       await capture(`word-sync-setup-${theme.id}`);
     }
-    const catalog = await client.collection({ packageId, surface: 'knowledge',
+    const catalog = await client.collection({ packageId, list: 'knowledge',
       filter: { kind: 'all', filters: [] }, sort: 'default', after: null });
     if (catalog.state !== 'ready')
       expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');

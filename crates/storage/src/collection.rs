@@ -24,7 +24,7 @@ struct Cursor {
 
 struct FilterSql<'a> {
     metadata: &'a CollectionDescription,
-    surface: CollectionSurface,
+    list: CollectionList,
     values: Vec<Value>,
     nodes: u32,
     catalog_filter: bool,
@@ -52,7 +52,7 @@ impl FilterSql<'_> {
                 "Collection filter exceeds bounds".into(),
             ));
         }
-        let material = matches!(self.surface, CollectionSurface::Material);
+        let material = matches!(self.list, CollectionList::Material);
         let target_materials = "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.target_id=t.target_id";
         match filter {
             CollectionFilter::All { filters } | CollectionFilter::Any { filters } => {
@@ -203,7 +203,7 @@ pub(crate) fn compile_collection(
 ) -> Result<CollectionSql, StorageError> {
     let mut filter = FilterSql {
         metadata,
-        surface: query.surface,
+        list: query.list,
         values: vec![match &query.package_id {
             Some(package_id) => Value::Text(package_id.clone()),
             None => Value::Null,
@@ -212,14 +212,14 @@ pub(crate) fn compile_collection(
         catalog_filter: false,
     };
     let predicate = filter.filter(&query.filter, 0)?;
-    let (from, id, package, label) = match query.surface {
-        CollectionSurface::Knowledge => (
+    let (from, id, package, label) = match query.list {
+        CollectionList::Knowledge => (
             "collection_targets t",
             "t.target_id",
             "t.package_id",
             "t.sort_label",
         ),
-        CollectionSurface::Material => (
+        CollectionList::Material => (
             "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.target_id=m.target_id",
             "m.id",
             "m.package_id",
@@ -258,13 +258,13 @@ fn exact_query(filter: &CollectionFilter) -> Option<String> {
 
 fn item(
     db: &Connection,
-    surface: CollectionSurface,
+    list: CollectionList,
     package_id: &str,
     id: &str,
 ) -> Result<CollectionItem, StorageError> {
-    let material = match surface {
-        CollectionSurface::Knowledge => None,
-        CollectionSurface::Material => Some(read_material(db, &MaterialId(id.into()))?),
+    let material = match list {
+        CollectionList::Knowledge => None,
+        CollectionList::Material => Some(read_material(db, &MaterialId(id.into()))?),
     };
     let target_id = match &material {
         Some(material) => material.content.target_id.as_deref(),
@@ -372,7 +372,7 @@ impl ProfileStore {
         &self,
         query: &CollectionQuery,
     ) -> Result<CollectionResult, StorageError> {
-        if query.surface != CollectionSurface::Material {
+        if query.list != CollectionList::Material {
             return Err(StorageError::Invalid(
                 "Only Material bookmarks support explicit refresh".into(),
             ));
@@ -417,13 +417,13 @@ fn read_collection_page(
                 serde_json::from_str::<CollectionDescription>(&json)?,
             )
         }
-        None => match query.surface {
-            CollectionSurface::Knowledge => {
+        None => match query.list {
+            CollectionList::Knowledge => {
                 return Ok(CollectionResult::Unavailable {
                     message: "This package has no prepared collection catalog".into(),
                 });
             }
-            CollectionSurface::Material => (
+            CollectionList::Material => (
                 None,
                 CollectionDescription {
                     capabilities: Vec::new(),
@@ -445,7 +445,7 @@ fn read_collection_page(
         label,
     } = compile_collection(query, &metadata)?;
     if let Some((processed, total)) = preparing
-        && (query.surface == CollectionSurface::Knowledge || catalog_filter)
+        && (query.list == CollectionList::Knowledge || catalog_filter)
     {
         return Ok(CollectionResult::Preparing { processed, total });
     }
@@ -480,7 +480,7 @@ fn read_collection_page(
         "{:x}",
         Sha256::digest(serde_json::to_vec(&(
             &query.package_id,
-            query.surface,
+            query.list,
             &query.filter,
             query.sort,
         ))?)
@@ -488,8 +488,8 @@ fn read_collection_page(
     // A Knowledge text search in default order lists entries whose label is exactly
     // the query first. The rank prefixes the identity, so it is part of the keyset
     // value. Only Knowledge labels are lowercased in Rust; SQLite lower() is ASCII-only.
-    let sort = match (exact_query(&query.filter), query.sort, query.surface) {
-        (Some(text), CollectionSort::Default, CollectionSurface::Knowledge) => {
+    let sort = match (exact_query(&query.filter), query.sort, query.list) {
+        (Some(text), CollectionSort::Default, CollectionList::Knowledge) => {
             values.push(Value::Text(text));
             format!(
                 "(CASE WHEN {label}=?{} THEN '0' ELSE '1' END)||{id}",
@@ -536,7 +536,7 @@ fn read_collection_page(
     };
     let mut page = CollectionPage {
         items: Vec::new(),
-        assignments: if query.surface == CollectionSurface::Material
+        assignments: if query.list == CollectionList::Material
             && tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM managed_assignments)",
                 [],
@@ -566,7 +566,7 @@ fn read_collection_page(
     };
     for (index, (id, value, package_id)) in rows.iter().take(24).enumerate() {
         let bookmarks = (page.next.clone(), page.previous.clone());
-        let entry = item(tx, query.surface, package_id, id)?;
+        let entry = item(tx, query.list, package_id, id)?;
         if let Some(badges) = &mut page.assignments {
             badges.extend(crate::managed::badge(tx, id)?);
         }

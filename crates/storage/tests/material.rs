@@ -258,7 +258,7 @@ fn select_materials(store: &mut ProfileStore, command: &str) -> CollectionSelect
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -615,7 +615,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some("example.language".into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -702,7 +702,7 @@ fn removal_preserves_receipts_and_claims_without_recreating_authored_material() 
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,

@@ -22,7 +22,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         let page = ready(
             &store,
             &query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::All { filters: vec![] },
             ),
         );
@@ -63,7 +63,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         review::submit(&mut store, &s, &format!("answer-{index}"));
     }
     let scope = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All {
             filters: vec![
                 CollectionFilter::Scope {
@@ -128,7 +128,7 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
     }
     let whole = CollectionFilter::All { filters: vec![] };
     let mut input = ProgressQuery {
-        scope: Some(query(CollectionSurface::Knowledge, whole)),
+        scope: Some(query(CollectionList::Knowledge, whole)),
         capability: None,
         after: None,
     };
@@ -176,7 +176,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
         save(&mut store, index);
     }
     let selection_query = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::All { filters: vec![] },
     );
     let materials = ready(&store, &selection_query)
@@ -243,7 +243,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
     assert!(!page.items.iter().any(|entry| entry.item == item(2)));
     let requested = vec![item(4), item(2), item(0)];
     let projected = store
-        .collection_selection_membership(&amended.id, None, CollectionSurface::Material, &requested)
+        .collection_selection_membership(&amended.id, None, CollectionList::Material, &requested)
         .unwrap();
     assert_eq!(
         projected,
@@ -264,7 +264,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
             .collection_selection_membership(
                 &amended.id,
                 None,
-                CollectionSurface::Material,
+                CollectionList::Material,
                 &oversized
             )
             .is_err()
@@ -274,7 +274,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
             .collection_selection_membership(
                 &amended.id,
                 None,
-                CollectionSurface::Material,
+                CollectionList::Material,
                 &[item(0), item(0)]
             )
             .is_err()
@@ -294,7 +294,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
         source: CollectionSelectionSource::Amend {
             selection_id: original.id.clone(),
             query: query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::Text {
                     text: "not present".into(),
                 },
@@ -322,7 +322,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog(&mut store, 2);
     let selection_query = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All { filters: vec![] },
     );
     let original = store
@@ -359,7 +359,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
             .collection_selection_membership(
                 &amended.id,
                 Some(PACKAGE),
-                CollectionSurface::Knowledge,
+                CollectionList::Knowledge,
                 &keys
             )
             .unwrap()
@@ -373,7 +373,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
             .collection_selection_membership(
                 &amended.id,
                 Some("other.package"),
-                CollectionSurface::Knowledge,
+                CollectionList::Knowledge,
                 &keys
             )
             .unwrap()
@@ -420,7 +420,7 @@ fn frozen_selection_survives_filter_changes_retry_and_reopen() {
         command_id: "freeze".into(),
         source: CollectionSelectionSource::Matching {
             query: query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::Not {
                     filter: Box::new(CollectionFilter::Material {
                         state: CollectionMaterialState::Excluded,
@@ -516,7 +516,7 @@ fn frozen_selection_pages_budget_escaped_revision_bytes_without_skipping_entries
         expected.insert(material.id.0, material.revision);
     }
     let mut selection_query = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::All { filters: vec![] },
     );
     selection_query.package_id = None;
@@ -580,7 +580,7 @@ fn explicit_selection_rejects_missing_filtered_duplicate_and_wrong_kind_items() 
     let mut store = ProfileStore::open(&directory.path().join("profile.sqlite")).unwrap();
     catalog(&mut store, 5);
     let selection_query = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::Scope {
             id: format!("{PACKAGE}:even"),
         },
@@ -648,7 +648,7 @@ fn releasing_selection_frees_capacity_without_resurrecting_retry() {
         command_id: format!("selection-{index}"),
         source: CollectionSelectionSource::Matching {
             query: query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::All { filters: vec![] },
             ),
         },
@@ -707,7 +707,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
         )
         .unwrap();
     let mut selection_query = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All { filters: vec![] },
     );
     let command = |query| CollectionSelectionCreate {
@@ -745,7 +745,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
         .unwrap();
     let selected = store
         .create_collection_selection(&command(query(
-            CollectionSurface::Knowledge,
+            CollectionList::Knowledge,
             CollectionFilter::All { filters: vec![] },
         )))
         .unwrap();
@@ -850,10 +850,10 @@ fn catalog(store: &mut ProfileStore, count: u32) {
     }
 }
 
-fn query(surface: CollectionSurface, filter: CollectionFilter) -> CollectionQuery {
+fn query(list: CollectionList, filter: CollectionFilter) -> CollectionQuery {
     CollectionQuery {
         package_id: Some(PACKAGE.into()),
-        surface,
+        list,
         filter,
         sort: CollectionSort::Default,
         after: None,
@@ -962,7 +962,7 @@ fn saved_material_remains_readable_while_catalog_filters_are_preparing() {
     let page = ready(
         &store,
         &query(
-            CollectionSurface::Material,
+            CollectionList::Material,
             CollectionFilter::Text {
                 text: "Élément".into(),
             },
@@ -980,7 +980,7 @@ fn saved_material_remains_readable_while_catalog_filters_are_preparing() {
     assert_eq!(
         store
             .collection(&query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::Level {
                     scale_id: format!("{PACKAGE}:stage"),
                     level: "first".into(),
@@ -1018,7 +1018,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
         )
         .unwrap();
     let all = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All { filters: vec![] },
     );
     assert!(matches!(
@@ -1159,7 +1159,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     // Then restart preserves browsable metadata without inventing learner keys.
     let store = ProfileStore::open(&path).unwrap();
     let all = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All { filters: vec![] },
     );
     let page = ready(&store, &all);
@@ -1179,7 +1179,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     let tracked = ready(
         &store,
         &query(
-            CollectionSurface::Knowledge,
+            CollectionList::Knowledge,
             CollectionFilter::Capability {
                 capability: format!("{PACKAGE}:meaning"),
                 states: vec![KnowledgeState::Untracked],
@@ -1234,7 +1234,7 @@ fn catalog_extension_fields_preserve_native_byte_bounded_contract_after_reopen()
     let page = ready(
         &store,
         &query(
-            CollectionSurface::Knowledge,
+            CollectionList::Knowledge,
             CollectionFilter::All { filters: vec![] },
         ),
     );
@@ -1276,7 +1276,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
         .unwrap();
     save(&mut store, 0);
     let mut selection = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All {
             filters: vec![
                 CollectionFilter::Level {
@@ -1308,7 +1308,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
         }
         other => panic!("{other:?}"),
     }
-    selection.surface = CollectionSurface::Material;
+    selection.list = CollectionList::Material;
     assert_eq!(ready(&store, &selection).count, 1);
     let mut invalid = target(0);
     invalid.levels[0].level = "undeclared".into();
@@ -1415,7 +1415,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         ready(
             &store,
             &query(
-                CollectionSurface::Knowledge,
+                CollectionList::Knowledge,
                 CollectionFilter::All { filters: vec![] }
             )
         )
@@ -1425,7 +1425,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
 }
 
 #[test]
-fn compound_counts_match_membership_on_both_surfaces() {
+fn compound_counts_match_membership_on_both_lists() {
     // Given overlapping curriculum groups, independent claims and saved sources.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
@@ -1482,8 +1482,8 @@ fn compound_counts_match_membership_on_both_surfaces() {
         "entry-010",
         "entry-012",
     ];
-    for surface in [CollectionSurface::Knowledge, CollectionSurface::Material] {
-        let page = ready(&store, &query(surface, filter.clone()));
+    for list in [CollectionList::Knowledge, CollectionList::Material] {
+        let page = ready(&store, &query(list, filter.clone()));
         let actual = page
             .items
             .iter()
@@ -1546,7 +1546,7 @@ fn negated_source_and_kind_filters_include_unlinked_material() {
         ready(
             &store,
             &query(
-                CollectionSurface::Material,
+                CollectionList::Material,
                 CollectionFilter::Not {
                     filter: Box::new(filter),
                 },
@@ -1569,7 +1569,7 @@ fn tied_sort_pages_are_bounded_and_reject_changed_membership() {
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     catalog(&mut store, 70);
     let mut selection = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::All { filters: vec![] },
     );
     selection.sort = CollectionSort::LabelAscending;
@@ -1631,7 +1631,7 @@ fn reverse_material_pages_budget_escaped_content_without_skipping_boundary_items
         save(&mut store, index);
     }
     let mut browse = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::All { filters: vec![] },
     );
     browse.sort = CollectionSort::LabelAscending;
@@ -1724,7 +1724,7 @@ fn material_bookmark_refresh_preserves_the_window_without_weakening_continuation
         save(&mut store, index);
     }
     let mut browse = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::All { filters: vec![] },
     );
     browse.sort = CollectionSort::LabelAscending;
@@ -1811,7 +1811,7 @@ fn material_bookmark_refresh_preserves_the_window_without_weakening_continuation
         Err(StorageError::Conflict)
     ));
     let mut knowledge = browse.clone();
-    knowledge.surface = CollectionSurface::Knowledge;
+    knowledge.list = CollectionList::Knowledge;
     assert!(matches!(
         store.refresh_material_collection(&knowledge),
         Err(StorageError::Invalid(_))
@@ -1843,7 +1843,7 @@ fn unsupported_scope_is_not_broadened_by_negation() {
     catalog(&mut store, 2);
     // When an unavailable scope occurs inside a negation.
     let selection = query(
-        CollectionSurface::Knowledge,
+        CollectionList::Knowledge,
         CollectionFilter::Not {
             filter: Box::new(CollectionFilter::Scope {
                 id: format!("{PACKAGE}:withdrawn"),
@@ -1867,7 +1867,7 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
     let link = links::link("entry-000", "meaning");
     links::say(&mut store, "before-eviction", link.clone(), Some(false));
     let material_query = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::Text {
             text: "élément".into(),
         },
@@ -1904,7 +1904,7 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
     assert!(matches!(
         store
             .collection(&query(
-                CollectionSurface::Knowledge,
+                CollectionList::Knowledge,
                 CollectionFilter::All { filters: vec![] },
             ))
             .unwrap(),
@@ -1945,7 +1945,7 @@ fn material_browse_can_keep_all_languages_without_broadening_package_filters() {
         .unwrap();
     // When Browse has no language restriction, then explicitly selects one.
     let mut selection = query(
-        CollectionSurface::Material,
+        CollectionList::Material,
         CollectionFilter::All { filters: vec![] },
     );
     selection.package_id = None;
@@ -2024,8 +2024,8 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
     };
 
     // When reading the default order and following its continuation.
-    let first = ready(&store, &query(CollectionSurface::Knowledge, search.clone()));
-    let mut second_query = query(CollectionSurface::Knowledge, search);
+    let first = ready(&store, &query(CollectionList::Knowledge, search.clone()));
+    let mut second_query = query(CollectionList::Knowledge, search);
     second_query.after = first.next.clone();
     let second = ready(&store, &second_query);
 

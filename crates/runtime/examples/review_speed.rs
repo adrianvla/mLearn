@@ -255,7 +255,7 @@ fn opened(root: &Path) -> (RuntimeExecutor, Instant) {
     let app = open(root);
     let snapshot = send(&app, &json!({"type": "snapshot"}));
     assert_eq!(snapshot["type"], "snapshot");
-    let list = json!({"packageId": ENGLISH, "surface": "material", "sort": "default", "after": null,
+    let list = json!({"packageId": ENGLISH, "list": "material", "sort": "default", "after": null,
         "filter": {"kind": "all", "filters": []}});
     send(&app, &json!({"type": "collection", "query": list}));
     println!(

@@ -72,7 +72,7 @@ fn receipt(
 
 fn item_ids(
     items: &[CollectionItemId],
-    surface: CollectionSurface,
+    list: CollectionList,
     maximum: usize,
 ) -> Result<BTreeSet<&str>, StorageError> {
     if items.len() > maximum {
@@ -82,11 +82,11 @@ fn item_ids(
     }
     let mut ids = BTreeSet::new();
     for item in items {
-        let id = match (surface, item) {
-            (CollectionSurface::Knowledge, CollectionItemId::Target { target_id }) => {
+        let id = match (list, item) {
+            (CollectionList::Knowledge, CollectionItemId::Target { target_id }) => {
                 target_id.as_str()
             }
-            (CollectionSurface::Material, CollectionItemId::Material { id }) => id.0.as_str(),
+            (CollectionList::Material, CollectionItemId::Material { id }) => id.0.as_str(),
             _ => {
                 return Err(StorageError::Invalid(
                     "Selection item has the wrong kind".into(),
@@ -160,15 +160,15 @@ fn insert_entries(
     db: &Connection,
     compiled: &mut CollectionSql,
     id: &CollectionSelectionId,
-    surface: CollectionSurface,
+    list: CollectionList,
     limit: u32,
 ) -> Result<usize, StorageError> {
-    let (revision, material_revision) = match surface {
-        CollectionSurface::Knowledge => (
+    let (revision, material_revision) = match list {
+        CollectionList::Knowledge => (
             "(SELECT revision FROM collection_catalogs WHERE package_id=t.package_id)",
             "NULL",
         ),
-        CollectionSurface::Material => {
+        CollectionList::Material => {
             ("json_extract(m.content,'$.packageRevision')", "m.revision")
         }
     };
@@ -213,15 +213,15 @@ fn amend(
     }
     let base = selection(db, selection_id)?;
     if base.target_count > 0
-        && (query.surface != CollectionSurface::Knowledge || base.package_id != query.package_id)
-        || base.material_count > 0 && query.surface != CollectionSurface::Material
+        && (query.list != CollectionList::Knowledge || base.package_id != query.package_id)
+        || base.material_count > 0 && query.list != CollectionList::Material
     {
         return Err(StorageError::Invalid(
             "Selection amendment changed its collection identity".into(),
         ));
     }
-    let add_ids = item_ids(add, query.surface, 256)?;
-    let remove_ids = item_ids(remove, query.surface, 256)?;
+    let add_ids = item_ids(add, query.list, 256)?;
+    let remove_ids = item_ids(remove, query.list, 256)?;
     if !add_ids.is_disjoint(&remove_ids) {
         return Err(StorageError::Invalid(
             "Selection amendment adds and removes the same item".into(),
@@ -271,7 +271,7 @@ fn amend(
         if matches != add_ids.len() {
             return Err(StorageError::Conflict);
         }
-        insert_entries(db, &mut compiled, id, query.surface, available + 1)?;
+        insert_entries(db, &mut compiled, id, query.list, available + 1)?;
         if base.target_count == 0 && base.material_count == 0 {
             package_id = query.package_id.clone();
             package_revision = revision;
@@ -297,12 +297,12 @@ fn amend(
         in_use: None,
         package_id,
         package_revision,
-        target_count: if query.surface == CollectionSurface::Knowledge {
+        target_count: if query.list == CollectionList::Knowledge {
             count
         } else {
             0
         },
-        material_count: if query.surface == CollectionSurface::Material {
+        material_count: if query.list == CollectionList::Material {
             count
         } else {
             0
@@ -320,18 +320,18 @@ impl ProfileStore {
         &self,
         id: &CollectionSelectionId,
         package_id: Option<&str>,
-        surface: CollectionSurface,
+        list: CollectionList,
         items: &[CollectionItemId],
     ) -> Result<Vec<CollectionSelectionMembership>, StorageError> {
         if let Some(package_id) = package_id {
             bounded(package_id, 512)?;
         }
-        if surface == CollectionSurface::Knowledge && package_id.is_none() {
+        if list == CollectionList::Knowledge && package_id.is_none() {
             return Err(StorageError::Invalid(
                 "Knowledge membership requires its explicit package".into(),
             ));
         }
-        let ids = item_ids(items, surface, 64)?;
+        let ids = item_ids(items, list, 64)?;
         let tx = self.connection.unchecked_transaction()?;
         selection(&tx, id)?;
         let mut values = vec![Value::Text(id.0.clone())];
@@ -422,7 +422,7 @@ impl ProfileStore {
         let (query, explicit) = match &command.source {
             CollectionSelectionSource::Matching { query } => (query, None),
             CollectionSelectionSource::Items { query, items } => {
-                (query, Some(item_ids(items, query.surface, 256)?))
+                (query, Some(item_ids(items, query.list, 256)?))
             }
             CollectionSelectionSource::Amend { .. } => {
                 let selected = amend(&tx, command, &id, &digest, MAX_ENTRIES - entries)?;
@@ -439,7 +439,7 @@ impl ProfileStore {
             &tx,
             &mut compiled,
             &id,
-            query.surface,
+            query.list,
             MAX_ENTRIES - entries + 1,
         )?;
         if count > (MAX_ENTRIES - entries) as usize {
@@ -457,12 +457,12 @@ impl ProfileStore {
             in_use: None,
             package_id: query.package_id.clone(),
             package_revision,
-            target_count: if query.surface == CollectionSurface::Knowledge {
+            target_count: if query.list == CollectionList::Knowledge {
                 count
             } else {
                 0
             },
-            material_count: if query.surface == CollectionSurface::Material {
+            material_count: if query.list == CollectionList::Material {
                 count
             } else {
                 0

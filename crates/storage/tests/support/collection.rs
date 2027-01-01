@@ -96,7 +96,7 @@ pub fn select(store: &mut ProfileStore, id: &str, filter: CollectionFilter) -> C
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some(PACKAGE.into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter,
                     sort: CollectionSort::Default,
                     after: None,

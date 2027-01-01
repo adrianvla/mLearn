@@ -30,11 +30,11 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
         let whole =
             matches!(&scope.filter, CollectionFilter::All { filters } if filters.is_empty());
         revision = rev;
-        match (scope.surface, &scope.package_id) {
+        match (scope.list, &scope.package_id) {
             // A whole language: everything that was asked in it, also what no list names, such as
             // the second meaning of a word or the learner's own card.
-            (CollectionSurface::Knowledge, Some(id)) if whole => package = Some(id.clone()),
-            (CollectionSurface::Knowledge, _) => {
+            (CollectionList::Knowledge, Some(id)) if whole => package = Some(id.clone()),
+            (CollectionList::Knowledge, _) => {
                 values = compiled.values;
                 parts.push(format!(
                     "EXISTS(SELECT 1 FROM collection_capabilities cap WHERE {}
@@ -43,7 +43,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
                     compiled.package
                 ));
             }
-            (CollectionSurface::Material, _) => {
+            (CollectionList::Material, _) => {
                 values = compiled.values;
                 parts.push(format!("EXISTS(SELECT 1 {membership} AND {id}=ans.item)"));
             }

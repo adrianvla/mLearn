@@ -87,7 +87,7 @@ impl App {
     }
 
     fn everything(&self) -> Value {
-        json!({"packageId": self.package, "surface": "knowledge",
+        json!({"packageId": self.package, "list": "knowledge",
             "filter": {"kind": "all", "filters": []}, "sort": "default", "after": null})
     }
 

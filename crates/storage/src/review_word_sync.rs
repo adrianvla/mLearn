@@ -43,7 +43,7 @@ pub(crate) fn candidates(
     let mut compiled = compile_collection(
         &CollectionQuery {
             package_id: Some(query.package_id.clone()),
-            surface: CollectionSurface::Knowledge,
+            list: CollectionList::Knowledge,
             filter: query.filter.clone(),
             sort: CollectionSort::Default,
             after: None,

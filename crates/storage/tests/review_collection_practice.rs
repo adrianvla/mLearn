@@ -117,7 +117,7 @@ fn select(store: &mut ProfileStore, id: &str, filter: CollectionFilter) -> Colle
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some(PACKAGE.into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter,
                     sort: CollectionSort::Default,
                     after: None,
@@ -215,7 +215,7 @@ fn empty_material_and_released_selections_cannot_start_canonical_collection_prac
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,

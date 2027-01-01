@@ -28,7 +28,7 @@ const sourceWindow: SourceWindow = {
 declare global {
   interface Window {
     __materialTest: {
-      requests: { type: string; id?: string; query?: Pick<CollectionQuery, 'surface'> }[];
+      requests: { type: string; id?: string; query?: Pick<CollectionQuery, 'list'> }[];
       failOpen: boolean;
       failReturn: boolean;
       failList: boolean;
@@ -97,7 +97,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
             return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
           }
           if (command !== 'runtime_execute') throw new Error(`Unexpected host call: ${command}`);
-          const request: { type: string; id?: string; command?: MaterialEdit; query?: Pick<CollectionQuery, 'surface'> } = JSON.parse(args.request ?? '');
+          const request: { type: string; id?: string; command?: MaterialEdit; query?: Pick<CollectionQuery, 'list'> } = JSON.parse(args.request ?? '');
           state.requests.push(request);
           const failure = (message: string) => JSON.stringify({ type: 'error', code: 'unavailable', message });
           switch (request.type) {
@@ -108,7 +108,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
             } });
             case 'collection':
             case 'refresh_material_collection':
-              if (state.failList && request.query?.surface === 'material') {
+              if (state.failList && request.query?.list === 'material') {
                 state.failList = false; return failure('List unavailable');
               }
               return JSON.stringify({ type: 'collection', result: { state: 'ready', page: {
@@ -260,9 +260,9 @@ test('list recovery preserves an open draft and repeats only the list request @m
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByTestId('material-notes')).toHaveValue('Draft survives list recovery');
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item =>
-    item.type === 'collection' && item.query?.surface === 'material').length)).toBe(3);
+    item.type === 'collection' && item.query?.list === 'material').length)).toBe(3);
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item =>
-    item.type === 'collection' && item.query?.surface === 'knowledge').length)).toBe(1);
+    item.type === 'collection' && item.query?.list === 'knowledge').length)).toBe(1);
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item => item.type === 'material').length)).toBe(1);
 });
 

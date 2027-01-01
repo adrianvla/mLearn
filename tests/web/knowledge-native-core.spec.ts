@@ -69,7 +69,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     execute: request => backend.invoke('runtime_execute', { request }),
   });
   const packageId = 'org.mlearn.english';
-  const query: CollectionQuery = { packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null };
+  const query: CollectionQuery = { packageId, list: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null };
   try {
     // Given: an installed real package with no derived collection or learner data.
     await attachRuntimeBrowserQa(page, backend.url);
@@ -298,7 +298,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'material';
+        return request.type === 'collection' && request.query.list === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
         materialReentry, openSavedCard(inspector),
@@ -434,7 +434,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'material';
+        return request.type === 'collection' && request.query.list === 'material';
       });
       const [sourceReceipt] = await Promise.all([entered, openSavedCard(inspector)]);
       await sourceReceipt.finished();
@@ -547,7 +547,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'knowledge'
+        return request.type === 'collection' && request.query.list === 'knowledge'
           && request.query.packageId === scope.packageId;
       });
       const [receipt] = await Promise.all([
@@ -603,7 +603,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'knowledge'
+        return request.type === 'collection' && request.query.list === 'knowledge'
           && request.query.packageId === 'org.mlearn.english';
       });
       const [returnedReceipt] = await Promise.all([returned, (async () => {

@@ -393,13 +393,13 @@ impl Runtime {
         query: mlearn_core::CollectionQuery,
         refresh_material: bool,
     ) -> Result<Response, Failure> {
-        if refresh_material && query.surface != mlearn_core::CollectionSurface::Material {
+        if refresh_material && query.list != mlearn_core::CollectionList::Material {
             return Err(Failure::Protocol(
                 "invalid_request",
                 "Only Material bookmarks support explicit refresh".into(),
             ));
         }
-        if query.surface == mlearn_core::CollectionSurface::Knowledge
+        if query.list == mlearn_core::CollectionList::Knowledge
             && query
                 .package_id
                 .as_ref()
@@ -504,7 +504,7 @@ mod tests {
     use crate::native_test_profile::NativeTestProfile;
     use crate::{BundledPlugin, RuntimeExecutor};
     use mlearn_core::{
-        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionSurface,
+        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionList,
         Request,
     };
     use mlearn_language_host::CodePolicy;
@@ -586,7 +586,7 @@ mod tests {
         );
         let mut query = CollectionQuery {
             package_id: None,
-            surface: CollectionSurface::Material,
+            list: CollectionList::Material,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
@@ -596,7 +596,7 @@ mod tests {
             Response::Collection { result: CollectionResult::Ready { page } }
                 if page.items.is_empty() && page.count == 0
         ));
-        query.surface = CollectionSurface::Knowledge;
+        query.list = CollectionList::Knowledge;
         query.package_id = Some("not-installed".into());
         assert!(matches!(
             call(&executor, Request::RefreshMaterialCollection { query }),
@@ -771,7 +771,7 @@ mod tests {
         };
         let query = CollectionQuery {
             package_id: None,
-            surface: CollectionSurface::Material,
+            list: CollectionList::Material,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
@@ -881,7 +881,7 @@ mod tests {
                     source: CollectionSelectionSource::Matching {
                         query: CollectionQuery {
                             package_id: Some(package_id.into()),
-                            surface: CollectionSurface::Knowledge,
+                            list: CollectionList::Knowledge,
                             filter: CollectionFilter::All { filters: vec![] },
                             sort: CollectionSort::Default,
                             after: None,
@@ -902,7 +902,7 @@ mod tests {
         drop(retired);
         let scope = CollectionQuery {
             package_id: Some(package_id.into()),
-            surface: CollectionSurface::Knowledge,
+            list: CollectionList::Knowledge,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
@@ -915,7 +915,7 @@ mod tests {
             Request::CollectionSelectionMembership {
                 id: selection.id.clone(),
                 package_id: scope.package_id.clone(),
-                surface: scope.surface,
+                list: scope.list,
                 items: vec![item.clone()],
             },
         ) else {
@@ -1049,7 +1049,7 @@ mod tests {
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -1109,7 +1109,7 @@ mod tests {
                         source: CollectionSelectionSource::Matching {
                             query: CollectionQuery {
                                 package_id: Some("org.missing".into()),
-                                surface: CollectionSurface::Knowledge,
+                                list: CollectionList::Knowledge,
                                 filter: CollectionFilter::All { filters: vec![] },
                                 sort: CollectionSort::Default,
                                 after: None,
@@ -1178,7 +1178,7 @@ mod tests {
         let executor = open(&profile);
         let query = CollectionQuery {
             package_id: Some(command.package_id.clone()),
-            surface: CollectionSurface::Knowledge,
+            list: CollectionList::Knowledge,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,

@@ -312,7 +312,7 @@ fn main() {
         AssessmentResult::decl(),
         CollectionLevelMembership::decl(),
         CollectionTarget::decl(),
-        CollectionSurface::decl(),
+        CollectionList::decl(),
         CollectionSort::decl(),
         CollectionMaterialState::decl(),
         CollectionFilter::decl(),

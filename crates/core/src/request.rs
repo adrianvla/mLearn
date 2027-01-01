@@ -367,7 +367,7 @@ pub enum Request {
         id: crate::CollectionSelectionId,
         #[serde(rename = "packageId")]
         package_id: Option<String>,
-        surface: crate::CollectionSurface,
+        list: crate::CollectionList,
         items: Vec<crate::CollectionItemId>,
     },
     CollectionSelectionPage {

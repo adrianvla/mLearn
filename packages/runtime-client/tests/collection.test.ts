@@ -8,7 +8,7 @@ import { isCollectionDescription } from '../src/watchProtocol';
 
 const query: CollectionQuery = {
   packageId: 'org.example',
-  surface: 'knowledge',
+  list: 'knowledge',
   filter: { kind: 'all', filters: [] },
   sort: 'default',
   after: null,
@@ -63,7 +63,7 @@ test('frozen selection lifetime pins are native booleans rather than renderer gu
 });
 
 test('Material bookmark refresh is explicit and validates the bounded native projection', async () => {
-  const materialQuery: CollectionQuery = { ...query, surface: 'material', after: 'native-bookmark' };
+  const materialQuery: CollectionQuery = { ...query, list: 'material', after: 'native-bookmark' };
   const requests: unknown[] = [];
   const result = { state: 'ready', page: {
     items: [], count: 0, next: null, previous: null, packageRevision: null,

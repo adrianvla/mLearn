@@ -85,7 +85,7 @@ export function PlanScreen() {
   useFocusEffect(useCallback(() => {
     if (!client || !packageId) return;
     let live = true;
-    client.collection({ packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
+    client.collection({ packageId, list: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
       .then(collection => { if (live) setPrepared(collection.state === 'ready'); },
         (cause: unknown) => { if (live) setError(failure(cause, text('plan.outcomesLost'))); });
     return () => { live = false; };

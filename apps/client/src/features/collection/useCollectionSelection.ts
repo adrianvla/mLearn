@@ -63,7 +63,7 @@ export function useCollectionSelection(
       if (active) setError(failure(cause, text('selection.notChecked')));
     });
     return () => { active = false; };
-  }, [client, enabled, selection?.id, query.packageId, query.surface, visibleKey, revision]);
+  }, [client, enabled, selection?.id, query.packageId, query.list, visibleKey, revision]);
 
   async function submit(command: CollectionSelectionCreate) {
     if (!client || !owner.current || busy.current) return;
@@ -125,7 +125,7 @@ export function useCollectionSelection(
   }
 
   const compatible = !selection || selection.targetCount === 0
-    || query.surface === 'knowledge' && selection.packageId === query.packageId;
+    || query.list === 'knowledge' && selection.packageId === query.packageId;
   const blocked = pending || attempt !== null;
   return {
     enabled, setEnabled, selection, retained, pending, error, attempt,
