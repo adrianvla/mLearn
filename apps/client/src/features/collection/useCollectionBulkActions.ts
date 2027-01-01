@@ -5,12 +5,13 @@ import type {
   CollectionSelection, MaterialBulkAction, MaterialBulkPage, MaterialBulkPatch, MaterialBulkStart, MaterialBulkStatus,
 } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 export const bulkFields = [
-  { value: 'phrase', label: 'Phrase' }, { value: 'sound', label: 'Reading' },
-  { value: 'meaning', label: 'Meaning' }, { value: 'context', label: 'Context' },
-  { value: 'notes', label: 'Notes' }, { value: 'examples', label: 'Examples' },
+  { value: 'phrase', label: text('material.phrase') }, { value: 'sound', label: text('card.reading') },
+  { value: 'meaning', label: text('knowledge.meaning') }, { value: 'context', label: text('material.context') },
+  { value: 'notes', label: text('material.notes') }, { value: 'examples', label: text('material.examples') },
 ] as const;
 export type BulkField = typeof bulkFields[number]['value'];
 type Trigger = MaterialBulkAction['kind'] | 'include';
@@ -18,12 +19,12 @@ type Proposal = { readonly selection: CollectionSelection; readonly action: Mate
 type Submission = { readonly command: MaterialBulkStart; readonly retry: boolean; readonly pending: boolean; readonly error: Failure | null };
 export type CollectionBulkActions = ReturnType<typeof useCollectionBulkActions>;
 
-export function bulkLabel(action: MaterialBulkAction): string {
+export function bulkLabel(action: MaterialBulkAction): Phrase {
   switch (action.kind) {
-    case 'add': return action.distinct ? 'Add distinct Material' : 'Add to Material';
-    case 'edit': return 'Edit Material';
-    case 'exclude': return action.excluded ? 'Exclude Material' : 'Include Material';
-    case 'remove': return 'Remove Material';
+    case 'add': return action.distinct ? text('bulk.addDistinct') : text('bulk.add');
+    case 'edit': return text('material.editOne');
+    case 'exclude': return action.excluded ? text('material.exclude') : text('material.include');
+    case 'remove': return text('bulk.remove');
   }
 }
 
@@ -79,7 +80,7 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
         && values.some(value => value.command.commandId === previous.command.commandId) ? null : previous);
     } catch (cause) {
       if (owner.current === scope && request.current === ticket)
-        setError(failure(cause, 'Bulk change results couldn’t be loaded.'));
+        setError(failure(cause, text('bulk.resultsLost')));
     } finally {
       if (owner.current === scope && request.current === ticket) setLoading(false);
     }
@@ -107,11 +108,11 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
       if (status.resultsAvailable) await load(command.commandId);
       else {
         await load();
-        if (owner.current === scope) setError({ message: 'These results were already cleared, so the change wasn’t repeated.', detail: null });
+        if (owner.current === scope) setError({ message: text('bulk.alreadyCleared'), detail: null });
       }
     } catch (cause) {
       if (owner.current === scope && submitting.current === operation) {
-        setSubmission({ command, retry, pending: false, error: failure(cause, 'This bulk change wasn’t confirmed.') });
+        setSubmission({ command, retry, pending: false, error: failure(cause, text('bulk.notConfirmed')) });
         await load(command.commandId);
       }
     } finally { if (submitting.current === operation) submitting.current = null; }
@@ -139,8 +140,8 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
         await load(kind === 'release' ? '' : commandId);
       }
     } catch (cause) {
-      if (owner.current === scope) setError(failure(cause, kind === 'undo' ? 'These items couldn’t be brought back.'
-        : 'This bulk change couldn’t be stopped or cleared.'));
+      if (owner.current === scope) setError(failure(cause, kind === 'undo' ? text('bulk.notRestored')
+        : text('bulk.notStopped')));
     } finally { if (owner.current === scope) setControlling(false); }
   }
 
@@ -168,7 +169,7 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
       const action = proposal.action.kind === 'edit' ? { kind: 'edit' as const, patch: editPatch() } : proposal.action;
       const command = client.prepareMaterialBulk(proposal.selection.id, action);
       setProposal(null); void run(command, false);
-    } catch (cause) { setError(failure(cause, 'This bulk change couldn’t be prepared.')); setProposal(null); }
+    } catch (cause) { setError(failure(cause, text('bulk.notPrepared'))); setProposal(null); }
   }
   return {
     jobs, currentId, page, after, loading, controlling, error, submission, proposal, field, replacement, distinct,

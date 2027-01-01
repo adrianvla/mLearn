@@ -12,25 +12,26 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 
 type Predicate = Exclude<CollectionFilter, { kind: 'all' | 'any' | 'not' }>;
 type Draft = { id: number; negated: boolean } & (
   | { kind: 'group'; mode: 'all' | 'any'; children: Draft[] }
   | { kind: 'rule'; predicate: Predicate }
 );
-type Option = { value: string; label: string };
+type Option = { value: string; label: Said };
 const states = [
-  { value: 'untracked', label: 'Untracked' },
-  { value: 'known', label: 'Known' },
-  { value: 'inferred_known', label: 'Known?' },
-  { value: 'inferred_unknown', label: 'Unknown?' },
-  { value: 'unknown', label: 'Unknown' },
+  { value: 'untracked', label: text('filter.untracked') },
+  { value: 'known', label: text('state.known') },
+  { value: 'inferred_known', label: text('state.knownGuess') },
+  { value: 'inferred_unknown', label: text('state.unknownGuess') },
+  { value: 'unknown', label: text('state.unknown') },
 ] as const;
 const materialStates = [
-  { value: 'saved', label: 'Saved Material' },
-  { value: 'unsaved', label: 'No saved Material' },
-  { value: 'excluded', label: 'Excluded' },
-  { value: 'not_excluded', label: 'Not excluded' },
+  { value: 'saved', label: text('filter.isSaved') },
+  { value: 'unsaved', label: text('filter.isNotSaved') },
+  { value: 'excluded', label: text('material.excluded') },
+  { value: 'not_excluded', label: text('filter.isNotExcluded') },
 ] as const;
 
 function expression(node: Draft): CollectionFilter {
@@ -99,7 +100,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
   const [sources, setSources] = useState<Option[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
-  const [draftError, setDraftError] = useState('');
+  const [draftError, setDraftError] = useState<Phrase | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!expanded) return;
@@ -111,11 +112,11 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     ]).then(([language, videos, documents]) => {
       if (!active) return;
       setCatalog(language?.catalog ?? null);
-      const options = new Map([...videos, ...documents].map(source => [source.id, { value: source.id, label: source.title }]));
-      if (sourceId && !options.has(sourceId)) options.set(sourceId, { value: sourceId, label: 'Current source' });
+      const options = new Map<string, Option>([...videos, ...documents].map(source => [source.id, { value: source.id, label: source.title }]));
+      if (sourceId && !options.has(sourceId)) options.set(sourceId, { value: sourceId, label: text('filter.currentSource') });
       setSources([...options.values()]);
     }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'Filter options couldn’t be loaded.'));
+      if (active) setError(failure(cause, text('filter.lost')));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [client, packageId, sourceId, expanded, retry]);
@@ -123,10 +124,10 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     const bounds = size(expression(next));
     // Leave four nodes and one depth level for the screen's search/source scope.
     if (bounds.nodes > 60 || bounds.depth > 7) {
-      setDraftError('This filter is too large. Remove a condition or group first.');
+      setDraftError(text('filter.tooLarge'));
       return;
     }
-    setDraftError(''); setDraft(next);
+    setDraftError(null); setDraft(next);
   }
   function newPredicate(kind: Predicate['kind']): Predicate | null {
     switch (kind) {
@@ -139,94 +140,94 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
       case 'source': return sources[0] ? { kind, sourceId: sources[0].value } : null;
     }
   }
-  const fields: { value: Predicate['kind']; label: string }[] = [
-    { value: 'text', label: 'Text contains' }, { value: 'material', label: 'Material state' },
-    ...(catalog?.scopes.length ? [{ value: 'scope' as const, label: 'Package scope' }] : []),
-    ...(catalog?.levels.length ? [{ value: 'level' as const, label: 'Level' }] : []),
-    ...(catalog?.capabilities.length ? [{ value: 'capability' as const, label: 'Knowledge' }] : []),
-    ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: 'Kind' }] : []),
-    ...(sources.length ? [{ value: 'source' as const, label: 'Recent Material source' }] : []),
+  const fields: { value: Predicate['kind']; label: Phrase }[] = [
+    { value: 'text', label: text('filter.byText') }, { value: 'material', label: text('filter.byMaterialState') },
+    ...(catalog?.scopes.length ? [{ value: 'scope' as const, label: text('filter.byScope') }] : []),
+    ...(catalog?.levels.length ? [{ value: 'level' as const, label: text('knowledge.level') }] : []),
+    ...(catalog?.capabilities.length ? [{ value: 'capability' as const, label: text('place.knowledge') }] : []),
+    ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: text('filter.byKind') }] : []),
+    ...(sources.length ? [{ value: 'source' as const, label: text('filter.bySource') }] : []),
   ];
   function render(node: Draft, remove?: () => void): ReactNode {
     const update = (next: Draft) => change(replace(draft, node.id, next));
-    const prefix = `${node.kind === 'group' ? 'Group' : 'Condition'} ${node.id + 1}`;
+    const number = node.id + 1, place = text(node.kind === 'group' ? 'filter.group' : 'filter.condition', { number });
     function predicateControls(predicate: Predicate) {
       const set = (next: Predicate) => update({ ...node, kind: 'rule', predicate: next });
       switch (predicate.kind) {
-        case 'text': return <View style={styles.field}><TextField label={`${prefix} text`} value={predicate.text}
-          maxLength={2048} onChangeText={text => set({ ...predicate, text })} /></View>;
-        case 'material': return <Select label={`${prefix} Material state`} value={predicate.state} options={materialStates} size="compact"
+        case 'text': return <View style={styles.field}><TextField label={text('filter.textOf', { place })} value={predicate.text}
+          maxLength={2048} onChangeText={typed => set({ ...predicate, text: typed })} /></View>;
+        case 'material': return <Select label={text('filter.materialStateOf', { place })} value={predicate.state} options={materialStates} size="compact"
           onValueChange={value => { const choice = materialStates.find(item => item.value === value); if (choice) set({ ...predicate, state: choice.value }); }} />;
-        case 'scope': case 'entity_kind': return <Select label={`${prefix} value`} value={predicate.id} size="compact"
+        case 'scope': case 'entity_kind': return <Select label={text('filter.valueOf', { place })} value={predicate.id} size="compact"
           options={(predicate.kind === 'scope' ? catalog?.scopes : catalog?.kinds)?.map(item => ({ value: item.id, label: item.label })) ?? []}
           onValueChange={id => set({ ...predicate, id })} />;
         case 'level': {
           const levels = catalog?.levels ?? [];
           const selected = levels.findIndex(level => level.scaleId === predicate.scaleId && level.level === predicate.level);
-          return <Select label={`${prefix} level`} value={String(selected)} size="compact"
+          return <Select label={text('filter.levelOf', { place })} value={String(selected)} size="compact"
             options={levels.map((level, index) => ({ value: String(index), label: level.label }))}
             onValueChange={value => { const level = levels.find((_, index) => String(index) === value);
               if (level) set({ ...predicate, scaleId: level.scaleId, level: level.level }); }} />;
         }
         case 'capability': return <>
-          <Select label={`${prefix} skill`} value={predicate.capability} size="compact"
+          <Select label={text('filter.skillOf', { place })} value={predicate.capability} size="compact"
             options={catalog?.capabilities.map(item => ({ value: item.id, label: item.label })) ?? []}
             onValueChange={capability => set({ ...predicate, capability })} />
-          <Select label={`${prefix} Knowledge state`} value={predicate.states[0]} options={states} size="compact"
+          <Select label={text('filter.knowledgeStateOf', { place })} value={predicate.states[0]} options={states} size="compact"
             onValueChange={value => { const state = states.find(item => item.value === value); if (state) set({ ...predicate, states: [state.value] }); }} />
         </>;
-        case 'source': return <Select label={`${prefix} source`} value={predicate.sourceId} options={sources} size="compact"
+        case 'source': return <Select label={text('filter.sourceOf', { place })} value={predicate.sourceId} options={sources} size="compact"
           onValueChange={sourceId => set({ ...predicate, sourceId })} />;
       }
     }
     return <View key={node.id} style={styles.group}>
       <Row>
-        {node.kind === 'group' ? <Select label={`${prefix} matching`} value={node.mode} size="compact"
-          options={[{ value: 'all', label: 'Match all' }, { value: 'any', label: 'Match any' }]}
+        {node.kind === 'group' ? <Select label={text('filter.matchingOf', { place })} value={node.mode} size="compact"
+          options={[{ value: 'all', label: text('filter.matchAll') }, { value: 'any', label: text('filter.matchAny') }]}
           onValueChange={mode => { if (mode === 'all' || mode === 'any') update({ ...node, mode }); }} />
-          : <><Select label={`${prefix} type`} value={node.predicate.kind} options={fields} size="compact"
+          : <><Select label={text('filter.typeOf', { place })} value={node.predicate.kind} options={fields} size="compact"
             onValueChange={value => {
               const field = fields.find(field => field.value === value);
               const predicate = field ? newPredicate(field.value) : null;
               if (predicate) update({ ...node, predicate });
             }} />{predicateControls(node.predicate)}</>}
-        <Button label="Not" accessibilityLabel={`${prefix} negated`} variant="secondary" size="compact"
+        <Button label={text('filter.not')} accessibilityLabel={text('filter.negatedOf', { place })} variant="secondary" size="compact"
           accessibilityState={{ selected: node.negated }} onPress={() => update({ ...node, negated: !node.negated })} />
-        {remove ? <Button label="Remove" accessibilityLabel={`Remove ${prefix.toLowerCase()}`} variant="quiet" size="compact" onPress={remove} /> : null}
+        {remove ? <Button label={text('action.remove')} accessibilityLabel={text(node.kind === 'group' ? 'filter.removeGroup' : 'filter.removeCondition', { number })} variant="quiet" size="compact" onPress={remove} /> : null}
       </Row>
       {node.kind === 'group' ? <>
         {node.children.map(child => render(child, () => {
           restore.current = node.id;
           update({ ...node, children: node.children.filter(value => value.id !== child.id) });
         }))}
-        <Row><Button label="Add condition" accessibilityLabel={`${prefix} add condition`} variant="secondary" size="compact"
+        <Row><Button label={text('filter.addCondition')} accessibilityLabel={text('filter.addConditionTo', { place })} variant="secondary" size="compact"
           ref={target => { if (target) groupActions.current.set(node.id, target); else groupActions.current.delete(node.id); }}
           onPress={() => update({ ...node, children: [...node.children, { id: sequence.current++, kind: 'rule', negated: false, predicate: { kind: 'text', text: '' } }] })} />
-          <Button label="Add group" accessibilityLabel={`${prefix} add group`} variant="secondary" size="compact"
+          <Button label={text('filter.addGroup')} accessibilityLabel={text('filter.addGroupTo', { place })} variant="secondary" size="compact"
             onPress={() => update({ ...node, children: [...node.children, { id: sequence.current++, kind: 'group', negated: false, mode: 'all', children: [] }] })} /></Row>
       </> : null}
     </View>;
   }
-  return <Dialog title="Filters"
+  return <Dialog title={text('filter.title')}
     open={expanded} onOpenChange={setExpanded} trigger={
-      <Button label="Filters" variant="secondary" size="compact"
+      <Button label={text('filter.title')} variant="secondary" size="compact"
         icon={expanded ? 'chevronDown' : 'chevronRight'}
         accessibilityState={{ expanded, selected: value.kind !== 'all' || value.filters.length > 0 }}
       />
     }>
     <View style={styles.root}>
-      {loading ? <Text accessibilityLiveRegion="polite">Loading filter options…</Text> : null}
-      {error ? <FailureNotice message={error.message} detail={error.detail}><Button label="Retry filter options" variant="secondary"
+      {loading ? <Text accessibilityLiveRegion="polite">{text('filter.loading')}</Text> : null}
+      {error ? <FailureNotice message={error.message} detail={error.detail}><Button label={text('filter.retry')} variant="secondary"
         onPress={() => setRetry(value => value + 1)} /></FailureNotice> : null}
-      {!packageId ? <Text variant="caption" muted>Select a language for level and Knowledge filters.</Text> : null}
+      {!packageId ? <Text variant="caption" muted>{text('filter.needsLanguage')}</Text> : null}
       {render(draft)}
       {draftError ? <Text accessibilityRole="alert">{draftError}</Text> : null}
-      <Row><Button label="Apply filters" size="compact" disabled={loading || !!error} onPress={() => {
+      <Row><Button label={text('filter.apply')} size="compact" disabled={loading || !!error} onPress={() => {
         onApply(expression(draft)); setExpanded(false);
       }} />
-        <Button label="Clear filters" variant="secondary" size="compact" onPress={() => {
+        <Button label={text('filter.clear')} variant="secondary" size="compact" onPress={() => {
           const empty: CollectionFilter = { kind: 'all', filters: [] };
-          sequence.current = 1; setDraft(draftFor(empty)); setDraftError(''); onApply(empty); setExpanded(false);
+          sequence.current = 1; setDraft(draftFor(empty)); setDraftError(null); onApply(empty); setExpanded(false);
         }} /></Row>
     </View>
   </Dialog>;

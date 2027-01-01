@@ -4,6 +4,7 @@ import type {
   CollectionItemId, CollectionQuery, CollectionSelection, CollectionSelectionCreate,
 } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 // The runtime rejects a new selection once the retained ones reach its bound, and says so;
@@ -47,7 +48,7 @@ export function useCollectionSelection(
       setSelection(previous => values.find(value => value.id === previous?.id) ?? null);
       setRevision(value => value + 1);
     }).catch((cause: unknown) => {
-      if (owner.current === scope) setError(failure(cause, 'Your saved selections couldn’t be loaded.'));
+      if (owner.current === scope) setError(failure(cause, text('selection.lost')));
     });
     return () => { if (owner.current === scope) owner.current = null; };
   }, [client, enabled]));
@@ -59,7 +60,7 @@ export function useCollectionSelection(
     void client.collectionSelectionMembership(selection.id, query, [...items]).then(rows => {
       if (active) setMembership(new Set(rows.filter(row => row.selected).map(row => key(row.item))));
     }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'Which items are selected couldn’t be checked.'));
+      if (active) setError(failure(cause, text('selection.notChecked')));
     });
     return () => { active = false; };
   }, [client, enabled, selection?.id, query.packageId, query.surface, visibleKey, revision]);
@@ -83,8 +84,8 @@ export function useCollectionSelection(
       if (owner.current === scope) setRetained(values);
     } catch (cause) {
       if (owner.current === scope) setError(full(cause)
-        ? { ...failure(cause, 'Saved selections are full.'), full: true }
-        : failure(cause, 'Your selection wasn’t changed.'));
+        ? { ...failure(cause, text('selection.full')), full: true }
+        : failure(cause, text('selection.notChanged')));
     } finally {
       if (owner.current === scope) { busy.current = false; setPending(false); }
     }
@@ -102,7 +103,7 @@ export function useCollectionSelection(
         setRevision(value => value + 1);
       }
     } catch (cause) {
-      if (owner.current === scope) setError(failure(cause, 'Your saved selections couldn’t be reloaded.'));
+      if (owner.current === scope) setError(failure(cause, text('selection.notReloaded')));
     } finally {
       if (owner.current === scope) { busy.current = false; setPending(false); }
     }
@@ -117,7 +118,7 @@ export function useCollectionSelection(
       const values = await client.collectionSelections();
       if (owner.current === scope) { setSelection(null); setRetained(values); setMembership(null); }
     } catch (cause) {
-      if (owner.current === scope) setError(failure(cause, 'This selection wasn’t cleared.'));
+      if (owner.current === scope) setError(failure(cause, text('selection.notCleared')));
     } finally {
       if (owner.current === scope) { busy.current = false; setPending(false); }
     }

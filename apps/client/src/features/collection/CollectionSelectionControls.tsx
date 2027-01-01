@@ -7,6 +7,7 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Said } from '@mlearn/texts';
 import { languageName, type LanguageName } from '../linguistic';
 import type { useCollectionSelection } from './useCollectionSelection';
 import type { CollectionBulkActions } from './useCollectionBulkActions';
@@ -16,8 +17,8 @@ type SelectionState = ReturnType<typeof useCollectionSelection>;
 
 /** Turns selection on and off; it keeps its place in the screen header while the selection bar comes and goes. */
 export function CollectionSelectionToggle({ state }: { readonly state: SelectionState }) {
-  return <Button label={state.enabled ? 'Done' : state.count ? `${state.count} selected` : 'Select items'}
-    accessibilityLabel={state.enabled ? 'Close selection controls' : undefined}
+  return <Button label={state.enabled ? text('action.done') : state.count ? text('selection.count', { count: state.count }) : text('selection.start')}
+    accessibilityLabel={state.enabled ? text('selection.close') : undefined}
     variant="secondary" size="compact" disabled={state.pending}
     accessibilityState={{ expanded: state.enabled }}
     onPress={() => state.setEnabled(!state.enabled)} />;
@@ -43,40 +44,40 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
   const actions = useRef<View>(null);
   const retained = state.retained.filter(value => surface === 'knowledge'
     ? value.materialCount === 0 : value.targetCount === 0);
-  const language = (id: string | null): LanguageName => id === null ? { label: 'All languages', quotes: null }
+  const language = (id: string | null): LanguageName<Said> => id === null ? { label: text('language.all'), quotes: null }
     : languageName(packages.find(value => value.id === id), id);
   const elsewhere = state.selection && state.selection.packageId !== scope ? language(state.selection.packageId) : null;
-  const retry = state.attempt && !state.pending ? <Button label="Retry" accessibilityLabel="Retry selection" variant="secondary"
+  const retry = state.attempt && !state.pending ? <Button label={text('action.retry')} accessibilityLabel={text('selection.retry')} variant="secondary"
     size="compact" onPress={state.retry} /> : null;
   // Trying again cannot help while the list of saved selections is full: one of them has to go first.
-  const recovery = state.error?.full && !state.pending ? <Button label="Show" accessibilityLabel="Show saved selections" variant="secondary"
+  const recovery = state.error?.full && !state.pending ? <Button label={text('action.show')} accessibilityLabel={text('selection.showSaved')} variant="secondary"
     size="compact" onPress={() => setSavedOpen(true)} /> : retry;
   // A phone has room for the sentence, its Retry and the menu on one line, so the list keeps its place.
   const narrow = useWindowDimensions().width < 700;
   // The dialogs stay outside the wrapping row: even closed, each would take a gap in it.
   return <View><View style={styles.bar}>
     {state.error ? <FailureNotice size="bar" message={state.error.message} detail={narrow ? null : state.error.detail}>{recovery}</FailureNotice> : <>
-      <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? 'Updating…' : `${state.count} selected`}</Text>
+      <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? text('state.updating') : text('selection.count', { count: state.count })}</Text>
       {retry}
     </>}
     {/* The selection's language is named only when it differs from the language picker beside the list. */}
     {elsewhere ? <Text variant="caption" muted quotes={elsewhere.quotes}>{elsewhere.label}</Text> : null}
     <CollectionBulkBar bulk={bulk} surface={surface} retrying={retry !== null} menuRef={actions} additionalActions={[
-      { id: 'matching', label: `Select all ${count.toLocaleString()} matching`, disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
-      { id: 'clear', label: 'Clear selection', disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
-      { id: 'saved', label: 'Saved selections', disabled: state.pending || !retained.length, onPress: () => setSavedOpen(true) },
-      { id: 'refresh-selection', label: 'Refresh selections', disabled: state.pending, onPress: () => void state.refresh() },
+      { id: 'matching', label: text('selection.allMatching', { count }), disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
+      { id: 'clear', label: text('selection.clear'), disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
+      { id: 'saved', label: text('selection.saved'), disabled: state.pending || !retained.length, onPress: () => setSavedOpen(true) },
+      { id: 'refresh-selection', label: text('selection.refresh'), disabled: state.pending, onPress: () => void state.refresh() },
     ]} />
     {children}
     </View>
     <CollectionBulkConfirmation bulk={bulk} />
-    <Dialog open={savedOpen && state.enabled} onOpenChange={setSavedOpen} title="Saved selections"
+    <Dialog open={savedOpen && state.enabled} onOpenChange={setSavedOpen} title={text('selection.saved')}
       focusTarget={() => actions.current}>
-      <Select label="Retained selection" size="compact"
+      <Select label={text('selection.retained')} size="compact"
         value={state.selection?.id ?? ''} disabled={state.pending}
-        options={[{ value: '', label: 'No selection' }, ...retained.map((value, index) => {
+        options={[{ value: '', label: text('selection.none') }, ...retained.map((value, index) => {
           const { label, quotes } = language(value.packageId);
-          return { value: value.id, quotes, label: `${index + 1}: ${value.targetCount + value.materialCount} items · ${label}` };
+          return { value: value.id, quotes, label: text('selection.savedOne', { number: index + 1, count: value.targetCount + value.materialCount, language: label }) };
         })]} onValueChange={id => { state.choose(id); setSavedOpen(false); }} />
     </Dialog>
   </View>;
