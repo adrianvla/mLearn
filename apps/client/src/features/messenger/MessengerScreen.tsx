@@ -575,7 +575,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     if (next.has(message.id)) next.delete(message.id); else next.add(message.id);
                     return next;
                   })} /> : null}
-                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} tone="content" recessive
+                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} recessive
                   speech={runtime.available ? runtime.speech : undefined} text={message.text}
                   labels={{ play: text('conversation.replay'), stop: text('conversation.stopReplay'), preparing: text('conversation.preparingReplay') }}
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
