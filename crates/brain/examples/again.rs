@@ -10,7 +10,7 @@ mod learners;
 
 use bench::models::Study;
 use bench::rules::{Back, Loop, Ruled};
-use judge::{Aim, Desk, Held, Planner, held, helps, mean, mean_and_error};
+use judge::{Aim, Desk, Held, Planner, held, helps, insight, mean, mean_and_error};
 use learners::{Again, World};
 use mlearn_core::history::LinkEnd;
 
@@ -25,8 +25,9 @@ fn ruled(name: &str, again: Again, rule: fn(f64) -> Back) -> Planner {
     })
 }
 
-/// The fixed rules, two that know where it helps, and the loop, which is for a list only.
-fn planners(again: Again) -> Vec<Planner> {
+/// The fixed rules, two that know where it helps, the loop, which is for a list only, and the yardstick
+/// that reads every memory.
+fn planners(again: Again, aim: Aim) -> Vec<Planner> {
     vec![
         ruled("never", again, |_| Back::Never),
         ruled("once", again, |_| Back::Once),
@@ -54,12 +55,13 @@ fn planners(again: Again) -> Vec<Planner> {
             chooser: Box::new(Loop::default()),
             right: None,
         }),
+        insight(aim),
     ]
 }
 
 /// Whether it can be the best policy of a world. The others are measured against that.
 fn is_rule(name: &str) -> bool {
-    !matches!(name, "chooser" | "loop")
+    !matches!(name, "chooser" | "loop" | "insight")
 }
 
 fn show(runs: &[Held], names: &[String]) {
@@ -140,13 +142,13 @@ fn main() {
         world == "all" || World::Spaced(*again).name() == world
     };
     let rules: Option<Vec<&str>> = words.get(3).map(|names| names.split(',').collect());
-    let planners = |again: Again| -> Vec<Planner> {
-        let all = planners(again).into_iter();
+    let planners = |again: Again, aim: Aim| -> Vec<Planner> {
+        let all = planners(again, aim).into_iter();
         let is_asked = |name: &str| rules.as_ref().is_none_or(|rules| rules.contains(&name));
         all.filter(|planner| is_asked(&planner.name)).collect()
     };
     let worlds: Vec<Again> = Again::ALL.into_iter().filter(is_wanted).collect();
-    let names: Vec<String> = planners(Again::Flint)
+    let names: Vec<String> = planners(Again::Flint, Aim::Test)
         .into_iter()
         .map(|planner| planner.name)
         .collect();
@@ -161,7 +163,7 @@ fn main() {
         |at, ()| {
             let (again, aim) = groups[at / each];
             let (planner, seed) = (at % names.len(), at % each / names.len());
-            held(&planners(again)[planner], again, aim, seeds[seed])
+            held(&planners(again, aim)[planner], again, aim, seeds[seed])
         },
     );
     println!("seeds {seeds:?}");

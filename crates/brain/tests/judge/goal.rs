@@ -71,7 +71,7 @@ fn average(learner: &dyn Learner, links: &[LinkEnd], at: i64) -> f64 {
 fn study(planner: &Planner, case: &Case, seed: u64) -> Study {
     let mut seat = (case.make)(seed);
     let map = seat.learner.map().clone();
-    let mut desk = (planner.make)(&map);
+    let mut desk = (planner.make)(&seat);
     for record in seat.learner.past() {
         desk.chooser.take(&record);
     }

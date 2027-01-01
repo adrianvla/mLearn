@@ -63,7 +63,8 @@
 //! everything that is wanted, at the test or as the mean over [`HALF_YEAR`] days, each before that day's
 //! study. The best policy of a world is the best of the rules in `bench/rules.rs`. Two of them know
 //! with which links another try on the same day helps at that moment, because in some worlds no single
-//! rule is right. What a chooser holds less than the best policy is its regret. In the month of one
+//! rule is right. What a chooser holds less than the best policy is its regret. No rule is the best
+//! there can be, so the regret is also given against [`insight`], which reads every memory as it is. In the month of one
 //! kind the study ends before a world turns, so there only the first half of such a world is seen.
 #![allow(
     dead_code,
@@ -76,6 +77,7 @@ mod chances;
 mod course;
 mod episode;
 mod goal;
+mod insight;
 mod mixed;
 mod numbers;
 mod pause;
@@ -89,6 +91,7 @@ pub use chances::{Chances, chances};
 pub use course::{Checked, course};
 pub use episode::{Deadline, Episode, deadline, episode};
 pub use goal::{Study, compare, goal, studies_table};
+pub use insight::insight;
 pub use mixed::{MixUp, mix_ups, mix_ups_table};
 pub use numbers::{Moved, change, identical};
 pub use pause::{Pause, pause, pauses_table};

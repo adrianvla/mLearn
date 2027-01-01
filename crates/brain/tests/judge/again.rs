@@ -5,14 +5,18 @@ use crate::{
     learners::{Again, DAY, Dice, Kind, LATER, ORIGIN, Player, Size, World, probes},
 };
 use mlearn_brain::{Counts, Goal, Map, Moment, Probe};
-use mlearn_core::{Environment, history::LinkEnd};
-use std::collections::HashMap;
+use mlearn_core::{
+    Environment,
+    history::{Event, LinkEnd, Record, Scaffold, ScaffoldKind, Share, ShownScaffold},
+};
+use std::collections::{BTreeMap, HashMap};
 
 /// So many days are judged, and so many make one stretch of the report.
 pub const HALF_YEAR: usize = 180;
 pub const STRETCH: usize = 30;
 /// Two tries of a link within so many milliseconds are on the same day.
 const SITTING: i64 = DAY / 4;
+const HOUR: i64 = 3_600_000;
 const PAST: Size = Size {
     words: 60,
     days: 90,
@@ -43,7 +47,7 @@ impl Aim {
     }
 
     /// On how many days the learner studies, how many minutes, and how many days count.
-    fn plan(self) -> (usize, f64, usize) {
+    pub(super) fn plan(self) -> (usize, f64, usize) {
         match self {
             Self::Test => (2, 8.0, 2),
             Self::OneKind => (30, 5.0, HALF_YEAR),
@@ -102,12 +106,32 @@ fn wanted(seat: &Seat, aim: Aim, seed: u64) -> Vec<LinkEnd> {
     }
 }
 
+/// Says on an answer, as the app does, which of its solutions were shown within the last hour. It is only
+/// on what is saved: the learner does as they do.
+fn label(record: &mut Record, shown: &mut HashMap<LinkEnd, i64>, now: i64) {
+    let links = results(record).into_iter().map(|(link, _)| link);
+    let before = links.filter(|link| {
+        let last = shown.insert(link.clone(), now);
+        last.is_some_and(|last| now - last < HOUR)
+    });
+    let gives: BTreeMap<_, _> = before.map(|link| (link, Share::All)).collect();
+    let Event::Answer(answer) = &mut record.event else {
+        return;
+    };
+    if !gives.is_empty() {
+        let kind = ScaffoldKind::SolutionBefore;
+        let scaffold = Scaffold { kind, gives };
+        let all = answer.scaffolds.get_or_insert_default();
+        all.push(ShownScaffold { ms: 0, scaffold });
+    }
+}
+
 /// One learner, one aim, one chooser.
 pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
     let player = Player::new(World::Spaced(again), Kind::TwinOne, seed, PAST);
     let mut seat = Seat::new(player);
     let map = seat.learner.map().clone();
-    let mut desk = (planner.make)(&map);
+    let mut desk = (planner.make)(&seat);
     for record in seat.learner.past() {
         desk.chooser.take(&record);
     }
@@ -133,6 +157,7 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
         vec![0.0; counted.div_ceil(STRETCH)],
     );
     let (mut answers, mut repeats) = (0.0_f64, 0.0);
+    let mut shown = HashMap::new();
     for day in 0..=counted {
         let mut now = seat.start + day as i64 * DAY;
         let each = links.iter().map(|link| seat.learner.truth(link, now));
@@ -149,7 +174,8 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
                 break;
             }
             let stretch = day / STRETCH;
-            let (record, took) = seat.learner.answer(&probes, &review, now);
+            let (mut record, took) = seat.learner.answer(&probes, &review, now);
+            label(&mut record, &mut shown, now);
             for (link, right) in results(&record) {
                 answers += 1.0;
                 if sat.insert(link.clone(), right >= 0.5) == Some(true) {

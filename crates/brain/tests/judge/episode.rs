@@ -76,7 +76,7 @@ fn moment(map: &Map, asked: &[LinkEnd], all: &[LinkEnd], dice: &mut Dice) -> Vec
 pub fn episode(planner: &Planner, case: &Case, seed: u64) -> Episode {
     let mut seat = (case.make)(seed);
     let map = seat.learner.map().clone();
-    let mut desk = (planner.make)(&map);
+    let mut desk = (planner.make)(&seat);
     let past = seat.learner.past();
     past.iter().for_each(|record| desk.chooser.take(record));
     let asked = asks::asked(&map, &past);
@@ -127,7 +127,7 @@ pub fn deadline(planner: &Planner, case: &Case, seed: u64) -> Deadline {
     let mut seat = (case.make)(seed);
     let map = seat.learner.map().clone();
     let past = seat.learner.past();
-    let mut desks = [(planner.make)(&map), (planner.make)(&map)];
+    let mut desks = [(planner.make)(&seat), (planner.make)(&seat)];
     for record in &past {
         let each = desks.iter_mut();
         each.for_each(|desk| desk.chooser.take(record));

@@ -3,7 +3,7 @@ use super::{
     dice::Dice,
     land::Land,
     nature::Nature,
-    world::{Bent, Contact, DAY, Trace, World},
+    world::{Bent, Contact, DAY, Mind, Trace, World},
 };
 use mlearn_brain::Ask;
 use mlearn_core::history::{All, Any, LinkEnd, Need, Share};
@@ -135,6 +135,13 @@ impl Person {
         };
         own.or_else(listed)
             .filter(|&(other, often)| often > 0.0 && self.traces[other].seen)
+    }
+
+    pub fn mind(&self, link: &LinkEnd, now: i64) -> Option<Mind> {
+        let at = self.land.find(link)?;
+        let works_out = self.works_out(at, now);
+        let kind = self.land.spots[at].kind;
+        Some(self.traces[at].mind(kind, self.bent(at, now), works_out, now))
     }
 
     pub fn truth(&self, link: &LinkEnd, now: i64) -> f64 {

@@ -115,6 +115,40 @@ pub struct Trace {
     missed: bool,
 }
 
+/// One memory as it really is. Only the judge may look.
+#[derive(Clone, Copy, Debug)]
+pub struct Mind {
+    /// The kind of its link, by number. Each is learned in its own way.
+    pub kind: usize,
+    pub bent: Bent,
+    /// For how many days it holds well. Nothing: it was never met.
+    pub size: Option<f64>,
+    /// Days since the last contact.
+    pub gone: f64,
+    /// Since the last new day: whether that is today, how often it was tried again, and whether it was missed.
+    pub is_today: bool,
+    pub again: f64,
+    pub missed: bool,
+    /// The chance to work it out from others.
+    pub works_out: f64,
+}
+
+impl Trace {
+    pub fn mind(&self, kind: usize, bent: Bent, works_out: f64, now: i64) -> Mind {
+        Mind {
+            kind,
+            bent,
+            // What was only glimpsed is there and holds for no time at all.
+            size: self.seen.then_some(self.size.max(1e-3)),
+            gone: days(self.last, now),
+            is_today: self.seen && self.last / DAY == now / DAY,
+            again: self.again,
+            missed: self.missed,
+            works_out,
+        }
+    }
+}
+
 fn days(from: i64, to: i64) -> f64 {
     (to - from).max(0) as f64 / DAY as f64
 }

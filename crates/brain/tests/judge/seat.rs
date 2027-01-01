@@ -2,7 +2,7 @@
 use super::simple::{Constant, Oracle};
 use crate::{
     bench::{Chooser, Forecaster, Learner},
-    learners::{Kind, Player, Size, World, cast},
+    learners::{Kind, Mind, Player, Size, World, cast},
 };
 use mlearn_brain::{Ask, Map};
 use mlearn_core::history::LinkEnd;
@@ -15,6 +15,10 @@ pub type Real = Rc<dyn Fn(&Ask, i64) -> f64>;
 pub struct Seat {
     pub learner: Box<dyn Learner>,
     pub real: Real,
+    /// Every memory as it really is.
+    pub mind: Rc<dyn Fn(&LinkEnd, i64) -> Option<Mind>>,
+    /// How long this learner takes, against what is usual.
+    pub slow: f64,
     /// The first moment after the past, and after the break if there is one.
     pub start: i64,
     /// Halfway through the past.
@@ -27,8 +31,10 @@ pub struct Seat {
 
 impl Seat {
     pub fn new(player: Player) -> Self {
-        let known = player.clone();
+        let (known, seen) = (player.clone(), player.clone());
         Self {
+            mind: Rc::new(move |link, now| seen.mind(link, now)),
+            slow: player.nature().slow,
             real: Rc::new(move |ask, now| known.real(ask, now)),
             start: player.start(),
             turn: player.turn(),
@@ -107,11 +113,16 @@ pub struct Desk {
 /// Makes a new chooser for every learner.
 pub struct Planner {
     pub name: String,
-    pub(super) make: Box<dyn Fn(&Map) -> Desk>,
+    pub(super) make: Box<dyn Fn(&Seat) -> Desk>,
 }
 
 impl Planner {
     pub fn new(name: &str, make: impl Fn(&Map) -> Desk + 'static) -> Self {
+        Self::knowing(name, move |seat| make(seat.learner.map()))
+    }
+
+    /// One that may know the truth. Nobody who is judged is made like this.
+    pub(super) fn knowing(name: &str, make: impl Fn(&Seat) -> Desk + 'static) -> Self {
         Self {
             name: name.to_owned(),
             make: Box::new(make),

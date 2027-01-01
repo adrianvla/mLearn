@@ -24,7 +24,7 @@ mod world;
 pub use dice::Dice;
 pub use nature::{Kind, Nature};
 pub use past::{ORIGIN, Size};
-pub use world::{Again, Bent, Contact, DAY, Trace, World};
+pub use world::{Again, Bent, Contact, DAY, Mind, Trace, World};
 
 use crate::bench::Learner;
 use land::Land;
@@ -119,6 +119,11 @@ impl Player {
     /// The real chance of a right checked answer, for the judge and its oracle.
     pub fn real(&self, ask: &Ask, now: i64) -> f64 {
         self.life.borrow().person.real(ask, now)
+    }
+
+    /// One memory as it really is, for the judge and its yardstick.
+    pub fn mind(&self, link: &LinkEnd, now: i64) -> Option<Mind> {
+        self.life.borrow().person.mind(link, now)
     }
 
     /// The mix-up nobody told the package about.
