@@ -9,8 +9,8 @@ import { isReviewCommand, isReviewResponse } from '../src/reviewProtocol';
 
 const encounter: ReviewEncounter = {
   id: 'encounter', workId: 'work', materialId: 'material', materialRevision: 1,
-  packageId: 'package', packageVersion: '1', packageRevision: 'revision', probeId: 'written',
-  probeContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
+  packageId: 'package', packageVersion: '1', packageRevision: 'revision', questionId: 'written',
+  questionContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
   parts: [{ id: 'row', label: 'Meaning', mnemonic: null,
     link: 'target>meaning', ability: 'package:meaning' }],
   givenAway: [], requiredMedia: null, source: null,
@@ -62,7 +62,7 @@ const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => (
 test('authored preview binds saved revisions and admits only assisted self-report sessions', async () => {
   const preview = {
     materialId: 'material', materialRevision: 1, packageRevision: 'revision',
-    fingerprint: 'a'.repeat(64), probes: [{
+    fingerprint: 'a'.repeat(64), questions: [{
       id: 'written', contractVersion: 1, direction: 'written',
       cue: 'authored cue', answer: 'authored answer', parts: encounter.parts,
       givenAway: [], requiredMedia: null,
@@ -77,9 +77,9 @@ test('authored preview binds saved revisions and admits only assisted self-repor
   for (const malformed of [
     { ...preview, materialRevision: 2 },
     { ...preview, fingerprint: 'unbound' },
-    { ...preview, probes: [preview.probes[0], preview.probes[0]] },
-    { ...preview, probes: [{ ...preview.probes[0], contractVersion: 2 }] },
-    { ...preview, probes: [{ ...preview.probes[0], parts: [] }] },
+    { ...preview, questions: [preview.questions[0], preview.questions[0]] },
+    { ...preview, questions: [{ ...preview.questions[0], contractVersion: 2 }] },
+    { ...preview, questions: [{ ...preview.questions[0], parts: [] }] },
   ]) {
     response = { type: 'authored_practice_preview', preview: malformed };
     await assert.rejects(client.authoredPracticePreview('material', 1), protocol);
@@ -596,7 +596,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
 test('Review rejects leaked answers malformed rows and incompatible delivery at the wire boundary', () => {
   // Given an admitted hidden-answer encounter.
   assert.equal(isReviewResponse({ type: 'review_session', session }), true);
-  // When native nested content violates the times shown or bounded probe contract.
+  // When native nested content violates the times shown or bounded question contract.
   const invalidEncounters = [
     { ...encounter, answer: 'leaked' },
     { ...encounter, answer: null, conditions: { ...encounter.conditions, revealed: true } },

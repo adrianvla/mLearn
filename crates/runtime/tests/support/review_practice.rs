@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn selected_practice_freezes_every_supported_probe_and_leaves_the_rest_to_review() {
+fn selected_practice_freezes_every_supported_question_and_leaves_the_rest_to_review() {
     // Given two Materials but a deliberate one-Material selection.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
@@ -56,7 +56,7 @@ fn selected_practice_freezes_every_supported_probe_and_leaves_the_rest_to_review
 }
 
 #[test]
-fn unavailable_selected_probe_fails_whole_scope_and_recovers_under_the_same_identity() {
+fn unavailable_selected_question_fails_whole_scope_and_recovers_under_the_same_identity() {
     // Given a supported Material and an explicit selected item with no supported task.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);

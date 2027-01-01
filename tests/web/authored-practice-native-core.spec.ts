@@ -5,7 +5,7 @@ import { named } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 
-test('expert authoring validates saved inputs and executes only its frozen package probes @material @practice @review @settings', async ({ page }, info) => {
+test('expert authoring validates saved inputs and executes only its frozen package questions @material @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('authored-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -77,8 +77,8 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       await author.click();
       await expect(page.getByRole('heading', { name: 'Author probes', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
-      await expect(page.getByTestId('authored-probe-preview')).toBeVisible();
-      await expect(page.getByTestId('authored-probe-preview')
+      await expect(page.getByTestId('authored-question-preview')).toBeVisible();
+      await expect(page.getByTestId('authored-question-preview')
         .getByText('Revised authored answer', { exact: true }).first()).toBeVisible();
       const details = page.getByRole('button', { name: 'Assessment limits', exact: true });
       const packageIdentity = page.getByText(`Language package: ${packageId}`, { exact: true });
@@ -92,8 +92,8 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       await capture(`authoring-preview-${theme.id}`);
     }
     const preview = await client.authoredPracticePreview(edited.id, edited.revision);
-    expect(preview.probes.some(probe => probe.answer === 'Revised authored answer')).toBe(true);
-    const link = preview.probes.flatMap(probe => probe.parts).find(target => target.ability)?.link;
+    expect(preview.questions.some(question => question.answer === 'Revised authored answer')).toBe(true);
+    const link = preview.questions.flatMap(question => question.parts).find(target => target.ability)?.link;
     if (!link) throw new Error('Expected accountable package targets');
     await expect(client.review(client.prepareReviewStart({
       kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
@@ -112,11 +112,11 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       && JSON.parse(response.request().postDataJSON().args.request).command?.start?.mode?.kind === 'authored_practice');
     await page.getByRole('button', { name: 'Practice authored probes', exact: true }).click();
     await rejected;
-    await expect(page.getByTestId('authored-probe-preview')).toHaveCount(0);
+    await expect(page.getByTestId('authored-question-preview')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Retry Review save', exact: true })).toHaveCount(0);
     expect(await client.reviewSessions()).toEqual([]);
     await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
-    await expect(page.getByTestId('authored-probe-preview')
+    await expect(page.getByTestId('authored-question-preview')
       .getByText('Latest authored answer', { exact: true }).first()).toBeVisible();
     const latest = await client.authoredPracticePreview(changed.material.id, changed.material.revision);
     expect(latest.fingerprint).not.toBe(preview.fingerprint);
@@ -126,7 +126,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     if (!session || session.mode.kind !== 'authored_practice') throw new Error('Expected actual authored session');
     expect(session.mode.materialRevision).toBe(changed.material.revision);
     expect(session.mode.fingerprint).toBe(latest.fingerprint);
-    expect(session.mode).not.toHaveProperty('probes');
+    expect(session.mode).not.toHaveProperty('questions');
     expect(session.encounter?.answer).toBeNull();
     expect(session.encounter?.task).toBeUndefined();
     expect(session.encounter?.conditions.scaffolds).toContain('source');

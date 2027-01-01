@@ -23,7 +23,7 @@ import { RatingMatrix } from './RatingMatrix';
 import { cardHeightShare, keyCapWidth, ratingLabel, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { WordSyncSetup } from './WordSyncSetup';
-import { ExpertProbeSetup } from './ExpertProbeSetup';
+import { OwnQuestionsSetup } from './OwnQuestionsSetup';
 import { AssessmentStatus } from './AssessmentStatus';
 import { MixUp } from './MixUp';
 import { SessionEnd } from './SessionEnd';
@@ -614,7 +614,7 @@ function ReviewWorkspace({ client, media, speech }: {
           initialPackageId={typeof params.packageId === 'string' ? params.packageId : ''}
             disabled={blocked} saving={pending} onStart={startWordSync}
           onOpenKnowledge={packageId => router.push({ pathname: '/knowledge', params: { packageId } })} />
-          : authoringSetup ? <ExpertProbeSetup client={client}
+          : authoringSetup ? <OwnQuestionsSetup client={client}
             materialId={typeof params.materialId === 'string' ? params.materialId : ''}
             disabled={blocked} onStart={startAuthored}
             onEdit={() => router.canGoBack() ? router.back()

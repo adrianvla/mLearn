@@ -305,7 +305,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     }
     await expect(page.getByTestId('review-cue')).toBeVisible();
 
-    // Then the genuine package probe is bound to the captured Material, and
+    // Then the genuine package question is bound to the captured Material, and
     // interruption/restart resumes its original encounter without a new claim.
     const session = await client.reviewSession(started.id);
     if (!session.encounter || !('materialId' in session.encounter))

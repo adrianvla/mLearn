@@ -108,7 +108,7 @@ impl ProfileStore {
             ));
         };
         output
-            .check(admission.probe.parts.iter().map(|row| row.id.as_str()))
+            .check(admission.question.parts.iter().map(|row| row.id.as_str()))
             .map_err(|error| StorageError::Invalid(error.to_string()))?;
         let encounter = session
             .encounter

@@ -12,8 +12,8 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { LanguageScope } from '../linguistic';
 
-/** Material owns authored input; the package owns every displayed probe. */
-export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit }: {
+/** Material owns authored input; the package owns every question shown. */
+export function OwnQuestionsSetup({ client, materialId, disabled, onStart, onEdit }: {
   readonly client: RuntimeClient;
   readonly materialId: string;
   readonly disabled: boolean;
@@ -94,22 +94,22 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
       <Button label="Retry" accessibilityLabel="Retry probe preview" variant="secondary" disabled={disabled || loading || !material || pending}
         onPress={() => void inspect()} />
     </FailureNotice> : null}
-    {preview ? <View testID="authored-probe-preview"><Stack>
+    {preview ? <View testID="authored-question-preview"><Stack>
       <Button label="Practice authored probes" disabled={disabled || pending} onPress={() => void start()} />
-      {preview.probes.map(probe => <Panel key={probe.id} inset="compact">
-        <Text variant="section" accessibilityRole="header">{probe.direction} recall</Text>
-        <Text variant="caption" muted>Cue</Text><Text selectable writing={probe.cueWriting}>{probe.cue}</Text>
-        <Text variant="caption" muted>Expected answer</Text><Text selectable written={probe.answerWriting}>{probe.answer}</Text>
+      {preview.questions.map(question => <Panel key={question.id} inset="compact">
+        <Text variant="section" accessibilityRole="header">{question.direction} recall</Text>
+        <Text variant="caption" muted>Cue</Text><Text selectable writing={question.cueWriting}>{question.cue}</Text>
+        <Text variant="caption" muted>Expected answer</Text><Text selectable written={question.answerWriting}>{question.answer}</Text>
         <Text variant="caption" muted>Recall targets</Text>
-        {probe.parts.map(part => <Text key={part.id} selectable>{part.label}
+        {question.parts.map(part => <Text key={part.id} selectable>{part.label}
           {!part.ability ? ' · no Knowledge measurement' : ''}</Text>)}
         {assessmentDetails ? <>
-          <Text variant="caption" muted>Package contract {probe.contractVersion}</Text>
-          {probe.parts.map(part => part.ability ? <Text key={part.id} variant="caption" muted selectable>
+          <Text variant="caption" muted>Package contract {question.contractVersion}</Text>
+          {question.parts.map(part => part.ability ? <Text key={part.id} variant="caption" muted selectable>
             {part.label} · {part.link}
           </Text> : null)}
-          <Text variant="caption" muted selectable>Supplied information: {probe.givenAway.length
-            ? probe.givenAway.join('; ') : 'none'}</Text>
+          <Text variant="caption" muted selectable>Supplied information: {question.givenAway.length
+            ? question.givenAway.join('; ') : 'none'}</Text>
         </> : null}
       </Panel>)}
     </Stack></View> : null}

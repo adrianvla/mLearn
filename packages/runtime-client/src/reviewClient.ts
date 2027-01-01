@@ -36,7 +36,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
       const value = await request({ type: 'preview_authored_practice', materialId, materialRevision }, signal);
       if (!isReviewResponse(value) || value.type !== 'authored_practice_preview'
         || value.preview.materialId !== materialId || value.preview.materialRevision !== materialRevision)
-        throw new RuntimeError('protocol', 'Malformed authored probe preview.');
+        throw new RuntimeError('protocol', 'Malformed preview of authored questions.');
       return value.preview;
     },
     async wordSyncCandidates(query: WordSyncQuery, signal?: AbortSignal) {

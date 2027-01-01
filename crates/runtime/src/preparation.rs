@@ -238,7 +238,7 @@ impl Runtime {
                     package.manifest.capabilities.iter().any(|id| id == "ask")
                 }) {
                     return Err(Failure::Operation(
-                        "Package does not support authored recall probes".into(),
+                        "Package does not support questions of your own".into(),
                     ));
                 }
                 self.language_work(

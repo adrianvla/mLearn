@@ -1256,7 +1256,7 @@ fn refuse_all(learner: &Learner) {
     let subjects = lock.subjects.iter().map(|subject| {
         let mut told = subject.told.clone();
         for question in &mut told.questions {
-            question.probe = "x:another".into();
+            question.id = "x:another".into();
         }
         Arc::new(Subject {
             candidate: subject.candidate.clone(),
@@ -1395,7 +1395,7 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
         package_version: package.manifest.version.clone(),
         package_revision: revision.clone(),
         item: Some(target.clone()),
-        probe: asked.probe,
+        question: asked.question,
         source: None,
         task: Some(asked.task),
         meant: asked.meant,
@@ -1533,7 +1533,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         kind: "x sense>end".into(),
     };
     let question = questions::Question {
-        probe: name.into(),
+        id: name.into(),
         cue: name.into(),
         parts: vec![part],
         given_away: Vec::new(),

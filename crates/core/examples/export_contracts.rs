@@ -144,7 +144,7 @@ fn main() {
         ReviewDirection::decl(),
         AskedPart::decl(),
         Written::decl(),
-        ReviewProbe::decl(),
+        ReviewQuestion::decl(),
         AuthoredPracticePreview::decl(),
         ChoiceOption::decl(),
         ChoiceRequest::decl(),

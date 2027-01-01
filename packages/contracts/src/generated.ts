@@ -506,7 +506,7 @@ link: LinkEnd, ability: string | null, };
 
 export type Written = { from: number, to: number, writing: WritingTag, };
 
-export type ReviewProbe = { id: string, contractVersion: number, direction: ReviewDirection, cue: string,
+export type ReviewQuestion = { id: string, contractVersion: number, direction: ReviewDirection, cue: string,
 /**
  * The writing of the cue. Missing: nobody claims any.
  */
@@ -516,7 +516,7 @@ cueWriting?: WritingTag, answer: string,
  */
 answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
 
-export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, probes: Array<ReviewProbe>, };
+export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, questions: Array<ReviewQuestion>, };
 
 export type ChoiceOption = { id: string, label: string,
 /**
@@ -580,7 +580,7 @@ export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" 
 
 export type ReviewConditions = { revealed: boolean, timesShown: number, scaffolds: Array<ScaffoldKind>, delivery: ReviewDelivery, };
 
-export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
+export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, questionId: string, questionContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
  * every reply and never stored with the card.

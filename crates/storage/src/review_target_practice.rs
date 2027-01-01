@@ -81,7 +81,7 @@ pub(crate) fn admit(
     validate(db, items, scaffolds)?;
     if admissions.is_empty() || admissions.len() > items.len() * 8 {
         return Err(StorageError::Invalid(
-            "Canonical Practice probe bound exceeded".into(),
+            "Canonical Practice question bound exceeded".into(),
         ));
     }
     let expected: BTreeSet<_> = items
@@ -114,7 +114,7 @@ pub(crate) fn admit(
                 "Canonical Practice admission changed its origin".into(),
             ));
         }
-        for row in &admission.probe.parts {
+        for row in &admission.question.parts {
             let ability = row.ability.as_deref().ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;

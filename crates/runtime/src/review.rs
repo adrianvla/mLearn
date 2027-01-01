@@ -9,7 +9,7 @@ use crate::{
 };
 use mlearn_core::{
     Material, MaterialMediaKind, MixUpAnswer, MixUpQuestion, Response, ReviewAdmission, ReviewCommand,
-    ReviewMode, ReviewProbe, ReviewSessionState, ReviewWorkId,
+    ReviewMode, ReviewQuestion, ReviewSessionState, ReviewWorkId,
 };
 use mlearn_storage::{Chosen, ProfileStore, StorageError};
 use std::{
@@ -484,12 +484,12 @@ impl ReviewWork {
                     let mut questions = self.run_target_practice(&store, items, &[], &[])?;
                     // It measures what the learner knows, so nothing is asked again after its
                     // answer was shown.
-                    let mut asked = BTreeSet::new();
-                    questions.retain(|question| {
-                        let before = asked.len();
-                        let parts = question.probe.parts.iter();
-                        asked.extend(parts.map(|part| part.link.clone()));
-                        asked.len() > before
+                    let mut tested = BTreeSet::new();
+                    questions.retain(|admission| {
+                        let before = tested.len();
+                        let parts = admission.question.parts.iter();
+                        tested.extend(parts.map(|part| part.link.clone()));
+                        tested.len() > before
                     });
                     return Ok(Some(questions));
                 }
@@ -579,11 +579,11 @@ impl LanguageWork {
         // The learner practises what they wrote, not a question the package brings along.
         let theirs = [&material.content.phrase, &material.content.meaning].map(|text| text.trim());
         let self_rated = questions.filter(|asked| {
-            let plays_theirs = asked.probe.required_media.is_some();
-            asked.is_self_rated() && (plays_theirs || theirs.contains(&asked.probe.cue.trim()))
+            let plays_theirs = asked.question.required_media.is_some();
+            asked.is_self_rated() && (plays_theirs || theirs.contains(&asked.question.cue.trim()))
         });
-        let probes: Vec<_> = self_rated.map(|asked| asked.probe).collect();
-        if probes.is_empty() {
+        let questions: Vec<_> = self_rated.map(|asked| asked.question).collect();
+        if questions.is_empty() {
             return Err(Failure::Operation(
                 "Package does not support authored recall for this Material".into(),
             ));
@@ -592,9 +592,9 @@ impl LanguageWork {
             material_id: material.id.clone(),
             material_revision: material.revision,
             package_revision: revision,
-            fingerprint: mlearn_core::authored_probe_fingerprint(&probes)
+            fingerprint: mlearn_core::questions_fingerprint(&questions)
                 .map_err(|error| Failure::Operation(error.to_string()))?,
-            probes,
+            questions,
         })
     }
 }
@@ -740,7 +740,7 @@ mod tests {
         };
         let mut output = work.run().unwrap();
         let crate::guest::GuestOutput::Review(ready) = &output else {
-            panic!("Expected probes")
+            panic!("Expected questions")
         };
         let ReviewReady::Chosen(chosen) = &**ready else {
             panic!("Expected a choice")
@@ -826,16 +826,16 @@ mod tests {
         let target = "org.mlearn.english:grammar/past-simple-negative";
         let asked = work.item_questions(target, Some(&form), None).unwrap();
         let mut typed = asked.iter().filter(|asked| !asked.is_self_rated());
-        let question = typed.next().unwrap();
+        let asked = typed.next().unwrap();
         assert!(typed.next().is_none());
-        assert_eq!(question.probe.parts[0].ability.as_ref(), form.first());
+        assert_eq!(asked.question.parts[0].ability.as_ref(), form.first());
         let judged = [" DID NOT FOLD ", "did not folded", "never folded"].map(|typed| {
             let response = TaskResponse::TypedText { text: typed.into() };
             let request = CheckRequest {
-                task: question.task.question.clone(),
-                response: response.given(&question.task).unwrap(),
+                task: asked.task.question.clone(),
+                response: response.given(&asked.task).unwrap(),
             };
-            let parts = question.probe.parts.iter().map(|row| row.id.as_str());
+            let parts = asked.question.parts.iter().map(|row| row.id.as_str());
             work.check(parts, &request).unwrap().parts[0].got
         });
         assert_eq!(judged, [Got::Right, Got::Wrong, Got::Unjudged]);
@@ -870,7 +870,7 @@ mod tests {
             let asked = work.material_questions(&card).unwrap();
             let media = asked
                 .into_iter()
-                .filter_map(|asked| asked.probe.required_media);
+                .filter_map(|asked| asked.question.required_media);
             media.map(|id| id.0).collect::<Vec<_>>()
         };
         assert_eq!(played(json!(null)), Vec::<String>::new());

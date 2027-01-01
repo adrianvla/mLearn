@@ -110,8 +110,8 @@ pub(crate) fn back(db: &Connection, session: &mut ReviewSession) -> Result<(), S
     // another cold retrieval attempt.
     let admission = review_read::admission(db, &encounter.id)?;
     encounter.correction = true;
-    encounter.answer = Some(admission.probe.answer);
-    encounter.answer_writing = admission.probe.answer_writing;
+    encounter.answer = Some(admission.question.answer);
+    encounter.answer_writing = admission.question.answer_writing;
     encounter.conditions.revealed = true;
     session.can_undo = earlier(db, &session.id, Some(&encounter.id))?.is_some();
     session.encounter = Some(encounter);

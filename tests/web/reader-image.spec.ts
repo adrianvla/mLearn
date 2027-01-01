@@ -456,8 +456,8 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               practiceSession ??= { id: start.sessionId, revision: 1, mode: start.mode, state: 'active', completed: 0,
                 total: 1, canUndo: false, message: null, encounter: {
                   id: 'practice-encounter', workId: 'practice-work', itemId: start.mode.items[0].itemId,
-                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
-                  probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
+                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), questionId: 'written',
+                  questionContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, givenAway: [], correction: false,
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],

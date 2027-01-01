@@ -101,7 +101,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
                 playback_rate: 1.0,
             },
         }),
-        probe: ReviewProbe {
+        question: ReviewQuestion {
             id: "written".into(),
             contract_version: 1,
             direction: ReviewDirection::Written,

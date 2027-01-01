@@ -73,8 +73,8 @@ impl ReviewWork {
                     &item.package_id,
                     &revision,
                     &item.item_id,
-                    &task.probe.id,
-                    &task.probe,
+                    &task.question.id,
+                    &task.question,
                     &task.task,
                 ))
                 .map_err(|error| Failure::Operation(error.to_string()))?;
@@ -87,7 +87,7 @@ impl ReviewWork {
                     package_version: package.manifest.version.clone(),
                     package_revision: revision.clone(),
                     item: Some(item.item_id.clone()),
-                    probe: task.probe,
+                    question: task.question,
                     source: item.source.clone(),
                     task: Some(task.task),
                     meant: task.meant,
@@ -111,7 +111,7 @@ impl LanguageWork {
             let mut abilities = Vec::new();
             for asked in self.item_questions(&target.item_id, None, None)? {
                 let asked = asked
-                    .probe
+                    .question
                     .parts
                     .into_iter()
                     .filter_map(|row| row.ability);

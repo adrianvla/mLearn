@@ -36,14 +36,15 @@ fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
         }
         ReviewSubject::Item { item_id } => {
             bounded(item_id, 512)?;
-            if value.task.is_none() || value.probe.parts.iter().any(|row| row.ability.is_none()) {
+            if value.task.is_none() || value.question.parts.iter().any(|row| row.ability.is_none())
+            {
                 return Err(StorageError::Invalid(
                     "Invalid canonical Review subject".into(),
                 ));
             }
         }
     }
-    if !value.probe.is_fair() || serde_json::to_vec(value)?.len() > 131072 {
+    if !value.question.is_fair() || serde_json::to_vec(value)?.len() > 131072 {
         return Err(StorageError::Invalid("Invalid Review admission".into()));
     }
     Ok(())
@@ -109,7 +110,7 @@ pub(crate) fn insert(
 ) -> Result<bool, StorageError> {
     validate_admission(value)?;
     let material = value.subject.material().map(|(id, _)| &id.0);
-    let media = value.probe.required_media.as_ref().map(|id| &id.0);
+    let media = value.question.required_media.as_ref().map(|id| &id.0);
     let added = db.execute(
         "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission,material_id,media_id)
          VALUES(?1,?2,?3,?4,?5,?6)",
@@ -213,7 +214,7 @@ pub(crate) fn admit(
                 | ReviewMode::WordSync { .. }
                 | ReviewMode::Assessment { .. } => vec![],
             },
-            delivery: if value.probe.required_media.is_some() {
+            delivery: if value.question.required_media.is_some() {
                 ReviewDelivery::Pending
             } else {
                 ReviewDelivery::NotRequired
@@ -226,7 +227,7 @@ pub(crate) fn admit(
             )?,
             None => false,
         };
-        let tested: Vec<_> = value.probe.parts.iter().map(|row| &row.link).collect();
+        let tested: Vec<_> = value.question.parts.iter().map(|row| &row.link).collect();
         let is_helped = match chosen {
             Some((_, given)) if given.iter().all(|link| tested.contains(&link)) => {
                 !given.is_empty()
@@ -253,16 +254,16 @@ pub(crate) fn admit(
             package_id: value.package_id.clone(),
             package_version: value.package_version.clone(),
             package_revision: value.package_revision.clone(),
-            probe_id: value.probe.id.clone(),
-            probe_contract_version: value.probe.contract_version,
-            direction: value.probe.direction,
-            cue: value.probe.cue.clone(),
-            cue_writing: value.probe.cue_writing.clone(),
+            question_id: value.question.id.clone(),
+            question_contract_version: value.question.contract_version,
+            direction: value.question.direction,
+            cue: value.question.cue.clone(),
+            cue_writing: value.question.cue_writing.clone(),
             answer: None,
             answer_writing: Vec::new(),
-            parts: value.probe.parts.clone(),
-            given_away: value.probe.given_away.clone(),
-            required_media: value.probe.required_media.clone(),
+            parts: value.question.parts.clone(),
+            given_away: value.question.given_away.clone(),
+            required_media: value.question.required_media.clone(),
             source: value.source.clone(),
             conditions,
             correction: false,

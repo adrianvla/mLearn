@@ -135,7 +135,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_revision: item.package_revision.clone(),
                 item: Some(item.item_id.clone()),
                 source: None,
-                probe: ReviewProbe {
+                question: ReviewQuestion {
                     id: ability.clone(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,

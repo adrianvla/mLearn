@@ -22,7 +22,7 @@ use std::{
 
 /// What is kept about the questions of a package was worked out by this. It is raised when the same
 /// answers of a package mean something else here.
-const TOLD: u32 = 6;
+const TOLD: u32 = 7;
 
 pub(super) fn made_by() -> String {
     format!("{RULE} questions {TOLD}")
@@ -40,7 +40,7 @@ pub(super) struct Part {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Question {
     /// The name Review has for it.
-    pub probe: String,
+    pub id: String,
     pub cue: String,
     pub parts: Vec<Part>,
     /// What the cue gives away.
@@ -208,7 +208,7 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
             _ => None,
         })
         .collect();
-    let parts = asked.probe.parts.iter().map(|part| Part {
+    let parts = asked.question.parts.iter().map(|part| Part {
         link: part.link.clone(),
         kind: kind(
             package,
@@ -217,10 +217,10 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
         ),
     });
     Question {
-        probe: asked.probe.id.clone(),
-        cue: asked.probe.cue.clone(),
+        id: asked.question.id.clone(),
+        cue: asked.question.cue.clone(),
         parts: parts.collect(),
-        given_away: asked.probe.given_away.clone(),
+        given_away: asked.question.given_away.clone(),
         options: match &asked.task.response_spec {
             ResponseSpec::ChoiceId { options } => u32::try_from(options.len()).unwrap_or(u32::MAX),
             ResponseSpec::SelfReport | ResponseSpec::TypedText { .. } => 0,
@@ -430,7 +430,7 @@ impl Askable {
                 });
             }
             // One cue is one encounter: two of them could each give the answer to both.
-            let Ok(about) = Dot::parse(&question.probe) else {
+            let Ok(about) = Dot::parse(&question.id) else {
                 continue;
             };
             for (place, part) in question.parts.iter().enumerate() {
@@ -608,15 +608,15 @@ pub(super) fn admission(
     let found = asked(store, package, &subject.candidate)?;
     let mut found = found.into_iter();
     let Some(Asked {
-        mut probe,
+        question: mut whole,
         task,
         meant,
-    }) = found.find(|asked| asked.probe.id == question.probe)
+    }) = found.find(|asked| asked.question.id == question.id)
     else {
         return Ok(None);
     };
-    probe.parts.retain(|part| links.contains(&part.link));
-    if probe.parts.len() != links.len() {
+    whole.parts.retain(|part| links.contains(&part.link));
+    if whole.parts.len() != links.len() {
         return Ok(None);
     }
     let (review_subject, source) = match &subject.candidate {
@@ -643,7 +643,7 @@ pub(super) fn admission(
         }
     };
     let revision = package.revision()?;
-    let identity = serde_json::to_vec(&("chosen", &review_subject, id, &revision, &probe))
+    let identity = serde_json::to_vec(&("chosen", &review_subject, id, &revision, &whole))
         .map_err(|error| Failure::Operation(error.to_string()))?;
     Ok(Some(ReviewAdmission {
         work_id: ReviewWorkId(format!("{:x}", Sha256::digest(identity))),
@@ -652,7 +652,7 @@ pub(super) fn admission(
         package_version: package.manifest.version.clone(),
         package_revision: revision,
         item: item_of(&subject.candidate).map(str::to_owned),
-        probe,
+        question: whole,
         source,
         // It says what showing the answer gives away, such as the other direction of a card.
         task: Some(task),

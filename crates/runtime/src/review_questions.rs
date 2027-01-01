@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 /// A question, and what the app keeps of it.
 pub(crate) struct Asked {
-    pub probe: ReviewProbe,
+    pub question: ReviewQuestion,
     pub task: TaskContract,
     /// What its links mean in the release that asks.
     pub meant: Vec<Event>,
@@ -84,7 +84,7 @@ fn asked(
             ability: part.ability,
         })
     });
-    let probe = ReviewProbe {
+    let made = ReviewQuestion {
         // The package names a question by what it asks, so the name outlives an update.
         id: format!("{:x}", Sha256::digest(&question.task)),
         contract_version: 1,
@@ -111,12 +111,16 @@ fn asked(
         attribution: question.attribution,
         limitations: question.limitations,
     };
-    if !probe.is_fair() || task.validate().is_err() {
+    if !made.is_fair() || task.validate().is_err() {
         return Err(Failure::Operation(
             "The language package made a question that cannot be asked".into(),
         ));
     }
-    Ok(Asked { probe, task, meant })
+    Ok(Asked {
+        question: made,
+        task,
+        meant,
+    })
 }
 
 impl LanguageWork {

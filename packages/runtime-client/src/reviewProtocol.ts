@@ -1,4 +1,4 @@
-import type { AskedPart, AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, WordSyncQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
+import type { AskedPart, AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, WordSyncQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewQuestion, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -60,7 +60,7 @@ const writing = (value: unknown): value is string => text(value, 35);
 const written = (value: unknown) => list(value, 32, (part): part is Written => record(part, ['from', 'to', 'writing'])
   && uint(part.from) && uint(part.to) && part.from <= part.to && writing(part.writing));
 const drawn = (value: unknown) => list(value, 8, writing);
-function authoredProbe(value: unknown): value is ReviewProbe {
+function reviewQuestion(value: unknown): value is ReviewQuestion {
   return record(value, ['id', 'contractVersion', 'direction', 'cue', 'answer', 'parts', 'givenAway', 'requiredMedia',
     ...present(value, ['cueWriting', 'answerWriting'])])
     && (value.cueWriting === undefined || writing(value.cueWriting))
@@ -72,11 +72,11 @@ function authoredProbe(value: unknown): value is ReviewProbe {
     && list(value.givenAway, 512, link) && nullable(value.requiredMedia, text);
 }
 export function isAuthoredPracticePreview(value: unknown): value is AuthoredPracticePreview {
-  return record(value, ['materialId', 'materialRevision', 'packageRevision', 'fingerprint', 'probes'])
+  return record(value, ['materialId', 'materialRevision', 'packageRevision', 'fingerprint', 'questions'])
     && text(value.materialId) && positive(value.materialRevision) && text(value.packageRevision)
     && text(value.fingerprint, 64) && /^[a-f0-9]{64}$/.test(value.fingerprint)
-    && list(value.probes, 8, authoredProbe) && value.probes.length > 0
-    && new Set(value.probes.map(item => item.id)).size === value.probes.length;
+    && list(value.questions, 8, reviewQuestion) && value.questions.length > 0
+    && new Set(value.questions.map(item => item.id)).size === value.questions.length;
 }
 function practiceItem(value: unknown): value is PracticeItem {
   return record(value, ['materialId', 'source']) && text(value.materialId)
@@ -206,7 +206,7 @@ function mode(value: unknown): value is ReviewMode {
 }
 function encounter(value: unknown): value is ReviewEncounter {
   const fields = ['id', 'workId', 'packageId', 'packageVersion',
-    'packageRevision', 'probeId', 'probeContractVersion', 'direction', 'cue', 'answer', 'parts',
+    'packageRevision', 'questionId', 'questionContractVersion', 'direction', 'cue', 'answer', 'parts',
     'givenAway', 'requiredMedia', 'source', 'conditions', 'correction', ...present(value, ['cueWriting', 'answerWriting'])];
   if (object(value) && Object.hasOwn(value, 'task')) fields.push('task');
   if (object(value) && Object.hasOwn(value, 'capture')) fields.push('capture');
@@ -216,7 +216,7 @@ function encounter(value: unknown): value is ReviewEncounter {
   if (!record(value, fields)
     || !text(value.id) || !text(value.workId) || !isReviewSubject(value)
     || !text(value.packageId) || !text(value.packageVersion) || !text(value.packageRevision)
-    || !text(value.probeId, 256) || value.probeContractVersion !== 1
+    || !text(value.questionId, 256) || value.questionContractVersion !== 1
     || !member(value.direction, ['written', 'focused', 'audio']) || !text(value.cue, 16384)
     || !nullable(value.answer, item => text(item, 16384))
     || value.cueWriting !== undefined && !writing(value.cueWriting)
