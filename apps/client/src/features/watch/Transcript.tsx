@@ -174,20 +174,20 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const seen = new Set<string>();
   for (const analyzed of prepared?.cues ?? []) for (const token of analyzed.tokens) {
     const word = token.candidates[0];
-    const targetId = word?.item;
+    const itemId = word?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
-    if (!targetId || token.notStudied || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
+    if (!itemId || token.notStudied || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(itemId) || captureCandidates.length >= 128
       || vocabulary && filter === 'hovered' && !token.candidates.some(word => hovered.has(word.item))) continue;
-    seen.add(targetId);
+    seen.add(itemId);
     // The bulk action resolves each selected cue's native media time on demand.
-    captureCandidates.push({ key: targetId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
-      targetId, packageRevision: prepared?.packageRevision ?? null, phrase: token.displayText ?? token.text, context: displayedText(analyzed.cue.text, analyzed.tokens),
+    captureCandidates.push({ key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
+      itemId, packageRevision: prepared?.packageRevision ?? null, phrase: token.displayText ?? token.text, context: displayedText(analyzed.cue.text, analyzed.tokens),
       source: cueAnchor(source, analyzed.cue, token, Math.max(0, analyzed.cue.startMs - source.subtitleOffsetMs)) } });
   }
   // "Unknown first" orders, it does not hide: known words keep their place after the rest (stable sort).
   if (vocabulary && order === 'unknown') captureCandidates.sort((a, b) => Number(isKnown(a.knowledgeStatus)) - Number(isKnown(b.knowledgeStatus)));
-  const meanings = useCandidateMeanings(open && prepared && !analyzingLine ? words => client.inspectTargets(source.id, prepared.subtitleRevision,
+  const meanings = useCandidateMeanings(open && prepared && !analyzingLine ? words => client.inspectItems(source.id, prepared.subtitleRevision,
     prepared.packageRevision, words).then(batch => batch.items) : null,
     JSON.stringify([prepared?.sourceId, prepared?.subtitleRevision, prepared?.packageRevision]), captureCandidates);
   const dictionaryItems = meanings.items;
@@ -216,7 +216,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {dictionaryError && !sourceError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
       <Button label={text('action.retry')} accessibilityLabel={text('transcript.retryEntries')} size="compact" onPress={() => { onRetry(); meanings.retry(); }} /></FailureNotice> : null}
     {dictionaryItems.map(item => item.state === 'unavailable'
-      ? <Text key={item.targetId} variant="caption">{item.message}</Text> : null)}
+      ? <Text key={item.itemId} variant="caption">{item.message}</Text> : null)}
   </>;
   const vocabularyControls = <>
     <Row>

@@ -9,7 +9,7 @@ type Execute = (request: Request, signal?: AbortSignal) => Promise<Response>;
 
 function identity(item: CollectionItemId): string {
   switch (item.kind) {
-    case 'target': return JSON.stringify(['target', item.targetId]);
+    case 'item': return JSON.stringify(['item', item.itemId]);
     case 'material': return JSON.stringify(['material', item.id]);
     default: {
       const unexpected: never = item;

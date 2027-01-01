@@ -11,17 +11,14 @@ pub enum Candidate {
     /// The learner's own card, with the item it was made from.
     Card {
         package_id: String,
-        target_id: Option<String>,
+        item_id: Option<String>,
         material_id: MaterialId,
         revision: u32,
         /// A file of it is still on another device, so not everything about it can be asked.
         is_waiting: bool,
     },
     /// An item of a package without a card.
-    Item {
-        package_id: String,
-        target_id: String,
-    },
+    Item { package_id: String, item_id: String },
 }
 
 /// A plan in the names of the history.
@@ -37,7 +34,7 @@ pub struct Planned {
 
 /// The learner said that this item is never to be asked.
 const EXCLUDED: &str = "EXISTS(SELECT 1 FROM capture_exclusions x
-    WHERE x.package_id=o.package_id AND x.target_id=o.target_id AND x.excluded=1)";
+    WHERE x.package_id=o.package_id AND x.item_id=o.item_id AND x.excluded=1)";
 
 fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageError> {
     let (_, description, outcome) = match plan::outcome(db, &goal.package_id, &goal.outcome_id) {
@@ -75,9 +72,9 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
             continue;
         }
         let mut statement = db.prepare(&format!(
-            "SELECT o.target_id,o.link FROM collection_capabilities o
+            "SELECT o.item_id,o.link FROM collection_capabilities o
              WHERE o.package_id=?1 AND o.capability=?2 AND o.asked=1
-               AND o.target_id IN ({}) AND NOT {EXCLUDED}",
+               AND o.item_id IN ({}) AND NOT {EXCLUDED}",
             members.join(" UNION ")
         ))?;
         let mut rows = statement.query(params_from_iter(&values))?;
@@ -101,7 +98,7 @@ fn without_card() -> String {
         "FROM state s JOIN collection_capabilities o ON o.link=s.link
          WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
            AND NOT EXISTS(SELECT 1 FROM materials m
-                WHERE m.package_id=o.package_id AND m.target_id=o.target_id)"
+                WHERE m.package_id=o.package_id AND m.item_id=o.item_id)"
     )
 }
 
@@ -133,13 +130,13 @@ impl ProfileStore {
     pub fn candidates(&self) -> Result<Vec<Candidate>, StorageError> {
         let mut found = self.cards(ANSWERED)?;
         let mut statement = self.connection.prepare(&format!(
-            "SELECT DISTINCT o.package_id,o.target_id {} ORDER BY o.package_id,o.target_id",
+            "SELECT DISTINCT o.package_id,o.item_id {} ORDER BY o.package_id,o.item_id",
             without_card()
         ))?;
         let items = statement.query_map([], |row| {
             Ok(Candidate::Item {
                 package_id: row.get(0)?,
-                target_id: row.get(1)?,
+                item_id: row.get(1)?,
             })
         })?;
         for item in items {
@@ -153,10 +150,10 @@ impl ProfileStore {
     /// again, by package.
     pub fn answered_items(&self) -> Result<Vec<(String, String)>, StorageError> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT o.package_id,o.target_id FROM materials o
-             WHERE o.target_id IS NOT NULL AND {ANSWERED}
+            "SELECT o.package_id,o.item_id FROM materials o
+             WHERE o.item_id IS NOT NULL AND {ANSWERED}
              UNION
-             SELECT o.package_id,o.target_id FROM state s
+             SELECT o.package_id,o.item_id FROM state s
              JOIN collection_capabilities o ON o.link=s.link
              WHERE s.answer IS NOT NULL OR s.said IS NOT NULL
              ORDER BY 1,2"
@@ -167,18 +164,18 @@ impl ProfileStore {
 
     fn cards(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT o.package_id,o.target_id,o.id,o.revision,EXISTS(SELECT 1 FROM material_assets r
+            "SELECT o.package_id,o.item_id,o.id,o.revision,EXISTS(SELECT 1 FROM material_assets r
                 JOIN awaited_media w ON w.id=r.media_id WHERE r.material_id=o.id) FROM materials o
              WHERE o.excluded=0 AND NOT {EXCLUDED} AND {which}
-               AND (o.target_id IS NULL OR o.id=(SELECT min(same.id) FROM materials same
-                    WHERE same.package_id=o.package_id AND same.target_id=o.target_id
+               AND (o.item_id IS NULL OR o.id=(SELECT min(same.id) FROM materials same
+                    WHERE same.package_id=o.package_id AND same.item_id=o.item_id
                       AND same.excluded=0))
              ORDER BY o.id"
         ))?;
         let cards = statement.query_map([], |row| {
             Ok(Candidate::Card {
                 package_id: row.get(0)?,
-                target_id: row.get(1)?,
+                item_id: row.get(1)?,
                 material_id: MaterialId(row.get(2)?),
                 revision: row.get(3)?,
                 is_waiting: row.get(4)?,
@@ -190,7 +187,7 @@ impl ProfileStore {
     /// The learner said that this item is never to be asked.
     pub fn is_excluded(&self, package: &str, target: &str) -> Result<bool, StorageError> {
         let sql = "SELECT EXISTS(SELECT 1 FROM capture_exclusions
-            WHERE package_id=?1 AND target_id=?2 AND excluded=1)";
+            WHERE package_id=?1 AND item_id=?2 AND excluded=1)";
         let mut statement = self.connection.prepare_cached(sql)?;
         Ok(statement.query_row([package, target], |row| row.get(0))?)
     }

@@ -263,7 +263,7 @@ fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
         std::io::Write::write_all(&mut zip, &picture).unwrap();
         items.push(json!({
             "id": format!("{name}-{index}"),
-            "content": {"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
+            "content": {"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
                 "phrase": format!("{name} phrase {index}"), "sound": "", "meaning": format!("meaning {index}"),
                 "context": "A sentence around it.", "notes": "My note", "examples": ["One example"],
                 "source": null, "attachments": []},

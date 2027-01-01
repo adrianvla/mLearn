@@ -112,7 +112,7 @@ impl ReviewWork {
                     package_id: package_id.clone(),
                     package_version: package.manifest.version.clone(),
                     package_revision: revision.clone(),
-                    item: material.content.target_id.clone(),
+                    item: material.content.item_id.clone(),
                     probe,
                     source: item
                         .source

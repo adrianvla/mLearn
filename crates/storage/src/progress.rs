@@ -38,7 +38,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
                 values = compiled.values;
                 parts.push(format!(
                     "EXISTS(SELECT 1 FROM collection_capabilities cap WHERE {}
-                       AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.target_id))",
+                       AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.item_id))",
                     events::names_sql("cap.link", "res.link"),
                     compiled.package
                 ));

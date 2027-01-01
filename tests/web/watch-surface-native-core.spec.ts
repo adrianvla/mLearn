@@ -85,7 +85,7 @@ test.describe('Watch as in its pictures', () => {
     const analyzing = new Promise<void>(resolve => { held = resolve; });
     await page.route('**/invoke', async route => {
       const body = route.request().postData() ?? '';
-      if (body.includes('inspect_targets')) order.push('asked');
+      if (body.includes('inspect_items')) order.push('asked');
       if (body.includes('analyze_source')) { held(); await released; }
       await route.fallback();
     });

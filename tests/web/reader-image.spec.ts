@@ -417,9 +417,9 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   { heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
                   { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
                 ] : [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
-            case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
-              packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: targetId }) => ({ state: 'available',
-                summary: { targetId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+            case 'item_summaries': return JSON.stringify({ type: 'item_summaries', packageId: request.packageId,
+              packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: itemId }) => ({ state: 'available',
+                summary: { itemId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
               if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');
@@ -434,12 +434,12 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 await new Promise<void>(resolve => { eligibilityControl.release = resolve; });
               }
               return JSON.stringify({ type: 'material_eligibility', items: [{
-                target: { packageId: 'package', targetId: 'line-0' }, availability: Reflect.get(window, '__captureEligible') ? { state: 'eligible' }
+                item: { packageId: 'package', itemId: 'line-0' }, availability: Reflect.get(window, '__captureEligible') ? { state: 'eligible' }
                   : { state: 'existing', materialId: 'saved-tokyo', excluded: false }, externalStorage: [] }] });
             }
             case 'prepare_source_practice': {
-              if (!Array.isArray(request.targets)) throw new Error('Missing source Practice targets');
-              return JSON.stringify({ type: 'source_practice', items: request.targets.map(target => {
+              if (!Array.isArray(request.items)) throw new Error('Missing source Practice targets');
+              return JSON.stringify({ type: 'source_practice', items: request.items.map(target => {
                 if (!object(target)) throw new Error('Invalid source Practice target');
                 return { ...target, packageId: request.packageId, packageRevision: request.packageRevision,
                   capabilities: ['package:meaning'] };
@@ -455,12 +455,12 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               practiceReceipt = start.commandId;
               practiceSession ??= { id: start.sessionId, revision: 1, mode: start.mode, state: 'active', completed: 0,
                 total: 1, canUndo: false, message: null, encounter: {
-                  id: 'practice-encounter', workId: 'practice-work', targetId: start.mode.items[0].targetId,
+                  id: 'practice-encounter', workId: 'practice-work', itemId: start.mode.items[0].itemId,
                   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
                   probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, givenAway: [], correction: false,
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
-                    link: `${start.mode.items[0].targetId}/meaning>sense`, ability: 'package:meaning' }],
+                    link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],
                   task: { responseSpec: { kind: 'self_report' },
                     attribution: 'Fixture package', limitations: 'Recall only' },
                   conditions: { revealed: false, timesShown: 1, scaffolds: ['source'], delivery: 'not_required' },
@@ -740,7 +740,7 @@ test('source practice retries one frozen request and opens its actually admitted
   expect(starts).toHaveLength(2);
   expect(starts[1]).toEqual(starts[0]);
   expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', scaffolds: ['source'], items: [{
-    targetId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
+    itemId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
       ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
   }] } } } });
   await page.screenshot({ path: testInfo.outputPath('source-word-native-practice-entry.png') });

@@ -201,7 +201,7 @@ fn illustrated(profile: &Profile, root: &Path, bytes: &[u8]) -> String {
         profile,
         serde_json::json!({"type":"create_material","command":{
             "commandId":"illustrated","distinct":true,
-            "content":{"packageId":"example.language","targetId":null,"packageRevision":null,
+            "content":{"packageId":"example.language","itemId":null,"packageRevision":null,
                 "sense":null,"phrase":"lantern","sound":"","meaning":"","context":"","notes":"",
                 "examples":[],"source":null,"attachments":[]},
             "mediaImports":[{"path":path,"kind":"image","name":"picked.png","segment":null}]

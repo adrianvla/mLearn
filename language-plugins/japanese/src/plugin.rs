@@ -197,7 +197,9 @@ fn found_entries(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DictionaryEntry {
-    target_id: String,
+    /// The prepared dictionary calls it so.
+    #[serde(rename = "targetId")]
+    item_id: String,
     headword: String,
     variants: Vec<DictionaryVariant>,
     senses: Vec<DictionarySense>,
@@ -258,7 +260,7 @@ fn page(
     title: Title,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Page, BTreeSet<u32>), String> {
-    let about_the_file = entry.target_id == SOURCE_METADATA_TARGET;
+    let about_the_file = entry.item_id == SOURCE_METADATA_TARGET;
     let (presentation, levels) = if about_the_file {
         (None, BTreeSet::new())
     } else {
@@ -305,7 +307,7 @@ fn page(
 
 fn validate_entry(target: &str, value: &Value) -> Result<DictionaryEntry, String> {
     let entry = DictionaryEntry::deserialize(value).map_err(|e| e.to_string())?;
-    if entry.target_id != target
+    if entry.item_id != target
         || entry.senses.is_empty()
         || entry.senses.iter().any(|sense| sense.glosses.is_empty())
     {

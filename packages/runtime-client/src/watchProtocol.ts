@@ -80,11 +80,11 @@ function presentation(v: unknown, text: string): boolean {
    &&Array.isArray(c.units)&&c.units.length>0);
 }
 function dictionaryItem(item: unknown): boolean {
-  return object(item) && (item.state === 'unavailable' && string(item.targetId) && string(item.message)
+  return object(item) && (item.state === 'unavailable' && string(item.itemId) && string(item.message)
     || item.state === 'available' && isItemSummary(item.summary));
 }
 export function isItemSummary(v: unknown): v is ItemSummary {
- return object(v)&&string(v.targetId)&&string(v.title)&&optionalString(v.sound)&&optionalString(v.reading)
+ return object(v)&&string(v.itemId)&&string(v.title)&&optionalString(v.sound)&&optionalString(v.reading)
   &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.title);
 }
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
@@ -132,7 +132,7 @@ export function isWatchResponse(v: unknown): v is Response {
   &&(v.description.catalog===undefined||v.description.catalog===null||isCollectionDescription(v.description.catalog));
  case 'dictionary':return object(v.batch)&&['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k]))
   &&revision(v.batch.packageRevision)&&list(v.batch.items,6,dictionaryItem);
- case 'target_summaries':return string(v.packageId)&&revision(v.packageRevision)&&list(v.items,6,dictionaryItem);
+ case 'item_summaries':return string(v.packageId)&&revision(v.packageRevision)&&list(v.items,6,dictionaryItem);
  case 'item':return knownItem(v.item);
  case 'analysis':return object(v.batch) && ['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k])) && revision(v.batch.packageRevision) && list(v.batch.annotations,8192,a=>object(a)&&integer(a.cueIndex)&&integer(a.tokenStart)&&string(a.status)) && list(v.batch.cues,16,a=>object(a)&&cue(a.cue)&&list(a.tokens,512,isAnalyzedToken));
  default:return false;

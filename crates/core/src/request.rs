@@ -1,7 +1,7 @@
 use crate::{AuthoredMediaId, MediaCaptureRequest};
 use crate::{
     CaptureExclusion, MaterialCaptureBatch, MaterialCreate, MaterialEdit, MaterialId,
-    MaterialQuery, MaterialTarget,
+    MaterialQuery, PackageItem,
 };
 use crate::{InspectionTrigger, PackageInstallCommand, SubtitleDirection, ThemeDocument};
 use serde::{Deserialize, Serialize};
@@ -230,7 +230,7 @@ pub enum Request {
         batch: MaterialCaptureBatch,
     },
     MaterialEligibility {
-        targets: Vec<MaterialTarget>,
+        items: Vec<PackageItem>,
     },
     SetCaptureExclusion {
         command: CaptureExclusion,
@@ -402,7 +402,7 @@ pub enum Request {
         package_id: String,
         #[serde(rename = "packageRevision")]
         package_revision: String,
-        targets: Vec<crate::SourcePracticeTarget>,
+        items: Vec<crate::SourceItem>,
     },
     PrepareWordSync {
         query: crate::WordSyncQuery,
@@ -462,7 +462,7 @@ pub enum Request {
         #[serde(rename = "materialRevision")]
         material_revision: u32,
     },
-    InspectTargets {
+    InspectItems {
         #[serde(rename = "sourceId")]
         source_id: String,
         #[serde(rename = "subtitleRevision")]
@@ -473,7 +473,7 @@ pub enum Request {
         words: Vec<crate::Candidate>,
     },
     /// Nearby meanings for a bounded set of words, independent of any source window.
-    TargetSummaries {
+    ItemSummaries {
         #[serde(rename = "packageId")]
         package_id: String,
         #[serde(rename = "packageRevision")]

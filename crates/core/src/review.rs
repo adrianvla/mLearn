@@ -158,7 +158,7 @@ pub fn authored_probe_fingerprint(probes: &[ReviewProbe]) -> Result<String, serd
     Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(probes)?)))
 }
 
-/// An authored revision and a canonical package target have different identities.
+/// An authored revision and an item of a package have different identities.
 /// Flattening retains the existing Material wire shape and persisted admissions.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -170,9 +170,9 @@ pub enum ReviewSubject {
         #[serde(rename = "materialRevision")]
         material_revision: u32,
     },
-    Target {
-        #[serde(rename = "targetId")]
-        target_id: String,
+    Item {
+        #[serde(rename = "itemId")]
+        item_id: String,
     },
 }
 
@@ -184,7 +184,7 @@ impl ReviewSubject {
                 material_id,
                 material_revision,
             } => Some((material_id, *material_revision)),
-            Self::Target { .. } => None,
+            Self::Item { .. } => None,
         }
     }
 }
@@ -216,12 +216,12 @@ impl ReviewAdmission {
     #[must_use]
     pub fn listed_key(&self, part: &AskedPart) -> Option<KnowledgeKey> {
         let item = match &self.subject {
-            ReviewSubject::Target { target_id } => Some(target_id),
+            ReviewSubject::Item { item_id } => Some(item_id),
             ReviewSubject::Material { .. } => self.item.as_ref(),
         };
         Some(KnowledgeKey {
             package_id: self.package_id.clone(),
-            target_id: item?.clone(),
+            item_id: item?.clone(),
             capability: part.ability.clone()?,
         })
     }
@@ -249,13 +249,13 @@ record!(PracticeItem {
 record!(TargetPracticeItem {
     package_id: String,
     package_revision: String,
-    target_id: String,
+    item_id: String,
     capabilities: Vec<String>,
     source: Option<SourceAnchor>
 });
 
-record!(SourcePracticeTarget {
-    target_id: String,
+record!(SourceItem {
+    item_id: String,
     source: SourceAnchor
 });
 

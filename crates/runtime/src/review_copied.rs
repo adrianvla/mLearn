@@ -171,7 +171,7 @@ impl LanguageWork {
         material: &Material,
         questions: &[Asked],
     ) -> Result<(Alike, Vec<Event>), Failure> {
-        let Some(target) = &material.content.target_id else {
+        let Some(target) = &material.content.item_id else {
             return Ok((BTreeMap::new(), Vec::new()));
         };
         let item = self.item(target)?;

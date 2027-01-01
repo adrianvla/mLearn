@@ -89,7 +89,7 @@ fn capture_return_restores_exact_context_and_rejects_changed_or_missing_source()
     });
     // Authored language is independent of the original source language.
     let command = json!({"commandId":"capture","distinct":false,"content":{
-        "packageId":"example.authored","targetId":null,"packageRevision":null,"sense":null,
+        "packageId":"example.authored","itemId":null,"packageRevision":null,"sense":null,
         "phrase":"Children","sound":"","meaning":"children","context":"edited context",
         "notes":"","examples":[],"attachments":[],"source":anchor
     }});
@@ -171,7 +171,7 @@ fn target_capture_rejects_fabricated_senses_and_replays_without_its_language_pac
     let word = json!({"item": analyzed["output"]["found"][0][0]["items"][0]["item"], "seen": []});
     let inspected = call(&mut runtime, words::look_up("org.mlearn.english", &word))["item"].clone();
     let command = json!({"commandId":"actual-target","distinct":false,"content":{
-        "packageId":"org.mlearn.english","targetId":word["item"],
+        "packageId":"org.mlearn.english","itemId":word["item"],
         "packageRevision":inspected["packageRevision"],"sense":null,
         "phrase":inspected["item"]["shown"][0]["v"],"sound":"","meaning":inspected["item"]["senses"][0]["definitions"][0],
         "context":"","notes":"","examples":[],"source":null,"attachments":[]
@@ -239,7 +239,7 @@ fn reused_attachment_origins_reject_forgery_without_committing_and_preserve_hist
         json!({"type":"save_position","sourceId":source["id"],"positionMs":0,"durationMs":10000}),
     );
     let seed = json!({"commandId":"asset","distinct":true,"content":{
-        "packageId":"example.manual","targetId":null,"packageRevision":null,"sense":null,
+        "packageId":"example.manual","itemId":null,"packageRevision":null,"sense":null,
         "phrase":"frame","sound":"","meaning":"","context":"","notes":"","examples":[],
         "source":null,"attachments":[]
     },"mediaImports":[{"path":image,"kind":"image","name":"frame.png","segment":null}]});

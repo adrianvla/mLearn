@@ -83,8 +83,8 @@ fn item_ids(
     let mut ids = BTreeSet::new();
     for item in items {
         let id = match (list, item) {
-            (CollectionList::Knowledge, CollectionItemId::Target { target_id }) => {
-                target_id.as_str()
+            (CollectionList::Knowledge, CollectionItemId::Item { item_id }) => {
+                item_id.as_str()
             }
             (CollectionList::Material, CollectionItemId::Material { id }) => id.0.as_str(),
             _ => {
@@ -212,7 +212,7 @@ fn amend(
         bounded(package_id, 512)?;
     }
     let base = selection(db, selection_id)?;
-    if base.target_count > 0
+    if base.item_count > 0
         && (query.list != CollectionList::Knowledge || base.package_id != query.package_id)
         || base.material_count > 0 && query.list != CollectionList::Material
     {
@@ -272,7 +272,7 @@ fn amend(
             return Err(StorageError::Conflict);
         }
         insert_entries(db, &mut compiled, id, query.list, available + 1)?;
-        if base.target_count == 0 && base.material_count == 0 {
+        if base.item_count == 0 && base.material_count == 0 {
             package_id = query.package_id.clone();
             package_revision = revision;
         } else if package_id != query.package_id {
@@ -297,7 +297,7 @@ fn amend(
         in_use: None,
         package_id,
         package_revision,
-        target_count: if query.list == CollectionList::Knowledge {
+        item_count: if query.list == CollectionList::Knowledge {
             count
         } else {
             0
@@ -361,7 +361,7 @@ impl ProfileStore {
             .iter()
             .map(|item| {
                 let (key, material) = match item {
-                    CollectionItemId::Target { target_id } => (target_id, false),
+                    CollectionItemId::Item { item_id } => (item_id, false),
                     CollectionItemId::Material { id } => (&id.0, true),
                 };
                 CollectionSelectionMembership {
@@ -457,7 +457,7 @@ impl ProfileStore {
             in_use: None,
             package_id: query.package_id.clone(),
             package_revision,
-            target_count: if query.list == CollectionList::Knowledge {
+            item_count: if query.list == CollectionList::Knowledge {
                 count
             } else {
                 0
@@ -509,7 +509,7 @@ impl ProfileStore {
                             Some(_) => CollectionItemId::Material {
                                 id: MaterialId(entry_id),
                             },
-                            None => CollectionItemId::Target { target_id: entry_id },
+                            None => CollectionItemId::Item { item_id: entry_id },
                         },
                         package_id: row.get(1)?,
                         package_revision: row.get(2)?,
@@ -528,7 +528,7 @@ impl ProfileStore {
             page.next = if index + 1 < row_count {
                 Some(match &row.item {
                     CollectionItemId::Material { id } => id.0.clone(),
-                    CollectionItemId::Target { target_id } => target_id.clone(),
+                    CollectionItemId::Item { item_id } => item_id.clone(),
                 })
             } else {
                 None

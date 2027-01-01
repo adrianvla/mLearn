@@ -30,14 +30,14 @@ function attachment(value: unknown) {
   if (!object(value) || !text(value.mediaId)) return false;
   if (value.audioBinding !== undefined && value.audioBinding !== null
     && (!object(value.audioBinding) || !text(value.audioBinding.packageId)
-      || !nullable(value.audioBinding.targetId, text) || !text(value.audioBinding.phrase, 2048)
+      || !nullable(value.audioBinding.itemId, text) || !text(value.audioBinding.phrase, 2048)
       || value.audioBinding.phrase.trim().length === 0)) return false;
   const segment = value.segment;
   return segment === null || object(segment) && text(segment.sourceId) && text(segment.contentRevision)
     && uint(segment.startMs) && uint(segment.endMs) && segment.startMs <= segment.endMs;
 }
 export function isMaterialContent(value: unknown): value is MaterialContent {
-  return object(value) && text(value.packageId) && nullable(value.targetId, text) && nullable(value.packageRevision, text)
+  return object(value) && text(value.packageId) && nullable(value.itemId, text) && nullable(value.packageRevision, text)
     && nullable(value.sense, sense)
     && text(value.phrase, 2048, false) && text(value.sound, 2048, false)
     && text(value.meaning, 32768, false) && text(value.context, 32768, false) && text(value.notes, 32768, false)
@@ -45,7 +45,7 @@ export function isMaterialContent(value: unknown): value is MaterialContent {
     && list(value.attachments, 8, attachment)
     && value.attachments.every(item => object(item) && (item.audioBinding === undefined || item.audioBinding === null
       || object(item.audioBinding) && item.audioBinding.packageId === value.packageId
-        && item.audioBinding.targetId === value.targetId && item.audioBinding.phrase === value.phrase))
+        && item.audioBinding.itemId === value.itemId && item.audioBinding.phrase === value.phrase))
     && new Set(value.attachments.map(item => object(item) ? item.mediaId : null)).size === value.attachments.length
     && (value.phrase.trim().length > 0 || value.attachments.length > 0) && encodedBytes(value) <= 65536;
 }
@@ -66,9 +66,9 @@ export function isMaterial(value: unknown) {
       && (item.segment === null || item.segment.startMs < item.segment.endMs
         || assets.some(asset => object(asset) && asset.id === item.mediaId && asset.kind === 'image')));
 }
-function target(value: unknown) { return object(value) && text(value.packageId) && text(value.targetId); }
+function packageItem(value: unknown) { return object(value) && text(value.packageId) && text(value.itemId); }
 function eligibility(value: unknown) {
-  if (!object(value) || !target(value.target) || !object(value.availability)
+  if (!object(value) || !packageItem(value.item) || !object(value.availability)
     || !list(value.externalStorage, 8, ref => object(ref) && text(ref.providerId, 128) && text(ref.label, 128))) return false;
   switch (value.availability.state) {
     case 'eligible': case 'excluded': return true;

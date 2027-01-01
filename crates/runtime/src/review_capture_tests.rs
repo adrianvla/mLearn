@@ -29,7 +29,7 @@ fn mutation(session: &ReviewSession, id: &str) -> ReviewMutation {
 fn grammar_session(runtime: &mut Runtime) -> ReviewSession {
     let mut content = super::tests::material().content;
     content.package_id = PACKAGE.into();
-    content.target_id = Some(TARGET.into());
+    content.item_id = Some(TARGET.into());
     content.package_revision = Some(runtime.installed.get(PACKAGE).unwrap().revision().unwrap());
     content.phrase = "Past simple negative".into();
     let response: Response = serde_json::from_str(&runtime.execute(&json!({
@@ -146,7 +146,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                     items: vec![TargetPracticeItem {
                         package_id: package_id.into(),
                         package_revision: revision,
-                        target_id: target.clone(),
+                        item_id: target.clone(),
                         capabilities: vec![ability.clone()],
                         source: None,
                     }],
@@ -157,8 +157,8 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         let current = session.encounter.as_ref().unwrap();
         assert_eq!(
             current.subject,
-            ReviewSubject::Target {
-                target_id: target.clone()
+            ReviewSubject::Item {
+                item_id: target.clone()
             }
         );
         assert_eq!(current.parts[0].ability.as_ref(), Some(&ability));
@@ -312,7 +312,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                     items: vec![TargetPracticeItem {
                         package_id: PACKAGE.into(),
                         package_revision: revision,
-                        target_id: TARGET.into(),
+                        item_id: TARGET.into(),
                         capabilities: vec![format!("{PACKAGE}:grammar-form")],
                         source: None,
                     }],
@@ -359,8 +359,8 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
     let saved = current.capture.as_ref().unwrap();
     assert_eq!(
         current.subject,
-        ReviewSubject::Target {
-            target_id: TARGET.into()
+        ReviewSubject::Item {
+            item_id: TARGET.into()
         }
     );
     assert_eq!(

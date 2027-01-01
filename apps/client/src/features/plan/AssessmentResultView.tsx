@@ -47,7 +47,7 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
   }, [client, sessionId, attempt]));
   const gaps = result?.sections.flatMap(section => section.items.filter(item => item.outcome !== 'correct')
     .map(item => ({ packageId: result.query.packageId, packageRevision: result.packageRevision,
-      targetId: item.targetId, capabilities: [section.capability], source: null }))) ?? [];
+      itemId: item.itemId, capabilities: [section.capability], source: null }))) ?? [];
   async function practise() {
     setPending(true); setError(null);
     try { await onPractice(gaps); } catch (cause) { setError(failure(cause, text('practice.notStarted'))); }
@@ -69,7 +69,7 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
           <Text testID={`assessment-section-${section.section}`}>{text(section.met === null ? 'assessment.score' : section.met ? 'assessment.scoreMet' : 'assessment.scoreNotMet',
               { correct, all: section.items.length })}</Text>
           <Grid testID={`assessment-items-${section.section}`}>
-            {section.items.map(item => <Fragment key={item.targetId}>
+            {section.items.map(item => <Fragment key={item.itemId}>
               <Text selectable>{item.label}</Text>
               <Badge variant="label" size="compact" {...outcomeBadge[item.outcome]} />
             </Fragment>)}

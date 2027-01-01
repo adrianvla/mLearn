@@ -297,7 +297,7 @@ fn native_generation_trace_analysis_capture_and_frozen_return_survive_edits_and_
         media_imports: vec![],
         content: MaterialContent {
             package_id: batch.package_id,
-            target_id: Some(token.candidates[0].item.to_string()),
+            item_id: Some(token.candidates[0].item.to_string()),
             package_revision: Some(batch.package_revision),
             sense: None,
             phrase: token.text.clone(),

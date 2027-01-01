@@ -338,7 +338,7 @@ test('source proposals retain edits and atomically recover acceptance after a lo
     const pending = (await client.materialProposals({ after: null, packageId: null, pendingOnly: true })).items;
     expect(pending).toHaveLength(1);
     expect(pending[0].content.source?.sourceId).toBe(document.source.id);
-    expect(pending[0].content.targetId).toBeNull();
+    expect(pending[0].content.itemId).toBeNull();
     expect((await client.materials({ after: null, sourceId: null, includeExcluded: true, query: '' })).items).toEqual([]);
     await dialog.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Reviewed meaning before acceptance.');
     await dialog.getByRole('button', { name: 'Save proposal edits', exact: true }).click();

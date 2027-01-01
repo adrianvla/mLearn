@@ -32,9 +32,9 @@ test('Reader Vocabulary loads its meanings on a cold launch without Retry @reade
     const overlaps: string[] = [];
     page.on('request', request => {
       const type = typeOf(request);
-      if (type === 'target_summaries' && timeline.some(item => item.type === 'analyze_document' && !item.done))
-        overlaps.push('target_summaries sent while analyze_document was running');
-      if (type === 'analyze_document' || type === 'target_summaries') timeline.push({ type, done: false, request });
+      if (type === 'item_summaries' && timeline.some(item => item.type === 'analyze_document' && !item.done))
+        overlaps.push('item_summaries sent while analyze_document was running');
+      if (type === 'analyze_document' || type === 'item_summaries') timeline.push({ type, done: false, request });
     });
     const finish = (request: Request) => { const entry = timeline.find(item => item.request === request); if (entry) entry.done = true; };
     page.on('requestfinished', finish);
@@ -67,7 +67,7 @@ test('Vocabulary waits while the runtime is busy, says so only when that lasts, 
     const opened = await client.openDocument(book, 'org.mlearn.english');
     await page.route(`${nativeCore.url}/invoke`, async route => {
       const request = route.request().postDataJSON()?.args?.request;
-      if (typeof request !== 'string' || JSON.parse(request).type !== 'target_summaries') { await route.fallback(); return; }
+      if (typeof request !== 'string' || JSON.parse(request).type !== 'item_summaries') { await route.fallback(); return; }
       asked += 1;
       if (refusals-- > 0) {
         await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'busy', message: 'Native language execution is busy; retry the action' }) } });

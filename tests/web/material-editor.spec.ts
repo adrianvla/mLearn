@@ -15,7 +15,7 @@ const anchor: SourceAnchor = {
 };
 const materials: Material[] = ['First', 'Second'].map((phrase, index) => ({
   id: `material-${index}`, revision: 1, excluded: false, media: [],
-  content: { packageId: 'package', targetId: null, packageRevision: null, sense: null, phrase,
+  content: { packageId: 'package', itemId: null, packageRevision: null, sense: null, phrase,
     sound: '', meaning: 'Meaning', context: '', notes: '', examples: [], source: anchor, attachments: [] },
 }));
 const sourceWindow: SourceWindow = {
@@ -181,7 +181,7 @@ test('audio binding requires explicit authoring and phrase edits revoke it @mate
   const commands = await page.evaluate(() => window.__materialTest.commands);
   expect(commands).toHaveLength(1);
   expect(commands[0].content.attachments[0].audioBinding).toEqual({
-    packageId: 'package', targetId: null, phrase: 'Different phrase',
+    packageId: 'package', itemId: null, phrase: 'Different phrase',
   });
   await expect(bind).toHaveAttribute('aria-pressed', 'true');
 });

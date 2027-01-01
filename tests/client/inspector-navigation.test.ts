@@ -34,9 +34,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
           failedClaim: 'untracked', closedDuringClaim: 'untracked' }[scenario] ?? 'known';
         const calls = [], claims = [];
         let releaseSlow, pendingSlow, failure = true, command = 0;
-        const stateOf = targetId => {
-          const said = claims.filter(tap => tap.met.item === targetId).at(-1)?.said;
-          return said ? (said === 'withdraw' ? 'untracked' : said) : targetId === 'alternative' ? initial : 'untracked';
+        const stateOf = itemId => {
+          const said = claims.filter(tap => tap.met.item === itemId).at(-1)?.said;
+          return said ? (said === 'withdraw' ? 'untracked' : said) : itemId === 'alternative' ? initial : 'untracked';
         };
         // How words of three languages are shown, and what their packages say about how they sound.
         const heard = {
@@ -61,16 +61,16 @@ test('Inspector graph navigation keeps source identity separate from active targ
         const client = {
           lookUp: met => {
             calls.push(met);
-            const targetId = met.item;
-            if (targetId === 'slow') {
+            const itemId = met.item;
+            if (itemId === 'slow') {
               pendingSlow = new Promise(resolve => { releaseSlow = resolve; });
               return pendingSlow;
             }
-            if (targetId === 'failed' && failure) {
+            if (itemId === 'failed' && failure) {
               failure = false;
               return Promise.reject(new Error('lookup failed'));
             }
-            return Promise.resolve(lookup(targetId));
+            return Promise.resolve(lookup(itemId));
           },
           describeLanguage: async () => ({ language: 'fixture', label: 'Fixture', attribution: 'Fixture',
             channels: [], kinds: [], situations: [],
@@ -101,7 +101,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             sourceForm: changed ? 'replacement phrase' : 'original phrase',
             context: changed ? 'replacement context' : 'original context',
             words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], hints: ['its own'], link: null }],
-            initialTargetId: 'alternative',
+            initialItemId: 'alternative',
             sourceAnchor: changed ? { ...source, sourceId: 'replacement' } : source,
             openedAt: () => ({ environment: 'watch', thing: { place: [0, 8], candidates: [], scaffolds: ['meaning_beside'] } }),
             anchor, packageRevision: revision
@@ -125,11 +125,11 @@ test('Inspector graph navigation keeps source identity separate from active targ
         builder.onLoad({ filter: /.*/, namespace: 'graph' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import { RelatedDetails as RealRelatedDetails } from './apps/client/src/features/inspector/RelatedDetails';
-            export function RelatedDetails({ targetId, onInspectTarget, ...props }) {
+            export function RelatedDetails({ itemId, onInspectTarget, ...props }) {
               if (window.relatedScenario)
-                return <RealRelatedDetails targetId={targetId} onInspectTarget={onInspectTarget} {...props} />;
-              return <section data-testid="graph-target" data-target={targetId}>
-                {['deep', 'slow', 'failed', targetId + '-next'].map(id =>
+                return <RealRelatedDetails itemId={itemId} onInspectTarget={onInspectTarget} {...props} />;
+              return <section data-testid="graph-target" data-target={itemId}>
+                {['deep', 'slow', 'failed', itemId + '-next'].map(id =>
                   <button key={id} onClick={() => onInspectTarget(id)}>Graph: {id}</button>)}
               </section>;
             }
@@ -268,7 +268,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // Then they agree, while source identity and the active target remain unchanged.
             await expect(near.getByText('Unknown', { exact: true })).toBeVisible();
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
-            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'alternative');
+            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).itemId, 'alternative');
             await expect(page.getByTestId('context')).toHaveText('original context');
           } else if (scenario === 'inferred' || scenario === 'inferredUnknown') {
             // Then the inference is labelled with a question mark, apart from the Known action, which stays an action:
@@ -329,7 +329,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
               call.packageId === 'package' && call.expectedRevision === 'a'.repeat(64)));
             await expect(page.getByTestId('evidence-link')).toHaveText('deep-meaning>meaning');
             const content = JSON.parse(await page.getByTestId('capture-content').innerText());
-            assert.equal(content.targetId, 'deep');
+            assert.equal(content.itemId, 'deep');
             assert.equal(content.phrase, 'headword deep');
             assert.equal(content.context, 'original context');
             assert.equal(content.source.sourceId, 'source');
@@ -340,14 +340,14 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             await expect(page.getByRole('button', { name: 'Related', exact: true })).toBeFocused();
             const root = JSON.parse(await page.getByTestId('capture-content').innerText());
-            assert.equal(root.targetId, 'alternative');
+            assert.equal(root.itemId, 'alternative');
             assert.equal(root.phrase, 'original phrase');
             // The other entry is listed under its own name, and opens in place.
             await page.getByRole('button', { name: 'Dictionary alternatives (1)', exact: true }).click();
             await page.getByRole('button', { name: 'headword root · meaning root', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword root');
             await expect(page.getByRole('button', { name: 'Dictionary alternatives (1)', exact: true })).toBeFocused();
-            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'root');
+            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).itemId, 'root');
           } else if (scenario === 'stale') {
             // When: Return abandons a pending lookup, then that lookup completes.
             await page.getByRole('button', { name: 'Graph: slow', exact: true }).click();
@@ -356,7 +356,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.evaluate(() => Reflect.get(window, 'releaseSlow')());
             // Then: stale completion cannot replace the root or its Material.
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
-            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'alternative');
+            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).itemId, 'alternative');
             await page.getByRole('button', { name: 'Graph: failed', exact: true }).click();
             await expectFailure(page, 'This entry couldn’t be looked up.', 'lookup failed');
             await page.getByRole('button', { name: 'Retry lookup', exact: true }).click();
@@ -388,7 +388,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // Then: source lifetime reset drops history and late publication.
             await expect(page.getByRole('button', { name: 'Back to original phrase', exact: true })).toHaveCount(0);
             const content = JSON.parse(await page.getByTestId('capture-content').innerText());
-            assert.equal(content.targetId, 'alternative');
+            assert.equal(content.itemId, 'alternative');
             assert.equal(content.phrase, 'replacement phrase');
             assert.equal(content.source.sourceId, 'replacement');
           }

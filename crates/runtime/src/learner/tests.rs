@@ -85,7 +85,7 @@ fn save_as(app: &RuntimeExecutor, sign: &str, command_id: &str) -> String {
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let found = call(app, json!({"type": "look_up", "met": met}))["item"].clone();
-    let content = json!({"packageId": TIDE, "targetId": item, "sense": null, "sound": "",
+    let content = json!({"packageId": TIDE, "itemId": item, "sense": null, "sound": "",
         "packageRevision": found["packageRevision"], "phrase": sign, "meaning": "its meaning",
         "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": command_id, "distinct": true, "content": content});
@@ -892,7 +892,7 @@ fn save_grammar(app: &RuntimeExecutor) {
     let item = format!("{ENGLISH}:grammar/past-simple-negative");
     let met = json!({"packageId": ENGLISH, "expectedRevision": null, "item": item, "seen": []});
     let found = call(app, json!({"type": "look_up", "met": met}))["item"].clone();
-    let content = json!({"packageId": ENGLISH, "targetId": item, "sense": null, "sound": "",
+    let content = json!({"packageId": ENGLISH, "itemId": item, "sense": null, "sound": "",
         "packageRevision": found["packageRevision"], "phrase": "Past simple negative", "meaning": "",
         "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": "save grammar", "distinct": true, "content": content});
@@ -1233,7 +1233,7 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let settled = learner(&app);
     // What was kept about the card no longer fits it.
     let db = rusqlite::Connection::open(profile.path().join("profile.sqlite3")).unwrap();
-    let other = "UPDATE materials SET content=json_set(content,'$.targetId','tide:sign/wave')";
+    let other = "UPDATE materials SET content=json_set(content,'$.itemId','tide:sign/wave')";
     assert_eq!(db.execute(other, []).unwrap(), 1);
     learner(&app);
     let store = settled.store().unwrap();
@@ -1390,7 +1390,7 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
     let asked = asked.remove(0);
     let admission = ReviewAdmission {
         work_id: ReviewWorkId("choice".into()),
-        subject: ReviewSubject::Target { target_id: target.clone() },
+        subject: ReviewSubject::Item { item_id: target.clone() },
         package_id: TIDE.into(),
         package_version: package.manifest.version.clone(),
         package_revision: revision.clone(),
@@ -1401,7 +1401,7 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
         meant: asked.meant,
     };
     let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
-        "items": [{"packageId": TIDE, "packageRevision": revision, "targetId": target,
+        "items": [{"packageId": TIDE, "packageRevision": revision, "itemId": target,
             "capabilities": [ability], "source": null}]}});
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
     let start = serde_json::from_value(start).unwrap();
@@ -1544,7 +1544,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
     Arc::new(Subject {
         candidate: mlearn_storage::Candidate::Item {
             package_id: "x".into(),
-            target_id: format!("x:{name}"),
+            item_id: format!("x:{name}"),
         },
         stamp: String::new(),
         told: Told {
@@ -1721,7 +1721,7 @@ fn what_was_just_shown_comes_along_and_proves_nothing() {
     let met = json!({"packageId": JAPANESE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
     let look_up = || call(&app, json!({"type": "look_up", "met": met}))["item"].clone();
     let found = look_up();
-    let content = json!({"packageId": JAPANESE, "targetId": item, "sense": null, "sound": "",
+    let content = json!({"packageId": JAPANESE, "itemId": item, "sense": null, "sound": "",
         "packageRevision": found["packageRevision"], "phrase": "駅", "meaning": "station",
         "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": "save", "distinct": true, "content": content});

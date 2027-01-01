@@ -100,8 +100,8 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   // Prepare is hidden while preparing, so completion is the end of the progress line.
   await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 300_000 });
   await expect(prepare).toHaveCount(0);
-  const targetId = captured.items[0]?.content.targetId;
-  if (!targetId) throw new Error('The captured word kept no target');
+  const itemId = captured.items[0]?.content.itemId;
+  if (!itemId) throw new Error('The captured word kept no target');
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('button', { name: 'Group 1 add condition', exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 type/ }).click();
@@ -111,7 +111,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-  const row = page.getByTestId(`knowledge-target-${targetId}`);
+  const row = page.getByTestId(`knowledge-target-${itemId}`);
   // The filter reads every prepared word, which takes longer than the default wait on a busy machine.
   await expect(row).toContainText('Known', { timeout: 60_000 });
   await expect(page.getByTestId(/^knowledge-target-/)).toHaveCount(1);

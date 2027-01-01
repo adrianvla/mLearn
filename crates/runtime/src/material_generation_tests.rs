@@ -245,7 +245,7 @@ fn missing_optional_provider_does_not_admit_generation_or_hide_existing_material
                 media_imports: Vec::new(),
                 content: MaterialContent {
                     package_id: "org.mlearn.english".into(),
-                    target_id: None,
+                    item_id: None,
                     package_revision: None,
                     sense: None,
                     phrase: "cat".into(),

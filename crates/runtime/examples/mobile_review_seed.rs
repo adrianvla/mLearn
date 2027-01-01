@@ -76,7 +76,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "commandId":"m11-native-material", "distinct":true, "content":{
                     "packageId":"org.mlearn.english",
                     "packageRevision":entry["item"]["packageRevision"],
-                    "targetId":"org.mlearn.english:grammar/past-simple-negative",
+                    "itemId":"org.mlearn.english:grammar/past-simple-negative",
                     "sense":null, "phrase":"Past simple negative",
                     "sound":"", "meaning":"", "context":"", "notes":"",
                     "examples":[], "source":null, "attachments":[]

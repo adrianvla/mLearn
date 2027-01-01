@@ -34,8 +34,8 @@ fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
                 return Err(StorageError::Invalid("Invalid Material revision".into()));
             }
         }
-        ReviewSubject::Target { target_id } => {
-            bounded(target_id, 512)?;
+        ReviewSubject::Item { item_id } => {
+            bounded(item_id, 512)?;
             if value.task.is_none() || value.probe.parts.iter().any(|row| row.ability.is_none()) {
                 return Err(StorageError::Invalid(
                     "Invalid canonical Review subject".into(),
@@ -75,13 +75,13 @@ pub(crate) fn practice_material(
         }
         error => error,
     })?;
-    let excluded = match &material.content.target_id {
-        Some(target_id) => matches!(
+    let excluded = match &material.content.item_id {
+        Some(item_id) => matches!(
             crate::material_read::eligibility(
                 db,
-                &MaterialTarget {
+                &PackageItem {
                     package_id: material.content.package_id.clone(),
-                    target_id: target_id.clone(),
+                    item_id: item_id.clone(),
                 },
             )?
             .availability,

@@ -321,15 +321,12 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
     }
     let dictionary = call(
         &mut runtime,
-        json!({"type":"inspect_targets","sourceId":id,
+        json!({"type":"inspect_items","sourceId":id,
         "subtitleRevision":before["batch"]["subtitleRevision"],"packageRevision":before["batch"]["packageRevision"],
         "words":[word]}),
     );
     assert_eq!(dictionary["batch"]["items"][0]["state"], "available");
-    assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["targetId"],
-        target
-    );
+    assert_eq!(dictionary["batch"]["items"][0]["summary"]["itemId"], target);
     assert!(
         !dictionary["batch"]["items"][0]["summary"]["presentation"]["contours"]
             .as_array()

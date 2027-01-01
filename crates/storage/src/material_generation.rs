@@ -93,7 +93,7 @@ pub(super) fn admit(
         MaterialGenerationBasis::Source { source } => (
             MaterialContent {
                 package_id: source.package_id.clone(),
-                target_id: None,
+                item_id: None,
                 package_revision: None,
                 sense: None,
                 phrase: selected(source)?.into(),

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourcePracticeTarget, TargetPracticeItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, TargetPracticeItem } from '@mlearn/contracts';
 import { createReviewClient, type ReviewAction } from '../src/reviewClient';
 import { createRuntimeClient } from '../src/client';
 import { RuntimeError } from '../src/errors';
@@ -54,8 +54,8 @@ const wordSyncQuery: WordSyncQuery = {
   packageId: 'package', capability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
-const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(targetId => ({
-  packageId: 'package', packageRevision: 'revision', targetId,
+const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => ({
+  packageId: 'package', packageRevision: 'revision', itemId,
   capabilities: ['package:meaning'], source: null,
 }));
 
@@ -121,7 +121,7 @@ test('Word Sync preparation freezes its query and rejects broadened native membe
     [{ ...wordSyncItems[0], capabilities: ['package:reading'] }],
     [wordSyncItems[0], { ...wordSyncItems[1], packageRevision: 'changed' }],
     [wordSyncItems[0], wordSyncItems[0]],
-    [...wordSyncItems, { ...wordSyncItems[0], targetId: 'third' }],
+    [...wordSyncItems, { ...wordSyncItems[0], itemId: 'third' }],
     [{ ...wordSyncItems[0], source: {
       sourceId: 'source', contentRevision: 'media', packageId: 'package', packageVersion: '1',
       text: 'cue', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
@@ -139,7 +139,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
   // Given one native canonical question in a frozen, finite Word Sync.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: typedEncounter.task };
+  const current = { ...canonical, itemId: 'target', task: typedEncounter.task };
   const projection = { ...session, total: 2, encounter: current,
     mode: { kind: 'word_sync', query: wordSyncQuery, items: wordSyncItems } };
   // When the shared Review boundary admits the command and current projection.
@@ -156,7 +156,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
   for (const invalid of [
     { ...projection, total: null },
     { ...projection, state: 'complete' },
-    { ...projection, encounter: { ...current, targetId: 'foreign' } },
+    { ...projection, encounter: { ...current, itemId: 'foreign' } },
     { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, capability: 'package:reading' } } },
     { ...projection, mode: { ...projection.mode, items: [] } },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
@@ -197,8 +197,8 @@ test('Word Sync cancellation drains its own bounded slot and permits a fresh rea
 
 test('source Practice preparation rejects widened targets, revisions and return anchors', async () => {
   // Given one explicitly selected source target and the native preparation transport.
-  const targets: SourcePracticeTarget[] = [{
-    targetId: 'target',
+  const targets: SourceItem[] = [{
+    itemId: 'target',
     source: { sourceId: 'source', contentRevision: 'media', packageId: 'package', packageVersion: '1',
       text: 'word', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
         selectionStart: 0, selectionEnd: 4, positionMs: 0, subtitleOffsetMs: 0, playbackRate: 1 } },
@@ -213,7 +213,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
   assert.deepEqual(await client.sourcePractice('package', 'revision', targets), [item]);
   // Then malformed support or scope changes fail rather than becoming a different Practice session.
   for (const changed of [
-    { ...item, targetId: 'another' },
+    { ...item, itemId: 'another' },
     { ...item, packageRevision: 'another' },
     { ...item, source: { ...targets[0]?.source, text: 'another' } },
     { ...item, capabilities: [] },
@@ -517,11 +517,11 @@ test('Review takes a question that the package checks', () => {
 
 test('canonical Practice confines target identity revision and tested capabilities', () => {
   // Given one explicit canonical scope, with no authored identity.
-  const item = { packageId: 'package', packageRevision: 'revision', targetId: 'target',
+  const item = { packageId: 'package', packageRevision: 'revision', itemId: 'target',
     capabilities: ['package:meaning'], source: null };
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: {
+  const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   } };
@@ -542,7 +542,7 @@ test('canonical Practice confines target identity revision and tested capabiliti
   }
   // Then a different subject, revision, ability or authored identity cannot broaden it.
   for (const invalid of [
-    { ...current, targetId: 'other-target' },
+    { ...current, itemId: 'other-target' },
     { ...current, packageRevision: 'other-revision' },
     { ...current, materialId: 'invented', materialRevision: 1 },
     { ...current, parts: [{ ...encounter.parts[0], ability: 'package:reading' }] },
@@ -556,7 +556,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   // Given a frozen selection and one source-assisted canonical encounter.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: {
+  const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };

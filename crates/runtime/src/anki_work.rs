@@ -433,7 +433,7 @@ impl Made<'_> {
                 && said.recording.as_ref() == Some(&file.name);
             is_word.then(|| MaterialAudioBinding {
                 package_id: package.clone(),
-                target_id: target.clone(),
+                item_id: target.clone(),
                 phrase: said.text.phrase.clone(),
             })
         };
@@ -451,7 +451,7 @@ impl Made<'_> {
                 .as_ref()
                 .map(|_| self.reader.work.package.revision())
                 .transpose()?,
-            target_id: target,
+            item_id: target,
             ..card_of(&said.text, package)
         };
         let origin = format!("{ANKI_NOTE}{}", note.id);

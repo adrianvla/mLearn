@@ -8,7 +8,7 @@ fn create(id: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "package".into(),
-            target_id: Some("target".into()),
+            item_id: Some("target".into()),
             package_revision: None,
             sense: None,
             phrase: "word".into(),
@@ -29,14 +29,14 @@ fn excluded_targets_reject_new_admissions_including_distinct_but_allow_exact_reu
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("p")).unwrap();
     let original = store.create_material(&create("original")).unwrap();
-    let target = MaterialTarget {
+    let target = PackageItem {
         package_id: "package".into(),
-        target_id: "target".into(),
+        item_id: "target".into(),
     };
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "exclude".into(),
-            target: target.clone(),
+            item: target.clone(),
             excluded: true,
         })
         .unwrap();
@@ -54,12 +54,12 @@ fn excluded_targets_reject_new_admissions_including_distinct_but_allow_exact_reu
         Err(StorageError::Invalid(_))
     ));
     let mut unsaved = create("unsaved");
-    unsaved.content.target_id = Some("unsaved-target".into());
+    unsaved.content.item_id = Some("unsaved-target".into());
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "exclude-unsaved".into(),
-            target: MaterialTarget {
-                target_id: "unsaved-target".into(),
+            item: PackageItem {
+                item_id: "unsaved-target".into(),
                 ..target.clone()
             },
             excluded: true,
@@ -79,7 +79,7 @@ fn excluded_targets_reject_new_admissions_including_distinct_but_allow_exact_reu
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "withdraw".into(),
-            target,
+            item: target,
             excluded: false,
         })
         .unwrap();
@@ -113,9 +113,9 @@ fn read_only_receipts_validate_payload_and_action_before_any_new_admission() {
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "policy".into(),
-            target: MaterialTarget {
+            item: PackageItem {
                 package_id: "package".into(),
-                target_id: "target".into(),
+                item_id: "target".into(),
             },
             excluded: true,
         })

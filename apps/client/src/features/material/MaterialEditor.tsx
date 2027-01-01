@@ -183,7 +183,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       const command = imports.length ? { ...prepared, mediaImports: imports.map(item => ({
         ...mediaImportOf(item),
         ...(boundStaged.includes(item.key) ? { audioBinding: {
-          packageId: draft.packageId, targetId: draft.targetId, phrase: draft.phrase,
+          packageId: draft.packageId, itemId: draft.itemId, phrase: draft.phrase,
         } } : {}),
       })) } : prepared;
       void save(command, imports);
@@ -264,7 +264,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       }}
       onBindAttachment={(mediaId, bound) => {
         setDraft(previous => ({ ...previous, attachments: previous.attachments.map(item => item.mediaId === mediaId
-          ? { ...item, audioBinding: bound ? { packageId: previous.packageId, targetId: previous.targetId, phrase: previous.phrase } : null }
+          ? { ...item, audioBinding: bound ? { packageId: previous.packageId, itemId: previous.itemId, phrase: previous.phrase } : null }
           : item) }));
         setReceipt(null);
       }}

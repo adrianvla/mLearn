@@ -734,7 +734,7 @@ function WatchWorkspace() {
         await refreshKnowledge();
     }
     const inspector = inspection && window && host.available ? (
-        <Inspector key={JSON.stringify([inspection.sourceAnchor, inspection.words, inspection.initialTargetId])}
+        <Inspector key={JSON.stringify([inspection.sourceAnchor, inspection.words, inspection.initialItemId])}
             inspection={inspection} packageId={window.source.packageId} client={host.client}
             onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />

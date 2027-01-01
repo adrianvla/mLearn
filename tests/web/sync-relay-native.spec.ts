@@ -14,7 +14,7 @@ const devices = (core: Core, command: object) => send(core, { type: 'devices', c
 
 async function save(core: Core, phrase: string): Promise<string> {
   const reply = await send(core, { type: 'create_material', command: { commandId: randomUUID(), distinct: true, content: {
-    packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null, phrase, sound: '',
+    packageId: 'org.mlearn.english', itemId: null, packageRevision: null, sense: null, phrase, sound: '',
     meaning: 'invented', context: '', notes: '', examples: [], source: null, attachments: [] } } });
   expect(reply.type).toBe('material_written');
   return reply.outcome.material.id;
@@ -109,7 +109,7 @@ test('a picture is named as missing after the relay and comes by itself with the
     const file = path.join(root, 'lantern.png');
     await writeFile(file, picture);
     const reply = await send(laptop, { type: 'create_material', command: { commandId: randomUUID(), distinct: true, content: {
-      packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null, phrase: 'lantern', sound: '',
+      packageId: 'org.mlearn.english', itemId: null, packageRevision: null, sense: null, phrase: 'lantern', sound: '',
       meaning: 'invented', context: '', notes: '', examples: [], source: null, attachments: [] },
       mediaImports: [{ path: file, kind: 'image', name: 'lantern.png', segment: null }] } });
     const { id, media } = reply.outcome.material;

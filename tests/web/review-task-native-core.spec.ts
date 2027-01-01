@@ -15,7 +15,7 @@ async function startGrammarPractice(
   if (subject === 'target') {
     return (await client.review(client.prepareReviewStart({
       kind: 'target_practice', items: [{
-        packageId: 'org.mlearn.english', targetId: inspected.item.item,
+        packageId: 'org.mlearn.english', itemId: inspected.item.item,
         packageRevision: inspected.packageRevision,
         capabilities: Object.keys(inspected.item.main),
         source: null,
@@ -23,7 +23,7 @@ async function startGrammarPractice(
     }))).session;
   }
   const saved = await client.createMaterial(client.prepareMaterial({
-    packageId: 'org.mlearn.english', targetId: inspected.item.item,
+    packageId: 'org.mlearn.english', itemId: inspected.item.item,
     packageRevision: inspected.packageRevision, sense: null,
     phrase: 'Past simple negative', sound: '', meaning: '', context: '', notes: '',
     examples: [], source: null, attachments: [],

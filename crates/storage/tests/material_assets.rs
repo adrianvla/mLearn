@@ -18,7 +18,7 @@ fn create(command: &str, media_id: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "package".into(),
-            target_id: None,
+            item_id: None,
             package_revision: None,
             sense: None,
             phrase: command.into(),
@@ -59,7 +59,7 @@ fn explicit_audio_bindings_persist_and_reject_mismatched_or_non_audio_targets() 
     let mut command = create("bound", "audio");
     command.content.attachments[0].audio_binding = Some(MaterialAudioBinding {
         package_id: "package".into(),
-        target_id: None,
+        item_id: None,
         phrase: "bound".into(),
     });
     let item = saved(store.create_material(&command).unwrap());

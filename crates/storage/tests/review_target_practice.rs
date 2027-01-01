@@ -12,8 +12,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let value = ReviewAdmission {
         meant: vec![],
         work_id: ReviewWorkId("work".into()),
-        subject: ReviewSubject::Target {
-            target_id: "stable".into(),
+        subject: ReviewSubject::Item {
+            item_id: "stable".into(),
         },
         package_id: "package".into(),
         package_version: "1".into(),
@@ -54,7 +54,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         items: vec![TargetPracticeItem {
             package_id: "package".into(),
             package_revision: "revision".into(),
-            target_id: "stable".into(),
+            item_id: "stable".into(),
             capabilities: vec!["meaning".into(), "reading".into()],
             source: None,
         }],
@@ -70,8 +70,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let mut stale = value.clone();
     stale.package_revision = "other-revision".into();
     let mut foreign = value.clone();
-    foreign.subject = ReviewSubject::Target {
-        target_id: "other-target".into(),
+    foreign.subject = ReviewSubject::Item {
+        item_id: "other-target".into(),
     };
     let mut missing_task = value.clone();
     missing_task.task = None;

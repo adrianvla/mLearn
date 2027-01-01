@@ -17,11 +17,11 @@ test('triggerless Dialog restores native accessibility focus only after closing 
         import { Dialog } from './packages/ui/src/Dialog';
         import { Platform } from 'react-native';
         const root = createRoot(document.getElementById('root'));
-        window.renderDialog = (os, open, targetId) => {
+        window.renderDialog = (os, open, itemId) => {
           Platform.OS = os;
           flushSync(() => root.render(<Dialog open={open} onOpenChange={() => {}}
             title="Details" description="Source details"
-            focusTarget={() => targetId ? document.getElementById(targetId) : null}>
+            focusTarget={() => itemId ? document.getElementById(itemId) : null}>
             <span>Content</span>
           </Dialog>));
           return window.focusEvents.slice();

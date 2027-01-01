@@ -253,7 +253,7 @@ fn count(dir: &TempDir, name: &str, query: &str) -> i64 {
 fn content(phrase: &str, meaning: &str) -> MaterialContent {
     MaterialContent {
         package_id: "package".into(),
-        target_id: None,
+        item_id: None,
         package_revision: None,
         sense: None,
         phrase: phrase.into(),

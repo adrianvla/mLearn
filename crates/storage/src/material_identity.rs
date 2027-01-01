@@ -8,7 +8,7 @@ pub(crate) struct Identity {
 }
 
 pub(crate) fn identity(content: &MaterialContent) -> Result<Identity, StorageError> {
-    match &content.target_id {
+    match &content.item_id {
         Some(target) => {
             // A selected sense is a snapshot scoped to its package and target.
             let capture = Sha256::digest(serde_json::to_vec(&(

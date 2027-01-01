@@ -9,7 +9,7 @@ fn execute(runtime: &mut Runtime, request: Request) -> Response {
 fn content() -> MaterialContent {
     MaterialContent {
         package_id: "example.language".into(),
-        target_id: None,
+        item_id: None,
         package_revision: None,
         sense: None,
         phrase: "authored phrase".into(),
@@ -178,7 +178,7 @@ fn native_proposals_cannot_invent_dictionary_identity_or_change_an_existing_item
         other => panic!("Expected saved Material: {other:?}"),
     };
     let mut forged = content();
-    forged.target_id = Some("unvalidated-target".into());
+    forged.item_id = Some("unvalidated-target".into());
     // When it claims either a new dictionary identity or a different replacement identity.
     let new = execute(
         &mut runtime,

@@ -123,7 +123,7 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<CollectionSelectionEntry> 
     Ok(CollectionSelectionEntry {
         item: match material_revision {
             Some(_) => CollectionItemId::Material { id: MaterialId(id) },
-            None => CollectionItemId::Target { target_id: id },
+            None => CollectionItemId::Item { item_id: id },
         },
         package_id: row.get(1)?,
         package_revision: row.get(2)?,
@@ -159,7 +159,7 @@ fn result_label(
          json_extract(t.document,'$.summary.title')
          FROM collection_selection_entries e
          LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.entry_id
-         LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.target_id=e.entry_id
+         LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.item_id=e.entry_id
          WHERE e.selection_id=?1 AND e.entry_id=?2",
         params![selection_id.0,entry_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
     )?;
@@ -279,13 +279,13 @@ impl ProfileStore {
         }
         let selected = collection_selection::selection(&tx, &command.selection_id)?;
         let total = match &command.action {
-            MaterialBulkAction::Add { .. } if selected.material_count == 0 => selected.target_count,
-            MaterialBulkAction::Edit { patch } if selected.target_count == 0 => {
+            MaterialBulkAction::Add { .. } if selected.material_count == 0 => selected.item_count,
+            MaterialBulkAction::Edit { patch } if selected.item_count == 0 => {
                 validate_patch(patch)?;
                 selected.material_count
             }
             MaterialBulkAction::Exclude { .. } | MaterialBulkAction::Remove
-                if selected.target_count == 0 =>
+                if selected.item_count == 0 =>
             {
                 selected.material_count
             }
@@ -420,13 +420,13 @@ impl ProfileStore {
                 let content = add_content.ok_or_else(|| {
                     StorageError::Invalid("Package-produced Material is required".into())
                 })?;
-                let CollectionItemId::Target { target_id } = &selected.item else {
+                let CollectionItemId::Item { item_id } = &selected.item else {
                     return Err(StorageError::Invalid(
                         "Bulk add requires a selected target".into(),
                     ));
                 };
                 if content.package_id != selected.package_id
-                    || content.target_id.as_ref() != Some(target_id)
+                    || content.item_id.as_ref() != Some(item_id)
                     || content.package_revision != selected.package_revision
                     || content.source.is_some()
                     || !content.attachments.is_empty()
@@ -605,7 +605,7 @@ impl ProfileStore {
                     &tx,
                     &current.command.selection_id,
                     match &entry.item {
-                        CollectionItemId::Target { target_id } => target_id,
+                        CollectionItemId::Item { item_id } => item_id,
                         CollectionItemId::Material { id } => &id.0,
                     },
                 )?,
@@ -620,7 +620,7 @@ impl ProfileStore {
             });
             page.next = if index + 1 < rows.len() {
                 Some(match &entry.item {
-                    CollectionItemId::Target { target_id } => target_id.clone(),
+                    CollectionItemId::Item { item_id } => item_id.clone(),
                     CollectionItemId::Material { id } => id.0.clone(),
                 })
             } else {

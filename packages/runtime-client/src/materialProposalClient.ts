@@ -54,7 +54,7 @@ function receipt(value: unknown): value is MaterialProposalReceipt {
 function basis(value: MaterialContent) {
   const source = value.source;
   const sense = value.sense;
-  return JSON.stringify([value.packageId, value.targetId, value.packageRevision,
+  return JSON.stringify([value.packageId, value.itemId, value.packageRevision,
     sense === null ? null : [sense.heading, sense.labels, sense.definitions, sense.notes],
     source === null ? null : [source.sourceId, source.contentRevision, source.packageId, source.packageVersion,
       source.text, Object.entries(source.locator).sort(([a], [b]) => a.localeCompare(b))],

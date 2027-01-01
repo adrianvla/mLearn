@@ -54,25 +54,25 @@ pub(crate) fn candidates(
     let capability = format!("?{}", compiled.values.len());
     // A claim is not an assessment. Both claimed-known and claimed-unknown keys
     // remain eligible until an active independent observation measures this key.
-    let assessed = listed_tested_sql("t.package_id", "t.target_id", &capability);
+    let assessed = listed_tested_sql("t.package_id", "t.item_id", &capability);
     let mut statement = db.prepare(&format!(
-        "SELECT t.target_id {} AND {assessed}=0
+        "SELECT t.item_id {} AND {assessed}=0
          AND EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id
-             AND f.target_id=t.target_id AND f.capability={capability} AND f.asked=1)
+             AND f.item_id=t.item_id AND f.capability={capability} AND f.asked=1)
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
-             AND e.target_id=t.target_id AND e.excluded=1)
-         ORDER BY t.target_id LIMIT {}",
+             AND e.item_id=t.item_id AND e.excluded=1)
+         ORDER BY t.item_id LIMIT {}",
         compiled.membership, query.limit,
     ))?;
     statement
         .query_map(params_from_iter(&compiled.values), |row| {
             row.get::<_, String>(0)
         })?
-        .map(|target_id| {
+        .map(|item_id| {
             Ok(TargetPracticeItem {
                 package_id: query.package_id.clone(),
                 package_revision: revision.clone(),
-                target_id: target_id?,
+                item_id: item_id?,
                 capabilities: vec![query.capability.clone()],
                 source: None,
             })

@@ -54,7 +54,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                         .map(|index| CollectionTarget {
                             unasked: vec![],
                             summary: ItemSummary {
-                                target_id: format!("entry-{index:03}"),
+                                item_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
                                 sound: None,
                                 reading: None,
@@ -126,17 +126,17 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
     item.capabilities
         .iter()
         .map(|capability| {
-            let tested = link(&item.target_id, capability);
+            let tested = link(&item.item_id, capability);
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
-                subject: ReviewSubject::Target {
-                    target_id: item.target_id.clone(),
+                work_id: ReviewWorkId(format!("{}-{capability}", item.item_id)),
+                subject: ReviewSubject::Item {
+                    item_id: item.item_id.clone(),
                 },
                 package_id: item.package_id.clone(),
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
-                item: Some(item.target_id.clone()),
+                item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
                     id: capability.clone(),

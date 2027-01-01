@@ -29,11 +29,11 @@ fn pool(
     let capability = format!("?{}", values.len());
     Ok(Pool {
         from: format!(
-            "FROM ({members}) m JOIN collection_targets t ON t.package_id=?1 AND t.target_id=m.target_id
+            "FROM ({members}) m JOIN collection_targets t ON t.package_id=?1 AND t.item_id=m.item_id
              WHERE EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=?1
-               AND f.target_id=t.target_id AND f.capability={capability} AND f.asked=1)
+               AND f.item_id=t.item_id AND f.capability={capability} AND f.asked=1)
              AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=?1
-               AND e.target_id=t.target_id AND e.excluded=1)"
+               AND e.item_id=t.item_id AND e.excluded=1)"
         ),
         values,
         capability,
@@ -58,7 +58,7 @@ fn pool_holds(db: &Connection, pool: &Pool, items: u32) -> Result<bool, StorageE
 fn pool_size(db: &Connection, pool: &Pool) -> Result<u32, StorageError> {
     count(
         db,
-        &format!("SELECT count(DISTINCT t.target_id) {}", pool.from),
+        &format!("SELECT count(DISTINCT t.item_id) {}", pool.from),
         &pool.values,
     )
 }
@@ -99,8 +99,8 @@ fn choices(
     seed: u32,
 ) -> Result<Vec<ChoiceRequest>, StorageError> {
     let candidates = db
-        .prepare(&format!("SELECT DISTINCT t.target_id,{ANSWER},{FORM} {} AND {ANSWER} IS NOT NULL AND {FORM} IS NOT NULL
-            ORDER BY t.target_id LIMIT 65536", pool.from))?
+        .prepare(&format!("SELECT DISTINCT t.item_id,{ANSWER},{FORM} {} AND {ANSWER} IS NOT NULL AND {FORM} IS NOT NULL
+            ORDER BY t.item_id LIMIT 65536", pool.from))?
         .query_map(params_from_iter(&pool.values), |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     let wanted = options as usize - 1;
@@ -109,7 +109,7 @@ fn choices(
         .map(|item| {
             let (_, answer, form) = candidates
                 .iter()
-                .find(|(id, ..)| *id == item.target_id)
+                .find(|(id, ..)| *id == item.item_id)
                 .ok_or_else(changed)?;
             let (mut answers, mut forms) = (BTreeSet::from([answer]), BTreeSet::from([form]));
             let mut distractors = Vec::with_capacity(wanted);
@@ -119,8 +119,8 @@ fn choices(
                     break;
                 }
                 let (id, answer, form) =
-                    &candidates[(choice_mix(seed, &item.target_id, step) % size) as usize];
-                if *id != item.target_id && !answers.contains(answer) && !forms.contains(form) {
+                    &candidates[(choice_mix(seed, &item.item_id, step) % size) as usize];
+                if *id != item.item_id && !answers.contains(answer) && !forms.contains(form) {
                     answers.insert(answer);
                     forms.insert(form);
                     distractors.push(id.clone());
@@ -170,20 +170,20 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
             )));
         }
         // Items without any measurement come first, so repeated runs do not rehearse one sample.
-        let assessed = listed_tested_sql("?1", "t.target_id", &pool.capability);
+        let assessed = listed_tested_sql("?1", "t.item_id", &pool.capability);
         let mut statement = db.prepare(&format!(
-            "SELECT DISTINCT t.target_id,{assessed} AS measured {}{answered} ORDER BY measured,t.target_id LIMIT {}",
+            "SELECT DISTINCT t.item_id,{assessed} AS measured {}{answered} ORDER BY measured,t.item_id LIMIT {}",
             pool.from, section.items
         ))?;
         let items = statement
             .query_map(params_from_iter(&pool.values), |row| {
                 row.get::<_, String>(0)
             })?
-            .map(|target_id| {
+            .map(|item_id| {
                 Ok(TargetPracticeItem {
                     package_id: query.package_id.clone(),
                     package_revision: revision.clone(),
-                    target_id: target_id?,
+                    item_id: item_id?,
                     capabilities: vec![section.capability.clone()],
                     source: None,
                 })
@@ -228,11 +228,11 @@ fn held(
         for item in &drawn.items {
             if item.package_id != query.package_id
                 || item.capabilities != [section.capability.clone()]
-                || !seen.insert(item.target_id.as_str())
+                || !seen.insert(item.item_id.as_str())
             {
                 return Err(changed());
             }
-            values.push(Value::Text(item.target_id.clone()));
+            values.push(Value::Text(item.item_id.clone()));
         }
         let listed = (pool.values.len() + 1..=values.len())
             .map(|index| format!("?{index}"))
@@ -245,7 +245,7 @@ fn held(
             || count(
                 db,
                 &format!(
-                    "SELECT count(DISTINCT t.target_id) {} AND t.target_id IN ({listed})",
+                    "SELECT count(DISTINCT t.item_id) {} AND t.item_id IN ({listed})",
                     pool.from
                 ),
                 &values,

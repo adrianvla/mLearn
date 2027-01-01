@@ -35,7 +35,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     const saved = await client.createMaterial({
       ...client.prepareMaterial({ ...emptyMaterial(packageId), phrase: 'harbour', meaning: 'a sheltered port' }),
       mediaImports: [{ path: recording, kind: 'audio', name: 'harbour.wav', segment: null,
-        audioBinding: { packageId, targetId: null, phrase: 'harbour' } }],
+        audioBinding: { packageId, itemId: null, phrase: 'harbour' } }],
     });
     expect(saved.status).toBe('saved');
     const stored = (await client.materials({ after: null, query: 'harbour', sourceId: null, includeExcluded: true })).items;

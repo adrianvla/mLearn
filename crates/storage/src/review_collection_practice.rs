@@ -32,7 +32,7 @@ fn selection(
 ) -> Result<CollectionSelection, StorageError> {
     let selected = collection_selection::selection(db, id)?;
     if selected.id != *id
-        || selected.target_count == 0
+        || selected.item_count == 0
         || selected.material_count != 0
         || selected.package_id.is_none()
         || selected.package_revision.is_none()
@@ -47,7 +47,7 @@ fn selection(
 /// Leaves out a word if the package says that one of the chosen abilities (?3) cannot be asked.
 const ASKED: &str = "NOT EXISTS(SELECT 1 FROM collection_capabilities f
     JOIN json_each(?3) chosen ON f.capability=chosen.value
-    WHERE f.package_id=e.package_id AND f.target_id=e.entry_id AND f.asked=0)";
+    WHERE f.package_id=e.package_id AND f.item_id=e.entry_id AND f.asked=0)";
 
 fn read_target(
     db: &Connection,
@@ -82,7 +82,7 @@ fn read_target(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?;
-    let (target_id, package_id, package_revision, material_revision) = row.ok_or_else(|| {
+    let (item_id, package_id, package_revision, material_revision) = row.ok_or_else(|| {
         StorageError::Invalid("None of the selected words can be asked this way".into())
     })?;
     if material_revision.is_some()
@@ -98,7 +98,7 @@ fn read_target(
         package_revision: package_revision.ok_or_else(|| {
             StorageError::Invalid("Frozen collection Practice revision is missing".into())
         })?,
-        target_id,
+        item_id,
         capabilities: capabilities.to_vec(),
         // A list is answer-disclosing, but is not an arbitrary saved source anchor.
         source: None,
@@ -203,11 +203,11 @@ fn has_later(
 pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
     let (selection_id, capabilities) = mode(&session.mode)?;
     let item = first(db, selection_id, capabilities)?;
-    let exhausted = !has_later(db, selection_id, &item.target_id, capabilities)?;
+    let exhausted = !has_later(db, selection_id, &item.item_id, capabilities)?;
     db.execute(
         "INSERT INTO review_collection_scopes(session_id,selection_id,after_id,exhausted)
          VALUES(?1,?2,?3,?4)",
-        params![session.id.0, selection_id.0, item.target_id, exhausted],
+        params![session.id.0, selection_id.0, item.item_id, exhausted],
     )?;
     Ok(())
 }
@@ -258,10 +258,10 @@ pub(crate) fn append(
             StorageError::Invalid("Collection Practice position exhausted".into())
         })?;
     }
-    let exhausted = !has_later(db, selection_id, &item.target_id, capabilities)?;
+    let exhausted = !has_later(db, selection_id, &item.item_id, capabilities)?;
     db.execute(
         "UPDATE review_collection_scopes SET after_id=?2,exhausted=?3 WHERE session_id=?1",
-        params![session.id.0, item.target_id, exhausted],
+        params![session.id.0, item.item_id, exhausted],
     )?;
     Ok(())
 }

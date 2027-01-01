@@ -18,14 +18,14 @@ import { meaning, title } from './word';
 type Props = {
     readonly client: RuntimeClient;
     readonly packageId: string;
-    readonly targetId: string;
+    readonly itemId: string;
     readonly packageRevision: string;
-    readonly onInspectTarget: (targetId: string) => void;
+    readonly onInspectTarget: (itemId: string) => void;
 };
 
 /** Scope changes remount the bounded presentation before old content can be used. */
 export function RelatedDetails(props: Props) {
-    return <RelatedDetailsBody key={JSON.stringify([props.packageId, props.targetId, props.packageRevision])} {...props} />;
+    return <RelatedDetailsBody key={JSON.stringify([props.packageId, props.itemId, props.packageRevision])} {...props} />;
 }
 
 /** The items of a page under the reasons they are there, in the order the package gives them. */
@@ -38,7 +38,7 @@ function reasons(page: RelatedPage) {
     return [...groups];
 }
 
-function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onInspectTarget }: Props) {
+function RelatedDetailsBody({ client, packageId, itemId, packageRevision, onInspectTarget }: Props) {
     const [page, setPage] = useState<RelatedPage | null>(null);
     const [pending, setPending] = useState(true);
     const [error, setError] = useState<Failure | null>(null);
@@ -54,7 +54,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
         setPending(true); setError(null); setStopped(false);
         try {
             const value = await client.related({
-                met: { packageId, item: targetId, expectedRevision: packageRevision, seen: [] }, after,
+                met: { packageId, item: itemId, expectedRevision: packageRevision, seen: [] }, after,
             }, owner.signal);
             if (operation.current === owner) setPage(value);
         } catch (cause) {
@@ -68,7 +68,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
         setPage(null);
         void load(null);
         return () => { operation.current?.abort(); operation.current = null; };
-    }, [client, packageId, targetId, packageRevision]);
+    }, [client, packageId, itemId, packageRevision]);
     return <View style={styles.stack} testID="related-details">
         <Row>
             <Button label={text('related.sources')} variant="disclosure" size="compact"

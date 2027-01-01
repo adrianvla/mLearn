@@ -389,24 +389,24 @@ impl Runtime {
             Request::PrepareSourcePractice {
                 package_id,
                 package_revision,
-                targets,
+                items,
             } => {
-                if !(1..=128).contains(&targets.len())
-                    || targets.iter().any(|target| {
-                        target.target_id.is_empty()
-                            || target.target_id.len() > 512
-                            || target.target_id.contains('\0')
-                            || target.source.package_id != package_id
+                if !(1..=128).contains(&items.len())
+                    || items.iter().any(|item| {
+                        item.item_id.is_empty()
+                            || item.item_id.len() > 512
+                            || item.item_id.contains('\0')
+                            || item.source.package_id != package_id
                     })
-                    || targets
+                    || items
                         .iter()
-                        .map(|target| &target.target_id)
+                        .map(|item| &item.item_id)
                         .collect::<std::collections::BTreeSet<_>>()
                         .len()
-                        != targets.len()
+                        != items.len()
                 {
                     return Err(Failure::Operation(
-                        "Invalid visible Practice target scope".into(),
+                        "Invalid visible Practice item scope".into(),
                     ));
                 }
                 let package = self
@@ -418,17 +418,17 @@ impl Runtime {
                         "Language package changed; refresh the selected source".into(),
                     ));
                 }
-                for target in &targets {
-                    self.validate_capture_source(&target.source)?;
+                for item in &items {
+                    self.validate_capture_source(&item.source)?;
                 }
                 self.language_work(
                     &package_id,
-                    LanguageAction::SourcePractice(targets),
+                    LanguageAction::SourcePractice(items),
                     cancellation,
                 )
             }
             Request::Related { query } => self.prepare_related(query, cancellation),
-            Request::InspectTargets {
+            Request::InspectItems {
                 source_id,
                 subtitle_revision,
                 package_revision,
@@ -458,7 +458,7 @@ impl Runtime {
                     cancellation,
                 )
             }
-            Request::TargetSummaries {
+            Request::ItemSummaries {
                 package_id,
                 package_revision,
                 words,

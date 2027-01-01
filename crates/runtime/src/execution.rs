@@ -476,7 +476,7 @@ impl RuntimeExecutor {
                 self.guest.lock_cancellable(&cancellation, &Arc::default())?
             } else if matches!(
                 request,
-                Request::InspectTargets { .. } | Request::TargetSummaries { .. }
+                Request::InspectItems { .. } | Request::ItemSummaries { .. }
             ) {
                 self.guest.try_lock()?
             } else {
@@ -648,8 +648,8 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::PrepareSourcePractice { .. }
         | Request::PreviewAuthoredPractice { .. }
         | Request::Related { .. }
-        | Request::InspectTargets { .. }
-        | Request::TargetSummaries { .. }
+        | Request::InspectItems { .. }
+        | Request::ItemSummaries { .. }
         | Request::InvokePlugin { .. } => true,
         Request::Collection { .. }
         | Request::PrepareWordSync { .. }
@@ -746,7 +746,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::CurrentPackageInstall
         | Request::RemovePackage { .. }
         | Request::CancelPackageInstall { .. } => false,
-        Request::UpdateMaterial { command } => command.content.target_id.is_some(),
+        Request::UpdateMaterial { command } => command.content.item_id.is_some(),
     }
 }
 pub(super) fn parse(request: &str) -> Result<Request, Failure> {

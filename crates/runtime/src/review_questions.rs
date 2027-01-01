@@ -136,7 +136,7 @@ impl LanguageWork {
         recording: Option<&str>,
     ) -> Result<Vec<Asked>, Failure> {
         let content = &material.content;
-        let item = content.target_id.as_deref().map(dot).transpose()?;
+        let item = content.item_id.as_deref().map(dot).transpose()?;
         let request = AskRequest {
             item,
             own: Some(OwnContent {

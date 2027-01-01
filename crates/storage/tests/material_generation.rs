@@ -245,7 +245,7 @@ fn changed_material_and_cancelled_work_cannot_publish_proposal_drafts() {
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let content = MaterialContent {
         package_id: "example.language".into(),
-        target_id: None,
+        item_id: None,
         package_revision: None,
         sense: None,
         phrase: "cat".into(),

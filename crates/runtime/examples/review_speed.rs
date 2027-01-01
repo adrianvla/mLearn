@@ -116,11 +116,11 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     let db = Connection::open(&profile).unwrap();
     let mut listed = db
         .prepare(
-            "SELECT t.target_id,json_extract(t.document,'$.summary.title'),c.link,a.kind,
+            "SELECT t.item_id,json_extract(t.document,'$.summary.title'),c.link,a.kind,
                 (SELECT revision FROM collection_catalogs)
-             FROM collection_targets t JOIN collection_capabilities c USING(package_id,target_id)
+             FROM collection_targets t JOIN collection_capabilities c USING(package_id,item_id)
              JOIN ability a ON a.package=c.package_id AND a.id=c.capability
-             WHERE c.asked=1 AND t.ordinal%7=0 GROUP BY t.target_id ORDER BY t.ordinal LIMIT ?1",
+             WHERE c.asked=1 AND t.ordinal%7=0 GROUP BY t.item_id ORDER BY t.ordinal LIMIT ?1",
         )
         .unwrap();
     let words: Vec<[String; 5]> = listed
@@ -141,7 +141,7 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     drop(db);
     let mut store = ProfileStore::open(&profile).unwrap();
     for (at, [item, title, _, _, revision]) in words.iter().enumerate() {
-        let content = json!({"packageId": ENGLISH, "targetId": item, "packageRevision": revision,
+        let content = json!({"packageId": ENGLISH, "itemId": item, "packageRevision": revision,
             "sense": null, "phrase": title, "sound": "", "meaning": "invented", "context": "",
             "notes": "", "examples": [], "source": null, "attachments": []});
         let create = MaterialCreate {

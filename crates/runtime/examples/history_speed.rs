@@ -121,7 +121,7 @@ fn main() {
     };
     let app = open();
     for n in 0..CARDS {
-        let content = json!({"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
+        let content = json!({"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
             "phrase": format!("card {n}"), "sound": "", "meaning": format!("meaning {n}"), "context": "",
             "notes": "", "examples": [], "source": null, "attachments": []});
         send(

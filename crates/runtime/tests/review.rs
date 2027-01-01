@@ -60,7 +60,7 @@ fn create(runtime: &mut Runtime, id: &str, phrase: &str, meaning: &str) -> Value
         runtime,
         json!({"type":"create_material","command":{
             "commandId":id,"distinct":true,"content":{
-                "packageId":"org.mlearn.english","targetId":null,"packageRevision":null,
+                "packageId":"org.mlearn.english","itemId":null,"packageRevision":null,
                 "sense":null,"phrase":phrase,"sound":"","meaning":meaning,"context":"",
                 "notes":"","examples":[],"source":null,"attachments":[]
             }
@@ -467,7 +467,7 @@ fn a_card_that_cannot_be_asked_does_not_hold_up_review() {
         (&ids[1], "wordnet:gone"),
     ] {
         let changed = profile.execute(
-            "UPDATE materials SET content=json_set(content,'$.targetId',?2) WHERE id=?1",
+            "UPDATE materials SET content=json_set(content,'$.itemId',?2) WHERE id=?1",
             [id.as_str(), item],
         );
         assert_eq!(changed.unwrap(), 1);

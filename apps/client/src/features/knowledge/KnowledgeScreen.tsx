@@ -101,7 +101,7 @@ export function KnowledgeScreen() {
   const currentResult = loadedQuery.current === queryKey ? result : null;
   const page = currentResult?.state === 'ready' ? currentResult.page : null;
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'target'
-    ? [{ kind: 'target' as const, targetId: item.target.summary.targetId }] : []) ?? [], [page]);
+    ? [{ kind: 'item' as const, itemId: item.target.summary.itemId }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
   const bulk = useCollectionBulkActions({ client: host.available ? host.client : null, selection: selection.selection,
     blocked: selection.blocked, onChanged: () => { setAfter(null); setReload(value => value + 1); } });
@@ -157,7 +157,7 @@ export function KnowledgeScreen() {
       let command = practiceCommand.current;
       if (command === null) {
         const selected = selection.selection;
-        if (!selected || selected.targetCount === 0 || selected.materialCount !== 0 || !practiceChoice) return;
+        if (!selected || selected.itemCount === 0 || selected.materialCount !== 0 || !practiceChoice) return;
         command = host.client.prepareReviewStart({
           kind: 'collection_practice', selectionId: selected.id, capabilities: [practiceChoice],
         });
@@ -221,7 +221,7 @@ export function KnowledgeScreen() {
   }
   // Practice offers only what every selected target on this page supports; the runtime owns the final check.
   const selectedTargets = page?.items.flatMap(item => item.kind === 'target'
-    && selection.selected({ kind: 'target', targetId: item.target.summary.targetId }) ? [item.target] : []) ?? [];
+    && selection.selected({ kind: 'item', itemId: item.target.summary.itemId }) ? [item.target] : []) ?? [];
   const practiceOptions = description?.abilities.filter(capability =>
     selectedTargets.every(target => !!target.main[capability.id])) ?? [];
   const practiceChoice = practiceOptions.some(option => option.id === practiceCapability) ? practiceCapability : '';
@@ -263,10 +263,10 @@ export function KnowledgeScreen() {
   // Narrow headers keep only search; the view and language controls sit in the first body row.
   const bodyControls = compact ? <View style={styles.viewOptions}><Row>{viewControl}{languageControl}</Row></View> : null;
   const selectable = host.available && view === 'words' && packages.length > 0;
-  const selectedTargetCount = selection.selection?.targetCount ?? 0;
+  const selectedItemCount = selection.selection?.itemCount ?? 0;
   // Practice sits in the selection bar from the moment selection starts, so choosing items never moves the list.
   const practiceControls = <View style={styles.practice(compact)}>
-    <View style={styles.practiceChoice(compact)}><Select label={text('practice.title')} value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
+    <View style={styles.practiceChoice(compact)}><Select label={text('practice.title')} value={practiceChoice} disabled={practicePending || !selectedItemCount || !practiceOptions.length}
       options={[{ value: '', label: practiceOptions.length ? text('practice.choose') : text('practice.nothing') },
         ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
       onValueChange={value => {
@@ -274,8 +274,8 @@ export function KnowledgeScreen() {
         practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
       }} /></View>
     <Button label={text('practice.selected')} size="compact"
-      accessibilityHint={!selectedTargetCount ? text('practice.needsWords') : !practiceChoice ? text('practice.needsChoice') : undefined}
-      disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice || !selectedTargetCount}
+      accessibilityHint={!selectedItemCount ? text('practice.needsWords') : !practiceChoice ? text('practice.needsChoice') : undefined}
+      disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice || !selectedItemCount}
       onPress={() => void practice()} />
     {practicePending || practiceError || practiceCommand.current
       ? <View style={styles.barNote}>
@@ -388,14 +388,14 @@ export function KnowledgeScreen() {
             // The first ability the item has, as in the Inspector: a grammar item has none of the usual ones.
             const link = description?.abilities.map(ability => target.main[ability.id]).find(Boolean);
             const state = item.knowledge.find(value => value.link === link)?.state;
-            return <View key={target.summary.targetId} testID={`knowledge-target-${target.summary.targetId}`}
+            return <View key={target.summary.itemId} testID={`knowledge-target-${target.summary.itemId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
               <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.title} presentation={target.summary.presentation}
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
                   const listed = layout === 'list';
-                  const word = { sourceForm: target.summary.title, words: [{ item: target.summary.targetId, seen: [], link: link ?? null }], sourceAnchor: null,
+                  const word = { sourceForm: target.summary.title, words: [{ item: target.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
                     ...around({ sound: reads(target.summary) || listed && !!target.summary.sound, meaning: listed && !!target.summary.summary }) };
                   setInspection({
                   ...word, context: '', openedAt: meetings.opened(lookUpScene('knowledge', packageId, writing, word)),
@@ -418,8 +418,8 @@ export function KnowledgeScreen() {
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>
                 {selection.enabled ? <Button label={text('action.select')} accessibilityLabel={text('action.selectWord', { word: target.summary.title })}
                   variant="secondary" size="compact" disabled={!selection.canToggle}
-                  accessibilityState={{ selected: selection.selected({ kind: 'target', targetId: target.summary.targetId }) }}
-                  onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}
+                  accessibilityState={{ selected: selection.selected({ kind: 'item', itemId: target.summary.itemId }) }}
+                  onPress={() => selection.toggle({ kind: 'item', itemId: target.summary.itemId })} /> : null}
                 {layout === 'list' ? <>
                   {link ? (label => label ? <Badge label={label.label} state={label.tone} /> : null)(knowledgeState(state))
                     : <Text variant="caption">—</Text>}

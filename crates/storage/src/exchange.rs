@@ -97,11 +97,11 @@ impl ExchangeRecord {
         if self.read_by.is_empty() || content.source.is_some() {
             return;
         }
-        if content.target_id != self.content.target_id {
+        if content.item_id != self.content.item_id {
             content.sense = None;
         }
         content.package_id.clone_from(&self.content.package_id);
-        content.target_id.clone_from(&self.content.target_id);
+        content.item_id.clone_from(&self.content.item_id);
         content
             .package_revision
             .clone_from(&self.content.package_revision);
@@ -111,7 +111,7 @@ impl ExchangeRecord {
             .filter_map(|one| one.audio_binding.as_mut())
         {
             binding.package_id.clone_from(&self.content.package_id);
-            binding.target_id.clone_from(&self.content.target_id);
+            binding.item_id.clone_from(&self.content.item_id);
         }
     }
 }
@@ -462,7 +462,7 @@ fn same_item(
         return Ok(first(sql, &identity(value)?.exact)?);
     }
     let without_word = MaterialContent {
-        target_id: None,
+        item_id: None,
         package_revision: None,
         ..value.clone()
     };
@@ -653,14 +653,14 @@ impl ProfileStore {
 pub(crate) fn stores_of(
     db: &Connection,
     package_id: &str,
-    target_id: &str,
+    item_id: &str,
 ) -> Result<Vec<ExternalStorageRef>, StorageError> {
     let mut statement = db.prepare_cached(
         "SELECT DISTINCT e.provider_id,e.label FROM external_memberships e
-         JOIN materials m ON m.id=e.material_id WHERE m.package_id=?1 AND m.target_id=?2
+         JOIN materials m ON m.id=e.material_id WHERE m.package_id=?1 AND m.item_id=?2
          ORDER BY e.provider_id LIMIT 8",
     )?;
-    let stores = statement.query_map([package_id, target_id], |r| {
+    let stores = statement.query_map([package_id, item_id], |r| {
         Ok(ExternalStorageRef {
             provider_id: r.get(0)?,
             label: r.get(1)?,

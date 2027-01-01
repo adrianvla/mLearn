@@ -218,7 +218,7 @@ fn source_practice_request(executor: &RuntimeExecutor, source: &SourceRecord) ->
     serde_json::from_value(json!({
         "type":"prepare_source_practice","packageId":batch.package_id,
         "packageRevision":batch.package_revision,
-        "targets":[{"targetId":token.candidates[0].item,"source":{
+        "items":[{"itemId":token.candidates[0].item,"source":{
             "sourceId":source.id,"contentRevision":source.media_revision,
             "packageId":source.package_id,"packageVersion":source.package_version,"text":cue.cue.text,
             "locator":{"kind":"video","subtitleRevision":source.subtitle_revision,"cueIndex":cue.cue.index,
@@ -245,7 +245,7 @@ fn source_practice_prepares_unsaved_real_targets_and_rejects_changed_or_forged_s
     let Request::PrepareSourcePractice {
         package_id,
         package_revision,
-        targets,
+        items: asked,
     } = &request
     else {
         unreachable!();
@@ -253,8 +253,8 @@ fn source_practice_prepares_unsaved_real_targets_and_rejects_changed_or_forged_s
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].package_id, *package_id);
     assert_eq!(items[0].package_revision, *package_revision);
-    assert_eq!(items[0].target_id, targets[0].target_id);
-    assert_eq!(items[0].source.as_ref(), Some(&targets[0].source));
+    assert_eq!(items[0].item_id, asked[0].item_id);
+    assert_eq!(items[0].source.as_ref(), Some(&asked[0].source));
     assert!(!items[0].capabilities.is_empty());
     assert!(
         executor
@@ -273,11 +273,11 @@ fn source_practice_prepares_unsaved_real_targets_and_rejects_changed_or_forged_s
             .is_empty()
     );
     for invalid in [
-        json!({"type":"prepare_source_practice","packageId":package_id,"packageRevision":"stale","targets":targets}),
+        json!({"type":"prepare_source_practice","packageId":package_id,"packageRevision":"stale","items":asked}),
         json!({"type":"prepare_source_practice","packageId":package_id,"packageRevision":package_revision,
-            "targets":[{"targetId":"org.mlearn.english:grammar/past-simple-negative","source":targets[0].source}]}),
+            "items":[{"itemId":"org.mlearn.english:grammar/past-simple-negative","source":asked[0].source}]}),
         json!({"type":"prepare_source_practice","packageId":package_id,"packageRevision":package_revision,
-            "targets":[targets[0],targets[0]]}),
+            "items":[asked[0],asked[0]]}),
     ] {
         let ticket = executor.begin_bounded_read().unwrap();
         let rejected: Value =

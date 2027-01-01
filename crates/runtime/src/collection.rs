@@ -695,7 +695,7 @@ mod tests {
                 met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
-                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    item: history::Dot::parse(&entry.item_id).unwrap(),
                     seen: vec![],
                     hints: vec![],
                 },
@@ -736,7 +736,7 @@ mod tests {
             "commandId": "known-before", "link": link, "said": "known", "environment": "knowledge",
             "cue": [], "minutesEast": 0,
             "thing": {"place": [0, 0], "candidates": [], "scaffolds": []},
-            "met": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
+            "met": {"packageId": package_id, "expectedRevision": null, "item": entry.item_id, "seen": []},
         }});
         let tapped = call(&executor, serde_json::from_value(tap).unwrap());
         assert!(matches!(tapped, Response::Item { .. }));
@@ -751,7 +751,7 @@ mod tests {
                     media_imports: vec![],
                     content: MaterialContent {
                         package_id: package_id.into(),
-                        target_id: Some(entry.target_id),
+                        item_id: Some(entry.item_id),
                         package_revision: Some(package_revision),
                         sense: None,
                         phrase: entry.title,
@@ -837,7 +837,7 @@ mod tests {
                 met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
-                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    item: history::Dot::parse(&entry.item_id).unwrap(),
                     seen: vec![],
                     hints: vec![],
                 },
@@ -907,8 +907,8 @@ mod tests {
             sort: CollectionSort::Default,
             after: None,
         };
-        let item = CollectionItemId::Target {
-            target_id: entry.target_id.clone(),
+        let item = CollectionItemId::Item {
+            item_id: entry.item_id.clone(),
         };
         let Response::CollectionSelectionMembership { id, items } = call(
             &executor,
@@ -945,7 +945,7 @@ mod tests {
         ) else {
             panic!("Expected removal-only amendment without a live package");
         };
-        assert_eq!(empty.target_count, 0);
+        assert_eq!(empty.item_count, 0);
         assert!(matches!(
             call(
                 &executor,
@@ -1023,8 +1023,8 @@ mod tests {
         assert_eq!(material.content.package_id, package_id);
         assert_eq!(material.content.package_revision, Some(package_revision));
         assert_eq!(
-            material.content.target_id.as_deref(),
-            Some(entry.target_id.as_str())
+            material.content.item_id.as_deref(),
+            Some(entry.item_id.as_str())
         );
         assert_eq!(material.content.phrase, entry.title);
         assert_eq!(material.content.sense, known.item.senses.first().cloned());

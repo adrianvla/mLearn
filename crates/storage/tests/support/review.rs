@@ -4,7 +4,7 @@ use mlearn_storage::{Chosen, ProfileStore};
 pub fn key(capability: &str) -> KnowledgeKey {
     KnowledgeKey {
         package_id: "package".into(),
-        target_id: "stable".into(),
+        item_id: "stable".into(),
         capability: capability.into(),
     }
 }
@@ -55,7 +55,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
             media_imports: vec![],
             content: MaterialContent {
                 package_id: "package".into(),
-                target_id: Some(target.into()),
+                item_id: Some(target.into()),
                 package_revision: Some("revision".into()),
                 sense: None,
                 phrase: command.into(),

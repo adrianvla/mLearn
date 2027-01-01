@@ -19,7 +19,7 @@ fn target(
     entry: &CollectionTarget,
     description: &CollectionDescription,
 ) -> Result<String, StorageError> {
-    bounded(&entry.summary.target_id, 512)?;
+    bounded(&entry.summary.item_id, 512)?;
     bounded(&entry.summary.title, 2048)?;
     // Metadata-only targets remain browsable without creating learner keys.
     // Capability membership, not catalog membership, controls their projections.
@@ -234,7 +234,7 @@ impl ProfileStore {
                 "INSERT INTO collection_targets VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     package_id,
-                    entry.summary.target_id,
+                    entry.summary.item_id,
                     ordinal,
                     json,
                     search,
@@ -248,7 +248,7 @@ impl ProfileStore {
                     "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4,?5)",
                     params![
                         package_id,
-                        entry.summary.target_id,
+                        entry.summary.item_id,
                         capability,
                         link.to_string(),
                         !entry.unasked.contains(capability)
@@ -258,7 +258,7 @@ impl ProfileStore {
             for scope in &entry.scopes {
                 tx.execute(
                     "INSERT INTO collection_scopes VALUES(?1,?2,?3)",
-                    params![package_id, entry.summary.target_id, scope],
+                    params![package_id, entry.summary.item_id, scope],
                 )?;
             }
             for level in &entry.levels {
@@ -266,7 +266,7 @@ impl ProfileStore {
                     "INSERT INTO collection_levels VALUES(?1,?2,?3,?4)",
                     params![
                         package_id,
-                        entry.summary.target_id,
+                        entry.summary.item_id,
                         level.scale_id,
                         level.level
                     ],

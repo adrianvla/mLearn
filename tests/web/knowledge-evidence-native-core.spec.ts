@@ -132,11 +132,11 @@ test('Inspector evidence lists every answer and word of the learner through Undo
       };
       // Mix genuine canonical evidence with the existing authored attempts.
       if (index === 16) {
-        const { packageId, packageRevision, targetId, source } = material.content;
-        if (!tested || !packageRevision || !targetId || !source)
+        const { packageId, packageRevision, itemId, source } = material.content;
+        if (!tested || !packageRevision || !itemId || !source)
           throw new Error('The real captured word must retain its canonical source identity');
         mode = { kind: 'target_practice', items: [{
-          packageId, packageRevision, targetId, capabilities: [tested.ability], source,
+          packageId, packageRevision, itemId, capabilities: [tested.ability], source,
         }] };
       }
       let session: ReviewSession = (await client.review(client.prepareReviewStart(mode))).session;

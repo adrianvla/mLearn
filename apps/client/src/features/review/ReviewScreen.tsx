@@ -421,7 +421,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const form = 'materialId' in encounter
       ? client.material(encounter.materialId).then(async item =>
         item ? spokenOf(item.content, await client.describeLanguage(encounter.packageId)) : '')
-      : client.lookUp({ packageId: encounter.packageId, expectedRevision: null, item: encounter.targetId, seen: [] })
+      : client.lookUp({ packageId: encounter.packageId, expectedRevision: null, item: encounter.itemId, seen: [] })
         .then(word => word.sounds.spoken ?? '');
     // An item without a spoken form offers no pronunciation; a failed lookup says so with Retry.
     form.then(text => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: text.trim() }); },

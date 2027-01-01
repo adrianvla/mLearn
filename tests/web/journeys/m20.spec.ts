@@ -37,7 +37,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
 
     const personal = await client.createMaterial({
       commandId: randomUUID(), distinct: true, mediaImports: [],
-      content: { packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null,
+      content: { packageId: 'org.mlearn.english', itemId: null, packageRevision: null, sense: null,
         phrase: 'my private note', sound: '', meaning: 'personal', context: '', notes: '', examples: [],
         source: null, attachments: [] },
     });
@@ -71,7 +71,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
     for (const event of delivered) {
       expect(Object.keys(event).every(key => allowed.has(key))).toBe(true);
       expect(event.assignment).toBe('animals');
-      if (event.performance) expect(event.performance.key.targetId).toBe('wordnet:cat');
+      if (event.performance) expect(event.performance.key.itemId).toBe('wordnet:cat');
     }
     expect(JSON.stringify(delivered)).not.toContain('my private note');
 

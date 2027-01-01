@@ -54,7 +54,7 @@ test('Word Sync declarations are optional bounded subsets of package capabilitie
 test('frozen selection lifetime pins are native booleans rather than renderer guesses', () => {
   // Given frozen identity and counts from the native selection owner.
   const selection = { id: 'scope', packageId: 'package', packageRevision: 'revision',
-    targetCount: 129, materialCount: 0, inUse: true };
+    itemCount: 129, materialCount: 0, inUse: true };
   // When a bounded selection crosses its transport boundary.
   assert.equal(isCollectionResponse({ type: 'collection_selection', selection }), true);
   // Then a malformed pin cannot be treated as permission to release the scope.
@@ -93,10 +93,10 @@ test('selection amendment freezes its draft and visible membership validates exa
   // Given a prepared amendment whose unsubmitted draft later changes.
   const selected = {
     id: 'amended-selection', packageId: query.packageId, packageRevision: 'revision-one',
-    targetCount: 1, materialCount: 0,
+    itemCount: 1, materialCount: 0,
   };
-  const first: CollectionItemId = { kind: 'target', targetId: 'entry-1' };
-  const second: CollectionItemId = { kind: 'target', targetId: 'entry-2' };
+  const first: CollectionItemId = { kind: 'item', itemId: 'entry-1' };
+  const second: CollectionItemId = { kind: 'item', itemId: 'entry-2' };
   const source: CollectionSelectionSource = {
     kind: 'amend', selectionId: 'base-selection', query: structuredClone(query),
     add: [first], remove: [],
@@ -140,10 +140,10 @@ test('frozen selection retries retain the command and reject foreign or unbounde
   // Given a selection receipt lost once at the transport boundary.
   const selected = {
     id: 'selection-1', packageId: query.packageId, packageRevision: 'revision-one',
-    targetCount: 65, materialCount: 0,
+    itemCount: 65, materialCount: 0,
   };
   const entry = {
-    item: { kind: 'target', targetId: 'entry-1' }, packageId: query.packageId,
+    item: { kind: 'item', itemId: 'entry-1' }, packageId: query.packageId,
     packageRevision: 'revision-one', materialRevision: null,
   };
   const submissions: string[] = [];
@@ -265,7 +265,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
   const item = {
     kind: 'target',
     target: {
-      summary: { targetId: 'entry-1', title: 'word', sound: null, reading: null, summary: 'meaning', presentation: null },
+      summary: { itemId: 'entry-1', title: 'word', sound: null, reading: null, summary: 'meaning', presentation: null },
       kind: 'org.example:lexeme', main: { 'org.example:meaning': 'target>meaning' }, scopes: [], levels: [],
       extensions: { 'org.future:data': { schemaVersion: 2, value: 'preserved' } },
     },
@@ -295,7 +295,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
   assert.deepEqual(await client.collection(query), extendedResult);
   for (const invalid of [
     { ...page, items: Array.from({ length: 25 }, () => item) },
-    { ...page, items: [{ ...item, target: { ...item.target, summary: { targetId: 'missing-fields' } } }] },
+    { ...page, items: [{ ...item, target: { ...item.target, summary: { itemId: 'missing-fields' } } }] },
     { ...page, count: -1 },
     { ...page, count: 0 },
     { ...page, previous: 42 },

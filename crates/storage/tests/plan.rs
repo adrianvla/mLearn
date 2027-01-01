@@ -128,7 +128,7 @@ fn catalog(store: &mut ProfileStore) {
         .map(|index| CollectionTarget {
             unasked: vec![],
             summary: ItemSummary {
-                target_id: format!("entry-{index:03}"),
+                item_id: format!("entry-{index:03}"),
                 title: format!("word {index}"),
                 sound: None,
                 reading: None,
@@ -181,17 +181,17 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     ReviewMode::assessment_items(sections)
         .iter()
         .map(|item| {
-            let tested = link(&item.target_id, "meaning");
+            let tested = link(&item.item_id, "meaning");
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(item.target_id.clone()),
-                subject: ReviewSubject::Target {
-                    target_id: item.target_id.clone(),
+                work_id: ReviewWorkId(item.item_id.clone()),
+                subject: ReviewSubject::Item {
+                    item_id: item.item_id.clone(),
                 },
                 package_id: PACKAGE.into(),
                 package_version: "1".into(),
                 package_revision: REVISION.into(),
-                item: Some(item.target_id.clone()),
+                item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
                     id: "meaning".into(),
@@ -323,7 +323,7 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         .plan_coverage(&goal(&["one", "two", "unsupplied", "missing"]))
         .unwrap();
     assert_eq!(
-        (coverage.distinct_targets, coverage.overlapping_targets),
+        (coverage.distinct_items, coverage.overlapping_items),
         (20, 4)
     );
     let groups: Vec<_> = coverage
@@ -332,7 +332,7 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         .map(|g| {
             (
                 g.label.as_str(),
-                g.targets,
+                g.items,
                 g.shared,
                 g.availability.clone(),
             )
@@ -385,7 +385,7 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         assert!(coverage.limits.contains(&limit), "{limit:?}");
     }
     let narrow = store.plan_coverage(&goal(&["one"])).unwrap();
-    assert_eq!(narrow.distinct_targets, 12);
+    assert_eq!(narrow.distinct_items, 12);
     let fixed = narrow
         .assessments
         .iter()
@@ -440,7 +440,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     let drawn: Vec<_> = sections[0]
         .items
         .iter()
-        .map(|item| item.target_id.as_str())
+        .map(|item| item.item_id.as_str())
         .collect();
     assert_eq!(drawn, ["entry-008", "entry-009", "entry-010"]);
     session = answer(&mut store, &session, AttemptQuality::Fluent, 110);
@@ -489,7 +489,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     let next: Vec<_> = store.prepare_assessment(&query).unwrap()[0]
         .items
         .iter()
-        .map(|item| item.target_id.clone())
+        .map(|item| item.item_id.clone())
         .collect();
     assert_eq!(next, ["entry-011", "entry-012", "entry-013"]);
     // A stale draw still names pool members, but admission refuses to rehearse measured items.
@@ -507,7 +507,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
             .is_err()
     );
     let mut foreign = sections.clone();
-    foreign[0].items[0].target_id = "entry-000".into();
+    foreign[0].items[0].item_id = "entry-000".into();
     assert!(
         store.validate_assessment(&query, &foreign).is_err(),
         "an item outside the section's pool is rejected early"
@@ -603,7 +603,7 @@ fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_valida
     for (item, choice) in section.items.iter().zip(&section.choices) {
         assert_eq!((choice.seed, choice.distractors.len()), (1, 3));
         let mut names = choice.distractors.clone();
-        names.push(item.target_id.clone());
+        names.push(item.item_id.clone());
         names.sort();
         names.dedup();
         assert_eq!(names.len(), 4);

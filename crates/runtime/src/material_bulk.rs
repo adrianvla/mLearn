@@ -284,12 +284,12 @@ impl Transfer<'_> {
         if !matches!(self.command.action, MaterialBulkAction::Add { .. }) {
             return Ok(None);
         }
-        let CollectionItemId::Target { target_id } = &selected.item else {
+        let CollectionItemId::Item { item_id } = &selected.item else {
             return Err(Failure::Operation(
                 "Bulk add requires a selected target".into(),
             ));
         };
-        let item = mlearn_core::history::Dot::parse(target_id)
+        let item = mlearn_core::history::Dot::parse(item_id)
             .map_err(|error| Failure::Operation(error.to_string()))?;
         let prepared = {
             let runtime = self.runtime.lock().map_err(|_| poisoned())?;
@@ -331,7 +331,7 @@ impl Transfer<'_> {
         let sounds = item.sounds(work.package.items.described()?);
         Ok(Some(MaterialContent {
             package_id: selected.package_id.clone(),
-            target_id: Some(target_id.clone()),
+            item_id: Some(item_id.clone()),
             package_revision: selected.package_revision.clone(),
             sense,
             phrase,
@@ -350,7 +350,7 @@ impl Transfer<'_> {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         self.cancellation().check()?;
         let entry_id = match &selected.item {
-            CollectionItemId::Target { target_id } => target_id,
+            CollectionItemId::Item { item_id } => item_id,
             CollectionItemId::Material { id } => &id.0,
         };
         let outcome = content.and_then(|content| {
@@ -471,7 +471,7 @@ mod tests {
                         media_imports: vec![],
                         content: MaterialContent {
                             package_id: "example.language".into(),
-                            target_id: None,
+                            item_id: None,
                             package_revision: None,
                             sense: None,
                             phrase: format!("word {index}"),

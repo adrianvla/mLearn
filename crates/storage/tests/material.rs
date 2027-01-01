@@ -198,7 +198,7 @@ fn capture(command: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "example.language".into(),
-            target_id: Some("target-one".into()),
+            item_id: Some("target-one".into()),
             package_revision: Some("package-v1".into()),
             sense: Some(Meaning {
                 heading: "sense".into(),
@@ -271,7 +271,7 @@ fn select_materials(store: &mut ProfileStore, command: &str) -> CollectionSelect
 fn selected_material_id(entry: &CollectionSelectionEntry) -> &MaterialId {
     match &entry.item {
         CollectionItemId::Material { id } => id,
-        CollectionItemId::Target { .. } => panic!("Expected authored Material"),
+        CollectionItemId::Item { .. } => panic!("Expected authored Material"),
     }
 }
 
@@ -587,7 +587,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
                 items: vec![CollectionTarget {
                     unasked: vec![],
                     summary: ItemSummary {
-                        target_id: "target-one".into(),
+                        item_id: "target-one".into(),
                         title: "語".into(),
                         sound: None,
                         reading: None,
@@ -827,9 +827,9 @@ fn command_payload_and_operation_collisions_are_rejected() {
     ));
     let exclusion = CaptureExclusion {
         command_id: "one-command".into(),
-        target: MaterialTarget {
+        item: PackageItem {
             package_id: item.content.package_id,
-            target_id: "target-one".into(),
+            item_id: "target-one".into(),
         },
         excluded: true,
     };
@@ -845,9 +845,9 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("p");
     let mut store = ProfileStore::open(&path).unwrap();
-    let target = MaterialTarget {
+    let target = PackageItem {
         package_id: "example.language".into(),
-        target_id: "target-one".into(),
+        item_id: "target-one".into(),
     };
     let known = links::link("target-one", "meaning");
     links::say(&mut store, "known", known.clone(), Some(true));
@@ -860,7 +860,7 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
     ));
     let old = CaptureExclusion {
         command_id: "exclude".into(),
-        target: target.clone(),
+        item: target.clone(),
         excluded: true,
     };
     store.set_capture_exclusion(&old).unwrap();

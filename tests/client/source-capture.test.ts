@@ -36,14 +36,14 @@ function fixture(count: number) {
   let id = 0;
   const client: Parameters<typeof captureSourcePage>[0] = {
     async analyzeTranscript() { return batch; },
-    async materialEligibility(targets) {
-      return targets.map(target => ({ target, availability: { state: 'eligible' }, externalStorage: [] }));
+    async materialEligibility(items) {
+      return items.map(item => ({ item, availability: { state: 'eligible' }, externalStorage: [] }));
     },
-    async inspectTargets(sourceId, subtitleRevision, packageRevision, words) {
+    async inspectItems(sourceId, subtitleRevision, packageRevision, words) {
       dictionary.push(words);
       return { sourceId, subtitleRevision, packageRevision, packageId: source.packageId, packageVersion: '1',
-        items: words.map(({ item: targetId }) => ({ state: 'available', summary: {
-          targetId, title: targetId, sound: null, reading: null, summary: `meaning of ${targetId}`, presentation: null,
+        items: words.map(({ item: itemId }) => ({ state: 'available', summary: {
+          itemId, title: itemId, sound: null, reading: null, summary: `meaning of ${itemId}`, presentation: null,
         } })) };
     },
     prepareMaterial(content, distinct = false) {
@@ -85,7 +85,7 @@ test('whole-source capture passes over what the package says is no word to study
   batch.cues[0].tokens[1].notStudied = true;
   const result = await captureSourcePage(client, source, null, new AbortController().signal);
   assert.equal(result.saved, 2);
-  assert.deepEqual(captured.flat().map(command => command.content.targetId), ['word0', 'word2']);
+  assert.deepEqual(captured.flat().map(command => command.content.itemId), ['word0', 'word2']);
 });
 
 test('capture stores display text but anchors the untouched UTF-8 selection', async () => {
@@ -107,9 +107,9 @@ test('capture stores display text but anchors the untouched UTF-8 selection', as
 
 test('source capture skips saved/excluded targets and retains only failed original commands', async () => {
   const { client, captured } = fixture(14);
-  client.materialEligibility = async targets => targets.map(target => ({
-    target, availability: target.targetId === 'word0' ? { state: 'excluded' }
-      : target.targetId === 'word1' ? { state: 'existing', materialId: 'existing', excluded: false }
+  client.materialEligibility = async items => items.map(item => ({
+    item, availability: item.itemId === 'word0' ? { state: 'excluded' }
+      : item.itemId === 'word1' ? { state: 'existing', materialId: 'existing', excluded: false }
         : { state: 'eligible' }, externalStorage: [],
   }));
   client.captureMaterials = async ({ commands }) => {
@@ -120,7 +120,7 @@ test('source capture skips saved/excluded targets and retains only failed origin
   };
   const result = await captureSourcePage(client, source, null, new AbortController().signal);
   assert.equal(captured.length, 1);
-  assert.deepEqual(captured[0].map(command => command.content.targetId), ['word2', 'word3', 'word4', 'word5']);
+  assert.deepEqual(captured[0].map(command => command.content.itemId), ['word2', 'word3', 'word4', 'word5']);
   assert.equal(result.saved, 3);
   assert.equal(result.next, null);
   assert.deepEqual(result.failed, [captured[0][0]]);
@@ -158,20 +158,20 @@ test('changed source identity and nonadvancing pages cannot admit capture', asyn
 
 test('source practice includes unsaved eligible targets at native cue positions without creating Materials', async () => {
   const cue = { index: 3, startMs: 1500, endMs: 4000, text: '前 勇気 次' };
-  const candidates = ['courage', 'next', 'excluded', 'unsaved'].map((targetId, index) => ({
-    key: targetId, resolveCuePosition: true,
-    content: { ...emptyMaterial(source.packageId), packageRevision: 'package', phrase: index ? '次' : '勇気', targetId,
+  const candidates = ['courage', 'next', 'excluded', 'unsaved'].map((itemId, index) => ({
+    key: itemId, resolveCuePosition: true,
+    content: { ...emptyMaterial(source.packageId), packageRevision: 'package', phrase: index ? '次' : '勇気', itemId,
       source: cueAnchor(source, cue, index ? { start: 11, end: 14 } : { start: 4, end: 10 }, 1000) },
   }));
   const positions: unknown[][] = [];
   const client: Parameters<typeof prepareSourcePractice>[0] = {
-    async materialEligibility(targets) {
-      return targets.map(target => ({ target, availability: target.targetId === 'unsaved' ? { state: 'eligible' }
-        : { state: 'existing', materialId: target.targetId, excluded: target.targetId === 'excluded' }, externalStorage: [] }));
+    async materialEligibility(items) {
+      return items.map(item => ({ item, availability: item.itemId === 'unsaved' ? { state: 'eligible' }
+        : { state: 'existing', materialId: item.itemId, excluded: item.itemId === 'excluded' }, externalStorage: [] }));
     },
     async cuePosition(...args) { positions.push(args); return 900; },
-    async sourcePractice(packageId, packageRevision, targets) {
-      return targets.map(target => ({ ...target, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+    async sourcePractice(packageId, packageRevision, items) {
+      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
     },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
   };
@@ -179,7 +179,7 @@ test('source practice includes unsaved eligible targets at native cue positions 
   assert.equal(command.kind, 'start');
   assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
   const items = command.start.mode.items;
-  assert.deepEqual(items.map(item => item.targetId), ['courage', 'next', 'unsaved']);
+  assert.deepEqual(items.map(item => item.itemId), ['courage', 'next', 'unsaved']);
   assert.deepEqual(command.start.mode.scaffolds, ['source']);
   assert.deepEqual(positions, [[source.id, source.subtitleRevision, cue.index]]);
   const anchor = items[0].source;
@@ -197,15 +197,15 @@ test('source practice preserves the Reader image selection and original region p
     locator: { kind: 'image', resourceId: 'page-1', pageIndex: 0, ocrRevision: 1,
       regionId: 'region', contextStart: 20, selectionStart: 4, selectionEnd: 10 } };
   const command = await prepareSourcePractice({
-    async materialEligibility(targets) { return targets.map(target => ({
-      target, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
+    async materialEligibility(items) { return items.map(item => ({
+      item, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
-    async sourcePractice(packageId, packageRevision, targets) {
-      return targets.map(target => ({ ...target, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+    async sourcePractice(packageId, packageRevision, items) {
+      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
     },
     async cuePosition() { throw new Error('An image must not resolve a video cue.'); },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
-  }, [{ key: 'courage', content: { ...emptyMaterial(source.packageId), packageRevision: 'package', targetId: 'courage', source: anchor } }],
+  }, [{ key: 'courage', content: { ...emptyMaterial(source.packageId), packageRevision: 'package', itemId: 'courage', source: anchor } }],
   new AbortController().signal);
   assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
   assert.deepEqual(command.start.mode.items[0].source, { ...anchor, text: '勇気',
@@ -219,10 +219,10 @@ test('source practice cancellation admits no session after an in-flight position
   let release!: () => void;
   const completion = new Promise<void>(resolve => { release = resolve; });
   const candidate = { key: 'word', resolveCuePosition: true, content: { ...emptyMaterial(source.packageId), packageRevision: 'package',
-    targetId: 'word', source: cueAnchor(source, { index: 0, startMs: 1500, endMs: 4000, text: 'word' }, { start: 0, end: 4 }, 1000) } };
+    itemId: 'word', source: cueAnchor(source, { index: 0, startMs: 1500, endMs: 4000, text: 'word' }, { start: 0, end: 4 }, 1000) } };
   const pending = prepareSourcePractice({
-    async materialEligibility(targets) { return targets.map(target => ({
-      target, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
+    async materialEligibility(items) { return items.map(item => ({
+      item, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
     async cuePosition() { entered(); await completion; return 1000; },
     async sourcePractice() { throw new Error('Cancelled preparation must not run a native batch.'); },
@@ -254,8 +254,8 @@ test('shared source practice retries the original admission after an uncertain r
               // 'grow' holds the first preparation open until the view's words have changed.
               if (mode === 'grow' && reads++ === 0) await new Promise(resolve => { window.releaseRead = resolve; });
               const request = JSON.parse(raw);
-              return JSON.stringify({ type: 'source_practice', items: request.targets.map(target => ({
-                ...target, packageId: request.packageId, packageRevision: request.packageRevision,
+              return JSON.stringify({ type: 'source_practice', items: request.items.map(item => ({
+                ...item, packageId: request.packageId, packageRevision: request.packageRevision,
                 capabilities: [request.packageId + ':meaning']
               })) });
             },
@@ -264,8 +264,8 @@ test('shared source practice retries the original admission after an uncertain r
           execute: async raw => {
             const request = JSON.parse(raw);
             if (request.type === 'material_eligibility') return JSON.stringify({
-              type: 'material_eligibility', items: request.targets.map(target => ({
-                target, availability: { state: 'existing', materialId: target.targetId === 'other' ? 'saved-other' : 'saved', excluded: false }, externalStorage: []
+              type: 'material_eligibility', items: request.items.map(item => ({
+                item, availability: { state: 'existing', materialId: item.itemId === 'other' ? 'saved-other' : 'saved', excluded: false }, externalStorage: []
               }))
             });
             if (request.type !== 'review') throw new Error('Unexpected request: ' + request.type);
@@ -284,7 +284,7 @@ test('shared source practice retries the original admission after an uncertain r
           }
         });
         const candidates = [{ key: 'word', content: { ...emptyMaterial(source.packageId), packageRevision: 'package',
-          targetId: 'word', phrase: 'word', source: cueAnchor(source,
+          itemId: 'word', phrase: 'word', source: cueAnchor(source,
             { index: 0, startMs: 1500, endMs: 4000, text: 'word' }, { start: 0, end: 4 }, 1000) } }];
         window.practiceState = () => ({ commands, prepared: next, committed: receipts.size });
         function Fixture() {
@@ -292,7 +292,7 @@ test('shared source practice retries the original admission after an uncertain r
           const [visible, setVisible] = React.useState(true);
           const [replacement, setReplacement] = React.useState(false);
           const selection = replacement ? candidates.map(candidate => ({
-            ...candidate, key: 'other', content: { ...candidate.content, targetId: 'other' }
+            ...candidate, key: 'other', content: { ...candidate.content, itemId: 'other' }
           })) : candidates;
           const practice = useSourcePractice(client, visible ? selection : [], 'source', setSession);
           return <><button disabled={practice.pending} onClick={() => practice.start()}>Start</button>
@@ -328,7 +328,7 @@ test('shared source practice retries the original admission after an uncertain r
           await expect(page.getByRole('alert')).toBeEmpty();
           const state = await page.evaluate(() => Reflect.get(window, 'practiceState')());
           assert.equal(state.commands.length, 1);
-          assert.equal(state.commands[0].start.mode.items[0].targetId, 'other');
+          assert.equal(state.commands[0].start.mode.items[0].itemId, 'other');
           return;
         }
         await expect(page.getByRole('alert')).toHaveText('Practice couldn’t start.');
@@ -349,7 +349,7 @@ test('shared source practice retries the original admission after an uncertain r
         assert.equal(state.commands.length, 2);
         if (mode === 'replacement') {
           assert.notDeepEqual(state.commands[1], state.commands[0]);
-          assert.equal(state.commands[1].start.mode.items[0].targetId, 'other');
+          assert.equal(state.commands[1].start.mode.items[0].itemId, 'other');
         } else assert.deepEqual(state.commands[1], state.commands[0]);
       } finally { await page.close(); }
     });
@@ -385,20 +385,20 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             if (request.type === 'cue_position') return JSON.stringify({ type: 'cue_position', position: {
               sourceId: source.id, subtitleRevision: source.subtitleRevision, cueIndex: request.cueIndex, positionMs: 1000
             } });
-            if (request.type === 'inspect_targets') {
+            if (request.type === 'inspect_items') {
               if (mode === 'dictionary' && reads++ === 0) throw new Error('Source dictionary unavailable');
               return JSON.stringify({ type: 'dictionary', batch: {
               sourceId: source.id, subtitleRevision: source.subtitleRevision, packageId: source.packageId,
               packageVersion: source.packageVersion, packageRevision: analysis.packageRevision,
-              items: request.words.map(({ item: targetId }) => ({ state: 'available', summary: {
-                targetId, title: targetId, sound: 'notation ' + targetId, reading: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
+              items: request.words.map(({ item: itemId }) => ({ state: 'available', summary: {
+                itemId, title: itemId, sound: 'notation ' + itemId, reading: 'reading ' + itemId, summary: 'meaning ' + itemId, presentation: null
               } }))
               } });
             }
             if (request.type === 'material_eligibility') {
               if (mode === 'availability' && reads++ === 0) throw new Error('Availability unavailable');
-              return JSON.stringify({ type: 'material_eligibility', items: request.targets.map(target => ({
-                target, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' },
+              return JSON.stringify({ type: 'material_eligibility', items: request.items.map(item => ({
+                item, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' },
                 externalStorage: receipts.size && mode === 'actions' ? [{ providerId: 'fixture.notebook', label: 'Notebook' }] : []
               })) });
             }
@@ -425,7 +425,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           return results;
         };
         const candidates = ['word0', 'word1'].map((phrase, index) => ({
-          key: phrase, content: { ...emptyMaterial(source.packageId), phrase, targetId: phrase, packageRevision: 'package',
+          key: phrase, content: { ...emptyMaterial(source.packageId), phrase, itemId: phrase, packageRevision: 'package',
             source: cueAnchor(source, { index, startMs: 1500, endMs: 4000, text: phrase },
               { start: 0, end: phrase.length }, 1000) }
         }));

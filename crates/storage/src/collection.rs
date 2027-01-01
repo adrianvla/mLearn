@@ -53,7 +53,8 @@ impl FilterSql<'_> {
             ));
         }
         let material = matches!(self.list, CollectionList::Material);
-        let target_materials = "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.target_id=t.target_id";
+        let target_materials =
+            "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.item_id=t.item_id";
         match filter {
             CollectionFilter::All { filters } | CollectionFilter::Any { filters } => {
                 let all = matches!(filter, CollectionFilter::All { .. });
@@ -97,7 +98,7 @@ impl FilterSql<'_> {
                 }
                 let value = self.bind(id.clone());
                 Ok(format!(
-                    "EXISTS(SELECT 1 FROM collection_scopes f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.scope_id={value})"
+                    "EXISTS(SELECT 1 FROM collection_scopes f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.scope_id={value})"
                 ))
             }
             CollectionFilter::Level { scale_id, level } => {
@@ -115,7 +116,7 @@ impl FilterSql<'_> {
                 let scale = self.bind(scale_id.clone());
                 let level = self.bind(level.clone());
                 Ok(format!(
-                    "EXISTS(SELECT 1 FROM collection_levels f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.scale_id={scale} AND f.level={level})"
+                    "EXISTS(SELECT 1 FROM collection_levels f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.scale_id={scale} AND f.level={level})"
                 ))
             }
             CollectionFilter::Capability { capability, states } => {
@@ -142,9 +143,9 @@ impl FilterSql<'_> {
                     }
                     values.push(self.bind(name.into()));
                 }
-                let state = listed_state_sql("t.package_id", "t.target_id", &capability);
+                let state = listed_state_sql("t.package_id", "t.item_id", &capability);
                 Ok(format!(
-                    "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.capability={capability}) AND ({state}) IN ({}))",
+                    "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.capability={capability}) AND ({state}) IN ({}))",
                     values.join(",")
                 ))
             }
@@ -215,12 +216,12 @@ pub(crate) fn compile_collection(
     let (from, id, package, label) = match query.list {
         CollectionList::Knowledge => (
             "collection_targets t",
-            "t.target_id",
+            "t.item_id",
             "t.package_id",
             "t.sort_label",
         ),
         CollectionList::Material => (
-            "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.target_id=m.target_id",
+            "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.item_id=m.item_id",
             "m.id",
             "m.package_id",
             "json_extract(m.content,'$.phrase')",
@@ -266,15 +267,15 @@ fn item(
         CollectionList::Knowledge => None,
         CollectionList::Material => Some(read_material(db, &MaterialId(id.into()))?),
     };
-    let target_id = match &material {
-        Some(material) => material.content.target_id.as_deref(),
+    let item_id = match &material {
+        Some(material) => material.content.item_id.as_deref(),
         None => Some(id),
     };
-    let target: Option<CollectionTarget> = match target_id {
-        Some(target_id) => db
+    let target: Option<CollectionTarget> = match item_id {
+        Some(item_id) => db
             .query_row(
-                "SELECT t.document FROM collection_targets t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.target_id=?2 AND c.processed=c.total",
-                params![package_id, target_id],
+                "SELECT t.document FROM collection_targets t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
+                params![package_id, item_id],
                 |r| r.get::<_, String>(0),
             )
             .optional()?
@@ -287,7 +288,7 @@ fn item(
         for (ability, link) in &target.main {
             let state: String = db.query_row(
                 &format!("SELECT {}", listed_state_sql("?1", "?2", "?3")),
-                params![package_id, target.summary.target_id, ability],
+                params![package_id, target.summary.item_id, ability],
                 |r| r.get(0),
             )?;
             knowledge.push(LinkState {
@@ -306,8 +307,8 @@ fn item(
             let target =
                 target.ok_or_else(|| StorageError::Invalid("Catalog target is missing".into()))?;
             let material_count = db.query_row(
-                "SELECT COUNT(*) FROM materials WHERE package_id=?1 AND target_id=?2",
-                params![package_id, target.summary.target_id],
+                "SELECT COUNT(*) FROM materials WHERE package_id=?1 AND item_id=?2",
+                params![package_id, target.summary.item_id],
                 |r| r.get(0),
             )?;
             Ok(CollectionItem::Target {

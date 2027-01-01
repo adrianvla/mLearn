@@ -489,7 +489,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
-    encounter: { ...item, targetId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
+    encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
       conditions: { ...item.conditions, scaffolds: ['source'] } },
   });

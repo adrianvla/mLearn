@@ -146,7 +146,7 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
   }
 
   const running = submission?.pending || jobs.some(value => value.phase === 'running');
-  const count = selection ? selection.targetCount + selection.materialCount : 0;
+  const count = selection ? selection.itemCount + selection.materialCount : 0;
   const disabled = blocked || count === 0 || !!submission || running;
   function propose(action: MaterialBulkAction) {
     if (selection && !disabled) {

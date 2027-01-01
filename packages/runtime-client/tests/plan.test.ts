@@ -10,10 +10,10 @@ function coverage(): ScopeCoverage {
   return {
     packageId: 'package', packageRevision: 'revision', outcomeId: 'package:list',
     groups: [
-      { group: 'package:a', label: 'A', availability: { state: 'available' }, targets: 12, shared: 4 },
-      { group: 'package:b', label: 'B', availability: { state: 'unavailable', reason: { kind: 'unsupplied', reason: 'No items' } }, targets: 0, shared: 0 },
+      { group: 'package:a', label: 'A', availability: { state: 'available' }, items: 12, shared: 4 },
+      { group: 'package:b', label: 'B', availability: { state: 'unavailable', reason: { kind: 'unsupplied', reason: 'No items' } }, items: 0, shared: 0 },
     ],
-    distinctTargets: 12, overlappingTargets: 4,
+    distinctItems: 12, overlappingItems: 4,
     requirements: [{ requirement: 'package:r', label: 'R', capability: 'package:meaning', unavailableGroups: ['package:b'],
       counts: { known: 1, inferredKnown: 1, inferredUnknown: 1, unknown: 0, untracked: 9 } }],
     assessments: [{ assessment: 'package:check', label: 'Check', timeLimitSeconds: 300, grading: 'self_graded', checkedOptions: 4, items: 10, unavailable: null }],
@@ -24,10 +24,10 @@ function coverage(): ScopeCoverage {
 test('coverage rejects an unavailable group that claims members and more overlap than targets', () => {
   assert.equal(isScopeCoverage(coverage()), true);
   const broadened = coverage();
-  broadened.groups[1]!.targets = 3;
+  broadened.groups[1]!.items = 3;
   assert.equal(isScopeCoverage(broadened), false);
   const overlap = coverage();
-  overlap.overlappingTargets = 13;
+  overlap.overlappingItems = 13;
   assert.equal(isScopeCoverage(overlap), false);
   const official = coverage();
   official.limits.push({ kind: 'sample', drawn: 11, pool: 10, section: 'S' });
@@ -35,8 +35,8 @@ test('coverage rejects an unavailable group that claims members and more overlap
 });
 
 test('an assessment draw stays in one package revision without repeating an item', () => {
-  const item = (targetId: string, packageRevision = 'revision') =>
-    ({ packageId: 'package', packageRevision, targetId, capabilities: ['package:meaning'], source: null });
+  const item = (itemId: string, packageRevision = 'revision') =>
+    ({ packageId: 'package', packageRevision, itemId, capabilities: ['package:meaning'], source: null });
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [] }], 'package'), true);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [] }, { section: 't', items: [item('a')], choices: [] }], 'package'), false);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b', 'other')], choices: [] }], 'package'), false);

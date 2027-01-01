@@ -31,7 +31,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
             .iter()
             .find_map(|row| match row {
                 CollectionItem::Material { material, .. }
-                    if material.content.target_id.as_ref() == Some(&id) =>
+                    if material.content.item_id.as_ref() == Some(&id) =>
                 {
                     Some(material)
                 }
@@ -184,7 +184,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
         .into_iter()
         .map(|item| match item {
             CollectionItem::Material { material, .. } => {
-                (material.content.target_id.clone().unwrap(), *material)
+                (material.content.item_id.clone().unwrap(), *material)
             }
             other => panic!("Expected Material: {other:?}"),
         })
@@ -334,8 +334,8 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
         })
         .unwrap();
     store.evict_collection_catalog(PACKAGE).unwrap();
-    let item = |index| CollectionItemId::Target {
-        target_id: format!("entry-{index:03}"),
+    let item = |index| CollectionItemId::Item {
+        item_id: format!("entry-{index:03}"),
     };
 
     // When only membership removal is requested, no current dictionary is needed.
@@ -352,7 +352,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
         .unwrap();
 
     // Then the remainder is readable, but an aliased target in another package is not selected.
-    assert_eq!(amended.target_count, 1);
+    assert_eq!(amended.item_count, 1);
     let keys = vec![item(0), item(1)];
     assert_eq!(
         store
@@ -496,7 +496,7 @@ fn frozen_selection_pages_budget_escaped_revision_bytes_without_skipping_entries
                 media_imports: vec![],
                 content: MaterialContent {
                     package_id: PACKAGE.into(),
-                    target_id: None,
+                    item_id: None,
                     package_revision: Some(revision.clone()),
                     sense: None,
                     phrase: format!("Independent phrase {index}"),
@@ -585,8 +585,8 @@ fn explicit_selection_rejects_missing_filtered_duplicate_and_wrong_kind_items() 
             id: format!("{PACKAGE}:even"),
         },
     );
-    let target_id = |index| CollectionItemId::Target {
-        target_id: format!("entry-{index:03}"),
+    let item_id = |index| CollectionItemId::Item {
+        item_id: format!("entry-{index:03}"),
     };
     let command = |id: &str, items| CollectionSelectionCreate {
         command_id: id.into(),
@@ -598,33 +598,33 @@ fn explicit_selection_rejects_missing_filtered_duplicate_and_wrong_kind_items() 
 
     // When identities are admitted against the native predicate, not trusted renderer rows.
     let selected = store
-        .create_collection_selection(&command("explicit", vec![target_id(2), target_id(0)]))
+        .create_collection_selection(&command("explicit", vec![item_id(2), item_id(0)]))
         .unwrap();
 
     // Then exact membership and package identity persist, while invalid sets are atomic.
-    assert_eq!(selected.target_count, 2);
+    assert_eq!(selected.item_count, 2);
     let page = store.collection_selection_page(&selected.id, None).unwrap();
     assert_eq!(
         page.items
             .iter()
             .map(|row| row.item.clone())
             .collect::<Vec<_>>(),
-        vec![target_id(0), target_id(2)]
+        vec![item_id(0), item_id(2)]
     );
     assert!(page.items.iter().all(|row| row.package_id == PACKAGE
         && row.package_revision.as_deref() == Some("revision-one")
         && row.material_revision.is_none()));
     for (id, items) in [
-        ("filtered", vec![target_id(1)]),
-        ("missing", vec![target_id(99)]),
-        ("duplicate", vec![target_id(0), target_id(0)]),
+        ("filtered", vec![item_id(1)]),
+        ("missing", vec![item_id(99)]),
+        ("duplicate", vec![item_id(0), item_id(0)]),
         (
             "wrong-kind",
             vec![CollectionItemId::Material {
                 id: MaterialId("entry-000".into()),
             }],
         ),
-        ("oversized", vec![target_id(0); 257]),
+        ("oversized", vec![item_id(0); 257]),
     ] {
         assert!(
             store
@@ -633,7 +633,7 @@ fn explicit_selection_rejects_missing_filtered_duplicate_and_wrong_kind_items() 
         );
     }
     assert!(matches!(
-        store.create_collection_selection(&command("explicit", vec![target_id(4)])),
+        store.create_collection_selection(&command("explicit", vec![item_id(4)])),
         Err(StorageError::Invalid(_))
     ));
 }
@@ -749,7 +749,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             CollectionFilter::All { filters: vec![] },
         )))
         .unwrap();
-    assert_eq!(selected.target_count, 4);
+    assert_eq!(selected.item_count, 4);
 }
 
 fn level(first: bool) -> InlineLevel {
@@ -793,7 +793,7 @@ fn target(index: u32) -> CollectionTarget {
     CollectionTarget {
         unasked: vec![],
         summary: ItemSummary {
-            target_id: format!("entry-{index:03}"),
+            item_id: format!("entry-{index:03}"),
             title: format!("Élément {:02}", index / 2),
             sound: None,
             reading: None,
@@ -876,7 +876,7 @@ fn save(store: &mut ProfileStore, index: u32) {
             media_imports: vec![],
             content: MaterialContent {
                 package_id: PACKAGE.into(),
-                target_id: Some(value.summary.target_id),
+                item_id: Some(value.summary.item_id),
                 package_revision: Some("revision-one".into()),
                 sense: Some(Meaning {
                     heading: "Fixture".into(),
@@ -1190,7 +1190,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     assert!(matches!(
         &tracked.items[0],
         CollectionItem::Target { target, knowledge, .. }
-            if target.summary.target_id == "entry-000" && knowledge.len() == 1
+            if target.summary.item_id == "entry-000" && knowledge.len() == 1
     ));
 }
 
@@ -1488,9 +1488,9 @@ fn compound_counts_match_membership_on_both_lists() {
             .items
             .iter()
             .map(|item| match item {
-                CollectionItem::Target { target, .. } => target.summary.target_id.clone(),
+                CollectionItem::Target { target, .. } => target.summary.item_id.clone(),
                 CollectionItem::Material { material, .. } => {
-                    material.content.target_id.clone().unwrap()
+                    material.content.item_id.clone().unwrap()
                 }
             })
             .collect::<BTreeSet<_>>();
@@ -1515,7 +1515,7 @@ fn negated_source_and_kind_filters_include_unlinked_material() {
             media_imports: vec![],
             content: MaterialContent {
                 package_id: PACKAGE.into(),
-                target_id: None,
+                item_id: None,
                 package_revision: None,
                 sense: None,
                 phrase: "Independent phrase".into(),
@@ -1586,7 +1586,7 @@ fn tied_sort_pages_are_bounded_and_reject_changed_membership() {
         for item in page.items {
             match item {
                 CollectionItem::Target { target, .. } => {
-                    assert!(ids.insert(target.summary.target_id))
+                    assert!(ids.insert(target.summary.item_id))
                 }
                 other => panic!("{other:?}"),
             }
@@ -1931,7 +1931,7 @@ fn material_browse_can_keep_all_languages_without_broadening_package_filters() {
         .remove(0);
     let mut content = first.content;
     content.package_id = "other.language".into();
-    content.target_id = None;
+    content.item_id = None;
     content.package_revision = None;
     content.sense = None;
     content.source = None;
@@ -2019,7 +2019,7 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
         }],
     };
     let id = |item: &CollectionItem| match item {
-        CollectionItem::Target { target, .. } => target.summary.target_id.clone(),
+        CollectionItem::Target { target, .. } => target.summary.item_id.clone(),
         other => panic!("Expected a Knowledge target: {other:?}"),
     };
 

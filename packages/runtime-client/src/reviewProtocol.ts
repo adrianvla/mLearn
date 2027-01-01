@@ -19,8 +19,8 @@ const uint = (value: unknown): value is number =>
 const positive = (value: unknown): value is number => uint(value) && value > 0;
 export function isReviewSubject(value: unknown): value is ReviewSubject & Record<string, unknown> {
   if (!object(value)) return false;
-  if (Object.hasOwn(value, 'targetId')) {
-    return text(value.targetId) && !value.targetId.includes('\0') && !Object.hasOwn(value, 'materialId')
+  if (Object.hasOwn(value, 'itemId')) {
+    return text(value.itemId) && !value.itemId.includes('\0') && !Object.hasOwn(value, 'materialId')
       && !Object.hasOwn(value, 'materialRevision');
   }
   return text(value.materialId) && !value.materialId.includes('\0') && positive(value.materialRevision);
@@ -95,7 +95,7 @@ export function isAssessmentDraws(value: unknown, packageId: string): value is A
   const items = value.flatMap(draw => draw.items);
   return items.every(item => item.packageId === packageId && item.source === null && item.capabilities.length === 1
     && item.packageRevision === items[0]?.packageRevision)
-    && new Set(items.map(item => item.targetId)).size === items.length;
+    && new Set(items.map(item => item.itemId)).size === items.length;
 }
 function choiceRequest(value: unknown): value is ChoiceRequest {
   return record(value, ['seed', 'distractors']) && uint(value.seed)
@@ -103,8 +103,8 @@ function choiceRequest(value: unknown): value is ChoiceRequest {
     && new Set(value.distractors).size === value.distractors.length;
 }
 function targetPracticeItem(value: unknown): value is TargetPracticeItem {
-  return record(value, ['packageId', 'packageRevision', 'targetId', 'capabilities', 'source'])
-    && text(value.packageId) && text(value.packageRevision) && text(value.targetId)
+  return record(value, ['packageId', 'packageRevision', 'itemId', 'capabilities', 'source'])
+    && text(value.packageId) && text(value.packageRevision) && text(value.itemId)
     && list(value.capabilities, 32, (item): item is string => text(item)) && value.capabilities.length > 0
     && new Set(value.capabilities).size === value.capabilities.length
     && nullable(value.source, isSourceAnchor);
@@ -185,7 +185,7 @@ function mode(value: unknown): value is ReviewMode {
         item => item === 'inspector' || item === 'source')
         && new Set(value.scaffolds).size === value.scaffolds.length)
       && list(value.items, 128, targetPracticeItem) && value.items.length > 0
-      && new Set(value.items.map(item => JSON.stringify([item.packageId, item.targetId]))).size === value.items.length;
+      && new Set(value.items.map(item => JSON.stringify([item.packageId, item.itemId]))).size === value.items.length;
     case 'collection_practice': return record(value, ['kind', 'selectionId', 'capabilities'])
       && text(value.selectionId, 128) && list(value.capabilities, 32, item => text(item))
       && value.capabilities.length > 0 && new Set(value.capabilities).size === value.capabilities.length;
@@ -199,7 +199,7 @@ function mode(value: unknown): value is ReviewMode {
       const revision = value.items[0]?.packageRevision;
       return value.items.every(item => item.packageId === query.packageId && item.packageRevision === revision
         && item.source === null && item.capabilities.length === 1 && item.capabilities[0] === query.capability)
-        && new Set(value.items.map(item => item.targetId)).size === value.items.length;
+        && new Set(value.items.map(item => item.itemId)).size === value.items.length;
     }
     default: return false;
   }
@@ -211,7 +211,7 @@ function encounter(value: unknown): value is ReviewEncounter {
   if (object(value) && Object.hasOwn(value, 'task')) fields.push('task');
   if (object(value) && Object.hasOwn(value, 'capture')) fields.push('capture');
   if (object(value) && Object.hasOwn(value, 'kept')) fields.push('kept');
-  if (object(value) && Object.hasOwn(value, 'targetId')) fields.push('targetId');
+  if (object(value) && Object.hasOwn(value, 'itemId')) fields.push('itemId');
   else fields.push('materialId', 'materialRevision');
   if (!record(value, fields)
     || !text(value.id) || !text(value.workId) || !isReviewSubject(value)
@@ -234,7 +234,7 @@ function encounter(value: unknown): value is ReviewEncounter {
     || new Set(value.parts.map(row => row.id)).size !== value.parts.length) return false;
   const tested = value.parts.map(row => row.link);
   if (new Set(tested).size !== tested.length || value.givenAway.some(item => tested.includes(item))) return false;
-  if ('targetId' in value && (value.task === undefined
+  if ('itemId' in value && (value.task === undefined
     || value.parts.some(row => row.ability === null))) return false;
   const captured = value.capture;
   const specification = value.task;
@@ -305,10 +305,10 @@ export function isReviewSession(value: unknown): value is ReviewSession {
         && value.mode.items.some(item => item.materialId === currentEncounter.materialId));
     case 'target_practice': return uint(value.total) && value.total >= value.mode.items.length
       && value.total <= value.mode.items.length * 8
-      && (currentEncounter === null || 'targetId' in currentEncounter
+      && (currentEncounter === null || 'itemId' in currentEncounter
         && (value.mode.scaffolds ?? []).every(item => currentEncounter.conditions.scaffolds.includes(item)
           && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.scaffolds.includes(item)))
-        && value.mode.items.some(item => item.targetId === currentEncounter.targetId
+        && value.mode.items.some(item => item.itemId === currentEncounter.itemId
           && item.packageId === currentEncounter.packageId
           && item.packageRevision === currentEncounter.packageRevision
           && currentEncounter.parts.every(row => row.ability !== null
@@ -317,8 +317,8 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       const items = value.mode.items;
       return uint(value.total) && value.total >= items.length && value.total <= items.length * 8
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
-        && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
-          && items.some(item => item.targetId === currentEncounter.targetId
+        && (currentEncounter === null || 'itemId' in currentEncounter && currentEncounter.source === null
+          && items.some(item => item.itemId === currentEncounter.itemId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision
             && currentEncounter.parts.every(row => row.ability !== null && item.capabilities.includes(row.ability))));
@@ -327,9 +327,9 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       const items = value.mode.sections.flatMap(draw => draw.items);
       return value.total === items.length
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
-        && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
+        && (currentEncounter === null || 'itemId' in currentEncounter && currentEncounter.source === null
           && currentEncounter.conditions.scaffolds.length === 0
-          && items.some(item => item.targetId === currentEncounter.targetId
+          && items.some(item => item.itemId === currentEncounter.itemId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision
             && currentEncounter.parts.every(row => row.ability !== null && item.capabilities.includes(row.ability))));
@@ -339,7 +339,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       return (value.total === null
       || uint(value.total) && value.total >= value.completed)
       && (value.state !== 'complete' || value.total === value.completed)
-      && (currentEncounter === null || 'targetId' in currentEncounter
+      && (currentEncounter === null || 'itemId' in currentEncounter
         && currentEncounter.conditions.scaffolds.includes('source')
         && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.scaffolds.includes('source'))
         && currentEncounter.parts.every(row => row.ability !== null
@@ -400,13 +400,13 @@ export function isReviewResponse(value: unknown): value is ReviewWireResponse {
     case 'source_practice': return record(value, ['type', 'items'])
       && list(value.items, 128, targetPracticeItem) && value.items.length > 0
       && value.items.every(item => item.source !== null)
-      && new Set(value.items.map(item => JSON.stringify([item.packageId, item.targetId]))).size === value.items.length;
+      && new Set(value.items.map(item => JSON.stringify([item.packageId, item.itemId]))).size === value.items.length;
     case 'word_sync': {
       if (!record(value, ['type', 'items']) || !list(value.items, 32, targetPracticeItem)) return false;
       const items = value.items;
       return items.every(item => item.source === null && item.capabilities.length === 1
         && item.packageId === items[0]?.packageId && item.packageRevision === items[0]?.packageRevision)
-        && new Set(items.map(item => item.targetId)).size === items.length;
+        && new Set(items.map(item => item.itemId)).size === items.length;
     }
     case 'review': return record(value, ['type', 'commit'])
       && record(value.commit, ['commandId', 'committedRevision', 'session']) && text(value.commit.commandId, 128)

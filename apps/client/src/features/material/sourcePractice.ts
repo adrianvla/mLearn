@@ -1,4 +1,4 @@
-import type { ReviewCommand, SourcePracticeTarget } from '@mlearn/contracts';
+import type { ReviewCommand, SourceItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import type { CaptureCandidate } from './CaptureList';
 
@@ -8,27 +8,27 @@ export async function prepareSourcePractice(
   candidates: readonly CaptureCandidate[],
   signal: AbortSignal,
 ): Promise<ReviewCommand> {
-  const targets = candidates.flatMap(({ content }) => content.targetId
-    ? [{ packageId: content.packageId, targetId: content.targetId }] : []);
-  const eligibility = await client.materialEligibility(targets);
+  const words = candidates.flatMap(({ content }) => content.itemId
+    ? [{ packageId: content.packageId, itemId: content.itemId }] : []);
+  const eligibility = await client.materialEligibility(words);
   if (signal.aborted) throw new Error('Word Practice preparation stopped.');
-  const selected: SourcePracticeTarget[] = [];
+  const selected: SourceItem[] = [];
   let packageId: string | null = null;
   let packageRevision: string | null = null;
   const positions = new Map<string, number>();
   for (const candidate of candidates) {
-    const saved = eligibility.find(item => item.target.packageId === candidate.content.packageId
-      && item.target.targetId === candidate.content.targetId)?.availability;
+    const saved = eligibility.find(item => item.item.packageId === candidate.content.packageId
+      && item.item.itemId === candidate.content.itemId)?.availability;
     let source = candidate.content.source;
     if (!saved || saved.state === 'excluded' || saved.state === 'existing' && saved.excluded
-      || !source || !candidate.content.targetId) continue;
+      || !source || !candidate.content.itemId) continue;
     if (!candidate.content.packageRevision)
       throw new Error('Refresh the selected source before starting Word Practice.');
     if (packageId !== null && (packageId !== candidate.content.packageId || packageRevision !== candidate.content.packageRevision))
       throw new Error('Word Practice requires one source language package revision.');
     packageId = candidate.content.packageId;
     packageRevision = candidate.content.packageRevision;
-    if (selected.some(item => item.targetId === candidate.content.targetId)) continue;
+    if (selected.some(item => item.itemId === candidate.content.itemId)) continue;
     switch (source.locator.kind) {
       case 'image': {
         const { selectionStart, selectionEnd, contextStart } = source.locator;
@@ -55,7 +55,7 @@ export async function prepareSourcePractice(
       case 'message':
         break;
     }
-    selected.push({ targetId: candidate.content.targetId, source });
+    selected.push({ itemId: candidate.content.itemId, source });
   }
   if (!selected.length || packageId === null || packageRevision === null)
     throw new Error('There are no words here for Word Practice.');

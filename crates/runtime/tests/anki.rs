@@ -230,7 +230,7 @@ fn states(profile: &Path) -> BTreeMap<String, String> {
 /// The word each note became, or nothing where it stayed a card of its own.
 fn words(profile: &Path) -> BTreeMap<i64, Option<String>> {
     let db = database(profile);
-    let sql = "SELECT substr(o.origin,11),m.target_id FROM exchange_origins o
+    let sql = "SELECT substr(o.origin,11),m.item_id FROM exchange_origins o
         JOIN materials m ON m.id=o.material_id WHERE o.origin LIKE 'anki:note:%'";
     let mut statement = db.prepare(sql).unwrap();
     let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)));
@@ -584,7 +584,7 @@ fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {
 
 /// An item made here, with more than a note of Anki has room for.
 fn create(runtime: &RuntimeExecutor, phrase: &str, meaning: &str) {
-    let content = json!({"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
+    let content = json!({"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
         "phrase": phrase, "sound": "", "meaning": meaning, "context": "Seen on a walk.", "notes": "Mine.",
         "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": phrase, "distinct": true, "content": content});
@@ -1180,7 +1180,7 @@ fn a_matched_word_is_in_anki_and_its_history_is_its_own() {
     import(&runtime, &source);
     settled(&runtime);
     let target = expected()["japanese"]["橋|はし"].clone();
-    let asked = json!({"type": "material_eligibility", "targets": [{"packageId": JAPANESE, "targetId": target}]});
+    let asked = json!({"type": "material_eligibility", "items": [{"packageId": JAPANESE, "itemId": target}]});
     let found = reply(&runtime, &asked);
     let stores = &found["items"][0]["externalStorage"];
     assert_eq!(stores[0]["label"], "Anki", "{found}");
@@ -2152,7 +2152,7 @@ fn a_reading_inside_the_word_is_read_as_one() {
         import(&runtime, &source);
         let db = database(profile.path());
         let sql =
-            "SELECT count(*) FROM materials WHERE content->>'$.phrase'=?1 AND target_id IS NOT NULL
+            "SELECT count(*) FROM materials WHERE content->>'$.phrase'=?1 AND item_id IS NOT NULL
             AND id IN (SELECT material_id FROM exchange_origins)";
         for row in &words {
             let found: i64 = db.query_row(sql, [row[0]], |row| row.get(0)).unwrap();

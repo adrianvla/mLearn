@@ -126,8 +126,8 @@ pub(super) fn key(candidate: &Candidate) -> String {
         Candidate::Card { material_id, .. } => format!("card {}", material_id.0),
         Candidate::Item {
             package_id,
-            target_id,
-        } => format!("item {package_id} {target_id}"),
+            item_id,
+        } => format!("item {package_id} {item_id}"),
     }
 }
 
@@ -139,8 +139,8 @@ pub(super) fn package_of(candidate: &Candidate) -> &str {
 
 pub(super) fn item_of(candidate: &Candidate) -> Option<&str> {
     match candidate {
-        Candidate::Card { target_id, .. } => target_id.as_deref(),
-        Candidate::Item { target_id, .. } => Some(target_id),
+        Candidate::Card { item_id, .. } => item_id.as_deref(),
+        Candidate::Item { item_id, .. } => Some(item_id),
     }
 }
 
@@ -195,7 +195,7 @@ pub(super) fn asked(
             let material = store.material(material_id).map_err(storage_failure)?;
             work(package).card_questions(&material)
         }
-        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None),
+        Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
     }
 }
 
@@ -635,9 +635,9 @@ pub(super) fn admission(
             };
             (subject, material.content.source)
         }
-        Candidate::Item { target_id, .. } => {
-            let subject = ReviewSubject::Target {
-                target_id: target_id.clone(),
+        Candidate::Item { item_id, .. } => {
+            let subject = ReviewSubject::Item {
+                item_id: item_id.clone(),
             };
             (subject, None)
         }

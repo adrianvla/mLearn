@@ -47,7 +47,7 @@ impl LanguageWork {
         material: &Material,
         anchor: &SourceAnchor,
     ) -> Result<(), Failure> {
-        match &material.content.target_id {
+        match &material.content.item_id {
             Some(target) => self.validate_canonical_practice_source(target, anchor),
             None => {
                 if selection(anchor)?.2 != material.content.phrase {

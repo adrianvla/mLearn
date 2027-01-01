@@ -73,7 +73,7 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     pending: enabled && !failed && loaded?.identity !== identity,
     retry: () => { setError(null); setReload(value => value + 1); },
     resolve(candidate: CaptureCandidate): CaptureCandidate | null {
-      const entry = items.find(item => item.state === 'available' && item.summary.targetId === candidate.key);
+      const entry = items.find(item => item.state === 'available' && item.summary.itemId === candidate.key);
       if (entry?.state !== 'available') return null;
       const { title, presentation, reading, summary } = entry.summary;
       return { ...candidate, content: { ...candidate.content, sound: reading ?? '', meaning: summary },

@@ -131,7 +131,7 @@ fn a_sign_that_is_no_word_to_study_is_in_no_list_and_no_count() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|item| item["target"]["summary"]["targetId"].as_str().unwrap())
+        .map(|item| item["target"]["summary"]["itemId"].as_str().unwrap())
         .collect();
     assert_eq!(listed, ["tide:sign/boat", "tide:sign/wave"]);
     assert_eq!(page["count"], 2);
@@ -140,9 +140,9 @@ fn a_sign_that_is_no_word_to_study_is_in_no_list_and_no_count() {
         "all",
         &json!({"kind": "matching", "query": app.everything()}),
     );
-    assert_eq!(all["selection"]["targetCount"], 2, "{all}");
+    assert_eq!(all["selection"]["itemCount"], 2, "{all}");
     let one = json!({"kind": "items", "query": app.everything(),
-        "items": [{"kind": "target", "targetId": "tide:sign/still"}]});
+        "items": [{"kind": "item", "itemId": "tide:sign/still"}]});
     assert_eq!(app.select("one", &one)["type"], "error");
     let sync = json!({"type": "prepare_word_sync", "query": {"packageId": TIDE,
         "capability": "example.tide:understand", "limit": 8,
@@ -248,7 +248,7 @@ fn review_passes_over_a_card_for_a_particle_and_practice_by_hand_does_not() {
     assert_eq!(found["item"]["notStudied"], true);
     let save = |command: &str, target: &Value, phrase: &str, meaning: &str| {
         let revision = target.is_string().then(|| found["packageRevision"].clone());
-        let content = json!({"packageId": JAPANESE, "targetId": target, "packageRevision": revision,
+        let content = json!({"packageId": JAPANESE, "itemId": target, "packageRevision": revision,
             "sense": null, "phrase": phrase, "sound": "", "meaning": meaning, "context": "", "notes": "",
             "examples": [], "source": null, "attachments": []});
         let command = json!({"commandId": command, "distinct": true, "content": content});

@@ -35,11 +35,11 @@ test('Inspector related words refresh native states without transferring Knowled
       after: null, query: '', sourceId: document.source.id, includeExcluded: true,
     });
     expect(materials.items).toHaveLength(1);
-    const targetId = materials.items[0].content.targetId;
-    if (!targetId) throw new Error('Native capture did not retain its inspected target');
-    expect(targetId).toBe('wordnet:run');
+    const itemId = materials.items[0].content.itemId;
+    if (!itemId) throw new Error('Native capture did not retain its inspected target');
+    expect(itemId).toBe('wordnet:run');
     const capability = await colouringAbility(client, packageId);
-    const word = named(packageId, targetId);
+    const word = named(packageId, itemId);
     const root = await client.lookUp(word);
     const link = mainLink(root, capability.id);
     const first = await client.related({ met: word, after: null });
@@ -146,7 +146,7 @@ test('Inspector related words refresh native states without transferring Knowled
     expect((await client.materials({
       after: null, query: '', sourceId: document.source.id, includeExcluded: true,
     })).items[0].content).toMatchObject({
-      targetId, phrase: 'run', source: { sourceId: document.source.id },
+      itemId, phrase: 'run', source: { sourceId: document.source.id },
     });
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
@@ -189,7 +189,7 @@ test('packaged characters retain their identity from Knowledge through Material 
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('character-profile') });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.japanese';
-  const targetId = 'kanjidic:6a4b';
+  const itemId = 'kanjidic:6a4b';
   const failures: unknown[] = [];
   try {
     // Given the authenticated, pinned package and a freshly prepared real
@@ -232,8 +232,8 @@ test('packaged characters retain their identity from Knowledge through Material 
       body: JSON.stringify({ packageId, preparationMs: performance.now() - preparationStarted }),
       contentType: 'application/json',
     });
-    const character = await client.lookUp(named(packageId, targetId));
-    const near = await client.related({ met: named(packageId, targetId), after: null });
+    const character = await client.lookUp(named(packageId, itemId));
+    const near = await client.related({ met: named(packageId, itemId), after: null });
     // Strokes, codes and components are facts of the character itself. Only words lead to characters.
     expect(near.bridges).toEqual([]);
     expect(character.item.facts.length).toBeGreaterThan(0);
@@ -284,7 +284,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];
     if (!material) throw new Error('Character capture did not retain its Material');
-    expect(material.content).toMatchObject({ packageId, targetId, phrase: '橋', source: null });
+    expect(material.content).toMatchObject({ packageId, itemId, phrase: '橋', source: null });
     await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
@@ -332,7 +332,7 @@ test('packaged characters retain their identity from Knowledge through Material 
       throw new Error('Resumed character Review did not retain its Material encounter');
     expect(resumed.encounter.id).toBe(session.encounter.id);
     expect(resumed.encounter.materialId).toBe(material.id);
-    expect((await client.lookUp(named(packageId, targetId))).states).toEqual([]);
+    expect((await client.lookUp(named(packageId, itemId))).states).toEqual([]);
     expect(backend.metadata().providerRequests).toBe(0);
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByText('Review paused', { exact: true })).toBeVisible();

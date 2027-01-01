@@ -16,7 +16,7 @@ const CHAPTER = 28 * DAY;
 /** A card of a dictionary word, as Capture makes one. */
 export async function saveCard(client: RuntimeClient, phrase: string) {
   const known = await client.lookUp(named(english, `wordnet:${phrase}`));
-  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(english), phrase, targetId: known.item.item,
+  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(english), phrase, itemId: known.item.item,
     packageRevision: known.packageRevision, meaning: known.item.senses?.[0]?.definitions[0] ?? '' }));
   if (saved.status !== 'saved') throw new Error(`${phrase} was not saved`);
   return known;

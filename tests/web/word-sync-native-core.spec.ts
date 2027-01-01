@@ -12,7 +12,7 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('word-sync-profile'), template: englishCatalog() });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
-  const targetId = `${packageId}:grammar/past-simple-negative`;
+  const itemId = `${packageId}:grammar/past-simple-negative`;
   const capability = `${packageId}:grammar-form`;
   const query = {
     packageId, capability,
@@ -24,11 +24,11 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
     expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
-    const word = named(packageId, targetId);
+    const word = named(packageId, itemId);
     const link = mainLink(await client.lookUp(word), capability);
     expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
     const items = await client.wordSyncCandidates(query);
-    expect(items.map(item => item.targetId)).toEqual([targetId]);
+    expect(items.map(item => item.itemId)).toEqual([itemId]);
     expect(items[0]?.capabilities).toEqual([capability]);
     expect(items[0]?.source).toBeNull();
     const started = (await client.review(client.prepareReviewStart({

@@ -44,11 +44,11 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(coverage.getByText(/in more than one group, counted once$/)).toBeVisible();
   await expect(coverage.getByText('This package supplies no grammar items')).toBeVisible();
   const inspected = await client.planCoverage(saved!);
-  expect(inspected.overlappingTargets).toBeGreaterThan(0);
-  const memberships = inspected.groups.map(group => group.targets);
-  expect(inspected.distinctTargets).toBeLessThan(memberships.reduce((sum, count) => sum + count, 0));
-  expect(inspected.distinctTargets).toBeGreaterThanOrEqual(Math.max(...memberships));
-  expect(inspected.groups.find(group => group.label === 'Grammar')).toMatchObject({ targets: 0,
+  expect(inspected.overlappingItems).toBeGreaterThan(0);
+  const memberships = inspected.groups.map(group => group.items);
+  expect(inspected.distinctItems).toBeLessThan(memberships.reduce((sum, count) => sum + count, 0));
+  expect(inspected.distinctItems).toBeGreaterThanOrEqual(Math.max(...memberships));
+  expect(inspected.groups.find(group => group.label === 'Grammar')).toMatchObject({ items: 0,
     availability: { state: 'unavailable', reason: { kind: 'unsupplied' } } });
   const limits = page.getByTestId('plan-limits');
   await expect(limits.getByText('Grammar', { exact: true })).toBeVisible();
@@ -121,9 +121,9 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
     const active = (await client.reviewSessions()).find(session => session.mode.kind === 'assessment' && session.state === 'active');
     const encounter = active?.encounter;
     const spec = encounter?.task?.responseSpec;
-    const targetId = encounter && 'targetId' in encounter ? encounter.targetId : null;
-    if (!encounter || spec?.kind !== 'choice_id' || !targetId) throw new Error('The checked form did not admit a choice task');
-    const { item } = await client.lookUp(named(packageId, targetId));
+    const itemId = encounter && 'itemId' in encounter ? encounter.itemId : null;
+    if (!encounter || spec?.kind !== 'choice_id' || !itemId) throw new Error('The checked form did not admit a choice task');
+    const { item } = await client.lookUp(named(packageId, itemId));
     // The answer is the spelling the question is about, which can differ from the title of the entry.
     const [link, end] = testedLink(encounter).link.split('>');
     const answer = item.links.find(value => value.link === link)?.ends[end!]?.shown[0]?.v;
