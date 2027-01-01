@@ -7,6 +7,8 @@ import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
+import { text, type Phrase } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
@@ -14,8 +16,8 @@ import { speakText } from '../inspector';
 import { divider, indicator, surface } from '@mlearn/ui/surface';
 
 type Phase = 'listening' | 'transcribing' | 'waiting' | 'speaking';
-const phaseLabel: Record<Phase, string> = {
-  listening: 'Listening…', transcribing: 'Understanding…', waiting: 'Replying…', speaking: 'Speaking',
+const phaseLabel: Record<Phase, Phrase> = {
+  listening: text('call.listening'), transcribing: text('call.understanding'), waiting: text('conversation.replying'), speaking: text('call.speaking'),
 };
 
 const isWriting = ({ status }: ConversationGeneration) => status === 'pending' || status === 'streaming';
@@ -35,6 +37,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
   // The call loop outlives renders; it always uses the latest callbacks.
   const latest = useRef({ speaker, say, refresh, participants });
   latest.current = { speaker, say, refresh, participants };
+  const read = useTexts();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>('listening');
   const [level, setLevel] = useState(0);
@@ -92,30 +95,30 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
     })().catch(cause => {
       if (signal.aborted) return;
       const denied = cause instanceof DOMException && (cause.name === 'NotAllowedError' || cause.name === 'SecurityError');
-      setError(failure(cause, denied ? 'Allow microphone access to talk.' : 'The call stopped.'));
+      setError(failure(cause, denied ? text('call.needsMicrophone') : text('call.stopped')));
     });
     return () => { call.abort(); playback.current?.(); };
   }, [client, speech, conversation.id, attempt]);
   if (!speech) return <View style={styles.panel} testID="call-panel">
-    <FailureNotice message="Voice calls aren’t available on this device.">
-      <Button label="End call" variant="secondary" onPress={onEnd} /></FailureNotice>
+    <FailureNotice message={text('call.unavailable')}>
+      <Button label={text('call.end')} variant="secondary" onPress={onEnd} /></FailureNotice>
   </View>;
   return <View style={styles.panel} testID="call-panel">
     <Row>
       <View style={styles.grow}>
-        <Text accessibilityLiveRegion="polite">{error ? 'Call paused' : phaseLabel[phase]}</Text>
-        {heard ? <Text muted variant="caption" selectable>You said: {heard}</Text> : null}
+        <Text accessibilityLiveRegion="polite">{error ? text('call.paused') : phaseLabel[phase]}</Text>
+        {heard ? <Text muted variant="caption" selectable>{text('call.youSaid', { words: heard })}</Text> : null}
       </View>
-      {phase === 'listening' && !error ? <View accessibilityLabel={`Microphone level ${Math.round(level * 100)} percent`}
+      {phase === 'listening' && !error ? <View accessibilityLabel={read(text('call.level', { level: Math.round(level * 100) }))}
         style={styles.meter}><View style={[styles.level, { width: `${Math.round(level * 100)}%` }]} /></View> : null}
-      {phase === 'speaking' && !error ? <Button label="Interrupt" variant="secondary" size="compact"
+      {phase === 'speaking' && !error ? <Button label={text('call.interrupt')} variant="secondary" size="compact"
         onPress={() => playback.current?.()} /> : null}
-      <Button label="End call" icon="phone" variant="secondary" size="compact" onPress={onEnd} />
+      <Button label={text('call.end')} icon="phone" variant="secondary" size="compact" onPress={onEnd} />
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail}>
       {error.detail?.includes('speech_unavailable')
-        ? <Button label="Set up voice" variant="secondary" size="compact" onPress={() => router.push('/settings?section=voice')} />
-        : <Button label="Retry" accessibilityLabel="Retry call" variant="secondary" size="compact"
+        ? <Button label={text('call.setUpVoice')} variant="secondary" size="compact" onPress={() => router.push('/settings?section=voice')} />
+        : <Button label={text('action.retry')} accessibilityLabel={text('call.retry')} variant="secondary" size="compact"
           onPress={() => { setError(null); setAttempt(value => value + 1); }} />}
     </FailureNotice> : null}
   </View>;

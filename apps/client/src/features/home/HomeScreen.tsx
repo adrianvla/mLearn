@@ -139,7 +139,7 @@ export function HomeScreen() {
   </>;
   const titled = [...[...documents, ...sources].map(({ packageId, title }) => ({ packageId, text: title })),
     ...conversation ? [{ packageId: conversation.chat.packageId, text: [conversation.chat.title, conversation.chat.purpose,
-      conversation.preview ? conversationPreviewText(conversation.preview) : ''].join(' ') }] : []];
+      conversation.preview?.text ?? ''].join(' ') }] : []];
   return <LanguageScope packageId={selected}><AppShell capsule={touch ? <ControlCapsule label={text('place.all')}>
     {/* The platform tab bar already carries Plan, Knowledge and Material. */}
     {nativeTabBar ? null : <>

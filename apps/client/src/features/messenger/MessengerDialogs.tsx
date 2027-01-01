@@ -17,8 +17,9 @@ import { LanguageScope } from '../linguistic';
 import { languageOptions, personName } from './conversationPreview';
 import { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
+import { text, type Said } from '@mlearn/texts';
 
-type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
+type Action = { readonly origin: string; readonly refused?: Said; readonly run: () => Promise<void> };
 type Actions = {
   readonly client: RuntimeClient;
   readonly busy: boolean;
@@ -32,18 +33,18 @@ type Actions = {
 export function ActionFeedback({ actions, origin }: { readonly actions: Actions; readonly origin: string }) {
   if (!actions.error || actions.origin !== origin) return null;
   return <FailureNotice message={actions.error.message} detail={actions.error.detail}>
-    {actions.needsProvider && actions.setUpProvider ? <Button label="Set up provider" size="compact" variant="secondary"
+    {actions.needsProvider && actions.setUpProvider ? <Button label={text('provider.setUpOne')} size="compact" variant="secondary"
       onPress={actions.setUpProvider} />
-      : actions.retry?.origin === origin ? <Button label="Retry action" size="compact" variant="secondary"
+      : actions.retry?.origin === origin ? <Button label={text('action.retryAction')} size="compact" variant="secondary"
       disabled={actions.busy} onPress={() => { if (actions.retry) void actions.act(actions.retry); }} /> : null}</FailureNotice>;
 }
 
 /** What could not be loaded, and the retry that loads exactly that. */
 export function LoadFailure({ failure: problem, retry, onRetry }: {
-  readonly failure: Failure; readonly retry: string; readonly onRetry: () => void;
+  readonly failure: Failure; readonly retry: Said; readonly onRetry: () => void;
 }) {
   return <FailureNotice message={problem.message} detail={problem.detail}>
-    <Button label="Retry" accessibilityLabel={retry} size="compact" variant="secondary" onPress={onRetry} /></FailureNotice>;
+    <Button label={text('action.retry')} accessibilityLabel={retry} size="compact" variant="secondary" onPress={onRetry} /></FailureNotice>;
 }
 
 export function ContactEditor({ actions, contact, picture, media, trigger, onSaved }: {
@@ -85,7 +86,7 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
       picture: removed ? null : contact?.picture ?? null,
     }, picked ? mediaImportOf(picked) : undefined);
     void actions.act({ origin: 'contact-editor',
-      refused: picked ? 'This picture couldn’t be used. Choose a PNG, JPEG or WebP up to 8 MB.' : undefined, run: async () => {
+      refused: picked ? text('contact.pictureRefused') : undefined, run: async () => {
         const saved = await actions.client.saveConversationContact(command);
         if (alive.current) { stage(null); await onSaved(saved); setOpen(false); }
       } });
@@ -97,22 +98,22 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
     else stage(null);
     setOpen(value);
   }}
-    title={contact ? 'Edit contact' : 'New contact'}
+    title={contact ? text('contact.edit') : text('contact.new')}
     trigger={trigger}>
     {media ? <Row>
       <Avatar pictures={[kept ? picture : null]} />
-      <Button label={kept || picked ? 'Change picture' : 'Choose picture'} variant="secondary" size="compact"
+      <Button label={kept || picked ? text('contact.changePicture') : text('contact.choosePicture')} variant="secondary" size="compact"
         disabled={actions.busy} onPress={choose} />
       {picked ? <Text muted variant="caption" numberOfLines={1}>{picked.name}</Text> : null}
-      {kept || picked ? <Button label="Remove picture" variant="quiet" size="compact" disabled={actions.busy}
+      {kept || picked ? <Button label={text('contact.removePicture')} variant="quiet" size="compact" disabled={actions.busy}
         onPress={() => { stage(null); setRemoved(true); }} /> : null}
     </Row> : null}
-    <TextField testID="conversation-person-name" label="Name" value={name} onChangeText={setName} maxLength={256} editable={!actions.busy} />
-    <TextField testID="conversation-person-description" label="Description" value={description} onChangeText={setDescription} multiline maxLength={8192} editable={!actions.busy} />
-    <TextField testID="conversation-person-voice" label="Voice" placeholder="Default voice" value={voice} onChangeText={setVoice}
+    <TextField testID="conversation-person-name" label={text('contact.name')} value={name} onChangeText={setName} maxLength={256} editable={!actions.busy} />
+    <TextField testID="conversation-person-description" label={text('contact.description')} value={description} onChangeText={setDescription} multiline maxLength={8192} editable={!actions.busy} />
+    <TextField testID="conversation-person-voice" label={text('contact.voice')} placeholder={text('contact.defaultVoice')} value={voice} onChangeText={setVoice}
       autoCapitalize="none" autoCorrect={false} maxLength={256} editable={!actions.busy} />
     <ActionFeedback actions={actions} origin="contact-editor" />
-    <Button label="Save contact" disabled={!name.trim() || actions.busy} onPress={save} />
+    <Button label={text('contact.save')} disabled={!name.trim() || actions.busy} onPress={save} />
   </Dialog>;
 }
 
@@ -147,7 +148,7 @@ export function ConversationEditor({ actions, conversation, people, languages, s
     if (!open) return;
     actions.client.conversationContacts(query).then(page => {
       if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); setPeopleError(null); }
-    }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'Contacts couldn’t be loaded.')); });
+    }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, text('contact.listLost'))); });
     return () => { if (peopleEpoch.current === owned) peopleEpoch.current++; };
   }, [actions.client, query, open, peopleAttempt]);
   function save() {
@@ -167,8 +168,8 @@ export function ConversationEditor({ actions, conversation, people, languages, s
       } });
     }
   }
-  const missing = !title.trim() ? 'Add a title.' : !packageId ? 'Choose a language.'
-    : !participants.length ? available.length ? 'Add at least one contact.' : 'Add someone under Contacts first.' : null;
+  const missing = !title.trim() ? text('conversation.needsTitle') : !packageId ? text('conversation.needsLanguage')
+    : !participants.length ? available.length ? text('conversation.needsPerson') : text('conversation.needsContact') : null;
   function change(value: boolean) {
     if (actions.busy) return;
     if (value) {
@@ -180,46 +181,46 @@ export function ConversationEditor({ actions, conversation, people, languages, s
     setOpen(value);
   }
   const blocked = conversation ? null : languageNotice?.(() => setOpen(false));
-  const dialog = { open, onOpenChange: change, title: conversation ? 'Conversation details' : 'New conversation', trigger };
+  const dialog = { open, onOpenChange: change, title: conversation ? text('conversation.details') : text('conversation.new'), trigger };
   if (blocked) return <Dialog {...dialog}>{blocked}</Dialog>;
   return <LanguageScope packageId={packageId}><Dialog {...dialog}>
     {!conversation ? <SegmentedControl value={kind} onValueChange={value => setKind(value === 'room' ? 'room' : 'thread')}
-      options={[{ value: 'thread', label: 'Separate history' }, { value: 'room', label: 'Shared history' }]} /> : null}
-    <Text variant="caption" muted>{conversation?.kind === 'direct' ? 'Keeps the same person and language.'
-      : (conversation?.kind ?? kind) === 'room' ? 'Shared history: People remember what they were present for.'
-        : 'Separate history: practice you can discard. Captured Material stays.'}</Text>
-    <TextField label="Title" value={title} onChangeText={setTitle} maxLength={256} editable={!actions.busy} />
-    <TextField label="Purpose" value={purpose} onChangeText={setPurpose} maxLength={4096} editable={!actions.busy} multiline />
-    <Select label="Conversation language" value={packageId} onValueChange={setPackageId}
+      options={[{ value: 'thread', label: text('conversation.separateHistory') }, { value: 'room', label: text('conversation.sharedHistory') }]} /> : null}
+    <Text variant="caption" muted>{conversation?.kind === 'direct' ? text('conversation.directHelp')
+      : (conversation?.kind ?? kind) === 'room' ? text('conversation.sharedHelp')
+        : text('conversation.separateHelp')}</Text>
+    <TextField label={text('conversation.title')} value={title} onChangeText={setTitle} maxLength={256} editable={!actions.busy} />
+    <TextField label={text('conversation.purpose')} value={purpose} onChangeText={setPurpose} maxLength={4096} editable={!actions.busy} multiline />
+    <Select label={text('conversation.language')} value={packageId} onValueChange={setPackageId}
       disabled={Boolean(conversation) || actions.busy}
       options={languageOptions(languages, conversation?.packageId)} />
     {conversation?.kind !== 'direct' ? <>
-      <Text variant="caption">Participants ({participants.length}/8)</Text>
+      <Text variant="caption">{text('conversation.participants', { count: participants.length, most: 8 })}</Text>
       {participants.map(id => <Row key={id}>
         {/* Nobody knows the language of a name. */}
         <Text quotes={null}>{nameOf(id)}</Text>
-        {conversation?.kind === 'room' ? <Button label="Away" size="compact" variant="secondary"
-          accessibilityLabel={`${nameOf(id)} is away`}
+        {conversation?.kind === 'room' ? <Button label={text('conversation.away')} size="compact" variant="secondary"
+          accessibilityLabel={text('conversation.isAway', { person: nameOf(id) })}
           accessibilityState={{ selected: absent.includes(id) }} disabled={actions.busy}
           onPress={() => setAbsent(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])} /> : null}
-        <Button label="Remove" accessibilityLabel={`Remove ${nameOf(id)}`}
+        <Button label={text('action.remove')} accessibilityLabel={text('conversation.removePerson', { person: nameOf(id) })}
           variant="quiet" size="compact" disabled={actions.busy} onPress={() => setParticipants(previous => previous.filter(value => value !== id))} />
       </Row>)}
-      <TextField label="Search contacts" variant="search" value={query} onChangeText={setQuery} maxLength={256} />
-      {peopleError ? <LoadFailure failure={peopleError} retry="Retry loading contacts" onRetry={() => setPeopleAttempt(value => value + 1)} />
+      <TextField label={text('contact.search')} variant="search" value={query} onChangeText={setQuery} maxLength={256} />
+      {peopleError ? <LoadFailure failure={peopleError} retry={text('contact.retryList')} onRetry={() => setPeopleAttempt(value => value + 1)} />
         : available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
         label={person.name} detail={person.description} quotes={null} variant="navigation" size="compact"
         disabled={participants.length >= 8 || actions.busy}
         onPress={() => { setParticipants(previous => [...previous, person.id]); setPicked(previous => [...previous, person]); }} />)}
-      {next && !peopleError ? <Button label="More contacts" variant="quiet" onPress={() => {
+      {next && !peopleError ? <Button label={text('contact.more')} variant="quiet" onPress={() => {
         const owned = peopleEpoch.current;
         void actions.client.conversationContacts(query, false, next).then(page => {
           if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); }
-        }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'Contacts couldn’t be loaded.')); });
+        }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, text('contact.listLost'))); });
       }} /> : null}
     </> : null}
     <ActionFeedback actions={actions} origin="conversation-editor" />
-    <Button label={conversation ? 'Save conversation' : kind === 'room' ? 'Create conversation' : 'Create Thread'} disabled={!!missing || actions.busy} onPress={save} />
+    <Button label={conversation ? text('conversation.save') : kind === 'room' ? text('conversation.create') : text('conversation.createThread')} disabled={!!missing || actions.busy} onPress={save} />
     {missing ? <Text variant="caption" muted>{missing}</Text> : null}
   </Dialog></LanguageScope>;
 }
@@ -245,34 +246,35 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
     if (!open || !generationId) return;
     setBusy(true);
     client.conversationTrace(generationId, after).then(value => { if (active) setPage(value); })
-      .catch(cause => { if (active) setError(failure(cause, 'This execution trace couldn’t be read.')); })
+      .catch(cause => { if (active) setError(failure(cause, text('trace.lost'))); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [client, open, generationId, after, attempt]);
   return <Dialog open={open} onOpenChange={value => { setOpen(value); if (value) setAfter(null); }}
-    title="Runtime Inspector"
-    trigger={<Button label="Runtime Inspector" variant="quiet" size="compact" />}>
-    {!generationId ? <Text muted>Select a generated message to inspect its execution.</Text> : null}
-    {busy ? <Text accessibilityLiveRegion="polite">Reading execution trace…</Text> : null}
+    title={text('trace.title')}
+    trigger={<Button label={text('trace.title')} variant="quiet" size="compact" />}>
+    {!generationId ? <Text muted>{text('trace.needsMessage')}</Text> : null}
+    {busy ? <Text accessibilityLiveRegion="polite">{text('trace.loading')}</Text> : null}
     {page ? <>
       <Text selectable>{page.generation.id} · {page.generation.status}</Text>
-      <Text variant="caption" selectable>Started: {clock(page.generation.startedAtMs) ?? 'not started'} · Finished: {clock(page.generation.finishedAtMs) ?? 'not finished'}</Text>
+      <Text variant="caption" selectable>{text('trace.times', {
+        started: page.generation.startedAtMs === null ? text('trace.notStarted') : text('trace.startedAt', { at: page.generation.startedAtMs }),
+        finished: page.generation.finishedAtMs === null ? text('trace.notFinished') : text('trace.finishedAt', { at: page.generation.finishedAtMs }) })}</Text>
       {page.generation.error ? <Text accessibilityRole="alert">{page.generation.error}</Text> : null}
-      <Text variant="caption" selectable>Source inputs: {page.inputs.map(input => `${input.id}@${input.revision}`).join(', ') || 'none'}</Text>
+      <Text variant="caption" selectable>{page.inputs.length
+        ? text('trace.inputs', { inputs: page.inputs.map(input => `${input.id}@${input.revision}`) }) : text('trace.noInputs')}</Text>
       {page.items.map(row => <View key={row.sequence} style={styles.trace}>
-        <Text variant="caption" muted>{row.sequence} · {row.kind} · {clock(row.atMs)}</Text>
+        <Text variant="caption" muted>{text('trace.row', { number: row.sequence, kind: row.kind, at: row.atMs })}</Text>
         <Text selectable>{row.content}</Text>
       </View>)}
-      {!page.items.length ? <Text muted>No execution rows recorded.</Text> : null}
-      <Row><Button label="First trace page" variant="secondary" disabled={busy || after === null} onPress={() => setAfter(null)} />
-        <Button label="Next trace page" variant="secondary" disabled={busy || page.next === null} onPress={() => setAfter(page.next)} /></Row>
+      {!page.items.length ? <Text muted>{text('trace.none')}</Text> : null}
+      <Row><Button label={text('trace.firstPage')} variant="secondary" disabled={busy || after === null} onPress={() => setAfter(null)} />
+        <Button label={text('trace.nextPage')} variant="secondary" disabled={busy || page.next === null} onPress={() => setAfter(page.next)} /></Row>
     </> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
-    {generationId ? <Button label="Refresh trace" disabled={busy} variant="quiet" onPress={() => setAttempt(value => value + 1)} /> : null}
+    {generationId ? <Button label={text('trace.refresh')} disabled={busy} variant="quiet" onPress={() => setAttempt(value => value + 1)} /> : null}
   </Dialog>;
 }
-const clock = (ms: number | null) => ms === null ? null
-  : new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const styles = StyleSheet.create(theme => ({
   trace: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
 }));

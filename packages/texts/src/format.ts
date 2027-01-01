@@ -28,10 +28,14 @@ export function duration(language: Language, value: number): string {
   const [hours, minutes, seconds] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
   return hours ? `${number(language, hours)}:${two(minutes)}:${two(seconds)}` : `${number(language, minutes)}:${two(seconds)}`;
 }
-const day = { year: 'numeric', month: 'short', day: 'numeric' } as const, clock = { hour: 'numeric', minute: '2-digit' } as const;
-export const date = (language: Language, at: number) => dates(language, 'date', day).format(at);
+const full = { year: 'numeric', month: 'short', day: 'numeric' } as const, minutes = { hour: '2-digit', minute: '2-digit' } as const;
+export const date = (language: Language, at: number) => dates(language, 'date', full).format(at);
 export const datetime = (language: Language, at: number) => dates(language, 'datetime', { dateStyle: 'medium', timeStyle: 'short' }).format(at);
-export const time = (language: Language, at: number) => dates(language, 'time', clock).format(at);
+export const time = (language: Language, at: number) => dates(language, 'time', minutes).format(at);
+/** A time of day to the second, for a record of what happened when. */
+export const clock = (language: Language, at: number) => dates(language, 'clock', { ...minutes, second: '2-digit' }).format(at);
+/** A day of this year, where there is little room. */
+export const day = (language: Language, at: number) => dates(language, 'day', { month: 'short', day: 'numeric' }).format(at);
 export const month = (language: Language, at: number) => dates(language, 'month', { year: 'numeric', month: 'long' }).format(at);
 const spans = [['year', 365], ['month', 30], ['week', 7], ['day', 1]] as const;
 /** The day of the calendar a moment falls on, as a number that rises by one each day, also where a day has 23 or 25 hours. */

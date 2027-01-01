@@ -13,6 +13,7 @@ import { messageStatusLabel } from './conversationPreview';
 import { ActionFeedback } from './MessengerDialogs';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
+import { text as say, type Phrase } from '@mlearn/texts';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import type { Failure } from '../failure';
 
@@ -48,10 +49,10 @@ function retryResponse({ actions, message, conversation }: Reply) {
 
 /** An unfinished reply says what happened and offers Retry beside it. */
 export function ReplyRecovery({ actions, message, conversation, detail }: Reply & { readonly detail: string | null }) {
-  const retry = <Button label="Retry response" variant="secondary" size="compact" disabled={actions.busy}
+  const retry = <Button label={say('conversation.retryReply')} variant="secondary" size="compact" disabled={actions.busy}
     onPress={() => retryResponse({ actions, message, conversation })} />;
   return message.status === 'failed'
-    ? <FailureNotice message="This reply couldn’t be generated." detail={detail}>{retry}</FailureNotice> : retry;
+    ? <FailureNotice message={say('conversation.replyFailed')} detail={detail}>{retry}</FailureNotice> : retry;
 }
 
 export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, keepFree, sourceHeader, onReply, onTrace }: Reply & {
@@ -67,7 +68,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.text);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Phrase | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -78,7 +79,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       : actions.client.prepareConversationMessageEdit(message, text);
     void actions.act({ origin, run: async () => {
       await actions.client.changeConversationMessage(command);
-      if (alive.current) { setFeedback(remove ? 'Message deleted.' : 'Message updated.'); setEditing(false); }
+      if (alive.current) { setFeedback(remove ? say('conversation.wasDeleted') : say('conversation.wasUpdated')); setEditing(false); }
       await actions.refreshCurrent();
     } });
   }
@@ -95,40 +96,40 @@ export function MessageActions({ actions, message, conversation, packageVersion,
     restoreFocus: () => trigger.current?.focus() }), []);
   const explanation = useExplanation({ client: actions.client, source, onOpen: () => setOpen(false) });
   const main = <>
-    <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
+    <Button label={say('conversation.reply')} variant="secondary" disabled={actions.busy || message.status === 'deleted'}
       onPress={() => { onReply(); setOpen(false); }} />
     {/* Copying changes nothing to retry: a refused clipboard stays refused, so the
         failure stays in this dialog and points to the selectable text above. */}
-    {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
-      setCopyFailed(false); setFeedback('');
+    {message.text ? <Button label={say('conversation.copyMessage')} variant="secondary" disabled={actions.busy} onPress={() => {
+      setCopyFailed(false); setFeedback(null);
       (host.available ? host.copyText(message.text) : Promise.reject(new Error(host.reason))).then(
-        () => { if (alive.current) setFeedback('Copied.'); },
+        () => { if (alive.current) setFeedback(say('state.copied')); },
         () => { if (alive.current) setCopyFailed(true); });
     }} /> : null}
-    {mutable ? <Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} /> : null}
+    {mutable ? <Button label={say('conversation.editMessage')} variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} /> : null}
   </>;
-  const remove = mutable ? <Button label="Delete message" variant="quiet" tone="negative" size="compact" disabled={actions.busy} onPress={() => edit(true)} /> : null;
+  const remove = mutable ? <Button label={say('conversation.deleteMessage')} variant="quiet" tone="negative" size="compact" disabled={actions.busy} onPress={() => edit(true)} /> : null;
   return <View>
     {explanation.open && source ? <ExplanationPanel client={actions.client} explanation={explanation} source={source} anchor={anchor} /> : null}
-    <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(''); }}
-      title={message.role === 'user' ? 'Your message' : 'Message'}
+    <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(null); }}
+      title={message.role === 'user' ? say('conversation.yourMessage') : say('conversation.message')}
       description={messageStatusLabel(message.status) ?? undefined}
       focusTarget={() => explanation.isOpen() ? null : trigger.current}
-      trigger={<Button ref={trigger} label="Message actions" icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
+      trigger={<Button ref={trigger} label={say('conversation.messageActions')} icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
       {message.text ? <Text selectable>{message.text}</Text> : null}
       {source ? <SourceActions client={actions.client} source={source} explanation={explanation} copied={message.text} last={remove}
         onProviderChanged={actions.providerChanged}>{main}</SourceActions> : <><Row>{main}</Row>{remove ? <Row>{remove}</Row> : null}</>}
       {editing ? <>
-        <TextField label="Message text" value={text} onChangeText={setText} multiline editable={!actions.busy} maxLength={8192} />
-        <Row><Button label="Save message" disabled={actions.busy || !text.trim()} onPress={() => edit(false)} />
-          <Button label="Cancel edit" variant="quiet" disabled={actions.busy} onPress={() => { setEditing(false); setText(message.text); }} /></Row>
+        <TextField label={say('conversation.messageText')} value={text} onChangeText={setText} multiline editable={!actions.busy} maxLength={8192} />
+        <Row><Button label={say('conversation.saveMessage')} disabled={actions.busy || !text.trim()} onPress={() => edit(false)} />
+          <Button label={say('conversation.cancelEdit')} variant="quiet" disabled={actions.busy} onPress={() => { setEditing(false); setText(message.text); }} /></Row>
       </> : null}
-      {message.generationId && onTrace ? <Button label="Inspect execution" variant="secondary" onPress={() => { onTrace(); setOpen(false); }} /> : null}
-      {retryable ? <Button label="Retry response" disabled={actions.busy}
+      {message.generationId && onTrace ? <Button label={say('trace.open')} variant="secondary" onPress={() => { onTrace(); setOpen(false); }} /> : null}
+      {retryable ? <Button label={say('conversation.retryReply')} disabled={actions.busy}
         onPress={() => retryResponse({ actions, message, conversation })} /> : null}
-      {!source && message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
+      {!source && message.status === 'complete' ? <Text muted variant="caption">{say('conversation.needsAnalysis')}</Text> : null}
       <ActionFeedback actions={actions} origin={origin} />
-      {copyFailed ? <FailureNotice message="This message couldn’t be copied. Select its text above to copy it." /> : null}
+      {copyFailed ? <FailureNotice message={say('conversation.notCopied')} /> : null}
       {feedback ? <Text variant="caption" muted accessibilityLiveRegion="polite">{feedback}</Text> : null}
     </Dialog>
   </View>;

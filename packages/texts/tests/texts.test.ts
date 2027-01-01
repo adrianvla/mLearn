@@ -40,7 +40,7 @@ test('the generator refuses a plural that lacks a form its language needs, and t
   assert.match(problems({ 'knowledge.entries': { ...entries, few: 'x' } }, {})[0] ?? '', /has the form "few", which en does not use/);
 });
 test('the generator refuses a variable of an unknown type, a translation with other variables and one of an older text', () => {
-  assert.match(problems({ 'watch.at': 'At {time:clock}' }, {})[0] ?? '', /\{time:clock\} is no variable/);
+  assert.match(problems({ 'watch.at': 'At {time:oclock}' }, {})[0] ?? '', /\{time:oclock\} is no variable/);
   assert.match(problems({ 'watch.at': 'At {at:time}' }, { de: { 'watch.at': { text: 'Um {time:time}', en: 'At {at:time}' } } })[0] ?? '', /other variables/);
   assert.match(problems({ 'watch.at': 'At {at:time}' }, { de: { 'watch.at': { text: 'Um {at:time}', en: 'From {at:time}' } } })[0] ?? '', /changed since/);
   assert.match(keysOf({ 'knowledge.entries': entries }), /'knowledge\.entries': \{ readonly count: Values\['number'\] \}/);

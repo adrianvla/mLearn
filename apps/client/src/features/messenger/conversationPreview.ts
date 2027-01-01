@@ -1,33 +1,34 @@
 import { languageOption, type LanguageOption } from '../linguistic';
 import type { Contact, Conversation, ConversationContentStatus, ConversationPreview, PluginSummary } from '@mlearn/contracts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 
 // A reply that did not complete names what happened in plain words, never the stored status.
-const unfinished: Record<Exclude<ConversationContentStatus, 'complete'>, string> = {
-  pending: 'Replying…',
-  partial: 'Replying…',
-  failed: 'Reply didn’t finish',
-  cancelled: 'Reply stopped',
-  interrupted: 'Reply interrupted',
-  invalidated: 'Reply out of date',
-  deleted: 'Message deleted',
+const unfinished: Record<Exclude<ConversationContentStatus, 'complete'>, Phrase> = {
+  pending: text('conversation.replying'),
+  partial: text('conversation.replying'),
+  failed: text('conversation.notFinished'),
+  cancelled: text('conversation.replyStopped'),
+  interrupted: text('conversation.replyInterrupted'),
+  invalidated: text('conversation.replyOutdated'),
+  deleted: text('conversation.deleted'),
 };
 
-export function messageStatusLabel(status: ConversationContentStatus): string | null {
+export function messageStatusLabel(status: ConversationContentStatus): Phrase | null {
   return status === 'complete' ? null : unfinished[status];
 }
 
-export function conversationPreviewText(preview: ConversationPreview): string {
-  if (preview.status === 'complete') return preview.text;
-  return `${unfinished[preview.status]}${preview.text ? ` \u00b7 ${preview.text}` : ''}`;
+export function conversationPreviewText({ status, text: reply }: ConversationPreview): Said {
+  if (status === 'complete') return reply;
+  return reply ? text('conversation.unfinished', { state: unfinished[status], reply }) : unfinished[status];
 }
 
 /** The name of someone in a conversation, never their id. A direct conversation carries the name of its one person. */
-export function personName(id: string, known: readonly Pick<Contact, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): string {
-  return known.find(person => person.id === id)?.name ?? (chat?.kind === 'direct' ? chat.title : 'Contact');
+export function personName(id: string, known: readonly Pick<Contact, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): Said {
+  return known.find(person => person.id === id)?.name ?? (chat?.kind === 'direct' ? chat.title : text('contact.one'));
 }
 
 /** The languages to choose from by name; a conversation keeps its place when its own language is gone. */
-export function languageOptions(languages: readonly PluginSummary[], kept?: string): LanguageOption[] {
-  return [...languages.map(language => languageOption(language, 'Unnamed language')),
-    ...(kept && !languages.some(language => language.id === kept) ? [{ value: kept, label: 'Language not installed', quotes: null }] : [])];
+export function languageOptions(languages: readonly PluginSummary[], kept?: string): LanguageOption<Said>[] {
+  return [...languages.map(language => languageOption(language, text('language.unnamed'))),
+    ...(kept && !languages.some(language => language.id === kept) ? [{ value: kept, label: text('language.notInstalled'), quotes: null }] : [])];
 }

@@ -12,6 +12,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MaterialProposalReview } from '../material';
 import { ProviderDialog } from '../provider';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { type Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { contextParts } from './answer';
 import type { Explanation } from './useExplanation';
@@ -23,7 +24,7 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   /** Null where this source cannot be explained, with the reason. */
   readonly explanation: Explanation | null;
   readonly tone?: 'content' | 'media';
-  readonly explanationDisabledReason?: string;
+  readonly explanationDisabledReason?: Said;
   readonly disabled?: boolean;
   /** Explain and Copy are icon buttons; Copy context and Propose Material join `menuActions` in one More menu. */
   readonly compact?: boolean;

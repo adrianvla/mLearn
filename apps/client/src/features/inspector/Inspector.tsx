@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { text } from '@mlearn/texts';
+import { text, type Said } from '@mlearn/texts';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import type { Help, OpenedAt } from '../meeting';
@@ -54,7 +54,7 @@ type InspectorProps = {
     onBeforeNavigate?: () => Promise<void>;
     /** The explanation took this panel's place, beside a source that stays in use, or gave it back. */
     onExplaining?: (explaining: boolean) => void;
-    readOnlySourceReason?: string;
+    readOnlySourceReason?: Said;
     /** The text provider was set up from here. */
     onProviderChanged?: () => void;
 };

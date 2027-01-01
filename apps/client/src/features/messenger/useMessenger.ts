@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { ConversationAnalysisBatch, Contact, ContactPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
 import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Said } from '@mlearn/texts';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
 import { failure, type Failure } from '../failure';
 import { openingLanguage } from '../linguistic';
 
 /** `refused` says what the runtime did not accept, when sending the same again cannot help. */
-type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
+type Action = { readonly origin: string; readonly refused?: Said; readonly run: () => Promise<void> };
 
 /** What this screen loads by itself. Each keeps its own failure until the same load succeeds. */
 export type Loaded = 'languages' | 'lists' | 'conversation' | 'people' | 'history';
@@ -78,7 +79,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       if (signal.aborted) return;
       const installed = value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
       setLanguages(installed); setStartLanguage(openingLanguage(value, installed)); settle('languages');
-    }).catch(cause => { if (!signal.aborted) settle('languages', failure(cause, 'Your languages couldn’t be loaded.')); });
+    }).catch(cause => { if (!signal.aborted) settle('languages', failure(cause, text('language.listLost'))); });
     return () => left.abort();
   }, [client, focused, languageAttempt, settle]);
   useEffect(() => {
@@ -93,7 +94,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         setChats(conversations.items); setChatNext(conversations.next);
         setPreviews(conversations.previews); setPictures(conversations.pictures);
         setListsReady(true); settle('lists');
-      }).catch(cause => { if (!signal.aborted) settle('lists', failure(cause, 'Your conversations couldn’t be loaded.')); });
+      }).catch(cause => { if (!signal.aborted) settle('lists', failure(cause, text('conversation.listLost'))); });
     return () => { left.abort(); ++listEpoch.current; };
   }, [client, listQuery, archived, listAttempt, settle]);
   useEffect(() => {
@@ -111,7 +112,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         if (scope.current !== owned) return;
         setConversation(chat); setMessages([...page.items].reverse()); setOlder(page.next);
         workingDraft.current = restored; savedDraft.current = restored; setDraftState(restored);
-      }).catch(cause => { if (scope.current === owned) settle('conversation', failure(cause, 'This conversation couldn’t be opened.')); })
+      }).catch(cause => { if (scope.current === owned) settle('conversation', failure(cause, text('conversation.notOpened'))); })
       .finally(() => { if (scope.current === owned) setPending(false); });
     return () => { if (scope.current === owned) scope.current++; };
   }, [client, id, focusSequence, openAttempt, settle]);
@@ -121,7 +122,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setParticipants([]);
     if (conversation) Promise.all(conversation.participants.map(personId => client.conversationContact(personId)))
       .then(value => { if (participantEpoch.current === owned) { setParticipants(value); settle('people'); } })
-      .catch(cause => { if (participantEpoch.current === owned) settle('people', failure(cause, 'People in this conversation couldn’t be loaded.')); });
+      .catch(cause => { if (participantEpoch.current === owned) settle('people', failure(cause, text('conversation.peopleLost'))); });
     return () => { if (participantEpoch.current === owned) participantEpoch.current++; };
   }, [client, id, participantIdentity, peopleAttempt, settle]);
   useEffect(() => {
@@ -133,7 +134,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     client.conversationMessages(id, null, historyQuery).then(page => {
       if (active && scope.current === owned) { setMessages([...page.items].reverse()); setOlder(page.next); settle('history'); }
     }).catch(cause => { if (active && scope.current === owned) settle('history', failure(cause, historyQuery
-      ? 'Messages matching this search couldn’t be loaded.' : 'These messages couldn’t be loaded.')); });
+      ? text('conversation.searchLost') : text('conversation.messagesLost'))); });
     return () => { active = false; };
     // Conversation loading has its own first page; searching explicitly replaces it.
   }, [client, id, historyQuery, historyAttempt, Boolean(conversation), settle]);
@@ -164,7 +165,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       },
       failed: cause => {
         if (scope.current !== owned) return;
-        setOrigin('composer'); setError(failure(cause, 'The reply’s progress couldn’t be read.'));
+        setOrigin('composer'); setError(failure(cause, text('conversation.progressLost')));
         setRetry({ origin: 'composer', run: async () => { setGenerationAttempt(value => value + 1); } });
       },
       recovered: () => { if (scope.current === owned) { setError(null); setRetry(null); } },
@@ -186,7 +187,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
             && message.contentRevision === analyzed.contentRevision && message.text === analyzed.text)))
           throw new Error('Native analysis does not match the visible messages.');
         setAnalysis(batch);
-      }).catch(cause => { if (active && scope.current === owned) setAnalysisError(failure(cause, 'Words in these messages couldn’t be analyzed.')); });
+      }).catch(cause => { if (active && scope.current === owned) setAnalysisError(failure(cause, text('conversation.analysisLost'))); });
     return () => { active = false; };
   }, [client, id, visibleIdentity, analysisAttempt, conversation?.packageId]);
 
@@ -236,7 +237,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   useEffect(() => {
     const stop = AppState.addEventListener('change', state => {
       if (state !== 'active') void saveOnBackground.current().catch(cause => {
-        setOrigin('composer'); setError(failure(cause, 'Your draft wasn’t saved.'));
+        setOrigin('composer'); setError(failure(cause, text('conversation.draftNotSaved')));
       });
     });
     return () => { stop.remove(); };
@@ -249,10 +250,10 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     catch (cause) {
       if (scope.current !== owned) return;
       if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
-        setError(failure(cause, 'No AI provider is set up.')); setNeedsProvider(true);
+        setError(failure(cause, text('provider.missing'))); setNeedsProvider(true);
       } else if (action.refused && cause instanceof RuntimeError && cause.code === 'invalid_conversation') {
         setError(failure(cause, action.refused));
-      } else { setError(failure(cause, 'This action didn’t finish.')); setRetry(action); }
+      } else { setError(failure(cause, text('action.notFinished'))); setRetry(action); }
     } finally {
       if (runningAction.current === owned) runningAction.current = null;
       if (scope.current === owned) setBusy(false);
@@ -399,7 +400,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       const owned = scope.current;
       void persistDraft().catch(cause => {
         if (scope.current !== owned) return;
-        setOrigin('composer'); setError(failure(cause, 'Your draft wasn’t saved.'));
+        setOrigin('composer'); setError(failure(cause, text('conversation.draftNotSaved')));
         setRetry({ origin: 'composer', run: persistDraft });
       });
     },

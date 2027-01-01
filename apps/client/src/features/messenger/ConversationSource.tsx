@@ -9,13 +9,14 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { LanguageScope, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
+import { text } from '@mlearn/texts';
 import { Inspector, type Inspection } from '../inspector';
 import { around, lookUpScene, reads, type MeetingRecorder } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
 
 type Original = Extract<Response, { type: 'conversation_material_source' }>;
-const readOnly = 'Captured original · open the current conversation to capture or explain again.';
+const readOnly = text('conversation.originalReadOnly');
 
 /** A captured revision is distinct from the editable current conversation. */
 export function ConversationSource({ client, meetings, materialId, proposalId, reviewSessionId, reviewEncounterId, onKnowledgeChanged }: {
@@ -59,7 +60,7 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
       if (active) setBatch(prepared);
     };
     void read().catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'The original message couldn’t be restored.'));
+      if (active) setError(failure(cause, text('conversation.originalLost')));
     }).finally(() => { if (active) setPending(false); });
     return () => { active = false; if (scope.current === owner) scope.current = null; };
   }, [client, materialId, proposalId, reviewSessionId, reviewEncounterId, reload]);
@@ -71,10 +72,10 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
   )) : '';
   return <>
     <LanguageScope packageId={original?.anchor.packageId}><Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setInspection(null); }}
-      title="Captured message" description={original
-        ? `${original.conversation.title} · original message revision ${original.message.revision}`
-        : 'Restoring the saved source revision.'}
-      trigger={<Button label="Captured source" variant="quiet" size="compact" onPress={() => setOpen(true)} />}>
+      title={text('conversation.capturedMessage')} description={original
+        ? text('conversation.originalOf', { conversation: original.conversation.title, revision: original.message.revision })
+        : text('conversation.restoringOriginal')}
+      trigger={<Button label={text('conversation.capturedSource')} variant="quiet" size="compact" onPress={() => setOpen(true)} />}>
       {selected ? <Text variant="heading" selectable>{selected}</Text> : null}
       {original ? <>
         <AnnotatedText variant="body" rawText={original.message.text} analysis={analyzed ?? null}
@@ -92,13 +93,13 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
           }} />
         <SourceActions client={client} source={original.anchor} explanation={null} explanationDisabledReason={readOnly} />
         {original.conversation.discarded ? <Text variant="caption" muted>
-          The temporary Thread was discarded. Its captured original remains available.
+          {text('conversation.threadDiscarded')}
         </Text> : null}
       </> : null}
-      {pending ? <Text accessibilityLiveRegion="polite">Preparing original message…</Text> : null}
+      {pending ? <Text accessibilityLiveRegion="polite">{text('conversation.preparingOriginal')}</Text> : null}
       {error ? <FailureNotice message={error.message} detail={error.detail}>
-        <Button label="Retry original source" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
-      <Button label="Close captured source" variant="secondary" onPress={() => { setOpen(false); setInspection(null); }} />
+        <Button label={text('conversation.retryOriginal')} variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
+      <Button label={text('conversation.closeOriginal')} variant="secondary" onPress={() => { setOpen(false); setInspection(null); }} />
     </Dialog></LanguageScope>
     {inspection && original ? <Inspector inspection={inspection} packageId={original.anchor.packageId}
       client={client} readOnlySourceReason={readOnly} onClose={() => setInspection(null)}

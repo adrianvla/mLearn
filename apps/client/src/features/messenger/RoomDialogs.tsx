@@ -13,6 +13,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { personName } from './conversationPreview';
 import { divider } from '@mlearn/ui/surface';
+import { text } from '@mlearn/texts';
 
 export function SceneDialog({ client, conversation }: { readonly client: RuntimeClient; readonly conversation: Conversation }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export function SceneDialog({ client, conversation }: { readonly client: Runtime
       const value = await client.conversationWorld(conversation.id);
       setWorld(value); setScenario(value.scenario); setProgress(String(value.progress));
       setCanon(value.canon.map(entry => ({ position: String(entry.position), text: entry.text })));
-    } catch (cause) { setError(failure(cause, 'The scene couldn’t be loaded.')); }
+    } catch (cause) { setError(failure(cause, text('scene.lost'))); }
     finally { setBusy(false); }
   }
   const numbers = canon.every(entry => /^\d{1,6}$/.test(entry.position)) && /^\d{1,6}$/.test(progress);
@@ -39,33 +40,33 @@ export function SceneDialog({ client, conversation }: { readonly client: Runtime
       canon: canon.filter(entry => entry.text.trim()).map(entry => ({ position: Number(entry.position), text: entry.text.trim() })) });
     setPending(command); setBusy(true); setError(null);
     try { setWorld(await client.saveConversationWorld(command)); setPending(null); }
-    catch (cause) { setError(failure(cause, 'The scene wasn’t saved.')); }
+    catch (cause) { setError(failure(cause, text('scene.notSaved'))); }
     finally { setBusy(false); }
   }
   return <Dialog open={open} onOpenChange={value => { if (busy) return; setOpen(value); setPending(null); if (value) void load(); }}
-    title="Scene and canon" trigger={<Button label="Scene and canon" variant="quiet" size="compact" />}>
-    <TextField label="Scene" placeholder="Where this happens and what people want" value={scenario} onChangeText={setScenario}
+    title={text('scene.title')} trigger={<Button label={text('scene.title')} variant="quiet" size="compact" />}>
+    <TextField label={text('scene.scene')} placeholder={text('scene.placeholder')} value={scenario} onChangeText={setScenario}
       multiline maxLength={2048} editable={!busy && !pending} />
-    <Text variant="caption">Source canon</Text>
+    <Text variant="caption">{text('scene.canon')}</Text>
     {canon.map((entry, index) => <Row key={index}>
-      <View style={styles.position}><TextField label={`Canon ${index + 1} point`} value={entry.position} keyboardType="number-pad"
+      <View style={styles.position}><TextField label={text('scene.canonPoint', { number: index + 1 })} value={entry.position} keyboardType="number-pad"
         onChangeText={value => setCanon(previous => previous.map((item, at) => at === index ? { ...item, position: value } : item))}
         maxLength={6} editable={!busy && !pending} /></View>
-      <View style={styles.grow}><TextField label={`Canon ${index + 1}`} value={entry.text} maxLength={600} editable={!busy && !pending}
+      <View style={styles.grow}><TextField label={text('scene.canonNumber', { number: index + 1 })} value={entry.text} maxLength={600} editable={!busy && !pending}
         onChangeText={value => setCanon(previous => previous.map((item, at) => at === index ? { ...item, text: value } : item))} /></View>
-      <Button label="Remove" accessibilityLabel={`Remove canon ${index + 1}`} variant="quiet" size="compact" disabled={busy || Boolean(pending)}
+      <Button label={text('action.remove')} accessibilityLabel={text('scene.removeCanon', { number: index + 1 })} variant="quiet" size="compact" disabled={busy || Boolean(pending)}
         onPress={() => setCanon(previous => previous.filter((_, at) => at !== index))} />
     </Row>)}
-    <Button label="Add canon" variant="quiet" size="compact" disabled={busy || Boolean(pending) || canon.length >= 16}
+    <Button label={text('scene.addCanon')} variant="quiet" size="compact" disabled={busy || Boolean(pending) || canon.length >= 16}
       onPress={() => setCanon(previous => [...previous, { position: progress, text: '' }])} />
-    <TextField label="Your progress point" value={progress} onChangeText={setProgress} keyboardType="number-pad" maxLength={6}
+    <TextField label={text('scene.progress')} value={progress} onChangeText={setProgress} keyboardType="number-pad" maxLength={6}
       editable={!busy && !pending} />
-    <Text variant="caption" muted>Canon after your progress stays hidden from everyone in this conversation.</Text>
-    {!numbers ? <Text variant="caption">Points are whole numbers.</Text> : null}
+    <Text variant="caption" muted>{text('scene.progressHelp')}</Text>
+    {!numbers ? <Text variant="caption">{text('scene.wholeNumbers')}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {!world ? <Button label="Retry" accessibilityLabel="Retry loading scene" variant="secondary" onPress={() => void load()} /> : null}
+      {!world ? <Button label={text('action.retry')} accessibilityLabel={text('scene.retry')} variant="secondary" onPress={() => void load()} /> : null}
     </FailureNotice> : null}
-    <Button label={pending ? 'Retry saving scene' : 'Save scene'} disabled={busy || !world || !numbers} onPress={() => void save()} />
+    <Button label={pending ? text('scene.retrySave') : text('scene.save')} disabled={busy || !world || !numbers} onPress={() => void save()} />
   </Dialog>;
 }
 
@@ -88,7 +89,7 @@ export function IntegrateDialog({ client, thread, messages, onIntegrated }: {
       const matching = page.items.filter(item => item.kind === 'room' && item.packageId === thread.packageId);
       setRooms(matching); setRoomId(matching[0]?.id ?? '');
       setChosen(new Set(complete.map(message => message.id)));
-    } catch (cause) { setError(failure(cause, 'Shared conversations couldn’t be loaded.')); }
+    } catch (cause) { setError(failure(cause, text('integrate.listLost'))); }
     finally { setBusy(false); }
   }
   async function integrate() {
@@ -98,15 +99,15 @@ export function IntegrateDialog({ client, thread, messages, onIntegrated }: {
       complete.filter(message => chosen.has(message.id)).map(message => ({ id: message.id, revision: message.revision })));
     setPending(command); setBusy(true); setError(null);
     try { const value = await client.integrateThread(command); setPending(null); setOpen(false); await onIntegrated(value); }
-    catch (cause) { setError(failure(cause, 'These messages weren’t added to the shared history.')); }
+    catch (cause) { setError(failure(cause, text('integrate.notAdded'))); }
     finally { setBusy(false); }
   }
   return <Dialog open={open} onOpenChange={value => { if (busy) return; setOpen(value); setPending(null); if (value) void load(); }}
-    title="Add to shared history" trigger={<Button label="Add to shared history" variant="quiet" size="compact" />}>
-    {rooms.length ? <Select label="Shared conversation" value={roomId} onValueChange={setRoomId} disabled={busy || Boolean(pending)}
+    title={text('integrate.title')} trigger={<Button label={text('integrate.title')} variant="quiet" size="compact" />}>
+    {rooms.length ? <Select label={text('integrate.conversation')} value={roomId} onValueChange={setRoomId} disabled={busy || Boolean(pending)}
       options={rooms.map(room => ({ value: room.id, label: room.title }))} />
-      : !busy && !error ? <Text muted>No shared conversation in this language yet.</Text> : null}
-    <Text variant="caption">Messages to add</Text>
+      : !busy && !error ? <Text muted>{text('integrate.none')}</Text> : null}
+    <Text variant="caption">{text('integrate.messages')}</Text>
     {complete.map(message => <Button key={message.id} label={message.text.slice(0, 120) || '—'} variant="secondary" size="compact"
       accessibilityState={{ selected: chosen.has(message.id) }} disabled={busy || Boolean(pending)}
       onPress={() => setChosen(previous => {
@@ -114,9 +115,9 @@ export function IntegrateDialog({ client, thread, messages, onIntegrated }: {
         if (next.has(message.id)) next.delete(message.id); else next.add(message.id);
         return next;
       })} />)}
-    <Text variant="caption" muted>Only people in both conversations will remember these messages.</Text>
+    <Text variant="caption" muted>{text('integrate.help')}</Text>
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
-    <Button label={pending ? 'Retry adding' : 'Add messages'} disabled={busy || !roomId || !chosen.size} onPress={() => void integrate()} />
+    <Button label={pending ? text('integrate.retry') : text('integrate.add')} disabled={busy || !roomId || !chosen.size} onPress={() => void integrate()} />
   </Dialog>;
 }
 
@@ -141,7 +142,7 @@ export function MemoryDialog({ client, conversation, people }: {
         page = await client.conversationMemory(conversation.id, personId, page.next);
       if (reading.current !== own) return;
       setItems(previous => [...previous ?? [], ...page.items]); setOlder(page.next);
-    } catch (cause) { if (reading.current === own) setError(failure(cause, 'This memory couldn’t be read.')); }
+    } catch (cause) { if (reading.current === own) setError(failure(cause, text('memory.lost'))); }
     finally { if (reading.current === own) setBusy(false); }
   }, [client, conversation.id, personId]);
   useEffect(() => {
@@ -149,20 +150,21 @@ export function MemoryDialog({ client, conversation, people }: {
     void read(null);
     return () => { reading.current = null; };
   }, [open, personId, read]);
-  const name = (id: string | null) => id ? personName(id, people, conversation) : 'Contact';
-  return <Dialog open={open} onOpenChange={setOpen} title="What people remember"
-    trigger={<Button label="What people remember" variant="quiet" size="compact" />}>
-    <Select label="Person" value={personId} onValueChange={setPersonId}
+  const name = (id: string | null) => id ? personName(id, people, conversation) : text('contact.one');
+  const saidBy = (message: ConversationMessage) => message.role === 'user' ? text('memory.you') : name(message.participantId);
+  return <Dialog open={open} onOpenChange={setOpen} title={text('memory.title')}
+    trigger={<Button label={text('memory.title')} variant="quiet" size="compact" />}>
+    <Select label={text('memory.person')} value={personId} onValueChange={setPersonId}
       options={conversation.participants.map(id => ({ value: id, label: name(id), quotes: null }))} />
-    {items === null && !error ? <Text accessibilityLiveRegion="polite">Reading…</Text> : null}
-    {items?.length === 0 ? <Text muted>Nothing here yet.</Text> : null}
+    {items === null && !error ? <Text accessibilityLiveRegion="polite">{text('memory.loading')}</Text> : null}
+    {items?.length === 0 ? <Text muted>{text('memory.none')}</Text> : null}
     {items?.map(message => <View key={message.id} style={styles.memory}>
-      <Text variant="caption" muted>{message.role === 'user' ? 'You' : name(message.participantId)}{message.integratedFrom ? ' · added from practice' : ''}</Text>
+      <Text variant="caption" muted>{message.integratedFrom ? text('memory.fromPractice', { person: saidBy(message) }) : saidBy(message)}</Text>
       <Text selectable>{message.text}</Text>
     </View>)}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      <Button label="Retry" accessibilityLabel="Retry reading memory" variant="secondary" onPress={() => void read(older)} />
-    </FailureNotice> : older !== null ? <Button label="Older messages" variant="quiet" size="compact" busy={busy} onPress={() => void read(older)} /> : null}
+      <Button label={text('action.retry')} accessibilityLabel={text('memory.retry')} variant="secondary" onPress={() => void read(older)} />
+    </FailureNotice> : older !== null ? <Button label={text('conversation.older')} variant="quiet" size="compact" busy={busy} onPress={() => void read(older)} /> : null}
   </Dialog>;
 }
 
