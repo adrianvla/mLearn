@@ -30,7 +30,7 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   if (width < 700) { await page.getByRole('combobox', { name: 'Settings section' }).click(); await page.getByRole('option', { name: 'Developer', exact: true }).click(); }
   else await page.getByRole('button', { name: 'Developer', exact: true }).click();
-  await expect(page.getByTestId('interface-texts')).toContainText(/Deutsch\s*\d+ of \d+ missing/);
+  await expect(page.getByTestId('interface-texts')).toContainText(/Deutsch\s*[\d,]+ of [\d,]+ missing/);
   await page.getByRole('switch', { name: 'Long test language', exact: true }).click();
   const long = page.getByRole('switch', { name: lengthened('Long test language'), exact: true });
   await expect(long).toBeChecked();
