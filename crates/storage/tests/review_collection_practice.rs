@@ -94,6 +94,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 vec![]
                             },
                             levels: vec![],
+                            common: mlearn_core::Commonness::default(),
                             extensions: BTreeMap::new(),
                         })
                         .collect(),
@@ -670,7 +671,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
         },
         limit: 4,
     };
-    let items = store.word_sync_candidates(&query).unwrap();
+    let items = store.word_sync_candidates(&query, &|_| None).unwrap();
     assert_eq!(
         items
             .iter()
@@ -748,7 +749,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
     );
     assert_eq!(
         store
-            .word_sync_candidates(&query)
+            .word_sync_candidates(&query, &|_| None)
             .unwrap()
             .iter()
             .map(|item| item.item_id.as_str())
@@ -781,34 +782,42 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
         filter: CollectionFilter::All { filters: vec![] },
         limit: 32,
     };
-    let items = store.word_sync_candidates(&query).unwrap();
+    let items = store.word_sync_candidates(&query, &|_| None).unwrap();
     assert_eq!(items.len(), 32);
     for limit in [0, 33] {
         assert!(
             store
-                .word_sync_candidates(&WordSyncQuery {
-                    limit,
-                    ..query.clone()
-                })
+                .word_sync_candidates(
+                    &WordSyncQuery {
+                        limit,
+                        ..query.clone()
+                    },
+                    &|_| None
+                )
                 .is_err()
         );
     }
     assert!(
         store
-            .word_sync_candidates(&WordSyncQuery {
-                ability: ability("unavailable"),
-                ..query.clone()
-            })
+            .word_sync_candidates(
+                &WordSyncQuery {
+                    ability: ability("unavailable"),
+                    ..query.clone()
+                },
+                &|_| None
+            )
             .is_err()
     );
     let mut stale = items.clone();
     stale[0].package_revision = "stale".into();
     let mut broadened = items.clone();
     broadened[0].abilities.push(ability("reading"));
-    let mut reordered = items.clone();
-    reordered.swap(0, 1);
-    // When a caller changes membership, revision, abilities or preparation order.
-    for selected in [vec![], items[..31].to_vec(), stale, broadened, reordered] {
+    let mut twice = items.clone();
+    twice[1] = twice[0].clone();
+    let mut unlisted = items.clone();
+    unlisted[0].item_id = "entry-999".into();
+    // When a caller changes membership, revision or abilities, or names a word twice.
+    for selected in [vec![], stale, broadened, twice, unlisted] {
         let start = ReviewStart {
             command_id: "uncharged-word-sync".into(),
             session_id: ReviewSessionId("uncharged".into()),
@@ -849,7 +858,7 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
-        let items = store.word_sync_candidates(&query).unwrap();
+        let items = store.word_sync_candidates(&query, &|_| None).unwrap();
         let plan: Vec<_> = items.iter().flat_map(admissions).collect();
         let mut session = store
             .review_start(
@@ -882,12 +891,15 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
         // When recall is reported, only the independent attempt measures this key.
         let done = finish(&mut store, &session, "recall");
         assert_eq!(
-            store.word_sync_candidates(&query).unwrap(),
+            store.word_sync_candidates(&query, &|_| None).unwrap(),
             if assisted { items.clone() } else { vec![] }
         );
         support::take_back(&mut store, &done, "undo");
         // Then Undo restores eligibility, not an independent second attempt.
-        assert_eq!(store.word_sync_candidates(&query).unwrap(), items);
+        assert_eq!(
+            store.word_sync_candidates(&query, &|_| None).unwrap(),
+            items
+        );
         // The answer is gone; what the learner said before it stays.
         let said = link("entry-000", "meaning");
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
@@ -900,6 +912,56 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
         assert!(answer.undone);
         assert!(matches!(answer.what, EvidenceKind::Answered { helped, .. } if helped == assisted));
     }
+}
+
+#[test]
+fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    catalog(&mut store, 6);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    for (item, per_million, links) in [
+        (1, Some(50.0), 1),
+        (4, Some(900.0), 1),
+        (2, None, 9),
+        (3, None, 2),
+    ] {
+        let sql = "UPDATE listed_items SET per_million=?2,links=?3 WHERE item_id=?1";
+        db.execute(
+            sql,
+            rusqlite::params![format!("entry-00{item}"), per_million, links],
+        )
+        .unwrap();
+    }
+    let query = WordSyncQuery {
+        package_id: PACKAGE.into(),
+        ability: ability("meaning"),
+        filter: CollectionFilter::All { filters: vec![] },
+        limit: 8,
+    };
+    let order = |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<f64>>| -> Vec<String> {
+        let items = store.word_sync_candidates(&query, worth).unwrap();
+        store
+            .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
+            .unwrap();
+        items
+            .into_iter()
+            .map(|item| item.item_id[8..].to_owned())
+            .collect()
+    };
+    // Common first, then what has more links and meanings.
+    assert_eq!(order(&|_| None), ["4", "1", "2", "3", "0", "5"]);
+    // What the learner met comes before all that, and the brain decides among the others.
+    db.execute("INSERT INTO about VALUES('dot:entry-003',1)", [])
+        .unwrap();
+    let fifth = |words: &[mlearn_storage::SyncWord]| {
+        let each = words
+            .iter()
+            .map(|word| f64::from(u8::from(word.about.as_str() == "entry-005")));
+        Some(each.collect())
+    };
+    assert_eq!(order(&fifth), ["3", "5", "4", "1", "2", "0"]);
 }
 
 #[test]
@@ -917,9 +979,13 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         items.into_iter().map(|item| item.item_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.
-    let meaning = store.word_sync_candidates(&query("meaning", 2)).unwrap();
+    let meaning = store
+        .word_sync_candidates(&query("meaning", 2), &|_| None)
+        .unwrap();
     assert_eq!(ids(meaning), ["entry-001", "entry-003"]);
-    let reading = store.word_sync_candidates(&query("reading", 8)).unwrap();
+    let reading = store
+        .word_sync_candidates(&query("reading", 8), &|_| None)
+        .unwrap();
     assert_eq!(reading.len(), 5);
     // Practising a list goes past them, and ends after the last one that can be asked.
     let selection = all(&mut store, "list");

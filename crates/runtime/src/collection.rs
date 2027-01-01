@@ -9,7 +9,8 @@ use crate::{
 };
 use mlearn_core::{
     CollectionPreparationCommand, CollectionPreparationPhase, CollectionPreparationStatus,
-    Failure as Told, ItemListPage, ItemSummary, ListedItem, Response, Topic, package::LinksRequest,
+    Commonness, Failure as Told, ItemListPage, ItemSummary, ListedItem, Response, Topic,
+    package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -452,6 +453,10 @@ fn catalog_page(work: &LanguageWork, after: Option<String>) -> Result<ItemListPa
             unasked: listed.unasked,
             scopes: listed.scopes,
             levels: listed.levels,
+            common: Commonness {
+                per_million: item.per_million,
+                links: u32::try_from(item.links.len() + item.senses.len()).unwrap_or(u32::MAX),
+            },
             extensions: std::collections::BTreeMap::new(),
         })
     });
@@ -641,7 +646,7 @@ mod tests {
             assert!(
                 runtime
                     .store
-                    .word_sync_candidates(&query)
+                    .word_sync_candidates(&query, &|_| None)
                     .unwrap()
                     .is_empty()
             );

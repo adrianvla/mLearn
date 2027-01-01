@@ -127,7 +127,7 @@ impl Index {
             let is_share = |share: &f64| *share > 0.0 && *share <= 1.0;
             info.frequency = ability.frequency.filter(is_share);
         }
-        index.usual = usual(&index.links);
+        index.usual = usual(index.links.iter().filter_map(|info| info.frequency));
         for inference in &map.inferences {
             let to = index.id(&inference.to);
             let from = inference.from.iter().map(|link| index.id(link)).collect();
@@ -224,9 +224,9 @@ impl Index {
 }
 
 /// Frequencies lie many times apart, so the usual one is the middle of their logarithms.
-fn usual(links: &[Info]) -> Option<f64> {
+pub(crate) fn usual(frequencies: impl Iterator<Item = f64>) -> Option<f64> {
     let (mut sum, mut count) = (0.0, 0.0);
-    for share in links.iter().filter_map(|info| info.frequency) {
+    for share in frequencies {
         sum += ln(share);
         count += 1.0;
     }

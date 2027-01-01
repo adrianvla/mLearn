@@ -140,6 +140,7 @@ pub fn catalog(store: &mut ProfileStore) {
                     level: value.into(),
                 })
                 .collect(),
+            common: mlearn_core::Commonness::default(),
             extensions: BTreeMap::new(),
         })
         .collect();

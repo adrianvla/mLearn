@@ -14,15 +14,14 @@ use crate::{
     execution::{Failure, declined},
     guest_gate::GuestGate,
 };
-use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order};
+use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order, Unasked};
 use mlearn_core::{
     ChanceBasis, Environment, LearningLine, LearningPause, LearningPoint, LearningReport,
     LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{
-    BrainCache, Chosen, HistoryMark, OwnHistory, ProfileStore, SOLUTION_HELPS,
-};
+    BrainCache, Chosen, HistoryMark, OwnHistory, ProfileStore, SOLUTION_HELPS, SyncWord};
 use questions::{Askable, JustShown, Packages};
 use reading::{Reading, Source};
 use std::{
@@ -102,6 +101,26 @@ impl Behind {
             definitions: 0,
             others: 0,
             since: Instant::now(),
+        }
+    }
+}
+
+/// What a choice may cost.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Effort {
+    /// What is known already. Home asks like this.
+    Glance,
+    /// Everything is looked at before nothing helps, and what was just saved is waited for.
+    Look,
+    /// The same once the time for waiting is over.
+    Settle,
+}
+
+impl Effort {
+    const fn looks(self) -> bool {
+        match self {
+            Self::Look | Self::Settle => true,
+            Self::Glance => false,
         }
     }
 }
@@ -857,17 +876,19 @@ impl Learner {
         let until = Instant::now() + PATIENCE;
         loop {
             self.catch_up(&store)?;
-            let chosen = self.take(&store, packages, language, now, seed, true)?;
+            let chosen = self.take(&store, packages, language, now, seed, Effort::Look)?;
             if let Some(chosen) = chosen {
                 return Ok(chosen);
             }
             self.problem()?;
-            self.wait_a_step(until).ok_or_else(getting_ready)?;
+            if self.wait_a_step(until).is_none() {
+                let chosen = self.take(&store, packages, language, now, seed, Effort::Settle)?;
+                return chosen.ok_or_else(getting_ready);
+            }
         }
     }
 
-    /// Nothing: the worker knows more in a moment. Only who `may_look` spends the time to look at
-    /// everything before the answer is that nothing helps.
+    /// Nothing: the worker knows more in a moment.
     fn take(
         &self,
         store: &ProfileStore,
@@ -875,7 +896,7 @@ impl Learner {
         language: Option<&str>,
         now: i64,
         seed: u64,
-        may_look: bool,
+        effort: Effort,
     ) -> Result<Option<Chosen>, Failure> {
         let mut askable = self.askable();
         let mark = store.candidate_mark().map_err(declined)?;
@@ -904,7 +925,7 @@ impl Learner {
                     wider = Some(spare.clone());
                 } else if !is_whole && first.len() < askable.all.len() {
                     is_whole = true;
-                    if may_look {
+                    if effort.looks() {
                         wider = Some((0..askable.all.len()).collect());
                     } else if !self.has_looked(now) {
                         return Ok(None);
@@ -928,7 +949,7 @@ impl Learner {
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
                 // Only Review says why it ends.
-                let end = if may_look {
+                let end = if effort.looks() {
                     self.end(&askable, language, now)
                 } else {
                     Some(ReviewEnd::NothingHelps)
@@ -939,6 +960,11 @@ impl Learner {
                 let releases = releases.collect();
                 return Ok(Some(chosen(choice, None, end, Vec::new(), releases)));
             };
+            // A word that was saved a moment ago is still being read, and comes before a second try.
+            let is_shown = !given_away(&probes, &choice).is_empty();
+            if effort == Effort::Look && is_behind && is_shown {
+                return Ok(None);
+            }
             let question = askable.question(places[first].0);
             let subject = askable.all[places[first].0].0.clone();
             let links: Vec<_> = choice
@@ -1005,7 +1031,7 @@ impl Learner {
             return Ok(false);
         }
         let packages = held(&self.0.work).packages.clone();
-        let Some(chosen) = self.take(&store, &packages, language, now, 0, false)? else {
+        let Some(chosen) = self.take(&store, &packages, language, now, 0, Effort::Glance)? else {
             self.problem()?;
             return Err(getting_ready());
         };
@@ -1049,6 +1075,18 @@ impl Learner {
 
     /// Nothing while the brain is getting ready, also about a link that it only hears of with what
     /// was just said: until the next one is there, it would give the reason from before.
+    /// What an answer about each of these words is worth. Nothing: the brain is not there yet.
+    pub fn worth_asking(&self, words: &[SyncWord], now: i64) -> Option<Vec<f64>> {
+        let mind = self.mind();
+        let words = words.iter().map(|word| Unasked {
+            link: word.link.clone(),
+            about: word.about.clone(),
+            frequency: word.per_million.map(|times| times / 1_000_000.0),
+        });
+        let words: Vec<_> = words.collect();
+        Some(mind.as_ref()?.brain.worth_asking(&words, now))
+    }
+
     pub fn chances(
         &self,
         query: &LinkChanceQuery,

@@ -108,7 +108,7 @@ CREATE TABLE item_lists(
 CREATE TABLE listed_items(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
             document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
-            item_kind TEXT NOT NULL,
+            item_kind TEXT NOT NULL,per_million REAL,links INTEGER NOT NULL,
             PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
             FOREIGN KEY(package_id) REFERENCES item_lists(package_id) ON DELETE CASCADE);
 CREATE TABLE listed_abilities(

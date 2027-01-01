@@ -322,6 +322,7 @@ fn main() {
         AssessmentProgress::decl(),
         AssessmentResult::decl(),
         CollectionLevelMembership::decl(),
+        Commonness::decl(),
         ListedItem::decl(),
         CollectionList::decl(),
         CollectionSort::decl(),

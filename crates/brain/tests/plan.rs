@@ -267,6 +267,27 @@ fn a_word_alone_is_not_asked_again_at_once_and_one_that_never_comes_is_let_go() 
     assert!(sitting(&device, &["w1", "w2"], START + 2 * DAY).is_some());
 }
 
+/// Word Sync goes through words nobody was asked about, most of them in no map.
+#[test]
+fn an_unasked_word_is_worth_more_the_more_often_it_comes_up() {
+    let device = studied(12);
+    let word = |name: &str, frequency| mlearn_brain::Unasked {
+        link: link(&format!("{name}/read>m")),
+        about: Dot::parse(name).unwrap(),
+        frequency,
+    };
+    let now = START + 13 * DAY;
+    let worth = |words: &[mlearn_brain::Unasked]| device.brain().worth_asking(words, now);
+    let common = worth(&[
+        word("new1", Some(1e-6)),
+        word("new2", Some(1e-3)),
+        word("new3", Some(1e-4)),
+    ]);
+    assert!(common[1] > common[2] && common[2] > common[0], "{common:?}");
+    let unknown = worth(&[word("new1", None), word("new2", None)]);
+    assert!(unknown[0] > 0.0 && unknown[0] == unknown[1], "{unknown:?}");
+}
+
 /// Seconds after the solution the curve sees nothing to gain. Whether the word comes back must not
 /// hang on how fast the others were answered.
 #[test]
