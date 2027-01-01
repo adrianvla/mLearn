@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { Candidate, Item } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { Button } from '@mlearn/ui/button';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Text } from '@mlearn/ui/text';
@@ -32,14 +33,14 @@ export function Alternatives({ client, packageId, packageRevision, words, curren
                 if (!active) return;
                 setFound(items => [...items, { index, item }]);
             }
-        })().catch((cause: unknown) => { if (active) setError(failure(cause, 'The other entries couldn’t be loaded.')); });
+        })().catch((cause: unknown) => { if (active) setError(failure(cause, text('inspector.alternativesLost'))); });
         return () => { active = false; };
     }, [client, packageId, packageRevision, words, current, reload]);
     return <View testID="inspector-alternatives">
         {found.map(({ index, item }) => <Button key={index} variant="option" surface="media" disabled={disabled}
             label={[title(item), meaningLine(meaning(item))].filter(Boolean).join(' · ')} onPress={() => onChoose(index)} />)}
         {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-            <Button label="Retry" accessibilityLabel="Retry alternatives" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
-        </FailureNotice> : found.length < words.length - 1 ? <Text tone="media" muted variant="caption" accessibilityLiveRegion="polite">Loading…</Text> : null}
+            <Button label={text('action.retry')} accessibilityLabel={text('inspector.retryAlternatives')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+        </FailureNotice> : found.length < words.length - 1 ? <Text tone="media" muted variant="caption" accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
     </View>;
 }

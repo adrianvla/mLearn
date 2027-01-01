@@ -5,8 +5,10 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text as say } from '@mlearn/texts';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
+import type { Said } from '@mlearn/texts';
 import { speakText } from './speakText';
 
 type State =
@@ -17,13 +19,13 @@ type State =
     | { readonly kind: 'no_playback' }
     | { readonly kind: 'failed'; readonly failure: Failure };
 
-const pronunciation = { play: 'Play pronunciation', stop: 'Stop pronunciation', preparing: 'Preparing pronunciation…' };
+const pronunciation = { play: say('pronunciation.play'), stop: say('pronunciation.stop'), preparing: say('pronunciation.preparing') };
 
 export function PronunciationPlayback({ client, speech, text, disabled = false, labels = pronunciation, tone = 'media', recessive = false, onOpenVoiceSettings }: {
     readonly client: RuntimeClient;
     /** The surface it sits on: the Inspector's media panel, or a content page such as Review or a message. */
     readonly tone?: 'content' | 'media';
-    readonly labels?: { readonly play: string; readonly stop: string; readonly preparing: string };
+    readonly labels?: { readonly play: Said; readonly stop: Said; readonly preparing: Said };
     readonly speech: SpeechHost | undefined;
     readonly text: string;
     readonly disabled?: boolean;
@@ -43,10 +45,10 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
         if (signal.aborted) return;
         if (cause) setState(cause instanceof RuntimeError && cause.code === 'speech_unavailable'
             ? { kind: 'no_voice' }
-            : { kind: 'failed', failure: failure(cause, 'The pronunciation couldn’t be played.') });
+            : { kind: 'failed', failure: failure(cause, say('pronunciation.notPlayed')) });
         // A rejected or broken element never reached the speaker; do not imply it did.
         else setState(heard ? { kind: 'idle' }
-            : { kind: 'failed', failure: { message: 'The pronunciation couldn’t be played.', detail: null } });
+            : { kind: 'failed', failure: { message: say('pronunciation.notPlayed'), detail: null } });
     }
     function stop() {
         speaking.current?.abort();
@@ -61,12 +63,12 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
             onPress={() => playing ? stop() : void play()} />
         {state.kind === 'preparing' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{labels.preparing}</Text> : null}
         {state.kind === 'no_voice' ? <View style={styles.notice} testID="pronunciation-no-voice">
-            <Text tone={tone} variant="caption">Set up a voice in Settings</Text>
-            <Button label="Voice settings" size="compact" variant={action} onPress={onOpenVoiceSettings} />
+            <Text tone={tone} variant="caption">{say('pronunciation.needsVoice')}</Text>
+            <Button label={say('settings.voice')} size="compact" variant={action} onPress={onOpenVoiceSettings} />
         </View> : null}
-        {state.kind === 'no_playback' ? <Text tone={tone} variant="caption" testID="pronunciation-no-playback">Audio playback isn’t available on this device</Text> : null}
+        {state.kind === 'no_playback' ? <Text tone={tone} variant="caption" testID="pronunciation-no-playback">{say('pronunciation.noPlayback')}</Text> : null}
         {state.kind === 'failed' ? <FailureNotice tone={tone} message={state.failure.message} detail={state.failure.detail}>
-            <Button label="Retry pronunciation" size="compact" variant={action} onPress={() => void play()} />
+            <Button label={say('pronunciation.retry')} size="compact" variant={action} onPress={() => void play()} />
         </FailureNotice> : null}
     </>;
 }

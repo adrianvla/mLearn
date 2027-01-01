@@ -4,6 +4,7 @@ import type { KnowledgeState, KnownItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Badge } from '@mlearn/ui/badge';
 import { Explained } from '@mlearn/ui/explained';
+import { text } from '@mlearn/texts';
 import { chanceLine, useLearnerRead } from '../learner';
 import { knowledgeState } from './knowledgeState';
 import { metItem, title } from './word';
@@ -32,9 +33,9 @@ export function StateLabel({ client, word, link, state }: {
             chance.through.some(from => other.links.some(value => from.startsWith(`${value.link}>`))));
         return { value: chanceLine(chance, Date.now(), names.slice(0, 2).map(({ item: other }) => title(other))), ready: true };
     }, [client, word, link, asked]);
-    const { value, problem } = useLearnerRead(client, read, 'The reason couldn’t be loaded. Ask again.');
+    const { value, problem } = useLearnerRead(client, read, text('chance.lost'));
     const label = knowledgeState(state);
-    return label ? <Explained name={`${label.label}: why`} why={problem?.message ?? value ?? 'Getting ready…'} onAsk={() => setAsked(times => times + 1)}>
+    return label ? <Explained name={text('state.why', { state: label.label })} why={problem?.message ?? value ?? text('state.gettingReady')} onAsk={() => setAsked(times => times + 1)}>
         <View testID="knowledge-state"><Badge label={label.label} state={label.tone} variant="label" tone="media" /></View>
     </Explained> : null;
 }
