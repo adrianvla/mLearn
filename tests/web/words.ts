@@ -23,7 +23,7 @@ export function mainLink(known: KnownItem, ability: string): string {
 }
 
 export function testedLink(encounter: ReviewEncounter | null | undefined) {
-  const target = encounter?.targets.find(value => value.ability);
+  const target = encounter?.parts.find(value => value.ability);
   if (!target?.ability) throw new Error('The encounter tests no ability');
   return { link: target.link, ability: target.ability };
 }

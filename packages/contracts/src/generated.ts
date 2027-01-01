@@ -464,7 +464,7 @@ export type AttemptQuality = "missed" | "struggled" | "fluent";
 
 export type ReviewDirection = "written" | "focused" | "audio";
 
-export type ReviewTarget = { id: string, label: string, mnemonic: string | null,
+export type AskedPart = { id: string, label: string, mnemonic: string | null,
 /**
  * What this part tests, and the ability that link stands for, if it stands for one.
  */
@@ -480,7 +480,7 @@ cueWriting?: WritingTag, answer: string,
 /**
  * The parts of the answer in a named writing. The rest, such as a meaning, claims none.
  */
-answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
+answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
 
 export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, probes: Array<ReviewProbe>, };
 
@@ -546,7 +546,7 @@ export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" 
 
 export type ReviewConditions = { revealed: boolean, timesShown: number, scaffolds: Array<ScaffoldKind>, delivery: ReviewDelivery, };
 
-export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
+export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
  * every reply and never stored with the card.
@@ -567,7 +567,7 @@ export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode:
 
 export type ReviewMutation = { commandId: string, sessionId: ReviewSessionId, expectedRevision: number, };
 
-export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, way: Way, easy: boolean, };
+export type ReviewGrade = { partId: string, quality: AttemptQuality | null, way: Way, easy: boolean, };
 
 export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<ReviewGrade>, captureId?: ReviewCaptureId,
 /**

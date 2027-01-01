@@ -101,12 +101,12 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
         <Text variant="caption" muted>Cue</Text><Text selectable writing={probe.cueWriting}>{probe.cue}</Text>
         <Text variant="caption" muted>Expected answer</Text><Text selectable written={probe.answerWriting}>{probe.answer}</Text>
         <Text variant="caption" muted>Recall targets</Text>
-        {probe.targets.map(target => <Text key={target.id} selectable>{target.label}
-          {!target.ability ? ' · no Knowledge measurement' : ''}</Text>)}
+        {probe.parts.map(part => <Text key={part.id} selectable>{part.label}
+          {!part.ability ? ' · no Knowledge measurement' : ''}</Text>)}
         {assessmentDetails ? <>
           <Text variant="caption" muted>Package contract {probe.contractVersion}</Text>
-          {probe.targets.map(target => target.ability ? <Text key={target.id} variant="caption" muted selectable>
-            {target.label} · {target.link}
+          {probe.parts.map(part => part.ability ? <Text key={part.id} variant="caption" muted selectable>
+            {part.label} · {part.link}
           </Text> : null)}
           <Text variant="caption" muted selectable>Supplied information: {probe.givenAway.length
             ? probe.givenAway.join('; ') : 'none'}</Text>

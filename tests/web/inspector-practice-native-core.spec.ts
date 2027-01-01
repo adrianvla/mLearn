@@ -83,7 +83,7 @@ test('Inspector Practice retries its exact canonical admission with honest help 
     expect(session.encounter?.source?.sourceId).toBe(document.source.id);
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link, ability } = testedLink(session.encounter);
-    expect(session.encounter?.targets).toHaveLength(1);
+    expect(session.encounter?.parts).toHaveLength(1);
     expect(ability).toBe('org.mlearn.english:meaning');
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toHaveLength(0);
     await backend.crashRestart();

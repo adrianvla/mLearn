@@ -111,7 +111,7 @@ fn releases(admission: &ReviewAdmission) -> Releases {
 /// otherwise the learner's own rating. Who corrects a slip, such as a typing mistake, knows better.
 fn verdict(
     encounter: &ReviewEncounter,
-    target: &ReviewTarget,
+    asked: &AskedPart,
     grade: &ReviewGrade,
     correcting: bool,
 ) -> Result<(Got, Judge), StorageError> {
@@ -130,7 +130,7 @@ fn verdict(
     }
     let mut parts = capture.feedback.iter().flat_map(|result| &result.parts);
     let part = parts
-        .find(|part| part.id == target.id)
+        .find(|part| part.id == asked.id)
         .ok_or_else(|| StorageError::Invalid("Missing captured validation row".into()))?;
     Ok((part.got, Judge::Check))
 }
@@ -146,9 +146,9 @@ fn how(grade: &ReviewGrade) -> How {
     }
 }
 
-fn need(target: &ReviewTarget) -> Need {
+fn need(part: &AskedPart) -> Need {
     Need::Link(LinkUse {
-        of: target.link.clone(),
+        of: part.link.clone(),
         number: None,
     })
 }
@@ -174,16 +174,16 @@ fn judged(
     response: &ReviewResponse,
     correcting: bool,
 ) -> Result<Vec<Judged>, StorageError> {
-    let targets = encounter.targets.iter();
-    targets
-        .map(|target| {
+    let parts = encounter.parts.iter();
+    parts
+        .map(|part| {
             let mut grades = response.grades.iter();
             let grade = grades
-                .find(|grade| grade.target_id == target.id)
-                .ok_or_else(|| StorageError::Invalid("Missing Review target grade".into()))?;
-            let (got, judge) = verdict(encounter, target, grade, correcting)?;
+                .find(|grade| grade.part_id == part.id)
+                .ok_or_else(|| StorageError::Invalid("Missing grade of an asked part".into()))?;
+            let (got, judge) = verdict(encounter, part, grade, correcting)?;
             Ok(Judged {
-                need: need(target),
+                need: need(part),
                 got,
                 judge,
                 how: how(grade),
@@ -229,9 +229,9 @@ fn scaffolds(
         | ScaffoldKind::Newer(_) => Share::Part,
     };
     let gives = |kind: &ScaffoldKind| {
-        let targets = encounter.targets.iter().map(|target| &target.link);
+        let links = encounter.parts.iter().map(|part| &part.link);
         let given = given.filter(|_| *kind == ScaffoldKind::SolutionBefore);
-        let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
+        let helped = links.filter(|link| given.is_none_or(|given| given.contains(link)));
         helped.map(|link| (link.clone(), share(kind))).collect()
     };
     kinds
@@ -318,8 +318,8 @@ impl Writing<'_> {
         let shown = match admission.task {
             Some(task) => task.solution_gives_away,
             None => {
-                let targets = admission.probe.targets.into_iter();
-                targets.map(|target| target.link).collect()
+                let parts = admission.probe.parts.into_iter();
+                parts.map(|part| part.link).collect()
             }
         };
         let links = shown.into_iter().chain(admission.probe.given_away);

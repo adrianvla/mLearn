@@ -23,7 +23,7 @@ struct Tested<'a> {
 }
 
 fn link(question: &Asked) -> Option<&LinkEnd> {
-    question.probe.targets.first().map(|target| &target.link)
+    question.probe.parts.first().map(|part| &part.link)
 }
 
 type Alike = BTreeMap<LinkEnd, Vec<LinkEnd>>;
@@ -98,15 +98,11 @@ impl Questions<'_> {
             front.into_iter().collect::<Vec<_>>()
         };
         let seen = |question: &Asked| {
-            let mut targets = question
-                .probe
-                .targets
-                .iter()
-                .map(|target| target.link.clone());
+            let mut parts = question.probe.parts.iter().map(|part| part.link.clone());
             let mut gives = BTreeMap::new();
             // The sentence around a word gives a part of its meaning away.
             let is_more = |line: &&str| !says(phrase, line) && !says(sound, line);
-            if let Some(asked) = targets.next()
+            if let Some(asked) = parts.next()
                 && texts.iter().any(is_more)
             {
                 let alike = self.alike.get(&asked).cloned().unwrap_or(vec![asked]);
@@ -114,7 +110,7 @@ impl Questions<'_> {
             }
             // How it sounds stands beside it, so whatever else the word asks for is given.
             if sound != phrase && shows(sound) {
-                gives.extend(targets.map(|link| (link, Share::All)));
+                gives.extend(parts.map(|link| (link, Share::All)));
             }
             help(gives)
         };

@@ -16,7 +16,7 @@ fn validate(response: &ReviewResponse, encounter: &ReviewEncounter) -> Result<()
     }
     if response.encounter_id != encounter.id
         || !encounter.conditions.revealed
-        || response.grades.len() != encounter.targets.len()
+        || response.grades.len() != encounter.parts.len()
     {
         return Err(StorageError::Invalid(
             "Reveal and rate each Review target exactly once".into(),
@@ -24,11 +24,11 @@ fn validate(response: &ReviewResponse, encounter: &ReviewEncounter) -> Result<()
     }
     let mut ids = std::collections::HashSet::new();
     for grade in &response.grades {
-        if !ids.insert(&grade.target_id)
+        if !ids.insert(&grade.part_id)
             || !encounter
-                .targets
+                .parts
                 .iter()
-                .any(|target| target.id == grade.target_id)
+                .any(|part| part.id == grade.part_id)
             || (grade.easy && grade.quality != Some(AttemptQuality::Fluent))
         {
             return Err(StorageError::Invalid(

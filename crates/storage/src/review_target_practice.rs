@@ -116,7 +116,7 @@ pub(crate) fn admit(
                 "Canonical Practice admission changed its origin".into(),
             ));
         }
-        for row in &admission.probe.targets {
+        for row in &admission.probe.parts {
             let ability = row.ability.as_deref().ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;

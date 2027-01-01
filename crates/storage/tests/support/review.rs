@@ -107,15 +107,15 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
             direction: ReviewDirection::Written,
             cue: command.into(),
             answer: "answer".into(),
-            targets: vec![
-                ReviewTarget {
+            parts: vec![
+                AskedPart {
                     id: "meaning".into(),
                     label: "Meaning".into(),
                     mnemonic: None,
                     link: tested(target, "meaning"),
                     ability: Some("meaning".into()),
                 },
-                ReviewTarget {
+                AskedPart {
                     id: "reading".into(),
                     label: "Reading".into(),
                     mnemonic: None,
@@ -232,10 +232,10 @@ pub fn response(session: &ReviewSession, quality: Option<AttemptQuality>) -> Rev
             .encounter
             .as_ref()
             .unwrap()
-            .targets
+            .parts
             .iter()
             .map(|t| ReviewGrade {
-                target_id: t.id.clone(),
+                part_id: t.id.clone(),
                 quality,
                 way: history::Way::Remembered,
                 easy: false,

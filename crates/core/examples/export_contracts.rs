@@ -139,7 +139,7 @@ fn main() {
         ReviewCaptureId::decl(),
         AttemptQuality::decl(),
         ReviewDirection::decl(),
-        ReviewTarget::decl(),
+        AskedPart::decl(),
         Written::decl(),
         ReviewProbe::decl(),
         AuthoredPracticePreview::decl(),

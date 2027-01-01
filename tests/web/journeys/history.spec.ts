@@ -24,7 +24,7 @@ function history(profile: string): (Event & { readonly id: string })[] {
 const kinds = (profile: string, k: string) => history(profile).filter(event => event.k === k);
 /** The first link a card asks about. */
 function asked(encounter: ReviewEncounter | null | undefined): string {
-  const link = encounter?.targets[0]?.link;
+  const link = encounter?.parts[0]?.link;
   if (!link) throw new Error('No card is open');
   return link;
 }

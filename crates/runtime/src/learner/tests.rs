@@ -178,8 +178,8 @@ impl<'a> Review<'a> {
     }
 
     fn links(&self) -> Vec<LinkEnd> {
-        let targets = self.session["encounter"]["targets"].as_array().unwrap();
-        let links = targets
+        let parts = self.session["encounter"]["parts"].as_array().unwrap();
+        let links = parts
             .iter()
             .map(|target| target["link"].as_str().unwrap());
         links.map(|link| LinkEnd::parse(link).unwrap()).collect()
@@ -187,8 +187,8 @@ impl<'a> Review<'a> {
 
     fn grade(&mut self, kind: &str, quality: &str) {
         let encounter = self.session["encounter"].clone();
-        let grades = encounter["targets"].as_array().unwrap().iter().map(|target| {
-            json!({"targetId": target["id"], "quality": quality, "way": "remembered", "easy": false})
+        let grades = encounter["parts"].as_array().unwrap().iter().map(|target| {
+            json!({"partId": target["id"], "quality": quality, "way": "remembered", "easy": false})
         });
         let response =
             json!({"encounterId": encounter["id"], "grades": grades.collect::<Vec<_>>()});
@@ -798,8 +798,8 @@ fn a_solution_was_shown_whether_or_not_an_answer_followed() {
         let encounter = review.session["encounter"]["id"].clone();
         review.send("reveal", json!({"encounterId": encounter}));
         if is_passed_over {
-            let target = &review.session["encounter"]["targets"][0]["id"];
-            let grades = json!([{"targetId": target, "quality": null, "way": "remembered", "easy": false}]);
+            let target = &review.session["encounter"]["parts"][0]["id"];
+            let grades = json!([{"partId": target, "quality": null, "way": "remembered", "easy": false}]);
             review.send(
                 "submit",
                 json!({"response": {"encounterId": encounter, "grades": grades}}),
@@ -935,7 +935,7 @@ fn review_offers_the_questions_that_a_package_checks_itself() {
     review.send("reveal", json!({"encounterId": id}));
     let capture = review.session["encounter"]["capture"].clone();
     assert_eq!(capture["feedback"]["parts"][0]["got"], "wrong");
-    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "fluent",
+    let grade = json!({"partId": encounter["parts"][0]["id"], "quality": "fluent",
         "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": capture["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));
@@ -1432,7 +1432,7 @@ fn a_wrong_option_is_saved_with_its_link_and_shows_as_a_possible_mix_up() {
     review.send("reveal", json!({"encounterId": id}));
     let shown = review.session["encounter"].clone();
     assert!(!shown.to_string().contains(&boat.to_string()));
-    let grade = json!({"targetId": encounter["targets"][0]["id"], "quality": "missed",
+    let grade = json!({"partId": encounter["parts"][0]["id"], "quality": "missed",
         "way": "remembered", "easy": false});
     let response = json!({"encounterId": id, "captureId": shown["capture"]["id"], "grades": [grade]});
     review.send("submit", json!({"response": response}));

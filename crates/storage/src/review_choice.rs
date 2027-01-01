@@ -141,13 +141,13 @@ impl ProfileStore {
              WHERE r.link=?1 AND r.got='wrong' AND a.environment=?2)",
         )?;
         let review = serde_json::to_value(Environment::Review)?;
-        for target in &encounter.targets {
+        for part in &encounter.parts {
             let missed = response.grades.iter().any(|grade| {
-                grade.target_id == target.id && grade.quality == Some(AttemptQuality::Missed)
+                grade.part_id == part.id && grade.quality == Some(AttemptQuality::Missed)
             });
-            let link = self.names.links.same(&target.link).to_string();
+            let link = self.names.links.same(&part.link).to_string();
             if missed && before.query_row(params![link, review.as_str()], |row| row.get(0))? {
-                return Ok(Some(target.link.clone()));
+                return Ok(Some(part.link.clone()));
             }
         }
         Ok(None)

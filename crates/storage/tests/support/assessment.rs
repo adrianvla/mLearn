@@ -195,7 +195,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: "row".into(),
                         label: "Meaning".into(),
                         mnemonic: None,

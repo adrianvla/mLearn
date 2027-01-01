@@ -46,10 +46,10 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         item.package_revision = "revision-one".into();
         item.source = saved.content.source.clone();
         item.item = Some(id.clone());
-        item.probe.targets.truncate(1);
-        item.probe.targets[0].link = links::link(&id, "meaning");
-        item.probe.targets[0].ability = Some(capability.clone());
-        item.meant = vec![review::meant(PACKAGE, &item.probe.targets[0].link)];
+        item.probe.parts.truncate(1);
+        item.probe.parts[0].link = links::link(&id, "meaning");
+        item.probe.parts[0].ability = Some(capability.clone());
+        item.meant = vec![review::meant(PACKAGE, &item.probe.parts[0].link)];
         let s = review::start(
             &mut store,
             &id,
@@ -111,9 +111,9 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
         ("elsewhere", "another.language", "meaning"),
     ] {
         let mut item = review::admission_for(&mut store, entry, entry);
-        item.probe.targets.truncate(1);
-        item.probe.targets[0].link = links::link(entry, kind);
-        item.meant = vec![review::meant(package, &item.probe.targets[0].link)];
+        item.probe.parts.truncate(1);
+        item.probe.parts[0].link = links::link(entry, kind);
+        item.meant = vec![review::meant(package, &item.probe.parts[0].link)];
         let s = review::start(
             &mut store,
             entry,

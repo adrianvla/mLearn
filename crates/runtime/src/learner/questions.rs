@@ -208,12 +208,12 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
             _ => None,
         })
         .collect();
-    let parts = asked.probe.targets.iter().map(|target| Part {
-        link: target.link.clone(),
+    let parts = asked.probe.parts.iter().map(|part| Part {
+        link: part.link.clone(),
         kind: kind(
             package,
-            kinds.get(&target.link.link).copied().unwrap_or_default(),
-            target.link.end.as_str(),
+            kinds.get(&part.link.link).copied().unwrap_or_default(),
+            part.link.end.as_str(),
         ),
     });
     Question {
@@ -615,8 +615,8 @@ pub(super) fn admission(
     else {
         return Ok(None);
     };
-    probe.targets.retain(|target| links.contains(&target.link));
-    if probe.targets.len() != links.len() {
+    probe.parts.retain(|part| links.contains(&part.link));
+    if probe.parts.len() != links.len() {
         return Ok(None);
     }
     let (review_subject, source) = match &subject.candidate {

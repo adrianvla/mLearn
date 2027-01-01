@@ -91,8 +91,8 @@ fn sides(session: &Value) -> (&'static str, &'static str) {
 fn response(session: &Value) -> Value {
     json!({
         "encounterId":session["encounter"]["id"],
-        "grades":session["encounter"]["targets"].as_array().unwrap().iter().map(|target| json!({
-            "targetId":target["id"],"quality":"fluent","way":"remembered","easy":false
+        "grades":session["encounter"]["parts"].as_array().unwrap().iter().map(|target| json!({
+            "partId": target["id"],"quality":"fluent","way":"remembered","easy":false
         })).collect::<Vec<_>>()
     })
 }

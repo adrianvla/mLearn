@@ -165,7 +165,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,
@@ -296,7 +296,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         assert_eq!(encounter.package_id, PACKAGE);
         assert_eq!(encounter.package_revision, REVISION);
         assert_eq!(encounter.source, None);
-        assert_eq!(encounter.targets[0].ability.as_ref(), capabilities.first());
+        assert_eq!(encounter.parts[0].ability.as_ref(), capabilities.first());
         assert!(
             encounter
                 .conditions
@@ -485,13 +485,13 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
         target_id: "unselected".into(),
     };
     let mut wrong_key = valid.clone();
-    wrong_key[0].probe.targets[0].ability = None;
+    wrong_key[0].probe.parts[0].ability = None;
     let mut missing_task = valid.clone();
     missing_task[0].task = None;
     let mut duplicate = valid.clone();
     duplicate[1].work_id = duplicate[0].work_id.clone();
     let mut unsupported = valid.clone();
-    unsupported[0].probe.targets[0].ability = Some(capability("unsupported"));
+    unsupported[0].probe.parts[0].ability = Some(capability("unsupported"));
     let mut malformed = valid.clone();
     malformed[0].package_version.clear();
 

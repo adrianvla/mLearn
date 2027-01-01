@@ -390,7 +390,7 @@ fn review(
 ) -> (ReviewSession, EventId) {
     let mode = practice(std::slice::from_ref(item));
     let session = begin(store, id, std::slice::from_ref(item), mode, now);
-    let link = item.probe.targets[0].link.clone();
+    let link = item.probe.parts[0].link.clone();
     let done = answer(store, &session, id, now, quality);
     let newest = store
         .evidence(&EvidenceQuery { link, after: None })
@@ -1622,7 +1622,7 @@ fn the_same_card_answered_before_and_after_a_restore_gives_two_answers() {
     let (_, after) = review(&mut b, &item, "open", NOW + 60, AttemptQuality::Missed);
     assert_ne!(before, after);
     both(&mut a, &mut b, &peer);
-    let link = item.probe.targets[0].link.clone();
+    let link = item.probe.parts[0].link.clone();
     for store in [&a, &b] {
         let query = EvidenceQuery {
             link: link.clone(),

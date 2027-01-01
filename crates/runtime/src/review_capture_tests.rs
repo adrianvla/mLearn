@@ -131,9 +131,9 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].probe.targets.len(), 1);
-        assert_eq!(tasks[0].probe.targets[0].ability.as_ref(), Some(&ability));
-        let tested = &tasks[0].probe.targets[0].link;
+        assert_eq!(tasks[0].probe.parts.len(), 1);
+        assert_eq!(tasks[0].probe.parts[0].ability.as_ref(), Some(&ability));
+        let tested = &tasks[0].probe.parts[0].link;
         assert!(!tasks[0].probe.given_away.contains(tested));
         assert!(tasks[0].task.solution_gives_away.contains(tested));
         assert_eq!(tasks[0].task.response_spec, ResponseSpec::SelfReport);
@@ -161,7 +161,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                 target_id: target.clone()
             }
         );
-        assert_eq!(current.targets[0].ability.as_ref(), Some(&ability));
+        assert_eq!(current.parts[0].ability.as_ref(), Some(&ability));
         assert_eq!(
             current.task.as_ref().unwrap().response_spec,
             ResponseSpec::SelfReport
@@ -202,7 +202,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             ms: None,
             encounter_id: current.id.clone(),
             grades: vec![ReviewGrade {
-                target_id: current.targets[0].id.clone(),
+                part_id: current.parts[0].id.clone(),
                 quality: Some(AttemptQuality::Fluent),
                 way: history::Way::Remembered,
                 easy: false,
@@ -276,7 +276,7 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
         // Then only it is tested, and what an answer shows of the other end is kept.
         assert_eq!(asked.len(), questions);
         for question in asked {
-            let [tested] = question.probe.targets.as_slice() else {
+            let [tested] = question.probe.parts.as_slice() else {
                 panic!("one tested part")
             };
             assert_eq!(tested.ability.as_ref(), ability.first());
@@ -382,7 +382,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                         ms: None,
                         encounter_id: current.id.clone(), capture_id: Some(saved.id.clone()),
                         grades: vec![ReviewGrade {
-                            target_id: current.targets[0].id.clone(), quality: None,
+                            part_id: current.parts[0].id.clone(), quality: None,
                             way: history::Way::Remembered, easy: false,
                         }],
                         drawn: Vec::new(),
@@ -399,7 +399,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
         &executor.execute_bounded_read(
             &ticket,
             &json!({
-                "type":"evidence","query":EvidenceQuery { link: current.targets[0].link.clone(), after: None }
+                "type":"evidence","query":EvidenceQuery { link: current.parts[0].link.clone(), after: None }
             })
             .to_string(),
         ),
@@ -711,7 +711,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             encounter_id: encounter.id.clone(),
             capture_id: Some(saved.id.clone()),
             grades: vec![ReviewGrade {
-                target_id: encounter.targets[0].id.clone(),
+                part_id: encounter.parts[0].id.clone(),
                 quality: Some(AttemptQuality::Missed),
                 way: history::Way::Remembered,
                 easy: false,
@@ -719,7 +719,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             drawn: Vec::new(),
         },
     };
-    let link = encounter.targets[0].link.clone();
+    let link = encounter.parts[0].link.clone();
     let completed = execute(&mut runtime, &submit);
     assert_eq!(execute(&mut runtime, &submit), completed);
     // Then actual finite validation, not the contradictory self-report, owns one observation.
@@ -767,9 +767,9 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
         let encounter = session.encounter.as_ref().unwrap();
         let encounter_id = encounter.id.clone();
         let ability = format!("{PACKAGE}:{capability}");
-        assert_eq!(encounter.targets[0].ability.as_ref(), Some(&ability));
-        let part = encounter.targets[0].id.clone();
-        let link = encounter.targets[0].link.clone();
+        assert_eq!(encounter.parts[0].ability.as_ref(), Some(&ability));
+        let part = encounter.parts[0].id.clone();
+        let link = encounter.parts[0].link.clone();
         if let Some(raw) = raw {
             if matches!(&raw, TaskResponse::ChoiceId { .. }) {
                 let invalid = ReviewCommand::CaptureResponse {
@@ -832,7 +832,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             encounter_id,
             capture_id: saved.map(|capture| capture.id.clone()),
             grades: vec![ReviewGrade {
-                target_id: part,
+                part_id: part,
                 quality: Some(AttemptQuality::Fluent),
                 way: history::Way::Remembered,
                 easy: false,

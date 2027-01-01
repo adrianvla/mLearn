@@ -147,8 +147,8 @@ test('Inspector evidence lists every answer and word of the learner through Undo
       expect(asked).toEqual(tested);
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }))).session;
       latest = (await client.review(client.prepareReviewMutation(session, {
-        kind: 'submit', response: { encounterId: encounter.id, grades: encounter.targets.map(target => ({
-          targetId: target.id, quality: index === 16 ? 'missed' : 'fluent', way: 'remembered', easy: false,
+        kind: 'submit', response: { encounterId: encounter.id, grades: encounter.parts.map(target => ({
+          partId: target.id, quality: index === 16 ? 'missed' : 'fluent', way: 'remembered', easy: false,
         })) },
       }))).session;
       if (index < 16 && latest.state === 'active')
@@ -168,8 +168,8 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     expect(await client.evidence(query)).toEqual(initial);
     // Submitting it without any rating takes it back.
     const takenBack = (await client.review(client.prepareReviewMutation(back, {
-      kind: 'correct', response: { encounterId: correction.id, grades: correction.targets.map(target => ({
-        targetId: target.id, quality: null, way: 'remembered', easy: false,
+      kind: 'correct', response: { encounterId: correction.id, grades: correction.parts.map(target => ({
+        partId: target.id, quality: null, way: 'remembered', easy: false,
       })) },
     }))).session;
     // An answer taken back stays listed. The state rests on the first right one, because all the others came
@@ -184,8 +184,8 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     const again = (await client.review(client.prepareReviewMutation(takenBack, { kind: 'undo' }))).session;
     expect(again.encounter?.id).toBe(correction.id);
     await client.review(client.prepareReviewMutation(again, {
-      kind: 'correct', response: { encounterId: correction.id, grades: correction.targets.map(target => ({
-        targetId: target.id, quality: 'struggled', way: 'worked_out', easy: false,
+      kind: 'correct', response: { encounterId: correction.id, grades: correction.parts.map(target => ({
+        partId: target.id, quality: 'struggled', way: 'worked_out', easy: false,
       })) },
     }));
     const corrected = await client.evidence(query);

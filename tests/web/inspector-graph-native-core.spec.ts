@@ -314,7 +314,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     expect(session.encounter.materialId).toBe(material.id);
     expect(session.encounter.packageId).toBe(packageId);
     expect(session.encounter.source).toBeNull();
-    expect(session.encounter.targets.some(value => value.ability !== null
+    expect(session.encounter.parts.some(value => value.ability !== null
       && character.item.links.some(({ link }) => value.link.startsWith(`${link}>`)))).toBe(true);
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();

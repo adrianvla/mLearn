@@ -93,7 +93,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     }
     const preview = await client.authoredPracticePreview(edited.id, edited.revision);
     expect(preview.probes.some(probe => probe.answer === 'Revised authored answer')).toBe(true);
-    const link = preview.probes.flatMap(probe => probe.targets).find(target => target.ability)?.link;
+    const link = preview.probes.flatMap(probe => probe.parts).find(target => target.ability)?.link;
     if (!link) throw new Error('Expected accountable package targets');
     await expect(client.review(client.prepareReviewStart({
       kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,

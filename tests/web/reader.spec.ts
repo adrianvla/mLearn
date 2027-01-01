@@ -70,7 +70,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
         packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
         probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '東京',
         answer: null, source: structuredClone(anchor), requiredMedia: null, givenAway: [], correction: false,
-        targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'tokyo/meaning>sense', ability: null }],
+        parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'tokyo/meaning>sense', ability: null }],
         conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' },
       },
     };

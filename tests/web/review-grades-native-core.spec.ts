@@ -51,7 +51,7 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
     expect(top.every(box => box.inside), JSON.stringify(top)).toBe(true);
     // Where a system lacks the font of the design, the grades are drawn in its substitute, like every other button.
     expect(await grades.first().evaluate(node => getComputedStyle(document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!.parentElement!).fontFamily)).toContain('Arial');
-    const targets = session.encounter?.targets ?? [];
+    const targets = session.encounter?.parts ?? [];
     expect(targets.map(target => target.label)).toEqual(parts);
     const adjust = rating.getByRole('button', { name: 'Adjust', exact: true });
     // A single part has nothing to adjust.

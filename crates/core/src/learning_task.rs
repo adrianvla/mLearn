@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn historical_submit_bytes_remain_unchanged_without_a_capture() {
         // Given the original machine-consumed command used by durable receipt hashes.
-        let original = r#"{"kind":"submit","mutation":{"commandId":"c","sessionId":"s","expectedRevision":1},"response":{"encounterId":"e","grades":[{"targetId":"answer","quality":"fluent","way":"remembered","easy":false}]}}"#;
+        let original = r#"{"kind":"submit","mutation":{"commandId":"c","sessionId":"s","expectedRevision":1},"response":{"encounterId":"e","grades":[{"partId":"answer","quality":"fluent","way":"remembered","easy":false}]}}"#;
         // When the extended protocol parses and reserializes historical self-report.
         let command: crate::ReviewCommand = serde_json::from_str(original).unwrap();
         let restored = serde_json::to_string(&command).unwrap();

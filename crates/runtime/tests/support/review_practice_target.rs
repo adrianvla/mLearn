@@ -69,7 +69,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     // Evidence inspection consumes the same actual admitted target and source,
     // and remains readable after the executable package is unavailable.
     let session = &started["commit"]["session"];
-    let link = session["encounter"]["targets"][0]["link"].clone();
+    let link = session["encounter"]["parts"][0]["link"].clone();
     let revealed = mutate(
         &mut runtime,
         session,

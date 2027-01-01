@@ -52,7 +52,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const sessions = await client.reviewSessions();
   const wordSync = sessions.find(session => session.id !== practice.id);
   if (!wordSync?.encounter) throw new Error('Word Sync did not admit its own scope');
-  expect(wordSync.encounter.targets.map(target => target.link)).not.toContain(testedLink(cue).link);
+  expect(wordSync.encounter.parts.map(target => target.link)).not.toContain(testedLink(cue).link);
   await page.screenshot({ path: info.outputPath('m11-word-sync.png') });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 

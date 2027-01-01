@@ -144,7 +144,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,

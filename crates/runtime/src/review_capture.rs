@@ -125,7 +125,7 @@ impl LanguageWork {
             task: task.question.clone(),
             response: given,
         };
-        let asked = admission.probe.targets.iter().map(|row| row.id.as_str());
+        let asked = admission.probe.parts.iter().map(|row| row.id.as_str());
         self.check(asked, &request)
     }
 }

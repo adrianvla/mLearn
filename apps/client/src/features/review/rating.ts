@@ -1,4 +1,4 @@
-import type { ReviewGrade, ReviewTarget, Way } from '@mlearn/contracts';
+import type { ReviewGrade, AskedPart, Way } from '@mlearn/contracts';
 
 /** Width from which the card and its controls scale up. */
 export const tabletWidth = 768;
@@ -33,23 +33,23 @@ export function ratingLabel(grades: readonly ReviewGrade[]): string {
 export function initialRating(expanded = false): RatingState {
   return { expanded, pending: null, drafts: {} };
 }
-export function ratingGrade(targetId: string, action: RatingAction, way: Way): ReviewGrade {
-  return { targetId, quality: action.quality, easy: action.easy, way };
+export function ratingGrade(partId: string, action: RatingAction, way: Way): ReviewGrade {
+  return { partId, quality: action.quality, easy: action.easy, way };
 }
-export function rateAll(targets: readonly ReviewTarget[], state: RatingState, action: RatingAction, way: Way): ReviewGrade[] {
-  return targets.map(target => state.drafts[target.id]
-    ? state.drafts[target.id] : ratingGrade(target.id, action, way));
+export function rateAll(parts: readonly AskedPart[], state: RatingState, action: RatingAction, way: Way): ReviewGrade[] {
+  return parts.map(part => state.drafts[part.id]
+    ? state.drafts[part.id] : ratingGrade(part.id, action, way));
 }
-export function rateTarget(targets: readonly ReviewTarget[], state: RatingState, grade: ReviewGrade): RatingResult {
-  const drafts = { ...state.drafts, [grade.targetId]: grade };
+export function ratePart(parts: readonly AskedPart[], state: RatingState, grade: ReviewGrade): RatingResult {
+  const drafts = { ...state.drafts, [grade.partId]: grade };
   const next = { ...state, pending: null, drafts };
   return {
     state: next, handled: true,
-    grades: targets.every(target => drafts[target.id] !== undefined) ? targets.map(target => drafts[target.id]) : null,
+    grades: parts.every(part => drafts[part.id] !== undefined) ? parts.map(part => drafts[part.id]) : null,
   };
 }
 /** Chords expire by event timestamp, not a timer that can submit while focus changes. */
-export function ratingKey(targets: readonly ReviewTarget[], state: RatingState, key: string, at: number, workedOut: boolean): RatingResult {
+export function ratingKey(parts: readonly AskedPart[], state: RatingState, key: string, at: number, workedOut: boolean): RatingResult {
   const way = workedOut ? 'worked_out' : 'remembered';
   const pending = state.pending && at - state.pending.at <= 1500 ? state.pending : null;
   const action = ratingActions.find(item => item.key === key);
@@ -59,15 +59,15 @@ export function ratingKey(targets: readonly ReviewTarget[], state: RatingState, 
   };
   if (action) {
     if (!state.expanded || pending?.key === key)
-      return { state: { ...state, pending: null }, grades: rateAll(targets, state, action, way), handled: true };
+      return { state: { ...state, pending: null }, grades: rateAll(parts, state, action, way), handled: true };
     return { state: { ...state, pending: { key, at } }, grades: null, handled: true };
   }
   if (state.expanded && pending) {
-    const matching = targets.filter(target => target.mnemonic?.toLowerCase() === key.toLowerCase());
+    const matching = parts.filter(part => part.mnemonic?.toLowerCase() === key.toLowerCase());
     const pendingAction = ratingActions.find(item => item.key === pending.key);
     // Ambiguous package mnemonics remain touch/click accessible; never guess.
     if (matching.length === 1 && pendingAction)
-      return rateTarget(targets, state, ratingGrade(matching[0].id, pendingAction, way));
+      return ratePart(parts, state, ratingGrade(matching[0].id, pendingAction, way));
   }
   return { state: { ...state, pending }, grades: null, handled: false };
 }

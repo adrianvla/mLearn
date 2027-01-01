@@ -655,7 +655,7 @@ function ReviewWorkspace({ client, media, speech }: {
           : encounter ? <LanguageScope packageId={encounter.packageId}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
               {/* At the top of the card, which stays where it is however long the answer makes the card. */}
-              {isAskedOpenly ? <Text variant="caption" muted>{encounter.targets.map(target => target.label).join(' · ')}</Text> : null}
+              {isAskedOpenly ? <Text variant="caption" muted>{encounter.parts.map(part => part.label).join(' · ')}</Text> : null}
               <View style={styles.faceBody}>
               <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'} writing={encounter.cueWriting}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
@@ -688,7 +688,7 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.capture?.feedback ? <Stack>
               <Text variant="caption" muted>Feedback</Text>
               {encounter.capture.feedback.parts.map(part => <Row key={part.id}>
-                <Text>{encounter.targets.find(target => target.id === part.id)?.label}</Text>
+                <Text>{encounter.parts.find(asked => asked.id === part.id)?.label}</Text>
                 <Badge variant="label" {...verdict[part.got]} />
               </Row>)}
             </Stack> : null}
@@ -701,7 +701,7 @@ function ReviewWorkspace({ client, media, speech }: {
             {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
               : answered && cardSettled ?
-              <RatingMatrix key={`${encounter.id}:${encounter.correction}`} targets={encounter.targets}
+              <RatingMatrix key={`${encounter.id}:${encounter.correction}`} parts={encounter.parts}
                 focused={encounter.direction === 'focused'} disabled={!canRate} onSubmit={grades => void submit(grades)} />
               : <Button label="Reveal" shortcut={viewport.width < keyCapWidth ? undefined : 'Space'} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
@@ -738,9 +738,9 @@ function ReviewWorkspace({ client, media, speech }: {
 }
 // A checked pick is graded by the package validator, never by the learner.
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
-  return encounter.targets.map(target => {
-    const got = encounter.capture?.feedback?.parts.find(part => part.id === target.id)?.got;
-    return { targetId: target.id, way: 'remembered', easy: false,
+  return encounter.parts.map(({ id }) => {
+    const got = encounter.capture?.feedback?.parts.find(part => part.id === id)?.got;
+    return { partId: id, way: 'remembered', easy: false,
       quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }

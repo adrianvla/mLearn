@@ -487,8 +487,8 @@ impl ReviewWork {
                     let mut asked = BTreeSet::new();
                     questions.retain(|question| {
                         let before = asked.len();
-                        let targets = question.probe.targets.iter();
-                        asked.extend(targets.map(|target| target.link.clone()));
+                        let parts = question.probe.parts.iter();
+                        asked.extend(parts.map(|part| part.link.clone()));
                         asked.len() > before
                     });
                     return Ok(Some(questions));
@@ -828,14 +828,14 @@ mod tests {
         let mut typed = asked.iter().filter(|asked| !asked.is_self_rated());
         let question = typed.next().unwrap();
         assert!(typed.next().is_none());
-        assert_eq!(question.probe.targets[0].ability.as_ref(), form.first());
+        assert_eq!(question.probe.parts[0].ability.as_ref(), form.first());
         let judged = [" DID NOT FOLD ", "did not folded", "never folded"].map(|typed| {
             let response = TaskResponse::TypedText { text: typed.into() };
             let request = CheckRequest {
                 task: question.task.question.clone(),
                 response: response.given(&question.task).unwrap(),
             };
-            let parts = question.probe.targets.iter().map(|row| row.id.as_str());
+            let parts = question.probe.parts.iter().map(|row| row.id.as_str());
             work.check(parts, &request).unwrap().parts[0].got
         });
         assert_eq!(judged, [Got::Right, Got::Wrong, Got::Unjudged]);

@@ -50,7 +50,7 @@ test('typed Practice preserves the actual package-validated response through res
     await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
     await expect(page.getByText('Selected words', { exact: true })).toBeVisible();
     // A task with an answer field words its question itself, and the name of its part could tell too much.
-    await expect(page.getByTestId('review-cue')).not.toContainText(started.encounter!.targets[0].label);
+    await expect(page.getByTestId('review-cue')).not.toContainText(started.encounter!.parts[0].label);
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.setViewportSize({ width: 1080, height: 900 });
@@ -212,7 +212,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     if (!captured) throw new Error('The actual typed response was not captured');
     session = (await client.review(client.prepareReviewMutation(session, {
       kind: 'submit', response: { encounterId: typed.id, captureId: captured.id,
-        grades: typed.targets.map(target => ({ targetId: target.id, quality: 'fluent', way: 'remembered', easy: false })) },
+        grades: typed.parts.map(target => ({ partId: target.id, quality: 'fluent', way: 'remembered', easy: false })) },
     }))).session;
     session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
     const contrast = session.encounter;

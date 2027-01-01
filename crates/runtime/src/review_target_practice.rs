@@ -112,7 +112,7 @@ impl LanguageWork {
             for asked in self.item_questions(&target.target_id, None, None)? {
                 let abilities = asked
                     .probe
-                    .targets
+                    .parts
                     .into_iter()
                     .filter_map(|row| row.ability);
                 capabilities.extend(abilities);

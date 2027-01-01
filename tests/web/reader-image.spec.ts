@@ -459,7 +459,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
                   probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, givenAway: [], correction: false,
-                  targets: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
+                  parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].targetId}/meaning>sense`, ability: 'package:meaning' }],
                   task: { responseSpec: { kind: 'self_report' },
                     attribution: 'Fixture package', limitations: 'Recall only' },
