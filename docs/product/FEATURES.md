@@ -11,7 +11,7 @@ The catalogue describes the intended product, not current implementation status.
 - A row can require several implementation steps without requiring several copies of its behavior. First delivery belongs to the named unit; subsequent surfaces must reuse it and extend its coverage. A row spanning several contexts is accepted only for the explicitly reviewed scope.
 - `Needs reference` means required functionality whose precise interaction needs a source trace or a maintainer example. It is not permission to invent its behavior, remove it, or count a vaguely similar feature as equivalent. Unrelated implementation may continue.
 - **Knowledge** names unified learner state/access, not a flashcard collection. Rust is its authority; any frontend `KnowledgeProvider` exposes bounded view data and subscriptions, not a renamed monolithic `FlashcardContext`.
-- **Inspector** names contextual linguistic inspection, regardless of hover, click, touch or drawer presentation. Graph/evidence detail belongs to that inspection workflow. **Runtime Inspector** names developer inspection of execution and agent activity. **Material** names authored/saved learning items; **Review** names scheduler-led maintenance; **Practice** names deliberate work on selected material.
+- **Inspector** names contextual linguistic inspection, regardless of hover, click, touch or drawer presentation. Graph/evidence detail belongs to that inspection workflow. **Runtime Inspector** names developer inspection of execution and agent activity. **Material** names authored/saved learning items; **Review** is where the app chooses what to ask; **Practice** names deliberate work on selected material.
 - **Annotated text** is one shared semantic presentation path for subtitles, documents, OCR text and messages. It consumes bounded native analysis and Knowledge results. No per-token backend client, independent knowledge model or duplicate Reader/Watch/Messenger tokenizer.
 
 ## Source opening, continuity and shared text
@@ -42,7 +42,7 @@ The catalogue describes the intended product, not current implementation status.
 | LNG-07 | Render language-specific reading, pronunciation and structure | Package-declared fields and structured features remain inspectable even when not one of the original languages' categories | M02 |
 | LNG-08 | Inspect package capability/resource problems | Identify unavailable analyzer/data/model/validator and the affected operation without blocking unrelated installed features | M02 |
 | KNW-01 | Represent knowledge beyond authored cards | Targets can be observed, assessed or claimed without creating a card; authored material is not the knowledge database | M01 |
-| KNW-02 | Distinguish untracked, assessed weakness, claims and predictions | Effective display comes from one native projection; exposure and absence never masquerade as assessed performance | M01 |
+| KNW-02 | Distinguish untracked, assessed weakness, claims and predictions | Effective display comes from one native projection; a meeting and missing data never masquerade as assessed performance | M01 |
 | KNW-03 | Set and withdraw explicit claims about abilities | Claims affect the effective view while preserving evidence-derived estimates and underlying observations | M01 |
 | KNW-04 | Inspect the basis of the state of an ability | Show relevant evidence/claim/provenance, model and aggregation limits rather than only a colored badge | M10 |
 | KNW-05 | Keep exclusions separate from knowledge | Ignoring/excluding material changes selection as declared, not the learner's demonstrated ability or retained evidence | M03 |
@@ -137,23 +137,23 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | LRN-01 | Start Review | One native chooser decides what is asked next, or that nothing is worth asking. No due dates, no overdue pile; independent of a Browse filter; the admitted task and why it was chosen are inspectable | M04 |
-| LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; assistance/earlier disclosure changes evidence only as the actual conditions require | M04 |
+| LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; scaffolds and what was shown before change evidence only as the actual conditions require | M04 |
 | LRN-03 | Rate compatible abilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive question for each ability | M04 |
 | LRN-04 | Adjust the grades of individual abilities | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
 | LRN-05 | Use rating shortcuts and single/double key sequences | Existing supported `1/2/3/4` and `11/22/33/44` semantics, Reveal and Undo are reachable without firing in inputs, IME or unrelated modals | M04 |
 | LRN-06 | Correct a recent response | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
 | LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence or duplicate after restart | M04 |
-| LRN-08 | Pause, resume and switch unfinished tasks | Exact cue/exposure/scope/cursor retained; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
+| LRN-08 | Pause, resume and switch unfinished tasks | The exact question, what was already shown, the scope and the place in it are kept; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
 | LRN-09 | Continue normal work or complete an explicit finite set | No arbitrary inferred short-session cap; user-bounded membership and progress stay intelligible while background data changes | M04 |
 | LRN-10 | Use written, focused and audio probes | Cue/response directions and prerequisites are explicit; unavailable or failed audio is not treated as completed delivery | M04 |
 | LRN-11 | Prevent answer leakage across incompatible probes | A cue that supplies another target's answer changes admission/classification; content/revision refresh does not mutate an already displayed task | M04 |
 | LRN-12 | Practise a selected source/list/status/level | Deliberate scope remains exact, including partial knowledge; no silent expansion to all words or substitution with Review | M11 |
 | LRN-13 | Tell mLearn what is known by going through many words quickly (Word Sync) | A bounded choice of words that have no state yet; it stays distinct from instruction and says that it is the learner's own report | M11 |
 | LRN-14 | Inspect and practise package-defined grammar | Detail, examples, formation and relationships lead to real supported recall/production work without another knowledge store | M11 |
-| LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures actual response and assistance; recall-only fixtures do not count as scored contrast | M11 |
+| LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures the actual response and the scaffolds; recall-only fixtures do not count as scored contrast | M11 |
 | LRN-16 | Take supported fixed/timed assessments | Blueprint, timing, response/feedback policy and scoring are explicit; interruptions/resume preserve the intended conditions | M12 |
 | LRN-17 | Inspect assessment results and practise relevant gaps | Results link to the actual requirements/items, distinguish unsupported conclusions and open scoped practice with Return | M12 |
-| LRN-18 | Create/customize probes as an expert | Declared targets, cue/response, supplied information and validation remain accountable; custom templates cannot invent a successful observation | M11 |
+| LRN-18 | Create/customize probes as an expert | What is asked, cue and response, what the question gives away and how it is checked remain accountable; custom templates cannot invent a successful observation | M11 |
 | LRN-19 | Let the application create/select useful probes | Package capability and resource availability drive automatic coverage; manual template authoring is not necessary for basic listening/reading practice | M04 |
 
 ## Goals, policy, progress and retained history

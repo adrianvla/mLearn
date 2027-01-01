@@ -91,13 +91,13 @@ The newest clear evidence decides the status that is shown: what the learner sai
 
 The model must not require saved Material for every known or encountered item. Material, items, events and what is worked out from them are related but separate. Predictions can change what mLearn offers next without being written back as successful observations.
 
-A new HMM or other learner predictor must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, assistance conditions and uncertainty remain available for model comparison. Reuse numerical and scheduling machinery where it fits; neither a library choice nor a more elaborate model proves pedagogical validity.
+A new HMM or other learner predictor must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, scaffolds and uncertainty remain available for model comparison. Reuse numerical and scheduling machinery where it fits; neither a library choice nor a more elaborate model proves pedagogical validity.
 
 ## P05. Environments, probes and intervention selection
 
 An environment is the current context and resources for learning: Reader, Watch, review, a conversation/Room/Thread, available audio/input, source material, current task and practical interruption constraints. It supplies opportunities and conditions; it is not another knowledge store.
 
-A probe is a measurement/task contract, not a flashcard template. It declares its targets, cue, required response, supplied information, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
+A probe is a measurement/task contract, not a flashcard template. It declares which abilities the answer says something about, its cue, the required response, what it gives away, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
 
 Generate useful candidate probes automatically from installed package capabilities, available material and learner state. Do not make users design Anki-style templates to obtain basic listening or reading coverage. Expert custom probes remain possible through supported authoring/extension contracts; they cannot bypass evidence conditions.
 
@@ -127,9 +127,9 @@ Word Sync estimates unknown state; practice aims to improve it; assessment estim
 
 Review asks what the chooser finds most worth a minute now. There is no scheduler, no due date and no pile of overdue questions. Browse filters do not silently change what Review asks. Deliberate Word Practice/cramming uses the selected material, such as Unknown within a package-defined level, and does not impersonate Review. Word Sync and grammar work share encounter and rating semantics rather than becoming separate applications.
 
-An admitted encounter fixes its target, task, relevant content/package version, cue and assistance conditions. A background projection refresh, language-data enrichment, cursor acknowledgement or theme change must not replace the displayed question or suddenly reveal additional information. Genuine source edits/conflicts need explicit handling; do not continue against a different item without informing the user.
+An admitted encounter fixes what is asked, its task, relevant content/package version, cue and scaffolds. A background projection refresh, language-data enrichment, cursor acknowledgement or theme change must not replace the displayed question or suddenly reveal additional information. Genuine source edits/conflicts need explicit handling; do not continue against a different item without informing the user.
 
-The normal retrieval interaction is cue, retrieval attempt, reveal, response and advance. Reveal permits retrospective self-report of the attempt just made; it does not automatically invalidate that report. Consulting a definition, receiving a supplied answer, repeated exposure or failed/missing audio changes the evidence interpretation. Playback completion is not proof of human comprehension. A validator declaration is not proof that validation ran.
+The normal retrieval interaction is cue, retrieval attempt, reveal, response and advance. Reveal permits retrospective self-report of the attempt just made; it does not automatically invalidate that report. Consulting a definition, being shown the answer, seeing it again or failed/missing audio changes the evidence interpretation. Playback completion is not proof of human comprehension. A validator declaration is not proof that validation ran.
 
 Retain the recognizable rating interaction: visible pills for abilities and Knowledge, efficient bulk ratings, exceptions for single abilities through Adjust, and the existing `1/2/3/4` and supported `11/22/33/44` keyboard semantics. Do not hide ratings behind extra menus or flatten them to one undifferentiated grade. Preserve scope for unresolved/untested targets; a bulk command applies only to eligible targets.
 
@@ -139,7 +139,7 @@ One physical attempt may say something about several abilities but must be admit
 
 Undo covers the whole session, not only the last answer. Correcting a prior response retains its original retrieval conditions and replaces/retracts that report coherently; it is not a second fresh cold-recall attempt. Once an answer has been exposed, restarting or switching presentation must not manufacture an unassisted attempt. Unsupported historical corrections remain explicit rather than reconstructing missing details.
 
-Resume restores the exact admitted task and relevant exposure state. Navigation/Return preserves the source book/page, video/time/subtitles, conversation and chosen scope. Starting another task must not erase unfinished work silently. Continuous review/practice must not inherit arbitrary short-batch limits; explicitly finite user requests may have stable bounded membership. Background queue updates do not make the displayed denominator or task identity jump unpredictably.
+Resume restores the exact admitted task and what was already shown. Navigation/Return preserves the source book/page, video/time/subtitles, conversation and chosen scope. Starting another task must not erase unfinished work silently. Continuous review/practice must not inherit arbitrary short-batch limits; explicitly finite user requests may have stable bounded membership. Background queue updates do not make the displayed denominator or task identity jump unpredictably.
 
 ## P08. Reading, watching, OCR and inspection
 
@@ -310,7 +310,7 @@ For each integrated workflow, record the requirement anchors, selected reference
 
 Acceptance exercises a complete action and its return/resume, error and persistence behavior where relevant. Use focused semantic/regression tests at the owning layer, a small number of real boundary tests and representative user flows. Native builds and workflows are required when native interfaces or dependencies change and at cross-platform milestones, not after every domain function or spacing edit.
 
-The following are integration gates, not optional visual polish: failed durable commands with recoverable UI; invalid/unknown package data; assistance-aware ratings and correction; exact source/session continuity; visibility-safe conversation memory; long-session resource stability; supported-platform native execution; and import/recovery without source-data loss. Exact button cosmetics are not an application-wide gate unless they make the action inaccessible.
+The following are integration gates, not optional visual polish: failed durable commands with recoverable UI; invalid/unknown package data; ratings and correction that know which scaffolds were shown; exact source/session continuity; visibility-safe conversation memory; long-session resource stability; supported-platform native execution; and import/recovery without source-data loss. Exact button cosmetics are not an application-wide gate unless they make the action inaccessible.
 
 Evidence must correspond to the candidate source and declared inputs. A build succeeding in a browser does not prove Rust/mobile integration; emulator success does not prove physical-device behavior. Earlier mobile packaging failures remain unresolved until the actual new build and flow pass. Do not patch generated files or remove checks to hide them.
 

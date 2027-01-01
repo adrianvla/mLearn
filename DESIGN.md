@@ -69,10 +69,10 @@ its detailed rows; keyboard chord codes do not replace action labels.
 Existing exception grades, Untested, Worked out and keyboard behavior remain.
 
 Layout: Word Sync leads with language and skill, followed by a visible scope
-summary and Start. Optional text/filter/limit edits live under Unmeasured items.
+summary and Start. Optional text/filter/limit edits live under Which words.
 Selection and uncertain admission retain that exact summary; progress copy
-appears only while work is running. Probe authoring leads with saved cue and
-answer, then Preview or Practice; Practice stays above the preview list.
+appears only while work is running. Your own questions lead with the saved cue and
+answer, then Show the questions or Practise; Practice stays above the preview list.
 Setup back navigation occupies the leading toolbar position, with Home in the
 existing destinations menu. Assessment and contract metadata are secondary.
 
@@ -247,17 +247,17 @@ The first-class consumers are all existing Home, Settings/package-management, Wa
 Layout: Word Sync reuses the existing Review shell, encounter, response capture,
 rating, saved-session and recovery controls. Its purpose remains Word Sync in
 both the active encounter and recent-session list, rather than ordinary Review
-or Word Practice. Setup uses installed package metadata, the shared capability
-Select, bounded TextField and CollectionFilters; Rust chooses the unmeasured
-membership. Selected words and answers are not previewed before admission.
+or Word Practice. Setup uses installed package metadata, the shared Select
+for the ability, bounded TextField and CollectionFilters; Rust chooses the words
+without data. Selected words and answers are not previewed before admission.
 The primary setup action starts Word Sync; reading priorities are package and
-capability, exact scope and bound, then pending/empty/error feedback. Claims do
-not remove unmeasured keys. Self-report and actually validated responses keep
+ability, exact scope and bound, then pending/empty/error feedback. Claims do
+not remove a word without data. Self-report and actually validated responses keep
 their existing distinct interpretation. No extra design system, progress score,
 renderer-owned learner store or automatic due substitution is introduced.
 Required states include unsupported package/direction, unavailable catalog,
 cancelled selection, empty scope, uncertain start receipt, restart and Undo.
-The real native-core calibration test captures the pre-edit Review composition
+The real native-core Word Sync test captures the pre-edit Review composition
 and then both built-in themes at desktop1080/narrow390.
 
 Layout: frozen Knowledge selection Practice extends the existing selection
@@ -340,7 +340,7 @@ inspect an attempt's details. Reading priorities are the native projection,
 the basis and limits of that projection, then newest-first observations.
 Required content: explicit claim, assessed self-report, prediction availability,
 aggregation rule, claim-history limits, active/undone state, original conditions,
-grade, time, material/probe/package/source provenance, and bounded paging with
+grade, time, material/question/package/source provenance, and bounded paging with
 stop/retry/refresh. No confidence score, external-validation claim or fabricated
 claim timeline is added.
 
@@ -453,7 +453,7 @@ Primary action within the editor: Apply filters. Native membership/counts are
 the result, not renderer evaluation. Preserve nested Match all/Match any groups,
 per-group/condition Not, removal and explicit Clear; search and current
 source/exclusion controls remain conjunctive outside the draft expression.
-Package metadata owns scope, level, entity-kind and capability choices.
+Package metadata owns scope, level, item-kind and ability choices.
 Recent native video/document records own source labels, with an explicit
 recent-source limit. Material collection language is separate from creation
 language; all-language saved content remains the default and remains readable
@@ -748,7 +748,7 @@ retrospective ratings retain their original bulk and granular interactions.
 Validator outcomes are displayed separately from those retrospective ratings.
 Required content: package-declared response form, immutable captured input,
 validation Stop, native acknowledgement/recovery, Reveal, actual result,
-attribution/limitations, assistance and existing session/source controls.
+attribution/limitations, scaffolds and existing session/source controls.
 Self-report tasks retain the existing Reveal flow. No answer, feedback or
 validator rule is disclosed on the question side.
 

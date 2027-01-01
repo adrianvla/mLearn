@@ -128,7 +128,7 @@ Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial)
 | MAT-09 | M03 | done | tests/web/journeys/m03.spec.ts, features/material, features/collection |  |
 | MAT-10 | M16 | done | tests/web/journeys/m16.spec.ts, features/material, features/collection |  |
 
-## Review, Practice, calibration and assessment
+## Review, Practice, Word Sync and assessment
 
 | ID | Unit | Status | Evidence | Note |
 |---|---|---|---|---|
@@ -149,7 +149,7 @@ Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial)
 | LRN-15 | M11 | done | tests/web/journeys/m11.spec.ts, features/review, crates/storage |  |
 | LRN-16 | M12 | done | tests/web/journeys/m12.spec.ts, features/review, crates/storage |  |
 | LRN-17 | M12 | done | tests/web/journeys/m12.spec.ts, features/review, crates/storage |  |
-| LRN-18 | M11 | done | tests/web/journeys/m11.spec.ts, features/review, crates/storage | features/review/ExpertProbeSetup.tsx |
+| LRN-18 | M11 | done | tests/web/journeys/m11.spec.ts, features/review, crates/storage | features/review/OwnQuestionsSetup.tsx |
 | LRN-19 | M04 | done | tests/web/journeys/m04.spec.ts, features/review, crates/storage |  |
 
 ## Goals, policy, progress and retained history
@@ -170,7 +170,7 @@ Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial)
 | NAV-01 | M01 | done | tests/web/journeys/m01.spec.ts, features/home, features/navigation |  |
 | NAV-02 | M10 | done | tests/web/journeys/m10.spec.ts, features/home, features/navigation |  |
 
-## Conversations, people and world continuity
+## Conversations, people and lasting history
 
 | ID | Unit | Status | Evidence | Note |
 |---|---|---|---|---|
