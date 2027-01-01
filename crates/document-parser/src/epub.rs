@@ -186,7 +186,7 @@ pub(super) fn parse_epub(
                 let (block_id, offset) = if let Some(fragment) = &fragment {
                     document.spine.iter().position(|item| item.resource == resource)
                         .and_then(|chapter| authored_anchors.get(&(chapter, fragment.clone()))).cloned()
-                        .ok_or_else(|| invalid(format!("Contents target has no preserved source anchor: {resource}#{fragment}")))?
+                        .ok_or_else(|| invalid("Contents target has no preserved source anchor"))?
                 } else {
                     let block = document
                         .blocks

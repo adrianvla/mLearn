@@ -24,7 +24,7 @@ fn entry_path(name: &str) -> Result<String, Error> {
             .split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
     {
-        return Err(invalid(format!("unsafe archive path: {name:?}")));
+        return Err(invalid("unsafe archive path"));
     }
     Ok(name.trim_end_matches('/').to_owned())
 }
@@ -71,7 +71,7 @@ impl Archive<'_> {
         let &(index, size) = self
             .entries
             .get(path)
-            .ok_or_else(|| invalid(format!("missing resource: {path}")))?;
+            .ok_or_else(|| invalid("missing resource"))?;
         let bytes = bounded_read(
             self.zip.borrow_mut().by_index(index)?,
             size,

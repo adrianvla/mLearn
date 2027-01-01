@@ -72,14 +72,7 @@ pub(super) fn project(
             .iter()
             .find(|block| block.resource == entry.resource && block.id == entry.block_id)
             .ok_or_else(|| {
-                Failure::Operation(format!(
-                    "Contents target has no preserved source anchor: {}{}",
-                    entry.resource,
-                    entry
-                        .fragment
-                        .as_ref()
-                        .map_or(String::new(), |fragment| format!("#{fragment}"))
-                ))
+                Failure::from("Contents target has no preserved source anchor")
             })?;
         contents.push(DocumentNavigation {
             label: entry.label.clone(),

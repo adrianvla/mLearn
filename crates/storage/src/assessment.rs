@@ -24,7 +24,7 @@ fn pool(
         .ok_or("Unknown group")?;
     let mut values = vec![Value::Text(package_id.into())];
     let members = plan::members(description, group, &mut values)
-        .map_err(|_| format!("{} is unavailable", group.label))?;
+        .map_err(|_| "A group of this assessment is unavailable")?;
     values.push(Value::Text(section.ability.clone()));
     let ability = format!("?{}", values.len());
     Ok(Pool {
@@ -164,10 +164,9 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
         let pool = pool(&description, &outcome, &query.package_id, section)
             .map_err(StorageError::Invalid)?;
         if !pool_holds(db, &pool, section.items)? {
-            return Err(StorageError::Invalid(format!(
-                "{} has too few items",
-                section.label
-            )));
+            return Err(StorageError::Invalid(
+                "A part of this assessment has too few items".into(),
+            ));
         }
         // Items without any measurement come first, so repeated runs do not rehearse one sample.
         let assessed = listed_tested_sql("?1", "t.item_id", &pool.ability);

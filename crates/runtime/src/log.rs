@@ -137,10 +137,20 @@ fn plain(sign: char) -> bool {
     matches!(sign, ' '..='~' | '’' | '–' | '…')
 }
 
-/// What comes after the closing sign, or nothing if there is none.
+/// What comes after the closing sign, or nothing if there is none. A quotation can hold its own sign: written
+/// as `\"` between quotation marks, and as it is between backticks, where only the last one is sure to close.
 fn after(from: &str, close: char) -> &str {
-    let mut signs = from.char_indices().skip(1);
-    let end = signs.find(|(_, sign)| *sign == close);
+    let mut is_escaped = false;
+    let mut signs = from.char_indices().skip(1).filter(|(_, sign)| {
+        let closes = *sign == close && !is_escaped;
+        is_escaped = *sign == '\\' && !is_escaped;
+        closes
+    });
+    let end = if close == '`' {
+        signs.last()
+    } else {
+        signs.next()
+    };
     end.map_or("", |(at, sign)| &from[at + sign.len_utf8()..])
 }
 
@@ -205,6 +215,46 @@ mod tests {
             assert_eq!(clean(sentence), expected, "{sentence}");
         }
         assert_eq!(clean(&"x".repeat(5_000)).len(), SENTENCE_CHARS);
+    }
+
+    /// The learner's words are English or German here, so only the quotation tells them apart from ours.
+    #[test]
+    fn what_others_quote_is_gone_whatever_stands_in_it() {
+        let words = r#"Lakritz "and" \ it's `so` Lakritz"#;
+        let json = serde_json::json!({ "note": words }).to_string();
+        let number = serde_json::from_str::<std::collections::BTreeMap<String, u32>>(&json);
+        #[derive(Debug, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Empty {}
+        let named = serde_json::json!({ words: 1 }).to_string();
+        let field = serde_json::from_str::<Empty>(&named);
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE VIRTUAL TABLE found USING fts5(words); CREATE TABLE one(word UNIQUE)",
+        )
+        .unwrap();
+        db.execute("INSERT INTO one VALUES(?1)", [words]).unwrap();
+        let twice = db.execute("INSERT INTO one VALUES(?1)", [words]);
+        let sought = db.query_row("SELECT * FROM found WHERE found MATCH ?1", [words], |_| {
+            Ok(())
+        });
+        for error in [
+            number.unwrap_err().to_string(),
+            field.unwrap_err().to_string(),
+            twice.unwrap_err().to_string(),
+            sought.unwrap_err().to_string(),
+        ] {
+            assert!(
+                !clean(&error).contains("Lakritz"),
+                "{error} -> {}",
+                clean(&error)
+            );
+            assert!(
+                !clean(&error).contains("so"),
+                "{error} -> {}",
+                clean(&error)
+            );
+        }
     }
 
     #[test]
