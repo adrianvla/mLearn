@@ -82,7 +82,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .find(|manifest| manifest.id == package_id)
             .unwrap()
             .clone();
-        let bundle = || crate::BundledPlugin {
+        let bundle = || crate::BundledPackage {
             code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
                 .assets

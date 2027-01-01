@@ -60,6 +60,6 @@ pub fn shown(batch: &Value, word: &Value) -> String {
 }
 
 pub fn read(package: &str, text: &str) -> Value {
-    json!({"type": "invoke_plugin", "pluginId": package, "capability": "read",
+    json!({"type": "invoke_plugin", "packageId": package, "capability": "read",
         "input": {"content": [{"ch": "text", "v": text}]}})
 }

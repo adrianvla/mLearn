@@ -530,7 +530,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
     await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
     await page.getByRole('button', { name: /^Install .*Japanese/ }).click();
     await expect(page.getByLabel(/^Japanese.* installed$/)).toBeVisible();
-    const installed = (await client.snapshot()).installedPlugins;
+    const installed = (await client.snapshot()).installedPackages;
     const scopes = [{ width: 1080, packageId: 'org.mlearn.japanese' }, { width: 390, packageId: 'org.mlearn.english' }].map(scope => {
       const language = installed.find(item => item.id === scope.packageId);
       if (!language) throw new Error(`Expected installed package ${scope.packageId}`);

@@ -1,7 +1,7 @@
 //! Isolated native-UI fixture using the actual bundled package and public runtime.
 //! This prepares data only; it does not certify Expo or device interaction.
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
 use std::{borrow::Cow, error::Error, io, path::PathBuf};
 
@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .into_iter()
         .find(|item| item.id == "org.mlearn.english")
         .ok_or("Built English package is unavailable")?;
-    let plugin = BundledPlugin {
+    let plugin = BundledPackage {
         code: std::fs::read(artifacts.join(&manifest.code.path))?,
         assets: manifest
             .assets

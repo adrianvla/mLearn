@@ -1,5 +1,5 @@
 import { languageOption, type LanguageOption } from '../linguistic';
-import type { Character, Conversation, ConversationContentStatus, ConversationPreview, PluginSummary } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationContentStatus, ConversationPreview, PackageSummary } from '@mlearn/contracts';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 
 // A reply that did not complete names what happened in plain words, never the stored status.
@@ -28,7 +28,7 @@ export function personName(id: string, known: readonly Pick<Character, 'id' | 'n
 }
 
 /** The languages to choose from by name; a conversation keeps its place when its own language is gone. */
-export function languageOptions(languages: readonly PluginSummary[], kept?: string): LanguageOption<Said>[] {
+export function languageOptions(languages: readonly PackageSummary[], kept?: string): LanguageOption<Said>[] {
   return [...languages.map(language => languageOption(language, text('language.unnamed'))),
     ...(kept && !languages.some(language => language.id === kept) ? [{ value: kept, label: text('language.notInstalled'), quotes: null }] : [])];
 }

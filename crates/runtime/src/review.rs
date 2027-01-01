@@ -628,7 +628,7 @@ mod tests {
             .into_iter()
             .find(|m| m.id == "org.mlearn.english")
             .unwrap();
-        let package = crate::BundledPlugin {
+        let package = crate::BundledPackage {
             code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
                 .assets

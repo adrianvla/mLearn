@@ -47,7 +47,7 @@ test('the real cosmetic selector updates shared annotations without learning com
       function App(){
         const [view,setView]=useState(saved);
         const snapshot={protocolVersion:1,revision:0,theme:{},codePolicy:'mobile-bundled',catalogConfigured:false,
-          installedPlugins:[{id:'p',version:'1',capabilities:['describe']}],viewPreferences:view};
+          installedPackages:[{id:'p',version:'1',capabilities:['describe']}],viewPreferences:view};
         return <ViewPreferencesContext.Provider value={{value:view,publish:setView}}>
           <InlineLevelScaleSetting client={client} snapshot={snapshot} onSaved={async()=>setView({...saved})}/>
           <div><LinguisticWord text="word" presentation={{readings:[],labels:[],contours:[],levels}}

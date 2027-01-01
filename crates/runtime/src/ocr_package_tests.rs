@@ -1,18 +1,18 @@
 use crate::{
-    BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest,
+    BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest,
     native_test_profile::NativeTestProfile,
 };
 use mlearn_language_host::CodePolicy;
 use std::path::Path;
 
-fn bundled(id: &str) -> BundledPlugin {
+fn bundled(id: &str) -> BundledPackage {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let mut manifests = manifests.into_iter();
     let manifest = manifests.find(|manifest| manifest.id == id).unwrap();
     let assets = manifest.assets.iter();
-    BundledPlugin {
+    BundledPackage {
         code: read(&manifest.code.path),
         assets: assets
             .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))

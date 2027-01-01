@@ -452,7 +452,7 @@ impl RuntimeExecutor {
                 return self.speech.execute(&self.runtime, command);
             }
             Request::Managed { action } => {
-                let install = |plugin_id: &str| self.install_own(plugin_id);
+                let install = |package_id: &str| self.install_own(package_id);
                 return self.schools.execute(&self.runtime, &install, action);
             }
             Request::Devices { command } => {
@@ -565,13 +565,13 @@ impl RuntimeExecutor {
         }
     }
     /// A package that the app needs without anybody having asked for it.
-    fn install_own(&self, plugin_id: &str) -> Result<(), Failure> {
+    fn install_own(&self, package_id: &str) -> Result<(), Failure> {
         let prepared = {
             let runtime = self
                 .runtime
                 .lock()
                 .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?;
-            runtime.prepare_install(runtime.installs.own_command(plugin_id.into()))?
+            runtime.prepare_install(runtime.installs.own_command(package_id.into()))?
         };
         match prepared {
             Prepared::Immediate(_) => Ok(()),

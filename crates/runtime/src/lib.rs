@@ -79,7 +79,7 @@ use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
 pub use execution::RuntimeExecutor;
 use mlearn_core::PROTOCOL_VERSION;
-use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot, Topic};
+use mlearn_core::{PackageIssue, PackageSummary, Request, Response, Snapshot, Topic};
 use mlearn_language_host::{CodeOrigin, CodePolicy, CompiledPlugin};
 use mlearn_storage::{ProfileStore, StorageError};
 pub use log::logged;
@@ -90,7 +90,7 @@ use std::{
     sync::Arc,
 };
 
-pub struct BundledPlugin {
+pub struct BundledPackage {
     pub manifest: Manifest,
     pub code: Vec<u8>,
     pub assets: BTreeMap<String, std::borrow::Cow<'static, [u8]>>,
@@ -131,8 +131,8 @@ pub struct Runtime {
     ocr_admission: Option<(String, u64)>,
     review_validations: BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>,
 }
-fn summary(manifest: &Manifest) -> PluginSummary {
-    PluginSummary {
+fn summary(manifest: &Manifest) -> PackageSummary {
+    PackageSummary {
         id: manifest.id.clone(),
         display_name: manifest.display_name.clone(),
         writing: manifest.writing.clone(),
@@ -145,7 +145,7 @@ impl Runtime {
         root: &Path,
         policy: CodePolicy,
         trust: Option<CatalogTrust>,
-        bundled: Vec<BundledPlugin>,
+        bundled: Vec<BundledPackage>,
     ) -> Result<Self, String> {
         if policy == CodePolicy::MobileBundled && trust.is_some() {
             return Err("Mobile executable catalogs are prohibited".into());
@@ -183,7 +183,7 @@ impl Runtime {
         if policy == CodePolicy::DesktopDownloaded {
             for (id, stored) in runtime
                 .store
-                .plugin_manifests()
+                .package_manifests()
                 .map_err(|e| e.to_string())?
             {
                 let restored = (|| -> Result<Installed, String> {
@@ -439,7 +439,7 @@ impl Runtime {
                         ),
                         code_policy: self.policy.label().into(),
                         catalog_configured: self.catalog.is_some(),
-                        installed_plugins: self
+                        installed_packages: self
                             .installed
                             .values()
                             .map(|p| summary(&p.manifest))

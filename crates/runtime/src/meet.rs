@@ -254,7 +254,7 @@ impl Runtime {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BundledPlugin, Runtime, RuntimeExecutor, items::tests::tide_plugin};
+    use crate::{BundledPackage, Runtime, RuntimeExecutor, items::tests::tide_plugin};
     use mlearn_core::history::Dot;
     use mlearn_language_host::CodePolicy;
     use mlearn_storage::ProfileStore;
@@ -263,7 +263,7 @@ mod tests {
     use std::path::Path;
 
     fn open(root: &Path) -> RuntimeExecutor {
-        let plugins: Vec<BundledPlugin> = vec![tide_plugin()];
+        let plugins: Vec<BundledPackage> = vec![tide_plugin()];
         let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
         RuntimeExecutor::new(runtime.expect("a profile"))
     }
@@ -338,7 +338,7 @@ mod tests {
     }
 
     /// An invented written language that calls the channel of its readings a ring.
-    fn ringing_plugin() -> BundledPlugin {
+    fn ringing_plugin() -> BundledPackage {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm");
         let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
@@ -353,7 +353,7 @@ mod tests {
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
-        BundledPlugin {
+        BundledPackage {
             manifest: serde_json::from_value(manifest).expect("a manifest"),
             code,
             assets: [("language.json".to_owned(), language.into())].into(),

@@ -390,7 +390,7 @@ fn main() {
         ThemeDocument::decl(),
         ViewPreferences::decl(),
         StarCollapse::decl(),
-        PluginSummary::decl(),
+        PackageSummary::decl(),
         PackageIssue::decl(),
         PackageInstallCommand::decl(),
         PackageInstallPhase::decl(),

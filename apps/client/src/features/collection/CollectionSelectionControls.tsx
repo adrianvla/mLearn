@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { PluginSummary } from '@mlearn/contracts';
+import type { PackageSummary } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Select } from '@mlearn/ui/select';
@@ -37,7 +37,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, list, scope,
   readonly list: 'knowledge' | 'material';
   /** The language the screen's own picker shows (null: all languages). */
   readonly scope: string | null;
-  readonly packages: readonly PluginSummary[];
+  readonly packages: readonly PackageSummary[];
   readonly children?: ReactNode;
 }) {
   const [savedOpen, setSavedOpen] = useState(false);

@@ -21,7 +21,7 @@ pub(super) enum GuestWork {
         root: PathBuf,
         catalog: Arc<CatalogClient>,
         guest: Arc<GuestGate>,
-        plugin_id: String,
+        package_id: String,
         transfer: crate::packages::InstallTransfer,
     },
     Catalog(Arc<CatalogClient>),
@@ -203,10 +203,10 @@ impl GuestWork {
                 root,
                 catalog,
                 guest,
-                plugin_id,
+                package_id,
                 transfer,
             } => Ok(GuestOutput::Installed(Some(crate::packages::install(
-                root, catalog, guest, plugin_id, transfer,
+                root, catalog, guest, package_id, transfer,
             )?))),
             Self::Catalog(catalog) => Ok(GuestOutput::Catalog(catalog.manifests()?)),
         }

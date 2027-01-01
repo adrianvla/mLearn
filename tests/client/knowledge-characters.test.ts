@@ -93,7 +93,7 @@ function bundleKnowledgeScreen() {
                   const client = {
                     prepareMeeting: meeting => meeting,
                     meet: async meeting => { (window.meetings ??= []).push(meeting); },
-                    snapshot: async () => ({ installedPlugins: [
+                    snapshot: async () => ({ installedPackages: [
                       { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['read'] },
                     ] }),
                     currentCollectionPreparation: async () => null,

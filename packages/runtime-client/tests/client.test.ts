@@ -77,7 +77,7 @@ test('install controls bypass a pending transfer and retain command identity', {
   const requests:string[]=[];
   let installs=0;
   let sourceCancels=0;
-  const command={pluginId:'example.hello',commandId:'install-once'};
+  const command={packageId:'example.hello',commandId:'install-once'};
   const status={command,phase:'downloading',downloadedBytes:20,totalBytes:100,message:null};
   const client=createRuntimeClient({
     commandId:()=>command.commandId,
@@ -89,7 +89,7 @@ test('install controls bypass a pending transfer and retain command identity', {
       if(request.type==='install_package'){
         entered();await gate;
         if(installs++===0)throw new Error('installation receipt lost');
-        return JSON.stringify({type:'installed',plugin:{id:'example.hello',version:'1',capabilities:['hello']}});
+        return JSON.stringify({type:'installed',package:{id:'example.hello',version:'1',capabilities:['hello']}});
       }
       return JSON.stringify({type:'package_install_status',status});
     },
@@ -115,7 +115,7 @@ test('install controls bypass a pending transfer and retain command identity', {
 });
 
 test('package status rejects unbounded bytes and mismatched identities', async () => {
-  const command={pluginId:'p',commandId:'expected'};
+  const command={packageId:'p',commandId:'expected'};
   for(const status of [
     {command,phase:'downloading',downloadedBytes:101,totalBytes:100,message:null},
     {command,phase:'succeeded',downloadedBytes:20,totalBytes:100,message:null},

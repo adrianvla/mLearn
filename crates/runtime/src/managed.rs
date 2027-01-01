@@ -200,9 +200,9 @@ impl Asking<'_> {
         policy.validate().map_err(|_| denied())?;
         // The existing trusted catalog, platform origin policy, installer and
         // Wasm limits are authoritative. Never accept code or keys from policy.
-        for plugin_id in &policy.required {
-            if !held(runtime)?.installed.contains_key(plugin_id) {
-                install(plugin_id)?;
+        for package_id in &policy.required {
+            if !held(runtime)?.installed.contains_key(package_id) {
+                install(package_id)?;
             }
         }
         let events = {

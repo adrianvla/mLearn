@@ -544,16 +544,16 @@ pub enum Request {
     /// Uninstalls a downloaded language package. Learner data stays; its sources report the
     /// package as not installed until it is installed again.
     RemovePackage {
-        #[serde(rename = "pluginId")]
-        plugin_id: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
     },
     CancelPackageInstall {
         #[serde(rename = "commandId")]
         command_id: String,
     },
     InvokePlugin {
-        #[serde(rename = "pluginId")]
-        plugin_id: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
         capability: String,
         #[cfg_attr(feature = "typescript", ts(type = "unknown"))]
         input: serde_json::Value,

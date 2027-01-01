@@ -149,7 +149,7 @@ fn removing_a_package_evicts_its_catalog_but_keeps_saved_material() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
-    store.activate_plugin(PACKAGE, "{}").unwrap();
+    store.activate_package(PACKAGE, "{}").unwrap();
     catalog(&mut store, 2);
     save(&mut store, 0);
     let query = MaterialQuery {
@@ -159,7 +159,7 @@ fn removing_a_package_evicts_its_catalog_but_keeps_saved_material() {
         include_excluded: false,
     };
     let before = store.materials(&query).unwrap().items;
-    assert!(store.remove_plugin(PACKAGE).unwrap());
+    assert!(store.remove_package(PACKAGE).unwrap());
     drop(store);
     let reopened = ProfileStore::open(&path).unwrap();
     assert_eq!(reopened.item_list_revision(PACKAGE).unwrap(), None);

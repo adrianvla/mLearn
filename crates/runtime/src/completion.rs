@@ -267,15 +267,15 @@ impl Runtime {
                     let installed = pending.as_ref().ok_or_else(|| {
                         Failure::Operation("Installed package already committed".into())
                     })?;
-                    let plugin = crate::summary(&installed.manifest);
+                    let package = crate::summary(&installed.manifest);
                     let manifest = serde_json::to_string(&installed.manifest)
                         .map_err(|e| Failure::Operation(e.to_string()))?;
                     if command.command_id.starts_with("native:") {
                         self.store
-                            .activate_plugin(&installed.manifest.id, &manifest)
+                            .activate_package(&installed.manifest.id, &manifest)
                     } else {
                         self.store
-                            .activate_plugin_command(&command, &manifest, plugin.clone())
+                            .activate_package_command(&command, &manifest, package.clone())
                     }
                     .map_err(|e| Failure::Operation(e.to_string()))?;
                     let installed = pending.take().ok_or_else(|| {
@@ -292,7 +292,7 @@ impl Runtime {
                     // Versions are not artifact identities: an authenticated replacement
                     // may keep its version while changing code or resource semantics.
                     self.clear_analyses();
-                    Ok((Response::Installed { plugin }, retired))
+                    Ok((Response::Installed { package }, retired))
                 })
             }
             GuestWork::Catalog(_) => {
@@ -301,7 +301,7 @@ impl Runtime {
                 };
                 Ok((
                     Response::Packages {
-                        plugins: manifests.iter().map(crate::summary).collect(),
+                        packages: manifests.iter().map(crate::summary).collect(),
                     },
                     None,
                 ))

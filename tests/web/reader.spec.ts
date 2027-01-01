@@ -109,7 +109,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
           requests.push({ type: request.type, position: point(request.position) ? request.position : null });
           switch (request.type) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
-              protocolVersion: 1, revision: 1, theme, installedPlugins: [
+              protocolVersion: 1, revision: 1, theme, installedPackages: [
                 { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
               ], codePolicy: 'desktop', catalogConfigured: true,
             } });

@@ -348,8 +348,8 @@ export function ReaderSourceLanguage({ source, reader }: {
 }) {
     return <SettingRow size="compact" label={text('language.ofSource')}><Select testID="reader-language-select" label={text('language.ofSource')} size="compact"
         value={source.packageId} disabled={reader.pending}
-        options={reader.languages.map(plugin => ({ ...languageOption(plugin, text('language.unnamed')),
-            testID: `reader-language-${plugin.id}` }))}
+        options={reader.languages.map(item => ({ ...languageOption(item, text('language.unnamed')),
+            testID: `reader-language-${item.id}` }))}
         onValueChange={packageId => { if (packageId !== source.packageId) void reader.setLanguage(packageId); }} /></SettingRow>;
 }
 
@@ -369,7 +369,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
     const [after, setAfter] = useState<number | null>(null);
     const [notesOpen, setNotesOpen] = useState(false);
     useEffect(() => { if (!imageMode) void reader.loadContents(null); }, [imageMode, source.id, source.parserRevision]);
-    const outdated = reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
+    const outdated = reader.languages.some(item => item.id === source.packageId && item.version !== source.packageVersion);
     return <View style={styles.panel} testID="reader-options-panel">
         {onClose ? <PanelHeading title={optionsLabel} onClose={onClose} /> : null}
         <Row>

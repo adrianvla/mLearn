@@ -51,7 +51,7 @@ export function useImportedSets({ client, source, packages, unread, onImported }
   useEffect(() => {
     const left = new AbortController();
     client.availablePackages(left.signal).then(found => {
-      if (!left.signal.aborted) setInstallable(found.map(plugin => languageOption(plugin, unnamedLanguage)));
+      if (!left.signal.aborted) setInstallable(found.map(item => languageOption(item, unnamedLanguage)));
     }, () => { /* Without a catalog only installed languages and a typed name are offered. */ });
     return () => left.abort();
   }, [client]);

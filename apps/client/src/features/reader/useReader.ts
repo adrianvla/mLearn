@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
-    DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
+    DocumentWindow, OcrPage, PackageSummary, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
@@ -20,7 +20,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [batch, setBatch] = useState<DocumentAnalysisBatch | null>(null);
     const [inView, setInView] = useState<readonly VisiblePassage[]>([]);
     const [contents, setContents] = useState<DocumentContentsPage | null>(null);
-    const [languages, setLanguages] = useState<PluginSummary[]>([]);
+    const [languages, setLanguages] = useState<PackageSummary[]>([]);
     const [position, setPosition] = useState<DocumentPosition | null>(null);
     const [returned, setReturned] = useState<SourceAnchor | null>(null);
     const [returnedPage, setReturnedPage] = useState<OcrPage | null>(null);
@@ -138,7 +138,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         }).finally(() => { if (scope.current === active) setPending(false); });
         void client.snapshot().then(snapshot => {
             if (scope.current === active)
-                setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
+                setLanguages(snapshot.installedPackages.filter(item => item.capabilities.includes('read')));
         }).catch((cause: unknown) => { if (scope.current === active) setError(message(cause)); });
         return () => {
             background.remove();

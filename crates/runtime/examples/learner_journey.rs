@@ -5,7 +5,7 @@
 pub mod review;
 use mlearn_core::*;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
 use mlearn_storage::ProfileStore;
 use review::{admission_for, mutation, practice, response};
 use rusqlite::Connection;
@@ -30,12 +30,12 @@ const LEARNER: [(&str, &str); 6] = [
     ("media", "SELECT id,document FROM authored_media"),
 ];
 
-fn english() -> BundledPlugin {
+fn english() -> BundledPackage {
     let cdn = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&fs::read(cdn.join("bundle.json")).unwrap()).unwrap();
     let manifest = manifests.into_iter().find(|m| m.id == ENGLISH).unwrap();
-    BundledPlugin {
+    BundledPackage {
         code: fs::read(cdn.join(&manifest.code.path)).unwrap(),
         assets: manifest
             .assets
@@ -103,7 +103,7 @@ fn learner(root: &Path) -> BTreeMap<String, (usize, String)> {
 fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     let db = Connection::open(root.join("profile.sqlite3")).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_positions','device_pieces','profile_restores','plugins','event','here')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_positions','device_pieces','profile_restores','packages','event','here')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()

@@ -122,7 +122,7 @@ for (const [device, use, widths] of [
       await press(() => expect(next.getByText('Nothing to do right now', { exact: true })).toBeVisible());
 
       const client = createRuntimeBrowserClient(nativeCore);
-      const packageId = (await client.snapshot()).installedPlugins[0]!.id;
+      const packageId = (await client.snapshot()).installedPackages[0]!.id;
       for (const name of ['one', '海直']) {
         await writeFile(path.join(directory, `${name}.txt`), `Children walked home. ${name}`);
         await client.openDocument(path.join(directory, `${name}.txt`), packageId);

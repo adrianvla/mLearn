@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { PackageInstallPhase, PluginSummary, Snapshot } from '@mlearn/contracts';
+import type { PackageInstallPhase, PackageSummary, Snapshot } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -46,16 +46,16 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
       setRemoval({ id, busy: false, error: failure(cause, text('package.notRemoved')) });
     }
   }
-  const [catalog, setCatalog] = useState<PluginSummary[]>([]);
+  const [catalog, setCatalog] = useState<PackageSummary[]>([]);
   const [catalogError, setCatalogError] = useState<Failure | null>(null);
   const [checking, setChecking] = useState(false);
   const checkingRef = useRef(false);
   const status = install.status;
-  const installedLanguages = snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
+  const installedLanguages = snapshot.installedPackages.filter(item => item.capabilities.includes('read'));
   const active = status?.phase === 'downloading' || status?.phase === 'validating';
   const retryable = status?.phase === 'failed' || status?.phase === 'cancelled';
-  const packageName = catalog.find(plugin => plugin.id === install.command?.pluginId)?.displayName
-    ?? snapshot.installedPlugins.find(plugin => plugin.id === install.command?.pluginId)?.displayName
+  const packageName = catalog.find(item => item.id === install.command?.packageId)?.displayName
+    ?? snapshot.installedPackages.find(item => item.id === install.command?.packageId)?.displayName
     ?? text('package.one');
 
   async function checkCatalog() {
@@ -63,7 +63,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
     checkingRef.current = true;
     setChecking(true);
     try {
-      setCatalog((await client.availablePackages()).filter(plugin => plugin.capabilities.includes('read')));
+      setCatalog((await client.availablePackages()).filter(item => item.capabilities.includes('read')));
       setCatalogError(null);
     } catch (cause: unknown) {
       setCatalogError(failure(cause, text('package.notChecked')));
@@ -72,9 +72,9 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
 
   // A failed job is reported once with Retry beside it; the submit error is the same failure.
   const failedHere = status?.phase === 'failed' && status.command.commandId === install.command?.commandId;
-  const listed = [...installedLanguages, ...catalog.filter(plugin => !installedLanguages.some(value => value.id === plugin.id))];
+  const listed = [...installedLanguages, ...catalog.filter(item => !installedLanguages.some(value => value.id === item.id))];
   // A failed or cancelled job of a listed package is shown in that package's row, Retry in place of Install.
-  const retryIn = retryable && status && listed.some(plugin => plugin.id === status.command.pluginId) ? status.command.pluginId : null;
+  const retryIn = retryable && status && listed.some(item => item.id === status.command.packageId) ? status.command.packageId : null;
   const busyReason = active || install.submitting ? text('package.waitForOther') : undefined;
   return <Stack>
     {!snapshot.catalogConfigured ? <Text muted>{text('package.noDownloads')}</Text>
@@ -94,7 +94,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
             ? status.downloadedBytes / status.totalBytes * 100 : undefined} />}
         {failedHere && <FailureNotice message={text('package.notInstalled')} detail={status.message}>
           <Button label={text('action.retry')} accessibilityLabel={text('package.retryInstalling', { package: packageName })} variant="secondary" disabled={!install.canStart}
-            onPress={() => install.start(status.command.pluginId)} />
+            onPress={() => install.start(status.command.packageId)} />
         </FailureNotice>}
         {active && install.cancelRequested === status.command.commandId && <Text variant="caption">{text('state.cancelling')}</Text>}
       </>}>
@@ -103,7 +103,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
           disabled={install.cancelRequested === status.command.commandId && !install.cancelError}
           onPress={() => void install.cancel()} />}
         {retryable && !failedHere && <Button label={text('package.retry')} variant="secondary" disabled={!install.canStart}
-          onPress={() => install.start(status.command.pluginId)} />}
+          onPress={() => install.start(status.command.packageId)} />}
       </Row>
     </SettingRow>}
     {install.installError && !failedHere && <FailureNotice message={install.installError.message} detail={install.installError.detail}>
@@ -117,38 +117,38 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
     {install.refreshError && <FailureNotice message={install.refreshError.message} detail={install.refreshError.detail}>
       <Button label={text('package.reload')} variant="secondary" onPress={install.retryRefresh} />
     </FailureNotice>}
-    {listed.map(plugin => {
-      const current = installedLanguages.find(value => value.id === plugin.id);
+    {listed.map(item => {
+      const current = installedLanguages.find(value => value.id === item.id);
       const installed = current !== undefined;
-      const available = catalog.find(value => value.id === plugin.id);
+      const available = catalog.find(value => value.id === item.id);
       // An installed package is offered again only when the catalog has a different release.
-      const retrying = retryIn === plugin.id;
+      const retrying = retryIn === item.id;
       const offered = available !== undefined && (!current || available.version !== current.version) && !retrying;
-      return <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? text('package.unnamed')} description={
+      return <WritingScope.Provider key={item.id} value={item.writing ?? null}><SettingRow label={item.displayName ?? text('package.unnamed')} description={
           <>
-          <Text variant="detail" muted>{text('package.version', { version: releaseVersion(plugin.version) ?? '' })}</Text>
+          <Text variant="detail" muted>{text('package.version', { version: releaseVersion(item.version) ?? '' })}</Text>
           {retrying && failedHere ? <FailureNotice message={text('package.notInstalled')} detail={status.message} /> : null}
           {retrying && !failedHere ? <Text variant="detail" accessibilityLiveRegion="polite">{phases.cancelled}</Text> : null}
-          {removal?.id === plugin.id && removal.error ? <FailureNotice message={removal.error.message} detail={removal.error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('package.retryRemoving', { package: plugin.displayName ?? text('package.oneInside') })} variant="secondary"
-              onPress={() => void remove(plugin.id)} />
+          {removal?.id === item.id && removal.error ? <FailureNotice message={removal.error.message} detail={removal.error.detail}>
+            <Button label={text('action.retry')} accessibilityLabel={text('package.retryRemoving', { package: item.displayName ?? text('package.oneInside') })} variant="secondary"
+              onPress={() => void remove(item.id)} />
           </FailureNotice> : null}
         </>
         }>
         <Row>
           {installed ? <Text variant="detail" tone="success"
-            accessibilityLabel={text('package.isInstalled', { package: plugin.displayName ?? text('package.one') })}>{text('package.installed')}</Text> : null}
-          {offered ? <Button label={text(installed ? 'package.updateNamed' : 'package.installNamed', { package: plugin.displayName ?? text('package.oneInside') })}
+            accessibilityLabel={text('package.isInstalled', { package: item.displayName ?? text('package.one') })}>{text('package.installed')}</Text> : null}
+          {offered ? <Button label={text(installed ? 'package.updateNamed' : 'package.installNamed', { package: item.displayName ?? text('package.oneInside') })}
             variant="secondary" disabled={!snapshot.catalogConfigured || !install.canStart} tooltip={busyReason} accessibilityHint={busyReason}
-            onPress={() => install.start(plugin.id)} /> : null}
+            onPress={() => install.start(item.id)} /> : null}
           {retrying ? <Button label={text('package.retry')} variant="secondary" disabled={!install.canStart}
-            onPress={() => install.start(plugin.id)} /> : null}
+            onPress={() => install.start(item.id)} /> : null}
           {installed && snapshot.catalogConfigured ? <Dialog title={text('package.remove')}
-            description={text('package.removeHelp', { package: plugin.displayName ?? text('package.thisOne') })}
-            open={removing === plugin.id} onOpenChange={open => setRemoving(open ? plugin.id : null)}
-            trigger={<Button label={text('action.remove')} accessibilityLabel={text('package.removeNamed', { package: plugin.displayName ?? text('package.oneInside') })} variant="quiet"
-              busy={removal?.id === plugin.id && removal.busy} disabled={active || install.submitting || removal?.busy === true} />}>
-            <Button label={text('package.removeConfirm')} tone="negative" onPress={() => void remove(plugin.id)} />
+            description={text('package.removeHelp', { package: item.displayName ?? text('package.thisOne') })}
+            open={removing === item.id} onOpenChange={open => setRemoving(open ? item.id : null)}
+            trigger={<Button label={text('action.remove')} accessibilityLabel={text('package.removeNamed', { package: item.displayName ?? text('package.oneInside') })} variant="quiet"
+              busy={removal?.id === item.id && removal.busy} disabled={active || install.submitting || removal?.busy === true} />}>
+            <Button label={text('package.removeConfirm')} tone="negative" onPress={() => void remove(item.id)} />
           </Dialog> : null}
         </Row>
       </SettingRow></WritingScope.Provider>;

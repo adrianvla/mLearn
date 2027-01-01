@@ -163,9 +163,9 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
     command, status, submitting, cancelRequested, installError, readError, cancelError, refreshError,
     canStart: ready && !readError && !submitting && (!command || terminal),
     canReplay: !!command && !!installError && !submitting && !terminal,
-    start(pluginId: string) {
+    start(packageId: string) {
       if (client && ready && !readError && !pending.current && (!current.current || terminal)) {
-        void submit(client.prepareInstall(pluginId));
+        void submit(client.prepareInstall(packageId));
       }
     },
     replay() { if (command && !pending.current && !terminal) void submit(command); },

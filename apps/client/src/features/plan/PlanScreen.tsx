@@ -3,7 +3,7 @@ import { OutcomeAttribution } from './OutcomeAttribution';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AssessmentAvailability, Description, PlanGoal, PluginSummary, ScopeCoverage, ItemPracticeItem } from '@mlearn/contracts';
+import type { AssessmentAvailability, Description, PlanGoal, PackageSummary, ScopeCoverage, ItemPracticeItem } from '@mlearn/contracts';
 import { text, type Said } from '@mlearn/texts';
 import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
@@ -40,7 +40,7 @@ export function PlanScreen() {
   const touch = useFormFactor() !== 'desktop';
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
-  const [packages, setPackages] = useState<PluginSummary[] | null>(null);
+  const [packages, setPackages] = useState<PackageSummary[] | null>(null);
   const [opening, setOpening] = useState('');
   const [chosen, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const packageId = chosen || opening;
@@ -67,7 +67,7 @@ export function PlanScreen() {
     let live = true;
     Promise.all([client.snapshot(), client.planGoals()]).then(([snapshot, stored]) => {
       if (!live) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('links'));
+      const languages = snapshot.installedPackages.filter(item => item.capabilities.includes('links'));
       setPackages(languages); setGoals(stored);
       setOpening(openingLanguage(snapshot, languages));
     }, (cause: unknown) => { if (live) setError(failure(cause, text('plan.lost'))); });

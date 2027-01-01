@@ -245,7 +245,7 @@ test('a failed package install is reported once, in its package row, with one Re
   const { page, errors, close } = await mount(`
     import { LanguagePackageInstall } from './apps/client/src/features/settings/LanguagePackageInstall';
     const english = { id: 'english', version: '0.1.13', displayName: 'English', capabilities: ['read'] };
-    const command = { commandId: 'c1', pluginId: 'english' };
+    const command = { commandId: 'c1', packageId: 'english' };
     const failure = { message: 'This language package wasn’t installed.', detail: 'signature mismatch' };
     const install = {
       command, status: { command, phase: 'failed', message: 'signature mismatch', downloadedBytes: 0, totalBytes: null },
@@ -253,7 +253,7 @@ test('a failed package install is reported once, in its package row, with one Re
       canStart: true, canReplay: false, start: () => {}, replay: () => {}, cancel: async () => {}, retryRead: () => {}, retryRefresh: () => {},
     };
     const snapshot = { protocolVersion: 1, revision: 1, theme: {}, codePolicy: 'desktop-downloaded', catalogConfigured: true,
-      installedPlugins: [] };
+      installedPackages: [] };
     const client = { availablePackages: async () => [english] };
     createRoot(document.getElementById('root')).render(
       <LanguagePackageInstall client={client} snapshot={snapshot} install={install} onRemoved={async () => {}} />);

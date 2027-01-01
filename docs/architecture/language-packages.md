@@ -68,7 +68,7 @@ Every dictionary or corpus a package ships must have its licence file beside the
 
 **Desktop** downloads packages from an authenticated catalog and never embeds executable language modules. The catalog is an Ed25519-signed envelope `{payload, signature}` whose payload lists manifests and carries `expiresAt`. The desktop trusts exactly one catalog, fixed at build time by `MLEARN_CATALOG_TRUST` (`{"url": …, "publicKey": …}`). `tools/prepare-plugins.mjs` builds the first-party packages and signs a local development catalog with the development key in `.mlearn/dev-publisher.pem`; that catalog expires after two days. Production publishers sign with their own key. Learners cannot yet add institutional or private catalogs: that needs a decision on trust and privacy (FEATURES OPS-07, logged as open).
 
-**Mobile** (iOS and Android) bundles executable packages into the app build (`BundledPlugin`) and downloads only language data, never replacement code. Adding a package to a mobile release means adding it to the bundle at build time.
+**Mobile** (iOS and Android) bundles executable packages into the app build (`BundledPackage`) and downloads only language data, never replacement code. Adding a package to a mobile release means adding it to the bundle at build time.
 
 ## Checking a package
 

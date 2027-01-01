@@ -96,7 +96,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(20_000);
     const { sourceId } = await watched(page, nativeCore, directory);
-    expect(await execute(nativeCore, { type: 'remove_package', pluginId: packageId })).toMatchObject({ type: 'package_removed' });
+    expect(await execute(nativeCore, { type: 'remove_package', packageId: packageId })).toMatchObject({ type: 'package_removed' });
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     const notice = page.getByTestId('watch-package-missing');
     await expect(notice.getByText('This video’s language package isn’t installed.', { exact: true })).toBeVisible();

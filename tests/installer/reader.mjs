@@ -26,7 +26,7 @@ export async function readCard(path) {
   const first = (await native({ type: 'recent_documents' }, 'documents')).sources.length === 0;
   if (first) {
     const packageId = 'org.mlearn.english';
-    await native({ type: 'install_package', command: { pluginId: packageId, commandId: 'installer-english' } }, 'installed');
+    await native({ type: 'install_package', command: { packageId: packageId, commandId: 'installer-english' } }, 'installed');
     await native({ type: 'open_document', path, packageId }, 'document');
     (await visible('Settings')).click();
     await visible('Settings heading', 'h1,h2,h3,[role="heading"],[role="header"]', node => node.textContent === 'Settings');
