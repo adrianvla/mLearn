@@ -26,6 +26,8 @@ pub(crate) struct Want {
     pub draw: f64,
     /// Another try right away that adds less than this is not worth it.
     pub least: f64,
+    /// How many days ago it was last shown, by an answer or by anything else.
+    pub seen: Option<f64>,
 }
 
 /// In questions, each as long as the one that is asked.
@@ -221,12 +223,17 @@ impl State {
                 } else {
                     0.0
                 };
-                let is_time = plan <= missing && plan > CRUMB;
-                let later = if is_time { plan } else { 0.0 };
+                // What was just seen says nothing when it is asked now, so it is worth more every hour.
+                let held = want.seen.map_or(0.0, Own::nearness);
+                let is_time = plan <= missing;
+                let plan = plan * (1.0 - held);
+                let is_some = plan > CRUMB.max(held * want.least);
+                let later = if is_time && is_some { plan } else { 0.0 };
                 let again = own.map_or(0.0, |own| self.again(own, kind, since, want.draw, &parts));
                 let again = if again > want.least { again } else { 0.0 };
                 worth.saves += needed * later.max(again);
-                worth.waiting += needed / span.days * better(0, 0.5, unasked(0.5));
+                let waiting = (1.0 - held) * better(0, 0.5, unasked(0.5));
+                worth.waiting += needed / span.days * waiting;
             }
             Some((*link, worth))
         });

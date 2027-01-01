@@ -70,7 +70,7 @@ pub use exchange::{
 pub use imported::{Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument, Topic};
-pub use review_admission::FRESH;
+pub use review_admission::IN_MIND;
 pub use review_choice::Chosen;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use sha2::{Digest, Sha256};

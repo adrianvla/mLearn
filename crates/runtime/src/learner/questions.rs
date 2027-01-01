@@ -1,5 +1,5 @@
 //! What can be asked, as the packages say it, in the words of the brain.
-use super::shortlist::{MOST, Short};
+use super::{IN_MIND_MS, shortlist::{MOST, Short}};
 use crate::{
     Installed,
     execution::{Cancellation, Failure},
@@ -91,6 +91,27 @@ pub(super) struct Wish {
     name: String,
     links: HashSet<LinkEnd>,
     counts: Counts,
+}
+
+/// When something was last in front of the learner, as far as that still matters now.
+#[derive(Default)]
+pub(super) struct Seen {
+    at: BTreeMap<LinkEnd, i64>,
+    now: i64,
+}
+
+impl Seen {
+    pub fn new(now: i64) -> Self {
+        Self {
+            at: BTreeMap::new(),
+            now,
+        }
+    }
+
+    pub fn add(&mut self, link: &LinkEnd, at: i64) {
+        let last = self.at.entry(link.clone()).or_insert(at);
+        *last = at.max(*last);
+    }
 }
 
 /// Everything that may be asked, and why it is wanted.
@@ -403,12 +424,11 @@ impl Askable {
         &subject.told.questions[*place]
     }
 
-    /// The probes of some questions, each with the question it is a part of. `shown` was in
-    /// front of the learner a moment ago.
+    /// The probes of some questions, each with the question it is a part of.
     pub fn probes(
         &self,
         questions: impl IntoIterator<Item = usize>,
-        shown: &BTreeSet<LinkEnd>,
+        seen: &Seen,
         minutes: f64,
     ) -> (Vec<Probe>, Vec<(usize, usize)>) {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
@@ -420,9 +440,11 @@ impl Askable {
                 gives: given.map(|link| (link.clone(), Share::All)).collect(),
             }];
             let parts = question.parts.iter().map(|part| &part.link);
-            let before: BTreeMap<_, _> = parts
-                .filter(|link| shown.contains(*link))
-                .map(|link| (link.clone(), Share::All))
+            let parts = parts.filter_map(|link| Some((link.clone(), *seen.at.get(link)?)));
+            let parts: BTreeMap<_, _> = parts.collect();
+            let in_mind = parts.iter().filter(|(_, at)| seen.now - **at < IN_MIND_MS);
+            let before: BTreeMap<_, _> = in_mind
+                .map(|(link, _)| (link.clone(), Share::All))
                 .collect();
             if !before.is_empty() {
                 scaffolds.push(Scaffold {
@@ -449,6 +471,7 @@ impl Askable {
                         lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
                     shows: question.shows.clone(),
+                    seen: parts.clone(),
                     minutes,
                 });
                 places.push((at, place));

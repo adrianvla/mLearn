@@ -91,6 +91,9 @@ pub struct Probe {
     /// What the learner has seen once the answer is shown, besides what was needed.
     #[serde(default)]
     pub shows: Vec<LinkEnd>,
+    /// When something it asks for was last shown to the learner, in milliseconds.
+    #[serde(default)]
+    pub seen: BTreeMap<LinkEnd, i64>,
     /// How long it usually takes, with the answer shown afterwards.
     pub minutes: f64,
 }

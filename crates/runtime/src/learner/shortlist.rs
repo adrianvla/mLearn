@@ -125,6 +125,7 @@ mod tests {
                 lures: Vec::new(),
             },
             shows: Vec::new(),
+            seen: std::collections::BTreeMap::new(),
             minutes: 0.1,
         }
     }

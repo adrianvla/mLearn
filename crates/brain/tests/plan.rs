@@ -140,6 +140,7 @@ fn probe(need: &str, about: &str) -> Probe {
         about: Dot::parse(about).expect("a dot"),
         ask: ask(need),
         shows: Vec::new(),
+        seen: std::collections::BTreeMap::new(),
         minutes: 0.2,
     }
 }

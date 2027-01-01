@@ -10,7 +10,7 @@ use mlearn_core::{
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{Clock, EntryKind};
-use questions::{Near, Subject, Told};
+use questions::{Near, Subject, Told, Seen};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
@@ -456,7 +456,7 @@ fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
 }
 
 #[test]
-fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
+fn a_word_that_was_only_seen_a_moment_ago_is_not_asked_yet() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     save(&app, "boat");
@@ -472,11 +472,11 @@ fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
         (review.is_over(), review.session["end"].clone())
     };
     assert_eq!(
-        ended_after(now_ms() - 2 * FRESH_MS),
+        ended_after(now_ms() - 2 * IN_MIND_MS),
         (false, Value::Null),
         "long ago"
     );
-    assert_eq!(ended_after(now_ms() - 1_000), (true, json!("just_seen")));
+    assert_eq!(ended_after(now_ms() - 1_000), (true, json!("nothing_helps")));
 }
 
 #[test]
@@ -607,7 +607,7 @@ fn a_right_answer_soon_after_the_solution_is_not_the_last_one_that_proves_someth
     answered(profile.path(), "soon", &boat, missed + 600_000, "right");
     let miss = json!({"at": missed, "got": "wrong", "said": false});
     assert_eq!(grounds(&app, &boat).1, miss);
-    let later = missed + 600_000 + FRESH_MS;
+    let later = missed + 600_000 + IN_MIND_MS;
     answered(profile.path(), "later", &boat, later, "right");
     assert_eq!(
         grounds(&app, &boat).1,
@@ -705,13 +705,18 @@ fn practise(app: &RuntimeExecutor, id: &str, material: &str) -> Value {
 #[test]
 fn what_an_answer_showed_is_known_on_every_device() {
     // Two clocks are never quite the same.
-    for ahead in [0, 300_000] {
+    for (ahead, went) in [
+        (0, "fluent"),
+        (300_000, "fluent"),
+        (0, "missed"),
+        (300_000, "missed"),
+    ] {
         let there = NativeTestProfile::new();
         let other = open(there.path());
         save(&other, "boat");
         let mut review = Review::start(&other, "there");
         let asked = review.links();
-        review.answer("missed");
+        review.answer(went);
         drop(other);
         let db = rusqlite::Connection::open(there.path().join("profile.sqlite3")).unwrap();
         for (kind, at) in [("answer/1", "$.origin.t"), ("meeting/1", "$.stamp.t")] {
@@ -726,7 +731,13 @@ fn what_an_answer_showed_is_known_on_every_device() {
         received(there.path(), here.path());
         learner(&app);
         let review = Review::start(&app, "here");
-        assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+        if went == "missed" {
+            // It may come back at once, and the help it had there is named here.
+            let shown = &review.session["encounter"]["conditions"]["scaffolds"];
+            assert_eq!(shown, &json!(["solution_before"]), "{}", review.session);
+            continue;
+        }
+        assert!(review.is_over(), "{}", review.session);
 
         // Whoever practises it all the same was helped.
         let session = practise(&app, "practice", &boat);
@@ -806,7 +817,7 @@ fn a_solution_was_shown_whether_or_not_an_answer_followed() {
             );
         }
         let again = Review::start(&app, "two");
-        assert_eq!(again.session["end"], "just_seen", "{}", again.session);
+        assert_eq!(again.session["end"], "nothing_helps", "{}", again.session);
     }
 }
 
@@ -817,8 +828,8 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     save(&app, "boat");
     let mut review = Review::start(&app, "one");
     let asked = review.links().remove(0);
-    review.answer("missed");
-    assert_eq!(Review::start(&app, "two").session["end"], "just_seen");
+    review.answer("fluent");
+    assert!(Review::start(&app, "two").is_over());
 
     let secret = [5; 32];
     let peer = format!("{:x}", Sha256::digest(secret));
@@ -974,7 +985,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
     let profile = NativeTestProfile::new();
     let app = open_with_grammar(profile.path());
     let askable = learner(&app).askable();
-    let (probes, places) = askable.probes(0..askable.all.len(), &BTreeSet::new(), 1.0);
+    let (probes, places) = askable.probes(0..askable.all.len(), &Seen::default(), 1.0);
     let told = |cue: &str| {
         let is_it = |(at, _): &(usize, usize)| askable.question(*at).cue.starts_with(cue);
         &probes[places.iter().position(is_it).expect(cue)]
@@ -995,7 +1006,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
         all: Arc::new(vec![(Arc::new(one), 0)]),
         ..Askable::default()
     };
-    let (probes, _) = askable.probes([0], &BTreeSet::new(), 1.0);
+    let (probes, _) = askable.probes([0], &Seen::default(), 1.0);
     assert_eq!(probes[0].ask.lures, [other]);
 }
 
@@ -1474,10 +1485,10 @@ fn half_a_year_away_leaves_no_pile() {
     assert_eq!(saved(profile.path(), "pick/1").len(), 2);
 }
 
-/// So often missed that it seems to fade within seconds: asked again at once, it would only take
-/// turns with the other one.
+/// So often missed that it seems to fade within seconds. It may come back at once, and Review ends all
+/// the same.
 #[test]
-fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
+fn what_was_missed_a_moment_ago_comes_back_and_review_ends_however_often_it_is_missed() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     let links = ["boat", "wave"].map(|sign| ["sign", "idea"].map(|end| link(sign, end)));
@@ -1494,8 +1505,16 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     assert!(!Review::start(&app, "today").is_over());
     missed(20_000);
     learner(&app);
-    let review = Review::start(&app, "again");
-    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+    let mut review = Review::start(&app, "again");
+    assert!(!review.is_over(), "{}", review.session);
+    for asked in 1.. {
+        review.answer("missed");
+        review.send("next", json!({}));
+        if review.is_over() {
+            break;
+        }
+        assert!(asked < 20, "it never ends: {}", review.session);
+    }
 
     // A device whose clock runs a day ahead changes nothing about that.
     let ahead = now_ms() + DAY;
@@ -1503,7 +1522,7 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     answered(profile.path(), "ahead", &still, ahead, "right");
     let settled = learner(&app);
     let review = Review::start(&app, "ahead");
-    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+    assert!(review.is_over(), "{}", review.session);
     // Nor does it hold back anything when that day comes.
     missed(-DAY);
     learner(&app);
@@ -1667,7 +1686,7 @@ fn a_word_without_a_number_is_not_put_behind_rare_words() {
     };
     let askable = askable.complete(&[], &Askable::default());
     let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
-    let (probes, _) = askable.probes(0..4, &BTreeSet::new(), 0.1);
+    let (probes, _) = askable.probes(0..4, &Seen::default(), 0.1);
     let choice = brain.next(&probes, &[], &review(), 0, 0);
     let value = |name: &str| {
         let mut options = choice.options.iter();
@@ -1695,7 +1714,7 @@ fn very_many_new_questions_wait_until_they_are_compared() {
     let possible = |askable: &Askable| {
         let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
         let first = askable.short.first.iter().copied();
-        let (probes, _) = askable.probes(first, &BTreeSet::new(), 0.1);
+        let (probes, _) = askable.probes(first, &Seen::default(), 0.1);
         // "Nothing" is always possible too.
         brain.next(&probes, &[], &review(), 0, 0).options.len() - 1
     };

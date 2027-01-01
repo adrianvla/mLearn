@@ -142,8 +142,8 @@ on both. Only a review from another program has an order before that: its later 
    soon counts as helped: it neither sets nor renews a state. "How long ago" is told by the own
    time of both events, never by the order they arrived in. So a word that was missed and then
    answered right in the same Review stays Unknown until a later answer. The answer is saved as
-   it is, and the brain counts it with its true time. Review asks about that link again only
-   after the hour.
+   it is, and the brain counts it with its true time. The hour says what an answer is worth. It
+   never says when Review asks again: see [knowledge.md](knowledge.md#forgetting).
 6. **Meetings** never change what the learner knows.
 
 ### The five states

@@ -27,6 +27,7 @@ fn probe(map: &Map, first: &LinkEnd, task: &str, need: Need, minutes: f64) -> Pr
             lures: Vec::new(),
         },
         shows: Vec::new(),
+        seen: std::collections::BTreeMap::new(),
         minutes,
     }
 }

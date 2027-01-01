@@ -7,9 +7,9 @@ use mlearn_core::{
     *,
 };
 use rusqlite::params;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Row};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
     if let Some(task) = &value.task {
@@ -98,8 +98,12 @@ pub(crate) fn practice_material(
     Ok(material)
 }
 
-/// How long, in seconds, an answer that was shown still helps with the same thing.
-pub const FRESH: i64 = 3_600;
+/// For so many seconds after a solution was shown, a right answer is no proof: it may only have been kept
+/// in mind. It says what an answer is worth, and never when something is asked. Fixed, because an answer
+/// that was held in mind looks like any other, so nothing could teach it.
+pub const IN_MIND: i64 = 3_600;
+/// What was shown longer ago than this is as good as not shown just now.
+const DAY: i64 = 86_400;
 
 /// Puts a question at a place in the work of its session. `false`: it is in there already.
 pub(crate) fn insert(
@@ -166,16 +170,19 @@ pub(crate) fn next(
 
 /// What the cue of a question gives away that is still open. The history only knows of a question
 /// once its solution was shown.
-pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
+pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<BTreeMap<LinkEnd, i64>, StorageError> {
     let mut statement = db.prepare_cached(
-        "SELECT projection FROM review_encounters WHERE revealed_at IS NULL AND asked_at>?1",
+        "SELECT projection, asked_at FROM review_encounters
+         WHERE revealed_at IS NULL AND asked_at>?1 ORDER BY asked_at",
     )?;
-    let mut given = BTreeSet::new();
-    for open in statement.query_map([now - FRESH], |row| row.get::<_, String>(0))? {
-        let encounter: ReviewEncounter = serde_json::from_str(&open?)?;
-        given.extend(encounter.given_away);
+    let mut given = BTreeMap::new();
+    let read = |row: &Row| Ok((row.get::<_, String>(0)?, row.get(1)?));
+    for open in statement.query_map([now - DAY], read)? {
+        let (open, at) = open?;
+        let encounter: ReviewEncounter = serde_json::from_str(&open)?;
+        given.extend(encounter.given_away.into_iter().map(|link| (link, at)));
     }
-    Ok(given.into_iter().collect())
+    Ok(given)
 }
 
 /// Shows a question, or ends the session if there is none. Review says which choice led to it, and
@@ -221,7 +228,7 @@ pub(crate) fn admit(
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND w.material_id=?2 AND e.revealed_at>?3)",
-                params![session.id.0, material_id.0, now - FRESH], |r| r.get(0),
+                params![session.id.0, material_id.0, now - IN_MIND], |r| r.get(0),
             )?,
             None => false,
         };
@@ -234,7 +241,9 @@ pub(crate) fn admit(
             None => {
                 let open = open_cues(db, now)?;
                 disclosed
-                    || tested.iter().any(|link| open.contains(link))
+                    || tested
+                        .iter()
+                        .any(|link| open.get(*link).is_some_and(|at| *at > now - IN_MIND))
                     || was_just_shown(db, names, &tested, &session.id.0, now)?
             }
         };

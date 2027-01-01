@@ -188,8 +188,8 @@ impl ProfileStore {
         self.review_mutate(command, &[], Some(mix_up), now)
     }
 
-    /// What a question shows that is still open, such as in a session that was left.
-    pub fn review_open_cues(&self, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
+    /// What a question shows that is still open, such as in a session that was left, and since when.
+    pub fn review_open_cues(&self, now: i64) -> Result<BTreeMap<LinkEnd, i64>, StorageError> {
         review_admission::open_cues(&self.connection, now)
     }
 }

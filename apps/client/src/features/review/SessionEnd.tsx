@@ -12,7 +12,6 @@ function reason({ mode, state, end, completed }: ReviewSession): string | null {
   if (mode.kind !== 'continuous' && mode.kind !== 'finite') return null;
   if (state === 'stopped') return 'You ended Review.';
   switch (end) {
-    case 'just_seen': return completed ? 'The other words were just seen and come later.' : 'These words were just seen and come later.';
     case 'nothing_helps': return completed ? 'There is nothing more to review right now.' : 'There is nothing to review right now.';
     case undefined: return null;
   }

@@ -432,8 +432,6 @@ record!(ReviewEncounter {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ReviewEnd {
     NothingHelps,
-    /// Something would help, but it was in front of the learner a moment ago.
-    JustSeen,
 }
 
 record!(ReviewSession {

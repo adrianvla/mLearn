@@ -127,7 +127,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
 }
 
 #[test]
-fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
+fn a_question_that_was_left_open_says_since_when_it_gives_its_cue_away() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "one");
@@ -140,10 +140,10 @@ fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
         ReviewMode::Continuous { package_id: None },
     );
     let open = |store: &ProfileStore, now| store.review_open_cues(now).unwrap();
-    assert_eq!(open(&store, 100 + 3_599), [cue]);
-    assert_eq!(open(&store, 100 + 3_600), []);
+    assert_eq!(open(&store, 100 + 86_399), [(cue, 100)].into());
+    assert!(open(&store, 100 + 86_400).is_empty(), "a day later it does not matter");
     reveal(&mut store, &session, "reveal");
-    assert_eq!(open(&store, 101), [], "the history knows it from here on");
+    assert!(open(&store, 101).is_empty(), "the history knows it from here on");
 }
 
 #[test]
@@ -247,10 +247,10 @@ fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
         },
     };
     let mut nothing = chosen(None);
-    nothing.end = ReviewEnd::JustSeen;
+    nothing.end = ReviewEnd::NothingHelps;
     let over = store.review_choose(&start("seen"), &nothing, 100).unwrap();
     assert_eq!(over.session.state, ReviewSessionState::Complete);
-    assert_eq!(over.session.end, Some(ReviewEnd::JustSeen));
+    assert_eq!(over.session.end, Some(ReviewEnd::NothingHelps));
 
     let open = store.review_choose(&start("open"), &chosen(Some(&item)), 100);
     let open = open.unwrap().session;

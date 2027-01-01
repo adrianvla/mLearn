@@ -1,5 +1,5 @@
 //! The history as the brain needs it.
-use super::is_fresh;
+use super::was_seen;
 use crate::{exchange_write::now_ms, execution::Failure, review::storage_failure};
 use mlearn_core::history::{Change, Event, Record, Releases};
 use mlearn_storage::{OwnHistory, ProfileStore};
@@ -88,7 +88,7 @@ fn needed(mut record: Record) -> Option<Record> {
             say.scaffolds = Vec::new();
         }
         // What a solution showed long ago gives nothing away any more.
-        Event::Meeting(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
+        Event::Meeting(met) if met.solution().is_some() && !was_seen(met.stamp.t, now_ms()) => {
             return None;
         }
         Event::Meeting(met) => {
@@ -229,6 +229,7 @@ mod tests {
                 lures: Vec::new(),
             },
             shows: Vec::new(),
+            seen: std::collections::BTreeMap::new(),
             minutes: 0.1,
         };
         let probes: Vec<_> = (0..WORDS).map(probe).collect();

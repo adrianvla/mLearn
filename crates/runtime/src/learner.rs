@@ -18,8 +18,8 @@ use mlearn_core::{
     LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
-use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, OwnHistory, ProfileStore};
-use questions::{Askable, Packages};
+use mlearn_storage::{BrainCache, Chosen, HistoryMark, IN_MIND, OwnHistory, ProfileStore};
+use questions::{Askable, Packages, Seen};
 use reading::{Reading, Source};
 use std::{
     cmp::Reverse,
@@ -34,8 +34,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long what was shown still gives an answer away.
-const FRESH_MS: i64 = FRESH * 1_000;
+/// How long a right answer after the solution proves nothing.
+const IN_MIND_MS: i64 = IN_MIND * 1_000;
+/// What was shown longer ago than this changes nothing any more about what to ask.
+const SEEN_MS: i64 = 86_400_000;
 /// A shortlist older than this is made again, because everything fades meanwhile.
 const STALE_MS: i64 = 600_000;
 /// How long a request waits for the brain before it says that it is getting ready.
@@ -248,9 +250,9 @@ fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
     found
 }
 
-/// On either side, because the clock of another device can be a little ahead.
-fn is_fresh(at: i64, now: i64) -> bool {
-    (now - at).abs() < FRESH_MS
+/// Whether it was seen not long ago. The clock of another device can be a little ahead.
+fn was_seen(at: i64, now: i64) -> bool {
+    now - at < SEEN_MS && at - now < IN_MIND_MS
 }
 
 impl Mind {
@@ -379,15 +381,12 @@ impl Mind {
         self.brain.take_all(&records);
         // By the time it is here: the clock of another device can be far ahead.
         let now = now_ms();
-        self.shown.retain(|(at, _, _)| is_fresh(*at, now));
+        self.shown.retain(|(at, _, _)| was_seen(*at, now));
     }
 
-    fn just_shown(&self, now: i64) -> impl Iterator<Item = &LinkEnd> {
-        let fresh = self
-            .shown
-            .iter()
-            .filter(move |(at, _, _)| is_fresh(*at, now));
-        fresh.map(|(_, link, _)| link)
+    fn seen(&self, now: i64) -> impl Iterator<Item = (&LinkEnd, i64)> {
+        let seen = self.shown.iter().map(|(at, link, _)| (link, *at));
+        seen.filter(move |(_, at)| was_seen(*at, now))
     }
 }
 
@@ -760,7 +759,7 @@ impl Learner {
         &self,
         askable: &Arc<Askable>,
         questions: Vec<usize>,
-        shown: &BTreeSet<LinkEnd>,
+        seen: &Seen,
         minutes: f64,
         now: i64,
     ) -> Option<Arc<Askable>> {
@@ -774,7 +773,7 @@ impl Learner {
                 if self.is_closed() {
                     return None;
                 }
-                let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
+                let (probes, places) = askable.probes(block.iter().copied(), seen, minutes);
                 let choice = self.next(askable, &probes, &moment, now, 0)?;
                 Some(shortlist::named(&choice, &probes, &places))
             })?;
@@ -794,43 +793,23 @@ impl Learner {
         Some(shorter)
     }
 
-    /// Nothing helps now. Whether something would, if the learner had not just seen it.
-    fn end(
-        &self,
-        askable: &Askable,
-        language: Option<&str>,
-        shown: &BTreeSet<LinkEnd>,
-        minutes: f64,
-        now: i64,
-    ) -> Option<ReviewEnd> {
-        // Nothing else helps now, so only what was shown can help later.
-        let is_shown = |at: &usize| {
-            let mut parts = askable.question(*at).parts.iter();
-            parts.any(|part| shown.contains(&part.link))
-        };
-        let later = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
-        let later = later.filter(is_shown);
-        let (probes, _) = askable.probes(later, &BTreeSet::new(), minutes);
-        let choice = self.next(askable, &probes, &review(), now, 0)?;
-        Some(if choice.ask.is_empty() {
-            ReviewEnd::NothingHelps
-        } else {
-            ReviewEnd::JustSeen
-        })
-    }
-
-    /// What was shown a moment ago, and how long one part of a question takes.
-    fn around(&self, store: &ProfileStore, now: i64) -> Result<(BTreeSet<LinkEnd>, f64), Failure> {
-        let shown = store
-            .review_open_cues(now / 1000)
+    /// What was seen not long ago, and how long one part of a question takes.
+    fn around(&self, store: &ProfileStore, now: i64) -> Result<(Seen, f64), Failure> {
+        let open = store
+            .review_open_cues(now / 1_000)
             .map_err(storage_failure)?;
-        let mut shown: BTreeSet<_> = shown.into_iter().collect();
+        let mut seen = Seen::new(now);
+        for (link, at) in &open {
+            seen.add(link, at * 1_000);
+        }
         let mind = self.mind();
         let Some(mind) = mind.as_ref() else {
-            return Ok((shown, Pace::START / 60.0));
+            return Ok((seen, Pace::START / 60.0));
         };
-        shown.extend(mind.just_shown(now).cloned());
-        Ok((shown, mind.pace.minutes()))
+        for (link, at) in mind.seen(now) {
+            seen.add(link, at);
+        }
+        Ok((seen, mind.pace.minutes()))
     }
 
     fn problem(&self) -> Result<(), Failure> {
@@ -882,12 +861,12 @@ impl Learner {
             || askable.mark != mark
             || !askable.is_open(now)
             || !askable.is_about(packages)?;
-        let (shown, minutes) = self.around(store, now)?;
+        let (seen, minutes) = self.around(store, now)?;
         let (mut is_spare, mut is_whole) = (false, false);
         loop {
             let first = askable.short.first.iter().copied();
             let first = first.filter(|at| askable.is_of(*at, language));
-            let (probes, places) = askable.probes(first, &shown, minutes);
+            let (probes, places) = askable.probes(first, &seen, minutes);
             let Some(choice) = self.next(&askable, &probes, &review(), now, seed) else {
                 return Ok(None);
             };
@@ -910,7 +889,7 @@ impl Learner {
                     }
                 }
                 if let Some(wider) = wider {
-                    let Some(shorter) = self.shorten(&askable, wider, &shown, minutes, now) else {
+                    let Some(shorter) = self.shorten(&askable, wider, &seen, minutes, now) else {
                         return Ok(None);
                     };
                     askable = shorter;
@@ -926,15 +905,7 @@ impl Learner {
                 }
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
-                // Only Review says why it ends.
-                let end = if may_look {
-                    self.end(&askable, language, &shown, minutes, now)
-                } else {
-                    Some(ReviewEnd::NothingHelps)
-                };
-                let Some(end) = end else {
-                    return Ok(None);
-                };
+                let end = ReviewEnd::NothingHelps;
                 let releases = releases.collect();
                 return Ok(Some(chosen(choice, None, end, Vec::new(), releases)));
             };

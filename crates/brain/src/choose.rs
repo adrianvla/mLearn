@@ -8,7 +8,7 @@ use crate::given::{Counts, Goal, Moment, Probe};
 use crate::index::LinkId;
 use crate::math::{DAY, days};
 use crate::worth::{Span, Want, Worth};
-use mlearn_core::history::{LinkEnd, Need, PickOption};
+use mlearn_core::history::{LinkEnd, Need, PickOption, ScaffoldKind};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
@@ -226,7 +226,11 @@ impl Brain {
 
     /// The minutes one probe saves for each of its links.
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
-        let tree = self.index.tree(&probe.ask);
+        // That it was just shown is no help on the screen. What it means is weighed with the rest.
+        let mut ask = probe.ask.clone();
+        ask.scaffolds
+            .retain(|one| one.kind != ScaffoldKind::SolutionBefore);
+        let tree = self.index.tree(&ask);
         let unheard = self.index.unheard(&probe.ask);
         let name = |link: LinkId| self.index.name(link, &unheard);
         let want = |link: LinkId| {
@@ -234,7 +238,13 @@ impl Brain {
             let about = info.and_then(|info| info.about.as_ref());
             let frequency = info.and_then(|info| info.frequency);
             let expected = self.meetings.expected(about, frequency, self.index.usual);
-            wanted.want(name(link)?, expected)
+            let name = name(link)?;
+            let mut seen = probe.seen.iter();
+            let seen = seen.find(|(of, _)| self.index.names.same(of) == name);
+            Some(Want {
+                seen: seen.map(|(_, at)| days(*at, now)),
+                ..wanted.want(name, expected)?
+            })
         };
         let worth = self.state.worth(&self.index, &tree, now, &want);
         let minutes = |worth: Worth| Worth {
@@ -320,6 +330,7 @@ impl<'a> Wanted<'a> {
                 spans: vec![lasting(0.0, self.learning)],
                 draw: self.draw(link),
                 least: LEAST,
+                seen: None,
             });
         };
         let mut is_near = false;
@@ -348,6 +359,7 @@ impl<'a> Wanted<'a> {
             spans,
             draw: if is_near { 1.0 } else { self.draw(link) },
             least: if is_near { LEAST_NEAR } else { LEAST },
+            seen: None,
         })
     }
 
