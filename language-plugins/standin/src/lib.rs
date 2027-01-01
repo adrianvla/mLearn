@@ -6,14 +6,16 @@ use mlearn_core::{
     package::{
         Ability, AskPage, AskRequest, Channel, Description, EndKind, Found, FoundItem, Heard, Item,
         ItemLink, LinkKind, LinksPage, LinksRequest, Listed, MatchPage, MatchRequest, NoteMatch,
-        NoteText, ReadPage, ReadRequest, SamplePage, SampleRequest, Situation, Unit,
+        MAX_CLOSE, NoteText, ReadPage, ReadRequest, SamplePage, SampleRequest, Situation, TypedPage,
+        TypedRequest, Unit,
     },
 };
 use mlearn_language_sdk::{
-    Call,
+    Call, ResourceKeyPage,
     links::{self, Subject, TEXT},
     notes::{fits, pieces},
     serde_json::{self, Value},
+    slips::slips,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
@@ -306,6 +308,29 @@ impl Language {
             notes: notes.collect::<Result<_, _>>()?,
         })
     }
+
+    fn typed(&self, request: &TypedRequest) -> Result<TypedPage, String> {
+        let text = request.text.trim();
+        let same = self.words.iter().filter(|(word, _)| word == text);
+        let exact = same.map(|(word, _)| {
+            let item = self.dot(word)?;
+            Ok(FoundItem { dots: vec![item.clone()], item, hints: Vec::new() })
+        });
+        let exact: Vec<_> = exact.collect::<Result<_, String>>()?;
+        let mut all: Vec<&str> = self.words.iter().map(|(word, _)| word.as_str()).collect();
+        all.sort_unstable();
+        let keys = |prefix: &str, after: Option<&str>, limit: usize| {
+            let left = all.iter().filter(|word| word.starts_with(prefix));
+            let left = left.filter(|word| after.is_none_or(|after| **word > after));
+            let mut keys: Vec<_> = left.take(limit + 1).map(ToString::to_string).collect();
+            let more = keys.len() > limit;
+            keys.truncate(limit);
+            Ok(ResourceKeyPage { next: keys.last().filter(|_| more).cloned(), keys })
+        };
+        let near = if exact.is_empty() { slips("", text, &keys)? } else { Vec::new() };
+        let close = near.iter().take(MAX_CLOSE).map(|word| self.dot(word));
+        Ok(TypedPage { close: close.collect::<Result<_, _>>()?, exact })
+    }
 }
 
 fn handle(call: Call) -> Result<Value, String> {
@@ -321,6 +346,7 @@ fn handle(call: Call) -> Result<Value, String> {
         "check" => serde_json::to_value(links::check(&input(call.input)?)?),
         "sample" => serde_json::to_value(language.sample(&input(call.input)?)),
         "match" => serde_json::to_value(language.matched(&input(call.input)?)?),
+        "typed" => serde_json::to_value(language.typed(&input(call.input)?)?),
         _ => return Err("Not a call of a language package".into()),
     };
     answer.map_err(|error| error.to_string())

@@ -24,6 +24,16 @@ export interface Texts {
   readonly 'review.grade.fluent': Record<never, never>;
   readonly 'review.grade.missed': Record<never, never>;
   readonly 'review.grade.struggled': Record<never, never>;
+  readonly 'review.mixUp.other': Record<never, never>;
+  readonly 'review.mixUp.question': Record<never, never>;
+  readonly 'review.mixUp.save': Record<never, never>;
+  readonly 'review.mixUp.skip': Record<never, never>;
+  readonly 'review.typed.asWritten': Record<never, never>;
+  readonly 'review.typed.next': Record<never, never>;
+  readonly 'review.typed.offered': { readonly text: Values['quote']; readonly count: Values['number'] };
+  readonly 'review.typed.taken': { readonly text: Values['quote']; readonly word: Values['quote'] };
+  readonly 'review.typed.takenSame': { readonly word: Values['quote'] };
+  readonly 'review.typed.undo': Record<never, never>;
   readonly 'sheet.collapse': { readonly panel: Values['text'] };
   readonly 'sheet.expand': { readonly panel: Values['text'] };
   readonly 'source.continue': { readonly title: Values['text'] };

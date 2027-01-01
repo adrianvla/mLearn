@@ -33,6 +33,34 @@
     "text": "Struggled",
     "note": "The name of a grade. It stands in a quarter of a phone’s width, about 80 px, so choose a short word: a longer one breaks inside its button."
   },
+  "review.mixUp.other": "Something else",
+  "review.mixUp.question": {
+    "text": "What did you think it was?",
+    "note": "After a word was missed again. It asks which other word the learner had in mind."
+  },
+  "review.mixUp.save": "Save",
+  "review.mixUp.skip": "Skip",
+  "review.typed.asWritten": {
+    "text": "As I wrote it",
+    "note": "A button beside up to three words. The learner typed something and means none of them."
+  },
+  "review.typed.next": "Next",
+  "review.typed.offered": {
+    "text": {
+      "one": "Did you mean this word? You wrote “{text:quote}”.",
+      "other": "Did you mean one of these {count:number} words? You wrote “{text:quote}”."
+    },
+    "note": "The text fits several words, or is no word and looks like these."
+  },
+  "review.typed.taken": "“{text:quote}” was taken as “{word:quote}”.",
+  "review.typed.takenSame": {
+    "text": "Taken as “{word:quote}”.",
+    "note": "The learner typed exactly this word. It counts as what they had in mind, unless they take it back."
+  },
+  "review.typed.undo": {
+    "text": "Not this word",
+    "note": "A button. It takes back what the typed text was taken as; the text itself stays."
+  },
   "sheet.collapse": "Collapse {panel:text}",
   "sheet.expand": "Expand {panel:text}",
   "source.continue": "Continue {title:text}",

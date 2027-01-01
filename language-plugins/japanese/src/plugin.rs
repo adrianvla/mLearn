@@ -33,6 +33,8 @@ mod parts;
 mod presentation;
 #[path = "read.rs"]
 mod read;
+#[path = "typed.rs"]
+mod typed;
 
 thread_local! {
     static ENGINE: RefCell<Option<JapaneseEngine>> = const { RefCell::new(None) };

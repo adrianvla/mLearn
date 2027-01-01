@@ -1,6 +1,8 @@
 //! Notes of other people, and lists, against the invented dictionary.
 use super::*;
-use mlearn_core::package::{MatchPage, MatchRequest, NoteMatch, SamplePage, SampleRequest};
+use mlearn_core::package::{
+    MatchPage, MatchRequest, NoteMatch, SamplePage, SampleRequest, TypedPage,
+};
 
 fn matched(fixture: &Fixture, notes: Value) -> Vec<NoteMatch> {
     let input = json!({ "notes": notes });
@@ -129,4 +131,35 @@ fn a_list_of_german_words_has_a_place_for_every_one_of_them() {
                 .all(|id| catalog.capabilities.iter().any(|one| one.id == *id))
         );
     }
+}
+
+#[test]
+fn a_typed_text_is_every_word_it_is_a_form_of_or_a_few_close_ones() {
+    let fixture = Fixture::load();
+    let typed = |text: &str| -> (Vec<String>, Vec<String>) {
+        let page = call(&fixture, "typed", json!({"text": text})).unwrap();
+        let page: TypedPage = serde_json::from_value(page).unwrap();
+        page.check().unwrap();
+        let exact = page.exact.iter().map(|found| found.item.to_string());
+        (exact.collect(), page.close.iter().map(ToString::to_string).collect())
+    };
+    let one = |item: &str| vec![item.to_owned()];
+    assert_eq!(typed("sprach"), (one("de:word/sprechen/verb"), vec![]));
+    let see = vec!["de:word/See/noun/der".to_owned(), "de:word/See/noun/die".to_owned()];
+    assert_eq!(typed("See"), (see.clone(), vec![]));
+    assert_eq!(typed("die See"), (see[1..].to_vec(), vec![]));
+    // A capital alone is no slip, and a word that is hardly ever met is no doubt.
+    assert_eq!(typed("see").0, see);
+    assert_eq!(typed("lauf"), (one("de:word/Lauf/noun/der"), vec![]));
+    // Another spelling is close, also in the first letter, and never a match.
+    for respelled in ["Strasse", "strasse"] {
+        assert_eq!(typed(respelled), (vec![], one("de:word/Straße/noun/die")));
+    }
+    for respelled in ["uebersetzen", "ubersetzen", "Ubersetzen"] {
+        let (exact, close) = typed(respelled);
+        assert_eq!((exact.len(), close.len()), (0, 2), "{respelled}: {close:?}");
+        assert!(close.iter().all(|item| item.starts_with("de:word/übersetzen/")));
+    }
+    assert_eq!(typed("Abrechnnug"), (vec![], one("de:word/Abrechnung/noun/die")));
+    assert_eq!(typed("Regenschirm"), (vec![], vec![]));
 }

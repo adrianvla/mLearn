@@ -1,4 +1,4 @@
-//! The seven calls to a language package. Every answer is checked here, so nothing behind this
+//! The eight calls to a language package. Every answer is checked here, so nothing behind this
 //! file sees one that breaks the contract of `mlearn_core::package`.
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
@@ -6,6 +6,7 @@ use mlearn_core::{
     package::{
         AskPage, AskRequest, CheckRequest, CheckResult, Description, LinksPage, LinksRequest,
         MatchPage, MatchRequest, ReadPage, ReadRequest, SamplePage, SampleRequest,
+        TypedPage, TypedRequest,
     },
 };
 use serde::{Serialize, de::DeserializeOwned};
@@ -96,6 +97,12 @@ impl LanguageWork {
     pub(super) fn matched(&self, request: &MatchRequest) -> Result<MatchPage, Failure> {
         let page: MatchPage = self.call("match", request)?;
         page.check(request).map_err(|refused| broken(&refused))?;
+        Ok(page)
+    }
+
+    pub(super) fn typed(&self, request: &TypedRequest) -> Result<TypedPage, Failure> {
+        let page: TypedPage = self.call("typed", request)?;
+        page.check().map_err(|refused| broken(&refused))?;
         Ok(page)
     }
 }

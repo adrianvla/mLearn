@@ -6,6 +6,7 @@ pub const ABI_VERSION: u32 = 2;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
 pub mod links;
 pub mod notes;
+pub mod slips;
 
 #[derive(Serialize, Deserialize)]
 pub struct Call {
@@ -323,7 +324,9 @@ fn read_resource_keys(
         return Err("Invalid indexed-resource key window".into());
     }
     let cursor = after.unwrap_or_default();
-    let mut bytes = vec![0; RESOURCE_KEYS_MAX_OUTPUT_BYTES];
+    // A key has at most 256 bytes, each of which JSON can write as six. Clearing room for a whole
+    // page costs the guest more than reading a few keys does.
+    let mut bytes = vec![0; RESOURCE_KEYS_MAX_OUTPUT_BYTES.min((limit + 1) * 1600)];
     // SAFETY: FFI/bounds (8,10): borrowed input spans remain live and immutable.
     // The verified host writes at most capacity into this disjoint owned buffer.
     let count = unsafe {

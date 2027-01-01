@@ -146,40 +146,6 @@ fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
     assert_eq!(open(&store, 101), [], "the history knows it from here on");
 }
 
-/// Misses a card, and says whether the learner may be asked what they thought it was.
-fn miss(
-    store: &mut ProfileStore,
-    item: &ReviewAdmission,
-    id: &str,
-    mode: ReviewMode,
-) -> (ReviewSession, bool) {
-    let session = start(store, id, std::slice::from_ref(item), mode);
-    let session = reveal(store, &session, &format!("{id}-reveal"));
-    let missed = response(&session, Some(AttemptQuality::Missed));
-    let command = ReviewCommand::Submit {
-        mutation: mutation(&session, &format!("{id}-submit")),
-        response: missed.clone(),
-    };
-    let Some(link) = store.review_missed_again(&session, &missed).unwrap() else {
-        return (store.review_apply(&command, 102).unwrap().session, false);
-    };
-    let question = MixUpQuestion {
-        encounter_id: missed.encounter_id,
-        link,
-        cue: "word".into(),
-        answer: None,
-        answer_writing: Vec::new(),
-        guesses: vec![MixUpGuess {
-            link: tested("other", "meaning"),
-            shown: "other".into(),
-        }],
-        writing: None,
-    };
-    let asked = store.review_submit_asking(&command, question, 102).unwrap();
-    assert!(asked.session.mix_up.is_some());
-    (asked.session, true)
-}
-
 #[test]
 fn a_mix_up_is_asked_after_a_second_miss_in_review_and_never_twice_in_a_row() {
     let dir = tempfile::tempdir().unwrap();
@@ -295,4 +261,54 @@ fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
     let ended = store.review_apply(&stop, 101).unwrap().session;
     assert_eq!(ended.state, ReviewSessionState::Stopped);
     assert_eq!((ended.encounter, ended.end), (None, None));
+}
+
+/// What a typed text is taken for is said beside it. Taking that back leaves the text.
+#[test]
+fn a_typed_text_stays_whatever_becomes_of_the_word_it_was_taken_for() {
+    let taken = MixUpGuess {
+        link: tested("taken", "meaning"),
+        shown: "taken".into(),
+        sound: None,
+        meaning: None,
+    };
+    let (one, many) = (
+        TypedGuess::Taken { text: "tooken".into(), guess: taken.clone() },
+        TypedGuess::Offered { text: "tooken".into(), guesses: vec![taken.clone()] },
+    );
+    let guess = MixUpAnswer::Guess { link: taken.link.clone() };
+    for (typed, answer, is_with, is_undone) in [
+        (&one, MixUpAnswer::Skip, true, false),
+        (&one, MixUpAnswer::AsWritten, true, true),
+        (&many, MixUpAnswer::AsWritten, false, false),
+        (&many, guess, true, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile");
+        let mut store = ProfileStore::open(&path).unwrap();
+        let item = admission_for(&mut store, "card", "card");
+        let review = || ReviewMode::Continuous { package_id: None };
+        miss(&mut store, &item, "one", review());
+        let (session, _) = miss(&mut store, &item, "two", review());
+        let say = |session: &ReviewSession, id: &str, answer| ReviewCommand::MixUp {
+            mutation: mutation(session, id),
+            answer,
+        };
+        let text = say(&session, "text", MixUpAnswer::Text { text: "tooken".into() });
+        let question = MixUpQuestion { typed: Some(typed.clone()), ..session.mix_up.clone().unwrap() };
+        let shown = store.review_typed(&text, question.clone(), 103).unwrap();
+        assert_eq!(shown.session.mix_up.as_ref(), Some(&question), "it is still there after a restart");
+        assert_eq!(store.review_typed(&text, question, 104).unwrap(), shown);
+        let over = store.review_apply(&say(&shown.session, "over", answer), 105).unwrap();
+        assert_eq!(over.session.mix_up, None);
+
+        let said = events(&path, "say/1");
+        assert_eq!(said[0]["said"]["mixed"]["text"], "tooken");
+        assert_eq!(said.len(), 1 + usize::from(is_with));
+        let undone = events(&path, "edit/1");
+        assert_eq!(undone.len(), usize::from(is_undone));
+        if is_undone {
+            assert_eq!(undone[0]["of"], said[1]["id"], "only the word is taken back");
+        }
+    }
 }

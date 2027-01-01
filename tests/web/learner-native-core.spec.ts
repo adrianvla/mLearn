@@ -71,8 +71,11 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   await page.goto(`/review?sessionId=${session.id}`);
   await question.getByRole('textbox', { name: 'Something else', exact: true }).fill('proposal');
   await page.keyboard.press('Enter');
+  // It is a word, so it counts as that one until the learner says otherwise.
+  await expect(question).toContainText('Taken as “proposal”.');
+  await page.keyboard.press('Enter');
   await expect(over).toBeVisible();
-  expect(mixed(nativeCore.profile).at(-1)?.text).toBe('proposal');
+  expect(mixed(nativeCore.profile).slice(-2)).toEqual([{ with: [expect.any(String)], text: 'proposal' }, { with: expect.arrayContaining([expect.stringContaining('/proposal/')]), text: null }]);
 
   session = await missUntilAsked(client, nativeCore);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -84,7 +87,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   await other.fill('');
   await question.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(over).toBeVisible();
-  expect(mixed(nativeCore.profile)).toHaveLength(2);
+  expect(mixed(nativeCore.profile)).toHaveLength(3);
 });
 
 test('Review says whether the learner ended it or the words were just seen @review', async ({ page, nativeCore }) => {

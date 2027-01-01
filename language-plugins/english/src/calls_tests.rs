@@ -1,5 +1,6 @@
 use super::*;
 use mlearn_core::history::{Got, LinkEnd, ScaffoldKind, Share};
+use mlearn_core::package::TypedPage;
 use mlearn_language_sdk::serde_json::json;
 
 #[path = "grammar_tests.rs"]
@@ -38,7 +39,15 @@ fn stored(
     move |key| Ok(lookup(key)?.map(|value| Rc::new(value.to_string().into_bytes())))
 }
 
-fn keys(_: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
+fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
+    if prefix != "lemma/" {
+        let all = ["lemma/may", "lemma/stroll", "lemma/walk"].into_iter();
+        let left = all.filter(|key| key.starts_with(prefix) && after.is_none_or(|after| *key > after));
+        return Ok(ResourceKeyPage {
+            keys: left.map(String::from).collect(),
+            next: None,
+        });
+    }
     let (keys, next) = match after {
         None => (vec!["lemma/may", "lemma/stroll"], Some("lemma/stroll")),
         Some("lemma/stroll") => (vec!["lemma/walk"], None),
@@ -92,6 +101,22 @@ fn a_word_is_one_item_and_every_meaning_has_its_own_links() {
     let read: ReadPage = call("read", text);
     assert_eq!(read.found[0][0].places, [(3, 9)]);
     assert_eq!(read.found[1][0].items.len(), 1);
+}
+
+#[test]
+fn a_typed_text_is_every_word_it_is_a_form_of_or_a_few_close_ones() {
+    let typed = |text: &str| -> (Vec<String>, Vec<String>) {
+        let page: TypedPage = call("typed", json!({"text": text}));
+        page.check().unwrap();
+        let exact = page.exact.iter().map(|found| found.item.to_string());
+        (exact.collect(), page.close.iter().map(ToString::to_string).collect())
+    };
+    let walk = vec!["wordnet:walk".to_owned()];
+    assert_eq!(typed(" walked "), (walk.clone(), vec![]));
+    assert_eq!(typed("wlak"), (vec![], walk));
+    for nothing in ["the", "umbrella", "walk about", "日本語"] {
+        assert_eq!(typed(nothing), (vec![], vec![]), "{nothing}");
+    }
 }
 
 #[test]

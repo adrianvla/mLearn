@@ -1037,7 +1037,12 @@ impl Learner {
         guesses.truncate(GUESSES);
         let guesses = guesses.into_iter();
         guesses
-            .map(|(link, shown)| MixUpGuess { link, shown })
+            .map(|(link, shown)| MixUpGuess {
+                link,
+                shown,
+                sound: None,
+                meaning: None,
+            })
             .collect()
     }
 

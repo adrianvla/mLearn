@@ -436,24 +436,56 @@ impl Writing<'_> {
 
     /// What the learner thought it was. Passing over says nothing about them.
     pub fn mixed(&self, asked: &MixUpQuestion, answer: &MixUpAnswer) -> Result<(), StorageError> {
-        let (with, text) = match answer {
-            MixUpAnswer::Skip => return Ok(()),
-            MixUpAnswer::Guess { link } => {
-                if !asked.guesses.iter().any(|guess| guess.link == *link) {
-                    return Err(StorageError::Invalid(
-                        "This was not one of the guesses".into(),
-                    ));
-                }
-                (vec![link.clone()], None)
+        let id = EventId::of("command", &[self.command_id]);
+        let guesses = match &asked.typed {
+            None => asked.guesses.as_slice(),
+            Some(TypedGuess::Offered { guesses, .. }) => guesses,
+            Some(TypedGuess::Taken { .. }) => &[],
+        };
+        match (answer, &asked.typed) {
+            (MixUpAnswer::Skip, _) | (MixUpAnswer::AsWritten, Some(TypedGuess::Offered { .. })) => {
+                Ok(())
             }
-            MixUpAnswer::Text { text } => {
+            (MixUpAnswer::AsWritten, Some(TypedGuess::Taken { .. })) => {
+                self.change(self.taken_id(&asked.encounter_id)?, Change::Undo)
+            }
+            (MixUpAnswer::Guess { link }, _) if guesses.iter().any(|guess| guess.link == *link) => {
+                self.say_mixed(&id, asked, vec![link.clone()], None)
+            }
+            (MixUpAnswer::Text { text }, None) if asked.takes_text => {
                 let text = text.trim();
                 crate::material_validation::bounded(text, 256)?;
-                (Vec::new(), Some(text.to_owned()))
+                self.say_mixed(&id, asked, Vec::new(), Some(text.to_owned()))
             }
-        };
+            (
+                MixUpAnswer::Guess { .. } | MixUpAnswer::Text { .. } | MixUpAnswer::AsWritten,
+                _,
+            ) => Err(StorageError::Invalid(
+                "This was not one of the guesses".into(),
+            )),
+        }
+    }
+
+    /// What a typed text was taken for. It is an event of its own, so that taking it back leaves the
+    /// text. A question is asked about a card once.
+    fn taken_id(&self, encounter: &ReviewEncounterId) -> Result<EventId, StorageError> {
+        let here: String = self.db.query_row("SELECT name FROM here", [], |r| r.get(0))?;
+        Ok(EventId::of("typed", &[&here, &encounter.0]))
+    }
+
+    pub fn taken(&self, asked: &MixUpQuestion, guess: &MixUpGuess) -> Result<(), StorageError> {
+        let id = self.taken_id(&asked.encounter_id)?;
+        self.say_mixed(&id, asked, vec![guess.link.clone()], None)
+    }
+
+    fn say_mixed(
+        &self,
+        id: &EventId,
+        asked: &MixUpQuestion,
+        with: Vec<LinkEnd>,
+        text: Option<String>,
+    ) -> Result<(), StorageError> {
         let admission = crate::review_read::admission(self.db, &asked.encounter_id)?;
-        let id = EventId::of("command", &[self.command_id]);
         let make = |stamp| {
             Event::Say(Say {
                 stamp,
@@ -468,7 +500,7 @@ impl Writing<'_> {
                 },
             })
         };
-        record(self.db, self.names, &id, self.clock()?, make)?;
+        record(self.db, self.names, id, self.clock()?, make)?;
         Ok(())
     }
 

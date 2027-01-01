@@ -8,7 +8,7 @@ use crate::{
     learner::Learner,
 };
 use mlearn_core::{
-    Material, MaterialMediaKind, MixUpQuestion, Response, ReviewAdmission, ReviewCommand,
+    Material, MaterialMediaKind, MixUpAnswer, MixUpQuestion, Response, ReviewAdmission, ReviewCommand,
     ReviewMode, ReviewProbe, ReviewSessionState, ReviewWorkId,
 };
 use mlearn_storage::{Chosen, ProfileStore, StorageError};
@@ -34,6 +34,8 @@ mod questions;
 mod source;
 #[path = "review_target_practice.rs"]
 mod target_practice;
+#[path = "review_typed.rs"]
+mod typed;
 pub(crate) use questions::Asked;
 
 pub(super) struct ReviewWork {
@@ -43,7 +45,8 @@ pub(super) struct ReviewWork {
     learner: Learner,
     guest: Arc<GuestGate>,
     /// The question that was just missed again, without its guesses.
-    missed: Option<MixUpQuestion>,
+    missed: Option<typed::Missed>,
+    typed: Option<typed::Typed>,
     /// The only language Review may choose from.
     language: Option<String>,
 }
@@ -55,6 +58,8 @@ pub(super) enum ReviewReady {
     Chosen(Box<Chosen>),
     /// An answer, and what to ask about the miss if there is a sensible guess.
     Answer(Option<MixUpQuestion>),
+    /// A typed text, and what it was taken for or could be.
+    Typed(Option<MixUpQuestion>),
 }
 
 pub(super) fn storage_failure(error: StorageError) -> Failure {
@@ -92,6 +97,7 @@ impl Runtime {
         }
         let now = now()?;
         let mut missed = None;
+        let mut typed = None;
         let mut language = None;
         match &command {
             ReviewCommand::CaptureResponse { .. } => {
@@ -211,6 +217,12 @@ impl Runtime {
             {
                 missed = Some(question);
             }
+            ReviewCommand::MixUp {
+                mutation,
+                answer: MixUpAnswer::Text { text },
+            } if let Some(text) = self.typed(mutation, text)? => {
+                typed = Some(text);
+            }
             ReviewCommand::Submit { .. }
             | ReviewCommand::Reveal { .. }
             | ReviewCommand::Delivery { .. }
@@ -236,6 +248,7 @@ impl Runtime {
             learner: self.learner.learner.clone(),
             guest: Arc::clone(&self.guest),
             missed,
+            typed,
             language,
         }))))
     }
@@ -244,20 +257,25 @@ impl Runtime {
         &self,
         mutation: &mlearn_core::ReviewMutation,
         response: &mlearn_core::ReviewResponse,
-    ) -> Result<Option<MixUpQuestion>, Failure> {
+    ) -> Result<Option<typed::Missed>, Failure> {
         let session = self.store.review_session(&mutation.session_id);
         let session = session.map_err(storage_failure)?;
         let link = self.store.review_missed_again(&session, response);
         let link = link.map_err(storage_failure)?;
         let missed = link.zip(session.encounter);
-        Ok(missed.map(|(link, encounter)| MixUpQuestion {
-            encounter_id: encounter.id,
-            link,
-            cue: encounter.cue,
-            answer: encounter.answer,
-            answer_writing: encounter.answer_writing,
-            writing: encounter.cue_writing,
-            guesses: Vec::new(),
+        Ok(missed.map(|(link, encounter)| typed::Missed {
+            package_id: encounter.package_id,
+            question: MixUpQuestion {
+                encounter_id: encounter.id,
+                link,
+                cue: encounter.cue,
+                answer: encounter.answer,
+                answer_writing: encounter.answer_writing,
+                writing: encounter.cue_writing,
+                guesses: Vec::new(),
+                takes_text: false,
+                typed: None,
+            },
         }))
     }
 
@@ -315,7 +333,7 @@ impl Runtime {
         let admissions = match ready {
             ReviewReady::Queue(admissions) => admissions.as_slice(),
             ReviewReady::Chosen(chosen) => chosen.admission.as_slice(),
-            ReviewReady::Answer(_) => &[],
+            ReviewReady::Answer(_) | ReviewReady::Typed(_) => &[],
         };
         for admission in admissions {
             let package = self.installed.get(&admission.package_id).ok_or_else(|| {
@@ -350,7 +368,12 @@ impl Runtime {
                 self.store
                     .review_submit_asking(command, question.clone(), now()?)
             }
-            (ReviewReady::Answer(None), command) => self.store.review_apply(command, now()?),
+            (ReviewReady::Typed(Some(question)), command) => {
+                self.store.review_typed(command, question.clone(), now()?)
+            }
+            (ReviewReady::Answer(None) | ReviewReady::Typed(None), command) => {
+                self.store.review_apply(command, now()?)
+            }
             (ReviewReady::Queue(admissions), ReviewCommand::Start { start }) => {
                 self.store.review_start(start, admissions, now()?)
             }
@@ -367,13 +390,20 @@ impl Runtime {
 impl ReviewWork {
     pub(super) fn run(&self) -> Result<ReviewReady, Failure> {
         if let Some(missed) = &self.missed {
-            let guesses = self.learner.guesses(&missed.link);
+            let guesses = self.learner.guesses(&missed.question.link);
+            let package = self.packages.get(&missed.package_id);
             return Ok(ReviewReady::Answer((!guesses.is_empty()).then(|| {
                 MixUpQuestion {
                     guesses,
-                    ..missed.clone()
+                    takes_text: package
+                        .is_some_and(|package| typed::takes_text(package, &self.guest)),
+                    ..missed.question.clone()
                 }
             })));
+        }
+        if let Some(typed) = &self.typed {
+            let _slot = self.guest.lock()?;
+            return Ok(ReviewReady::Typed(typed.understood(&self.packages)));
         }
         let queue = {
             let _slot = self.guest.lock()?;

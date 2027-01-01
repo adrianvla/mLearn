@@ -1,5 +1,5 @@
-//! The seven calls of the package contract.
-use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates, notes};
+//! The eight calls of the package contract.
+use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates, notes, typed};
 use mlearn_core::{
     history::Dot,
     package::{
@@ -21,8 +21,8 @@ use std::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(super) const NAMES: [&str; 7] = [
-    "describe", "links", "read", "ask", "check", "sample", "match",
+pub(super) const NAMES: [&str; 8] = [
+    "describe", "links", "read", "ask", "check", "sample", "match", "typed",
 ];
 /// One call names this many words, or fewer once they carry this many links together. That
 /// keeps it inside the host's budget.
@@ -98,6 +98,7 @@ pub(super) fn handle(
         "ask" => ask(&input(value)?, lookup).and_then(|answer| output(&answer)),
         "sample" => notes::sample(&input(value)?, records).and_then(|answer| output(&answer)),
         "match" => notes::matched(&input(value)?, records).and_then(|answer| output(&answer)),
+        "typed" => typed::typed(&input(value)?, lookup, keys).and_then(|answer| output(&answer)),
         "check" => {
             let request = input(value)?;
             let grammar = grammar::check(&request);
@@ -321,13 +322,15 @@ fn read(
 }
 
 /// The words a form can belong to, the likeliest first. Their meanings are not told apart, only
-/// the parts of speech an inflected form can be.
-fn found_items(
+/// the parts of speech an inflected form can be. A word of several has them joined as the
+/// dictionary joins them: ice_cream.
+pub(super) fn found_items(
     word: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Vec<FoundItem>, String> {
     let mut items: Vec<FoundItem> = Vec::new();
     let senses = candidates(word, lookup)?;
+    let spelled = word.replace('_', " ");
     // Common words have dozens of meanings under one name.
     let mut named = BTreeSet::new();
     for sense in &senses {
@@ -338,7 +341,7 @@ fn found_items(
         }
         let (item, form) = links::word_of(sense)?;
         let dots = [links::form_dot(&form)?, links::sound_dot(&form)?];
-        let inflected = !form.eq_ignore_ascii_case(word);
+        let inflected = !form.eq_ignore_ascii_case(&spelled);
         let hint = inflected.then(|| links::class_hint(&item, class));
         match items.iter_mut().find(|found| found.item == item) {
             Some(found) => {

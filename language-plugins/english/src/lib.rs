@@ -9,6 +9,7 @@ mod links;
 mod morphology;
 mod notes;
 mod ocr;
+mod typed;
 const PACKAGE: &str = "org.mlearn.english";
 const ATTRIBUTION: &str =
     "Princeton WordNet 3.0. The meanings of a word are listed, not told apart in a sentence.";

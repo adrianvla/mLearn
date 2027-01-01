@@ -952,7 +952,14 @@ export type LearningPause = { began: number, days: number, forgottenDays: number
 
 export type LearningReport = { lines: Array<LearningLine>, pause: LearningPause | null, };
 
-export type MixUpGuess = { link: LinkEnd, shown: string, };
+export type MixUpGuess = { link: LinkEnd, shown: string,
+/**
+ * How it sounds and what it means, where words that are written the same have to be told
+ * apart.
+ */
+sound?: string, meaning?: string, };
+
+export type TypedGuess = { "kind": "taken", text: string, guess: MixUpGuess, } | { "kind": "offered", text: string, guesses: Array<MixUpGuess>, };
 
 export type ReviewEnd = "nothing_helps" | "just_seen";
 
@@ -972,9 +979,13 @@ writing?: WritingTag,
 /**
  * At most four, the likeliest mix-up first.
  */
-guesses: Array<MixUpGuess>, };
+guesses: Array<MixUpGuess>,
+/**
+ * The language has a text that something else could be typed in.
+ */
+takesText: boolean, typed?: TypedGuess, };
 
-export type MixUpAnswer = { "kind": "guess", link: LinkEnd, } | { "kind": "text", text: string, } | { "kind": "skip" };
+export type MixUpAnswer = { "kind": "guess", link: LinkEnd, } | { "kind": "text", text: string, } | { "kind": "as_written" } | { "kind": "skip" };
 
 export type PlanGoalSave = { commandId: string,
 /**
