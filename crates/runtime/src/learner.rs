@@ -1046,7 +1046,8 @@ impl Learner {
             .collect()
     }
 
-    /// Nothing while the brain is getting ready.
+    /// Nothing while the brain is getting ready, also about a link that it only hears of with what
+    /// was just said: until the next one is there, it would give the reason from before.
     pub fn chances(
         &self,
         query: &LinkChanceQuery,
@@ -1059,7 +1060,11 @@ impl Learner {
         let grounds = grounds.collect::<Result<Vec<_>, _>>()?;
         let is_near = self.askable().is_near;
         let mind = self.mind();
-        Ok(mind.as_ref().map(|mind| {
+        let is_new = |mind: &Mind| {
+            let mut said = query.links.iter().zip(&grounds);
+            mind.has_new && said.any(|(asked, (_, last))| last.is_some() && !mind.knows(&asked.link))
+        };
+        Ok(mind.as_ref().filter(|mind| !is_new(mind)).map(|mind| {
             let each = query
                 .links
                 .iter()

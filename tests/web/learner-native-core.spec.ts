@@ -142,15 +142,10 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
         await expect(state).toHaveText('Known');
         await expect(reason).toHaveCount(0);
         if (how === 'pointer') {
-          // Asked in the moment after the press, it may still tell what was so before; asked again, it knows.
+          // Asked in the moment after the press, it never tells what was so before.
           await state.hover();
           await expect(reason).toHaveText(/: /);
-          await expect(async () => {
-            await screen.mouse.move(0, 0);
-            await expect(reason).toHaveCount(0);
-            await state.hover();
-            await expect(reason).toHaveText(/you said so today$/, { timeout: 2_000 });
-          }).toPass({ timeout: 30_000 });
+          expect(await reason.textContent()).toMatch(/you said so today$/);
         } else await state.tap();
         await expect(reason).toHaveText(/you said so today$/);
         await expect(reason).not.toHaveText(/%/);
