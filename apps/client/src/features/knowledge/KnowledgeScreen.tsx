@@ -340,7 +340,7 @@ export function KnowledgeScreen() {
       <Button label={text('action.search')} icon="search" iconOnly={compact} size="compact" variant="secondary"
         disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
       {!compact ? languageControl : null}</Row> : null }} headerActions={selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
-      ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}>
+      ready={!!page && !pending} list="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : progress ? <>{bodyControls}
       {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />

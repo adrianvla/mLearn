@@ -18,9 +18,9 @@ const phases: Record<MaterialBulkPhase, Phrase> = {
 };
 
 /** The bulk actions in the selection bar; `CollectionBulkConfirmation` is what they open. */
-export function CollectionBulkBar({ bulk, surface, retrying, additionalActions = [], menuRef }: {
+export function CollectionBulkBar({ bulk, list, retrying, additionalActions = [], menuRef }: {
   readonly bulk: CollectionBulkActions;
-  readonly surface: 'knowledge' | 'material';
+  readonly list: 'knowledge' | 'material';
   /** A failed selection change waits for its Retry: that stands in for the bulk action, which is off until then. */
   readonly retrying: boolean;
   readonly additionalActions?: ComponentProps<typeof Menu>['actions'];
@@ -28,7 +28,7 @@ export function CollectionBulkBar({ bulk, surface, retrying, additionalActions =
 }) {
   const { disabled, triggers } = bulk;
   return <>
-    {retrying ? null : surface === 'knowledge' ? <Button label={text('bulk.add')} accessibilityLabel={text('bulk.addSelected')} variant="secondary" size="compact" disabled={disabled}
+    {retrying ? null : list === 'knowledge' ? <Button label={text('bulk.add')} accessibilityLabel={text('bulk.addSelected')} variant="secondary" size="compact" disabled={disabled}
       ref={node => { triggers.current.add = node; }} onPress={() => bulk.propose({ kind: 'add', distinct: bulk.distinct })} />
       : <Button label={text('bulk.editSelected')} variant="secondary" size="compact" disabled={disabled}
         ref={node => { triggers.current.edit = node; }}
@@ -40,7 +40,7 @@ export function CollectionBulkBar({ bulk, surface, retrying, additionalActions =
         else if (menuRef) menuRef.current = node;
       }}
       actions={[
-        ...(surface === 'knowledge' ? [{
+        ...(list === 'knowledge' ? [{
           id: 'distinct', label: text('bulk.onePerItem'), disabled, current: bulk.distinct, onPress: () => bulk.setDistinct(value => !value),
         }] : [
           { id: 'exclude', label: text('bulk.excludeSelected'), disabled, onPress: () => bulk.propose({ kind: 'exclude', excluded: true }) },
