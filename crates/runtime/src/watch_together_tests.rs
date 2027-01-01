@@ -1,5 +1,5 @@
 use super::*;
-use crate::watch_together_transport::RoomPlayback;
+use crate::watch_together_transport::PartyPlayback;
 use std::io;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -60,16 +60,16 @@ fn shared() -> WatchTogetherSource {
         duration_ms: 60000,
     }
 }
-fn joined(playback: Option<RoomPlayback>) -> RelayMessage {
+fn joined(playback: Option<PartyPlayback>) -> RelayMessage {
     RelayMessage::Joined {
-        room: "HARB0UR".into(),
+        party: "HARB0UR".into(),
         source: shared(),
         participants: 2,
         playback,
     }
 }
-fn playback(revision: u32, playing: bool, position_ms: u32, from: &str) -> RoomPlayback {
-    RoomPlayback {
+fn playback(revision: u32, playing: bool, position_ms: u32, from: &str) -> PartyPlayback {
+    PartyPlayback {
         revision,
         playing,
         position_ms,
@@ -108,7 +108,7 @@ fn eventually(owner: &WatchTogetherOwner, check: impl Fn(&WatchTogetherSession) 
 }
 
 #[test]
-fn host_shares_identity_only_and_follows_room_order() {
+fn host_shares_identity_only_and_follows_party_order() {
     let relay = Arc::new(ScriptedRelay::default());
     let (sent, deliver) = relay.prepare(joined(None));
     let owner = owner(&relay);
@@ -126,7 +126,7 @@ fn host_shares_identity_only_and_follows_room_order() {
     let followed = eventually(&owner, |s| s.playback.as_ref().is_some_and(|p| p.revision == 3));
     assert_eq!(followed.playback.as_ref().map(|p| (p.position_ms, p.own)), Some((9000, false)));
 
-    // A late message from before revision 3 cannot move the room back.
+    // A late message from before revision 3 cannot move the party back.
     deliver.send(Ok(RelayMessage::Playback(playback(2, false, 1000, "other")))).unwrap();
     deliver.send(Ok(RelayMessage::Participants { count: 3 })).unwrap();
     let ordered = eventually(&owner, |s| s.participants == 3);
@@ -149,11 +149,11 @@ fn playing_position_advances_and_paused_position_holds() {
     let (_sent, _deliver) = relay.prepare(joined(Some(aged)));
     let owner = owner(&relay);
     let joined = session(owner.execute(
-        WatchTogetherCommand::Join { room_code: "harb-0ur".into() },
+        WatchTogetherCommand::Join { invite_code: "harb-0ur".into() },
         &library("video-abc"),
     ))
     .unwrap();
-    assert_eq!(joined.room_code, "HARB0UR");
+    assert_eq!(joined.invite_code, "HARB0UR");
     let shared = eventually(&owner, |s| s.playback.is_some()).playback.unwrap();
     assert!(shared.position_ms >= 1500, "age since the relay accepted it counts: {shared:?}");
     let paused = session(owner.execute(
@@ -165,14 +165,14 @@ fn playing_position_advances_and_paused_position_holds() {
 }
 
 #[test]
-fn a_room_plays_at_no_speed_that_watch_does_not_have() {
+fn a_party_plays_at_no_speed_that_watch_does_not_have() {
     let relay = Arc::new(ScriptedRelay::default());
     let mut fast = playback(1, false, 1000, "other");
     fast.playback_rate = 3.0;
     let (_sent, _deliver) = relay.prepare(joined(Some(fast)));
     let owner = owner(&relay);
     let joined = session(owner.execute(
-        WatchTogetherCommand::Join { room_code: "HARB0UR".into() },
+        WatchTogetherCommand::Join { invite_code: "HARB0UR".into() },
         &library("video-abc"),
     ))
     .unwrap();
@@ -191,7 +191,7 @@ fn guest_without_the_source_learns_when_their_own_copy_arrives() {
     let (_sent, _deliver) = relay.prepare(joined(None));
     let owner = owner(&relay);
     let joined = session(owner.execute(
-        WatchTogetherCommand::Join { room_code: "HARB0UR".into() },
+        WatchTogetherCommand::Join { invite_code: "HARB0UR".into() },
         &library("video-other"),
     ))
     .unwrap();
@@ -207,44 +207,44 @@ fn guest_without_the_source_learns_when_their_own_copy_arrives() {
 }
 
 #[test]
-fn reconnect_resumes_the_same_seat_then_reports_a_lost_room() {
+fn reconnect_resumes_the_same_seat_then_reports_a_lost_party() {
     let relay = Arc::new(ScriptedRelay::default());
     let (first, deliver) = relay.prepare(joined(None));
     let owner = owner(&relay);
-    session(owner.execute(WatchTogetherCommand::Join { room_code: "HARB0UR".into() }, &library("video-abc")));
+    session(owner.execute(WatchTogetherCommand::Join { invite_code: "HARB0UR".into() }, &library("video-abc")));
     let (resumed, deliver_again) = relay.prepare(joined(Some(playback(7, true, 30000, "other"))));
     deliver.send(Err(io::ErrorKind::ConnectionReset.into())).unwrap();
     let back = eventually(&owner, |s| s.playback.as_ref().is_some_and(|p| p.revision == 7));
     assert_eq!(back.connection, WatchTogetherConnection::Connected);
     let (first, resumed) = (lock(&first)[0].clone(), lock(&resumed)[0].clone());
-    let (PeerMessage::Join { peer, token, .. }, PeerMessage::Join { peer: again, token: same, room }) = (&first, &resumed)
+    let (PeerMessage::Join { peer, token, .. }, PeerMessage::Join { peer: again, token: same, party }) = (&first, &resumed)
     else {
         panic!("reconnect must rejoin")
     };
-    assert_eq!((peer, token, room.as_str()), (again, same, "HARB0UR"));
+    assert_eq!((peer, token, party.as_str()), (again, same, "HARB0UR"));
 
     deliver_again.send(Err(io::ErrorKind::ConnectionReset.into())).unwrap();
     let lost = eventually(&owner, |s| s.connection == WatchTogetherConnection::Lost);
-    assert_eq!(lost.playback.map(|p| p.revision), Some(7), "the last room state stays visible");
+    assert_eq!(lost.playback.map(|p| p.revision), Some(7), "the last party state stays visible");
 }
 
 #[test]
-fn unknown_room_unconfigured_relay_and_leave_are_explicit() {
+fn unknown_party_unconfigured_relay_and_leave_are_explicit() {
     let relay = Arc::new(ScriptedRelay::default());
-    relay.prepare(RelayMessage::Error { code: "room_not_found".into() });
+    relay.prepare(RelayMessage::Error { code: "party_not_found".into() });
     let owner = owner(&relay);
-    let missing = owner.execute(WatchTogetherCommand::Join { room_code: "NOPE1".into() }, &library("video-abc"));
-    assert!(matches!(missing, Err(Failure::Protocol("room_not_found", _))));
+    let missing = owner.execute(WatchTogetherCommand::Join { invite_code: "NOPE1".into() }, &library("video-abc"));
+    assert!(matches!(missing, Err(Failure::Protocol("party_not_found", _))));
     assert_eq!(session(owner.execute(WatchTogetherCommand::State, &library("video-abc"))), None);
-    let invalid = owner.execute(WatchTogetherCommand::Join { room_code: "a!".into() }, &library("video-abc"));
+    let invalid = owner.execute(WatchTogetherCommand::Join { invite_code: "a!".into() }, &library("video-abc"));
     assert!(matches!(invalid, Err(Failure::Protocol("invalid_request", _))));
 
     let unconfigured = WatchTogetherOwner::new(None, vec![], &Changes::default());
-    let refused = unconfigured.execute(WatchTogetherCommand::Join { room_code: "HARB0UR".into() }, &library("video-abc"));
+    let refused = unconfigured.execute(WatchTogetherCommand::Join { invite_code: "HARB0UR".into() }, &library("video-abc"));
     assert!(matches!(refused, Err(Failure::Protocol("watch_together_unavailable", _))));
 
     let (sent, _deliver) = relay.prepare(joined(None));
-    session(owner.execute(WatchTogetherCommand::Join { room_code: "HARB0UR".into() }, &library("video-abc")));
+    session(owner.execute(WatchTogetherCommand::Join { invite_code: "HARB0UR".into() }, &library("video-abc")));
     assert_eq!(session(owner.execute(WatchTogetherCommand::Leave, &library("video-abc"))), None);
     assert!(matches!(lock(&sent).last(), Some(PeerMessage::Leave)));
     let outside = owner.execute(

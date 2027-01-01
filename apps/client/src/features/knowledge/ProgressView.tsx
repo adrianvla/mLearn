@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Capability, CollectionQuery, HistoryEntry, ProgressPage } from '@mlearn/contracts';
+import type { Ability, CollectionQuery, HistoryEntry, ProgressPage } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
@@ -21,7 +21,7 @@ import { LearningView } from './LearningView';
 export interface ProgressLanguage {
   readonly query: CollectionQuery;
   readonly narrowed: boolean;
-  readonly capabilities: readonly Capability[];
+  readonly abilities: readonly Ability[];
 }
 
 function outcomes(entry: HistoryEntry) {
@@ -59,7 +59,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
   readonly language: ProgressLanguage | null;
   readonly compact: boolean;
 }) {
-  const [capability, setCapability] = useState('');
+  const [ability, setAbility] = useState('');
   const [after, setAfter] = useState<string | null>(null);
   const [page, setPage] = useState<ProgressPage | null>(null);
   const [pending, setPending] = useState(false);
@@ -67,11 +67,11 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
   const [reload, setReload] = useState(0);
   const query = language?.query ?? null;
   const queryKey = JSON.stringify(query);
-  useEffect(() => { setAfter(null); setCapability(''); }, [queryKey]);
+  useEffect(() => { setAfter(null); setAbility(''); }, [queryKey]);
   useEffect(() => {
     const controller = new AbortController();
     setPending(true); setError(null);
-    client.progress({ scope: query, capability: language && capability ? capability : null, after }, controller.signal)
+    client.progress({ scope: query, ability: language && ability ? ability : null, after }, controller.signal)
       .then(value => { if (!controller.signal.aborted) setPage(value); })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -79,13 +79,13 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
       })
       .finally(() => { if (!controller.signal.aborted) setPending(false); });
     return () => controller.abort();
-  }, [client, queryKey, capability, after, reload]);
-  const skills = language?.capabilities ?? [];
+  }, [client, queryKey, ability, after, reload]);
+  const skills = language?.abilities ?? [];
   return <View style={styles.root} testID="progress-history">
     {skills.length ? <View style={styles.controls}><Row>
-      <Select label={text('progress.skill')} value={capability} size="compact"
+      <Select label={text('progress.skill')} value={ability} size="compact"
         options={[{ value: '', label: text('progress.allSkills') }, ...skills.map(item => ({ value: item.id, label: item.label }))]}
-        onValueChange={value => { setAfter(null); setCapability(value); }} />
+        onValueChange={value => { setAfter(null); setAbility(value); }} />
     </Row></View> : null}
     {page ? <View style={styles.totals} testID="progress-totals">
       <Stat value={text('number.plain', { value: page.attempts })} label={text('progress.answers', { count: page.attempts })} />
@@ -113,10 +113,10 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
         </View>
       </View>)}
       {!page.items.length ? <View style={styles.notice}>
-        {language && (language.narrowed || capability) ? <Row>
+        {language && (language.narrowed || ability) ? <Row>
           <Text>{text('progress.noMatch')}</Text>
           <Button label={text('progress.showAll')} size="compact" variant="secondary"
-            onPress={() => { setAfter(null); setCapability(''); if (language.narrowed) onClearSearch(); }} />
+            onPress={() => { setAfter(null); setAbility(''); if (language.narrowed) onClearSearch(); }} />
         </Row> : <Row>
           <Text>{text('progress.empty')}</Text>
           <Button label={text('review.start')} size="compact" variant="secondary" onPress={onReview} />

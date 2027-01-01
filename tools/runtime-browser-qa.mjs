@@ -77,8 +77,7 @@ function nativeHost(binary, profile, trust) {
     pending.delete(response.id);
     if (Object.hasOwn(response, 'error')) {
       if (typeof response.error === 'string') waiter.reject(new Error(response.error));
-      else if (response.error && typeof response.error === 'object'
-        && typeof response.error.code === 'string' && typeof response.error.message === 'string')
+      else if (response.error && typeof response.error === 'object' && response.error.type === 'error')
         waiter.reject(response.error);
       else waiter.reject(new Error('Malformed native QA error'));
     } else waiter.resolve(response.value);
@@ -94,7 +93,7 @@ function nativeHost(binary, profile, trust) {
       const limit = lane === 'ordinary' ? 32 : lane === 'cancel_source_open' ? 1 : 2;
       if (closed || !child.stdin.writable) return Promise.reject(closed ?? new Error('Native QA owner stdin is closed'));
       if ([...pending.values()].filter(waiter => waiter.lane === lane).length >= limit)
-        return Promise.reject({ code: 'busy', message: 'Native QA transport lane is full' });
+        return Promise.reject({ type: 'error', code: 'busy', failure: { kind: 'busy' } });
       const id = ++next;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject, lane });
@@ -269,9 +268,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     } catch (error) {
       if (!response.destroyed) {
         response.writeHead(500, { 'Content-Type': 'application/json' });
-        const coded = error && typeof error === 'object'
-          && typeof error.code === 'string' && typeof error.message === 'string';
-        response.end(JSON.stringify({ error: coded ? { code: error.code, message: error.message }
+        const told = error && typeof error === 'object' && error.type === 'error';
+        response.end(JSON.stringify({ error: told ? error
           : error instanceof Error ? error.message : String(error) }));
       }
     }
@@ -307,12 +305,12 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     /** What the host answers when it is asked for the font of a writing. */
     setWritingFont(font) { writingFont = font; },
     /** Offers an invented language beside the real packages: `language` is the asset of language-plugins/standin. */
-    offerStandIn: language => offer({ id: language.package, displayName: language.label, version: '1', abiVersion: 3,
+    offerStandIn: language => offer({ id: language.package, displayName: language.label, version: '1', abiVersion: 4,
       // A package names a writing and its sample letters together, or neither.
       ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
       capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match', 'typed'] }, 'mlearn_example_standin', { 'language.json': JSON.stringify(language) }),
     /** Offers language-plugins/tide, a sign language without a script, a sound or a word. */
-    offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 3,
+    offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 4,
       capabilities: ['describe', 'links', 'read', 'ask', 'check'] }, 'mlearn_example_tide', {}),
     pickNext(file) { nextPick = path.resolve(file); },
     releasedPicks,
@@ -372,8 +370,7 @@ export async function attachRuntimeBrowserQa(page, url) {
           if (!response.ok || Object.hasOwn(result, 'error')) {
             if (command === 'capture_external' && result.error && typeof result.error === 'object')
               throw result.error;
-            if (result.error && typeof result.error === 'object'
-              && typeof result.error.code === 'string' && typeof result.error.message === 'string')
+            if (result.error && typeof result.error === 'object' && result.error.type === 'error')
               throw result.error;
             throw new Error(result.error ?? 'Native QA transport failed');
           }

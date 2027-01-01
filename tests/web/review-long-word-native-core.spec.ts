@@ -31,8 +31,8 @@ for (const scale of [1, 2]) test(`a long word stays on the Review card, as the q
   const cue = page.getByTestId('review-cue');
   const open = async (language: typeof german, word: string, ability: 'understand' | 'write') => {
     const known = await client.lookUp(named(language.package, `${language.name}:word/${word}`));
-    const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{ packageId: language.package, itemId: known.item.item,
-      packageRevision: known.packageRevision, capabilities: [`${language.package}:${ability}`], source: null }] }));
+    const { session } = await client.review(client.prepareReviewStart({ kind: 'item_practice', items: [{ packageId: language.package, itemId: known.item.item,
+      packageRevision: known.packageRevision, abilities: [`${language.package}:${ability}`], source: null }] }));
     await page.goto(`/review?sessionId=${session.id}`);
   };
   const fits = async (language: typeof german, word: string) => {

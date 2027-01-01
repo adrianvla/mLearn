@@ -9,7 +9,7 @@ export function englishCatalog() {
     const packageId = 'org.mlearn.english';
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
-    const prepared = await client.prepareCollectionCatalog(client.prepareCollection(packageId));
+    const prepared = await client.prepareItemList(client.prepareCollection(packageId));
     if (prepared.phase !== 'succeeded') throw new Error(`English catalog preparation ended ${prepared.phase}`);
   });
 }

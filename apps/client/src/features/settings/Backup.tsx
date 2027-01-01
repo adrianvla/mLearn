@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BackupCounts } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Section, SettingRow, Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -10,13 +10,6 @@ import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
-
-const refused: Record<string, Phrase> = {
-  backup_damaged: text('backup.damaged'),
-  backup_older: text('backup.older'),
-  backup_newer: text('backup.newer'),
-  backup_unsupported: text('backup.notABackup'),
-};
 
 function summary({ items, answers, links, documents, media }: BackupCounts): Phrase {
   const things = ([['backup.items', items], ['backup.answers', answers], ['backup.words', links], ['backup.documents', documents], ['backup.media', media]] as const)
@@ -52,8 +45,7 @@ export function Backup({ client, host, reload }: {
     setBusy(work); setError(null);
     if (work === 'save') setSaved(null);
     try { await action(); } catch (cause) {
-      const known = cause instanceof RuntimeError ? refused[cause.code] : undefined;
-      if (alive.current) setError({ at: work, failure: failure(cause, known ?? message) });
+      if (alive.current) setError({ at: work, failure: failure(cause, message) });
     } finally { if (alive.current) setBusy(null); }
   }
   const save = () => run('save', async () => {

@@ -108,6 +108,10 @@ pub enum Request {
         #[serde(rename = "ocrRevision")]
         ocr_revision: u32,
     },
+    /// What the learner chose or dropped, and so where it opens.
+    WhatIs {
+        paths: Vec<String>,
+    },
     OpenDocument {
         path: String,
         #[serde(rename = "packageId")]
@@ -456,7 +460,7 @@ pub enum Request {
         #[serde(rename = "sessionId")]
         session_id: crate::ReviewSessionId,
     },
-    PreviewAuthoredPractice {
+    PreviewMaterialPractice {
         #[serde(rename = "materialId")]
         material_id: crate::MaterialId,
         #[serde(rename = "materialRevision")]

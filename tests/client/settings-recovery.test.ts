@@ -5,17 +5,25 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect, type Page } from '@playwright/test';
 import { RuntimeError } from '../../packages/runtime-client/src/errors';
-import { text, worded } from '../../packages/texts/src/texts';
-import { exchangeFailure } from '../../apps/client/src/features/exchange/copy';
+import { text, worded, type Said } from '../../packages/texts/src/texts';
+import type { Failure } from '@mlearn/contracts';
+import { failure } from '../../apps/client/src/features/failure/failure';
 import { failureNoticeStub } from './failure-notice-stub';
 
-test('a refused file says so plainly, with the runtime reason only under Details', () => {
-  const cause = new RuntimeError('exchange_rejected', 'The file can\'t be opened');
-  const refused = exchangeFailure(cause, text('exchange.notChecked'));
-  const message = worded('en', refused.message).text;
-  assert.match(message, /^This file can’t be imported\./);
-  assert.doesNotMatch(message, /can't be opened/);
-  assert.match(refused.detail ?? '', /The file can't be opened/);
+test('a refused file says so plainly, and of our own mistake only its number is shown', () => {
+  const of = (why: Failure) => failure(new RuntimeError('any', 'The file can\'t be opened', why), text('exchange.notChecked'));
+  const said = (value: Said | null) => value === null ? null : worded('en', value).text;
+  const refused = of({ kind: 'refused', why: 'not_importable' });
+  assert.match(said(refused.message)!, /^This file can’t be imported\./);
+  assert.equal(refused.detail, null);
+  // Where only the screen knows what was tried, its sentence stays and what to do follows.
+  const tried = worded('en', text('exchange.notChecked')).text;
+  assert.equal(said(of({ kind: 'not_ready' }).message), `${tried} mLearn is still preparing it. Try again in a moment.`);
+  assert.equal(said(of({ kind: 'source_missing', part: 'original' }).message), `${tried} Its file is missing or was changed. Open the file again.`);
+  assert.equal(said(of({ kind: 'cancelled' }).message), tried);
+  const bug = of({ kind: 'bug', number: 12 });
+  assert.equal(said(bug.message), worded('en', text('exchange.notChecked')).text);
+  assert.equal(said(bug.detail), 'Failure 12. The log has more under this number.');
 });
 
 /** Real Settings feature components over a fake runtime client, with presentation-only stand-ins for @mlearn/ui. */
@@ -36,6 +44,7 @@ async function mount(contents: string) {
           export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
           export const LanguageScope = ({ children }) => children;
           export const WritingNotice = () => null;
+          export const useWritingOf = () => () => null;
           export const forgetLanguages = () => {};` }));
         builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|@mlearn\/ui\/.*)$/ }, args => ({ path: args.path, namespace: 'presentation' }));
@@ -43,6 +52,7 @@ async function mount(contents: string) {
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             export const View = ({ children }) => <div>{children}</div>;
+            export const Panel = View;
             export const Platform = { OS: 'web' };
             export const StyleSheet = { create: () => ({}) };
             ${failureNoticeStub}
@@ -151,14 +161,14 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
     import { RuntimeError } from './packages/runtime-client/src/errors';
     const calls = []; window.calls = calls;
     const counts = { items: 2, answers: 1, links: 0, documents: 0, media: 3 };
-    let refusal = 'backup_damaged';
+    let refusal = { kind: 'refused', why: 'damaged' };
     window.accept = () => { refusal = null; };
     const client = {
       backupStatus: async () => 1766486400000,
       createBackup: async path => { calls.push('create ' + path.replace(/[0-9-]{10}/, 'DATE')); return { counts, missing: 1 }; },
       checkBackup: async path => {
         calls.push('check ' + path);
-        if (refusal) throw new RuntimeError(refusal, 'raw reason');
+        if (refusal) throw new RuntimeError('any', 'raw reason', refusal);
         return { counts, createdAtMs: 1766486400000 };
       },
       restoreBackup: async path => { calls.push('restore ' + path); return counts; },
@@ -202,8 +212,8 @@ test('anki: why the connection failed and what stays usable is visible without h
     const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
-      importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
-      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
+      importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+      checkAnki: async () => ({ peer: { state: 'unavailable', why: 'silent' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
   `);
@@ -217,20 +227,20 @@ test('anki: why the connection failed and what stays usable is visible without h
   } finally { await close(); }
 });
 
-test('note types that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
-  for (const [code, message, retries] of [
-    ['operation_failed', 'The note types couldn’t be read.', 1],
-    ['exchange_stale', 'The file changed since it was checked. Choose it again.', 0],
+test('cards that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
+  for (const [why, message, retries] of [
+    [{ kind: 'bug', number: 7 }, 'The cards couldn’t be read.', 1],
+    [{ kind: 'changed', what: 'file' }, 'The file changed since it was checked. Choose it again.', 0],
   ] as const) {
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
-      import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
-      const client = { importedSets: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
-      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source="file" packages={[]} />);
+      import { StagedCards } from './apps/client/src/features/exchange/StagedCards';
+      const client = { importedSets: async () => { throw new RuntimeError('any', 'refused', ${JSON.stringify(why)}); }, availablePackages: async () => [] };
+      createRoot(document.getElementById('root')).render(<StagedCards client={client} source="file" packages={[]} />);
     `);
     try {
       await expect(page.getByRole('alert')).toContainText(message);
-      await expect(page.getByRole('button', { name: 'Retry reading note types', exact: true })).toHaveCount(retries);
+      await expect(page.getByRole('button', { name: 'Retry reading the cards', exact: true })).toHaveCount(retries);
       assert.deepEqual(errors, []);
     } finally { await close(); }
   }
@@ -314,14 +324,14 @@ test('what goes on by itself is followed past a read that failed, and nobody has
       };
       const client = { nextChange, devices: async () => now[window.now]() };
       createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
-    { name: 'Anki', going: 'Updating 2 notes…', failed: 'The note types couldn’t be read.', done: 'Updating 1 note…', source: `
+    { name: 'Anki', going: 'Updating 2 notes…', failed: 'The cards couldn’t be read.', done: 'Updating 1 note…', source: `
       import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
       const kind = { from: 'anki', kind: '1', name: 'Basic', groups: [{ id: '1', name: 'Words' }], columnNames: ['Front'], rows: 2, findings: [],
         setup: { leftOut: true, language: null, columns: {} }, state: 'left_out', importable: false, examples: [] };
-      const left = left => ({ source: null, sets: [kind], read: 2, total: 2, left });
+      const left = left => ({ source: null, question: null, questions: 0, sets: [kind], read: 2, total: 2, left });
       const now = { going: () => left(2), failed: () => { throw new Error('lost'); }, done: () => left(1) };
       const client = { nextChange, availablePackages: async () => [], importedSets: async () => now[window.now]() };
-      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source={null} packages={[]} />);` },
+      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} packages={[]} />);` },
   ];
   for (const { name, going, failed, done, source } of pages) {
     const { page, errors, close } = await mount(`window.now = 'going';${goesOn}${source}`);
@@ -353,8 +363,8 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
-        importedSets: async () => ({ source: null, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
-      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
+        importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
+      checkAnki: async () => ({ peer: { state: 'unavailable', why: 'silent' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },
   ];

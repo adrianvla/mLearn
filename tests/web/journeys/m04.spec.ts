@@ -20,9 +20,9 @@ function tone(): Buffer {
   return Buffer.concat([header, data]);
 }
 
-// PLAN M04 Review (audio probe): Material with authored audio bound to its phrase is reviewed as a
+// PLAN M04 Review (audio question): Material with authored audio bound to its phrase is reviewed as a
 // listening encounter on the real runtime; where its recording cannot be read, recovery stays plain.
-test('M04 authored audio probe is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
+test('M04 authored audio question is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m04-audio-'));
@@ -65,7 +65,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // Why an answer counts as assisted is stated in plain words, never as an internal id.
       expect(await page.locator('body').innerText()).not.toMatch(/\b(solution_before|shown_again)\b/);
-      // Focused recall opens with per-capability ratings, so its whole-item action reads "All Fluent".
+      // Focused recall opens with per-ability ratings, so its whole-item action reads "All Fluent".
       await page.getByRole('button', { name: /^(All )?Fluent$/ }).first().click();
       // The next encounter is admitted asynchronously, so wait for it or for the end of the session.
       const { id } = session;
@@ -93,13 +93,13 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     await retry.click();
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeVisible();
     await expect(page.getByText('This audio couldn’t be played.', { exact: true })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath('m04-audio-probe.png') });
+    await page.screenshot({ path: info.outputPath('m04-audio-question.png') });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-// PLAN M04 Review: use material captured in M03; rate mixed capabilities, Undo/correct, force a
+// PLAN M04 Review: use material captured in M03; rate mixed abilities, Undo/correct, force a
 // recoverable write failure, retry/restart, resume the exact revealed state, and return to the
 // original video.
 test('M04 Review with mixed ratings, correction, failed write recovery, restart and source return @review @material @watch @home @corpus', async ({ page, nativeCore }, info) => {
@@ -157,7 +157,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
 
-    // Mixed capabilities: the first capability is missed, the others are fluent; the save
+    // Mixed abilities: the first ability is missed, the others are fluent; the save
     // fails once in transport and Retry resubmits the same answer, recorded once.
     let failed = false;
     await page.route(`${nativeCore.url}/invoke`, async route => {
@@ -171,16 +171,16 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       await route.continue();
     });
     // Both directions of a new card are equally good, so chance decides which one is asked. From the
-    // meaning, the ratings of the capabilities are open from the start.
+    // meaning, the ratings of the abilities are open from the start.
     if (started.encounter?.direction === 'written') await page.getByRole('button', { name: 'Adjust', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Close Adjust', exact: true })).toBeVisible();
-    const capabilities = await page.getByRole('button', { name: /: Missed$/ }).evaluateAll(nodes =>
+    const abilities = await page.getByRole('button', { name: /: Missed$/ }).evaluateAll(nodes =>
       nodes.map(node => (node.getAttribute('aria-label') ?? '').replace(/: Missed$/, '')));
-    expect(capabilities.length).toBeGreaterThan(1);
-    await page.getByRole('button', { name: `${capabilities[0]}: Missed`, exact: true }).click();
+    expect(abilities.length).toBeGreaterThan(1);
+    await page.getByRole('button', { name: `${abilities[0]}: Missed`, exact: true }).click();
     await page.screenshot({ path: info.outputPath('m04-adjust.png') });
-    for (const capability of capabilities.slice(1))
-      await page.getByRole('button', { name: `${capability}: Fluent`, exact: true }).click();
+    for (const ability of abilities.slice(1))
+      await page.getByRole('button', { name: `${ability}: Fluent`, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Retry Review save', exact: true })).toBeVisible();
     expect(failed).toBe(true);
     await page.screenshot({ path: info.outputPath('m04-save-failed.png') });

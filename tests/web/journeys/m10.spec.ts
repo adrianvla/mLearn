@@ -4,7 +4,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
 import { test, expect, anHourLater, installPackage } from './fixture';
-import { openKnowledge, closeInspector, openSavedCard } from '../inspector-knowledge';
+import { openKnowledge, closeInspector, openSaved } from '../inspector-knowledge';
 import { colouringAbility } from '../words';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
@@ -72,11 +72,11 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   await inspector.getByRole('button', { name: 'Related', exact: true }).click();
   await expect(inspector.getByTestId('related-item').first()).toBeVisible();
-  const capability = await colouringAbility(client, packageId);
+  const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
-  await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-  await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+  await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
   await closeInspector(page);
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
@@ -107,14 +107,14 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('combobox', { name: /^Condition 2 type/ }).click();
   await page.getByRole('option', { name: 'Knowledge', exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 skill/ }).click();
-  await page.getByRole('option', { name: capability.label, exact: true }).click();
+  await page.getByRole('option', { name: ability.label, exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-  const row = page.getByTestId(`knowledge-target-${itemId}`);
+  const row = page.getByTestId(`knowledge-item-${itemId}`);
   // The filter reads every prepared word, which takes longer than the default wait on a busy machine.
   await expect(row).toContainText('Known', { timeout: 60_000 });
-  await expect(page.getByTestId(/^knowledge-target-/)).toHaveCount(1);
+  await expect(page.getByTestId(/^knowledge-item-/)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('m10-knowledge-filter.png') });
 
   // A missing optional provider fails in place; saved content is unchanged.
@@ -153,7 +153,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   // From the source, the word opens its saved Material with the change.
-  await openSavedCard(inspector);
+  await openSaved(inspector);
   await expect(page.getByRole('textbox', { name: 'Meaning', exact: true })).toHaveValue(meaning);
   await anHourLater(nativeCore);
   await page.goto('/');

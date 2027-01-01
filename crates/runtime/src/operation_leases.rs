@@ -34,6 +34,13 @@ impl BoundedReadError {
     }
 }
 
+impl BoundedReadError {
+    /// The same for the hosts, which call past the one answer of the runtime.
+    pub fn response(self) -> mlearn_core::Response {
+        crate::execution::error_response(&self.into())
+    }
+}
+
 impl From<BoundedReadError> for Failure {
     fn from(error: BoundedReadError) -> Self {
         match error {

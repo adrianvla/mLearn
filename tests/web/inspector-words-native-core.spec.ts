@@ -236,7 +236,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     const footer = page.getByTestId('inspector-footer');
     const card = footer.getByRole('button', { name: 'mLearn', exact: true });
     const stored = footer.getByRole('button', { name: 'Anki', exact: true });
-    const panel = inspector.getByTestId('inspector-card');
+    const panel = inspector.getByTestId('inspector-saved');
     const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
     await text.getByRole('button', { name: /^bridge: / }).click();
     await footer.getByRole('button', { name: 'Save bridge', exact: true }).click();
@@ -355,7 +355,7 @@ test('a word whose language could not be read says so, and Retry brings Known ba
   const word = text.getByRole('button', { name: /^bridge: / });
   await expect(word).toBeVisible();
   const failing = (route: Route) => route.request().postData()?.includes('describe_language')
-    ? route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } }) : route.fallback();
+    ? route.fulfill({ status: 500, json: { error: { type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } } } }) : route.fallback();
   await page.route('**/invoke', failing);
   await word.click();
   const inspector = page.getByTestId('inspector-panel');

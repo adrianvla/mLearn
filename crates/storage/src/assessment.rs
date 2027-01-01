@@ -1,6 +1,6 @@
 //! Fixed package assessments: a deterministic held-out-first draw, closed-book
 //! admission through the shared learning session and its recorded pauses.
-use crate::{events::listed_tested_sql, plan, review_target_practice, ProfileStore, StorageError};
+use crate::{events::listed_tested_sql, plan, review_item_practice, ProfileStore, StorageError};
 use mlearn_core::*;
 use rusqlite::{params, params_from_iter, types::Value, Connection};
 use std::collections::BTreeSet;
@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 struct Pool {
     from: String,
     values: Vec<Value>,
-    capability: String,
+    ability: String,
 }
 
 fn pool(
@@ -24,19 +24,19 @@ fn pool(
         .ok_or("Unknown group")?;
     let mut values = vec![Value::Text(package_id.into())];
     let members = plan::members(description, group, &mut values)
-        .map_err(|_| format!("{} is unavailable", group.label))?;
-    values.push(Value::Text(section.capability.clone()));
-    let capability = format!("?{}", values.len());
+        .map_err(|_| "A group of this assessment is unavailable")?;
+    values.push(Value::Text(section.ability.clone()));
+    let ability = format!("?{}", values.len());
     Ok(Pool {
         from: format!(
-            "FROM ({members}) m JOIN collection_targets t ON t.package_id=?1 AND t.item_id=m.item_id
-             WHERE EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=?1
-               AND f.item_id=t.item_id AND f.capability={capability} AND f.asked=1)
+            "FROM ({members}) m JOIN listed_items t ON t.package_id=?1 AND t.item_id=m.item_id
+             WHERE EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=?1
+               AND f.item_id=t.item_id AND f.ability={ability} AND f.asked=1)
              AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=?1
                AND e.item_id=t.item_id AND e.excluded=1)"
         ),
         values,
-        capability,
+        ability,
     })
 }
 
@@ -94,7 +94,7 @@ const FORM: &str = "json_extract(t.document,'$.summary.title')";
 fn choices(
     db: &Connection,
     pool: &Pool,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     options: u32,
     seed: u32,
 ) -> Result<Vec<ChoiceRequest>, StorageError> {
@@ -164,13 +164,12 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
         let pool = pool(&description, &outcome, &query.package_id, section)
             .map_err(StorageError::Invalid)?;
         if !pool_holds(db, &pool, section.items)? {
-            return Err(StorageError::Invalid(format!(
-                "{} has too few items",
-                section.label
-            )));
+            return Err(StorageError::Invalid(
+                "A part of this assessment has too few items".into(),
+            ));
         }
         // Items without any measurement come first, so repeated runs do not rehearse one sample.
-        let assessed = listed_tested_sql("?1", "t.item_id", &pool.capability);
+        let assessed = listed_tested_sql("?1", "t.item_id", &pool.ability);
         let mut statement = db.prepare(&format!(
             "SELECT DISTINCT t.item_id,{assessed} AS measured {}{answered} ORDER BY measured,t.item_id LIMIT {}",
             pool.from, section.items
@@ -180,11 +179,11 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
                 row.get::<_, String>(0)
             })?
             .map(|item_id| {
-                Ok(TargetPracticeItem {
+                Ok(ItemPracticeItem {
                     package_id: query.package_id.clone(),
                     package_revision: revision.clone(),
                     item_id: item_id?,
-                    capabilities: vec![section.capability.clone()],
+                    abilities: vec![section.ability.clone()],
                     source: None,
                 })
             })
@@ -227,7 +226,7 @@ fn held(
         let mut values = pool.values.clone();
         for item in &drawn.items {
             if item.package_id != query.package_id
-                || item.capabilities != [section.capability.clone()]
+                || item.abilities != [section.ability.clone()]
                 || !seen.insert(item.item_id.as_str())
             {
                 return Err(changed());
@@ -270,7 +269,7 @@ pub(crate) fn admit(
         return Err(changed());
     }
     let items = ReviewMode::assessment_items(sections);
-    let count = review_target_practice::admit(db, &items, &[], admissions)?;
+    let count = review_item_practice::admit(db, &items, &[], admissions)?;
     if count as usize != items.len() {
         return Err(StorageError::Invalid(
             "An assessment needs exactly one task per item".into(),
@@ -348,7 +347,7 @@ impl ProfileStore {
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         held(&tx, query, sections)?;
-        review_target_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
+        review_item_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
         tx.commit()?;
         Ok(())
     }

@@ -6,8 +6,8 @@ use crate::{
     media_import::fitting,
 };
 use mlearn_core::{
-    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ImportedReview, MaterialContent,
-    MaterialId, MaterialMediaImport,
+    ExchangeFormat, ExchangeIssueReason, ExchangeTally, Failure as Told, ImportedReview,
+    MaterialContent, MaterialId, MaterialMediaImport,
 };
 use mlearn_storage::{ExchangeOutcome, ExchangeRecord, ExchangeText};
 
@@ -75,7 +75,7 @@ impl Runtime {
         let link = self
             .store
             .exchange_link(&record.origin)
-            .map_err(|e| Failure::Operation(e.to_string()))?;
+            .map_err(Failure::from)?;
         let writes_content = link.as_ref().is_none_or(|link| {
             let is_newer = record
                 .peer_modified
@@ -93,7 +93,7 @@ impl Runtime {
             .store
             .import_exchange_record(&record, &prepared.media)
             .map(|(outcome, id)| (outcome, id, too_large))
-            .map_err(|e| Failure::Operation(e.to_string()));
+            .map_err(Failure::from);
         self.finish_media_write(prepared, result)
     }
 
@@ -101,10 +101,7 @@ impl Runtime {
         if self.installed.contains_key(package_id) {
             Ok(())
         } else {
-            Err(Failure::Protocol(
-                "exchange_package",
-                "Install this language before importing".into(),
-            ))
+            Err(Told::NO_PACKAGE.into())
         }
     }
 }
@@ -124,7 +121,6 @@ fn copy_reviews(
             .lock()
             .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
     };
-    let stored = |error: mlearn_storage::StorageError| Failure::Operation(error.to_string());
     if reviews.is_empty() {
         return Ok((0, 0));
     }
@@ -136,8 +132,7 @@ fn copy_reviews(
         let package = runtime.installed.get(&material.content.package_id).cloned();
         (material, package, std::sync::Arc::clone(&runtime.guest))
     };
-    let package =
-        package.ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
+    let package = package.ok_or(Told::NO_PACKAGE)?;
     let work = LanguageWork {
         package,
         cancellation: Cancellation::durable(),
@@ -150,7 +145,7 @@ fn copy_reviews(
         lock()?
             .store
             .import_answers(answers, &meant)
-            .map_err(stored)?,
+            .map_err(Failure::from)?,
         left,
     ))
 }

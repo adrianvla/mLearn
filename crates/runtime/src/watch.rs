@@ -1,7 +1,9 @@
 use crate::Runtime;
+use crate::execution::Failure;
+use crate::log::because;
 use crate::media_tracks;
 use crate::source_file::revision as hash;
-use mlearn_core::*;
+use mlearn_core::{Failure as Told, *};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
     fs,
@@ -9,20 +11,27 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn check(cancellation: &AtomicU64, epoch: u64) -> Result<(), String> {
+fn check(cancellation: &AtomicU64, epoch: u64) -> Result<(), Failure> {
     if cancellation.load(Ordering::Relaxed) != epoch {
-        Err("Source opening cancelled; saved progress is unchanged".into())
+        Err(Failure::Cancelled)
     } else {
         Ok(())
     }
 }
 #[path = "subtitles.rs"]
 pub(crate) mod subtitles;
-fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, String> {
+fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, Failure> {
     if path.len() > 4096 {
         return Err("Path is too long".into());
     }
-    let path = fs::canonicalize(path).map_err(|e| format!("File unavailable; reselect it: {e}"))?;
+    let path = fs::canonicalize(path).map_err(|error| {
+        because(
+            Told::SourceMissing {
+                part: SourcePart::Original,
+            },
+            &format!("A file could not be found: {error}"),
+        )
+    })?;
     if !path.is_file() {
         return Err("Select an ordinary file".into());
     }
@@ -32,12 +41,16 @@ fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, String> {
         .unwrap_or_default()
         .to_lowercase();
     if !extensions.contains(&ext.as_str()) {
-        return Err(format!(
-            "Unsupported file; select {}",
-            extensions.join(", ")
-        ));
+        let why = FileProblem::UnknownKind;
+        return Err(Told::Refused { why }.into());
     }
     Ok(path)
+}
+/// The subtitles of a film are gone, or are not the ones it was watched with.
+fn subtitles_gone() -> Failure {
+    Failure::Told(Told::SourceMissing {
+        part: SourcePart::Subtitles,
+    })
 }
 impl Runtime {
     // Owned imports follow the profile when iOS relocates its data container.
@@ -68,32 +81,39 @@ impl Runtime {
         }
         source
     }
-    pub(super) fn source_record(&self, id: &str) -> Result<SourceRecord, String> {
+    pub(super) fn source_record(&self, id: &str) -> Result<SourceRecord, Failure> {
         self.store
             .source(id)
             .map(|s| self.resolve_source_paths(s))
-            .map_err(|e| e.to_string())
+            .map_err(Failure::from)
     }
-    pub(super) fn resumable_source(&self, id: &str, epoch: u64) -> Result<SourceRecord, String> {
+    pub(super) fn resumable_source(&self, id: &str, epoch: u64) -> Result<SourceRecord, Failure> {
         let source = self.source_record(id)?;
-        let path = self.source_media_path(id)?;
+        let path = self.video_path(id)?;
         if hash(&path, &self.cancellation, epoch)? != source.media_revision {
-            return Err(
-                "Video content changed; open it as a new source. Saved progress is preserved."
-                    .into(),
-            );
+            return Err(Told::NO_SOURCE.into());
         }
         if let Some(path) = &source.subtitle_path
             && source.subtitle_revision.as_deref()
-                != Some(hash(Path::new(path), &self.cancellation, epoch)?.as_str())
+                != Some(
+                    hash(Path::new(path), &self.cancellation, epoch)
+                        .map_err(|error| match error {
+                            Failure::Told(Told::SourceMissing { .. }) => subtitles_gone(),
+                            error => error,
+                        })?
+                        .as_str(),
+                )
         {
-            return Err("Subtitle file changed; reselect it to update the association. Saved progress is preserved.".into());
+            return Err(subtitles_gone());
         }
         Ok(source)
     }
     pub fn source_media_path(&self, id: &str) -> Result<PathBuf, String> {
+        self.video_path(id).map_err(|error| error.to_string())
+    }
+    fn video_path(&self, id: &str) -> Result<PathBuf, Failure> {
         let source = self.source_record(id)?;
-        local(&source.media_path, &["mp4", "mov", "m4v", "webm", "mkv"])
+        local(&source.media_path, &crate::files::VIDEOS)
     }
     /// Reads canonical admitted SQLite records without retaining the execution owner.
     pub fn media_source_reader(
@@ -106,17 +126,14 @@ impl Runtime {
             .map_err(|e| e.to_string())?;
         Ok(move |id: &str| {
             let source = reader.source(id).map_err(|e| e.to_string())?;
-            local(&source.media_path, &["mp4", "mov", "m4v", "webm", "mkv"])
+            local(&source.media_path, &crate::files::VIDEOS).map_err(|e| e.to_string())
         })
     }
-    pub(super) fn window(&self, source: SourceRecord, time: u32) -> Result<SourceWindow, String> {
+    pub(super) fn window(&self, source: SourceRecord, time: u32) -> Result<SourceWindow, Failure> {
         // Cue timestamps remain authored coordinates. Only the lookup clock moves.
         let subtitle_time = (i64::from(time) + i64::from(source.subtitle_offset_ms))
             .clamp(0, i64::from(u32::MAX)) as u32;
-        let (cues, total_cues) = self
-            .store
-            .cue_window(&source.id, subtitle_time)
-            .map_err(|e| e.to_string())?;
+        let (cues, total_cues) = self.store.cue_window(&source.id, subtitle_time)?;
         Ok(SourceWindow {
             source,
             cues,
@@ -129,14 +146,14 @@ impl Runtime {
         digest: &str,
         copy: bool,
         epoch: u64,
-    ) -> Result<PathBuf, String> {
+    ) -> Result<PathBuf, Failure> {
         check(&self.cancellation, epoch)?;
         if !copy && self.policy == mlearn_language_host::CodePolicy::DesktopDownloaded {
             return Ok(path.into());
         }
         // Picker cache/permission lifetimes do not become saved-source lifetimes.
         let dir = self.root.join("imports");
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&dir)?;
         let dest = dir.join(format!(
             "{}.{}",
             digest,
@@ -146,22 +163,22 @@ impl Runtime {
             return Ok(dest);
         }
         let temp = dest.with_extension("part");
-        let copied = (|| -> Result<(), String> {
+        let copied = (|| -> Result<(), Failure> {
             use std::io::Write;
-            let mut input = fs::File::open(path).map_err(|e| e.to_string())?;
-            let mut output = fs::File::create(&temp).map_err(|e| e.to_string())?;
+            let mut input = fs::File::open(path)?;
+            let mut output = fs::File::create(&temp)?;
             let mut buffer = [0; 65536];
             loop {
                 check(&self.cancellation, epoch)?;
-                let n = input.read(&mut buffer).map_err(|e| e.to_string())?;
+                let n = input.read(&mut buffer)?;
                 if n == 0 {
                     break;
                 }
-                output.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+                output.write_all(&buffer[..n])?;
             }
-            output.sync_all().map_err(|e| e.to_string())?;
+            output.sync_all()?;
             check(&self.cancellation, epoch)?;
-            fs::rename(&temp, &dest).map_err(|e| e.to_string())?;
+            fs::rename(&temp, &dest)?;
             Ok(())
         })();
         if let Err(error) = copied {
@@ -176,19 +193,19 @@ impl Runtime {
         source_id: &str,
         path: &Path,
         epoch: u64,
-    ) -> Result<Response, String> {
-        if fs::metadata(path).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024 {
-            return Err("Subtitle file exceeds 2 MiB".into());
-        }
+    ) -> Result<Response, Failure> {
         let extension = path
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or_default()
             .to_lowercase();
-        let parsed = subtitles::parse(
-            &fs::read_to_string(path).map_err(|e| format!("Subtitles must be UTF-8: {e}"))?,
-            &extension,
-        )?;
+        if fs::metadata(path)?.len() > subtitles::BYTES as u64 {
+            return Err(subtitles::too_large());
+        }
+        let text = String::from_utf8(fs::read(path)?).map_err(|_| Told::Refused {
+            why: FileProblem::NotText,
+        })?;
+        let parsed = subtitles::parse(&text, &extension)?;
         let revision = hash(path, &self.cancellation, epoch)?;
         let imported = self.import_path(path, &revision, true, epoch)?;
         let mut source = self.source_record(source_id)?;
@@ -200,33 +217,29 @@ impl Runtime {
             .subtitle_offset_revision
             .checked_add(1)
             .ok_or("Subtitle synchronization revision exhausted")?;
-        self.store
-            .attach_cues(&source, &parsed.cues)
-            .map_err(|e| e.to_string())?;
+        self.store.attach_cues(&source, &parsed.cues)?;
         self.forget_analyses(source_id);
         Ok(Response::Source {
             window: self.window(source.clone(), source.position_ms)?,
         })
     }
-    pub(crate) fn watch(&mut self, request: Request, epoch: u64) -> Result<Response, String> {
+    pub(crate) fn watch(&mut self, request: Request, epoch: u64) -> Result<Response, Failure> {
         match request {
             Request::RecentSources => Ok(Response::Sources {
                 sources: self
                     .store
-                    .recents()
-                    .map_err(|e| e.to_string())?
+                    .recents()?
                     .into_iter()
                     .map(|s| self.resolve_source_paths(s))
                     .collect(),
             }),
             Request::OpenSource { path, package_id } => {
-                let path = local(&path, &["mp4", "mov", "m4v", "webm", "mkv"])?;
+                let path = local(&path, &crate::files::VIDEOS)?;
                 let media_revision = hash(&path, &self.cancellation, epoch)?;
                 let id = format!("video-{media_revision}");
                 let old = self
                     .store
-                    .find_source(&id)
-                    .map_err(|e| e.to_string())?
+                    .find_source(&id)?
                     .map(|s| self.resolve_source_paths(s));
                 // A file's own name, without its technical extension, titles the source.
                 let title = path
@@ -264,14 +277,14 @@ impl Runtime {
                         .map_or_else(Vec::new, |s| s.subtitle_limitations.clone()),
                     audio_track,
                 };
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source {
                     window: self.window(source.clone(), source.position_ms)?,
                 })
             }
             Request::ResumeSource { source_id } => {
                 let source = self.resumable_source(&source_id, epoch)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source {
                     window: self.window(source.clone(), source.position_ms)?,
                 })
@@ -288,10 +301,8 @@ impl Runtime {
                     media_tracks::extract(Path::new(&source.media_path), number, &stopped)?;
                 let mut extracted = tempfile::Builder::new()
                     .suffix(&format!(".{}", format.extension()))
-                    .tempfile_in(&self.root)
-                    .map_err(|e| e.to_string())?;
-                std::io::Write::write_all(&mut extracted, document.as_bytes())
-                    .map_err(|e| e.to_string())?;
+                    .tempfile_in(&self.root)?;
+                std::io::Write::write_all(&mut extracted, document.as_bytes())?;
                 self.attach_subtitle_file(&source_id, extracted.path(), epoch)
             }
             Request::SourceTracks { source_id } => {
@@ -314,7 +325,7 @@ impl Runtime {
                 }
                 source.audio_track = ordinal;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SourceWindow {
@@ -330,16 +341,15 @@ impl Runtime {
             } => {
                 let source = self.source_record(&source_id)?;
                 if source.subtitle_revision.as_deref() != Some(subtitle_revision.as_str()) {
-                    return Err("Subtitle association changed; reopen the transcript".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if source.duration_ms == 0 {
-                    return Err("Video duration unavailable; wait for media or reselect it".into());
+                    return Err(Told::NotReady.into());
                 }
                 let cue = self
                     .store
-                    .cue(&source_id, cue_index)
-                    .map_err(|e| e.to_string())?
-                    .ok_or("Cue unavailable; reopen the transcript")?;
+                    .cue(&source_id, cue_index)?
+                    .ok_or(Told::SAVED_ELSEWHERE)?;
                 let start = i64::from(cue.start_ms) - i64::from(source.subtitle_offset_ms);
                 let end = i64::from(cue.end_ms) - i64::from(source.subtitle_offset_ms);
                 if end <= 0 {
@@ -357,7 +367,7 @@ impl Runtime {
                         source_id,
                         subtitle_revision,
                         cue_index,
-                        position_ms: u32::try_from(start.max(0)).map_err(|e| e.to_string())?,
+                        position_ms: u32::try_from(start.max(0))?,
                     },
                 })
             }
@@ -373,10 +383,9 @@ impl Runtime {
                 let subtitle_revision = source
                     .subtitle_revision
                     .ok_or("Select subtitles before opening the transcript")?;
-                let (cues, next_index) = self
-                    .store
-                    .transcript_page(&source_id, after_index, &query)
-                    .map_err(|e| e.to_string())?;
+                let (cues, next_index) =
+                    self.store
+                        .transcript_page(&source_id, after_index, &query)?;
                 Ok(Response::Transcript {
                     page: TranscriptPage {
                         source_id,
@@ -395,10 +404,10 @@ impl Runtime {
             } => {
                 let mut source = self.source_record(&source_id)?;
                 if source.subtitle_revision.as_deref() != Some(subtitle_revision.as_str()) {
-                    return Err("Subtitle source changed; reopen synchronization controls".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if source.subtitle_offset_revision != expected_offset_revision {
-                    return Err("Subtitle synchronization changed; refresh before choosing another alignment".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if position_ms > 7 * 24 * 60 * 60 * 1000
                     || source.duration_ms > 0 && position_ms > source.duration_ms
@@ -408,17 +417,18 @@ impl Runtime {
                 let time = i64::from(position_ms) + i64::from(source.subtitle_offset_ms);
                 let cue = self
                     .store
-                    .neighboring_cue(&source_id, time, direction)
-                    .map_err(|e| e.to_string())?
-                    .ok_or(match direction {
-                        SubtitleDirection::Previous => "No previous subtitle at this position",
-                        SubtitleDirection::Next => "No next subtitle at this position",
+                    .neighboring_cue(&source_id, time, direction)?
+                    .ok_or(Told::Missing {
+                        what: match direction {
+                            SubtitleDirection::Previous => Thing::LineBefore,
+                            SubtitleDirection::Next => Thing::LineAfter,
+                        },
                     })?;
                 let offset = i64::from(cue.start_ms) - i64::from(position_ms);
                 if !(-86_400_000..=86_400_000).contains(&offset) {
                     return Err("Subtitle offset must be within 24 hours".into());
                 }
-                source.subtitle_offset_ms = i32::try_from(offset).map_err(|e| e.to_string())?;
+                source.subtitle_offset_ms = i32::try_from(offset)?;
                 // Consume an intent once, including after restart or an offset
                 // changing away and back. No growing command-receipt cache.
                 source.subtitle_offset_revision = source
@@ -428,7 +438,7 @@ impl Runtime {
                 source.position_ms = position_ms;
                 // Validate the resulting bounded window before the single durable write.
                 let window = self.window(source.clone(), position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetSubtitleOffset {
@@ -448,7 +458,7 @@ impl Runtime {
                     .checked_add(1)
                     .ok_or("Subtitle synchronization revision exhausted")?;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetPlaybackRate { source_id, rate } => {
@@ -458,14 +468,14 @@ impl Runtime {
                 let mut source = self.source_record(&source_id)?;
                 source.playback_rate = rate;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetInspectionTrigger { source_id, trigger } => {
                 let mut source = self.source_record(&source_id)?;
                 source.inspection_trigger = trigger;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SavePosition {
@@ -481,25 +491,23 @@ impl Runtime {
                 let mut source = self.source_record(&source_id)?;
                 source.position_ms = position_ms;
                 source.duration_ms = duration_ms;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::PositionSaved)
             }
             Request::Meet { meeting } => {
-                self.meet(&meeting).map_err(|error| error.to_string())?;
+                self.meet(&meeting)?;
                 Ok(Response::Met)
             }
             Request::KeepMeeting { meeting } => {
-                self.keep_meeting(&meeting)
-                    .map_err(|error| error.to_string())?;
+                self.keep_meeting(&meeting)?;
                 Ok(Response::Met)
             }
             Request::SaveKeptMeetings => {
-                self.save_kept_meetings()
-                    .map_err(|error| error.to_string())?;
+                self.save_kept_meetings()?;
                 Ok(Response::Met)
             }
             Request::Evidence { query } => Ok(Response::Evidence {
-                page: self.store.evidence(&query).map_err(|e| e.to_string())?,
+                page: self.store.evidence(&query)?,
             }),
             _ => Err("Not a Watch action".into()),
         }

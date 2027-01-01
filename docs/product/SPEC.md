@@ -28,7 +28,7 @@ The product must support these end-to-end uses:
 |---|---|
 | Read an EPUB or inspect an OCR page | Understand an item, inspect relevant structure, optionally capture it, then continue at the same location |
 | Watch with subtitles | Look up or capture language with source time/context without losing playback state |
-| Review due material | Retrieve, reveal, rate, advance, correct a mistake and resume later without duplicate observations or a growing renderer heap |
+| Review | Retrieve, reveal, rate, advance, correct a mistake and resume later without duplicate observations or a growing renderer heap |
 | Prepare a defined curriculum/exam scope | Inspect what is supported, practise relevant gaps and resume exact work; unavailable requirements remain explicit |
 | Converse by text or voice | Sustain a coherent interaction, use language from other activities, receive appropriate feedback and preserve actual conversational continuity |
 | Move between devices | Continue supported activities from durable state without making a phone a reduced flashcard-only product |
@@ -62,7 +62,7 @@ A package may introduce structured features on senses, forms, morphemes, tokens,
 
 Keep orthographic tokenization, morphological decomposition, normalization, lemma resolution, pronunciation and contextual disambiguation distinct where their semantics differ. Analyses can be ambiguous, nested or context-dependent. Retain original source spans separately from normalized forms, including a defined coordinate convention at boundaries. Unicode, IME, combining marks, mixed scripts, bidirectional and vertical text must not be reduced to ASCII indexing assumptions.
 
-The linguistic graph describes a language; it is not the learner's history or the conversational world. Stable semantic identities survive package rebuilds. Dictionary source grouping, identical pronunciation, shared components and similar spellings do not automatically merge learner identities. Distinguish explicit identity, target-bearing relationships and predictive support. A relationship may suggest transfer without demonstrating possession of another capability. Parallel relationships, qualifiers and provenance must not be lost through a storage optimization.
+The linguistic graph describes a language; it is not the learner's history or the conversational world. Stable semantic identities survive package rebuilds. Dictionary source grouping, identical pronunciation, shared components and similar spellings do not automatically merge learner identities. Distinguish explicit identity, target-bearing relationships and predictive support. A relationship may suggest transfer without demonstrating another ability. Parallel relationships, qualifiers and provenance must not be lost through a storage optimization.
 
 Use an indexed graph representation with bounded native queries initially. No dedicated graph database or custom canonical binary format is required merely because data is a graph. Optional derived indexes remain rebuildable and must preserve semantics.
 
@@ -91,13 +91,13 @@ The newest clear evidence decides the status that is shown: what the learner sai
 
 The model must not require saved Material for every known or encountered item. Material, items, events and what is worked out from them are related but separate. Predictions can change what mLearn offers next without being written back as successful observations.
 
-A new HMM or other learner predictor must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, assistance conditions and uncertainty remain available for model comparison. Reuse numerical and scheduling machinery where it fits; neither a library choice nor a more elaborate model proves pedagogical validity.
+A new learner model must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, scaffolds and uncertainty remain available for model comparison. Neither a library choice nor a more elaborate model proves pedagogical validity.
 
 ## P05. Environments, probes and intervention selection
 
 An environment is the current context and resources for learning: Reader, Watch, review, a conversation/Room/Thread, available audio/input, source material, current task and practical interruption constraints. It supplies opportunities and conditions; it is not another knowledge store.
 
-A probe is a measurement/task contract, not a flashcard template. It declares its targets, cue, required response, supplied information, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
+A probe is a measurement/task contract, not a flashcard template. It declares which abilities the answer says something about, its cue, the required response, what it gives away, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
 
 Generate useful candidate probes automatically from installed package capabilities, available material and learner state. Do not make users design Anki-style templates to obtain basic listening or reading coverage. Expert custom probes remain possible through supported authoring/extension contracts; they cannot bypass evidence conditions.
 
@@ -121,15 +121,15 @@ Evaluate requirements under their actual conditions and deadline. Where supporte
 
 Home offers useful continuation and relevant work with a clear destination. Plan organizes selected scope and progress; it does not contain a competing learning runtime. Users can inspect the entire scope and deliberately practise part of it. Avoid mandatory goal-name/status forms, generic readiness percentages and model-tuning controls in ordinary use.
 
-Word Sync estimates unknown state; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
+In Word Sync the learner says what they know, many words quickly; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
 
 ## P07. Encounters, Review, practice and correction
 
 Review asks what the chooser finds most worth a minute now. There is no scheduler, no due date and no pile of overdue questions. Browse filters do not silently change what Review asks. Deliberate Word Practice/cramming uses the selected material, such as Unknown within a package-defined level, and does not impersonate Review. Word Sync and grammar work share encounter and rating semantics rather than becoming separate applications.
 
-An admitted encounter fixes its target, task, relevant content/package version, cue and assistance conditions. A background projection refresh, language-data enrichment, cursor acknowledgement or theme change must not replace the displayed question or suddenly reveal additional information. Genuine source edits/conflicts need explicit handling; do not continue against a different item without informing the user.
+An admitted encounter fixes what is asked, its task, relevant content/package version, cue and scaffolds. A background projection refresh, language-data enrichment, cursor acknowledgement or theme change must not replace the displayed question or suddenly reveal additional information. Genuine source edits/conflicts need explicit handling; do not continue against a different item without informing the user.
 
-The normal retrieval interaction is cue, retrieval attempt, reveal, response and advance. Reveal permits retrospective self-report of the attempt just made; it does not automatically invalidate that report. Consulting a definition, receiving a supplied answer, repeated exposure or failed/missing audio changes the evidence interpretation. Playback completion is not proof of human comprehension. A validator declaration is not proof that validation ran.
+The normal retrieval interaction is cue, retrieval attempt, reveal, response and advance. Reveal permits retrospective self-report of the attempt just made; it does not automatically invalidate that report. Consulting a definition, being shown the answer, seeing it again or failed/missing audio changes the evidence interpretation. Playback completion is not proof of human comprehension. A validator declaration is not proof that validation ran.
 
 Retain the recognizable rating interaction: visible pills for abilities and Knowledge, efficient bulk ratings, exceptions for single abilities through Adjust, and the existing `1/2/3/4` and supported `11/22/33/44` keyboard semantics. Do not hide ratings behind extra menus or flatten them to one undifferentiated grade. Preserve scope for unresolved/untested targets; a bulk command applies only to eligible targets.
 
@@ -139,7 +139,7 @@ One physical attempt may say something about several abilities but must be admit
 
 Undo covers the whole session, not only the last answer. Correcting a prior response retains its original retrieval conditions and replaces/retracts that report coherently; it is not a second fresh cold-recall attempt. Once an answer has been exposed, restarting or switching presentation must not manufacture an unassisted attempt. Unsupported historical corrections remain explicit rather than reconstructing missing details.
 
-Resume restores the exact admitted task and relevant exposure state. Navigation/Return preserves the source book/page, video/time/subtitles, conversation and chosen scope. Starting another task must not erase unfinished work silently. Continuous review/practice must not inherit arbitrary short-batch limits; explicitly finite user requests may have stable bounded membership. Background queue updates do not make the displayed denominator or task identity jump unpredictably.
+Resume restores the exact admitted task and what was already shown. Navigation/Return preserves the source book/page, video/time/subtitles, conversation and chosen scope. Starting another task must not erase unfinished work silently. Continuous review/practice must not inherit arbitrary short-batch limits; explicitly finite user requests may have stable bounded membership. Background queue updates do not make the displayed denominator or task identity jump unpredictably.
 
 ## P08. Reading, watching, OCR and inspection
 
@@ -179,7 +179,7 @@ Desktop overlays, browser extensions and external-definition flows remain in the
 
 ## P09. Authored material, knowledge and integrations
 
-Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish saved Material, language entities and observed learner capabilities.
+Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish saved Material, language entities and the learner's abilities.
 
 Character/writing-system study and grammar inspection are capability-driven. Not every language has kanji, a fixed inflection table or a universal POS structure. Grammar recall, contrast exercises, typed answers and production tasks declare what they actually test and how they are validated. Missing authored material remains unavailable rather than replaced with unvalidated generated content labelled as equivalent.
 
@@ -195,11 +195,11 @@ The interface behaves as a messenger: contacts/participants, a clear current con
 
 Tokenize/annotate messages through the normal bounded render-data pipeline before inspection needs them; hover should open an already understood message region, not be the sole trigger for recognizing language. Preserve scroll position when history prepends, stream responses without losing the composer, and avoid forced autoscroll while the user reads older messages. Inspector supports the conversation rather than taking it over.
 
-Sea is durable world continuity. A Room is a persistent conversational context; a Thread is temporary practice with disposable world continuity unless explicitly integrated. Persistent social/roleplay context is optional: ordinary practice must not force the learner to maintain a fictional world. Preserve the distinction between a room, its members, the events recorded there and an individual's memory.
+The Sea is the one world all characters live in, with a lasting history. A Room is a persistent conversational context; a Thread is temporary practice whose history is gone afterwards unless explicitly integrated. Persistent social/roleplay context is optional: ordinary practice must not force the learner to maintain a fictional world. Preserve the distinction between a room, its members, the events recorded there and an individual's memory.
 
 Retention scope and knowledge visibility are separate. Being in the Sea does not make an event known to every character. A participant's accessible history is grounded in witnesses, actual presence, disclosure and authorized sources. Joining later is not automatic knowledge of all earlier events. Derived beliefs and relationships retain source/dependency links and uncertainty; a model output cannot promote an imagined event into something the human said or did.
 
-Integrating a Thread into persistent continuity is deliberate, scoped and attributable. A temporary session must not leak into unrelated Rooms or private contexts. Discarding a Thread removes its disposable world state and dependent memories; it does not silently delete independently admitted learner evidence or retained user-authored material. Those retention choices must be explicit.
+Integrating a Thread into a Room's lasting history is deliberate, scoped and attributable. A temporary session must not leak into unrelated Rooms or private contexts. Discarding a Thread removes its disposable world state and dependent memories; it does not silently delete independently admitted learner evidence or retained user-authored material. Those retention choices must be explicit.
 
 Corrections, message deletion, participant changes and integration must update affected projections without leaving invisible active memories that contradict the user's action. Do not require a perpetual full snapshot for each message to achieve this. Existing conversations and their visible content remain authoritative records; generated interpretations are distinct.
 
@@ -270,13 +270,13 @@ Compression and encoding are implementation choices behind versioned formats. Do
 
 Import and migrations are restart-safe and transactional at their activation boundary. Deletions and retries cannot inflate independent accounting or resurrect observations. Consistent, bounded recovery snapshots must not repeatedly duplicate regenerable multi-gigabyte assets. Detect meaningful loss independently of the same counter/write path that could be wrong; do not disable integrity checks to make a broken profile open.
 
-Import reads an isolated v2 source, preserves the source and reports unsupported mappings. It must not open the production v2 directory for writes, reuse its storage format as the canonical v3 model, fabricate missing history, or activate retired flags. Preserve the meaning of available data; subsequent approved compaction is a separate operation.
+Import reads an isolated v2 source, preserves the source and reports unsupported mappings. It must not open the production v2 directory for writes, reuse its storage format as the canonical v3 model, fabricate missing history, or activate retired flags. Preserve the meaning of available data. The history is kept and never shortened.
 
 ## P15. Performance and lifecycle
 
 The core application, SQLite and plugin host compile natively on mobile. Wasmi interprets guest plugins; it is not an excuse to move learner logic or dictionaries into the renderer. Morphological analyzers are plugin algorithms, not mandatory neural-network exports. Supported mobile OCR uses the native platform's on-device recognition service through a typed adapter; do not require conversion to ONNX or installation of Python, PaddleOCR, MangaOCR or Qwen3-TTS just to fulfill the first mobile release. Portable neural models where actually selected use an appropriate native inference runtime such as ONNX Runtime, with compatible assets, preprocessing, operators and decoding. Platform native providers preserve the same source-result, availability, privacy and resource contracts. A model download is usable only if its operators, preprocessing, decoding and resource requirements are supported.
 
-Readers, ratings, conversations and large libraries must stay responsive over sustained use. React receives bounded projections and owns transient interaction state, not complete histories or repeated copies of graph/model data. Background model fitting, asset decoding, OCR and inference cannot block UI/event loops or ordinary due-item advance.
+Readers, ratings, conversations and large libraries must stay responsive over sustained use. React receives bounded projections and owns transient interaction state, not complete histories or repeated copies of graph/model data. Background model fitting, asset decoding, OCR and inference cannot block UI/event loops or the next question.
 
 Each loaded package/model, plugin instance, cache, query and subscription has a lifetime and resource budget. Batching and scoped invalidation precede exotic execution engines. Do not load every installed language's full assets at startup, refit all retained history per rating, scan language metadata per word, or refresh inactive collections on every change. Warm reuse must remain correctly invalidated and cancellable.
 
@@ -310,7 +310,7 @@ For each integrated workflow, record the requirement anchors, selected reference
 
 Acceptance exercises a complete action and its return/resume, error and persistence behavior where relevant. Use focused semantic/regression tests at the owning layer, a small number of real boundary tests and representative user flows. Native builds and workflows are required when native interfaces or dependencies change and at cross-platform milestones, not after every domain function or spacing edit.
 
-The following are integration gates, not optional visual polish: failed durable commands with recoverable UI; invalid/unknown package data; assistance-aware ratings and correction; exact source/session continuity; visibility-safe conversation memory; long-session resource stability; supported-platform native execution; and import/recovery without source-data loss. Exact button cosmetics are not an application-wide gate unless they make the action inaccessible.
+The following are integration gates, not optional visual polish: failed durable commands with recoverable UI; invalid/unknown package data; ratings and correction that know which scaffolds were shown; exact source/session continuity; visibility-safe conversation memory; long-session resource stability; supported-platform native execution; and import/recovery without source-data loss. Exact button cosmetics are not an application-wide gate unless they make the action inaccessible.
 
 Evidence must correspond to the candidate source and declared inputs. A build succeeding in a browser does not prove Rust/mobile integration; emulator success does not prove physical-device behavior. Earlier mobile packaging failures remain unresolved until the actual new build and flow pass. Do not patch generated files or remove checks to hide them.
 

@@ -1137,7 +1137,7 @@ fn home_names_review_whenever_review_has_a_question() {
 fn plan(app: &RuntimeExecutor, root: &Path, signs: &[&str], days: i64) {
     let name = |name: &str| format!("{TIDE}:{name}");
     let db = rusqlite::Connection::open(root.join("profile.sqlite3")).unwrap();
-    let sql = "SELECT description FROM collection_catalogs WHERE package_id=?1";
+    let sql = "SELECT description FROM item_lists WHERE package_id=?1";
     let description: String = db.query_row(sql, [TIDE], |row| row.get(0)).unwrap();
     let mut description: Value = serde_json::from_str(&description).unwrap();
     description["scopes"] =
@@ -1146,8 +1146,8 @@ fn plan(app: &RuntimeExecutor, root: &Path, signs: &[&str], days: i64) {
         "attribution": "Invented", "limitations": "Invented", "assessments": [],
         "groups": [{"id": name("group"), "label": "Exam", "member": {"kind": "scope", "id": name("exam")}}],
         "requirements": [{"id": name("understand it"), "label": "Understand", "groups": [name("group")],
-            "capability": name("understand")}]}]);
-    let sql = "UPDATE collection_catalogs SET description=?1";
+            "ability": name("understand")}]}]);
+    let sql = "UPDATE item_lists SET description=?1";
     assert_eq!(db.execute(sql, [description.to_string()]).unwrap(), 1);
     for sign in signs {
         let sql = "INSERT INTO collection_scopes VALUES(?1,?2,?3)";
@@ -1256,7 +1256,7 @@ fn refuse_all(learner: &Learner) {
     let subjects = lock.subjects.iter().map(|subject| {
         let mut told = subject.told.clone();
         for question in &mut told.questions {
-            question.probe = "x:another".into();
+            question.id = "x:another".into();
         }
         Arc::new(Subject {
             candidate: subject.candidate.clone(),
@@ -1395,14 +1395,14 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
         package_version: package.manifest.version.clone(),
         package_revision: revision.clone(),
         item: Some(target.clone()),
-        probe: asked.probe,
+        question: asked.question,
         source: None,
         task: Some(asked.task),
         meant: asked.meant,
     };
-    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
+    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "item_practice",
         "items": [{"packageId": TIDE, "packageRevision": revision, "itemId": target,
-            "capabilities": [ability], "source": null}]}});
+            "abilities": [ability], "source": null}]}});
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
     let start = serde_json::from_value(start).unwrap();
     let commit = store.review_start(&start, &[admission], now_ms() / 1_000).unwrap();
@@ -1533,7 +1533,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         kind: "x sense>end".into(),
     };
     let question = questions::Question {
-        probe: name.into(),
+        id: name.into(),
         cue: name.into(),
         parts: vec![part],
         given_away: Vec::new(),

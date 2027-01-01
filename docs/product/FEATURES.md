@@ -11,7 +11,7 @@ The catalogue describes the intended product, not current implementation status.
 - A row can require several implementation steps without requiring several copies of its behavior. First delivery belongs to the named unit; subsequent surfaces must reuse it and extend its coverage. A row spanning several contexts is accepted only for the explicitly reviewed scope.
 - `Needs reference` means required functionality whose precise interaction needs a source trace or a maintainer example. It is not permission to invent its behavior, remove it, or count a vaguely similar feature as equivalent. Unrelated implementation may continue.
 - **Knowledge** names unified learner state/access, not a flashcard collection. Rust is its authority; any frontend `KnowledgeProvider` exposes bounded view data and subscriptions, not a renamed monolithic `FlashcardContext`.
-- **Inspector** names contextual linguistic inspection, regardless of hover, click, touch or drawer presentation. Graph/evidence detail belongs to that inspection workflow. **Runtime Inspector** names developer inspection of execution and agent activity. **Material** names authored/saved learning items; **Review** names scheduler-led maintenance; **Practice** names deliberate work on selected material.
+- **Inspector** names contextual linguistic inspection, regardless of hover, click, touch or drawer presentation. Graph/evidence detail belongs to that inspection workflow. **Runtime Inspector** names developer inspection of execution and agent activity. **Material** names authored/saved learning items; **Review** is where the app chooses what to ask; **Practice** names deliberate work on selected material.
 - **Annotated text** is one shared semantic presentation path for subtitles, documents, OCR text and messages. It consumes bounded native analysis and Knowledge results. No per-token backend client, independent knowledge model or duplicate Reader/Watch/Messenger tokenizer.
 
 ## Source opening, continuity and shared text
@@ -42,7 +42,7 @@ The catalogue describes the intended product, not current implementation status.
 | LNG-07 | Render language-specific reading, pronunciation and structure | Package-declared fields and structured features remain inspectable even when not one of the original languages' categories | M02 |
 | LNG-08 | Inspect package capability/resource problems | Identify unavailable analyzer/data/model/validator and the affected operation without blocking unrelated installed features | M02 |
 | KNW-01 | Represent knowledge beyond authored cards | Targets can be observed, assessed or claimed without creating a card; authored material is not the knowledge database | M01 |
-| KNW-02 | Distinguish untracked, assessed weakness, claims and predictions | Effective display comes from one native projection; exposure and absence never masquerade as assessed performance | M01 |
+| KNW-02 | Distinguish untracked, assessed weakness, claims and predictions | Effective display comes from one native projection; a meeting and missing data never masquerade as assessed performance | M01 |
 | KNW-03 | Set and withdraw explicit claims about abilities | Claims affect the effective view while preserving evidence-derived estimates and underlying observations | M01 |
 | KNW-04 | Inspect the basis of the state of an ability | Show relevant evidence/claim/provenance, model and aggregation limits rather than only a colored badge | M10 |
 | KNW-05 | Keep exclusions separate from knowledge | Ignoring/excluding material changes selection as declared, not the learner's demonstrated ability or retained evidence | M03 |
@@ -137,23 +137,23 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
 | LRN-01 | Start Review | One native chooser decides what is asked next, or that nothing is worth asking. No due dates, no overdue pile; independent of a Browse filter; the admitted task and why it was chosen are inspectable | M04 |
-| LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; assistance/earlier disclosure changes evidence only as the actual conditions require | M04 |
+| LRN-02 | Retrieve then reveal and self-rate | Ordinary retrospective self-report after Reveal remains valid; scaffolds and what was shown before change evidence only as the actual conditions require | M04 |
 | LRN-03 | Rate compatible abilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive question for each ability | M04 |
 | LRN-04 | Adjust the grades of individual abilities | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
 | LRN-05 | Use rating shortcuts and single/double key sequences | Existing supported `1/2/3/4` and `11/22/33/44` semantics, Reveal and Undo are reachable without firing in inputs, IME or unrelated modals | M04 |
-| LRN-06 | Correct a recent response | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
+| LRN-06 | Correct any response of the session | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
 | LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence or duplicate after restart | M04 |
-| LRN-08 | Pause, resume and switch unfinished tasks | Exact cue/exposure/scope/cursor retained; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
+| LRN-08 | Pause, resume and switch unfinished tasks | The exact question, what was already shown, the scope and the place in it are kept; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
 | LRN-09 | Continue normal work or complete an explicit finite set | No arbitrary inferred short-session cap; user-bounded membership and progress stay intelligible while background data changes | M04 |
 | LRN-10 | Use written, focused and audio probes | Cue/response directions and prerequisites are explicit; unavailable or failed audio is not treated as completed delivery | M04 |
 | LRN-11 | Prevent answer leakage across incompatible probes | A cue that supplies another target's answer changes admission/classification; content/revision refresh does not mutate an already displayed task | M04 |
 | LRN-12 | Practise a selected source/list/status/level | Deliberate scope remains exact, including partial knowledge; no silent expansion to all words or substitution with Review | M11 |
 | LRN-13 | Tell mLearn what is known by going through many words quickly (Word Sync) | A bounded choice of words that have no state yet; it stays distinct from instruction and says that it is the learner's own report | M11 |
 | LRN-14 | Inspect and practise package-defined grammar | Detail, examples, formation and relationships lead to real supported recall/production work without another knowledge store | M11 |
-| LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures actual response and assistance; recall-only fixtures do not count as scored contrast | M11 |
+| LRN-15 | Perform contrast, choice and typed exercises | Correct task/validator executes, captures the actual response and the scaffolds; recall-only fixtures do not count as scored contrast | M11 |
 | LRN-16 | Take supported fixed/timed assessments | Blueprint, timing, response/feedback policy and scoring are explicit; interruptions/resume preserve the intended conditions | M12 |
 | LRN-17 | Inspect assessment results and practise relevant gaps | Results link to the actual requirements/items, distinguish unsupported conclusions and open scoped practice with Return | M12 |
-| LRN-18 | Create/customize probes as an expert | Declared targets, cue/response, supplied information and validation remain accountable; custom templates cannot invent a successful observation | M11 |
+| LRN-18 | Create/customize probes as an expert | What is asked, cue and response, what the question gives away and how it is checked remain accountable; custom templates cannot invent a successful observation | M11 |
 | LRN-19 | Let the application create/select useful probes | Package capability and resource availability drive automatic coverage; manual template authoring is not necessary for basic listening/reading practice | M04 |
 
 ## Goals, policy, progress and retained history
@@ -165,7 +165,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | POL-03 | Inspect coverage and unsupported requirements | Distinguish unmeasured, weak, supported and unavailable; practice percentages do not become official exam scores/readiness | M12 |
 | POL-04 | Receive a worthwhile next action or continue current activity | Native policy compares teaching, maintenance, diagnosis and deferral against the same realistic alternative and respects admitted work | M13 |
 | POL-05 | Account for effort, interruption, uncertainty and information value | Do not turn usage time into a calendar, double-count actions or learning/information, or present engineering priors as observed causal effects | M13 |
-| POL-06 | Update learner predictions over time | Versioned HMM/predictor inputs and state distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
+| POL-06 | Update learner predictions over time | The inputs and state of the learner model have a version and distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
 | POL-07 | Inspect a policy/prediction decision | Explain actual inputs, constraints, assumptions and alternatives in Runtime Inspector, not generic motivational copy in the main flow | M13 |
 | PRG-01 | View activity and the progress of abilities | Use appropriate evidence and physical-attempt counts; filtering/aggregation agree with Knowledge and material scope | M14 |
 | PRG-02 | Inspect recent and long-term history | Every answer and meeting can be seen with its conditions, however old it is | M14 |
@@ -196,9 +196,9 @@ context. Existing Material identity, persistence and navigation remain the
 owners; no duplicate editor state or new navigation architecture is introduced.
 The same controls must remain responsive and keyboard-accessible.
 
-## Conversations, people and world continuity
+## Conversations, people and lasting history
 
-Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenario/journal consumers. The later conversation behavior is a strong reference; it is not permission to import its storage/layout wholesale.
+The late v2 application is no reference, here neither. What Rooms, Threads, witnesses and canon are is in `AGENTS.md`.
 
 | ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|
@@ -207,14 +207,14 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | CON-03 | Compose and stream text conversations | Send/stop/retry and failure state are clear, input survives relevant interruptions, history updates do not force scrolling away from older messages | M07 |
 | CON-04 | Inspect/capture language in messages | Use the same Annotated Text, Inspector, Knowledge and Capture as media; no analysis starting only when hovered | M07 |
 | CON-05 | Use message-level and participant actions | Retain approved reply/context/edit/delete/correction actions after tracing actual callers; update dependent state rather than leaving invisible stale memories | M07 |
-| CON-06 | Run temporary task-focused Threads | Purpose/participants can be configured and resumed; disposable continuity is default for temporary work, not an implicit persistent world | M07 |
+| CON-06 | Run temporary task-focused Threads | Purpose/participants can be configured and resumed; temporary work keeps no lasting history unless the learner integrates it | M07 |
 | CON-07 | Get contextual explanations and corrections | Feedback is associated with actual message/source and validation limits; it does not interrupt every utterance or fabricate graded proficiency | M07 |
 | CON-08 | Configure a scenario with real participant identities | Purpose, cast, situation and constraints reach the executed scenario; existing identities resolve before creating new ones | M09 |
 | CON-09 | Use optional lasting Rooms | Starting one is explicit, what happened there stays, and relationships follow from it; ordinary task-focused use does not require roleplay/social maintenance | M09 |
-| CON-10 | Integrate a Thread deliberately | Selected continuity has attributable source mapping, no unrelated private knowledge disclosure and no accidental global learner-data deletion on discard | M09 |
+| CON-10 | Integrate a Thread deliberately | The selected history has attributable source mapping, no unrelated private knowledge disclosure and no accidental global learner-data deletion on discard | M09 |
 | CON-11 | Limit each participant's knowledge | Witnesses, presence, disclosures and source authority constrain memory; joining a room does not grant every past/private event | M09 |
 | CON-12 | Keep source canon and lived history separate | Content progress/spoiler boundary and alternate scenarios do not overwrite canonical source facts or prior lived interactions | M09 |
-| CON-13 | Resolve genuine identity/continuity ambiguity | Prompt only for consequential ambiguity; contradictions are reviewable, not repaired by silent participant clones or invented events | M09 |
+| CON-13 | Resolve genuine identity/history ambiguity | Prompt only for consequential ambiguity; contradictions are reviewable, not repaired by silent participant clones or invented events | M09 |
 | CON-14 | Remove/correct conversational content coherently | Derived memories/resolutions and visibility update with the action; authored records and admitted learning evidence have explicit separate retention | M09 |
 | CON-15 | Inspect conversation/memory execution | Runtime Inspector reveals actual prompts, context, tool activity, responses, memory/source links and publication status; secrets are redacted | M07 |
 
@@ -251,7 +251,7 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | INT-10 | Use picture-in-picture or detached utility surfaces where supported | Preserve source/control ownership and return; do not multiply complete application state into each window | M19 |
 | SCH-01 | Connect an institution-managed account/policy/provider | Role/authorization and effective policy are enforced natively/service-side and their visibility is communicated | M20 |
 | SCH-02 | Work on teacher-directed material/assignments | Outcomes, scope and permitted evidence/reporting use the same learner model, not a parallel school-only implementation | M20 |
-| SCH-03 | Keep personal and institutional contexts separate | Authorized staff access does not extend to unrelated private conversations or personal world continuity | M20 |
+| SCH-03 | Keep personal and institutional contexts separate | Authorized staff access does not extend to unrelated private conversations or the learner's history in the Sea | M20 |
 | SCH-04 | Run group human/agent speaking activities | Participant identity, floor/audio ownership and interrupted sessions are coherent; AI participants create a real interaction rather than independent private chats | M21 |
 | SCH-05 | Use missions/campaigns and reusable scenario templates | Teacher objective/constraints reach each instantiated scenario; progress and personal integration use existing Room/Thread contracts | M21 |
 | SCH-06 | Inspect formative evidence about abilities | Actual performance conditions and limitations are visible; generated feedback is not an automatic formal grade/certificate | M20 |

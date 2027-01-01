@@ -3,9 +3,13 @@ use crate::{
     changes::Changes,
     guest::{GuestOutput, GuestWork, Prepared},
     guest_gate::{GuestGate, GuestGuard},
+    log::logged,
     operation_leases::{BoundedReadError, OperationLeases},
 };
-use mlearn_core::{Request, Response, SPEECH_MESSAGE_BYTES};
+use mlearn_core::{
+    Failure as Told, Limit, Reach, Request, Response, SPEECH_MESSAGE_BYTES, Service, SourcePart,
+    Thing,
+};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
@@ -16,6 +20,10 @@ const CALLS_AT_ONCE: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Failure {
+    /// What somebody can act on. It goes to the screen as it is.
+    #[error("{0:?}")]
+    Told(mlearn_core::Failure),
+    /// A sentence for the log. Nobody can act on it.
     #[error("{0}")]
     Operation(String),
     #[error("Work cancelled; saved progress is unchanged")]
@@ -28,9 +36,41 @@ pub(super) enum Failure {
     #[error("{1}")]
     Protocol(&'static str, String),
 }
+impl From<mlearn_core::Failure> for Failure {
+    fn from(told: mlearn_core::Failure) -> Self {
+        Self::Told(told)
+    }
+}
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self::Operation(message)
+    }
+}
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::Operation(message.into())
+    }
+}
+impl From<serde_json::Error> for Failure {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+impl From<std::num::TryFromIntError> for Failure {
+    fn from(error: std::num::TryFromIntError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+impl From<mlearn_storage::StorageError> for Failure {
+    fn from(error: mlearn_storage::StorageError) -> Self {
+        match error {
+            mlearn_storage::StorageError::Told(told) => Self::Told(told),
+            mlearn_storage::StorageError::Conflict => Self::Told(mlearn_core::Failure::Changed {
+                what: mlearn_core::Thing::Saved,
+            }),
+            error if error.is_disk_full() => Self::Told(mlearn_core::Failure::NoSpace),
+            error => Self::Operation(error.to_string()),
+        }
     }
 }
 #[derive(Clone)]
@@ -333,7 +373,7 @@ impl RuntimeExecutor {
                     request,
                     Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
-                        | Request::PreviewAuthoredPractice { .. }
+                        | Request::PreviewMaterialPractice { .. }
                         | Request::PrepareWordSync { .. }
                         | Request::Evidence { .. }
                         | Request::Progress { .. }
@@ -443,6 +483,11 @@ impl RuntimeExecutor {
             }
             Request::Backup { command } => {
                 return self.backup.execute(&self.runtime, &self.exchange, command);
+            }
+            Request::WhatIs { paths } => {
+                return Ok(Response::FileKind {
+                    kind: crate::files::what_is(&paths),
+                });
             }
             Request::Exchange { command } => {
                 let result = self.exchange.execute(&self.runtime, &self.guest, command);
@@ -621,6 +666,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::Speech { .. }
         | Request::WatchTogether { .. }
         | Request::Exchange { .. }
+        | Request::WhatIs { .. }
         | Request::Backup { .. } => false,
         Request::Conversation { command } => matches!(
             command,
@@ -646,7 +692,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::LookUp { .. }
         | Request::Tap { .. }
         | Request::PrepareSourcePractice { .. }
-        | Request::PreviewAuthoredPractice { .. }
+        | Request::PreviewMaterialPractice { .. }
         | Request::Related { .. }
         | Request::InspectItems { .. }
         | Request::ItemSummaries { .. }
@@ -769,20 +815,90 @@ pub(super) fn encode(result: Result<Response, Failure>) -> String {
     let encoded =
         serde_json::to_string(&response).expect("Runtime response types are JSON serializable");
     if encoded.len() > response.byte_limit() {
-        return r#"{"type":"error","code":"response_too_large","message":"Native response exceeds 512 KiB; select a smaller source range."}"#.into();
+        let too_large = Failure::Protocol("response_too_large", "The answer is too large".into());
+        return serde_json::to_string(&error_response(&too_large))
+            .expect("Runtime response types are JSON serializable");
     }
     encoded
 }
+/// Every failure leaves through here. Only what somebody can act on goes to the screen with its values;
+/// the sentence of anything else stays in the log.
 pub(super) fn error_response(error: &Failure) -> Response {
-    let code = match &error {
-        Failure::Operation(_) | Failure::Exhausted => "operation_failed",
-        Failure::Cancelled => "cancelled",
-        Failure::Busy => "busy",
+    let failure = match error {
+        Failure::Told(told) => told.clone(),
+        Failure::Cancelled => Told::Cancelled,
+        Failure::Busy => Told::Busy,
+        Failure::Protocol(code, message) => {
+            // Also of what the learner can act on, the log knows more than the screen says.
+            let bug = logged(code, message);
+            coded(code).unwrap_or(bug)
+        }
+        Failure::Operation(sentence) => logged("operation", sentence),
+        Failure::Exhausted => logged("exhausted", &error.to_string()),
+    };
+    let code = match error {
         Failure::Protocol(code, _) => code,
+        _ => named(&failure),
     };
     Response::Error {
         code: code.into(),
-        message: error.to_string().chars().take(2048).collect(),
+        failure,
+    }
+}
+
+/// The codes that are not kinds yet. Each family takes its own out of here.
+fn coded(code: &str) -> Option<Told> {
+    Some(match code {
+        "conflict" => Told::Changed { what: Thing::Saved },
+        "not_found" => Told::Missing {
+            what: Thing::Package,
+        },
+        "party_not_found" => Told::Missing {
+            what: Thing::WatchParty,
+        },
+        "not_in_session" => Told::Missing {
+            what: Thing::Session,
+        },
+        "source_missing" => Told::SourceMissing {
+            part: SourcePart::Original,
+        },
+        "getting_ready" => Told::NotReady,
+        "provider_unavailable" => unreachable(Service::Provider, Reach::Silent),
+        "watch_together_unavailable" => unreachable(Service::WatchTogether, Reach::NotHere),
+        "watch_together_unreachable" => unreachable(Service::WatchTogether, Reach::Silent),
+        "rate_limited" => unreachable(Service::WatchTogether, Reach::TooFast),
+        "party_full" => Told::TooMuch {
+            what: Limit::WatchParty,
+        },
+        "request_too_large" | "response_too_large" => Told::TooMuch {
+            what: Limit::Message,
+        },
+        "cancelled" => Told::Cancelled,
+        "busy" => Told::Busy,
+        _ => return None,
+    })
+}
+
+const fn unreachable(service: Service, why: Reach) -> Told {
+    Told::Unreachable { service, why }
+}
+
+/// What the screens that still ask for a code call a kind.
+const fn named(failure: &Told) -> &'static str {
+    match failure {
+        Told::Busy => "busy",
+        Told::Cancelled => "cancelled",
+        Told::Changed { .. } => "conflict",
+        Told::Missing { .. } => "not_found",
+        Told::SourceMissing { .. } => "source_missing",
+        Told::NotReady => "getting_ready",
+        Told::NeedsSetup { .. } => "needs_setup",
+        Told::Unreachable { .. } => "unreachable",
+        Told::TooMuch { .. } | Told::TooLarge { .. } | Told::TooMany { .. } => "too_much",
+        Told::NoSpace => "no_space",
+        Told::NoPermission => "no_permission",
+        Told::Refused { .. } => "refused",
+        Told::Bug { .. } => "operation_failed",
     }
 }
 

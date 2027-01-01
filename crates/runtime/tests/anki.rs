@@ -364,8 +364,10 @@ fn a_broken_newer_package_is_refused_and_its_placeholder_never_read() {
         pack(&path, broken.into_iter().collect());
         let reply = inspect(&path);
         assert_eq!(reply["type"], "error", "{name}: {reply}");
-        let message = reply["message"].as_str().unwrap_or_default();
-        assert!(message.contains(reason), "{name}: {reply}");
+        let is_newer = reason.contains("newer");
+        let why = if is_newer { "newer_anki" } else { "not_importable" };
+        let refused = json!({"kind": "refused", "why": why});
+        assert_eq!(reply["failure"], refused, "{name}, {reason}: {reply}");
     }
 }
 
@@ -584,7 +586,11 @@ fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {
 
 /// An item made here, with more than a note of Anki has room for.
 fn create(runtime: &RuntimeExecutor, phrase: &str, meaning: &str) {
-    let content = json!({"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
+    create_in(runtime, ENGLISH, phrase, meaning);
+}
+
+fn create_in(runtime: &RuntimeExecutor, package: &str, phrase: &str, meaning: &str) {
+    let content = json!({"packageId": package, "itemId": null, "packageRevision": null, "sense": null,
         "phrase": phrase, "sound": "", "meaning": meaning, "context": "Seen on a walk.", "notes": "Mine.",
         "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": phrase, "distinct": true, "content": content});
@@ -1098,7 +1104,7 @@ fn after_a_restore_waiting_notes_are_worked_out_and_a_file_from_before_is_gone()
     }
     let command = json!({"action": "import_rows", "source": staged, "offset": 0});
     let refused = reply(&runtime, &json!({"type": "exchange", "command": command}));
-    assert_eq!(refused["code"], "exchange_stale", "{refused}");
+    assert_eq!(refused["failure"]["what"], "file", "{refused}");
 }
 
 #[test]
@@ -1231,7 +1237,7 @@ fn mark(profile: &Path) -> i64 {
 }
 
 fn progress(runtime: &RuntimeExecutor) -> Value {
-    let query = json!({"scope": null, "capability": null, "after": null});
+    let query = json!({"scope": null, "ability": null, "after": null});
     let found = reply(runtime, &json!({"type": "progress", "query": query}));
     assert_eq!(found["type"], "progress", "{found}");
     found["page"].clone()
@@ -1706,7 +1712,7 @@ fn stub(described: &Value) -> BundledPlugin {
     // The name of the call begins at byte 15 of what it is given.
     let code = wat::parse_str(format!(
         r#"(module (memory (export "memory") 32) {data}
-        (func (export "mlearn_abi_version") (result i32) i32.const 3)
+        (func (export "mlearn_abi_version") (result i32) i32.const 4)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
@@ -1726,7 +1732,7 @@ fn stub(described: &Value) -> BundledPlugin {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(&code))
     };
-    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 3,
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 4,
         "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
@@ -2337,6 +2343,209 @@ fn a_column_of_pictures_is_read_as_one() {
     assert_eq!(layout["state"], "ready", "{layout}");
 }
 
+fn asked(runtime: &RuntimeExecutor, source: &Value) -> Value {
+    exchange(runtime, json!({"action": "imported_sets", "source": source}))["sets"].clone()
+}
+
+fn answered(runtime: &RuntimeExecutor, source: &Value, is_right: bool) -> Value {
+    let question = asked(runtime, source)["question"].clone();
+    let command = json!({"action": "answer_imported", "source": source, "kind": question["kind"],
+        "groups": question["groups"], "part": question["part"], "right": is_right});
+    exchange(runtime, command)["sets"].clone()
+}
+
+/// The sample would never show this note, and its question would make no sense without it.
+#[test]
+fn a_question_shows_the_note_that_raised_it_and_yes_settles_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    let (word, meaning) = (rows[1][0].clone(), rows[1][2].clone());
+    rows[1][0].push_str(DRAWING);
+    let made = deck(vec!["Word", "Reading", "Meaning"], rows);
+    let source = stage(&runtime, &made);
+    let sets = asked(&runtime, &source);
+    let question = &sets["question"];
+    assert_eq!(sets["questions"], 1, "{question}");
+    assert_eq!(question["part"], "word", "{question}");
+    assert_eq!(question["reason"], "holds_more", "{question}");
+    assert_eq!(question["value"], word, "{question}");
+    assert_eq!(question["rows"], made.notes.len(), "{question}");
+    assert!(question["card"].as_array().unwrap().contains(&json!(meaning)), "{question}");
+
+    let sets = answered(&runtime, &source, true);
+    assert_eq!((&sets["question"], &sets["questions"]), (&Value::Null, &json!(0)));
+    assert_eq!(sets["sets"][0]["importable"], true);
+}
+
+/// A column that was refused is never offered again for the same part, and whatever was said before
+/// stays said.
+#[test]
+fn no_offers_the_next_best_column_and_then_none() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    rows[1][0].push_str(DRAWING);
+    let source = stage(&runtime, &deck(vec!["Word", "Reading", "Meaning"], rows));
+    let mut offered = vec![asked(&runtime, &source)["sets"][0]["setup"]["columns"]["word"].clone()];
+    for _ in 0..4 {
+        let sets = answered(&runtime, &source, false);
+        if sets["question"]["part"] != "word" {
+            break;
+        }
+        offered.push(sets["sets"][0]["setup"]["columns"]["word"].clone());
+    }
+    assert_eq!(offered, ["Word", "Reading", "Meaning"]);
+    let set = asked(&runtime, &source)["sets"][0].clone();
+    assert_eq!(set["setup"]["columns"]["word"], Value::Null, "{set}");
+    assert_eq!(finding(&set, "word")["reason"], "chosen", "{set}");
+    assert_eq!(set["importable"], false, "{set}");
+}
+
+/// Once the word was refused, a package can take the other column for the text to learn without any
+/// doubt. The learner still has to hear of it.
+#[test]
+fn what_takes_the_place_of_a_refused_column_is_asked_about() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &[ENGLISH]);
+    let rows = anki_collections::english().into_iter().take(40);
+    let mut rows: Vec<Vec<String>> = rows.map(|row| vec![row[0].into(), row[2].into()]).collect();
+    rows[7][0].push_str(DRAWING);
+    let source = stage(&runtime, &deck(vec!["Front", "Back"], rows));
+    assert_eq!(asked(&runtime, &source)["question"]["part"], "word");
+    let sets = answered(&runtime, &source, false);
+    let set = &sets["sets"][0];
+    assert_eq!(set["setup"]["columns"]["word"], "Back", "{set}");
+    assert_eq!(finding(set, "word")["sure"], false, "{set}");
+    assert_eq!(sets["question"]["part"], "word", "{sets}");
+    assert_eq!(set["importable"], false, "{set}");
+
+    let sets = answered(&runtime, &source, false);
+    let set = &sets["sets"][0];
+    assert_eq!(set["setup"]["columns"]["word"], Value::Null, "{set}");
+    assert_eq!(finding(set, "word")["reason"], "chosen", "{set}");
+    assert_eq!(sets["question"]["part"], "meaning", "{sets}");
+    assert_eq!(set["importable"], false, "{set}");
+
+    // The text that is left was never confirmed, and another answer does not change that.
+    let sets = answered(&runtime, &source, false);
+    assert_eq!(sets["question"]["part"], "sentence", "{sets}");
+    assert_eq!(sets["sets"][0]["importable"], false, "{sets}");
+}
+
+/// The sentence was sure to hold the word. That does not say that somebody learns the sentence, also if
+/// nothing else is left.
+#[test]
+fn without_its_word_a_card_teaches_nothing_until_the_learner_says_what() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let made = few("numbered");
+    let source = stage(&runtime, &made);
+    let staged = layouts(&runtime, &source).remove(0);
+    assert_eq!(staged["state"], "ready", "{staged}");
+    let mut without = staged["setup"].clone();
+    without["columns"]["word"] = Value::Null;
+
+    // While they come in.
+    let asked = set_up(&runtime, &source, &staged, &without).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "chosen", "{asked}");
+    assert_eq!(finding(&asked, "sentence")["sure"], false, "{asked}");
+    assert_eq!(asked["importable"], false, "{asked}");
+    set_up(&runtime, &source, &asked, &staged["setup"]);
+    import(&runtime, &source);
+
+    // And in Settings, where they are already here.
+    let kept = settled(&runtime).remove(0);
+    assert_eq!(kept["importable"], true, "{kept}");
+    let asked = set_up(&runtime, &Value::Null, &kept, &without).remove(0);
+    assert_eq!(finding(&asked, "sentence")["sure"], false, "{asked}");
+    assert_eq!(asked["importable"], false, "{asked}");
+    let said = set_up(&runtime, &Value::Null, &asked, &asked["setup"]).remove(0);
+    assert_eq!(finding(&said, "sentence")["reason"], "chosen", "{said}");
+    assert_eq!(said["importable"], true, "{said}");
+}
+
+/// Also what was proven can be wrong. The notes that were kept are enough to take it back, and what the
+/// old answers say goes with it.
+#[test]
+fn a_proven_column_is_changed_later_and_the_states_follow_without_the_file() {
+    let profile = tempfile::tempdir().unwrap();
+    let made = few("numbered");
+    {
+        let runtime = open(profile.path(), &BOTH);
+        let source = stage(&runtime, &made);
+        import(&runtime, &source);
+        settled(&runtime);
+    }
+    // Another start: nothing of the file is left.
+    let runtime = open(profile.path(), &BOTH);
+    let kept = settled(&runtime).remove(0);
+    let word = finding(&kept, "word");
+    assert_eq!((&word["sure"], &word["reason"]), (&json!(true), &json!("read")), "{kept}");
+    let first = states(profile.path());
+    assert!(!first.is_empty());
+
+    let mut other = kept["setup"].clone();
+    other["columns"]["word"] = other["columns"]["reading"].take();
+    set_up(&runtime, &Value::Null, &kept, &other);
+    let changed = settled(&runtime).remove(0);
+    assert_eq!(changed["setup"]["columns"]["word"], "Kana", "{changed}");
+    assert_ne!(states(profile.path()), first, "the answers still speak of the old word");
+
+    set_up(&runtime, &Value::Null, &changed, &kept["setup"]);
+    settled(&runtime);
+    assert_eq!(states(profile.path()), first);
+}
+
+/// The dictionary agreed about the old word, and the sentence holds the old one. Neither says anything about
+/// another word. What the learner said themselves stays.
+#[test]
+fn what_was_proven_with_a_word_is_asked_about_again_with_another_one() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let made = few("numbered");
+    let source = stage(&runtime, &made);
+    let proven = layouts(&runtime, &source).remove(0);
+    assert_eq!(finding(&proven, "meaning")["reason"], "agrees", "{proven}");
+    assert_eq!(finding(&proven, "sentence")["reason"], "holds_word", "{proven}");
+    let mut other = proven["setup"].clone();
+    other["columns"]["word"] = other["columns"]["reading"].take();
+    let asked = set_up(&runtime, &source, &proven, &other).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "chosen", "{asked}");
+    for part in ["meaning", "sentence"] {
+        assert_eq!(finding(&asked, part)["sure"], false, "{part}: {asked}");
+    }
+    assert_eq!(finding(&asked, "sound")["sure"], true, "{asked}");
+    let said = set_up(&runtime, &source, &asked, &asked["setup"]).remove(0);
+    assert_eq!(finding(&said, "meaning")["reason"], "chosen", "{said}");
+
+    // The learner named the meaning, so the word does not matter to it.
+    let back = set_up(&runtime, &source, &said, &proven["setup"]).remove(0);
+    assert_eq!(finding(&back, "meaning")["reason"], "chosen", "{back}");
+}
+
+/// Three notes prove nothing, so the language is asked first. What was only unsure because of it is
+/// settled with the answer.
+#[test]
+fn the_language_is_asked_before_anything_else() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    rows.truncate(3);
+    let source = stage(&runtime, &deck(vec!["Word", "Reading", "Meaning"], rows));
+    let sets = asked(&runtime, &source);
+    assert_eq!(sets["question"]["part"], "language", "{sets}");
+    assert_eq!(sets["question"]["language"]["packageId"], JAPANESE, "{sets}");
+    assert_eq!(sets["questions"], 1, "{sets}");
+    let mut left = 0;
+    while !asked(&runtime, &source)["question"].is_null() {
+        answered(&runtime, &source, true);
+        left += 1;
+        assert!(left < 5, "it never ends");
+    }
+    assert_eq!(asked(&runtime, &source)["sets"][0]["importable"], true);
+}
+
 /// What the learner has in Anki is theirs. mLearn only ever adds notes of its own.
 #[test]
 fn notes_that_mlearn_did_not_make_stay_as_they_are_to_the_last_byte() {
@@ -2379,13 +2588,13 @@ fn notes_that_mlearn_did_not_make_stay_as_they_are_to_the_last_byte() {
         set_up(&runtime, &Value::Null, &layout, &other);
     }
     settled(&runtime);
-    create(&runtime, "川岸", "the land along a river");
+    create_in(&runtime, JAPANESE, "川岸", "the land along a river");
     let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
     let source = pull(&runtime);
     import(&runtime, &source);
     assert_eq!(foreign(), before);
     let added = live.lock().unwrap()["added"].as_array().map_or(0, Vec::len);
-    assert_eq!(sent["sent"]["sent"], added, "{sent}");
+    assert_eq!((&sent["sent"]["sent"], added), (&json!(1), 1), "{sent}");
 }
 
 /// Somebody who pressed "easy" a hundred times said nothing to mLearn. It can only guess from that.

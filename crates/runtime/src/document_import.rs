@@ -2,11 +2,13 @@ use crate::{
     document_projection::{DocumentProjection, number, project},
     document_recovery::DocumentJournal,
     execution::{Cancellation, Failure},
+    files,
+    log::because,
     source_file,
 };
 use mlearn_core::{
     DocumentAppearance, DocumentBlock, DocumentFormat, DocumentImage, DocumentNavigation,
-    DocumentPosition, DocumentRecord, DocumentResourceLocation,
+    DocumentPosition, DocumentRecord, DocumentResourceLocation, Failure as Told, FileProblem,
 };
 use mlearn_document_parser as parser;
 use sha2::{Digest, Sha256};
@@ -22,8 +24,23 @@ const INPUT_BYTES: usize = mlearn_core::DOCUMENT_PICTURE_BYTES as usize;
 /// page-raster bound shared with recognition.
 const REFLOWABLE_BYTES: usize = 64 * 1024 * 1024;
 
+const PICTURES_BYTES: usize = 64 * 1024 * 1024;
+const PICTURES_AT_ONCE: usize = 128;
+
+fn refused(why: FileProblem) -> Failure {
+    Told::Refused { why }.into()
+}
+fn too_large(bytes: usize) -> Failure {
+    let megabytes = (bytes >> 20) as u32;
+    Told::TooLarge { megabytes }.into()
+}
+fn too_many_pictures() -> Failure {
+    let most = PICTURES_AT_ONCE as u32;
+    Told::TooMany { most }.into()
+}
+
 pub(super) fn io_error(error: std::io::Error) -> Failure {
-    Failure::Operation(format!("Document file operation failed: {error}"))
+    Failure::from(error)
 }
 
 pub(super) struct PreparedDocument {
@@ -42,10 +59,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
 
 fn write_journal(staging: &Path, journal: &DocumentJournal) -> Result<(), Failure> {
     let pending = staging.join("journal.pending");
-    write(
-        &pending,
-        &serde_json::to_vec(journal).map_err(|error| Failure::Operation(error.to_string()))?,
-    )?;
+    write(&pending, &serde_json::to_vec(journal)?)?;
     // Windows cannot open a directory like a regular file for the Unix fsync
     // sequence. Use the library's write-through rename there, retaining parent
     // directory fsync on Unix rather than weakening journal publication.
@@ -61,8 +75,10 @@ pub(super) fn prepare_images(
     package_version: &str,
     cancellation: &Cancellation,
 ) -> Result<PreparedDocument, Failure> {
-    if selected.is_empty() || selected.len() > 128 || title.trim().is_empty() || title.len() > 4096
-    {
+    if selected.len() > PICTURES_AT_ONCE {
+        return Err(too_many_pictures());
+    }
+    if selected.is_empty() || title.trim().is_empty() || title.len() > 4096 {
         return Err(Failure::Operation(
             "Select 1–128 images and a bounded collection title".into(),
         ));
@@ -94,18 +110,11 @@ pub(super) fn prepare_images(
                 if !entry.file_type().map_err(io_error)?.is_file() {
                     continue;
                 }
-                let extension = entry
-                    .path()
-                    .extension()
-                    .and_then(|v| v.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if ["png", "jpg", "jpeg", "gif", "webp"].contains(&extension.as_str()) {
+                let extension = files::extension(&entry.path());
+                if files::PICTURES.contains(&extension.as_str()) {
                     paths.push(entry.path());
-                    if paths.len() > 128 {
-                        return Err(Failure::Operation(
-                            "Image folder exceeds 128 source pages".into(),
-                        ));
+                    if paths.len() > PICTURES_AT_ONCE {
+                        return Err(too_many_pictures());
                     }
                 }
             }
@@ -114,10 +123,8 @@ pub(super) fn prepare_images(
             paths.push(path);
         }
     }
-    if paths.is_empty() || paths.len() > 128 {
-        return Err(Failure::Operation(
-            "Image collection has no supported pages or exceeds 128 pages".into(),
-        ));
+    if paths.is_empty() {
+        return Err(refused(FileProblem::NotImportable));
     }
     let staging_root = root.join("document-staging");
     fs::create_dir_all(&staging_root).map_err(io_error)?;
@@ -130,29 +137,21 @@ pub(super) fn prepare_images(
     for path in paths {
         cancellation.check()?;
         let metadata = fs::metadata(&path).map_err(io_error)?;
-        if !metadata.is_file()
-            || metadata.len()
-                > u64::try_from(INPUT_BYTES)
-                    .map_err(|error| Failure::Operation(error.to_string()))?
-        {
-            return Err(Failure::Operation(
-                "Each selected original image must be at most 8 MiB".into(),
-            ));
+        if !metadata.is_file() || metadata.len() > u64::try_from(INPUT_BYTES)? {
+            return Err(too_large(INPUT_BYTES));
         }
         let mut bytes = Vec::new();
         fs::File::open(&path)
             .map_err(io_error)?
-            .take(
-                u64::try_from(INPUT_BYTES + 1)
-                    .map_err(|error| Failure::Operation(error.to_string()))?,
-            )
+            .take(u64::try_from(INPUT_BYTES + 1)?)
             .read_to_end(&mut bytes)
             .map_err(io_error)?;
         total = total.saturating_add(bytes.len());
-        if bytes.len() > INPUT_BYTES || total > 64 * 1024 * 1024 {
-            return Err(Failure::Operation(
-                "Image collection exceeds its per-page or 64 MiB aggregate limit".into(),
-            ));
+        if bytes.len() > INPUT_BYTES {
+            return Err(too_large(INPUT_BYTES));
+        }
+        if total > PICTURES_BYTES {
+            return Err(too_large(PICTURES_BYTES));
         }
         let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             "image/png"
@@ -163,17 +162,14 @@ pub(super) fn prepare_images(
         } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
             "image/webp"
         } else {
-            return Err(Failure::Operation(
-                "Select actual PNG, JPEG, GIF or WebP image bytes".into(),
-            ));
+            return Err(refused(FileProblem::Unreadable));
         };
         let digest = format!("{:x}", Sha256::digest(&bytes));
         write(&staging.path().join(&digest), &bytes)?;
         manifest.push((digest, mime.to_owned(), number(bytes.len())?));
     }
     cancellation.check()?;
-    let bytes =
-        serde_json::to_vec(&manifest).map_err(|error| Failure::Operation(error.to_string()))?;
+    let bytes = serde_json::to_vec(&manifest)?;
     let revision = format!("{:x}", Sha256::digest(&bytes));
     let id = format!(
         "document-{:x}",
@@ -287,9 +283,7 @@ pub(super) fn prepare(
         Some("epub") => (parser::Format::Epub, "epub"),
         Some("pdf") => (parser::Format::Pdf, "pdf"),
         _ => {
-            return Err(Failure::Operation(
-                "Select a UTF-8 TXT, EPUB or PDF document".into(),
-            ));
+            return Err(refused(FileProblem::UnknownKind));
         }
     };
     let limit = match format {
@@ -297,14 +291,8 @@ pub(super) fn prepare(
         parser::Format::Text | parser::Format::Epub => REFLOWABLE_BYTES,
     };
     let metadata = fs::metadata(&path).map_err(io_error)?;
-    if !metadata.is_file()
-        || metadata.len()
-            > u64::try_from(limit).map_err(|error| Failure::Operation(error.to_string()))?
-    {
-        return Err(Failure::Operation(format!(
-            "Select an ordinary document of at most {} MiB",
-            limit / (1024 * 1024)
-        )));
+    if !metadata.is_file() || metadata.len() > u64::try_from(limit)? {
+        return Err(too_large(limit));
     }
     let mut file = fs::File::open(&path).map_err(io_error)?;
     let mut bytes = Vec::new();
@@ -316,10 +304,7 @@ pub(super) fn prepare(
             break;
         }
         if bytes.len().saturating_add(count) > limit {
-            return Err(Failure::Operation(format!(
-                "Document exceeds the {} MiB input limit",
-                limit / (1024 * 1024)
-            )));
+            return Err(too_large(limit));
         }
         bytes.extend_from_slice(&buffer[..count]);
     }
@@ -334,7 +319,12 @@ pub(super) fn prepare(
     )
     .map_err(|error| match error {
         parser::Error::Cancelled => Failure::Cancelled,
-        error => Failure::Operation(error.to_string()),
+        error => because(
+            Told::Refused {
+                why: FileProblem::Unreadable,
+            },
+            &error.to_string(),
+        ),
     })?;
     cancellation.check()?;
     for warning in &parsed.warnings {
@@ -497,9 +487,7 @@ impl PreparedDocument {
                     }
                 }
                 Err(error) => {
-                    return Err(Failure::Operation(format!(
-                        "Document publication failed: {error}"
-                    )));
+                    return Err(error.into());
                 }
             }
         }

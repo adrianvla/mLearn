@@ -1,6 +1,7 @@
 use super::*;
 use crate::guest::GuestOutput;
 use crate::native_test_profile::NativeTestProfile;
+use crate::execution::Failure;
 use mlearn_core::*;
 use serde_json::json;
 
@@ -131,23 +132,23 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].probe.parts.len(), 1);
-        assert_eq!(tasks[0].probe.parts[0].ability.as_ref(), Some(&ability));
-        let tested = &tasks[0].probe.parts[0].link;
-        assert!(!tasks[0].probe.given_away.contains(tested));
+        assert_eq!(tasks[0].question.parts.len(), 1);
+        assert_eq!(tasks[0].question.parts[0].ability.as_ref(), Some(&ability));
+        let tested = &tasks[0].question.parts[0].link;
+        assert!(!tasks[0].question.given_away.contains(tested));
         assert!(tasks[0].task.solution_gives_away.contains(tested));
         assert_eq!(tasks[0].task.response_spec, ResponseSpec::SelfReport);
         let command = ReviewCommand::Start {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
                 session_id: ReviewSessionId("canonical-practice".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: package_id.into(),
                         package_revision: revision,
                         item_id: target.clone(),
-                        capabilities: vec![ability.clone()],
+                        abilities: vec![ability.clone()],
                         source: None,
                     }],
                 },
@@ -259,8 +260,8 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
 }
 
 #[test]
-fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilities() {
-    // Given a real package target with only one requested capability.
+fn partial_task_scope_retains_real_disclosures_without_testing_sibling_abilities() {
+    // Given a real package target with only one requested ability.
     let directory = NativeTestProfile::new();
     let runtime = super::tests::runtime_with_package(directory.path());
     let package = runtime.installed.get(PACKAGE).unwrap();
@@ -269,35 +270,35 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
         cancellation: Cancellation::durable(),
         action: LanguageAction::Describe,
     };
-    for (capability, questions) in [("grammar-form", 2), ("grammar-meaning", 1)] {
-        let ability = [format!("{PACKAGE}:{capability}")];
+    for (name, questions) in [("grammar-form", 2), ("grammar-meaning", 1)] {
+        let ability = [format!("{PACKAGE}:{name}")];
         // When the real guest makes the questions about exactly that ability.
         let asked = work.item_questions(TARGET, Some(&ability), None).unwrap();
         // Then only it is tested, and what an answer shows of the other end is kept.
         assert_eq!(asked.len(), questions);
-        for question in asked {
-            let [tested] = question.probe.parts.as_slice() else {
+        for one in asked {
+            let [tested] = one.question.parts.as_slice() else {
                 panic!("one tested part")
             };
             assert_eq!(tested.ability.as_ref(), ability.first());
-            assert_eq!(question.task.solution_gives_away.len(), 2);
-            assert_eq!(question.probe.given_away.len(), 1);
-            assert!(!question.probe.given_away.contains(&tested.link));
+            assert_eq!(one.task.solution_gives_away.len(), 2);
+            assert_eq!(one.question.given_away.len(), 1);
+            assert!(!one.question.given_away.contains(&tested.link));
         }
     }
     // Unsupported and foreign keys cannot become admitted work.
-    for (target, capability) in [
+    for (target, name) in [
         (TARGET, "meaning"),
         ("org.mlearn.english:grammar/unregistered", "grammar-form"),
     ] {
-        let ability = [format!("{PACKAGE}:{capability}")];
+        let ability = [format!("{PACKAGE}:{name}")];
         assert!(work.item_questions(target, Some(&ability), None).is_err());
     }
 }
 
 #[test]
 fn canonical_grammar_executes_captured_validation_without_authored_identity() {
-    // Given the real package and a canonical, single-capability grammar session.
+    // Given the real package and a canonical, single-ability grammar session.
     let directory = NativeTestProfile::new();
     let mut runtime = super::tests::runtime_with_package(directory.path());
     let revision = runtime.installed.get(PACKAGE).unwrap().revision().unwrap();
@@ -307,13 +308,13 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
             start: ReviewStart {
                 command_id: "canonical-grammar-start".into(),
                 session_id: ReviewSessionId("canonical-grammar".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: PACKAGE.into(),
                         package_revision: revision,
                         item_id: TARGET.into(),
-                        capabilities: vec![format!("{PACKAGE}:grammar-form")],
+                        abilities: vec![format!("{PACKAGE}:grammar-form")],
                         source: None,
                     }],
                 },
@@ -763,10 +764,10 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
         ("grammar-form", "recall", None, None),
     ];
     // When actual native capture/Reveal/Submit executes each declared response kind.
-    for (index, (capability, suffix, raw, expected)) in cases.into_iter().enumerate() {
+    for (index, (name, suffix, raw, expected)) in cases.into_iter().enumerate() {
         let encounter = session.encounter.as_ref().unwrap();
         let encounter_id = encounter.id.clone();
-        let ability = format!("{PACKAGE}:{capability}");
+        let ability = format!("{PACKAGE}:{name}");
         assert_eq!(encounter.parts[0].ability.as_ref(), Some(&ability));
         let part = encounter.parts[0].id.clone();
         let link = encounter.parts[0].link.clone();

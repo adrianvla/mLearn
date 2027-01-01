@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, TargetPracticeItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, ItemPracticeItem } from '@mlearn/contracts';
 import { createReviewClient, type ReviewAction } from '../src/reviewClient';
 import { createRuntimeClient } from '../src/client';
 import { RuntimeError } from '../src/errors';
@@ -9,8 +9,8 @@ import { isReviewCommand, isReviewResponse } from '../src/reviewProtocol';
 
 const encounter: ReviewEncounter = {
   id: 'encounter', workId: 'work', materialId: 'material', materialRevision: 1,
-  packageId: 'package', packageVersion: '1', packageRevision: 'revision', probeId: 'written',
-  probeContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
+  packageId: 'package', packageVersion: '1', packageRevision: 'revision', questionId: 'written',
+  questionContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
   parts: [{ id: 'row', label: 'Meaning', mnemonic: null,
     link: 'target>meaning', ability: 'package:meaning' }],
   givenAway: [], requiredMedia: null, source: null,
@@ -51,42 +51,42 @@ const captureReceipt = JSON.stringify({ type: 'review', commit: {
 } });
 
 const wordSyncQuery: WordSyncQuery = {
-  packageId: 'package', capability: 'package:meaning',
+  packageId: 'package', ability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
-const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => ({
+const wordSyncItems: ItemPracticeItem[] = ['target', 'second'].map(itemId => ({
   packageId: 'package', packageRevision: 'revision', itemId,
-  capabilities: ['package:meaning'], source: null,
+  abilities: ['package:meaning'], source: null,
 }));
 
 test('authored preview binds saved revisions and admits only assisted self-report sessions', async () => {
   const preview = {
     materialId: 'material', materialRevision: 1, packageRevision: 'revision',
-    fingerprint: 'a'.repeat(64), probes: [{
+    fingerprint: 'a'.repeat(64), questions: [{
       id: 'written', contractVersion: 1, direction: 'written',
       cue: 'authored cue', answer: 'authored answer', parts: encounter.parts,
       givenAway: [], requiredMedia: null,
     }],
   };
-  let response: unknown = { type: 'authored_practice_preview', preview };
+  let response: unknown = { type: 'material_practice_preview', preview };
   const client = createReviewClient(async request => {
-    assert.deepEqual(request, { type: 'preview_authored_practice', materialId: 'material', materialRevision: 1 });
+    assert.deepEqual(request, { type: 'preview_material_practice', materialId: 'material', materialRevision: 1 });
     return response;
   }, () => { throw new Error('Preview cannot allocate a write identity'); });
-  assert.deepEqual(await client.authoredPracticePreview('material', 1), preview);
+  assert.deepEqual(await client.materialPracticePreview('material', 1), preview);
   for (const malformed of [
     { ...preview, materialRevision: 2 },
     { ...preview, fingerprint: 'unbound' },
-    { ...preview, probes: [preview.probes[0], preview.probes[0]] },
-    { ...preview, probes: [{ ...preview.probes[0], contractVersion: 2 }] },
-    { ...preview, probes: [{ ...preview.probes[0], parts: [] }] },
+    { ...preview, questions: [preview.questions[0], preview.questions[0]] },
+    { ...preview, questions: [{ ...preview.questions[0], contractVersion: 2 }] },
+    { ...preview, questions: [{ ...preview.questions[0], parts: [] }] },
   ]) {
-    response = { type: 'authored_practice_preview', preview: malformed };
-    await assert.rejects(client.authoredPracticePreview('material', 1), protocol);
+    response = { type: 'material_practice_preview', preview: malformed };
+    await assert.rejects(client.materialPracticePreview('material', 1), protocol);
   }
   const authored = {
     ...session, total: 1,
-    mode: { kind: 'authored_practice', materialId: 'material', materialRevision: 1,
+    mode: { kind: 'material_practice', materialId: 'material', materialRevision: 1,
       packageRevision: 'revision', fingerprint: preview.fingerprint },
     encounter: { ...encounter, conditions: { ...encounter.conditions, scaffolds: ['source'] } },
   };
@@ -118,7 +118,7 @@ test('Word Sync preparation freezes its query and rejects broadened native membe
   assert.deepEqual(requested, { type: 'prepare_word_sync', query: wordSyncQuery });
   for (const items of [
     [{ ...wordSyncItems[0], packageId: 'foreign' }],
-    [{ ...wordSyncItems[0], capabilities: ['package:reading'] }],
+    [{ ...wordSyncItems[0], abilities: ['package:reading'] }],
     [wordSyncItems[0], { ...wordSyncItems[1], packageRevision: 'changed' }],
     [wordSyncItems[0], wordSyncItems[0]],
     [...wordSyncItems, { ...wordSyncItems[0], itemId: 'third' }],
@@ -157,7 +157,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
     { ...projection, total: null },
     { ...projection, state: 'complete' },
     { ...projection, encounter: { ...current, itemId: 'foreign' } },
-    { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, capability: 'package:reading' } } },
+    { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, ability: 'package:reading' } } },
     { ...projection, mode: { ...projection.mode, items: [] } },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
 });
@@ -189,7 +189,7 @@ test('Word Sync cancellation drains its own bounded slot and permits a fresh rea
   await entered.promise;
   controller.abort();
   await cancelled.promise;
-  terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', message: 'Fixture terminal receipt' }));
+  terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } }));
   // Then the stale response is rejected and its acknowledged slot is reusable.
   await assert.rejects(pending, error => error instanceof RuntimeError && error.code === 'cancelled');
   assert.deepEqual(await client.wordSyncCandidates(wordSyncQuery), wordSyncItems);
@@ -203,7 +203,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
       text: 'word', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
         selectionStart: 0, selectionEnd: 4, positionMs: 0, subtitleOffsetMs: 0, playbackRate: 1 } },
   }];
-  const item = { packageId: 'package', packageRevision: 'revision', ...targets[0], capabilities: ['package:meaning'] };
+  const item = { packageId: 'package', packageRevision: 'revision', ...targets[0], abilities: ['package:meaning'] };
   let response: unknown = { type: 'source_practice', items: [item] };
   const client = createReviewClient(async request => {
     assert.equal(request.type, 'prepare_source_practice');
@@ -216,7 +216,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
     { ...item, itemId: 'another' },
     { ...item, packageRevision: 'another' },
     { ...item, source: { ...targets[0]?.source, text: 'another' } },
-    { ...item, capabilities: [] },
+    { ...item, abilities: [] },
   ]) {
     response = { type: 'source_practice', items: [changed] };
     await assert.rejects(client.sourcePractice('package', 'revision', targets), protocol);
@@ -515,17 +515,17 @@ test('Review takes a question that the package checks', () => {
   assert.equal(isReviewResponse({ type: 'review_session', session: checked }), true);
 });
 
-test('canonical Practice confines target identity revision and tested capabilities', () => {
+test('canonical Practice confines target identity revision and tested abilities', () => {
   // Given one explicit canonical scope, with no authored identity.
   const item = { packageId: 'package', packageRevision: 'revision', itemId: 'target',
-    capabilities: ['package:meaning'], source: null };
+    abilities: ['package:meaning'], source: null };
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   } };
-  const practice = { ...session, mode: { kind: 'target_practice', items: [item] },
+  const practice = { ...session, mode: { kind: 'item_practice', items: [item] },
     total: 1, encounter: current };
   // When the native projection crosses its ordinary response boundary.
   assert.equal(isReviewResponse({ type: 'review_session', session: practice }), true);
@@ -561,7 +561,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
     attribution: 'Package content', limitations: 'Recall only',
   }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };
   const practice = { ...session, total: null, mode: {
-    kind: 'collection_practice', selectionId: 'frozen', capabilities: ['package:meaning'],
+    kind: 'collection_practice', selectionId: 'frozen', abilities: ['package:meaning'],
   }, encounter: current };
   // When the bounded wire projection is admitted without enumerating the selection.
   assert.equal(isReviewResponse({ type: 'review_session', session: practice }), true);
@@ -581,7 +581,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   // Then stripped scaffolds, broadened keys and false terminal states fail closed.
   for (const invalid of [
     { ...practice, encounter: { ...current, conditions: encounter.conditions } },
-    { ...practice, mode: { ...practice.mode, capabilities: ['package:reading'] } },
+    { ...practice, mode: { ...practice.mode, abilities: ['package:reading'] } },
     { ...practice, state: 'stopped' },
     { ...practice, state: 'complete' },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
@@ -596,7 +596,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
 test('Review rejects leaked answers malformed rows and incompatible delivery at the wire boundary', () => {
   // Given an admitted hidden-answer encounter.
   assert.equal(isReviewResponse({ type: 'review_session', session }), true);
-  // When native nested content violates the times shown or bounded probe contract.
+  // When native nested content violates the times shown or bounded question contract.
   const invalidEncounters = [
     { ...encounter, answer: 'leaked' },
     { ...encounter, answer: null, conditions: { ...encounter.conditions, revealed: true } },

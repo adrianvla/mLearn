@@ -201,6 +201,9 @@ pub enum Response {
     Snapshot {
         snapshot: Snapshot,
     },
+    FileKind {
+        kind: crate::FileKind,
+    },
     Sources {
         sources: Vec<SourceRecord>,
     },
@@ -237,10 +240,10 @@ pub enum Response {
         items: Vec<DictionaryResult>,
     },
     SourcePractice {
-        items: Vec<crate::TargetPracticeItem>,
+        items: Vec<crate::ItemPracticeItem>,
     },
     WordSync {
-        items: Vec<crate::TargetPracticeItem>,
+        items: Vec<crate::ItemPracticeItem>,
     },
     Managed {
         accounts: Vec<crate::ManagedAccount>,
@@ -284,8 +287,8 @@ pub enum Response {
     AssessmentResult {
         result: crate::AssessmentResult,
     },
-    AuthoredPracticePreview {
-        preview: crate::AuthoredPracticePreview,
+    MaterialPracticePreview {
+        preview: crate::MaterialPracticePreview,
     },
     Evidence {
         page: crate::EvidencePage,
@@ -314,8 +317,9 @@ pub enum Response {
         output: serde_json::Value,
     },
     Error {
+        failure: crate::Failure,
+        /// Until every place reads the kind.
         code: String,
-        message: String,
     },
 }
 

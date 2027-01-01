@@ -3,12 +3,14 @@
 use crate::{
     anki_connect::Peer,
     anki_rows,
-    exchange::peer_failure,
     exchange_source::{Issues, Source, StagedMedia, io, media_kind, rejected},
     execution::Failure,
     imported::layouts::{Layouts, Samples},
+    imported::recognize::Refused,
 };
-use mlearn_core::{EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason};
+use mlearn_core::{
+    EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason, Failure as Told, FileProblem,
+};
 use mlearn_storage::{
     LayoutKey,
     anki_source::{AnkiSource, media_list, package_version, read_anki_source},
@@ -47,6 +49,8 @@ pub(crate) struct StagedAnki {
     pub begun: Option<Layouts>,
     /// What the learner said about these notes since they were staged. It holds once they are taken in.
     pub decided: BTreeSet<LayoutKey>,
+    /// What the learner said that a column is not. It only steers what is asked next.
+    pub refused: BTreeMap<LayoutKey, Refused>,
     files: Files,
     /// Holds the files of the notes that are just taken in, and is removed with this.
     directory: TempDir,
@@ -83,10 +87,10 @@ fn collection(source: &mut Source, staging: &Path) -> Result<(&'static str, bool
         Some(1) => Ok(("collection.anki2", false)),
         Some(2) => Ok(("collection.anki21", false)),
         Some(3) => Ok(("collection.anki21b", true)),
-        Some(_) => Err(Failure::Protocol(
-            "exchange_newer_anki",
-            "This file was made by a newer Anki than mLearn can read".into(),
-        )),
+        Some(_) => Err(Told::Refused {
+            why: FileProblem::NewerAnki,
+        }
+        .into()),
         None => Err(rejected("The archive is damaged")),
     }
 }
@@ -143,6 +147,7 @@ impl StagedAnki {
             layouts: None,
             begun: None,
             decided: BTreeSet::new(),
+            refused: BTreeMap::new(),
             files: Files::Package {
                 source: Box::new(source),
                 names,
@@ -160,6 +165,7 @@ impl StagedAnki {
             layouts: None,
             begun: None,
             decided: BTreeSet::new(),
+            refused: BTreeMap::new(),
             files: Files::Peer(peer),
             directory,
             counter: 0,
@@ -208,7 +214,7 @@ impl StagedAnki {
                 Some(entry) => source.media(entry, &path, MEDIA_BYTES, *is_packed)?,
                 None => false,
             },
-            Files::Peer(peer) => match peer.media(name).map_err(peer_failure)? {
+            Files::Peer(peer) => match peer.media(name)? {
                 Some(bytes) => {
                     std::fs::write(&path, bytes).map_err(io)?;
                     true

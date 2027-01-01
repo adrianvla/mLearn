@@ -3,9 +3,11 @@ import { Image, View, type ImageSourcePropType, type Text as NativeText } from '
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import type { Said } from '@mlearn/texts';
+import type { ResolvedTheme } from '@mlearn/theme';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { useFormFactor } from './primitives/FormFactor';
+import { useTouchLayout } from './primitives/PointerLayout';
 import { Text } from './primitives/Text';
 
 /** What a screen says about itself. Where it stands and how it lines up is the header's. */
@@ -37,6 +39,7 @@ export function PageHeader({ title, titleRef, titleLabel, icon, logo, progress, 
   const read = useTexts();
   const { theme } = useUnistyles();
   const touch = useFormFactor() !== 'desktop';
+  const tallButtons = useTouchLayout();
   return <>
     <View>
       <View testID="page-header-line" style={styles.line(!!logo, touch)}>
@@ -51,23 +54,28 @@ export function PageHeader({ title, titleRef, titleLabel, icon, logo, progress, 
         </View>
         {actions ? <View style={styles.actions(!!logo, touch)}>{actions}</View> : null}
       </View>
-      {note ? <View style={styles.note(!!icon)}><Text variant="caption" muted>{note}</Text></View> : null}
+      {note ? <View style={styles.note(!!back, !!icon, progress !== undefined, tallButtons)}><Text variant="caption" muted>{note}</Text></View> : null}
     </View>
     {rows}
   </>;
 }
+
+/** Between the title and each of the things before it. */
+const lead = (theme: ResolvedTheme, icon: boolean, counted: boolean) => icon || counted ? theme.spacing.compact : theme.spacing.small;
 
 const styles = StyleSheet.create(theme => ({
   // The app's own line stays one on a phone: there the choice of the language gives way first.
   line: (front: boolean, touch: boolean) => ({ flexDirection: 'row', flexWrap: front && touch ? 'nowrap' : 'wrap', alignItems: 'center',
     justifyContent: 'space-between', gap: front ? theme.spacing.medium : theme.spacing.compact, maxWidth: '100%' }),
   // Beside how far it is, a long title is cut and never pushed to the next row.
-  titled: (icon: boolean, counted: boolean) => ({ flexDirection: 'row', flexWrap: counted ? 'nowrap' : 'wrap', alignItems: 'center', gap: icon || counted ? theme.spacing.compact : theme.spacing.small,
+  titled: (icon: boolean, counted: boolean) => ({ flexDirection: 'row', flexWrap: counted ? 'nowrap' : 'wrap', alignItems: 'center', gap: lead(theme, icon, counted),
     minWidth: 0, maxWidth: '100%' }),
   title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },
   logo: { width: 24, height: 24 },
   actions: (front: boolean, touch: boolean) => ({ flexDirection: 'row', alignItems: 'center', minWidth: 0,
     ...(front && touch ? { flex: 1, justifyContent: 'flex-end', gap: theme.spacing.small }
       : { flexWrap: 'wrap', gap: theme.spacing.compact, maxWidth: '100%' }) }),
-  note: (icon: boolean) => ({ paddingLeft: icon ? 20 + theme.spacing.compact : 0, paddingTop: theme.spacing.tiny }),
+  // As far in as what stands before the title.
+  note: (back: boolean, icon: boolean, counted: boolean, tall: boolean) => ({ paddingTop: theme.spacing.tiny,
+    paddingLeft: (back ? theme.controls.height[tall ? 'touch' : 'compact'] + lead(theme, icon, counted) : 0) + (icon ? 20 + lead(theme, icon, counted) : 0) }),
 }));

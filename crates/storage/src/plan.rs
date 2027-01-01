@@ -17,12 +17,14 @@ pub(crate) fn outcome(
     bounded(outcome_id, 512)?;
     let (revision, description, processed, total): (String, String, u32, u32) = db
         .query_row(
-            "SELECT revision,description,processed,total FROM collection_catalogs WHERE package_id=?1",
+            "SELECT revision,description,processed,total FROM item_lists WHERE package_id=?1",
             [package_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?
-        .ok_or_else(|| StorageError::Invalid("Prepare this package's Knowledge catalog first".into()))?;
+        .ok_or_else(|| {
+            StorageError::Invalid("Prepare this package's Knowledge catalog first".into())
+        })?;
     if processed != total {
         return Err(StorageError::Invalid(
             "Knowledge catalog preparation is incomplete".into(),
@@ -163,7 +165,7 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
     let order = |id: &str| goal.groups.iter().position(|value| value == id);
     group_coverage.sort_by_key(|value| order(&value.group));
     let mut requirements = Vec::new();
-    // Every selected (target, capability) key once, so limits never count a shared word twice.
+    // Every selected (target, ability) key once, so limits never count a shared word twice.
     let mut keys = Vec::new();
     let mut key_values = values.clone();
     for requirement in &outcome.requirements {
@@ -191,19 +193,19 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
         };
         if !selected.is_empty() {
             let mut scoped = values.clone();
-            scoped.push(Value::Text(requirement.capability.clone()));
-            let capability = format!("?{}", scoped.len());
-            key_values.push(Value::Text(requirement.capability.clone()));
+            scoped.push(Value::Text(requirement.ability.clone()));
+            let ability = format!("?{}", scoped.len());
+            key_values.push(Value::Text(requirement.ability.clone()));
             keys.push(format!(
-                "SELECT item_id,?{} AS capability FROM ({})",
+                "SELECT item_id,?{} AS ability FROM ({})",
                 key_values.len(),
                 union(&selected)
             ));
-            let state = listed_state_sql("?1", "t.item_id", &capability);
+            let state = listed_state_sql("?1", "t.item_id", &ability);
             let mut statement = db.prepare(&format!(
                 "WITH m AS ({}) SELECT {state},count(*) FROM (SELECT DISTINCT item_id FROM m) t
-                 WHERE EXISTS(SELECT 1 FROM collection_capabilities c WHERE c.package_id=?1
-                   AND c.item_id=t.item_id AND c.capability={capability}) GROUP BY 1",
+                 WHERE EXISTS(SELECT 1 FROM listed_abilities c WHERE c.package_id=?1
+                   AND c.item_id=t.item_id AND c.ability={ability}) GROUP BY 1",
                 union(&selected)
             ))?;
             let rows = statement.query_map(params_from_iter(&scoped), |row| {
@@ -226,21 +228,21 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
         requirements.push(RequirementCoverage {
             requirement: requirement.id.clone(),
             label: requirement.label.clone(),
-            capability: requirement.capability.clone(),
+            ability: requirement.ability.clone(),
             counts,
             unavailable_groups,
         });
     }
     let (mut claimed, mut unmeasured) = (0, 0);
     if !keys.is_empty() {
-        let state = listed_state_sql("?1", "k.item_id", "k.capability");
-        let answer = listed_tested_sql("?1", "k.item_id", "k.capability");
+        let state = listed_state_sql("?1", "k.item_id", "k.ability");
+        let answer = listed_tested_sql("?1", "k.item_id", "k.ability");
         (claimed, unmeasured) = db.query_row(
             &format!(
                 "SELECT coalesce(sum({state}<>'untracked'),0),count(*)
-                 FROM (SELECT DISTINCT item_id,capability FROM ({})) k
-                 WHERE EXISTS(SELECT 1 FROM collection_capabilities c WHERE c.package_id=?1
-                   AND c.item_id=k.item_id AND c.capability=k.capability) AND {answer}=0",
+                 FROM (SELECT DISTINCT item_id,ability FROM ({})) k
+                 WHERE EXISTS(SELECT 1 FROM listed_abilities c WHERE c.package_id=?1
+                   AND c.item_id=k.item_id AND c.ability=k.ability) AND {answer}=0",
                 keys.join(" UNION ALL ")
             ),
             params_from_iter(&key_values),

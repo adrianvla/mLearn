@@ -6,18 +6,16 @@ fn category(table: &str) -> StorageCategory {
     use StorageCategory::*;
     match table {
         "event" | "about" | "state" | "last" | "alias" | "here" | "answered" | "copied"
-        | "result" | "kept_meeting" | "anki_notes" | "anki_cards" | "anki_reviews" => Learner,
+        | "result" | "kept_meeting" | "anki_notes" | "anki_cards" | "anki_reviews"
+        | "anki_decks" | "anki_kinds" | "anki_looks" | "anki_layouts" => Learner,
         "review_work" | "review_encounters" | "review_sessions" | "review_receipts"
         | "review_captures" => Presentation,
         "conversation_traces" => Traces,
-        "ability"
-        | "collection_catalogs"
-        | "collection_targets"
-        | "collection_levels"
-        | "collection_scopes"
-        | "collection_capabilities" => Catalogs,
+        "ability" | "item_lists" | "listed_items" | "collection_levels" | "collection_scopes"
+        | "listed_abilities" => Catalogs,
         "plugins" => Packages,
         "authored_media" => Material,
+        "characters" | "room_scenes" => Conversations,
         name if name.starts_with("material") => Material,
         name if name.starts_with("document") => Documents,
         name if name.starts_with("conversation") => Conversations,

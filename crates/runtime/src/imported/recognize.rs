@@ -160,7 +160,11 @@ pub(crate) struct Group {
     pub names: Vec<String>,
     pub front: Vec<String>,
     pub rows: Vec<Vec<Cell>>,
+    /// What the learner said that a column is not.
+    pub refused: Refused,
 }
+
+pub(crate) type Refused = BTreeSet<(ColumnPart, String)>;
 
 struct Column {
     values: Vec<String>,
@@ -171,6 +175,7 @@ struct Column {
     is_picture: bool,
     is_numbers: bool,
     is_front: bool,
+    refused: Vec<ColumnPart>,
 }
 
 /// How much of a field a package can read, and as what.
@@ -267,6 +272,12 @@ fn columns(group: &Group) -> Vec<Column> {
             is_picture: seen > heard && seen >= filled * 4,
             is_numbers: filled > 0 && rate(numbers, filled) >= MOST,
             is_front: group.front.contains(&group.names[at]),
+            refused: group
+                .refused
+                .iter()
+                .filter(|(_, name)| *name == group.names[at])
+                .map(|(part, _)| *part)
+                .collect(),
             sounds: cells
                 .iter()
                 .map(|cell| cell.and_then(|cell| cell.sounded.clone()))
@@ -279,6 +290,10 @@ fn columns(group: &Group) -> Vec<Column> {
 }
 
 impl Column {
+    fn can_be(&self, part: ColumnPart) -> bool {
+        !self.refused.contains(&part)
+    }
+
     fn says_something(&self) -> bool {
         self.filled > 0 && !self.is_numbers && !self.is_recording && !self.is_picture
     }
@@ -371,7 +386,7 @@ impl Readers {
         let read = columns.iter().map(|column| self.read(reader, column));
         let read = read.collect::<Result<Vec<_>, _>>()?;
         let mut words: Vec<_> = (0..columns.len())
-            .filter(|at| read[*at].words >= 0.5)
+            .filter(|at| read[*at].words >= 0.5 && columns[*at].can_be(ColumnPart::Word))
             .collect();
         words.sort_by(|one, other| read[*other].words.total_cmp(&read[*one].words));
         let mut best: Option<Guess> = None;
@@ -385,7 +400,7 @@ impl Readers {
             return Ok(best);
         }
         let mut texts: Vec<_> = (0..columns.len())
-            .filter(|at| read[*at].texts >= MOST)
+            .filter(|at| read[*at].texts >= MOST && columns[*at].can_be(ColumnPart::Sentence))
             .collect();
         // A text that only says how another one sounds comes after it.
         texts.sort_by(|one, other| read[*one].sounds.total_cmp(&read[*other].sounds));
@@ -393,7 +408,9 @@ impl Readers {
             return Ok(None);
         };
         let mut reading = None;
-        for at in (0..columns.len()).filter(|at| *at != sentence && read[*at].sounds >= MOST) {
+        let can_sound =
+            |at: &usize| read[*at].sounds >= MOST && columns[*at].can_be(ColumnPart::Reading);
+        for at in (0..columns.len()).filter(|at| *at != sentence && can_sound(at)) {
             better(&mut reading, at, columns[at].spells(&columns[sentence]));
         }
         Ok(Some(Guess {
@@ -424,7 +441,9 @@ impl Readers {
         };
         let others = || (0..columns.len()).filter(move |at| *at != word);
         // A field that is there for the reading goes before a reading above the word.
-        let sounding = others().filter(|at| read[*at].sounds >= 0.5 || columns[*at].has_sounds());
+        let sounding = others()
+            .filter(|at| columns[*at].can_be(ColumnPart::Reading))
+            .filter(|at| read[*at].sounds >= 0.5 || columns[*at].has_sounds());
         for at in sounding.chain(columns[word].has_sounds().then_some(word)) {
             let rows = self.pair(reader, &columns[word], Some(&columns[at]), None, false)?;
             better(&mut reading, at, agree(&rows, |row| row.sound));
@@ -435,9 +454,11 @@ impl Readers {
             let sound = sound.map(|at| &columns[at]);
             let is_text = read[at].texts >= 0.5;
             let rows = self.pair(reader, &columns[word], sound, Some(&columns[at]), is_text)?;
-            better(&mut meaning, at, agree(&rows, |row| row.meaning));
+            if columns[at].can_be(ColumnPart::Meaning) {
+                better(&mut meaning, at, agree(&rows, |row| row.meaning));
+            }
             let holding = rows.iter().filter(|row| row.held == Some(true)).count();
-            if rows.len() >= 3 && is_text {
+            if rows.len() >= 3 && is_text && columns[at].can_be(ColumnPart::Sentence) {
                 held.push((at, rate(holding, rows.len())));
             }
         }
@@ -466,6 +487,16 @@ impl Readers {
             read: read.to_vec(),
         })
     }
+}
+
+/// The first column with text that is free and that nobody refused for this part.
+pub(crate) fn next_free(group: &Group, part: ColumnPart, taken: &ImportColumns) -> Option<String> {
+    let taken = [&taken.word, &taken.reading, &taken.meaning, &taken.sentence];
+    let is_free = |name: &String| !taken.contains(&&Some(name.clone()));
+    let columns = columns(group);
+    let mut all = group.names.iter().zip(&columns);
+    all.find(|(name, column)| column.says_something() && column.can_be(part) && is_free(name))
+        .map(|(name, _)| name.clone())
 }
 
 /// The setup that is found, and for each part whether it is sure and why.
@@ -605,8 +636,9 @@ fn unread(
     let (sound, heard) = sound(group, columns);
     let (picture, seen) = picture(group, columns);
     let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
-    let word = says().find(|at| columns[*at].is_front);
-    let word = word.or_else(|| says().next());
+    let mut could_be = says().filter(|at| columns[*at].can_be(ColumnPart::Word));
+    let word = could_be.clone().find(|at| columns[*at].is_front);
+    let word = word.or_else(|| could_be.next());
     let left: Vec<_> = says().filter(|at| Some(*at) != word).collect();
     let missing = open(&left, guesses, ColumnReason::Close);
     let part = |part| finding(part, false, missing);
@@ -658,6 +690,7 @@ fn told(
     let reading = guess.reading.filter(|(_, rate)| *rate >= 0.5);
     let agreed = guess.meaning.filter(|(_, rate)| *rate >= AGREES);
     let agreed = agreed.map(|(at, _)| at).or_else(|| crossed(guess, others));
+    let agreed = agreed.filter(|at| columns[*at].can_be(ColumnPart::Meaning));
     let sentence = guess
         .sentence
         .filter(|(at, rate)| Some(*at) != agreed && *rate > 0.0);
@@ -673,7 +706,7 @@ fn told(
     let (sound, heard) = sound(group, columns);
     let (picture, seen) = picture(group, columns);
     let alone = match left.as_slice() {
-        [only] if agreed.is_none() => Some(*only),
+        [only] if agreed.is_none() && columns[*only].can_be(ColumnPart::Meaning) => Some(*only),
         _ => None,
     };
     // Whatever nobody could read is taken for the meaning if it stands alone.

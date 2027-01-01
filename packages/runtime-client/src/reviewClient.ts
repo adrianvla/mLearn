@@ -30,13 +30,13 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
     return structuredClone(command);
   }
   return {
-    async authoredPracticePreview(materialId: string, materialRevision: number, signal?: AbortSignal) {
+    async materialPracticePreview(materialId: string, materialRevision: number, signal?: AbortSignal) {
       if (!materialId || materialId.length > 512 || !Number.isInteger(materialRevision) || materialRevision < 1)
         throw new RuntimeError('invalid_review', 'A saved Material revision is required.');
-      const value = await request({ type: 'preview_authored_practice', materialId, materialRevision }, signal);
-      if (!isReviewResponse(value) || value.type !== 'authored_practice_preview'
+      const value = await request({ type: 'preview_material_practice', materialId, materialRevision }, signal);
+      if (!isReviewResponse(value) || value.type !== 'material_practice_preview'
         || value.preview.materialId !== materialId || value.preview.materialRevision !== materialRevision)
-        throw new RuntimeError('protocol', 'Malformed authored probe preview.');
+        throw new RuntimeError('protocol', 'Malformed preview of authored questions.');
       return value.preview;
     },
     async wordSyncCandidates(query: WordSyncQuery, signal?: AbortSignal) {
@@ -45,7 +45,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
         throw new RuntimeError('invalid_request', 'Invalid Word Sync scope.');
       const value = await request({ type: 'prepare_word_sync', query: scope }, signal);
       if (!isReviewResponse(value) || value.type !== 'word_sync' || value.items.length > scope.limit
-        || value.items.some(item => item.packageId !== scope.packageId || item.capabilities[0] !== scope.capability))
+        || value.items.some(item => item.packageId !== scope.packageId || item.abilities[0] !== scope.ability))
         throw malformed();
       return value.items;
     },

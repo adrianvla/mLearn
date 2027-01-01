@@ -138,10 +138,11 @@ fn cancel_source_open(state: tauri::State<'_, NativeState>) {
     state.runtime.cancel_source_open();
 }
 
-fn bounded_read_failure(error: BoundedReadError) -> mlearn_core::Response {
+/// A call that never reached the runtime.
+fn unheard(sentence: &str) -> mlearn_core::Response {
     mlearn_core::Response::Error {
-        code: error.code().into(),
-        message: error.to_string(),
+        failure: mlearn_runtime::logged("unheard", sentence),
+        code: "operation_failed".into(),
     }
 }
 
@@ -152,7 +153,7 @@ fn begin_bounded_read(
     state
         .runtime
         .begin_bounded_read()
-        .map_err(bounded_read_failure)
+        .map_err(BoundedReadError::response)
 }
 
 #[tauri::command]
@@ -162,26 +163,20 @@ async fn execute_bounded_read(
     request: String,
 ) -> Result<String, mlearn_core::Response> {
     if request.len() > mlearn_core::REQUEST_BYTES {
-        return Err(mlearn_core::Response::Error {
-            code: "invalid_request".into(),
-            message: "Request exceeds 256 KiB".into(),
-        });
+        return Err(unheard("Request exceeds 256 KiB"));
     }
     let permit = state
         .permits
         .clone()
         .try_acquire_owned()
-        .map_err(|_| bounded_read_failure(BoundedReadError::Busy))?;
+        .map_err(|_| BoundedReadError::Busy.response())?;
     let runtime = state.runtime.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         runtime.execute_bounded_read(&id, &request)
     })
     .await
-    .map_err(|_| mlearn_core::Response::Error {
-        code: "operation_failed".into(),
-        message: "Native bounded read worker failed".into(),
-    })
+    .map_err(|_| unheard("Native bounded read worker failed"))
 }
 
 #[tauri::command]
@@ -194,19 +189,16 @@ async fn cancel_bounded_read(
         .operation_controls
         .clone()
         .try_acquire_owned()
-        .map_err(|_| bounded_read_failure(BoundedReadError::Busy))?;
+        .map_err(|_| BoundedReadError::Busy.response())?;
     let runtime = state.runtime.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         runtime
             .cancel_bounded_read(&id)
-            .map_err(bounded_read_failure)
+            .map_err(BoundedReadError::response)
     })
     .await
-    .map_err(|_| mlearn_core::Response::Error {
-        code: "operation_failed".into(),
-        message: "Native read cancellation worker failed".into(),
-    })?
+    .map_err(|_| unheard("Native read cancellation worker failed"))?
 }
 
 #[tauri::command]
@@ -217,7 +209,7 @@ fn begin_review_validation(
     state
         .runtime
         .begin_review_validation(&request)
-        .map_err(bounded_read_failure)
+        .map_err(BoundedReadError::response)
 }
 
 #[tauri::command]
@@ -227,26 +219,20 @@ async fn execute_review_validation(
     request: String,
 ) -> Result<String, mlearn_core::Response> {
     if request.len() > mlearn_core::REQUEST_BYTES {
-        return Err(mlearn_core::Response::Error {
-            code: "invalid_request".into(),
-            message: "Request exceeds 256 KiB".into(),
-        });
+        return Err(unheard("Request exceeds 256 KiB"));
     }
     let permit = state
         .permits
         .clone()
         .try_acquire_owned()
-        .map_err(|_| bounded_read_failure(BoundedReadError::Busy))?;
+        .map_err(|_| BoundedReadError::Busy.response())?;
     let runtime = state.runtime.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         runtime.execute_review_validation(&id, &request)
     })
     .await
-    .map_err(|_| mlearn_core::Response::Error {
-        code: "operation_failed".into(),
-        message: "Native validation worker failed".into(),
-    })
+    .map_err(|_| unheard("Native validation worker failed"))
 }
 
 #[tauri::command]
@@ -258,19 +244,16 @@ async fn cancel_review_validation(
         .operation_controls
         .clone()
         .try_acquire_owned()
-        .map_err(|_| bounded_read_failure(BoundedReadError::Busy))?;
+        .map_err(|_| BoundedReadError::Busy.response())?;
     let runtime = state.runtime.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = permit;
         runtime
             .cancel_review_validation(&id)
-            .map_err(bounded_read_failure)
+            .map_err(BoundedReadError::response)
     })
     .await
-    .map_err(|_| mlearn_core::Response::Error {
-        code: "operation_failed".into(),
-        message: "Native validation cancellation worker failed".into(),
-    })?
+    .map_err(|_| unheard("Native validation cancellation worker failed"))?
 }
 
 #[tauri::command]

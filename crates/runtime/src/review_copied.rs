@@ -17,13 +17,13 @@ const RECORDING: &str = "front";
 
 /// What a review tested, and the help the front gave. No help is known if the front is not.
 struct Tested<'a> {
-    question: &'a Asked,
+    asked: &'a Asked,
     need: Need,
     scaffolds: Option<Vec<ShownScaffold>>,
 }
 
-fn link(question: &Asked) -> Option<&LinkEnd> {
-    question.probe.parts.first().map(|part| &part.link)
+fn link(asked: &Asked) -> Option<&LinkEnd> {
+    asked.question.parts.first().map(|part| &part.link)
 }
 
 type Alike = BTreeMap<LinkEnd, Vec<LinkEnd>>;
@@ -58,15 +58,15 @@ impl Questions<'_> {
 
     fn tested(&self, material: &Material, front: Option<&[Shown]>) -> Option<Tested<'_>> {
         let asks = |is: &dyn Fn(&Asked) -> bool| {
-            let mut all = self.all.iter().filter(|question| question.is_self_rated());
-            all.find(|question| is(question))
+            let mut all = self.all.iter().filter(|asked| asked.is_self_rated());
+            all.find(|asked| is(asked))
         };
-        let written = asks(&|question| question.probe.direction == ReviewDirection::Written);
-        let heard = asks(&|question| question.probe.direction == ReviewDirection::Audio);
+        let written = asks(&|asked| asked.question.direction == ReviewDirection::Written);
+        let heard = asks(&|asked| asked.question.direction == ReviewDirection::Audio);
         let meaning = material.content.meaning.trim();
-        let found = asks(&|question| {
-            question.probe.direction == ReviewDirection::Focused
-                && question.probe.cue.trim() == meaning
+        let found = asks(&|asked| {
+            asked.question.direction == ReviewDirection::Focused
+                && asked.question.cue.trim() == meaning
         });
         let phrase = material.content.phrase.trim();
         let sound = material.content.sound.trim();
@@ -97,15 +97,15 @@ impl Questions<'_> {
             });
             front.into_iter().collect::<Vec<_>>()
         };
-        let seen = |question: &Asked| {
-            let mut parts = question.probe.parts.iter().map(|part| part.link.clone());
+        let seen = |asked: &Asked| {
+            let mut parts = asked.question.parts.iter().map(|part| part.link.clone());
             let mut gives = BTreeMap::new();
             // The sentence around a word gives a part of its meaning away.
             let is_more = |line: &&str| !says(phrase, line) && !says(sound, line);
-            if let Some(asked) = parts.next()
+            if let Some(first) = parts.next()
                 && texts.iter().any(is_more)
             {
-                let alike = self.alike.get(&asked).cloned().unwrap_or(vec![asked]);
+                let alike = self.alike.get(&first).cloned().unwrap_or(vec![first]);
                 gives.extend(alike.into_iter().map(|link| (link, Share::Part)));
             }
             // How it sounds stands beside it, so whatever else the word asks for is given.
@@ -116,9 +116,9 @@ impl Questions<'_> {
         };
         // Nobody knows whether a hint was opened, so nobody knows whether there was help.
         let has_hint = has("hint");
-        let known = |question, need, scaffolds| {
+        let known = |asked, need, scaffolds| {
             Some(Tested {
-                question,
+                asked,
                 need,
                 scaffolds: (!has_hint).then_some(scaffolds),
             })
@@ -126,18 +126,18 @@ impl Questions<'_> {
         match (has_phrase, has_meaning, has_sound) {
             // Both sides of the card: the answer was there.
             (true, true, _) => {
-                let question = written?;
-                let gives = [(link(question)?.clone(), Share::All)].into();
+                let asked = written?;
+                let gives = [(link(asked)?.clone(), Share::All)].into();
                 let need = Need::Link(LinkUse {
-                    of: link(question)?.clone(),
+                    of: link(asked)?.clone(),
                     number: None,
                 });
-                known(question, need, help(gives))
+                known(asked, need, help(gives))
             }
             (true, false, true) if heard.is_some() => {
-                let question = written?;
-                let need = self.any(&[link(question)?, link(heard?)?]);
-                known(question, need, seen(question))
+                let asked = written?;
+                let need = self.any(&[link(asked)?, link(heard?)?]);
+                known(asked, need, seen(asked))
             }
             (true, false, _) => known(written?, self.need(link(written?)?), seen(written?)),
             (false, true, _) if found.is_some() && only(meaning) => {
@@ -155,7 +155,7 @@ impl Questions<'_> {
                 let all = [written, heard, found].into_iter().flatten();
                 let links: Vec<_> = all.clone().filter_map(link).collect();
                 Some(Tested {
-                    question: all.into_iter().next()?,
+                    asked: all.into_iter().next()?,
                     need: self.any(&links),
                     scaffolds: None,
                 })
@@ -177,17 +177,17 @@ impl LanguageWork {
         let item = self.item(target)?;
         let manifest = &self.package.manifest;
         let (mut all, mut meant) = (BTreeMap::new(), Vec::new());
-        for question in questions {
-            let Some(asked) = link(question) else {
+        for asked in questions {
+            let Some(tested) = link(asked) else {
                 continue;
             };
-            let Some(own) = item.links.iter().find(|one| one.link == asked.link) else {
+            let Some(own) = item.links.iter().find(|one| one.link == tested.link) else {
                 continue;
             };
             // The meaning is asked from the word, or the word from the meaning.
-            let is_word_asked = question.probe.direction == ReviewDirection::Focused;
+            let is_word_asked = asked.question.direction == ReviewDirection::Focused;
             let mut ends = own.ends.iter();
-            let word = ends.find(|(end, _)| (**end == asked.end) == is_word_asked);
+            let word = ends.find(|(end, _)| (**end == tested.end) == is_word_asked);
             let Some((end, word)) = word else { continue };
             let same = item.links.iter().filter(|one| {
                 let other = one.ends.get(end);
@@ -198,11 +198,11 @@ impl LanguageWork {
                     meant.push(one.definition(&manifest.id, &manifest.version));
                     LinkEnd {
                         link: one.link.clone(),
-                        end: asked.end.clone(),
+                        end: tested.end.clone(),
                     }
                 })
                 .collect();
-            all.insert(asked.clone(), links);
+            all.insert(tested.clone(), links);
         }
         Ok((all, meant))
     }
@@ -232,7 +232,7 @@ impl LanguageWork {
         let manifest = &self.package.manifest;
         let answers = reviews.iter().filter_map(|(origin, id, review)| {
             let Tested {
-                question,
+                asked,
                 need,
                 scaffolds,
             } = questions.tested(material, review.front.as_deref())?;
@@ -265,7 +265,7 @@ impl LanguageWork {
                 }),
                 environment: Environment::Outside.into(),
                 rel: [(manifest.id.clone(), manifest.version.clone())].into(),
-                task: Some(question.probe.id.clone()),
+                task: Some(asked.question.id.clone()),
                 session: None,
                 cue: review.front.clone().unwrap_or_default(),
                 scaffolds,
@@ -279,7 +279,7 @@ impl LanguageWork {
                 parts: vec![part],
                 item: Some(ItemQuestion {
                     item: material.id.0.clone(),
-                    question: question.probe.id.clone(),
+                    question: asked.question.id.clone(),
                 }),
                 pick: None,
             })
@@ -288,10 +288,7 @@ impl LanguageWork {
         let parts = answers.iter().flat_map(|answer| &answer.parts);
         let uses = parts.flat_map(|part| part.need.uses());
         let named: BTreeSet<_> = uses.map(|link| &link.of.link).collect();
-        let meant = asked
-            .iter()
-            .flat_map(|question| &question.meant)
-            .chain(&others);
+        let meant = asked.iter().flat_map(|one| &one.meant).chain(&others);
         let meant = meant.filter(|event| match event {
             Event::Def(def) => named.contains(&def.link),
             _ => false,

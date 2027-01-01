@@ -189,7 +189,7 @@ fn r04_a_length_no_file_can_have_is_refused_and_later_backups_still_run() {
         after["type"], "backup",
         "no backup or restore works until the app restarts"
     );
-    assert_eq!(answer.expect("panicked")["code"], "backup_damaged");
+    assert_eq!(answer.expect("panicked")["failure"]["why"], "damaged");
 }
 
 /// Two hundred cut or changed copies: each is refused, or restores exactly the same.
@@ -455,7 +455,7 @@ impl App {
         let mut offset = json!(0);
         while !offset.is_null() {
             let reply = self.exchange(json!({"action": "import", "source": source, "language": null, "packageId": ENGLISH, "offset": offset}));
-            if reply["code"] == "exchange_stale" {
+            if reply["failure"]["what"] == "file" {
                 return;
             }
             assert_eq!(reply["type"], "exchange", "{preview} {reply}");

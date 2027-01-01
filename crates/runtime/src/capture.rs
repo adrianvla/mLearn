@@ -67,7 +67,7 @@ impl Runtime {
                         && command.content.package_revision.is_none()
                     {
                         return Err(Failure::Operation(
-                            "A selected sense requires its target".into(),
+                            "A selected sense requires its item".into(),
                         ));
                     }
                     if command.content.item_id.is_some() {
@@ -176,17 +176,17 @@ impl Runtime {
 }
 
 impl LanguageWork {
-    pub(super) fn check_capture_targets(&self, inputs: &[CaptureInput]) -> Vec<Result<(), String>> {
+    pub(super) fn check_captured_items(&self, inputs: &[CaptureInput]) -> Vec<Result<(), String>> {
         inputs
             .iter()
             .map(|input| {
                 if !matches!(input.admission, CaptureAdmission::Ready) {
                     return Ok(());
                 }
-                let Some(target) = &input.command.content.item_id else {
+                let Some(named) = &input.command.content.item_id else {
                     return Ok(());
                 };
-                let item = self.item(target).map_err(|e| e.to_string())?;
+                let item = self.item(named).map_err(|e| e.to_string())?;
                 if let Some(selected) = &input.command.content.sense
                     && !item.senses.contains(selected)
                 {

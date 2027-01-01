@@ -106,19 +106,19 @@ impl Runtime {
         if let ConversationCommand::GenerateMaterial { command } = command {
             self.validate_material_generation_basis(&command.basis)?;
         }
-        if let ConversationCommand::SaveContact {
+        if let ConversationCommand::SaveCharacter {
             picture: Some(import),
             ..
         } = command
         {
-            return self.save_contact_picture(command, import);
+            return self.save_character_picture(command, import);
         }
         self.store
             .conversation_command(command, credential_ready)
             .map_err(conversation_failure)
     }
 
-    fn save_contact_picture(
+    fn save_character_picture(
         &mut self,
         command: &ConversationCommand,
         import: &MaterialMediaImport,
@@ -136,14 +136,14 @@ impl Runtime {
                 error => error,
             })?;
         let picture = &prepared.media[0].media;
-        let result = if u64::from(picture.byte_length) > CONTACT_PICTURE_BYTES {
+        let result = if u64::from(picture.byte_length) > CHARACTER_PICTURE_BYTES {
             Err(Failure::Protocol(
                 "invalid_conversation",
                 "A contact picture may be at most 8 MiB".into(),
             ))
         } else {
             self.store
-                .save_contact_picture(command, picture)
+                .save_character_picture(command, picture)
                 .map_err(conversation_failure)
         };
         self.finish_media_write(prepared, result)

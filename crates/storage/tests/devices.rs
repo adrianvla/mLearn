@@ -390,7 +390,7 @@ fn review(
 ) -> (ReviewSession, EventId) {
     let mode = practice(std::slice::from_ref(item));
     let session = begin(store, id, std::slice::from_ref(item), mode, now);
-    let link = item.probe.parts[0].link.clone();
+    let link = item.question.parts[0].link.clone();
     let done = answer(store, &session, id, now, quality);
     let newest = store
         .evidence(&EvidenceQuery { link, after: None })
@@ -613,7 +613,7 @@ fn an_event_of_a_later_version_is_passed_on_unread() {
 fn a_large_answer_is_joined_after_a_restart_once() {
     let (dir, mut a, mut b, peer) = two();
     let mut item = admission(&mut a, "river");
-    item.probe.cue = "\"長い\" ".repeat(1200);
+    item.question.cue = "\"長い\" ".repeat(1200);
     for n in 0..20 {
         practise(
             &mut a,
@@ -1622,7 +1622,7 @@ fn the_same_card_answered_before_and_after_a_restore_gives_two_answers() {
     let (_, after) = review(&mut b, &item, "open", NOW + 60, AttemptQuality::Missed);
     assert_ne!(before, after);
     both(&mut a, &mut b, &peer);
-    let link = item.probe.parts[0].link.clone();
+    let link = item.question.parts[0].link.clone();
     for store in [&a, &b] {
         let query = EvidenceQuery {
             link: link.clone(),
@@ -1706,7 +1706,7 @@ fn an_answer_corrected_by_a_newer_version_is_named_by_what_it_counts_as() {
     both(&mut a, &mut b, &peer);
     let (done, answer) = review(&mut a, &item, "a", NOW, AttemptQuality::Missed);
     both(&mut a, &mut b, &peer);
-    let parts = item.probe.parts.iter().zip(1_u32..).map(|(part, was)| {
+    let parts = item.question.parts.iter().zip(1_u32..).map(|(part, was)| {
         json!({"was": was, "need": part.link, "got": "shaky", "judge": "self",
             "how": {"way": "worked_out", "by": "learner"}, "raw": {"about": part.id, "sureness": 0.4}})
     });
@@ -1723,7 +1723,7 @@ fn an_answer_corrected_by_a_newer_version_is_named_by_what_it_counts_as() {
     };
     let back = a.review_apply(&undo, NOW + 120).unwrap().session;
     let kept = back.encounter.unwrap().kept.unwrap();
-    let expected = item.probe.parts.iter().map(|part| ReviewGrade {
+    let expected = item.question.parts.iter().map(|part| ReviewGrade {
         part_id: part.id.clone(),
         quality: Some(AttemptQuality::Struggled),
         way: Way::WorkedOut,

@@ -608,8 +608,8 @@ fn hostile_or_unsupported_archives_are_rejected_before_any_write() {
         &[("mlearn-exchange.json", vec![b' '; 64 * 1024 * 1024])],
     );
     assert_eq!(
-        refused(&runtime, json!({"action":"inspect","path":bomb}))["code"],
-        "exchange_rejected"
+        refused(&runtime, json!({"action":"inspect","path":bomb}))["failure"]["why"],
+        "not_importable"
     );
     let newer = write(
         "new.apkg",
@@ -620,19 +620,19 @@ fn hostile_or_unsupported_archives_are_rejected_before_any_write() {
         ],
     );
     assert_eq!(
-        refused(&runtime, json!({"action":"inspect","path":newer}))["code"],
-        "exchange_newer_anki"
+        refused(&runtime, json!({"action":"inspect","path":newer}))["failure"]["why"],
+        "newer_anki"
     );
     let other = write("other.zip", &[("notes.txt", b"hello".to_vec())]);
     assert_eq!(
-        refused(&runtime, json!({"action":"inspect","path":other}))["code"],
-        "exchange_rejected"
+        refused(&runtime, json!({"action":"inspect","path":other}))["failure"]["why"],
+        "not_importable"
     );
     let stale = refused(
         &runtime,
         json!({"action":"import","source":"0000","packageId":ENGLISH,"offset":0}),
     );
-    assert_eq!(stale["code"], "exchange_stale");
+    assert_eq!(stale["failure"]["what"], "file");
     assert!(materials(&runtime, "").is_empty());
 }
 
@@ -682,5 +682,5 @@ fn a_folder_is_not_an_export() {
     let (folder, profile) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let runtime = open(profile.path());
     let answer = refused(&runtime, json!({"action":"inspect","path":folder.path()}));
-    assert_eq!(answer["code"], "exchange_rejected");
+    assert_eq!(answer["failure"]["why"], "not_importable");
 }

@@ -27,20 +27,16 @@ impl Runtime {
         let source = self.document_record(&anchor.source_id)?;
         let descriptor = self
             .store
-            .image_page_for_resource(&anchor.source_id, resource_id)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
+            .image_page_for_resource(&anchor.source_id, resource_id)?;
         let page = self.required_ocr_page(&anchor.source_id, resource_id, *ocr_revision)?;
         let region = page
             .regions
             .iter()
             .find(|region| region.id == *region_id)
             .ok_or_else(|| Failure::Operation("The frozen OCR region is unavailable".into()))?;
-        let context = usize::try_from(*context_start)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
-        let start = usize::try_from(*selection_start)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
-        let end = usize::try_from(*selection_end)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
+        let context = usize::try_from(*context_start)?;
+        let start = usize::try_from(*selection_start)?;
+        let end = usize::try_from(*selection_end)?;
         if source.content_revision != anchor.content_revision
             || page.content_revision != anchor.content_revision
             || *page_index != Some(descriptor.page_index)
@@ -85,18 +81,15 @@ impl Runtime {
             });
         if source.package_id != anchor.package_id || source.package_version != version {
             self.store
-                .set_document_language(&source.id, &anchor.package_id, version)
-                .map_err(|error| Failure::Operation(error.to_string()))?;
+                .set_document_language(&source.id, &anchor.package_id, version)?;
             self.forget_analyses(&source.id);
         }
-        self.store
-            .checkpoint_document(&DocumentCheckpoint {
-                source_id: source.id.clone(),
-                content_revision: source.content_revision,
-                position: descriptor.position.clone(),
-                appearance: source.appearance,
-            })
-            .map_err(|error| Failure::Operation(error.to_string()))?;
+        self.store.checkpoint_document(&DocumentCheckpoint {
+            source_id: source.id.clone(),
+            content_revision: source.content_revision,
+            position: descriptor.position.clone(),
+            appearance: source.appearance,
+        })?;
         Ok(Response::ImageMaterialSource {
             window: self.document_window(&source.id, Some(&descriptor.position))?,
             page,

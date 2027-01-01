@@ -8,9 +8,8 @@ use crate::{
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, Topic,
-    package::LinksRequest,
+    CollectionPreparationCommand, CollectionPreparationPhase, CollectionPreparationStatus,
+    Failure as Told, ItemListPage, ItemSummary, ListedItem, Response, Topic, package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -180,11 +179,9 @@ impl Transfer {
         let current = runtime
             .installed
             .get(&package.manifest.id)
-            .ok_or_else(|| Failure::Operation("Language package is no longer installed".into()))?;
+            .ok_or(Told::NO_PACKAGE)?;
         if current.revision()? != revision {
-            return Err(Failure::Operation(
-                "Language package changed during collection preparation".into(),
-            ));
+            return Err(Told::PACKAGE_CHANGED.into());
         }
         runtime.learn_names()?;
         commit(&mut runtime, &mut status)
@@ -195,7 +192,7 @@ impl Transfer {
         package: &Installed,
         guest: &GuestGate,
         after: Option<String>,
-    ) -> Result<CollectionCatalogPage, Failure> {
+    ) -> Result<ItemListPage, Failure> {
         let _admission = guest.lock().map_err(|_| poisoned())?;
         catalog_page(&self.work(package), after)
     }
@@ -209,18 +206,14 @@ impl Transfer {
     }
 
     fn run(&self, runtime: &Mutex<Runtime>, guest: &GuestGate) -> Result<(), Failure> {
-        let command = self
-            .entry
-            .status.lock()
-            .command
-            .clone();
+        let command = self.entry.status.lock().command.clone();
         let package = runtime
             .lock()
             .map_err(|_| poisoned())?
             .installed
             .get(&command.package_id)
             .cloned()
-            .ok_or_else(|| Failure::Operation("Install the selected language package".into()))?;
+            .ok_or(Told::NO_PACKAGE)?;
         let description = {
             let _admission = guest.lock().map_err(|_| poisoned())?;
             self.work(&package).language()?
@@ -237,12 +230,13 @@ impl Transfer {
             self.publish(runtime, &package, &revision, |runtime, status| {
                 runtime
                     .store
-                    .keep_abilities(&command.package_id, &description.abilities)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
-                let progress = runtime
-                    .store
-                    .begin_collection_catalog(&command.package_id, &revision, &metadata, total)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                    .keep_abilities(&command.package_id, &description.abilities)?;
+                let progress = runtime.store.begin_item_list(
+                    &command.package_id,
+                    &revision,
+                    &metadata,
+                    total,
+                )?;
                 status.processed = progress.0;
                 status.total = Some(total);
                 if progress.0 == total {
@@ -256,23 +250,19 @@ impl Transfer {
                 Some(page) => page,
                 None => self.page(&package, guest, cursor.clone())?,
             };
-            let count = u32::try_from(page.items.len())
-                .map_err(|error| Failure::Operation(error.to_string()))?;
+            let count = u32::try_from(page.items.len())?;
             let next = offset
                 .checked_add(count)
                 .and_then(|next| next.checked_add(page.left_out))
                 .ok_or_else(|| Failure::Operation("Catalog progress overflow".into()))?;
             self.publish(runtime, &package, &revision, |runtime, status| {
-                runtime
-                    .store
-                    .put_collection_catalog_page(
-                        &command.package_id,
-                        &revision,
-                        offset,
-                        cursor.as_deref(),
-                        &page,
-                    )
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                runtime.store.put_item_list_page(
+                    &command.package_id,
+                    &revision,
+                    offset,
+                    cursor.as_deref(),
+                    &page,
+                )?;
                 if is_step(offset, next, total) {
                     status.processed = next;
                 } else {
@@ -342,11 +332,7 @@ impl Runtime {
         &mut self,
         command: mlearn_core::CollectionSelectionCreate,
     ) -> Result<Response, Failure> {
-        if let Some(selection) = self
-            .store
-            .collection_selection_receipt(&command)
-            .map_err(|error| Failure::Operation(error.to_string()))?
-        {
+        if let Some(selection) = self.store.collection_selection_receipt(&command)? {
             return Ok(Response::CollectionSelection { selection });
         }
         let query = match &command.source {
@@ -371,7 +357,7 @@ impl Runtime {
                 Response::Collection {
                     result: mlearn_core::CollectionResult::Preparing { .. },
                 } => {
-                    return Err(Failure::Operation("Collection is still preparing".into()));
+                    return Err(Told::NotReady.into());
                 }
                 _ => return Err(Failure::Operation("Unexpected collection response".into())),
             }
@@ -379,12 +365,7 @@ impl Runtime {
         let selection = self
             .store
             .create_collection_selection(&command)
-            .map_err(|error| match error {
-                mlearn_storage::StorageError::Conflict => {
-                    Failure::Protocol("conflict", error.to_string())
-                }
-                error => Failure::Operation(error.to_string()),
-            })?;
+            .map_err(Failure::from)?;
         Ok(Response::CollectionSelection { selection })
     }
 
@@ -411,22 +392,17 @@ impl Runtime {
                 },
             });
         }
-        self.refresh_collection_catalogs(&query)?;
+        self.refresh_item_lists(&query)?;
         let result = if refresh_material {
             self.store.refresh_material_collection(&query)
         } else {
             self.store.collection(&query)
         }
-        .map_err(|error| match error {
-            mlearn_storage::StorageError::Conflict => {
-                Failure::Protocol("conflict", error.to_string())
-            }
-            error => Failure::Operation(error.to_string()),
-        })?;
+        .map_err(Failure::from)?;
         Ok(Response::Collection { result })
     }
 
-    pub(super) fn refresh_collection_catalogs(
+    pub(super) fn refresh_item_lists(
         &mut self,
         query: &mlearn_core::CollectionQuery,
     ) -> Result<(), Failure> {
@@ -441,15 +417,12 @@ impl Runtime {
             let current_revision = package.revision()?;
             if self
                 .store
-                .collection_catalog_revision(id)
-                .map_err(|error| Failure::Operation(error.to_string()))?
+                .item_list_revision(id)?
                 .is_some_and(|revision| revision != current_revision)
             {
                 // All-language Material also projects cached target metadata.
                 // Evict only rebuildable data; authored content and claims survive.
-                self.store
-                    .evict_collection_catalog(id)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                self.store.evict_item_list(id)?;
             }
         }
         Ok(())
@@ -457,10 +430,7 @@ impl Runtime {
 }
 
 /// One page of the package's list, as storage keeps it.
-fn catalog_page(
-    work: &LanguageWork,
-    after: Option<String>,
-) -> Result<CollectionCatalogPage, Failure> {
+fn catalog_page(work: &LanguageWork, after: Option<String>) -> Result<ItemListPage, Failure> {
     let request = LinksRequest::Page { after, limit: 64 };
     let language = work.language()?;
     let page = work.links(&language, &request)?;
@@ -476,7 +446,7 @@ fn catalog_page(
             .listed
             .clone()
             .ok_or_else(|| Failure::Operation("A listed item has no place in the list".into()))?;
-        Ok(CollectionTarget {
+        Ok(ListedItem {
             summary: ItemSummary::new(item, &language),
             kind: listed.kind,
             main: item.main.clone(),
@@ -487,9 +457,8 @@ fn catalog_page(
         })
     });
     let items = listed.collect::<Result<Vec<_>, Failure>>()?;
-    let left_out = u32::try_from(page.items.len() - items.len())
-        .map_err(|error| Failure::Operation(error.to_string()))?;
-    Ok(CollectionCatalogPage {
+    let left_out = u32::try_from(page.items.len() - items.len())?;
+    Ok(ItemListPage {
         items,
         left_out,
         next: page.next,
@@ -504,7 +473,7 @@ mod tests {
     use crate::native_test_profile::NativeTestProfile;
     use crate::{BundledPlugin, RuntimeExecutor};
     use mlearn_core::{
-        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionList,
+        CollectionFilter, CollectionList, CollectionQuery, CollectionResult, CollectionSort,
         Request,
     };
     use mlearn_language_host::CodePolicy;
@@ -551,7 +520,7 @@ mod tests {
         )
     }
 
-    fn first_page(executor: &RuntimeExecutor, package: &str) -> mlearn_core::CollectionCatalogPage {
+    fn first_page(executor: &RuntimeExecutor, package: &str) -> mlearn_core::ItemListPage {
         let package = executor.runtime.lock().unwrap().installed[package].clone();
         let work = LanguageWork {
             package,
@@ -570,6 +539,38 @@ mod tests {
             Response::CollectionPreparation { status } => status,
             other => panic!("Expected native preparation status, got {other:?}"),
         }
+    }
+
+    /// Only this tells the screen to offer that a kept selection goes first.
+    #[test]
+    fn one_selection_too_many_is_told_as_that() {
+        let directory = NativeTestProfile::new();
+        let profile = directory.path().join("profile");
+        let runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![]);
+        let executor = RuntimeExecutor::new(runtime.unwrap());
+        let query = CollectionQuery {
+            package_id: None,
+            list: CollectionList::Material,
+            filter: CollectionFilter::All { filters: vec![] },
+            sort: CollectionSort::Default,
+            after: None,
+        };
+        let choose = |at: usize| {
+            let command = mlearn_core::CollectionSelectionCreate {
+                command_id: format!("selection-{at}"),
+                source: mlearn_core::CollectionSelectionSource::Matching {
+                    query: query.clone(),
+                },
+            };
+            call(&executor, Request::CreateCollectionSelection { command })
+        };
+        for at in 0..8 {
+            assert!(matches!(choose(at), Response::CollectionSelection { .. }));
+        }
+        let full = mlearn_core::Failure::TooMuch {
+            what: mlearn_core::Limit::Selections,
+        };
+        assert!(matches!(choose(8), Response::Error { failure, .. } if failure == full));
     }
 
     #[test]
@@ -620,11 +621,11 @@ mod tests {
             panic!("Expected actual package metadata");
         };
         let mut metadata = description.catalog.unwrap();
-        let capability = metadata.capabilities[0].id.clone();
-        metadata.word_sync_capabilities = Some(vec![capability.clone()]);
+        let ability = metadata.abilities[0].id.clone();
+        metadata.word_sync_abilities = Some(vec![ability.clone()]);
         let query = WordSyncQuery {
             package_id: package_id.into(),
-            capability,
+            ability,
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
@@ -633,7 +634,7 @@ mod tests {
             let revision = runtime.installed[package_id].revision().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(package_id, "stale", &metadata, 0)
+                .begin_item_list(package_id, "stale", &metadata, 0)
                 .unwrap();
             // Storage selection is genuinely empty, not an item-level conflict.
             assert!(
@@ -660,7 +661,7 @@ mod tests {
             .lock()
             .unwrap()
             .store
-            .begin_collection_catalog(package_id, &revision, &metadata, 0)
+            .begin_item_list(package_id, &revision, &metadata, 0)
             .unwrap();
         // Then a current empty catalog remains an honest empty result.
         assert!(matches!(
@@ -708,7 +709,7 @@ mod tests {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(
+                .begin_item_list(
                     package_id,
                     &package_revision,
                     &description.catalog.unwrap(),
@@ -717,12 +718,12 @@ mod tests {
                 .unwrap();
             runtime
                 .store
-                .put_collection_catalog_page(
+                .put_item_list_page(
                     package_id,
                     &package_revision,
                     0,
                     None,
-                    &CollectionCatalogPage {
+                    &ItemListPage {
                         left_out: 0,
                         items: vec![target.clone()],
                         next: None,
@@ -779,7 +780,7 @@ mod tests {
         assert!(matches!(
             call(&executor, Request::Collection { query: query.clone() }),
             Response::Collection { result: CollectionResult::Ready { page } }
-                if matches!(&page.items[0], CollectionItem::Material { target: Some(_), .. })
+                if matches!(&page.items[0], CollectionItem::Material { item: Some(_), .. })
         ));
         drop(executor);
 
@@ -793,18 +794,18 @@ mod tests {
         };
 
         // Then all-language browsing keeps authored content and learner state,
-        // but never publishes the previous package's metadata/capability list.
+        // but never publishes the previous package's metadata/ability list.
         assert_eq!(page.count, 1);
         let CollectionItem::Material {
             material: reopened,
-            target,
+            item,
             knowledge,
         } = &page.items[0]
         else {
             panic!("Expected Material");
         };
         assert_eq!(reopened, &material);
-        assert!(target.is_none());
+        assert!(item.is_none());
         assert!(knowledge.is_empty());
         let runtime = executor.runtime.lock().unwrap();
         let states = runtime.store.link_states(&[link]).unwrap();
@@ -850,7 +851,7 @@ mod tests {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(
+                .begin_item_list(
                     package_id,
                     &package_revision,
                     &description.catalog.unwrap(),
@@ -859,12 +860,12 @@ mod tests {
                 .unwrap();
             runtime
                 .store
-                .put_collection_catalog_page(
+                .put_item_list_page(
                     package_id,
                     &package_revision,
                     0,
                     None,
-                    &CollectionCatalogPage {
+                    &ItemListPage {
                         left_out: 0,
                         items: vec![target],
                         next: None,

@@ -30,7 +30,7 @@ import { Devices } from './Devices';
 import { useLearningLanguage } from '../home';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
-import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
+import { AnkiConnection, ExchangeExport, ExchangeImport, ImportedSetups, packageOptions } from '../exchange';
 import { OneWritingNotice, languageOption } from '../linguistic';
 import { InterfaceLanguageSetting, InterfaceTexts } from './InterfaceLanguage';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
@@ -43,7 +43,7 @@ const failedAction: Record<FeedbackTarget, Phrase> = {
   plugin: text('developer.exampleFailed'),
   theme: text('theme.notSaved'),
 };
-type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: string | null };
+type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: Said | null };
 
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
 const sections: readonly { value: SectionId; label: Phrase; icon: IconName; terms: Phrase; developer?: true }[] = [
@@ -94,7 +94,7 @@ export function SettingsScreen() {
   const [editing, setEditing] = useState(false);
   const [themeJson, setThemeJson] = useState(JSON.stringify(initialTheme, null, 2));
   const [search, setSearch] = useState('');
-  // Counts the files taken in, so that the notes from Anki that are here are read again.
+  // Counts what was taken in, so that the cards that are here are read again.
   const [taken, setTaken] = useState(0);
   const [previewTheme, setPreviewTheme] = useState((host.available ? host.initialTheme : undefined) ?? initialTheme);
   const packageInstall = usePackageInstall(host.available ? host.client : null,
@@ -284,13 +284,17 @@ export function SettingsScreen() {
               onImported={() => setTaken(value => value + 1)} />
             : <Text muted>{text('exchange.noImport')}</Text>}
         </Section>
+        <Section title={text('cards.fromElsewhere')}>
+          {!host.available ? unavailable : <ImportedSetups key={taken} client={host.client} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
+        </Section>
         <Section title={text('exchange.export')}>
           {!host.available ? unavailable : host.exchange
             ? <ExchangeExport client={host.client} host={host.exchange} />
             : <Text muted>{text('exchange.noExport')}</Text>}
         </Section>
         <Section title={text('exchange.anki')}>
-          {!host.available ? unavailable : <AnkiConnection client={host.client} taken={taken} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
+          {!host.available ? unavailable : <AnkiConnection client={host.client} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null}
+            onImported={() => setTaken(value => value + 1)} />}
         </Section>
       </OneWritingNotice> : null}
       {section === 'developer' ? <>

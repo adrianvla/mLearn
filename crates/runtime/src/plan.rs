@@ -4,25 +4,22 @@ use crate::{
     execution::Failure,
     review::{now, storage_failure},
 };
-use mlearn_core::{AssessmentDraw, AssessmentQuery, Request, Response, ReviewMode};
+use mlearn_core::{
+    AssessmentDraw, AssessmentQuery, Failure as Told, Request, Response, ReviewMode,
+};
 
 impl Runtime {
     fn current_catalog(&self, package_id: &str) -> Result<(), Failure> {
-        let package = self
-            .installed
-            .get(package_id)
-            .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
+        let package = self.installed.get(package_id).ok_or(Told::NO_PACKAGE)?;
         let revision = package.revision()?;
         if self
             .store
-            .collection_catalog_revision(package_id)
+            .item_list_revision(package_id)
             .map_err(storage_failure)?
             .as_deref()
             != Some(revision.as_str())
         {
-            return Err(Failure::Operation(
-                "Language package changed; prepare its current Knowledge catalog".into(),
-            ));
+            return Err(Told::PACKAGE_CHANGED.into());
         }
         Ok(())
     }
@@ -36,7 +33,7 @@ impl Runtime {
         self.store
             .validate_assessment(query, sections)
             .map_err(storage_failure)?;
-        self.validate_target_practice(&ReviewMode::assessment_items(sections), &[])
+        self.validate_item_practice(&ReviewMode::assessment_items(sections), &[])
     }
 
     pub(crate) fn plan(&mut self, request: Request) -> Result<Response, Failure> {

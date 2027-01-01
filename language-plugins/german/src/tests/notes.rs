@@ -109,7 +109,7 @@ fn a_list_of_german_words_has_a_place_for_every_one_of_them() {
     let catalog = language.catalog.as_ref().unwrap();
     catalog.validate("org.mlearn.german").unwrap();
     // What a list can ask is what the package can ask, without a list of its own.
-    let asked = catalog.capabilities.iter().map(|one| (&one.id, &one.label));
+    let asked = catalog.abilities.iter().map(|one| (&one.id, &one.label));
     let abilities = language.abilities.iter().map(|one| (&one.id, &one.label));
     assert!(asked.eq(abilities));
     let page = links(
@@ -128,7 +128,7 @@ fn a_list_of_german_words_has_a_place_for_every_one_of_them() {
         assert!(
             item.main
                 .keys()
-                .all(|id| catalog.capabilities.iter().any(|one| one.id == *id))
+                .all(|id| catalog.abilities.iter().any(|one| one.id == *id))
         );
     }
 }

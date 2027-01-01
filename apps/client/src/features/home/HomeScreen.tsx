@@ -102,6 +102,8 @@ export function HomeScreen() {
   // "Open document" and "Open video" open the picker in one press; the tile itself leads to every way in.
   const pickDocument = () => void sourceImport.openDocument();
   const pickVideo = () => void sourceImport.openVideo();
+  const pickCards = () => void sourceImport.openCards();
+  const openCards = () => router.push('/cards');
   const openReview = () => router.push({ pathname: '/review', params: selected ? { packageId: selected } : {} });
   const openSync = () => router.push({ pathname: '/review', params: { packageId: selected, activity: 'word_sync' } });
   const openPlan = () => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} });
@@ -229,6 +231,13 @@ export function HomeScreen() {
             {languageReason}
             {touch ? null : <Button label={text('wordSync.open')} icon="sync" variant="secondary" size="compact"
               disabled={!selected} onPress={openSync} />}
+          </ActivityTile>
+        </View>
+        <View style={styles.activity(columns)}>
+          <ActivityTile title={text('cards.fromElsewhere')} icon="cards" testID="home-open-cards" onPress={openCards} dense={touch}
+            action={touch ? opener(text('file.choose'), pickCards, busy) : undefined}>
+            {touch ? null : <Button label={text('file.choose')} accessibilityLabel={text('cards.title')} icon="plus" variant="secondary" size="compact"
+              disabled={busy} busy={sourceImport.opening === 'cards'} onPress={pickCards} />}
           </ActivityTile>
         </View>
       </View>

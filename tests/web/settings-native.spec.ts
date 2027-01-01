@@ -137,13 +137,14 @@ test('package errors recover, cancelled downloads retry and installed data survi
   await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
   const failure = JSON.parse((await (await rejected).json()).value);
   expect(failure.type).toBe('error');
-  expect(typeof failure.message).toBe('string');
-  // The native message is detail: the alert stays plain and Details reveals it.
+  // Nobody can act on it, so the alert stays plain and Details names its number in the log.
+  expect(failure.failure).toMatchObject({ kind: 'bug' });
+  const number = `Failure ${failure.failure.number}.`;
   const alert = page.getByRole('alert').first();
   await expect(alert).toBeVisible();
-  await expect(alert).not.toContainText(failure.message);
+  await expect(alert).not.toContainText(number);
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  await expect(page.getByText(failure.message, { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(number, { exact: false }).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath('package-catalog-error.png') });
 
   nativeCore.catalogMode('complete');

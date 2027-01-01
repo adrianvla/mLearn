@@ -48,6 +48,41 @@ export function unlisted(files: readonly string[], languages: readonly string[])
     ...languages.filter(language => !onDisk.includes(language)).map(language => `The language ${language} has no ${language}.json.`)];
 }
 
+const START = 'start.';
+/** The texts that are needed before there is a window, as Rust, in every language that has all texts of the interface. */
+export function startTextsOf(english: Catalogue, translations: Readonly<Record<string, Catalogue>>): string {
+  const all = Object.keys(english);
+  const complete = Object.entries({ en: english, ...translations }).filter(([, catalogue]) => all.every(key => catalogue[key] !== undefined));
+  const named = (language: string) => `${language[0]!.toUpperCase()}${language.slice(1)}`;
+  const functions = all.filter(key => key.startsWith(START)).map(key => {
+    const name = key.slice(START.length).replace(/[A-Z]/gu, letter => `_${letter.toLowerCase()}`);
+    const given = [...variables(wordingOf(english[key]!)).keys()];
+    const arms = complete.map(([language, catalogue]) => {
+      const wording = wordingOf(catalogue[key]!);
+      if (typeof wording !== 'string') throw new Error(`${key} has forms. A text of the start has one.`);
+      const said = JSON.stringify(wording.replace(/\{([a-z][A-Za-z]*):text\}/gu, '{$1}'));
+      return `        Language::${named(language)} => ${given.length ? `format!(${said})` : said},`;
+    });
+    return `pub(super) ${given.length ? '' : 'const '}fn ${name}(language: Language${given.map(one => `, ${one}: &str`).join('')}) -> ${given.length ? 'String' : "&'static str"} {
+    match language {
+${arms.join('\n')}
+    }
+}`;
+  });
+  return `//! Made from packages/texts/catalogue by \`npm run texts\`.
+
+/// The languages of the interface that have every text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Language {
+${complete.map(([language]) => `    ${named(language)},`).join('\n')}
+}
+
+pub(super) const LANGUAGES: &[(&str, Language)] = &[${complete.map(([language]) => `("${language}", Language::${named(language)})`).join(', ')}];
+
+${functions.join('\n\n')}
+`;
+}
+
 const typed = (vars: ReadonlyMap<string, Kind>) => vars.size
   ? `{ ${[...vars].map(([name, kind]) => `readonly ${name}: Values['${kind}']`).join('; ')} }` : 'Record<never, never>';
 /** The keys with the types of their variables, as TypeScript. */

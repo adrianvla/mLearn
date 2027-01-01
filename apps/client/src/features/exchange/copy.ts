@@ -1,7 +1,6 @@
 import type { ExchangeFormat, ExchangeGroup, ExchangeIssue, ExchangeTally } from '@mlearn/contracts';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failureOf, RuntimeError } from '@mlearn/runtime-client';
 import { text, type Phrase, type Said } from '@mlearn/texts';
-import { failure, type Failure } from '../failure';
 import type { LanguageOption } from '../linguistic';
 
 export const formatLabel: Record<ExchangeFormat, Phrase> = {
@@ -9,34 +8,9 @@ export const formatLabel: Record<ExchangeFormat, Phrase> = {
   anki: text('exchange.anki'),
 };
 
-const codeMessage: Record<string, Phrase> = {
-  exchange_rejected: text('exchange.rejected'),
-  exchange_newer_anki: text('exchange.newerAnki'),
-  exchange_package: text('exchange.languageMissing'),
-  exchange_stale: text('exchange.fileChanged'),
-  anki_unconfigured: text('anki.unconfigured'),
-  anki_no_setup: text('anki.typeUnknown'),
-};
-
-export const peerMessage: Record<string, Phrase> = {
-  not_configured: text('anki.needsAddress'),
-  not_running: text('anki.notRunning'),
-  unavailable_here: text('anki.ownAddress'),
-  rejected: text('anki.refused'),
-};
-
-export function exchangeFailure(cause: unknown, fallback: Phrase): Failure {
-  if (cause instanceof RuntimeError) {
-    if (cause.code === 'anki_unavailable') return failure(cause, peerMessage[cause.message] ?? fallback);
-    const known = codeMessage[cause.code];
-    if (known) return failure(cause, known);
-  }
-  return failure(cause, fallback);
-}
-
 /** Whether the same request can end better another time. It never does once the file has to be chosen again or is refused as it is. */
 export const canRetry = (cause: unknown) =>
-  !(cause instanceof RuntimeError && ['exchange_stale', 'invalid_exchange'].includes(cause.code));
+  failureOf(cause)?.kind !== 'changed' && !(cause instanceof RuntimeError && cause.code === 'invalid_exchange');
 
 function reasonLabel(reason: ExchangeIssue['reason']): Phrase {
   switch (reason) {

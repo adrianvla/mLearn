@@ -63,7 +63,7 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
       const query = structuredClone(input);
       if ((query.scope !== null && (query.scope.after !== null || !isCollectionFilter(query.scope.filter)))
         || (query.after !== null && !text(query.after, 256))
-        || (query.capability !== null && !text(query.capability))) {
+        || (query.ability !== null && !text(query.ability))) {
         throw new RuntimeError('invalid_request', 'Invalid history scope.');
       }
       const reply = await request({ type: 'progress', query }, signal);

@@ -1,6 +1,6 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
 import { RESPONSE_BYTES, SPEECH_MESSAGE_BYTES } from '@mlearn/contracts';
-import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, MeetingReport, TapKind, MetItem } from '@mlearn/contracts';
+import type { FileKind, Candidate, DeviceCommand, DeviceStatus, Shown, Tap, MeetingReport, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -19,8 +19,8 @@ import { createCollectionClient } from './collectionClient';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
-import { RuntimeError } from './errors';
-export { RuntimeError } from './errors';
+import { RuntimeError, isFailure } from './errors';
+export { failureOf, isFailure, RuntimeError } from './errors';
 export { follow } from './follow';
 export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';
@@ -64,6 +64,10 @@ function waitsForNetwork(command: Request): boolean {
   return command.type === 'available_packages'
     || command.type === 'managed' && (command.action.kind === 'connect' || command.action.kind === 'sync');
 }
+
+const fileKinds = Object.keys({
+  video: true, subtitles: true, document: true, images: true, cards: true, archive: true, backup: true, several: true, unknown: true,
+} satisfies Record<FileKind, true>) as FileKind[];
 
 export function createRuntimeClient(transport: Transport) {
   let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
@@ -179,7 +183,7 @@ export function createRuntimeClient(transport: Transport) {
     // It answers when the learner's owner is ready, which can take seconds, so nothing waits behind it.
     if(command.type==='learner_ready')return readiness??=execute(command).finally(()=>{readiness=null;});
     if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
-    if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_word_sync'||command.type==='preview_authored_practice')return boundedRead(command,signal);
+    if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_word_sync'||command.type==='preview_material_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
       if(!capability)throw new RuntimeError('transport','This host does not support cancellable response validation.');
@@ -220,7 +224,10 @@ export function createRuntimeClient(transport: Transport) {
     }
     if (!value || typeof value !== 'object' || !('type' in value) || typeof value.type !== 'string') throw new RuntimeError('protocol', 'Malformed native response.');
     const response = value as Response;
-    if (response.type === 'error') throw new RuntimeError(response.code, response.message);
+    if (response.type === 'error') {
+      if (!isFailure(response.failure)) throw new RuntimeError('protocol', 'Malformed failure.');
+      throw new RuntimeError(response.code, response.failure.kind, response.failure);
+    }
     return response;
   }
   async function watch(command:Request,signal?:AbortSignal) {
@@ -323,6 +330,8 @@ export function createRuntimeClient(transport: Transport) {
     },
     async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
     async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    /** What the learner chose or dropped. Every way in asks this and nothing else decides it. */
+    async whatIs(paths:readonly string[]):Promise<FileKind>{const r=await request({type:'what_is',paths:[...paths]});if(r===null||typeof r!=='object'||!('type' in r)||r.type!=='file_kind'||!('kind' in r)||!fileKinds.includes(r.kind as FileKind))throw new RuntimeError('protocol','Malformed file kind.');return r.kind as FileKind;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},

@@ -9,12 +9,10 @@ mod backup;
 mod brain_cache;
 mod candidates;
 mod collection;
-mod collection_catalog;
 mod collection_selection;
 mod conversation;
 mod conversation_generation;
 mod conversation_read;
-mod conversation_world;
 mod devices;
 mod document;
 mod document_read;
@@ -25,6 +23,7 @@ mod exchange;
 mod exchange_read;
 mod exchange_settings;
 mod imported;
+mod item_list;
 pub mod managed;
 mod material;
 mod material_bulk;
@@ -48,11 +47,12 @@ mod review_capture;
 mod review_choice;
 mod review_collection_practice;
 mod review_event;
+mod review_item_practice;
 mod review_read;
 mod review_receipts;
 mod review_state;
-mod review_target_practice;
 mod review_word_sync;
+mod room_scene;
 mod speech;
 mod storage_usage;
 mod view_preferences;
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 71;
+const SCHEMA: u32 = 74;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -86,6 +86,9 @@ pub enum StorageError {
     Sql(#[from] rusqlite::Error),
     #[error("Stored data is invalid: {0}")]
     Json(#[from] serde_json::Error),
+    /// What somebody can act on.
+    #[error("{0:?}")]
+    Told(mlearn_core::Failure),
     #[error("{0}")]
     Invalid(String),
     #[error("Settings changed elsewhere; reload before saving")]
@@ -94,6 +97,13 @@ pub enum StorageError {
     Newer,
     #[error("This profile was made by an earlier version of mLearn. A new profile is needed")]
     Older,
+}
+
+impl StorageError {
+    /// Nothing was written, because the disk is full.
+    pub fn is_disk_full(&self) -> bool {
+        matches!(self, Self::Sql(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+    }
 }
 
 /// A file without a number is a new profile only if it is empty.
@@ -250,7 +260,7 @@ impl ProfileStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let removed = tx.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0;
         if removed {
-            tx.execute("DELETE FROM collection_catalogs WHERE package_id=?1", [id])?;
+            tx.execute("DELETE FROM item_lists WHERE package_id=?1", [id])?;
         }
         tx.commit()?;
         Ok(removed)

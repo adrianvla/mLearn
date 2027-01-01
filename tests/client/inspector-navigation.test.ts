@@ -145,7 +145,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export const Pronunciation = ({ reading }) => <output data-testid="sounding">{reading}</output>, WritingNotice = () => null;
             export const LanguageScope = ({ children }) => children;
             export const useLanguageLook = () => ({ coloring: null, writing: null });
-            export const MaterialEditor = () => null, UnavailableSave = () => null, CardPanel = () => null, sameCard = () => false;
+            export const MaterialEditor = () => null, UnavailableSave = () => null, SavedPanel = () => null, samePlace = () => false;
             export * from './apps/client/src/features/linguistic/meaning';
             export const CaptureList = ({ candidates, renderMenu, leading }) =>
               <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{leading}{renderMenu?.([])}</>;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Contact, Conversation, ConversationGeneration } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationGeneration } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -24,19 +24,19 @@ const isWriting = ({ status }: ConversationGeneration) => status === 'pending' |
 
 /** A spoken conversation in place of the composer. Each heard utterance becomes a normal
  * message; each reply is spoken and its actually heard portion is recorded. */
-export function CallPanel({ client, speech, conversation, participants, speaker, say, refresh, onEnd }: {
+export function CallPanel({ client, speech, conversation, participants, nextSpeaker, say, refresh, onEnd }: {
   readonly client: RuntimeClient;
   readonly speech: SpeechHost | undefined;
   readonly conversation: Conversation;
-  readonly participants: readonly Contact[];
-  readonly speaker: () => Promise<string | null>;
+  readonly participants: readonly Character[];
+  readonly nextSpeaker: () => Promise<string | null>;
   readonly say: (participantId: string, text: string) => Promise<ConversationGeneration>;
   readonly refresh: () => Promise<void>;
   readonly onEnd: () => void;
 }) {
   // The call loop outlives renders; it always uses the latest callbacks.
-  const latest = useRef({ speaker, say, refresh, participants });
-  latest.current = { speaker, say, refresh, participants };
+  const latest = useRef({ nextSpeaker, say, refresh, participants });
+  latest.current = { nextSpeaker, say, refresh, participants };
   const read = useTexts();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>('listening');
@@ -59,7 +59,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         if (signal.aborted) return;
         if (!transcript.text) continue;
         setHeard(transcript.text);
-        const participantId = await latest.current.speaker();
+        const participantId = await latest.current.nextSpeaker();
         if (!participantId) throw new Error('Nobody in this conversation is present to answer.');
         setPhase('waiting');
         let generation = await latest.current.say(participantId, transcript.text);
@@ -75,7 +75,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         const page = await client.conversationMessages(conversation.id);
         const reply = page.items.find(message => message.id === generation.assistantMessageId);
         if (!reply || signal.aborted) return;
-        const person = latest.current.participants.find(contact => contact.id === reply.participantId);
+        const person = latest.current.participants.find(character => character.id === reply.participantId);
         const speaking = new AbortController();
         const stop = () => speaking.abort();
         signal.addEventListener('abort', stop, { once: true });
@@ -116,7 +116,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
       <Button label={text('call.end')} icon="phone" variant="secondary" size="compact" onPress={onEnd} />
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {error.detail?.includes('speech_unavailable')
+      {error.why?.kind === 'needs_setup' && error.why.what === 'voice'
         ? <Button label={text('call.setUpVoice')} variant="secondary" size="compact" onPress={() => router.push('/settings?section=voice')} />
         : <Button label={text('action.retry')} accessibilityLabel={text('call.retry')} variant="secondary" size="compact"
           onPress={() => { setError(null); setAttempt(value => value + 1); }} />}

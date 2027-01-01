@@ -2,7 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentPosition, DocumentWindow, Material, ReviewSession, SourceAnchor } from '@mlearn/contracts';
 import { initialTheme } from '../../packages/theme/src/theme';
-import { openSavedCard } from './inspector-knowledge';
+import { openSaved } from './inspector-knowledge';
 
 const canvas = (page: Page) => page.getByTestId(/^reader-(image|document)-/);
 
@@ -68,7 +68,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
       encounter: {
         id: 'book-encounter', workId: 'book-work', materialId: material.id, materialRevision: material.revision,
         packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
-        probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '東京',
+        questionId: 'written', questionContractVersion: 1, direction: 'written', cue: '東京',
         answer: null, source: structuredClone(anchor), requiredMedia: null, givenAway: [], correction: false,
         parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'tokyo/meaning>sense', ability: null }],
         conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' },
@@ -127,7 +127,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               })), nextOffset: null,
             } });
             case 'analyze_document': return analysisFails
-              ? JSON.stringify({ type: 'error', code: 'operation', message: 'Fixture analyzer failed' })
+              ? JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } })
               : JSON.stringify({ type: 'document_analysis', batch });
             case 'document_resource': return JSON.stringify({ type: 'document_resource', location: {
               sourceId: state.source.id, resourceId: 'bridge-image', path: '/profile/document-assets/bridge.svg',
@@ -180,8 +180,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position),
                 anchor: review.encounter.source });
             case 'return_material_source':
-              if (!material.content.source) return JSON.stringify({ type: 'error', code: 'unavailable',
-                message: 'This authored item has no source association' });
+              if (!material.content.source) return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
               state.source.position = { parserRevision: 'parser-1', resource: 'chapter', blockId: 'seed', offset: 5 };
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position), anchor });
             default: throw new Error(`Unimplemented fixture request: ${request.type}`);
@@ -289,7 +288,7 @@ test('a pageless source counts passages, shows no page layout and names its cont
 test('opening a captured document Material dismisses Inspector before exposing its editor @reader @inspector @material', async ({ page }) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
-  await openSavedCard(page.getByTestId('inspector-panel'));
+  await openSaved(page.getByTestId('inspector-panel'));
 
   await expect(page.getByTestId('material-phrase')).toHaveValue('東京');
   await expect(page.getByTestId('inspector-panel')).toHaveCount(0);

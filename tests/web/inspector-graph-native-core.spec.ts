@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSaved, fromList } from './inspector-knowledge';
 import { anHourLater } from './journeys/fixture';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
@@ -38,10 +38,10 @@ test('Inspector related words refresh native states without transferring Knowled
     const itemId = materials.items[0].content.itemId;
     if (!itemId) throw new Error('Native capture did not retain its inspected target');
     expect(itemId).toBe('wordnet:run');
-    const capability = await colouringAbility(client, packageId);
+    const ability = await colouringAbility(client, packageId);
     const word = named(packageId, itemId);
     const root = await client.lookUp(word);
-    const link = mainLink(root, capability.id);
+    const link = mainLink(root, ability.id);
     const first = await client.related({ met: word, after: null });
     expect(first.next).not.toBeNull();
     const bridge = first.bridges[0];
@@ -61,9 +61,9 @@ test('Inspector related words refresh native states without transferring Knowled
     // read again, so what was said about one of them elsewhere shows as well.
     await client.tap(client.prepareTap(nearWord, bridge.to, 'known', fromList));
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     const changed = await client.related({ met: word, after: null });
     expect(changed.center.states).toEqual([{ link, state: 'known' }]);
@@ -285,7 +285,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     const material = materials.items[0];
     if (!material) throw new Error('Character capture did not retain its Material');
     expect(material.content).toMatchObject({ packageId, itemId, phrase: '橋', source: null });
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
     await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -305,7 +305,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     }
     await expect(page.getByTestId('review-cue')).toBeVisible();
 
-    // Then the genuine package probe is bound to the captured Material, and
+    // Then the genuine package question is bound to the captured Material, and
     // interruption/restart resumes its original encounter without a new claim.
     const session = await client.reviewSession(started.id);
     if (!session.encounter || !('materialId' in session.encounter))

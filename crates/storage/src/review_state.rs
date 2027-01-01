@@ -1,6 +1,6 @@
 use crate::{
-    StorageError, review_admission::next, review_attempt, review_event::Writing, review_read,
-    review_target_practice::can_be_opened,
+    StorageError, review_admission::next, review_attempt, review_event::Writing,
+    review_item_practice::can_be_opened, review_read,
 };
 use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
@@ -143,8 +143,8 @@ pub(crate) fn apply(
                 ],
             )?;
             let admission = review_read::admission(db, encounter_id)?;
-            encounter.answer = Some(admission.probe.answer.clone());
-            encounter.answer_writing = admission.probe.answer_writing.clone();
+            encounter.answer = Some(admission.question.answer.clone());
+            encounter.answer_writing = admission.question.answer_writing.clone();
             encounter.conditions.revealed = true;
             encounter.capture = crate::review_capture::read(db, encounter_id, true)?;
             writing.solution(session, encounter_id, admission, drawn)

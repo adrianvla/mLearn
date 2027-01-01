@@ -164,7 +164,7 @@ fn capture_return_restores_exact_context_and_rejects_changed_or_missing_source()
 }
 
 #[test]
-fn target_capture_rejects_fabricated_senses_and_replays_without_its_language_package() {
+fn capture_of_an_item_rejects_fabricated_senses_and_replays_without_its_language_package() {
     let dir = tempfile::tempdir().unwrap();
     let mut runtime = open(dir.path());
     let analyzed = call(&mut runtime, words::read("org.mlearn.english", "child"));

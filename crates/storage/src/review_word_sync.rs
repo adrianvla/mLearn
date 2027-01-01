@@ -1,7 +1,7 @@
 //! Bounded unmeasured keys, independent of claims and scheduled retention work.
 use crate::{
     collection::compile_collection, events::listed_tested_sql, material_validation::bounded,
-    review_target_practice, ProfileStore, StorageError,
+    review_item_practice, ProfileStore, StorageError,
 };
 use mlearn_core::*;
 use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
@@ -9,16 +9,16 @@ use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
 pub(crate) fn candidates(
     db: &Connection,
     query: &WordSyncQuery,
-) -> Result<Vec<TargetPracticeItem>, StorageError> {
+) -> Result<Vec<ItemPracticeItem>, StorageError> {
     bounded(&query.package_id, 512)?;
-    bounded(&query.capability, 512)?;
+    bounded(&query.ability, 512)?;
     if !(1..=32).contains(&query.limit) {
         return Err(StorageError::Invalid(
             "Word Sync requires a bound of 1..32 targets".into(),
         ));
     }
     let catalog: Option<(String, String, u32, u32)> = db.query_row(
-        "SELECT revision,description,processed,total FROM collection_catalogs WHERE package_id=?1",
+        "SELECT revision,description,processed,total FROM item_lists WHERE package_id=?1",
         [&query.package_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     ).optional()?;
@@ -32,12 +32,12 @@ pub(crate) fn candidates(
     }
     let description: CollectionDescription = serde_json::from_str(&description)?;
     if !description
-        .word_sync_capabilities
+        .word_sync_abilities
         .as_ref()
-        .is_some_and(|capabilities| capabilities.contains(&query.capability))
+        .is_some_and(|abilities| abilities.contains(&query.ability))
     {
         return Err(StorageError::Invalid(
-            "Word Sync capability is unavailable".into(),
+            "Word Sync ability is unavailable".into(),
         ));
     }
     let mut compiled = compile_collection(
@@ -50,15 +50,15 @@ pub(crate) fn candidates(
         },
         &description,
     )?;
-    compiled.values.push(Value::Text(query.capability.clone()));
-    let capability = format!("?{}", compiled.values.len());
+    compiled.values.push(Value::Text(query.ability.clone()));
+    let ability = format!("?{}", compiled.values.len());
     // A claim is not an assessment. Both claimed-known and claimed-unknown keys
     // remain eligible until an active independent observation measures this key.
-    let assessed = listed_tested_sql("t.package_id", "t.item_id", &capability);
+    let assessed = listed_tested_sql("t.package_id", "t.item_id", &ability);
     let mut statement = db.prepare(&format!(
         "SELECT t.item_id {} AND {assessed}=0
-         AND EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id
-             AND f.item_id=t.item_id AND f.capability={capability} AND f.asked=1)
+         AND EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=t.package_id
+             AND f.item_id=t.item_id AND f.ability={ability} AND f.asked=1)
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
              AND e.item_id=t.item_id AND e.excluded=1)
          ORDER BY t.item_id LIMIT {}",
@@ -69,11 +69,11 @@ pub(crate) fn candidates(
             row.get::<_, String>(0)
         })?
         .map(|item_id| {
-            Ok(TargetPracticeItem {
+            Ok(ItemPracticeItem {
                 package_id: query.package_id.clone(),
                 package_revision: revision.clone(),
                 item_id: item_id?,
-                capabilities: vec![query.capability.clone()],
+                abilities: vec![query.ability.clone()],
                 source: None,
             })
         })
@@ -83,31 +83,31 @@ pub(crate) fn candidates(
 pub(crate) fn validate(
     db: &Connection,
     query: &WordSyncQuery,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
 ) -> Result<(), StorageError> {
     if items.is_empty() || items != candidates(db, query)? {
         return Err(StorageError::Invalid(
             "Unmeasured Word Sync scope changed; prepare it again".into(),
         ));
     }
-    review_target_practice::validate(db, items, &[])
+    review_item_practice::validate(db, items, &[])
 }
 
 pub(crate) fn admit(
     db: &Connection,
     query: &WordSyncQuery,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
     validate(db, query, items)?;
-    review_target_practice::admit(db, items, &[], admissions)
+    review_item_practice::admit(db, items, &[], admissions)
 }
 
 impl ProfileStore {
     pub fn word_sync_candidates(
         &self,
         query: &WordSyncQuery,
-    ) -> Result<Vec<TargetPracticeItem>, StorageError> {
+    ) -> Result<Vec<ItemPracticeItem>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let items = candidates(&tx, query)?;
         tx.commit()?;
@@ -117,7 +117,7 @@ impl ProfileStore {
     pub fn validate_word_sync(
         &self,
         query: &WordSyncQuery,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         validate(&tx, query, items)?;

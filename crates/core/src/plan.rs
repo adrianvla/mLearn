@@ -1,6 +1,6 @@
 //! A learner's Plan scope over a package outcome and the evidence reports read for it:
 //! coverage, what cannot be concluded, and assessment draws and results.
-use crate::{AssessmentFeedback, AssessmentGrading, OutcomeProvenance, ReviewSessionId, TargetPracticeItem};
+use crate::{AssessmentFeedback, AssessmentGrading, OutcomeProvenance, ReviewSessionId, ItemPracticeItem};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -110,7 +110,7 @@ record!(CoverageCounts {
 record!(RequirementCoverage {
     requirement: String,
     label: String,
-    capability: String,
+    ability: String,
     counts: CoverageCounts,
     unavailable_groups: Vec<String>
 });
@@ -169,7 +169,7 @@ record!(AssessmentQuery {
 // also fixes each item's alternatives, in item order.
 record!(AssessmentDraw {
     section: String,
-    items: Vec<TargetPracticeItem>,
+    items: Vec<ItemPracticeItem>,
     #[serde(default)]
     choices: Vec<crate::ChoiceRequest>
 });
@@ -193,7 +193,7 @@ record!(AssessmentItemResult {
 record!(AssessmentSectionResult {
     section: String,
     label: String,
-    capability: String,
+    ability: String,
     pool: u32,
     minimum_correct: Option<u32>,
     /// Present only where a pass mark exists and the section is finished.

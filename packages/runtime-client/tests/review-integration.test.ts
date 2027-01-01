@@ -34,7 +34,7 @@ test('the runtime client composes prepared Review commands and bounded session r
       }
     },
   });
-  // When a scheduler-led session is prepared, started and subsequently read.
+  // When a Review session is prepared, started and subsequently read.
   const command = client.prepareReviewStart({ kind: 'continuous' });
   const commit = await client.review(command);
   const current = await client.reviewSession(session.id);

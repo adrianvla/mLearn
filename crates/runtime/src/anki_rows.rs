@@ -4,7 +4,9 @@ use crate::{
     exchange_export::Written,
     exchange_source::Issues,
     execution::Failure,
-    imported::layouts::{Kind, Kinds, Layout, Sample, Samples, column_names, lock, spread, stored},
+    imported::layouts::{
+        Kind, Kinds, Layout, Marked, Sample, Samples, column_names, lock, spread,
+    },
     imported::recognize::SAMPLE,
     imported::work::{Files, ImportedRow, PastReview, Worked, Worker},
 };
@@ -59,10 +61,13 @@ fn cells(kind: &AnkiKind, note: &SourceNote) -> Vec<Cell> {
 }
 
 /// Adds the fields of a note to the most markup that each field has, by its place.
-fn note_markup(most: &mut BTreeMap<usize, Markup>, fields: &[String]) {
+fn note_markup(most: &mut BTreeMap<usize, Marked>, kind: &AnkiKind, fields: &[String]) {
     for (at, field) in fields.iter().enumerate() {
-        let most = most.entry(at).or_default();
-        *most = (*most).max(anki_text::markup(field));
+        let markup = anki_text::markup(field);
+        if markup > most.get(&at).map_or(Markup::None, |one| one.markup) {
+            let row = anki_front::cells(kind.fronts(), &kind.look.fields, fields);
+            most.insert(at, Marked { markup, row });
+        }
     }
 }
 
@@ -77,7 +82,7 @@ pub(crate) fn staged(source: &AnkiSource) -> Samples {
         let some = spread(&notes).into_iter();
         let mut markup = BTreeMap::new();
         for note in &notes {
-            note_markup(&mut markup, &note.values);
+            note_markup(&mut markup, &kind, &note.values);
         }
         let one = Sample {
             count: notes.len() as u32,
@@ -96,15 +101,15 @@ pub(crate) fn kept(
     is_read: bool,
 ) -> Result<Samples, Failure> {
     let runtime = lock(runtime)?;
-    let counts = runtime.store.anki_counts().map_err(stored)?;
+    let counts = runtime.store.anki_counts().map_err(Failure::from)?;
     let samples = counts.into_iter().map(|((id, deck), count)| {
         let kind = source.kinds.get(&id).cloned().unwrap_or_default();
         let some = runtime.store.anki_sample(id, deck, SAMPLE as u32);
-        let some = some.map_err(stored)?;
+        let some = some.map_err(Failure::from)?;
         let mut found = BTreeMap::new();
         if is_read {
-            let look = |fields: &[String]| note_markup(&mut found, fields);
-            runtime.store.anki_fields(id, deck, look).map_err(stored)?;
+            let look = |fields: &[String]| note_markup(&mut found, &kind, fields);
+            runtime.store.anki_fields(id, deck, look).map_err(Failure::from)?;
         }
         let one = Sample {
             count,
@@ -167,7 +172,7 @@ impl<'a> NoteRows<'a> {
             return Ok(None);
         }
         let link = lock(self.runtime)?.store.exchange_link(origin);
-        if link.map_err(stored)?.is_some() {
+        if link.map_err(Failure::from)?.is_some() {
             return Ok(None);
         }
         let written = match self.written.get() {
@@ -226,7 +231,7 @@ impl<'a> NoteRows<'a> {
             let mark = layout.mark(&known, worker.readers)?;
             let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
             let store = &mut lock(self.runtime)?.store;
-            store.anki_worked(&ids, &mark).map_err(stored)?;
+            store.anki_worked(&ids, &mark).map_err(Failure::from)?;
         }
         Ok(worked)
     }

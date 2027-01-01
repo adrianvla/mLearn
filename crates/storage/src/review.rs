@@ -84,14 +84,17 @@ impl ProfileStore {
                     "Review asks what was chosen for it".into(),
                 ));
             }
-            ReviewMode::AuthoredPractice {
+            ReviewMode::MaterialPractice {
                 material_id,
                 material_revision,
                 package_revision,
                 fingerprint,
             } => {
                 let material = review_admission::practice_material(&tx, material_id)?;
-                let probes: Vec<_> = admissions.iter().map(|value| value.probe.clone()).collect();
+                let questions: Vec<_> = admissions
+                    .iter()
+                    .map(|value| value.question.clone())
+                    .collect();
                 if material.revision != *material_revision
                     || admissions.is_empty()
                     || admissions.len() > 8
@@ -103,22 +106,22 @@ impl ProfileStore {
                             || value.source != material.content.source
                             || value.task.is_some()
                     })
-                    || mlearn_core::authored_probe_fingerprint(&probes)
+                    || mlearn_core::questions_fingerprint(&questions)
                         .map_err(|error| StorageError::Invalid(error.to_string()))?
                         != *fingerprint
                 {
                     return Err(StorageError::Invalid(
-                        "Authored probe preview changed; preview again".into(),
+                        "Authored question preview changed; preview again".into(),
                     ));
                 }
                 admissions.len() as u32
             }
             ReviewMode::Practice { items } => {
                 review_admission::practice_items(items)?;
-                // Package admission supplies at most eight compatible probes per Material.
+                // Package admission supplies at most eight compatible questions per Material.
                 if admissions.len() > items.len() * 8 {
                     return Err(StorageError::Invalid(
-                        "Word Practice probe bound exceeded".into(),
+                        "Word Practice question bound exceeded".into(),
                     ));
                 }
                 for item in items {
@@ -160,14 +163,12 @@ impl ProfileStore {
                 u32::try_from(admissions.len())
                     .map_err(|error| StorageError::Invalid(error.to_string()))?
             }
-            ReviewMode::TargetPractice { items, scaffolds } => {
-                crate::review_target_practice::admit(
-                    &tx,
-                    items,
-                    scaffolds.as_deref().unwrap_or_default(),
-                    admissions,
-                )?
-            }
+            ReviewMode::ItemPractice { items, scaffolds } => crate::review_item_practice::admit(
+                &tx,
+                items,
+                scaffolds.as_deref().unwrap_or_default(),
+                admissions,
+            )?,
             ReviewMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::admit_start(&tx, &start.mode, admissions)?
             }

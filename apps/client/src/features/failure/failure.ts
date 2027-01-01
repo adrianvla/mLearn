@@ -1,24 +1,99 @@
-import { RuntimeError } from '@mlearn/runtime-client';
-import { text, type Said } from '@mlearn/texts';
+import { failureOf, RuntimeError } from '@mlearn/runtime-client';
+import type { Failure as Why, FileProblem, Reach, Setup } from '@mlearn/contracts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 
 export interface Failure {
   readonly message: Said;
-  readonly detail: string | null;
+  readonly detail: Said | null;
+  /** What the runtime said about it, for a screen that offers a way out. */
+  readonly why?: Why | null;
 }
 
-const busy = text('failure.busy');
+/** What is said about a service that cannot be reached, or nothing where the screen knows better. */
+export function unreachable({ service, why }: Pick<Why & { kind: 'unreachable' }, 'service' | 'why'>): Phrase | null {
+  switch (service) {
+    case 'anki': return ankiUnreachable(why);
+    case 'provider': case 'watch_together': case 'voice': return null;
+  }
+}
+function ankiUnreachable(why: Reach): Phrase {
+  switch (why) {
+    case 'no_address': return text('anki.needsAddress');
+    case 'this_device': return text('anki.ownAddress');
+    case 'refuses': return text('anki.refused');
+    case 'silent': case 'not_here': case 'too_fast': return text('anki.notRunning');
+  }
+}
+function needed(what: Setup): Phrase | null {
+  switch (what) {
+    case 'anki_target': return text('anki.unconfigured');
+    case 'anki_notes': return text('anki.typeUnknown');
+    case 'language': return text('failure.noLanguage');
+    case 'voice': return null;
+  }
+}
+function refusedFile(why: FileProblem): Phrase | null {
+  switch (why) {
+    case 'unknown_kind': return text('source.unknownFile');
+    case 'unreadable': return text('file.unreadable');
+    case 'not_text': return text('file.notText');
+    case 'no_lines': return text('file.noLines');
+    case 'not_importable': return text('exchange.rejected');
+    case 'newer_anki': return text('exchange.newerAnki');
+    case 'damaged': return text('backup.damaged');
+    case 'older': return text('backup.older');
+    case 'newer': return text('backup.newer');
+    case 'no_backup': return text('backup.notABackup');
+    case 'no_place': return text('file.noPlace');
+    case 'unheard': return text('file.unheard');
+  }
+}
 
 /**
- * Maps a runtime/host rejection to the caller's plain sentence. Platform and runtime wording is
- * implementation detail: it is kept for the Details disclosure and never becomes the message.
+ * What a kind of failure says by itself: what happened and what to do. Nothing where only the screen knows what was
+ * tried; then its own sentence stands. A new kind has to answer here.
+ */
+function describe(why: Why): Phrase | null {
+  switch (why.kind) {
+    case 'busy': return text('failure.busy');
+    case 'changed': return why.what === 'file' ? text('exchange.fileChanged') : null;
+    case 'needs_setup': return needed(why.what);
+    case 'unreachable': return unreachable(why);
+    case 'refused': return refusedFile(why.why);
+    case 'too_large': return text('file.tooLarge', { megabytes: why.megabytes });
+    case 'too_many': return text('file.tooMany', { most: why.most });
+    case 'no_space': return text('failure.noSpace');
+    case 'no_permission': return text('failure.noPermission');
+    case 'cancelled': case 'missing': case 'source_missing': case 'not_ready': case 'too_much': case 'bug': return null;
+  }
+}
+
+/** What to do about it, where only the screen can say what happened. It stands after the sentence of the screen. */
+function advice(why: Why): Phrase | null {
+  switch (why.kind) {
+    case 'source_missing': return why.part === 'original' ? text('failure.openFileAgain') : null;
+    case 'not_ready': return text('failure.stillPreparing');
+    case 'too_much': return why.what === 'message' ? text('failure.chooseLess') : null;
+    // The screens that look for a line, a package or others to watch with say themselves what to do.
+    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'no_space':
+    case 'no_permission': case 'refused': case 'bug': return null;
+  }
+}
+const explained = (why: Why, tried: Said): Said => {
+  const next = advice(why);
+  return describe(why) ?? (next ? text('failure.withAdvice', { tried, next }) : tried);
+};
+
+/**
+ * What a screen says about a call that did not work. The runtime tells a kind and never a sentence; where the kind says
+ * nothing by itself, `message` does. Of our own mistakes only the number is shown, under which the log has the rest.
  */
 export function failure(error: unknown, message: Said): Failure {
+  const why = failureOf(error);
+  if (why) return { message: explained(why, message), detail: why.kind === 'bug' ? text('failure.number', { number: why.number }) : null, why };
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
   const code = error instanceof RuntimeError ? error.code : null;
-  return {
-    message: code === 'busy' ? busy : message,
-    detail: raw ? (code ? `${code}: ${raw}` : raw) : null,
-  };
+  return { message: code === 'busy' ? text('failure.busy') : message, detail: raw ? (code ? `${code}: ${raw}` : raw) : null };
 }
 
 export function cancelled(error: unknown): boolean {

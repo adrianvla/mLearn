@@ -75,7 +75,7 @@ impl ProfileStore {
         Ok(())
     }
 
-    /// No language execution, Knowledge mutation or scheduler admission occurs here.
+    /// No language execution, Knowledge mutation or question for Review happens here.
     pub fn save_inline_level_scale(
         &mut self,
         scale: Option<&str>,

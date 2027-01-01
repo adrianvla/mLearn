@@ -63,17 +63,17 @@ function bundleKnowledgeScreen() {
                     { id: 'unit-v9', label: 'Script units', color: null, attribution: 'Fixture' },
                     { id: 'entry-v4', label: 'Lexical entries', color: null, attribution: 'Fixture' },
                   ];
-                  const capability = { id: 'decode-v3', label: 'Decode' };
-                  // A package capability no fixture target supports.
+                  const ability = { id: 'decode-v3', label: 'Decode' };
+                  // A package ability no fixture target supports.
                   const unsupported = { id: 'listen-v2', label: 'Listen' };
                   const description = { language: 'fixture', label: 'Fixture', channels: [], kinds: [], situations: [],
-                    abilities: [capability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
-                    attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
+                    abilities: [ability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
+                    attribution: 'Fixture', catalog: { kinds, abilities: [ability], scopes: [], levels: [] } };
                   const row = (id, title, kind, supported) => ({
-                    kind: 'target', target: { kind, summary: {
+                    kind: 'item', item: { kind, summary: {
                       itemId: id, title, sound: null, reading: null, summary: id,
                       presentation: null,
-                    }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
+                    }, main: supported ? { [ability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
                     knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],
                     materialCount: 0,
                   });
@@ -86,7 +86,7 @@ function bundleKnowledgeScreen() {
                   window.requests = [];
                   window.reviews = [];
                   function kindOf(filter) {
-                    if (filter.kind === 'entity_kind') return filter.id;
+                    if (filter.kind === 'item_kind') return filter.id;
                     if (filter.kind === 'all') return filter.filters.map(kindOf).find(Boolean);
                     return null;
                   }
@@ -101,7 +101,7 @@ function bundleKnowledgeScreen() {
                     prepareReviewStart: mode => ({ commandId: 'practice-' + window.reviews.length, mode }),
                     review: async command => {
                       window.reviews.push(command);
-                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested capability');
+                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested ability');
                     },
                     collection: async query => {
                       window.requests.push(query);
@@ -113,7 +113,7 @@ function bundleKnowledgeScreen() {
                         });
                       }
                       const kind = kindOf(query.filter);
-                      const matches = rows.filter(row => !kind || row.target.kind === kind);
+                      const matches = rows.filter(row => !kind || row.item.kind === kind);
                       return { state: 'ready', page: {
                         items: query.after ? matches.slice(2) : matches.slice(0, 2),
                         count: matches.length, next: query.after || matches.length <= 2 ? null : 'opaque-cursor', previous: null,
@@ -241,14 +241,14 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       page.on('pageerror', error => errors.push(error.message));
       await page.setContent('<div id="root"></div>');
       await page.addScriptTag({ content: bundle.outputFiles[0].text });
-      await expect(page.getByTestId('knowledge-target-opaque-a')).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-a')).toBeVisible();
 
       // When selecting the package-declared kind, both the server request and
       // frozen-selection query must include it alongside the existing filter.
       await page.getByRole('button', { name: 'Fixture compound filter' }).click();
       await page.getByLabel('Kind').selectOption('unit-v9');
       await expect(page.getByLabel('Kind')).toHaveValue('unit-v9');
-      await expect(page.getByTestId('knowledge-target-opaque-b')).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-b')).toBeVisible();
       const scoped = await page.evaluate<{
         request: CollectionQuery;
         selection: { query: CollectionQuery; items: CollectionItemId[] };
@@ -259,7 +259,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
         kind: 'all', filters: [
           { kind: 'text', text: '' },
           { kind: 'any', filters: [{ kind: 'material', state: 'saved' }, { kind: 'source', sourceId: 'source-7' }] },
-          { kind: 'entity_kind', id: 'unit-v9' },
+          { kind: 'item_kind', id: 'unit-v9' },
         ],
       });
       assert.deepEqual(scoped.selection.query, { ...scoped.request, after: null });
@@ -274,12 +274,12 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await page.getByLabel('Knowledge layout').selectOption('grid');
       await expect(page.getByRole('button', { name: 'Select 木', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId('selected-count')).toHaveText('1');
-      await expect(page.getByTestId('knowledge-target-opaque-a').getByText('opaque-a', { exact: true })).toHaveCount(0);
+      await expect(page.getByTestId('knowledge-item-opaque-a').getByText('opaque-a', { exact: true })).toHaveCount(0);
       assert.equal(await page.evaluate('window.requests.length'), reads);
-      assert.equal(await page.getByTestId('knowledge-target-opaque-c').count(), 0);
+      assert.equal(await page.getByTestId('knowledge-item-opaque-c').count(), 0);
 
       // Then metadata-only entries remain inspectable, with no invented state,
-      // rewritten target, source anchor or capability promoted from the package.
+      // rewritten target, source anchor or ability promoted from the package.
       const metadata = page.getByRole('button', { name: '𠮷', exact: true });
       await expect(metadata).toHaveAttribute('data-status', 'unavailable');
       await metadata.click();
@@ -295,17 +295,17 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await expect(metadata).toBeFocused();
       await page.getByLabel('Knowledge layout').selectOption('list');
       await expect(page.getByTestId('selected-count')).toHaveText('1');
-      await expect(page.getByTestId('knowledge-target-opaque-a').getByText('opaque-a', { exact: true })).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-a').getByText('opaque-a', { exact: true })).toBeVisible();
 
       // Native cursors are used unchanged, and changing kind returns to page one
       // rather than locally filtering the previous page or reusing its cursor.
       await page.getByRole('button', { name: 'Next page', exact: true }).click();
-      await expect(page.getByTestId('knowledge-target-opaque-c')).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-c')).toBeVisible();
       assert.equal(await page.evaluate('window.requests.at(-1).after'), 'opaque-cursor');
       await page.getByLabel('Kind').selectOption('entry-v4');
-      await expect(page.getByTestId('knowledge-target-opaque-d')).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-d')).toBeVisible();
       assert.equal(await page.evaluate('window.requests.at(-1).after'), null);
-      assert.equal(await page.getByTestId('knowledge-target-opaque-c').count(), 0);
+      assert.equal(await page.getByTestId('knowledge-item-opaque-c').count(), 0);
       assert.deepEqual(errors, []);
 
       // When a kind-scoped request is held and then fails, metadata controls
@@ -324,7 +324,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       }
       await expectFailure(page, 'Your Knowledge list couldn’t be loaded.', 'Collection fixture unavailable');
       await page.getByLabel('Kind').selectOption('');
-      await expect(page.getByTestId('knowledge-target-opaque-a')).toBeVisible();
+      await expect(page.getByTestId('knowledge-item-opaque-a')).toBeVisible();
       await expect(page.getByLabel('Kind')).toHaveValue('');
     } finally {
       await browser.close();
@@ -340,7 +340,7 @@ test('selecting an entry keeps the list in place', { timeout: 30_000 }, async ()
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     await page.getByRole('button', { name: 'Selection', exact: true }).click();
-    const row = page.getByTestId('knowledge-target-opaque-b');
+    const row = page.getByTestId('knowledge-item-opaque-b');
     await expect(row).toBeVisible();
     const before = (await row.boundingBox())?.y;
     // When the first entry is selected, nothing is inserted above the list.
@@ -366,8 +366,8 @@ test('selected Practice offers only what the selected targets support, and a rej
       await page.getByRole('button', { name: 'Selection', exact: true }).click();
       await page.getByRole('button', { name: 'Select 木', exact: true }).click();
 
-      // Given a selected target that supports only one package capability, the
-      // Practice choice must not offer the capability it cannot be practised in.
+      // Given a selected target that supports only one package ability, the
+      // Practice choice must not offer the ability it cannot be practised in.
       const choice = page.getByLabel(PRACTICE_CHOICE, { exact: true });
       await expect(choice).toBeEnabled();
       const offered = await choice.locator('option').evaluateAll(options =>

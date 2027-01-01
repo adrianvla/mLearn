@@ -4,7 +4,7 @@ use crate::{
     execution::{Cancellation, Failure},
     source_file,
 };
-use mlearn_core::*;
+use mlearn_core::{Failure as Told, *};
 use std::path::Path;
 
 impl Runtime {
@@ -35,11 +35,7 @@ impl Runtime {
         Ok(source)
     }
     pub(super) fn document_record(&self, id: &str) -> Result<DocumentRecord, Failure> {
-        let source = self
-            .store
-            .document(id)
-            .map_err(|error| Failure::Operation(error.to_string()))?
-            .ok_or_else(|| Failure::Operation("Document source is unavailable".into()))?;
+        let source = self.store.document(id)?.ok_or(Told::NO_SOURCE)?;
         self.resolve_document_record(source)
     }
     pub(super) fn document_window(
@@ -47,10 +43,7 @@ impl Runtime {
         id: &str,
         position: Option<&DocumentPosition>,
     ) -> Result<DocumentWindow, Failure> {
-        let mut window = self
-            .store
-            .document_window(id, position)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
+        let mut window = self.store.document_window(id, position)?;
         window.source = self.resolve_document_record(window.source)?;
         Ok(window)
     }
@@ -69,7 +62,7 @@ impl Runtime {
                     cancellation.epoch,
                 )? != source.content_revision
                 {
-                    return Err(Failure::Operation("Document bytes changed; open them as a new source. Saved progress is preserved.".into()));
+                    return Err(Told::NO_SOURCE.into());
                 }
                 Ok(Response::Document {
                     window: self.document_window(&source_id, source.position.as_ref())?,
@@ -78,8 +71,7 @@ impl Runtime {
             Request::RecentDocuments => {
                 let sources = self
                     .store
-                    .recent_documents()
-                    .map_err(|error| Failure::Operation(error.to_string()))?
+                    .recent_documents()?
                     .into_iter()
                     .map(|source| self.resolve_document_record(source))
                     .collect::<Result<Vec<_>, _>>()?;
@@ -98,16 +90,12 @@ impl Runtime {
             } => {
                 let mut window = self
                     .store
-                    .document_passages(&source_id, &position, before)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                    .document_passages(&source_id, &position, before)?;
                 window.source = self.resolve_document_record(window.source)?;
                 Ok(Response::Document { window })
             }
             Request::DocumentContents { source_id, after } => Ok(Response::DocumentContents {
-                page: self
-                    .store
-                    .document_contents(&source_id, after)
-                    .map_err(|error| Failure::Operation(error.to_string()))?,
+                page: self.store.document_contents(&source_id, after)?,
             }),
             Request::SearchDocument { query } => {
                 let page = self.store.search_document(&query).map_err(|error| {
@@ -117,10 +105,7 @@ impl Runtime {
                 Ok(Response::DocumentSearch { page })
             }
             Request::CheckpointDocument { checkpoint } => {
-                let source = self
-                    .store
-                    .checkpoint_document(&checkpoint)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                let source = self.store.checkpoint_document(&checkpoint)?;
                 Ok(Response::Document {
                     window: self.document_window(&source.id, source.position.as_ref())?,
                 })
@@ -132,8 +117,7 @@ impl Runtime {
                 let source = self.document_record(&source_id)?;
                 let mut location = self
                     .store
-                    .document_resource(&source_id, &resource_id)
-                    .map_err(|error| Failure::Operation(error.to_string()))?
+                    .document_resource(&source_id, &resource_id)?
                     .ok_or_else(|| Failure::Operation("Document image is unavailable".into()))?;
                 if location.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES {
                     return Err(Failure::Operation("Document image is too large".into()));

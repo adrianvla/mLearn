@@ -558,10 +558,12 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let original = saved(store.create_material(&capture("already-saved")).unwrap());
     let metadata = CollectionDescription {
-        word_sync_capabilities: None,
-        capabilities: vec![Capability {
+        word_sync_abilities: None,
+        abilities: vec![package::Ability {
             id: "example.language:meaning".into(),
             label: "Meaning".into(),
+            kind: "meaning".into(),
+            end: history::End::parse("end").unwrap(),
         }],
         kinds: vec![LinguisticLabel {
             id: "example.language:lexeme".into(),
@@ -574,17 +576,17 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
         outcomes: None,
     };
     store
-        .begin_collection_catalog("example.language", "package-v1", &metadata, 1)
+        .begin_item_list("example.language", "package-v1", &metadata, 1)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             "example.language",
             "package-v1",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
-                items: vec![CollectionTarget {
+                items: vec![ListedItem {
                     unasked: vec![],
                     summary: ItemSummary {
                         item_id: "target-one".into(),

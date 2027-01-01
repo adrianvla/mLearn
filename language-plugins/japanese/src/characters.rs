@@ -214,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn japanese_source_associations_exclude_foreign_readings_and_audio_capabilities() {
+    fn japanese_source_associations_exclude_foreign_readings_and_audio_abilities() {
         // Given source-owned Japanese associations and separately tagged foreign facts.
         let lookup = |key: &str| Ok((key == "character/6a4b").then(source));
         // When inspecting the canonical character rather than a dictionary word.
@@ -234,7 +234,7 @@ mod tests {
         });
         // When the Inspector opens its separate canonical source identity.
         let (facts, _) = links("kanjidic:20000", &|_| Ok(Some(source.clone()))).unwrap();
-        // Then absence stays unavailable, not an invented reading or word capability.
+        // Then absence stays unavailable, not an invented reading or word ability.
         assert_eq!(facts.literal, "𠀀");
         assert!(facts.readings.is_empty() && facts.meanings.is_empty());
     }

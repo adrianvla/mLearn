@@ -9,7 +9,7 @@ import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
 const encounter = {
   id: 'encounter-1', workId: 'work-1', materialId: 'material-1', materialRevision: 1,
   packageId: 'package', packageVersion: '1', packageRevision: 'revision',
-  probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '勇気',
+  questionId: 'written', questionContractVersion: 1, direction: 'written', cue: '勇気',
   answer: null, source: null, requiredMedia: null, givenAway: [], correction: false,
   parts: [
     { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'courage/reading>sound', ability: null },
@@ -90,7 +90,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       value.encounter = suspended; value.canUndo = true;
       value.state = value.total === value.completed && !suspended ? 'complete' : 'active';
     };
-    const failure = (message: string) => JSON.stringify({ type: 'error', code: 'unavailable', message });
+    const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
     Object.assign(window, {
       isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __reviewTest: state,
       // Home installs host drag listeners; this fixture supplies no drag events.
@@ -118,13 +118,13 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           if (request.type === 'material') {
             if (window.__holdLookup && state.commands.some(command => command.kind === 'reveal'))
               await new Promise<void>(resolve => { state.settleLookup = resolve; });
-            return failure('Material unavailable');
+            return failure();
           }
-          if (request.type !== 'review') return failure(`Unexpected Review request: ${request.type}`);
+          if (request.type !== 'review') throw new Error(`Unexpected Review request: ${request.type}`);
           const command: ReviewCommand = request.command;
           state.commands.push(command);
           if (state.hold) await new Promise<void>(resolve => { state.release = resolve; });
-          if (state.fail) { state.fail = false; return failure('Review write unavailable'); }
+          if (state.fail) { state.fail = false; return failure(); }
           const identity = command.kind === 'start' ? command.start : command.mutation;
           const receipt = receipts.get(identity.commandId);
           if (!receipt) {
@@ -136,9 +136,9 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
             };
             else {
               const value = state.session;
-              if (!value || value.revision !== command.mutation.expectedRevision) return failure('Stale Review revision');
+              if (!value || value.revision !== command.mutation.expectedRevision) return failure();
               if (value.state === 'paused' && command.kind !== 'pause' && command.kind !== 'resume')
-                return failure('Resume Review before changing it');
+                return failure();
               value.revision++;
               if (command.kind === 'reveal' && value.encounter) {
                 value.encounter.answer = state.answer; value.encounter.conditions.revealed = true;
@@ -164,7 +164,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 const shown = value.encounter;
                 const index = (shown?.correction ? answered.findIndex(item => item.id === shown.id) : answered.length) - 1;
                 const earlier = answered[index];
-                if (!earlier) return failure('No earlier Review response');
+                if (!earlier) return failure();
                 if (!shown?.correction) suspended = shown;
                 value.encounter = { ...earlier, correction: true }; value.state = 'active'; value.canUndo = index > 0;
               }
@@ -174,7 +174,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 resume(value);
               }
             }
-            if (!state.session) return failure('Missing fixture session');
+            if (!state.session) return failure();
             receipts.set(identity.commandId, { revision: state.session.revision });
             sessionStorage.setItem('review-fixture', JSON.stringify(state.session));
           }
@@ -487,7 +487,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   // JSON drops the undefined Material identity, leaving a target subject.
   const item = { ...encounter, materialId: undefined, materialRevision: undefined };
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
-    id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
+    id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', abilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
     encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
@@ -526,7 +526,7 @@ test('Reveal is durable, and text, IME, selection, modal and held keys retain in
   expect(await submitCount(page)).toBe(0);
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');
-  // The rating's capability line must follow the accepted theme just like other muted content.
+  // The rating's ability line must follow the accepted theme just like other muted content.
   // This protects the asynchronous light-to-dark startup subscription boundary.
   const muted = await page.getByText('0 reviewed', { exact: true }).evaluate(node => getComputedStyle(node).color);
   await expect(page.getByText('Reading · Meaning · Pitch', { exact: true })).toHaveCSS('color', muted);

@@ -189,7 +189,7 @@ impl Runtime {
     /// does not hold up the others.
     pub(super) fn save_kept_meetings(&mut self) -> Result<(), Failure> {
         let kept = self.store.kept_meetings();
-        let kept = kept.map_err(|error| Failure::Operation(error.to_string()))?;
+        let kept = kept?;
         let mut refused = Ok(());
         for meeting in &kept {
             refused = refused.and(self.meet(meeting));
@@ -247,7 +247,7 @@ impl Runtime {
             })
         };
         let saved = self.store.record_event(&id, at, &meant, make);
-        saved.map_err(|error| Failure::Operation(error.to_string()))?;
+        saved?;
         Ok(())
     }
 }
@@ -349,7 +349,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 3,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 4,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});

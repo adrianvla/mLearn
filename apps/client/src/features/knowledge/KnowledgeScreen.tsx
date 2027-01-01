@@ -13,7 +13,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { follow, RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
-import { around, lookUpScene, reads, useMeetings } from '../meeting';
+import { around, lookUpMetText, reads, useMeetings } from '../meeting';
 import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, openingLanguage, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
@@ -52,7 +52,7 @@ export function KnowledgeScreen() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<CollectionSort>('default');
-  const [entityKind, setEntityKind] = useState('');
+  const [itemKind, setItemKind] = useState('');
   const [layout, setLayout] = useState<'list' | 'grid'>('list');
   const [viewOptions, setViewOptions] = useState(false);
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
@@ -66,7 +66,7 @@ export function KnowledgeScreen() {
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const meetings = useMeetings(host.available ? host.client : null);
   const writing = useDrawnWriting(useLanguageLook(packageId).writing);
-  const [practiceCapability, setPracticeCapability] = useState('');
+  const [practiceAbility, setPracticeAbility] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);
   const practiceCommand = useRef<ReviewCommand | null>(null);
@@ -79,29 +79,29 @@ export function KnowledgeScreen() {
   const heading = useRef<NativeText>(null);
   const inspectionChanged = useRef(false);
   const loadedQuery = useRef('');
-  const queryKey = JSON.stringify([packageId, query, filter, entityKind, sort, after]);
+  const queryKey = JSON.stringify([packageId, query, filter, itemKind, sort, after]);
   useEffect(() => {
     if (appliedRoutePackage.current === params.packageId) return;
     appliedRoutePackage.current = params.packageId;
     if (typeof params.packageId !== 'string' || params.packageId === packageId) return;
-    setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind('');
+    setAfter(null); setFilter({ kind: 'all', filters: [] }); setItemKind('');
     setPackageId(params.packageId);
   }, [params.packageId, packageId]);
   // Without a choice made here, the screen follows the language being learned, and filters belong to a language.
   useEffect(() => {
     if (chosen) return;
-    setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind('');
+    setAfter(null); setFilter({ kind: 'all', filters: [] }); setItemKind('');
   }, [opening, chosen]);
   const collectionQuery = useMemo<CollectionQuery>(() => ({
     packageId, list: 'knowledge', filter: { kind: 'all', filters: [
       { kind: 'text', text: query }, filter,
-      ...(entityKind ? [{ kind: 'entity_kind' as const, id: entityKind }] : []),
+      ...(itemKind ? [{ kind: 'item_kind' as const, id: itemKind }] : []),
     ] }, sort, after: null,
-  }), [packageId, query, filter, entityKind, sort]);
+  }), [packageId, query, filter, itemKind, sort]);
   const currentResult = loadedQuery.current === queryKey ? result : null;
   const page = currentResult?.state === 'ready' ? currentResult.page : null;
-  const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'target'
-    ? [{ kind: 'item' as const, itemId: item.target.summary.itemId }] : []) ?? [], [page]);
+  const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'item'
+    ? [{ kind: 'item' as const, itemId: item.item.summary.itemId }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
   const bulk = useCollectionBulkActions({ client: host.available ? host.client : null, selection: selection.selection,
     blocked: selection.blocked, onChanged: () => { setAfter(null); setReload(value => value + 1); } });
@@ -147,8 +147,8 @@ export function KnowledgeScreen() {
       .finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, [host, packageId, collectionQuery, after, queryKey, reload]));
-  useEffect(() => { setInspection(null); }, [packageId, query, filter, entityKind, sort, after]);
-  useEffect(() => { setPracticeCapability(''); }, [packageId]);
+  useEffect(() => { setInspection(null); }, [packageId, query, filter, itemKind, sort, after]);
+  useEffect(() => { setPracticeAbility(''); }, [packageId]);
   async function practice() {
     if (!host.available || !owner.current || practiceFlight.current) return;
     const scope = owner.current;
@@ -159,7 +159,7 @@ export function KnowledgeScreen() {
         const selected = selection.selection;
         if (!selected || selected.itemCount === 0 || selected.materialCount !== 0 || !practiceChoice) return;
         command = host.client.prepareReviewStart({
-          kind: 'collection_practice', selectionId: selected.id, capabilities: [practiceChoice],
+          kind: 'collection_practice', selectionId: selected.id, abilities: [practiceChoice],
         });
         practiceCommand.current = command;
       }
@@ -189,7 +189,7 @@ export function KnowledgeScreen() {
     setPreparation({ command, phase: 'preparing', processed: 0, total: null, message: null });
     setError(null);
     try {
-      const status = await host.client.prepareCollectionCatalog(command);
+      const status = await host.client.prepareItemList(command);
       finished.current = command.commandId;
       if (scope && owner.current === scope) {
         setPreparation(status);
@@ -215,16 +215,16 @@ export function KnowledgeScreen() {
   }
   // Levels are package data; a package without them gets no empty Level column.
   const showLevels = !!description?.catalog?.levels.length;
-  const narrowed = query !== '' || entityKind !== '' || !(filter.kind === 'all' && filter.filters.length === 0);
+  const narrowed = query !== '' || itemKind !== '' || !(filter.kind === 'all' && filter.filters.length === 0);
   function clearSearch() {
-    setSearch(''); setQuery(''); setEntityKind(''); setFilter({ kind: 'all', filters: [] }); setAfter(null);
+    setSearch(''); setQuery(''); setItemKind(''); setFilter({ kind: 'all', filters: [] }); setAfter(null);
   }
-  // Practice offers only what every selected target on this page supports; the runtime owns the final check.
-  const selectedTargets = page?.items.flatMap(item => item.kind === 'target'
-    && selection.selected({ kind: 'item', itemId: item.target.summary.itemId }) ? [item.target] : []) ?? [];
-  const practiceOptions = description?.abilities.filter(capability =>
-    selectedTargets.every(target => !!target.main[capability.id])) ?? [];
-  const practiceChoice = practiceOptions.some(option => option.id === practiceCapability) ? practiceCapability : '';
+  // Practice offers only what every selected item on this page supports; the runtime owns the final check.
+  const selectedItems = page?.items.flatMap(item => item.kind === 'item'
+    && selection.selected({ kind: 'item', itemId: item.item.summary.itemId }) ? [item.item] : []) ?? [];
+  const practiceOptions = description?.abilities.filter(ability =>
+    selectedItems.every(entry => !!entry.main[ability.id])) ?? [];
+  const practiceChoice = practiceOptions.some(option => option.id === practiceAbility) ? practiceAbility : '';
   const activePreparation = preparation?.phase === 'preparing' || preparation?.phase === 'cancelling';
   // Preparation runs as one long native command. One that this screen did not start (after a reload or remount) is
   // followed to its end as well.
@@ -254,7 +254,7 @@ export function KnowledgeScreen() {
     onValueChange={value => {
       setEveryLanguage(value === '*');
       if (value === '*' || value === packageId) return;
-      setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
+      setAfter(null); setFilter({ kind: 'all', filters: [] }); setItemKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
   const place = useActivityHeader({ active: 'knowledge', packageId });
@@ -268,10 +268,10 @@ export function KnowledgeScreen() {
   const practiceControls = <View style={styles.practice(compact)}>
     <View style={styles.practiceChoice(compact)}><Select label={text('practice.title')} value={practiceChoice} disabled={practicePending || !selectedItemCount || !practiceOptions.length}
       options={[{ value: '', label: practiceOptions.length ? text('practice.choose') : text('practice.nothing') },
-        ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
+        ...practiceOptions.map(ability => ({ value: ability.id, label: ability.label }))]}
       onValueChange={value => {
         // A new choice replaces a failed start; Retry only ever resends the choice shown.
-        practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
+        practiceCommand.current = null; setPracticeError(null); setPracticeAbility(value);
       }} /></View>
     <Button label={text('practice.selected')} size="compact"
       accessibilityHint={!selectedItemCount ? text('practice.needsWords') : !practiceChoice ? text('practice.needsChoice') : undefined}
@@ -296,10 +296,10 @@ export function KnowledgeScreen() {
         const selected = option.find(item => item === value);
         if (selected) { setAfter(null); setSort(selected); }
       }} />
-      {description?.catalog?.kinds.length ? <Select label={text('knowledge.kind')} value={entityKind}
+      {description?.catalog?.kinds.length ? <Select label={text('knowledge.kind')} value={itemKind}
         size="compact"
         options={[{ value: '', label: text('knowledge.allKinds') }, ...description.catalog.kinds.map(kind => ({ value: kind.id, label: kind.label }))]}
-        onValueChange={value => { setAfter(null); setEntityKind(value); }} /> : null}
+        onValueChange={value => { setAfter(null); setItemKind(value); }} /> : null}
       <Select label={text('knowledge.layout')} value={layout} size="compact" options={[
         { value: 'list', label: text('knowledge.asList') }, { value: 'grid', label: text('knowledge.asGrid') },
       ]} onValueChange={value => { if (value === 'list' || value === 'grid') setLayout(value); }} />
@@ -345,7 +345,7 @@ export function KnowledgeScreen() {
     : progress ? <>{bodyControls}
       {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />
         : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview} onClearSearch={clearSearch}
-          language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
+          language={{ query: collectionQuery, narrowed, abilities: description.abilities }} />
         : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>{text('progress.loading')}</Text></View> : null)}
           {preparationNotice}</>}
     </>
@@ -383,22 +383,22 @@ export function KnowledgeScreen() {
           </View> : null}
           <View style={layout === 'grid' ? styles.grid : undefined}>
           {page.items.map(item => {
-            if (item.kind !== 'target') return null;
-            const target = item.target;
+            if (item.kind !== 'item') return null;
+            const entry = item.item;
             // The first ability the item has, as in the Inspector: a grammar item has none of the usual ones.
-            const link = description?.abilities.map(ability => target.main[ability.id]).find(Boolean);
+            const link = description?.abilities.map(ability => entry.main[ability.id]).find(Boolean);
             const state = item.knowledge.find(value => value.link === link)?.state;
-            return <View key={target.summary.itemId} testID={`knowledge-target-${target.summary.itemId}`}
+            return <View key={entry.summary.itemId} testID={`knowledge-item-${entry.summary.itemId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
-              <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.title} presentation={target.summary.presentation}
+              <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={entry.summary.title} presentation={entry.summary.presentation}
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
                   const listed = layout === 'list';
-                  const word = { sourceForm: target.summary.title, words: [{ item: target.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
-                    ...around({ sound: reads(target.summary) || listed && !!target.summary.sound, meaning: listed && !!target.summary.summary }) };
+                  const word = { sourceForm: entry.summary.title, words: [{ item: entry.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
+                    ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && !!entry.summary.summary }) };
                   setInspection({
-                  ...word, context: '', openedAt: meetings.opened(lookUpScene('knowledge', packageId, writing, word)),
+                  ...word, context: '', openedAt: meetings.opened(lookUpMetText('knowledge', packageId, writing, word)),
                   anchor: { ...anchor, restoreFocus: () => {
                     if (!inspectionChanged.current) { anchor.restoreFocus(); return; }
                     if (Platform.OS === 'web') heading.current?.focus();
@@ -408,18 +408,18 @@ export function KnowledgeScreen() {
                     }
                   } }, packageRevision: page.packageRevision ?? undefined,
                 }); } }} />
-                {layout === 'list' && target.summary.sound && !target.summary.presentation?.readings.length
-                  ? <Text variant="caption" muted writing>{target.summary.sound}</Text> : null}
+                {layout === 'list' && entry.summary.sound && !entry.summary.presentation?.readings.length
+                  ? <Text variant="caption" muted writing>{entry.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
-                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : meaningLine(target.summary.summary)}</Text></View>
-                {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{target.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
+                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{entry.summary.summary === null ? null : meaningLine(entry.summary.summary)}</Text></View>
+                {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{entry.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>
-                {selection.enabled ? <Button label={text('action.select')} accessibilityLabel={text('action.selectWord', { word: target.summary.title })}
+                {selection.enabled ? <Button label={text('action.select')} accessibilityLabel={text('action.selectWord', { word: entry.summary.title })}
                   variant="secondary" size="compact" disabled={!selection.canToggle}
-                  accessibilityState={{ selected: selection.selected({ kind: 'item', itemId: target.summary.itemId }) }}
-                  onPress={() => selection.toggle({ kind: 'item', itemId: target.summary.itemId })} /> : null}
+                  accessibilityState={{ selected: selection.selected({ kind: 'item', itemId: entry.summary.itemId }) }}
+                  onPress={() => selection.toggle({ kind: 'item', itemId: entry.summary.itemId })} /> : null}
                 {layout === 'list' ? <>
                   {link ? (label => label ? <Badge label={label.label} state={label.tone} /> : null)(knowledgeState(state))
                     : <Text variant="caption">—</Text>}

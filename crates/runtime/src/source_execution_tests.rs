@@ -255,7 +255,7 @@ fn source_practice_prepares_unsaved_real_targets_and_rejects_changed_or_forged_s
     assert_eq!(items[0].package_revision, *package_revision);
     assert_eq!(items[0].item_id, asked[0].item_id);
     assert_eq!(items[0].source.as_ref(), Some(&asked[0].source));
-    assert!(!items[0].capabilities.is_empty());
+    assert!(!items[0].abilities.is_empty());
     assert!(
         executor
             .runtime

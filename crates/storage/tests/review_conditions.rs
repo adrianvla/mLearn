@@ -45,8 +45,8 @@ fn removed_material_does_not_retire_admitted_audio_or_source_continuity() {
         material_id: id.clone(),
         material_revision: material.revision.checked_add(1).unwrap(),
     };
-    item.probe.direction = ReviewDirection::Audio;
-    item.probe.required_media = Some(asset.id.clone());
+    item.question.direction = ReviewDirection::Audio;
+    item.question.required_media = Some(asset.id.clone());
     let session = start(
         &mut store,
         "audio-session",
@@ -94,8 +94,8 @@ fn pause_interrupts_only_nonterminal_audio_and_resume_retains_exact_conditions()
         let path = dir.path().join("profile");
         let mut store = ProfileStore::open(&path).unwrap();
         let mut item = admission(&mut store, "audio");
-        item.probe.direction = ReviewDirection::Audio;
-        item.probe.required_media = Some(AuthoredMediaId("audio".into()));
+        item.question.direction = ReviewDirection::Audio;
+        item.question.required_media = Some(AuthoredMediaId("audio".into()));
         let mut session = start(
             &mut store,
             "s",
@@ -165,8 +165,8 @@ fn audio_replay_and_help_never_become_unhelped_assessment() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "audio");
-    item.probe.direction = ReviewDirection::Audio;
-    item.probe.required_media = Some(AuthoredMediaId("audio".into()));
+    item.question.direction = ReviewDirection::Audio;
+    item.question.required_media = Some(AuthoredMediaId("audio".into()));
     let mut session = start(
         &mut store,
         "s",
@@ -226,8 +226,8 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "audio");
-    item.probe.direction = ReviewDirection::Audio;
-    item.probe.required_media = Some(AuthoredMediaId("audio".into()));
+    item.question.direction = ReviewDirection::Audio;
+    item.question.required_media = Some(AuthoredMediaId("audio".into()));
     let session = start(
         &mut store,
         "s",
@@ -263,7 +263,7 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         )
         .unwrap()
         .session;
-    // Then completion is honest about delivery and no untested capability is assessed.
+    // Then completion is honest about delivery and no untested ability is assessed.
     assert_eq!(session.state, ReviewSessionState::Complete);
     assert_eq!(
         ["meaning", "reading"].map(|ability| state(&store, ability)),

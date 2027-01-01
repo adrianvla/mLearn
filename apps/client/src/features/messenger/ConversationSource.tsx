@@ -11,7 +11,7 @@ import { LanguageScope, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { text } from '@mlearn/texts';
 import { Inspector, type Inspection } from '../inspector';
-import { around, lookUpScene, reads, type MeetingRecorder } from '../meeting';
+import { around, lookUpMetText, reads, type MeetingRecorder } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
 
@@ -87,7 +87,7 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
               ...around({ sound: reads(token) }) };
             setInspection({
-              ...word, context: original.message.text, openedAt: meetings.opened(lookUpScene('messenger', batch.packageId, writing, word)),
+              ...word, context: original.message.text, openedAt: meetings.opened(lookUpMetText('messenger', batch.packageId, writing, word)),
               packageRevision: batch.packageRevision, anchor, showContext: true,
             });
           }} />

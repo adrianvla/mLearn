@@ -171,13 +171,13 @@ test('source practice includes unsaved eligible targets at native cue positions 
     },
     async cuePosition(...args) { positions.push(args); return 900; },
     async sourcePractice(packageId, packageRevision, items) {
-      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+      return items.map(item => ({ ...item, packageId, packageRevision, abilities: [`${packageId}:meaning`] }));
     },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
   };
   const command = await prepareSourcePractice(client, candidates, new AbortController().signal);
   assert.equal(command.kind, 'start');
-  assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
+  assert.ok(command.kind === 'start' && command.start.mode.kind === 'item_practice');
   const items = command.start.mode.items;
   assert.deepEqual(items.map(item => item.itemId), ['courage', 'next', 'unsaved']);
   assert.deepEqual(command.start.mode.scaffolds, ['source']);
@@ -201,13 +201,13 @@ test('source practice preserves the Reader image selection and original region p
       item, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
     async sourcePractice(packageId, packageRevision, items) {
-      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+      return items.map(item => ({ ...item, packageId, packageRevision, abilities: [`${packageId}:meaning`] }));
     },
     async cuePosition() { throw new Error('An image must not resolve a video cue.'); },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
   }, [{ key: 'courage', content: { ...emptyMaterial(source.packageId), packageRevision: 'package', itemId: 'courage', source: anchor } }],
   new AbortController().signal);
-  assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
+  assert.ok(command.kind === 'start' && command.start.mode.kind === 'item_practice');
   assert.deepEqual(command.start.mode.items[0].source, { ...anchor, text: '勇気',
     locator: { ...anchor.locator, contextStart: 24, selectionStart: 0, selectionEnd: 6 } });
 });
@@ -256,7 +256,7 @@ test('shared source practice retries the original admission after an uncertain r
               const request = JSON.parse(raw);
               return JSON.stringify({ type: 'source_practice', items: request.items.map(item => ({
                 ...item, packageId: request.packageId, packageRevision: request.packageRevision,
-                capabilities: [request.packageId + ':meaning']
+                abilities: [request.packageId + ':meaning']
               })) });
             },
             cancel: async () => {},

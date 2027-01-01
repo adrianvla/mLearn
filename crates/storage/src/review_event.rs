@@ -100,9 +100,9 @@ fn environment(mode: &ReviewMode) -> Environment {
         ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => Environment::Review,
         ReviewMode::Assessment { .. } => Environment::Assessment,
         ReviewMode::Practice { .. }
-        | ReviewMode::TargetPractice { .. }
+        | ReviewMode::ItemPractice { .. }
         | ReviewMode::CollectionPractice { .. }
-        | ReviewMode::AuthoredPractice { .. } => Environment::Practice,
+        | ReviewMode::MaterialPractice { .. } => Environment::Practice,
         ReviewMode::WordSync { .. } => Environment::WordSync,
     }
 }
@@ -320,17 +320,17 @@ impl Writing<'_> {
         let answer = new_answer_id(self.db, &session.id, encounter)?;
         let rel = releases(&admission);
         // A solution in several writings has no one of its own.
-        let mut all = admission.probe.answer_writing.iter().map(|part| &part.writing);
+        let mut all = admission.question.answer_writing.iter().map(|part| &part.writing);
         let writing = all.next().filter(|first| all.all(|other| other == *first));
         let writing = in_shapes(writing.cloned(), drawn);
         let shown = match admission.task {
             Some(task) => task.solution_gives_away,
             None => {
-                let parts = admission.probe.parts.into_iter();
+                let parts = admission.question.parts.into_iter();
                 parts.map(|part| part.link).collect()
             }
         };
-        let links = shown.into_iter().chain(admission.probe.given_away);
+        let links = shown.into_iter().chain(admission.question.given_away);
         let make = |stamp| {
             Event::Meeting(Meeting {
                 stamp,
@@ -395,7 +395,7 @@ impl Writing<'_> {
             .material()
             .map(|(material, _)| ItemQuestion {
                 item: material.0.clone(),
-                question: admission.probe.id.clone(),
+                question: admission.question.id.clone(),
             });
         let (pick, shown): (Option<String>, Option<String>) = self.db.query_row(
             "SELECT pick,given_away FROM review_encounters WHERE id=?1",
@@ -418,7 +418,7 @@ impl Writing<'_> {
                 origin: Origin::Device(stamp),
                 environment: environment(&session.mode).into(),
                 rel: releases(admission),
-                task: Some(admission.probe.id.clone()),
+                task: Some(admission.question.id.clone()),
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
                 scaffolds: Some(help),

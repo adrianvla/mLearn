@@ -25,7 +25,7 @@ async function holdAnswers(page: Page, native: Pick<NativeCore, 'url'>, kinds: K
     if (!kinds.includes(kind)) { await route.fallback(); return; }
     asked();
     await gate;
-    if (lost.includes(kind)) await route.fulfill({ status: 500, json: { error: { code: 'storage', message: 'Invented failure' } } });
+    if (lost.includes(kind)) await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'storage', failure: { kind: 'bug', number: 7 } } } });
     else await route.fallback();
   };
   await page.route(`${native.url}/invoke`, hold);
@@ -130,7 +130,7 @@ for (const [device, use, widths] of [
       const film = path.join(directory, 'film.webm');
       await createVideo(film);
       await client.openSource(film, packageId);
-      const person = await client.saveConversationContact(client.prepareConversationContact(
+      const person = await client.saveCharacter(client.prepareCharacter(
         { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
       // The newer one counts, wherever its id stands.
       for (const [id, title] of [['a-first', 'The harvest'], ['b-second', 'The weather']] as const) {

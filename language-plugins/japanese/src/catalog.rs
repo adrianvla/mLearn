@@ -1,19 +1,13 @@
 use super::{characters, links, presentation, ATTRIBUTION, PACKAGE};
-use mlearn_core::{Capability, CollectionDescription, LinguisticLabel};
+use mlearn_core::{CollectionDescription, LinguisticLabel};
 
 pub(super) fn description() -> Result<CollectionDescription, String> {
     Ok(CollectionDescription {
-        word_sync_capabilities: Some(vec![
+        word_sync_abilities: Some(vec![
             format!("{PACKAGE}:reading"),
             format!("{PACKAGE}:spelling"),
         ]),
-        capabilities: links::abilities()?
-            .iter()
-            .map(|ability| Capability {
-                id: ability.id.clone(),
-                label: ability.label.clone(),
-            })
-            .collect(),
+        abilities: links::abilities()?.to_vec(),
         kinds: vec![
             LinguisticLabel {
                 id: format!("{PACKAGE}:dictionary-entry"),

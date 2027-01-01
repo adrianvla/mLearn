@@ -216,7 +216,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
     let session = store.review_start(&start, one, at).unwrap().session;
     let output = package::CheckResult {
         parts: item
-            .probe
+            .question
             .parts
             .iter()
             .map(|target| package::CheckedPart {
@@ -543,7 +543,7 @@ fn main() {
     let known = |root: &Path| {
         let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
         store
-            .link_states(&[deck[0].probe.parts[0].link.clone()])
+            .link_states(&[deck[0].question.parts[0].link.clone()])
             .unwrap()
     };
     let state = known(&third);

@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { closeInspector, openSavedCard } from './inspector-knowledge';
+import { closeInspector, openSaved } from './inspector-knowledge';
 import { openReaderControl } from './reader-controls';
 
 async function openOptions(page: Page) {
@@ -132,7 +132,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
     await inspector.getByRole('button', { name: 'Save Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'mLearn', exact: true })).toBeVisible();
     const departureFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await departureFailed;
     const sourceAfterFailure = (await client.resumeDocument(document.source.id)).source;
     await writeFile(info.outputPath('reader-material-departure-failure.json'), JSON.stringify({
@@ -157,7 +157,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
     await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
     expect((await client.resumeDocument(document.source.id)).source.appearance.fontSize).toBe(original + 2);
     await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');
     expect(new URL(page.url()).searchParams.get('sourceId')).toBe(document.source.id);

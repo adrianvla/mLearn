@@ -6,7 +6,7 @@ use mlearn_storage::ProfileStore;
 pub fn seed(profile: &std::path::Path) -> Result<(), mlearn_storage::StorageError> {
     let mut store = ProfileStore::open(&profile.join("profile.sqlite3"))?;
     let mut item = admission(&mut store, "historical");
-    let links = item.probe.parts.iter().map(|target| &target.link);
+    let links = item.question.parts.iter().map(|target| &target.link);
     item.meant = links.map(|link| meant(&item.package_id, link)).collect();
     let abilities = [("meaning", "Meaning"), ("reading", "Reading")];
     let abilities = abilities.map(|(id, label)| ability(id, id, label));

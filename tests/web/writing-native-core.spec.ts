@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { selectionAction } from './collection-actions';
-import { decksOf, pickThrough } from './journeys/anki';
+import { decksOf, openAdvanced, pickThrough } from './journeys/anki';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 // Invented for this test: traditional shapes, which no system draws unless it is told to.
@@ -169,7 +169,7 @@ test('Messenger says the language of every learned text @messenger @inspector', 
   const client = createRuntimeBrowserClient(nativeCore);
   const { revision } = await client.conversationProvider();
   await client.saveConversationProvider(client.prepareConversationProvider(revision, `${nativeCore.url}/v1`, 'fixture-local'));
-  const person = await client.saveConversationContact(client.prepareConversationContact(
+  const person = await client.saveCharacter(client.prepareCharacter(
     { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
   const chat = await client.createConversation(client.prepareConversation(
     { kind: 'direct', title: '海', purpose: '', packageId: south, participants: [person.id] }));
@@ -203,7 +203,7 @@ async function refuseDescription(page: Page, native: NativeCore) {
     const wanted = typeof request === 'string' ? JSON.parse(request) : null;
     if (wanted?.type !== 'describe_language' || wanted.packageId !== south) { await route.fallback(); return; }
     asked.times += 1;
-    if (asked.refusing) await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
+    if (asked.refusing) await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'busy', failure: { kind: 'busy' } } } });
     else await route.fallback();
   });
   return asked;
@@ -268,11 +268,11 @@ test('what is typed or proposed in a language is drawn in its shapes @home @plan
     await page.goto('/materials');
     await typed('Search Material', 'the search for cards');
     await page.goto(`/review?activity=word_sync&packageId=${south}`);
-    await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
+    await page.getByRole('button', { name: 'Which words', exact: true }).click();
     await typed('Scope text', 'the scope of Word Sync and the line that repeats it');
     await page.goto(`/knowledge?packageId=${south}`);
     await typed('Search Knowledge', 'the search for words');
-    await client.saveConversationContact(client.prepareConversationContact(
+    await client.saveCharacter(client.prepareCharacter(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
     await page.goto('/messenger');
     await page.getByRole('button', { name: 'New Thread', exact: true }).click();
@@ -305,7 +305,7 @@ test('without a font for the language the app says so beside the text, and the h
     await expect.poll(() => events(nativeCore, 'meeting/1').length).toBeGreaterThan(0);
     expect(events(nativeCore, 'meeting/1').some(met => 'writing' in met)).toBe(false);
     const client = createRuntimeBrowserClient(nativeCore);
-    const person = await client.saveConversationContact(client.prepareConversationContact(
+    const person = await client.saveCharacter(client.prepareCharacter(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
     for (const title of ['海', '骨']) await client.createConversation(client.prepareConversation(
       { kind: 'thread', title, purpose: '', packageId: south, participants: [person.id] }));
@@ -465,7 +465,7 @@ test('the names of contacts claim no language @messenger', async ({ page, native
   page.setDefaultTimeout(30_000);
   await install(page, nativeCore);
   const client = createRuntimeBrowserClient(nativeCore);
-  await client.saveConversationContact(client.prepareConversationContact(
+  await client.saveCharacter(client.prepareCharacter(
     { name: '山川', description: '', voice: '', archived: false, picture: null }));
   await page.goto('/messenger');
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();
@@ -502,6 +502,7 @@ async function chooseFile(page: Page) {
   await page.goto('/settings?section=import');
   await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
   const list = page.getByTestId('exchange-preview');
+  await openAdvanced(page);
   await expect(list.getByTestId('imported-set').first()).toBeVisible({ timeout: 60_000 });
   return (deck: string) => list.getByTestId('imported-set').filter({ hasText: deck });
 }
@@ -568,6 +569,8 @@ test('the list of note types says once that this device has no font, and only fo
       await expect(notice).toHaveCount(1);
       await deck(name).getByRole('button', { name: /^Hide/ }).click();
     }
+    await expect(notice, 'the card that is asked about').toHaveCount(1);
+    for (let left = 2; left; left--) await page.getByRole('button', { name: 'Leave these cards out', exact: true }).click();
     await expect(notice, 'no example is on the screen').toHaveCount(0);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
@@ -588,7 +591,7 @@ test('an imported card has the shapes of its language in Material, Vocabulary, I
       await type.getByRole('button', { name: /is right$/ }).click();
       await expect(type.getByTestId('imported-set-state')).toHaveText('Ready');
     }
-    await page.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add 2 cards', exact: true }).click();
     await expect(page.getByText(/^2 added/)).toBeVisible({ timeout: 60_000 });
 
     await page.goto('/materials');

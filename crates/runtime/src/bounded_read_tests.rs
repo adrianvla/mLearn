@@ -245,7 +245,7 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
     for (request, expected) in [
         ("not-json".to_owned(), "invalid_request"),
         (r#"{"type":"snapshot"}"#.to_owned(), "invalid_bounded_read"),
-        (related(), "operation_failed"),
+        (related(), "needs_setup"),
         (
             json!({"type":"search_document","query":{
                 "sourceId":"missing","contentRevision":"missing","parserRevision":"missing",

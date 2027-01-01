@@ -195,7 +195,12 @@ pub(crate) fn profile(runtime: &Profile) -> io::Result<std::sync::MutexGuard<'_,
 }
 impl From<io::Error> for Failure {
     fn from(error: io::Error) -> Self {
-        Self::Operation(error.to_string())
+        use mlearn_core::Failure::{NoPermission, NoSpace};
+        match error.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => NoSpace.into(),
+            io::ErrorKind::PermissionDenied => NoPermission.into(),
+            _ => Self::Operation(error.to_string()),
+        }
     }
 }
 

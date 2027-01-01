@@ -132,7 +132,7 @@ fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "one");
     let cue = tested("one", "spelling");
-    item.probe.given_away = vec![cue.clone()];
+    item.question.given_away = vec![cue.clone()];
     let session = start(
         &mut store,
         "s",

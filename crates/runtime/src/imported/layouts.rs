@@ -3,13 +3,13 @@
 use crate::{
     Runtime,
     execution::Failure,
-    imported::recognize::{ENOUGH, Found, Group, Readers, SAMPLE, cut},
+    imported::recognize::{ENOUGH, Found, Group, Readers, Refused, SAMPLE, cut},
 };
 use mlearn_core::{
     CardSource, Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage,
     ImportSetup, ImportedGroup, ImportedSet, ImportedSetState, Markup,
 };
-use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS, StorageError};
+use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -66,11 +66,7 @@ impl std::ops::Deref for Layout {
 
 pub(crate) type Layouts = BTreeMap<LayoutKey, Layout>;
 
-pub(crate) fn stored(error: StorageError) -> Failure {
-    Failure::Operation(error.to_string())
-}
-
-fn refused(message: &str) -> Failure {
+pub(super) fn refused(message: &str) -> Failure {
     Failure::Protocol("invalid_exchange", message.into())
 }
 
@@ -146,7 +142,7 @@ impl Layout {
         Self(layout)
     }
 
-    fn is_sure(&self, part: ColumnPart) -> bool {
+    pub(super) fn is_sure(&self, part: ColumnPart) -> bool {
         self.findings.iter().any(|one| one.part == part && one.sure)
     }
 
@@ -173,7 +169,7 @@ impl Layout {
         })
     }
 
-    fn state(&self, readers: &Readers) -> ImportedSetState {
+    pub(super) fn state(&self, readers: &Readers) -> ImportedSetState {
         match () {
             () if self.setup.left_out => ImportedSetState::LeftOut,
             // Nobody can read the fields before the package is here, so there is nothing to ask.
@@ -217,6 +213,7 @@ pub(crate) fn group(kind: &Kind, rows: &[Vec<Cell>]) -> Group {
         names: column_names(kind, width.unwrap_or(0)),
         front: kind.front.clone(),
         rows: rows.to_vec(),
+        refused: Refused::new(),
     }
 }
 
@@ -233,7 +230,13 @@ pub(crate) struct Sample {
     /// Some of them, spread over all.
     pub rows: Vec<Vec<Cell>>,
     /// The most markup that each column has in any of all the rows, by its place.
-    pub markup: BTreeMap<usize, Markup>,
+    pub markup: BTreeMap<usize, Marked>,
+}
+
+/// How much markup there is, and the first row that has so much.
+pub(crate) struct Marked {
+    pub markup: Markup,
+    pub row: Vec<Cell>,
 }
 
 /// The rows by kind and deck.
@@ -262,6 +265,16 @@ impl Samples {
         let mut decks: Vec<_> = decks.collect();
         decks.sort_by_key(|(deck, count, _)| (std::cmp::Reverse(*count), *deck));
         decks
+    }
+
+    /// How many columns the widest row of these has.
+    pub fn width(&self, keys: &[LayoutKey]) -> usize {
+        let found = keys
+            .iter()
+            .filter_map(|key| self.0.get(&(key.kind, key.deck)));
+        let sampled = found.clone().flat_map(|one| one.rows.iter().map(Vec::len));
+        let marked = found.flat_map(|one| one.markup.keys().map(|at| at + 1));
+        sampled.chain(marked).max().unwrap_or(0)
     }
 
     /// Some notes of decks that are read alike, spread over all of them, with how many there are.
@@ -392,8 +405,8 @@ pub(crate) fn doubt_markup(source: &Kinds, samples: &Samples, layouts: &mut Layo
         for finding in &mut layout.0.findings {
             let column = field(&setup, finding.part).and_then(Option::as_ref);
             let place = column.and_then(|column| names.iter().position(|name| name == column));
-            let markup = place.and_then(|at| one.markup.get(&at)).copied();
-            let is_more = markup.unwrap_or_default() > finding.part.understands();
+            let marked = place.and_then(|at| one.markup.get(&at));
+            let is_more = marked.is_some_and(|one| one.markup > finding.part.understands());
             if finding.sure && !settled(finding.reason) && is_more {
                 (finding.sure, finding.reason) = (false, ColumnReason::HoldsMore);
             }
@@ -457,8 +470,16 @@ fn certain(readers: &Readers, setup: ImportSetup) -> Result<Layout, Failure> {
     Ok(Layout::found((setup, findings.into()), &packages))
 }
 
+/// A cell as plain text, for somebody to look at.
+pub(super) fn shown(cell: &Cell) -> String {
+    match cut(&cell.text, EXAMPLE_BYTES) {
+        "" if cell.sounds().next().is_some() => HEARD.to_owned(),
+        text => text.to_owned(),
+    }
+}
+
 /// The decks of each row: those that are surely read alike together, every other one by itself.
-fn rows(samples: &Samples, layouts: &Layouts) -> Vec<Vec<LayoutKey>> {
+pub(super) fn rows(samples: &Samples, layouts: &Layouts) -> Vec<Vec<LayoutKey>> {
     let mut rows: Vec<Vec<LayoutKey>> = Vec::new();
     for (key, layout) in layouts {
         if !samples.0.contains_key(&(key.kind, key.deck)) {
@@ -507,13 +528,7 @@ pub(crate) fn view(
         };
         some.sort_by_key(filled);
         let examples = some.iter().take(EXAMPLES);
-        let examples = examples.map(|row| {
-            let shown = |cell: &Cell| match cut(&cell.text, EXAMPLE_BYTES) {
-                "" if cell.sounds().next().is_some() => HEARD.to_owned(),
-                text => text.to_owned(),
-            };
-            row.iter().map(shown).collect()
-        });
+        let examples = examples.map(|row| row.iter().map(shown).collect());
         let examples = examples.collect();
         views.push(ImportedSet {
             from: source.from,
@@ -555,7 +570,7 @@ pub(crate) fn view(
     Ok(views)
 }
 
-fn field(setup: &ImportSetup, part: ColumnPart) -> Option<&Option<String>> {
+pub(crate) fn field(setup: &ImportSetup, part: ColumnPart) -> Option<&Option<String>> {
     let fields = &setup.columns;
     match part {
         ColumnPart::Language => None,
@@ -568,7 +583,7 @@ fn field(setup: &ImportSetup, part: ColumnPart) -> Option<&Option<String>> {
     }
 }
 
-fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
+pub(super) fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
     let fields = &mut setup.columns;
     match part {
         ColumnPart::Language => {}
@@ -578,6 +593,66 @@ fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
         ColumnPart::Sound => fields.sound = value,
         ColumnPart::Sentence => fields.sentence = value,
         ColumnPart::Picture => fields.picture = value,
+    }
+}
+
+/// The column that is learned from: the word, or the text of a card without one.
+pub(super) fn learned(setup: &ImportSetup) -> (ColumnPart, Option<&String>) {
+    match &setup.columns.word {
+        Some(word) => (ColumnPart::Word, Some(word)),
+        None => (ColumnPart::Sentence, setup.columns.sentence.as_ref()),
+    }
+}
+
+/// What is learned from a card is sure only if the learner confirmed it or recognition proved it, never
+/// because the other columns are taken. `proven` is what recognition or the learner had settled before.
+pub(super) fn doubt_learned(
+    proven: &ImportSetup,
+    setup: &ImportSetup,
+    findings: &mut [ColumnFinding],
+) {
+    let (part, column) = learned(setup);
+    if column.is_none() || learned(proven) == (part, column) {
+        return;
+    }
+    for one in findings.iter_mut().filter(|one| one.part == part) {
+        if one.reason != ColumnReason::Chosen {
+            (one.sure, one.reason) = (false, ColumnReason::Close);
+        }
+    }
+}
+
+/// Whether a part was proven with the word, and so only for that word.
+const fn rests_on_word(reason: ColumnReason) -> bool {
+    match reason {
+        ColumnReason::Agrees | ColumnReason::HoldsWord => true,
+        ColumnReason::Chosen
+        | ColumnReason::Own
+        | ColumnReason::Read
+        | ColumnReason::Recordings
+        | ColumnReason::Pictures
+        | ColumnReason::HoldsMore
+        | ColumnReason::NothingLeft
+        | ColumnReason::OnlyOneLeft
+        | ColumnReason::Close
+        | ColumnReason::Partly
+        | ColumnReason::Unread
+        | ColumnReason::Unexplained
+        | ColumnReason::Few => false,
+    }
+}
+
+/// What was proven with a word holds only for that word. With another one it is asked about again.
+pub(super) fn doubt_beside(
+    proven: &ImportSetup,
+    setup: &ImportSetup,
+    findings: &mut [ColumnFinding],
+) {
+    if learned(proven) == learned(setup) {
+        return;
+    }
+    for one in findings.iter_mut().filter(|one| rests_on_word(one.reason)) {
+        (one.sure, one.reason) = (false, ColumnReason::Close);
     }
 }
 
@@ -628,9 +703,11 @@ pub(crate) fn choose(
         chosen.extend(unsure.map(|one| one.part));
     }
     chosen.extend(was_chosen.map(|one| one.part));
+    let mut proven = before.setup.clone();
     let (setup, findings): Found = match &wanted.language {
         Some(language) if is_other => {
             let (mut setup, findings) = readers.recognize(group, Some(language))?;
+            proven.clone_from(&setup);
             for part in chosen.iter().filter(|part| **part != ColumnPart::Language) {
                 let value = field(&wanted, *part).cloned().flatten();
                 set(&mut setup, *part, value);
@@ -653,8 +730,11 @@ pub(crate) fn choose(
             one
         }
     });
+    let mut findings: Vec<_> = findings.collect();
+    doubt_learned(&proven, &setup, &mut findings);
+    doubt_beside(&proven, &setup, &mut findings);
     Ok(Layout(KeptLayout {
-        findings: findings.collect(),
+        findings,
         setup,
         ..before.0.clone()
     }))
@@ -730,6 +810,7 @@ pub(crate) fn renew(
         let kind = source.get(key.kind);
         let group = group(&kind, &notes);
         let (mut setup, mut findings) = readers.recognize(&group, language.as_ref())?;
+        let proven = setup.clone();
         for (one, before) in findings.iter_mut().zip(&layout.findings) {
             if before.reason == ColumnReason::Chosen && before.part != ColumnPart::Language {
                 let value = field(&layout.setup, before.part).cloned().flatten();
@@ -737,6 +818,8 @@ pub(crate) fn renew(
                 *one = before.clone();
             }
         }
+        doubt_learned(&proven, &setup, &mut findings);
+        doubt_beside(&proven, &setup, &mut findings);
         let mut found = Layout::found((setup, findings), &packages);
         found.0.alone |= layout.alone && layout.is_sure(ColumnPart::Language);
         renewed.insert(*key, found);

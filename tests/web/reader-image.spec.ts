@@ -157,7 +157,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (command === 'window_material_active') return false;
           if (command === 'cancel_source_open') return;
           if (command === 'begin_bounded_read') {
-            if (boundedReads.size >= 2) throw { code: 'busy', message: 'Fixture read capacity is occupied' };
+            if (boundedReads.size >= 2) throw { type: 'error', code: 'busy', failure: { kind: 'busy' } };
             const id = `fixture-read-${++nextRead}`;
             boundedReads.set(id, { completion: null, cancelled: false });
             return id;
@@ -172,7 +172,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           }
           if (command === 'execute_bounded_read') {
             const id = String(args.id), ticket = boundedReads.get(id);
-            if (!ticket || ticket.completion) throw { code: 'invalid_bounded_read', message: 'Fixture read is not available' };
+            if (!ticket || ticket.completion) throw { type: 'error', code: 'invalid_bounded_read', failure: { kind: 'bug', number: 7 } };
             if (!['search_document', 'prepare_source_practice'].includes(JSON.parse(String(args.request)).type)) {
               boundedReads.delete(id);
               throw new Error('This image fixture supports search and source Practice preparation');
@@ -181,7 +181,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             ticket.completion = execution.then(() => {}, () => {});
             try {
               const value = await execution;
-              if (ticket.cancelled) throw { code: 'cancelled', message: 'Fixture read cancelled' };
+              if (ticket.cancelled) throw { type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } };
               return value;
             } finally { boundedReads.delete(id); }
           }
@@ -284,6 +284,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'view_preferences', preferences: viewPreferences() });
             case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
             case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [source.source] });
+            case 'what_is': return JSON.stringify({ type: 'file_kind', kind: 'images' });
             case 'import_image_collection': return JSON.stringify({ type: 'document', window: source });
             case 'resume_document': return JSON.stringify({ type: 'document', window: source });
             case 'search_document': {
@@ -377,7 +378,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               }
               if (loseCorrectionReceipt) {
                 loseCorrectionReceipt = false;
-                return JSON.stringify({ type: 'error', code: 'unavailable', message: 'Correction receipt lost' });
+                return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
               }
               return JSON.stringify({ type: 'ocr_page', page: saved });
             }
@@ -442,22 +443,22 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'source_practice', items: request.items.map(target => {
                 if (!object(target)) throw new Error('Invalid source Practice target');
                 return { ...target, packageId: request.packageId, packageRevision: request.packageRevision,
-                  capabilities: ['package:meaning'] };
+                  abilities: ['package:meaning'] };
               }) });
             }
             case 'review': {
               if (!object(request.command) || request.command.kind !== 'start' || !object(request.command.start))
                 throw new Error('Source practice must use the shared native Start command');
               const start = request.command.start;
-              if (!object(start.mode) || start.mode.kind !== 'target_practice' || !Array.isArray(start.mode.items)
+              if (!object(start.mode) || start.mode.kind !== 'item_practice' || !Array.isArray(start.mode.items)
                 || !object(start.mode.items[0])) throw new Error('Missing finite source practice membership');
               if (practiceReceipt !== null && practiceReceipt !== start.commandId) throw new Error('Practice retry changed command identity');
               practiceReceipt = start.commandId;
               practiceSession ??= { id: start.sessionId, revision: 1, mode: start.mode, state: 'active', completed: 0,
                 total: 1, canUndo: false, message: null, encounter: {
                   id: 'practice-encounter', workId: 'practice-work', itemId: start.mode.items[0].itemId,
-                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
-                  probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
+                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), questionId: 'written',
+                  questionContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, givenAway: [], correction: false,
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],
@@ -467,7 +468,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 } };
               if (losePracticeReceipt) {
                 losePracticeReceipt = false;
-                return JSON.stringify({ type: 'error', code: 'unavailable', message: 'Practice admission receipt lost' });
+                return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
               }
               return JSON.stringify({ type: 'review', commit: { commandId: start.commandId, committedRevision: 1, session: practiceSession } });
             }
@@ -739,7 +740,7 @@ test('source practice retries one frozen request and opens its actually admitted
   const starts = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'review'));
   expect(starts).toHaveLength(2);
   expect(starts[1]).toEqual(starts[0]);
-  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', scaffolds: ['source'], items: [{
+  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'item_practice', scaffolds: ['source'], items: [{
     itemId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
       ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
   }] } } } });

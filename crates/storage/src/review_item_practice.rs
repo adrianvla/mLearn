@@ -12,7 +12,7 @@ pub(crate) const fn can_be_opened(scaffold: &ScaffoldKind) -> bool {
 
 pub(crate) fn validate(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
 ) -> Result<(), StorageError> {
     if scaffolds.len() > 2
@@ -39,19 +39,17 @@ pub(crate) fn validate(
         };
         material_validation::package_item(&target)?;
         if !identities.insert((&item.package_id, &item.item_id))
-            || !(1..=32).contains(&item.capabilities.len())
+            || !(1..=32).contains(&item.abilities.len())
         {
             return Err(StorageError::Invalid(
                 "Invalid or duplicate Practice target scope".into(),
             ));
         }
-        let mut capabilities = BTreeSet::new();
-        for capability in &item.capabilities {
-            material_validation::bounded(capability, 512)?;
-            if !capabilities.insert(capability) {
-                return Err(StorageError::Invalid(
-                    "Duplicate Practice capability".into(),
-                ));
+        let mut abilities = BTreeSet::new();
+        for ability in &item.abilities {
+            material_validation::bounded(ability, 512)?;
+            if !abilities.insert(ability) {
+                return Err(StorageError::Invalid("Duplicate Practice ability".into()));
             }
         }
         if let Some(anchor) = &item.source {
@@ -76,24 +74,24 @@ pub(crate) fn validate(
 
 pub(crate) fn admit(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
     validate(db, items, scaffolds)?;
     if admissions.is_empty() || admissions.len() > items.len() * 8 {
         return Err(StorageError::Invalid(
-            "Canonical Practice probe bound exceeded".into(),
+            "Canonical Practice question bound exceeded".into(),
         ));
     }
     let expected: BTreeSet<_> = items
         .iter()
         .flat_map(|item| {
-            item.capabilities.iter().map(|capability| {
+            item.abilities.iter().map(|ability| {
                 (
                     item.package_id.as_str(),
                     item.item_id.as_str(),
-                    capability.as_str(),
+                    ability.as_str(),
                 )
             })
         })
@@ -116,7 +114,7 @@ pub(crate) fn admit(
                 "Canonical Practice admission changed its origin".into(),
             ));
         }
-        for row in &admission.probe.parts {
+        for row in &admission.question.parts {
             let ability = row.ability.as_deref().ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;
@@ -132,16 +130,16 @@ pub(crate) fn admit(
     }
     if tested != expected {
         return Err(StorageError::Invalid(
-            "Canonical Practice omitted a requested capability".into(),
+            "Canonical Practice omitted a requested ability".into(),
         ));
     }
     u32::try_from(admissions.len()).map_err(|error| StorageError::Invalid(error.to_string()))
 }
 
 impl ProfileStore {
-    pub fn review_practice_targets(
+    pub fn review_practice_items(
         &self,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],
     ) -> Result<(), StorageError> {
         validate(&self.connection, items, scaffolds)

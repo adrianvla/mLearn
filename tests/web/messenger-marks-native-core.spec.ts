@@ -17,7 +17,7 @@ test('an analyzed message keeps its words on one line, and its level stars clear
     await installPackage(page, /Japanese/);
     const settings = await client.conversationProvider();
     await client.saveConversationProvider(client.prepareConversationProvider(settings.revision, `${native.url}/v1`, 'fixture-local'));
-    const person = await client.saveConversationContact(client.prepareConversationContact(
+    const person = await client.saveCharacter(client.prepareCharacter(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
     const chat = await client.createConversation(client.prepareConversation(
       { kind: 'direct', title: 'Partner', purpose: '', packageId: 'org.mlearn.japanese', participants: [person.id] }));

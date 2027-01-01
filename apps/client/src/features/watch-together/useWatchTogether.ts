@@ -20,8 +20,8 @@ const PUBLISH_SPACING_MS = 100;
 const messages: Readonly<Record<string, Phrase>> = {
   watch_together_unavailable: text('together.unavailable'),
   watch_together_unreachable: text('together.unreachable'),
-  room_not_found: text('together.noRoom'),
-  room_full: text('together.full'),
+  party_not_found: text('together.noParty'),
+  party_full: text('together.full'),
   invalid_request: text('together.needsCode'),
 };
 function together(cause: unknown, fallback: Phrase): Failure {
@@ -70,7 +70,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
     resync.current = false;
     void following.then(started => setNeedsPlay(!started));
   }, []);
-  /** The player arrived or moved on: where the room is now follows from where it was. */
+  /** The player arrived or moved on: where the party is now follows from where it was. */
   const keepUp = useCallback(() => {
     const told = latest.current;
     if (!told?.playback) return;
@@ -149,7 +149,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   return {
     session, error, pending, needsPlay, publish, leave, keepUp,
     create: (sourceId: string) => enter('create', value => value.createWatchTogether(sourceId)),
-    join: (roomCode: string) => enter('join', value => value.joinWatchTogether(roomCode)),
+    join: (inviteCode: string) => enter('join', value => value.joinWatchTogether(inviteCode)),
   };
 }
 

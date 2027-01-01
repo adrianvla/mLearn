@@ -97,7 +97,7 @@ export function createCollectionClient(request: Execute, commandId: () => string
     prepareCollection(packageId: string): CollectionPreparationCommand {
       return { packageId, commandId: commandId() };
     },
-    async prepareCollectionCatalog(command: CollectionPreparationCommand) {
+    async prepareItemList(command: CollectionPreparationCommand) {
       const status = await control({ type: 'prepare_collection', command }, command.commandId);
       if (status === null || status.command.packageId !== command.packageId)
         throw new RuntimeError('protocol', 'Missing collection preparation receipt.');

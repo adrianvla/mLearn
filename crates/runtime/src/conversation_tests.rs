@@ -56,12 +56,12 @@ fn messages(runtime: &RuntimeExecutor) -> Vec<ConversationMessage> {
 fn seed(runtime: &RuntimeExecutor, endpoint: &str) {
     action(
         runtime,
-        ConversationCommand::SaveContact {
+        ConversationCommand::SaveCharacter {
             command_id: "native-person".into(),
             expected_revision: 0,
             picture: None,
-            contact: Contact {
-                id: ContactId("person".into()),
+            character: Character {
+                id: CharacterId("person".into()),
                 revision: 0,
                 name: "Conversation partner".into(),
                 description: "Answer the actual question.".into(),
@@ -82,7 +82,7 @@ fn seed(runtime: &RuntimeExecutor, endpoint: &str) {
                 title: "Native integration".into(),
                 purpose: "Read and discuss the source".into(),
                 package_id: "org.mlearn.english".into(),
-                participants: vec![ContactId("person".into())],
+                participants: vec![CharacterId("person".into())],
                 discarded: false,
                 absent: Vec::new(),
             },
@@ -113,7 +113,7 @@ fn turn(runtime: &RuntimeExecutor) -> ConversationTurn {
         user_message_id: MessageId("native-user".into()),
         assistant_message_id: MessageId("native-answer".into()),
         generation_id: GenerationId("native-generation".into()),
-        participant_id: ContactId("person".into()),
+        participant_id: CharacterId("person".into()),
         text: "Tell me about this sentence.".into(),
         reply_to: None,
         sources: vec![],
@@ -585,15 +585,15 @@ fn editing_an_external_message_origin_stops_its_pending_explanation() {
 }
 
 fn picture(path: &std::path::Path) -> ConversationCommand {
-    ConversationCommand::SaveContact {
+    ConversationCommand::SaveCharacter {
         command_id: format!("picture-{}", path.display())
             .chars()
             .rev()
             .take(64)
             .collect(),
         expected_revision: 0,
-        contact: Contact {
-            id: ContactId("pictured".into()),
+        character: Character {
+            id: CharacterId("pictured".into()),
             revision: 0,
             name: "Pictured".into(),
             description: String::new(),
@@ -626,7 +626,7 @@ fn a_picked_picture_is_copied_into_the_profile_and_a_refused_one_leaves_nothing(
     let large = picked.path().join("large.png");
     let mut file = std::fs::File::create(&large).unwrap();
     std::io::Write::write_all(&mut file, png).unwrap();
-    file.set_len(CONTACT_PICTURE_BYTES + 1).unwrap();
+    file.set_len(CHARACTER_PICTURE_BYTES + 1).unwrap();
     let text = picked.path().join("text.png");
     std::fs::write(&text, "no image").unwrap();
     for refused in [&large, &text] {
@@ -641,14 +641,14 @@ fn a_picked_picture_is_copied_into_the_profile_and_a_refused_one_leaves_nothing(
 
     let small = picked.path().join("small.png");
     std::fs::write(&small, png).unwrap();
-    let ConversationResult::Contact { contact } = runtime
+    let ConversationResult::Character { character } = runtime
         .conversation_content(&picture(&small), false)
         .unwrap()
     else {
-        panic!("Expected the saved contact")
+        panic!("Expected the saved character")
     };
     std::fs::remove_file(&small).unwrap();
-    let id = contact.picture.unwrap();
+    let id = character.picture.unwrap();
     let copies: Vec<_> = std::fs::read_dir(&authored)
         .unwrap()
         .map(|entry| entry.unwrap().path())

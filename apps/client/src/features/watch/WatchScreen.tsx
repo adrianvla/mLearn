@@ -17,14 +17,14 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
-import { cueHelp, cueScene, lookUpScene, useMeetings } from '../meeting';
+import { cueHelp, cueMetText, lookUpMetText, useMeetings } from '../meeting';
 import { Transcript } from './Transcript';
 import { NearbyWords } from './NearbyWords';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -58,21 +58,21 @@ function placeIn(source: SourceWindow['source'], cue: Cue, positionMs: number) {
     const clock = positionMs + source.subtitleOffsetMs;
     return clock < cue.startMs || clock >= cue.endMs ? Math.max(0, cue.startMs - source.subtitleOffsetMs) : positionMs;
 }
-// A resume checks the video first (a missing one fails as "File unavailable"), then the subtitle copy:
-// gone ("Source unavailable") or edited ("Subtitle file changed"). Only the message tells them apart.
+/** Whether the subtitles are gone or are others now, while the film itself is there. */
 function subtitleFileFailure(error: unknown) {
-  return error instanceof RuntimeError && error.code === 'operation_failed'
-    && /^(Source unavailable|Subtitle file changed)/.test(error.message);
+  const why = failureOf(error);
+  return why?.kind === 'source_missing' && why.part === 'subtitles';
 }
 
 type SourceChange = (client: RuntimeClient) => Promise<SourceWindow>;
 /** A change of speed, offset or source setting that was not saved, with what its Retry repeats: nothing, where no
  * subtitle line lies in the direction asked for. */
 type SettingFailure = Failure & { readonly change: SourceChange | null; readonly reanalyze: boolean; readonly from: 'capsule' | 'settings' };
-/** Nothing was lost and a repeat finds no line either; only the message tells this refusal apart. */
+/** Nothing was lost, and a repeat finds no line either. */
 function missingLine(error: unknown): Phrase | null {
-  const direction = error instanceof RuntimeError ? /^No (previous|next) subtitle/.exec(error.message)?.[1] : undefined;
-  return direction ? text(direction === 'previous' ? 'watch.noPreviousLine' : 'watch.noNextLine') : null;
+  const why = failureOf(error);
+  if (why?.kind !== 'missing') return null;
+  return why.what === 'line_before' ? text('watch.noPreviousLine') : why.what === 'line_after' ? text('watch.noNextLine') : null;
 }
 /** The player bar has room for a sentence with its Retry from this width on. */
 const roomInBar = 920;
@@ -134,7 +134,7 @@ function WatchWorkspace() {
     const withRegion = <Value extends Pick<Inspection, 'anchor'>>(value: Value): Value => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: InspectedWord) {
         if (!window) return;
-        setInspection(withRegion({ ...value, openedAt: meetings.opened(lookUpScene('watch', window.source.packageId, writing, value)) }));
+        setInspection(withRegion({ ...value, openedAt: meetings.opened(lookUpMetText('watch', window.source.packageId, writing, value)) }));
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
@@ -224,7 +224,7 @@ function WatchWorkspace() {
             restoredInspection.current = returnedSelection;
             const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
-                packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpScene('watch', batch.packageId, writing, word)),
+                packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpMetText('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);
@@ -380,7 +380,7 @@ function WatchWorkspace() {
             && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
         meetings.show(inView.flatMap(cue => {
             const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
-            return source && tokens ? [cueScene(source, source.packageId, writing, cue, tokens, meanings)] : [];
+            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, meanings)] : [];
         }));
     }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing]);
     useEffect(() => {
@@ -660,18 +660,8 @@ function WatchWorkspace() {
             return;
         let active = true;
         let stop: (() => void) | undefined;
-        host.media.subscribeDrop(paths => {
-            if (!active || busy)
-                return;
-            if (paths.length !== 1) {
-                setError({ message: text('watch.dropOne'), detail: null });
-                return;
-            }
-            const path = paths[0];
-            if (/\.(srt|vtt|ass|ssa)$/i.test(path)) {
-                void attach(path);
-                return;
-            }
+        function replaceWith(path: string) {
+            if (!host.available || !window) return;
             setBusy(true);
             setError(null);
             const owner = focused.current;
@@ -698,6 +688,20 @@ function WatchWorkspace() {
                     setBusy(false);
                 }
             })();
+        }
+        host.media.subscribeDrop(paths => {
+            if (!active || busy)
+                return;
+            void host.client.whatIs(paths).then(kind => {
+                if (!active) return;
+                switch (kind) {
+                    case 'subtitles': return void attach(paths[0]);
+                    case 'video': return replaceWith(paths[0]);
+                    // What belongs elsewhere does not take the film away.
+                    case 'document': case 'images': case 'cards': case 'archive': case 'backup': case 'several': case 'unknown':
+                        setError({ message: text('watch.dropOne'), detail: null });
+                }
+            }, (cause: unknown) => { if (active) setError(failure(cause, text('source.notOpened'))); });
         }).then(unsubscribe => {
             if (active)
                 stop = unsubscribe;

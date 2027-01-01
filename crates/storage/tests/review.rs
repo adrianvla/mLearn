@@ -11,11 +11,11 @@ fn authored_admission_rejects_changed_private_content_and_keeps_its_scaffolds() 
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "authored");
     item.source = None;
-    let mode = ReviewMode::AuthoredPractice {
+    let mode = ReviewMode::MaterialPractice {
         material_id: material_id(&item),
         material_revision: 1,
         package_revision: item.package_revision.clone(),
-        fingerprint: authored_probe_fingerprint(&[item.probe.clone()]).unwrap(),
+        fingerprint: questions_fingerprint(&[item.question.clone()]).unwrap(),
     };
     let intent = ReviewStart {
         command_id: "authored-start".into(),
@@ -23,7 +23,7 @@ fn authored_admission_rejects_changed_private_content_and_keeps_its_scaffolds() 
         mode,
     };
     let mut changed = item.clone();
-    changed.probe.answer = "unpreviewed answer".into();
+    changed.question.answer = "unpreviewed answer".into();
     assert!(store.review_start(&intent, &[changed], 100).is_err());
     assert!(store.review_sessions().unwrap().is_empty());
     let started = store.review_start(&intent, &[item], 100).unwrap().session;
