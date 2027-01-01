@@ -832,7 +832,7 @@ is read in, unless the picture names its own.
 ## How notes from Anki are read, 2026-12-27
 
 - Settings, Data. One list serves a file, a running Anki and the notes that are already here
-  (`features/exchange/AnkiNoteTypes.tsx`). Each note type is a `SettingRow` with its count and a
+  (`features/exchange/ImportedSetups.tsx`). Each note type is a `SettingRow` with its count and a
   `Badge`: Check this, Ready, Waits for a language, Left out. What has to be checked comes first and
   is open; the rest is one line. With more than three to check, all of them are closed.
 - Decks of a note type that are surely read alike share a row until "Split by deck". A deck whose

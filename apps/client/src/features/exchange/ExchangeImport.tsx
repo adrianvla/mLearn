@@ -11,7 +11,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Said } from '@mlearn/texts';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
-import { AnkiNoteTypes } from './AnkiNoteTypes';
+import { ImportedSetups } from './ImportedSetups';
 import { IssueList } from './IssueList';
 import { defaultPackage, exchangeFailure, formatLabel, groupLabel, tallyText } from './copy';
 import type { LanguageOption } from '../linguistic';
@@ -131,7 +131,7 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
             onPress={() => void importGroup(group)} />
         </SettingRow>;
       })}
-      {preview.format === 'anki' ? <AnkiNoteTypes key={preview.source} client={client} source={preview.source} packages={loaded} isMain onImported={onImported} /> : null}
+      {preview.format === 'anki' ? <ImportedSetups key={preview.source} client={client} source={preview.source} packages={loaded} isMain onImported={onImported} /> : null}
       <IssueList issues={preview.issues} title={text('exchange.notImported')} />
     </View> : null}
   </View>;

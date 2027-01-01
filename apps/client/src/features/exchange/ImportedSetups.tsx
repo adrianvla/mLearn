@@ -19,7 +19,7 @@ import { canRetry, exchangeFailure, tallyText } from './copy';
 import { unnamedLanguage } from './packageOptions';
 import {
   doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, layoutSummary, layoutTitle, partOptions, withPart,
-} from './layouts';
+} from './importedSets';
 
 const OTHER = 'other';
 const chooseFirst = text('language.chooseFirst');
@@ -75,10 +75,10 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
     onChange({ ...setup, language: { packageId: null, name: name.trim() } }, 'language');
   }
 
-  return <View testID="anki-note-type" style={styles.type}>
+  return <View testID="imported-set" style={styles.type}>
     <SettingRow label={title} description={<Text variant="detail" muted>{layoutSummary(layout)}</Text>}>
       <Row>
-        <View testID="anki-note-type-state"><Badge label={state.label} state={state.state} size="compact" /></View>
+        <View testID="imported-set-state"><Badge label={state.label} state={state.state} size="compact" /></View>
         <Button label={open ? text('action.hide') : text('action.show')} accessibilityLabel={text(open ? 'anki.hideType' : 'anki.showType', { type: title })} variant="disclosure" size="compact"
           icon={open ? 'chevronDown' : 'chevronRight'} iconPosition="leading" accessibilityState={{ expanded: open }}
           onPress={() => setOpen(value => !value)} />
@@ -126,7 +126,7 @@ function NoteType({ layout, title, startsOpen, packages, installable, busy, unsa
  * How the notes of Anki are read, from a file, from a running Anki or from what is already here.
  * With a source the notes can be taken in; without one a change works out what is here anew.
  */
-export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false, onImported }: {
+export function ImportedSetups({ client, source, packages: loaded, isMain = false, onImported }: {
   readonly client: RuntimeClient;
   readonly source: string | null;
   /** The installed languages. Missing while they are loading. */
@@ -235,7 +235,7 @@ export function AnkiNoteTypes({ client, source, packages: loaded, isMain = false
     </FailureNotice> : null;
   const done = !!progress && progress.next === null;
   const stopped = error?.at === 'import' ? error : null;
-  return <View style={styles.root} testID="anki-note-types">
+  return <View style={styles.root} testID="imported-sets">
     {unreadNotice}
     {startsOpen ? null : waiting}
     {value.sets.map(layout => <NoteType key={layoutKey(layout)} layout={layout} title={layoutTitle(layout, value.sets)}

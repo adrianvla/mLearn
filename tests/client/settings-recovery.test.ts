@@ -224,9 +224,9 @@ test('note types that could not be read offer Retry only where it can help', { t
   ] as const) {
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
-      import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
+      import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
       const client = { importedSets: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
-      createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source="file" packages={[]} />);
+      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source="file" packages={[]} />);
     `);
     try {
       await expect(page.getByRole('alert')).toContainText(message);
@@ -315,13 +315,13 @@ test('what goes on by itself is followed past a read that failed, and nobody has
       const client = { nextChange, devices: async () => now[window.now]() };
       createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
     { name: 'Anki', going: 'Updating 2 notes…', failed: 'The note types couldn’t be read.', done: 'Updating 1 note…', source: `
-      import { AnkiNoteTypes } from './apps/client/src/features/exchange/AnkiNoteTypes';
+      import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
       const kind = { from: 'anki', kind: '1', name: 'Basic', groups: [{ id: '1', name: 'Words' }], columnNames: ['Front'], rows: 2, findings: [],
         setup: { leftOut: true, language: null, columns: {} }, state: 'left_out', importable: false, examples: [] };
       const left = left => ({ source: null, sets: [kind], read: 2, total: 2, left });
       const now = { going: () => left(2), failed: () => { throw new Error('lost'); }, done: () => left(1) };
       const client = { nextChange, availablePackages: async () => [], importedSets: async () => now[window.now]() };
-      createRoot(document.getElementById('root')).render(<AnkiNoteTypes client={client} source={null} packages={[]} />);` },
+      createRoot(document.getElementById('root')).render(<ImportedSetups client={client} source={null} packages={[]} />);` },
   ];
   for (const { name, going, failed, done, source } of pages) {
     const { page, errors, close } = await mount(`window.now = 'going';${goesOn}${source}`);

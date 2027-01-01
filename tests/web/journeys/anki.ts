@@ -60,7 +60,7 @@ export async function fakeAnki() {
 
 /** What the learner does with a note type that nobody can be sure about: its language, each field, and that it is right. */
 export async function setUp(page: Page, list: Locator, name: string, language: string, fields: Record<string, string>) {
-  const type = list.getByTestId('anki-note-type').filter({ hasText: name });
+  const type = list.getByTestId('imported-set').filter({ hasText: name });
   const choose = async (label: string, value: string) => {
     const select = type.getByRole('combobox', { name: new RegExp(`^${label}\\b`) });
     if (await select.textContent() === value) return;
@@ -73,7 +73,7 @@ export async function setUp(page: Page, list: Locator, name: string, language: s
   for (const [field, part] of Object.entries(fields)) await choose(`${field} is`, part);
   const right = type.getByRole('button', { name: /is right$/ });
   if (await right.isVisible()) await right.click();
-  await expect(type.getByTestId('anki-note-type-state')).toHaveText('Ready');
+  await expect(type.getByTestId('imported-set-state')).toHaveText('Ready');
 }
 
 /** A zip file of stored entries, the container of Anki packages and mLearn archives. */

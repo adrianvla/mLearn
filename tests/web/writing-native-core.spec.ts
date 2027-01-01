@@ -523,8 +523,8 @@ async function chooseFile(page: Page) {
   await page.goto('/settings?section=import');
   await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
   const list = page.getByTestId('exchange-preview');
-  await expect(list.getByTestId('anki-note-type').first()).toBeVisible({ timeout: 60_000 });
-  return (deck: string) => list.getByTestId('anki-note-type').filter({ hasText: deck });
+  await expect(list.getByTestId('imported-set').first()).toBeVisible({ timeout: 60_000 });
+  return (deck: string) => list.getByTestId('imported-set').filter({ hasText: deck });
 }
 
 test('the examples of a deck have the shapes of the language chosen or proposed for it, and names claim none @settings', async ({ page, nativeCore }) => {
@@ -542,7 +542,7 @@ test('the examples of a deck have the shapes of the language chosen or proposed 
     const languageOf = (name: string) => deck(name).getByRole('combobox', { name: /^Language of/ });
     await expect(languageOf('卓')).toHaveText(/South/);
     await expect(languageOf('棚')).toHaveText(/North/);
-    await expect(deck('卓').getByTestId('anki-note-type-state')).toHaveText('Not sure');
+    await expect(deck('卓').getByTestId('imported-set-state')).toHaveText('Not sure');
     await given(page, '門', writing, 'the deck South is proposed for');
     await given(page, '门', 'zh-Hans', 'the deck North is proposed for');
     await expect(languageOf('箱')).toHaveText('Choose a language');
@@ -607,7 +607,7 @@ test('an imported card has the shapes of its language in Material, Vocabulary, I
       const type = deck(name);
       if (!label.test(await type.getByRole('combobox', { name: /^Language of/ }).innerText())) await choose(page, new RegExp(`^Language of .*${name}`), label);
       await type.getByRole('button', { name: /is right$/ }).click();
-      await expect(type.getByTestId('anki-note-type-state')).toHaveText('Ready');
+      await expect(type.getByTestId('imported-set-state')).toHaveText('Ready');
     }
     await page.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
     await expect(page.getByText(/^2 added/)).toBeVisible({ timeout: 60_000 });

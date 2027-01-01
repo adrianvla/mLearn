@@ -32,8 +32,8 @@ for (const width of [390, 1280]) {
       await pickThrough(page, nativeCore.url, picks);
       await page.goto('/settings?section=data');
       await button(page, 'Choose file to import').click();
-      const type = page.getByTestId('anki-note-type').first();
-      const [state, show] = [type.getByTestId('anki-note-type-state').locator(':scope > *'), type.getByRole('button', { name: /^(Show|Hide) / })];
+      const type = page.getByTestId('imported-set').first();
+      const [state, show] = [type.getByTestId('imported-set-state').locator(':scope > *'), type.getByRole('button', { name: /^(Show|Hide) / })];
       await expect(show).toBeVisible();
       // What is painted: a pointer button reaches past its surface with a transparent edge.
       const painted = await show.evaluate(node => {

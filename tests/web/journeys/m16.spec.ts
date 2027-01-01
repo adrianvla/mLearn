@@ -38,11 +38,11 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await choose.click();
     const preview = page.getByTestId('exchange-preview');
     await expect(preview.getByText('Anki · 2 media files · 2 past reviews', { exact: true })).toBeVisible();
-    const types = preview.getByTestId('anki-note-type');
+    const types = preview.getByTestId('imported-set');
     await expect(types).toHaveCount(1);
     await expect(types).toContainText('2 notes');
     // Two notes are too few to be sure, so mLearn asks instead of guessing.
-    await expect(types.getByTestId('anki-note-type-state')).toHaveText('Not sure');
+    await expect(types.getByTestId('imported-set-state')).toHaveText('Not sure');
     // Without a language there is nothing to confirm, and the reason stands beside the button.
     await expect(types.getByRole('combobox', { name: /^Language of/ })).toHaveText('Choose a language');
     await expect(types.getByRole('button', { name: /is right$/ })).toBeDisabled();
@@ -90,7 +90,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await page.goto('/settings?section=import');
     await choose.click();
     // The setup is remembered.
-    await expect(types.getByTestId('anki-note-type-state')).toHaveText('Ready');
+    await expect(types.getByTestId('imported-set-state')).toHaveText('Ready');
     await preview.getByRole('button', { name: 'Import 2 notes', exact: true }).click();
     await expect(preview.getByText('0 added · 2 already here', { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.goto(`/reader?id=${sourceText.source.id}`);
@@ -140,20 +140,20 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await pick('Send as note type', 'Basic');
     await page.getByRole('button', { name: 'Save Anki settings', exact: true }).click();
     const get = page.getByRole('button', { name: 'Get notes', exact: true });
-    const live = page.getByTestId('anki-note-types').last();
+    const live = page.getByTestId('imported-sets').last();
     await expect(get).toBeEnabled();
     await get.click();
     // The file was about another deck, so this one is asked about, with what was said there filled in.
-    const basic = live.getByTestId('anki-note-type').filter({ hasText: 'Basic' });
-    await expect(basic.getByTestId('anki-note-type-state')).toHaveText('Not sure');
+    const basic = live.getByTestId('imported-set').filter({ hasText: 'Basic' });
+    await expect(basic.getByTestId('imported-set-state')).toHaveText('Not sure');
     await expect(basic.getByRole('combobox', { name: /^Language of/ })).toHaveText('English');
     await expect(basic.getByRole('combobox', { name: /^Front is/ })).toHaveText('Word');
     await basic.getByRole('button', { name: /is right$/ }).click();
-    await expect(basic.getByTestId('anki-note-type-state')).toHaveText('Ready');
-    const cloze = live.getByTestId('anki-note-type').filter({ hasText: 'Cloze' });
-    await expect(cloze.getByTestId('anki-note-type-state')).toHaveText('Not sure');
+    await expect(basic.getByTestId('imported-set-state')).toHaveText('Ready');
+    const cloze = live.getByTestId('imported-set').filter({ hasText: 'Cloze' });
+    await expect(cloze.getByTestId('imported-set-state')).toHaveText('Not sure');
     await cloze.getByRole('button', { name: /^Leave out/ }).click();
-    await expect(cloze.getByTestId('anki-note-type-state')).toHaveText('Left out');
+    await expect(cloze.getByTestId('imported-set-state')).toHaveText('Left out');
     await live.getByRole('button', { name: 'Import 1 note', exact: true }).click();
     await expect(live.getByText('1 added · 0 already here · 1 past reviews kept', { exact: true })).toBeVisible({ timeout: 60_000 });
     // Only what was made here is sent. What came from Anki would be there twice.
@@ -203,7 +203,7 @@ test('M16 a change of a note type that is not saved says so where it was made, a
     });
     await page.goto('/settings?section=import');
     await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
-    const type = page.getByTestId('exchange-preview').getByTestId('anki-note-type');
+    const type = page.getByTestId('exchange-preview').getByTestId('imported-set');
     const alert = type.getByRole('alert'), retry = type.getByRole('button', { name: 'Retry', exact: true });
     const near = async (control: import('@playwright/test').Locator) => {
       const [pressed, said] = await Promise.all([control.boundingBox(), alert.boundingBox()]);
@@ -217,10 +217,10 @@ test('M16 a change of a note type that is not saved says so where it was made, a
     await expect(alert).toBeInViewport({ ratio: 1 });
     failing = '';
     await retry.click();
-    await expect(type.getByTestId('anki-note-type-state')).toHaveText('Left out');
+    await expect(type.getByTestId('imported-set-state')).toHaveText('Left out');
     await expect(alert).toHaveCount(0);
     await type.getByRole('button', { name: /^Include/ }).click();
-    await expect(type.getByTestId('anki-note-type-state')).toHaveText('Not sure');
+    await expect(type.getByTestId('imported-set-state')).toHaveText('Not sure');
 
     // A field says it in its own row.
     failing = 'set_up_imported';
