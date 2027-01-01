@@ -106,7 +106,7 @@ export type SpeechResult = { "kind": "settings", settings: SpeechSettings, } | {
  */
 rest: string, } | { "kind": "transcript", text: string, model: string, } | { "kind": "delivery", message: ConversationMessage, };
 
-export type WatchTogetherCommand = { "action": "create", sourceId: string, } | { "action": "join", roomCode: string, } | { "action": "publish", playing: boolean, positionMs: number, playbackRate: number, } | { "action": "state" } | { "action": "leave" };
+export type WatchTogetherCommand = { "action": "create", sourceId: string, } | { "action": "join", inviteCode: string, } | { "action": "publish", playing: boolean, positionMs: number, playbackRate: number, } | { "action": "state" } | { "action": "leave" };
 
 export type DeviceCommand = { "kind": "status" } | { "kind": "discover" } | { "kind": "receive", peer: string | null, } | { "kind": "connect", address: string, peer: string | null, pin: string | null, } | { "kind": "cancel" } | { "kind": "unpair", peer: string, } | { "kind": "set_relay", address: string | null, } | { "kind": "relay_sync" };
 
@@ -151,7 +151,7 @@ export type WatchTogetherSource = { contentRevision: string, title: string, dura
 
 export type SharedPlayback = {
 /**
- * Room order assigned by the relay; a later change always has a higher revision.
+ * Party order assigned by the relay; a later change always has a higher revision.
  */
 revision: number, playing: boolean, positionMs: number, playbackRate: number,
 /**
@@ -159,13 +159,13 @@ revision: number, playing: boolean, positionMs: number, playbackRate: number,
  */
 own: boolean, };
 
-export type WatchTogetherSession = { roomCode: string, hosting: boolean, connection: WatchTogetherConnection,
+export type WatchTogetherSession = { inviteCode: string, hosting: boolean, connection: WatchTogetherConnection,
 /**
- * Learners currently in the room, this one included.
+ * Learners currently in the party, this one included.
  */
 participants: number, source: WatchTogetherSource,
 /**
- * This learner's own copy of the room's source; absent when it is not in their library.
+ * This learner's own copy of the party's source; absent when it is not in their library.
  */
 localSourceId: string | null, playback: SharedPlayback | null, };
 

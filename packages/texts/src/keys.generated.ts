@@ -1749,7 +1749,7 @@ export interface Texts {
   readonly 'together.lost': Record<never, never>;
   readonly 'together.needsCode': Record<never, never>;
   readonly 'together.needsPlay': Record<never, never>;
-  readonly 'together.noRoom': Record<never, never>;
+  readonly 'together.noParty': Record<never, never>;
   readonly 'together.notInLibrary': { readonly title: Values['text'] };
   readonly 'together.notJoined': Record<never, never>;
   readonly 'together.notLeft': Record<never, never>;
@@ -1757,11 +1757,10 @@ export interface Texts {
   readonly 'together.notStarted': Record<never, never>;
   readonly 'together.onlyYou': Record<never, never>;
   readonly 'together.openCopy': Record<never, never>;
+  readonly 'together.othersWatch': { readonly title: Values['text'] };
+  readonly 'together.partyLine': { readonly code: Values['text']; readonly people: Values['text'] };
   readonly 'together.reconnecting': Record<never, never>;
   readonly 'together.rejoin': Record<never, never>;
-  readonly 'together.room': Record<never, never>;
-  readonly 'together.roomLine': { readonly code: Values['text']; readonly people: Values['text'] };
-  readonly 'together.roomWatches': { readonly title: Values['text'] };
   readonly 'together.stopped': Record<never, never>;
   readonly 'together.title': Record<never, never>;
   readonly 'together.unavailable': Record<never, never>;

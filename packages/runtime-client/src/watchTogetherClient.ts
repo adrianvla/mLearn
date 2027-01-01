@@ -12,7 +12,7 @@ function isSharedPlayback(v: unknown): boolean {
 }
 
 export function isWatchTogetherSession(v: unknown): v is WatchTogetherSession {
-  return object(v) && text(v.roomCode, 16) && typeof v.hosting === 'boolean'
+  return object(v) && text(v.inviteCode, 16) && typeof v.hosting === 'boolean'
     && ['connected', 'reconnecting', 'lost'].includes(String(v.connection)) && uint(v.participants)
     && object(v.source) && text(v.source.contentRevision, 128) && text(v.source.title, 1024) && uint(v.source.durationMs)
     && (v.localSourceId === null || text(v.localSourceId, 256))
@@ -36,7 +36,7 @@ export function createWatchTogetherClient(request: (request: Request) => Promise
   }
   return {
     createWatchTogether: (sourceId: string) => required({ action: 'create', sourceId }, request),
-    joinWatchTogether: (roomCode: string) => required({ action: 'join', roomCode }, request),
+    joinWatchTogether: (inviteCode: string) => required({ action: 'join', inviteCode }, request),
     publishWatchTogether: (playing: boolean, positionMs: number, playbackRate: number) =>
       required({ action: 'publish', playing, positionMs: Math.max(0, Math.round(positionMs)), playbackRate }, direct),
     watchTogetherState: () => run({ action: 'state' }, direct),

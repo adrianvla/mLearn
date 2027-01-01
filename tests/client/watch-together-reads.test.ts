@@ -4,7 +4,7 @@ import type { WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
 import { enterSession, followSessionState, leaveSession } from '../../apps/client/src/features/watch-together/sessionReads.ts';
 
-const session = { roomCode: 'ABC234' } as WatchTogetherSession;
+const session = { inviteCode: 'ABC234' } as WatchTogetherSession;
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
 
 /** A runtime that says when something changed, and answers each read with the next of these. */
@@ -29,28 +29,28 @@ function runtime(answers: readonly (WatchTogetherSession | null | Error)[]) {
   };
 }
 
-test('no session state is read before the learner creates or joins a room', async () => {
+test('no session state is read before the learner creates or joins a party', async () => {
   leaveSession();
-  const room = runtime([session]);
-  followSessionState(room.client, room.handlers);
-  await room.change();
-  assert.equal(room.reads(), 0);
+  const party = runtime([session]);
+  followSessionState(party.client, party.handlers);
+  await party.change();
+  assert.equal(party.reads(), 0);
 });
 
 test('a session is read when it changed, also after a failed read, and no longer once it ends', async () => {
   enterSession();
-  const room = runtime([session, new RuntimeError('watch_together_unreachable', 'down'), session, null]);
-  followSessionState(room.client, room.handlers);
+  const party = runtime([session, new RuntimeError('watch_together_unreachable', 'down'), session, null]);
+  followSessionState(party.client, party.handlers);
   await settled();
-  assert.equal(room.reads(), 1);
-  await room.change();
-  assert.equal(room.failures.length, 1);
-  await room.change();
-  assert.equal(room.recovered(), 1);
-  await room.change();
-  await room.change();
-  assert.deepEqual(room.seen, [session, session, null]);
-  assert.equal(room.reads(), 4);
+  assert.equal(party.reads(), 1);
+  await party.change();
+  assert.equal(party.failures.length, 1);
+  await party.change();
+  assert.equal(party.recovered(), 1);
+  await party.change();
+  await party.change();
+  assert.deepEqual(party.seen, [session, session, null]);
+  assert.equal(party.reads(), 4);
 
   // Once the runtime reports no session, another screen does not start reading again.
   const later = runtime([session]);
@@ -61,12 +61,12 @@ test('a session is read when it changed, also after a failed read, and no longer
 
 test('stopping ends the waiting and drops an answer that arrives afterwards', async () => {
   enterSession();
-  const room = runtime([session, session]);
-  const stop = followSessionState(room.client, room.handlers);
+  const party = runtime([session, session]);
+  const stop = followSessionState(party.client, party.handlers);
   await settled();
   stop();
-  await room.change();
-  assert.equal(room.reads(), 1);
-  assert.deepEqual(room.seen, [session]);
+  await party.change();
+  assert.equal(party.reads(), 1);
+  assert.deepEqual(party.seen, [session]);
   leaveSession();
 });

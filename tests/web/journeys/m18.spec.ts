@@ -27,7 +27,7 @@ const panel = (page: Page) => page.getByTestId('watch-together');
 
 // PLAN M18 Review: two peers seek/pause/reconnect, inspect/capture during playback, and keep
 // individual learning state and source availability. Each peer has its own runtime, profile and
-// copy of the video; the relay carries room playback only.
+// copy of the video; the relay carries party playback only.
 test('M18 two learners watch together with their own copies, through pause, seek, reconnect and capture @watch @inspector @material @home @m18', async ({ page, nativeCore, browser }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
@@ -57,7 +57,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     const hosted = await execute(nativeCore, { type: 'open_source', path: hostVideo, packageId: 'org.mlearn.english' });
     await execute(nativeCore, { type: 'attach_subtitles', sourceId: hosted.window.source.id, path: subtitles });
 
-    // The host opens a room from the video's own menu; the room code is the only thing to share.
+    // The host opens a party from the video's own menu; the invite code is the only thing to share.
     await page.goto(`/watch?id=${hosted.window.source.id}`);
     await expect(page.getByTestId('subtitle-window').getByText('cat', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -66,25 +66,25 @@ test('M18 two learners watch together with their own copies, through pause, seek
     const code = await panel(page).getByTestId('watch-together-code').innerText();
     expect(code).toMatch(/^[A-Z0-9]{6}$/);
 
-    // A guest without the video joins: the room never offers the host's media.
+    // A guest without the video joins: the party never offers the host's media.
     await peer.goto('/watch');
-    await peer.getByRole('textbox', { name: 'Room code', exact: true }).fill(code.toLowerCase());
-    await peer.getByRole('button', { name: 'Join room', exact: true }).click();
+    await peer.getByRole('textbox', { name: 'Invite code', exact: true }).fill(code.toLowerCase());
+    await peer.getByRole('button', { name: 'Join', exact: true }).click();
     await expect(peer.getByTestId('watch-together-unavailable')).toHaveText(/“Harbour” isn’t in your library/);
     await expect(panel(page).getByTestId('watch-together-people')).toHaveText('2 watching');
     await peer.screenshot({ path: info.outputPath('m18-guest-without-copy.png') });
 
-    // A different video is not the room's source, whatever its name.
+    // A different video is not the party's source, whatever its name.
     const otherVideo = path.join(directory, 'Harbour copy.webm');
     await copyFile(hostVideo, otherVideo);
     await appendFile(otherVideo, 'different content');
     await execute(guest, { type: 'open_source', path: otherVideo, packageId: 'org.mlearn.english' });
     const stillMissing = await execute(guest, { type: 'watch_together', command: { action: 'state' } });
-    expect(stillMissing.session).toMatchObject({ roomCode: code, localSourceId: null, hosting: false });
+    expect(stillMissing.session).toMatchObject({ inviteCode: code, localSourceId: null, hosting: false });
     await expect(peer.getByRole('button', { name: 'Watch “Harbour”', exact: true })).toHaveCount(0);
     await expect(peer.getByTestId('watch-together-unavailable')).toBeVisible();
 
-    // The guest's own copy of the same content becomes the room's source for them.
+    // The guest's own copy of the same content becomes the party's source for them.
     const guestVideo = path.join(directory, 'My harbour.webm');
     await copyFile(hostVideo, guestVideo);
     const own = await execute(guest, { type: 'open_source', path: guestVideo, packageId: 'org.mlearn.english' });
@@ -106,12 +106,12 @@ test('M18 two learners watch together with their own copies, through pause, seek
       return state.paused && Math.abs(state.seconds - paused.seconds) < 1;
     }, { timeout: 15_000 }).toBe(true);
 
-    // A guest's seek moves the room.
+    // A guest's seek moves the party.
     await peer.getByRole('slider', { name: 'Playback position', exact: true }).fill('20');
     await expect.poll(async () => Math.abs((await playback(page)).seconds - 20), { timeout: 15_000 }).toBeLessThan(1);
     expect((await playback(page)).paused).toBe(true);
 
-    // The relay drops out; both peers say so, then resume the same room and keep following.
+    // The relay drops out; both peers say so, then resume the same party and keep following.
     relay.interrupt();
     await expect(panel(page).getByText('Reconnecting…', { exact: true })).toBeVisible();
     await expect(panel(peer).getByText('Reconnecting…', { exact: true })).toBeVisible();
@@ -123,10 +123,10 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect.poll(async () => (await playback(peer)).paused, { timeout: 15_000 }).toBe(false);
 
-    // The guest inspects and captures in real time: nothing pauses, neither their player nor the room.
+    // The guest inspects and captures in real time: nothing pauses, neither their player nor the party.
     const inSync = async () => {
-      const [mine, room] = await Promise.all([playback(peer), playback(page)]);
-      return !mine.paused && !room.paused && Math.abs(mine.seconds - room.seconds) < 1.5;
+      const [mine, party] = await Promise.all([playback(peer), playback(page)]);
+      return !mine.paused && !party.paused && Math.abs(mine.seconds - party.seconds) < 1.5;
     };
     await peer.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = peer.getByTestId('inspector-panel');
@@ -139,7 +139,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await peer.screenshot({ path: info.outputPath('m18-guest-capture.png') });
 
     // Explain from the same Inspector opens the existing explanation conversation, anchored to the
-    // watched cue; playback carries on for the guest and the room.
+    // watched cue; playback carries on for the guest and the party.
     const explained = peer.waitForResponse(response => {
       if (response.url() !== `${guest.url}/invoke` || response.request().method() !== 'POST') return false;
       const payload = response.request().postDataJSON();
@@ -174,7 +174,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     expect(hostMaterial.page.items).toEqual([]);
 
     // Leaving is explicit and visible to the others.
-    await panel(peer).getByRole('button', { name: 'Leave room', exact: true }).click();
+    await panel(peer).getByRole('button', { name: 'Leave', exact: true }).click();
     await expect(panel(peer)).toHaveCount(0);
     await expect(panel(page).getByTestId('watch-together-people')).toHaveText('Only you so far');
     await page.screenshot({ path: info.outputPath('m18-host-after-leave.png') });

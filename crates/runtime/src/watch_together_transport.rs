@@ -1,4 +1,4 @@
-//! Provider-neutral Watch Together transport. A transport moves the room protocol
+//! Provider-neutral Watch Together transport. A transport moves the party protocol
 //! below and nothing else: no media, subtitles, paths or learner data.
 use mlearn_core::WatchTogetherSource;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ pub(crate) enum PeerMessage {
     },
     /// Also resumes the same seat after a reconnect: the token identifies it.
     Join {
-        room: String,
+        party: String,
         peer: String,
         token: String,
     },
@@ -34,7 +34,7 @@ pub(crate) enum PeerMessage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RoomPlayback {
+pub(crate) struct PartyPlayback {
     pub revision: u32,
     pub playing: bool,
     pub position_ms: u32,
@@ -48,15 +48,15 @@ pub(crate) struct RoomPlayback {
 #[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub(crate) enum RelayMessage {
     Joined {
-        room: String,
+        party: String,
         source: WatchTogetherSource,
         participants: u32,
-        playback: Option<RoomPlayback>,
+        playback: Option<PartyPlayback>,
     },
     Participants {
         count: u32,
     },
-    Playback(RoomPlayback),
+    Playback(PartyPlayback),
     Ping,
     Error {
         code: String,
