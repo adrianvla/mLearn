@@ -105,25 +105,25 @@ CREATE TABLE ability(
 CREATE TABLE collection_catalogs(
             package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
             total INTEGER NOT NULL,processed INTEGER NOT NULL, package_cursor TEXT);
-CREATE TABLE collection_targets(
+CREATE TABLE listed_items(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
             document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
-            entity_kind TEXT NOT NULL,
+            item_kind TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
             FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
 CREATE TABLE listed_abilities(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,ability TEXT NOT NULL,link TEXT NOT NULL,
             asked INTEGER NOT NULL,
             PRIMARY KEY(package_id,item_id,ability),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scope_id TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id,scope_id),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_levels(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scale_id TEXT NOT NULL,level TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id,scale_id,level),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
 CREATE TABLE collection_selections(
             id TEXT PRIMARY KEY,digest BLOB NOT NULL,document TEXT);
@@ -266,8 +266,8 @@ CREATE INDEX documents_recent ON documents(touched DESC,id);
 CREATE UNIQUE INDEX ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
 CREATE INDEX document_pages_resource ON document_pages(source_id,resource_id);
 CREATE UNIQUE INDEX conversation_one_active ON conversation_generations(conversation_id) WHERE active=1;
-CREATE INDEX collection_targets_label ON collection_targets(package_id,sort_label,item_id);
-CREATE INDEX collection_targets_kind ON collection_targets(package_id,entity_kind,item_id);
+CREATE INDEX listed_items_label ON listed_items(package_id,sort_label,item_id);
+CREATE INDEX listed_items_kind ON listed_items(package_id,item_kind,item_id);
 CREATE INDEX collection_scopes_membership ON collection_scopes(package_id,scope_id,item_id);
 CREATE INDEX collection_levels_membership ON collection_levels(package_id,scale_id,level,item_id);
 CREATE INDEX review_work_media ON review_work(media_id);

@@ -311,7 +311,7 @@ fn main() {
         AssessmentProgress::decl(),
         AssessmentResult::decl(),
         CollectionLevelMembership::decl(),
-        CollectionTarget::decl(),
+        ListedItem::decl(),
         CollectionList::decl(),
         CollectionSort::decl(),
         CollectionMaterialState::decl(),

@@ -1,6 +1,6 @@
 //! Rebuildable package metadata, never an authority for learner state.
 use crate::{ProfileStore, StorageError, material_validation::bounded};
-use mlearn_core::{CollectionCatalogPage, CollectionDescription, CollectionTarget};
+use mlearn_core::{CollectionCatalogPage, CollectionDescription, ListedItem};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeSet;
 
@@ -16,7 +16,7 @@ fn namespaced(package: &str, id: &str) -> Result<(), StorageError> {
 
 fn target(
     package: &str,
-    entry: &CollectionTarget,
+    entry: &ListedItem,
     description: &CollectionDescription,
 ) -> Result<String, StorageError> {
     bounded(&entry.summary.item_id, 512)?;
@@ -231,7 +231,7 @@ impl ProfileStore {
                 + u32::try_from(index)
                     .map_err(|_| StorageError::Invalid("Catalog offset exceeds bounds".into()))?;
             tx.execute(
-                "INSERT INTO collection_targets VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                "INSERT INTO listed_items VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     package_id,
                     entry.summary.item_id,

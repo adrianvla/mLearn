@@ -29,7 +29,7 @@ fn pool(
     let ability = format!("?{}", values.len());
     Ok(Pool {
         from: format!(
-            "FROM ({members}) m JOIN collection_targets t ON t.package_id=?1 AND t.item_id=m.item_id
+            "FROM ({members}) m JOIN listed_items t ON t.package_id=?1 AND t.item_id=m.item_id
              WHERE EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=?1
                AND f.item_id=t.item_id AND f.ability={ability} AND f.asked=1)
              AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=?1

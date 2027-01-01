@@ -12,7 +12,7 @@ fn category(table: &str) -> StorageCategory {
         "conversation_traces" => Traces,
         "ability"
         | "collection_catalogs"
-        | "collection_targets"
+        | "listed_items"
         | "collection_levels"
         | "collection_scopes"
         | "listed_abilities" => Catalogs,

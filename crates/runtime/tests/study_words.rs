@@ -131,7 +131,7 @@ fn a_sign_that_is_no_word_to_study_is_in_no_list_and_no_count() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|item| item["target"]["summary"]["itemId"].as_str().unwrap())
+        .map(|item| item["item"]["summary"]["itemId"].as_str().unwrap())
         .collect();
     assert_eq!(listed, ["tide:sign/boat", "tide:sign/wave"]);
     assert_eq!(page["count"], 2);

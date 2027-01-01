@@ -102,14 +102,14 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.getByRole('button', { name: 'Words', exact: true }).click();
     const first = await client.collection(query);
     if (first.state !== 'ready') throw new Error('Actual package collection was not prepared');
-    const entries = first.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
+    const entries = first.page.items.flatMap(item => item.kind === 'item' ? [item.item] : []);
     expect(entries).toHaveLength(24);
     expect(first.page.next).not.toBeNull();
     const ability = await colouringAbility(client, packageId);
     await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
       const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
-      await expect(page.getByTestId(`knowledge-target-${entry.summary.itemId}`)
+      await expect(page.getByTestId(`knowledge-item-${entry.summary.itemId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
 
@@ -145,17 +145,17 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.getByRole('button', { name: 'Next page', exact: true }).click();
     const second = await client.collection({ ...query, after: first.page.next });
     if (second.state !== 'ready') throw new Error('Next native collection page was not ready');
-    const next = second.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
+    const next = second.page.items.flatMap(item => item.kind === 'item' ? [item.item] : []);
     expect(new Set([...entries, ...next].map(entry => entry.summary.itemId)).size).toBe(48);
     for (const entry of next) {
       const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
-      await expect(page.getByTestId(`knowledge-target-${entry.summary.itemId}`)
+      await expect(page.getByTestId(`knowledge-item-${entry.summary.itemId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
     const inspector = page.getByTestId('inspector-panel');
     const claimed = next.find(entry => entry.main[ability.id]);
     if (!claimed) throw new Error('Next page has no target supporting the claimed ability');
-    await page.getByTestId(`knowledge-target-${claimed.summary.itemId}`).getByRole('button').click();
+    await page.getByTestId(`knowledge-item-${claimed.summary.itemId}`).getByRole('button').click();
     await openKnowledge(inspector);
     await page.screenshot({ path: info.outputPath('knowledge-ability-picker.png') });
     await inspector.getByRole('button', { name: ability.label, exact: true }).click();
@@ -236,7 +236,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeDisabled();
     const target = entries.find(entry => entry.main[ability.id]);
     if (!target) throw new Error('First page has no target supporting the captured ability');
-    const word = page.getByTestId(`knowledge-target-${target.summary.itemId}`)
+    const word = page.getByTestId(`knowledge-item-${target.summary.itemId}`)
       .getByRole('button', { name: `${target.summary.title}: untracked`, exact: true });
     await word.click();
     await expect(inspector).toBeVisible();
@@ -287,7 +287,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         });
       }
       try {
-        await page.getByTestId(`knowledge-target-${target.summary.itemId}`).getByRole('button').click();
+        await page.getByTestId(`knowledge-item-${target.summary.itemId}`).getByRole('button').click();
         if (width === 1080) await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toBeDisabled();
       } finally {
         releaseLookup();
@@ -334,7 +334,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
       await page.getByRole('button', { name: 'Next page', exact: true }).click();
       await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeEnabled();
-      const rows = page.locator('[data-testid^="knowledge-target-"]');
+      const rows = page.locator('[data-testid^="knowledge-item-"]');
       const identities = await rows.evaluateAll(elements => elements.map(element => element.getAttribute('data-testid')));
       expect(identities).toHaveLength(24);
       if (width === 390) {
@@ -385,7 +385,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     for (const width of [1080, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await switchManagement('Knowledge', width);
-      const rows = page.locator('[data-testid^="knowledge-target-"]');
+      const rows = page.locator('[data-testid^="knowledge-item-"]');
       const identities = await rows.evaluateAll(elements => elements.map(element => element.getAttribute('data-testid')));
       expect(identities).toHaveLength(24);
       await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -462,7 +462,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await backend.crashRestart();
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.goto('/knowledge');
-    const known = page.getByTestId(`knowledge-target-${target.summary.itemId}`)
+    const known = page.getByTestId(`knowledge-item-${target.summary.itemId}`)
       .getByRole('button', { name: `${target.summary.title}: known`, exact: true });
     await expect(known).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-desktop.png') });

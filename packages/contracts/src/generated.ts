@@ -1045,7 +1045,7 @@ export type AssessmentResult = { sessionId: ReviewSessionId, query: AssessmentQu
 
 export type CollectionLevelMembership = { scaleId: string, level: string, };
 
-export type CollectionTarget = { summary: ItemSummary, kind: string,
+export type ListedItem = { summary: ItemSummary, kind: string,
 /**
  * The link that stands for each ability the item has.
  */
@@ -1065,7 +1065,7 @@ export type CollectionSort = "default" | "label_ascending" | "label_descending";
 
 export type CollectionMaterialState = "assigned" | "saved" | "unsaved" | "excluded" | "not_excluded";
 
-export type CollectionFilter = { "kind": "all", filters: Array<CollectionFilter>, } | { "kind": "any", filters: Array<CollectionFilter>, } | { "kind": "not", filter: CollectionFilter, } | { "kind": "text", text: string, } | { "kind": "scope", id: string, } | { "kind": "level", scaleId: string, level: string, } | { "kind": "ability", ability: string, states: Array<KnowledgeState>, } | { "kind": "material", state: CollectionMaterialState, } | { "kind": "source", sourceId: string, } | { "kind": "entity_kind", id: string, };
+export type CollectionFilter = { "kind": "all", filters: Array<CollectionFilter>, } | { "kind": "any", filters: Array<CollectionFilter>, } | { "kind": "not", filter: CollectionFilter, } | { "kind": "text", text: string, } | { "kind": "scope", id: string, } | { "kind": "level", scaleId: string, level: string, } | { "kind": "ability", ability: string, states: Array<KnowledgeState>, } | { "kind": "material", state: CollectionMaterialState, } | { "kind": "source", sourceId: string, } | { "kind": "item_kind", id: string, };
 
 export type CollectionQuery = {
 /**
@@ -1077,7 +1077,7 @@ packageId: string | null, list: CollectionList, filter: CollectionFilter, sort: 
  */
 after: string | null, };
 
-export type CollectionItem = { "kind": "target", target: CollectionTarget, knowledge: Array<LinkState>, materialCount: number, } | { "kind": "material", material: Material, target: CollectionTarget | null, knowledge: Array<LinkState>, };
+export type CollectionItem = { "kind": "item", item: ListedItem, knowledge: Array<LinkState>, materialCount: number, } | { "kind": "material", material: Material, item: ListedItem | null, knowledge: Array<LinkState>, };
 
 export type CollectionPage = { items: Array<CollectionItem>,
 /**

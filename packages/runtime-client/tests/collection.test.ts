@@ -263,8 +263,8 @@ test('collection preparation rejects impossible progress and foreign receipts', 
 
 test('collection pages retain native counts and reject malformed or oversized rows', async () => {
   const item = {
-    kind: 'target',
-    target: {
+    kind: 'item',
+    item: {
       summary: { itemId: 'entry-1', title: 'word', sound: null, reading: null, summary: 'meaning', presentation: null },
       kind: 'org.example:lexeme', main: { 'org.example:meaning': 'target>meaning' }, scopes: [], levels: [],
       extensions: { 'org.future:data': { schemaVersion: 2, value: 'preserved' } },
@@ -286,7 +286,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
   // fields. Valid future namespaced data must survive the transport unchanged.
   const extended = {
     ...item,
-    target: { ...item.target, extensions: Object.fromEntries(
+    item: { ...item.item, extensions: Object.fromEntries(
       Array.from({ length: 33 }, (_, index) => [`org.future:field-${index}`, { value: index }]),
     ) },
   };
@@ -295,13 +295,13 @@ test('collection pages retain native counts and reject malformed or oversized ro
   assert.deepEqual(await client.collection(query), extendedResult);
   for (const invalid of [
     { ...page, items: Array.from({ length: 25 }, () => item) },
-    { ...page, items: [{ ...item, target: { ...item.target, summary: { itemId: 'missing-fields' } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, summary: { itemId: 'missing-fields' } } }] },
     { ...page, count: -1 },
     { ...page, count: 0 },
     { ...page, previous: 42 },
     { ...page, previous: 'x'.repeat(8193) },
-    { ...page, items: [{ ...item, target: { ...item.target, extensions: { unnamespaced: 1 } } }] },
-    { ...page, items: [{ ...item, target: { ...item.target, extensions: { 'org.future:data': 'x'.repeat(16384) } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, extensions: { unnamespaced: 1 } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, extensions: { 'org.future:data': 'x'.repeat(16384) } } }] },
   ]) {
     response = { type: 'collection', result: { state: 'ready', page: invalid } };
     await assert.rejects(client.collection(query), { code: 'protocol' });

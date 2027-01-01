@@ -122,7 +122,7 @@ fn catalog(store: &mut ProfileStore) {
         .begin_collection_catalog(PACKAGE, REVISION, &description, 20)
         .unwrap();
     let items = (0..20_u32)
-        .map(|index| CollectionTarget {
+        .map(|index| ListedItem {
             unasked: vec![],
             summary: ItemSummary {
                 item_id: format!("entry-{index:03}"),

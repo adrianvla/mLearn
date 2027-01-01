@@ -48,7 +48,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     left_out: 0,
                     items: (offset..end)
-                        .map(|index| CollectionTarget {
+                        .map(|index| ListedItem {
                             unasked: vec![],
                             summary: ItemSummary {
                                 item_id: format!("entry-{index:03}"),

@@ -9,7 +9,7 @@ use crate::{
 };
 use mlearn_core::{
     CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, ItemSummary, Response, Topic,
+    CollectionPreparationStatus, ListedItem, ItemSummary, Response, Topic,
     package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -476,7 +476,7 @@ fn catalog_page(
             .listed
             .clone()
             .ok_or_else(|| Failure::Operation("A listed item has no place in the list".into()))?;
-        Ok(CollectionTarget {
+        Ok(ListedItem {
             summary: ItemSummary::new(item, &language),
             kind: listed.kind,
             main: item.main.clone(),
@@ -779,7 +779,7 @@ mod tests {
         assert!(matches!(
             call(&executor, Request::Collection { query: query.clone() }),
             Response::Collection { result: CollectionResult::Ready { page } }
-                if matches!(&page.items[0], CollectionItem::Material { target: Some(_), .. })
+                if matches!(&page.items[0], CollectionItem::Material { item: Some(_), .. })
         ));
         drop(executor);
 
@@ -797,14 +797,14 @@ mod tests {
         assert_eq!(page.count, 1);
         let CollectionItem::Material {
             material: reopened,
-            target,
+            item,
             knowledge,
         } = &page.items[0]
         else {
             panic!("Expected Material");
         };
         assert_eq!(reopened, &material);
-        assert!(target.is_none());
+        assert!(item.is_none());
         assert!(knowledge.is_empty());
         let runtime = executor.runtime.lock().unwrap();
         let states = runtime.store.link_states(&[link]).unwrap();

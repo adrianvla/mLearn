@@ -586,7 +586,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![CollectionTarget {
+                items: vec![ListedItem {
                     unasked: vec![],
                     summary: ItemSummary {
                         item_id: "target-one".into(),

@@ -317,7 +317,7 @@ fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_memb
 
 #[test]
 fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_aliases() {
-    // Given frozen target identities whose rebuildable catalog is later evicted.
+    // Given frozen item identities whose rebuildable catalog is later evicted.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog(&mut store, 2);
@@ -341,7 +341,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
     // When only membership removal is requested, no current dictionary is needed.
     let amended = store
         .create_collection_selection(&CollectionSelectionCreate {
-            command_id: "remove-frozen-target".into(),
+            command_id: "remove-frozen-item".into(),
             source: CollectionSelectionSource::Amend {
                 selection_id: original.id,
                 query: selection_query.clone(),
@@ -351,7 +351,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
         })
         .unwrap();
 
-    // Then the remainder is readable, but an aliased target in another package is not selected.
+    // Then the remainder is readable, but an aliased item in another package is not selected.
     assert_eq!(amended.item_count, 1);
     let keys = vec![item(0), item(1)];
     assert_eq!(
@@ -700,7 +700,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(0)],
+                items: vec![item(0)],
                 next: Some("next".into()),
                 total: 4,
             },
@@ -737,7 +737,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             Some("next"),
             &CollectionCatalogPage {
                 left_out: 0,
-                items: (1..4).map(target).collect(),
+                items: (1..4).map(item).collect(),
                 next: None,
                 total: 4,
             },
@@ -783,7 +783,7 @@ fn description() -> CollectionDescription {
     }
 }
 
-fn target(index: u32) -> CollectionTarget {
+fn item(index: u32) -> ListedItem {
     let mut scopes = Vec::new();
     if index.is_multiple_of(2) {
         scopes.push(format!("{PACKAGE}:even"));
@@ -791,7 +791,7 @@ fn target(index: u32) -> CollectionTarget {
     if index.is_multiple_of(3) {
         scopes.push(format!("{PACKAGE}:third"));
     }
-    CollectionTarget {
+    ListedItem {
         unasked: vec![],
         summary: ItemSummary {
             item_id: format!("entry-{index:03}"),
@@ -840,7 +840,7 @@ fn catalog(store: &mut ProfileStore, count: u32) {
                 cursor.as_deref(),
                 &CollectionCatalogPage {
                     left_out: 0,
-                    items: (offset..end).map(target).collect(),
+                    items: (offset..end).map(item).collect(),
                     next: (end < count).then(|| format!("fixture/{end}")),
                     total: count,
                 },
@@ -869,7 +869,7 @@ fn ready(store: &ProfileStore, query: &CollectionQuery) -> CollectionPage {
 }
 
 fn save(store: &mut ProfileStore, index: u32) {
-    let value = target(index);
+    let value = item(index);
     let saved = store
         .create_material(&MaterialCreate {
             command_id: format!("capture-{index}"),
@@ -952,7 +952,7 @@ fn saved_material_remains_readable_while_catalog_filters_are_preparing() {
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(0)],
+                items: vec![item(0)],
                 next: Some("fixture/1".into()),
                 total: 4,
             },
@@ -1012,7 +1012,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(0)],
+                items: vec![item(0)],
                 next: Some("lemma/漢字:2".into()),
                 total: 2,
             },
@@ -1029,7 +1029,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             total: 2
         }
     ));
-    let mut malformed = target(1);
+    let mut malformed = item(1);
     malformed.main.insert(
         "other.package:injected".into(),
         links::link("entry-001", "injected"),
@@ -1067,7 +1067,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             Some("wrong/cursor"),
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(1)],
+                items: vec![item(1)],
                 next: None,
                 total: 2
             }
@@ -1082,7 +1082,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             Some("lemma/漢字:2"),
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(1)],
+                items: vec![item(1)],
                 next: None,
                 total: 2,
             },
@@ -1093,12 +1093,12 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
     assert_eq!(page.count, 2);
     assert_eq!(page.items.len(), 2);
     match &page.items[1] {
-        CollectionItem::Target {
-            target: actual,
+        CollectionItem::Item {
+            item: actual,
             knowledge,
             material_count,
         } => {
-            assert_eq!(actual, &target(1));
+            assert_eq!(actual, &item(1));
             assert_eq!(*material_count, 0);
             assert_eq!(knowledge[0].state, KnowledgeState::Untracked);
         }
@@ -1108,7 +1108,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
 
 #[test]
 fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
-    // Given an interrupted catalog and a source target without learning abilities.
+    // Given an interrupted catalog and a source item without learning abilities.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile.sqlite");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -1123,7 +1123,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(0)],
+                items: vec![item(0)],
                 next: Some("fixture/1".into()),
                 total: 2,
             },
@@ -1137,7 +1137,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
             .unwrap(),
         (1, Some("fixture/1".into()))
     );
-    let mut metadata = target(1);
+    let mut metadata = item(1);
     metadata.main.clear();
 
     // When the resumed publisher admits the metadata-only final page.
@@ -1166,16 +1166,16 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     let page = ready(&store, &all);
     assert_eq!((page.count, page.items.len()), (2, 2));
     match &page.items[1] {
-        CollectionItem::Target {
-            target,
+        CollectionItem::Item {
+            item,
             knowledge,
             material_count,
         } => {
-            assert_eq!(target, &metadata);
+            assert_eq!(item, &metadata);
             assert!(knowledge.is_empty());
             assert_eq!(*material_count, 0);
         }
-        CollectionItem::Material { .. } => panic!("Expected catalog target"),
+        CollectionItem::Material { .. } => panic!("Expected catalog item"),
     }
     let tracked = ready(
         &store,
@@ -1190,18 +1190,18 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     assert_eq!((tracked.count, tracked.items.len()), (1, 1));
     assert!(matches!(
         &tracked.items[0],
-        CollectionItem::Target { target, knowledge, .. }
-            if target.summary.item_id == "entry-000" && knowledge.len() == 1
+        CollectionItem::Item { item, knowledge, .. }
+            if item.summary.item_id == "entry-000" && knowledge.len() == 1
     ));
 }
 
 #[test]
 fn catalog_extension_fields_preserve_native_byte_bounded_contract_after_reopen() {
-    // Given an admitted target with 33 small namespaced extension fields.
+    // Given an admitted item with 33 small namespaced extension fields.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile.sqlite");
     let mut store = ProfileStore::open(&path).unwrap();
-    let mut expected = target(0);
+    let mut expected = item(0);
     expected.extensions = (0..33)
         .map(|index| {
             (
@@ -1242,18 +1242,18 @@ fn catalog_extension_fields_preserve_native_byte_bounded_contract_after_reopen()
 
     // Then every field survives without an additional key-count restriction.
     assert_eq!((page.count, page.items.len()), (1, 1));
-    let CollectionItem::Target { target, .. } = &page.items[0] else {
-        panic!("Expected catalog target");
+    let CollectionItem::Item { item, .. } = &page.items[0] else {
+        panic!("Expected catalog item");
     };
-    assert_eq!(target.extensions.len(), 33);
-    assert_eq!(target, &expected);
+    assert_eq!(item.extensions.len(), 33);
+    assert_eq!(item, &expected);
 }
 
 #[test]
 fn level_filters_use_all_source_memberships_not_only_inline_display() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
-    let mut both = target(0);
+    let mut both = item(0);
     both.levels.push(CollectionLevelMembership {
         scale_id: format!("{PACKAGE}:stage"),
         level: "second".into(),
@@ -1269,7 +1269,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
             None,
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![both.clone(), target(1)],
+                items: vec![both.clone(), item(1)],
                 next: None,
                 total: 2,
             },
@@ -1293,11 +1293,10 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
     let page = ready(&store, &selection);
     assert_eq!(page.count, 1);
     match &page.items[0] {
-        CollectionItem::Target { target, .. } => {
-            assert_eq!(target, &both);
+        CollectionItem::Item { item, .. } => {
+            assert_eq!(item, &both);
             assert_eq!(
-                target
-                    .summary
+                item.summary
                     .presentation
                     .as_ref()
                     .unwrap()
@@ -1311,7 +1310,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
     }
     selection.list = CollectionList::Material;
     assert_eq!(ready(&store, &selection).count, 1);
-    let mut invalid = target(0);
+    let mut invalid = item(0);
     invalid.levels[0].level = "undeclared".into();
     store
         .begin_collection_catalog(PACKAGE, "revision-two", &description(), 1)
@@ -1349,7 +1348,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         .unwrap();
     let first = CollectionCatalogPage {
         left_out: 0,
-        items: vec![target(0)],
+        items: vec![item(0)],
         next: Some("opaque/甲:7".into()),
         total: 3,
     };
@@ -1358,7 +1357,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         .unwrap();
     let stalled = CollectionCatalogPage {
         left_out: 0,
-        items: vec![target(1)],
+        items: vec![item(1)],
         next: first.next.clone(),
         total: 3,
     };
@@ -1385,7 +1384,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
     );
     let second = CollectionCatalogPage {
         left_out: 0,
-        items: vec![target(1)],
+        items: vec![item(1)],
         next: Some("opaque/乙:19".into()),
         total: 3,
     };
@@ -1400,7 +1399,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
             second.next.as_deref(),
             &CollectionCatalogPage {
                 left_out: 0,
-                items: vec![target(2)],
+                items: vec![item(2)],
                 next: None,
                 total: 3,
             },
@@ -1489,7 +1488,7 @@ fn compound_counts_match_membership_on_both_lists() {
             .items
             .iter()
             .map(|item| match item {
-                CollectionItem::Target { target, .. } => target.summary.item_id.clone(),
+                CollectionItem::Item { item, .. } => item.summary.item_id.clone(),
                 CollectionItem::Material { material, .. } => {
                     material.content.item_id.clone().unwrap()
                 }
@@ -1521,7 +1520,7 @@ fn negated_source_and_kind_filters_include_unlinked_material() {
                 sense: None,
                 phrase: "Independent phrase".into(),
                 sound: "".into(),
-                meaning: "Authored without a catalog target or source".into(),
+                meaning: "Authored without a catalog item or source".into(),
                 context: "".into(),
                 notes: "".into(),
                 examples: vec![],
@@ -1534,12 +1533,12 @@ fn negated_source_and_kind_filters_include_unlinked_material() {
         MaterialWriteResult::Saved { material, .. } => material.id,
         other => panic!("{other:?}"),
     };
-    // When ordinary source and entity-kind predicates are negated.
+    // When ordinary source and item-kind predicates are negated.
     let pages = [
         CollectionFilter::Source {
             source_id: "source-one".into(),
         },
-        CollectionFilter::EntityKind {
+        CollectionFilter::ItemKind {
             id: format!("{PACKAGE}:lexeme"),
         },
     ]
@@ -1586,8 +1585,8 @@ fn tied_sort_pages_are_bounded_and_reject_changed_membership() {
         pages.push(page.clone());
         for item in page.items {
             match item {
-                CollectionItem::Target { target, .. } => {
-                    assert!(ids.insert(target.summary.item_id))
+                CollectionItem::Item { item, .. } => {
+                    assert!(ids.insert(item.summary.item_id))
                 }
                 other => panic!("{other:?}"),
             }
@@ -1877,7 +1876,7 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
     // When optional package metadata is evicted.
     store.evict_collection_catalog(PACKAGE).unwrap();
     let after = ready(&store, &material_query);
-    // Then saved text remains readable without fabricated target metadata.
+    // Then saved text remains readable without fabricated item metadata.
     assert_eq!(after.count, 1);
     assert_eq!(after.package_revision, None);
     match (&before.items[0], &after.items[0]) {
@@ -1887,12 +1886,12 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
             },
             CollectionItem::Material {
                 material: after,
-                target,
+                item,
                 knowledge,
             },
         ) => {
             assert_eq!(before, after);
-            assert_eq!(target, &None);
+            assert_eq!(item, &None);
             assert!(knowledge.is_empty());
         }
         other => panic!("{other:?}"),
@@ -1971,11 +1970,11 @@ fn material_browse_can_keep_all_languages_without_broadening_package_filters() {
     match &scoped.items[0] {
         CollectionItem::Material {
             material,
-            target,
+            item,
             knowledge,
         } => {
             assert_eq!(material.content.package_id, "other.language");
-            assert_eq!(target, &None);
+            assert_eq!(item, &None);
             assert!(knowledge.is_empty());
         }
         other => panic!("{other:?}"),
@@ -1993,7 +1992,7 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
         .unwrap();
     let items = (0..30)
         .map(|index| {
-            let mut value = target(index);
+            let mut value = item(index);
             if index == 29 {
                 value.summary.title = "Élément".into();
             }
@@ -2020,8 +2019,8 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
         }],
     };
     let id = |item: &CollectionItem| match item {
-        CollectionItem::Target { target, .. } => target.summary.item_id.clone(),
-        other => panic!("Expected a Knowledge target: {other:?}"),
+        CollectionItem::Item { item, .. } => item.summary.item_id.clone(),
+        other => panic!("Expected a Knowledge item: {other:?}"),
     };
 
     // When reading the default order and following its continuation.

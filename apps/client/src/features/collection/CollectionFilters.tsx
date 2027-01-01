@@ -134,7 +134,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
       case 'text': return { kind, text: '' };
       case 'material': return { kind, state: 'saved' };
       case 'scope': return catalog?.scopes[0] ? { kind, id: catalog.scopes[0].id } : null;
-      case 'entity_kind': return catalog?.kinds[0] ? { kind, id: catalog.kinds[0].id } : null;
+      case 'item_kind': return catalog?.kinds[0] ? { kind, id: catalog.kinds[0].id } : null;
       case 'level': return catalog?.levels[0] ? { kind, scaleId: catalog.levels[0].scaleId, level: catalog.levels[0].level } : null;
       case 'ability': return catalog?.abilities[0] ? { kind, ability: catalog.abilities[0].id, states: ['untracked'] } : null;
       case 'source': return sources[0] ? { kind, sourceId: sources[0].value } : null;
@@ -145,7 +145,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     ...(catalog?.scopes.length ? [{ value: 'scope' as const, label: text('filter.byScope') }] : []),
     ...(catalog?.levels.length ? [{ value: 'level' as const, label: text('knowledge.level') }] : []),
     ...(catalog?.abilities.length ? [{ value: 'ability' as const, label: text('place.knowledge') }] : []),
-    ...(catalog?.kinds.length ? [{ value: 'entity_kind' as const, label: text('filter.byKind') }] : []),
+    ...(catalog?.kinds.length ? [{ value: 'item_kind' as const, label: text('filter.byKind') }] : []),
     ...(sources.length ? [{ value: 'source' as const, label: text('filter.bySource') }] : []),
   ];
   function render(node: Draft, remove?: () => void): ReactNode {
@@ -158,7 +158,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
           maxLength={2048} onChangeText={typed => set({ ...predicate, text: typed })} /></View>;
         case 'material': return <Select label={text('filter.materialStateOf', { place })} value={predicate.state} options={materialStates} size="compact"
           onValueChange={value => { const choice = materialStates.find(item => item.value === value); if (choice) set({ ...predicate, state: choice.value }); }} />;
-        case 'scope': case 'entity_kind': return <Select label={text('filter.valueOf', { place })} value={predicate.id} size="compact"
+        case 'scope': case 'item_kind': return <Select label={text('filter.valueOf', { place })} value={predicate.id} size="compact"
           options={(predicate.kind === 'scope' ? catalog?.scopes : catalog?.kinds)?.map(item => ({ value: item.id, label: item.label })) ?? []}
           onValueChange={id => set({ ...predicate, id })} />;
         case 'level': {

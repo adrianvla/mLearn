@@ -116,7 +116,7 @@ pub struct CollectionLevelMembership {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct CollectionTarget {
+pub struct ListedItem {
     pub summary: ItemSummary,
     pub kind: String,
     /// The link that stands for each ability the item has.
@@ -137,7 +137,7 @@ pub struct CollectionTarget {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CollectionCatalogPage {
-    pub items: Vec<CollectionTarget>,
+    pub items: Vec<ListedItem>,
     /// How many more the package listed here that are nothing to study.
     pub left_out: u32,
     pub next: Option<String>,
@@ -230,7 +230,7 @@ pub enum CollectionFilter {
         #[serde(rename = "sourceId")]
         source_id: String,
     },
-    EntityKind {
+    ItemKind {
         id: String,
     },
 }
@@ -252,15 +252,15 @@ pub struct CollectionQuery {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CollectionItem {
-    Target {
-        target: CollectionTarget,
+    Item {
+        item: ListedItem,
         knowledge: Vec<LinkState>,
         #[serde(rename = "materialCount")]
         material_count: u32,
     },
     Material {
         material: Box<Material>,
-        target: Option<CollectionTarget>,
+        item: Option<ListedItem>,
         knowledge: Vec<LinkState>,
     },
 }

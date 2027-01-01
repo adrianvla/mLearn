@@ -184,7 +184,7 @@ impl FilterSql<'_> {
                     format!("EXISTS({target_materials} AND fm.source_id={source})")
                 })
             }
-            CollectionFilter::EntityKind { id } => {
+            CollectionFilter::ItemKind { id } => {
                 self.catalog_filter = true;
                 if !self.metadata.kinds.iter().any(|kind| &kind.id == id) {
                     return Err(StorageError::Invalid(
@@ -192,7 +192,7 @@ impl FilterSql<'_> {
                     ));
                 }
                 let kind = self.bind(id.clone());
-                Ok(format!("t.entity_kind IS {kind}"))
+                Ok(format!("t.item_kind IS {kind}"))
             }
         }
     }
@@ -215,13 +215,13 @@ pub(crate) fn compile_collection(
     let predicate = filter.filter(&query.filter, 0)?;
     let (from, id, package, label) = match query.list {
         CollectionList::Knowledge => (
-            "collection_targets t",
+            "listed_items t",
             "t.item_id",
             "t.package_id",
             "t.sort_label",
         ),
         CollectionList::Material => (
-            "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.item_id=m.item_id",
+            "materials m LEFT JOIN listed_items t ON t.package_id=m.package_id AND t.item_id=m.item_id",
             "m.id",
             "m.package_id",
             "json_extract(m.content,'$.phrase')",
@@ -271,10 +271,10 @@ fn item(
         Some(material) => material.content.item_id.as_deref(),
         None => Some(id),
     };
-    let target: Option<CollectionTarget> = match item_id {
+    let item: Option<ListedItem> = match item_id {
         Some(item_id) => db
             .query_row(
-                "SELECT t.document FROM collection_targets t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
+                "SELECT t.document FROM listed_items t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
                 params![package_id, item_id],
                 |r| r.get::<_, String>(0),
             )
@@ -284,11 +284,11 @@ fn item(
         None => None,
     };
     let mut knowledge = Vec::new();
-    if let Some(target) = &target {
-        for (ability, link) in &target.main {
+    if let Some(item) = &item {
+        for (ability, link) in &item.main {
             let state: String = db.query_row(
                 &format!("SELECT {}", listed_state_sql("?1", "?2", "?3")),
-                params![package_id, target.summary.item_id, ability],
+                params![package_id, item.summary.item_id, ability],
                 |r| r.get(0),
             )?;
             knowledge.push(LinkState {
@@ -300,19 +300,19 @@ fn item(
     match material {
         Some(material) => Ok(CollectionItem::Material {
             material: Box::new(material),
-            target,
+            item,
             knowledge,
         }),
         None => {
-            let target =
-                target.ok_or_else(|| StorageError::Invalid("Catalog target is missing".into()))?;
+            let item =
+                item.ok_or_else(|| StorageError::Invalid("Catalog item is missing".into()))?;
             let material_count = db.query_row(
                 "SELECT COUNT(*) FROM materials WHERE package_id=?1 AND item_id=?2",
-                params![package_id, target.summary.item_id],
+                params![package_id, item.summary.item_id],
                 |r| r.get(0),
             )?;
-            Ok(CollectionItem::Target {
-                target,
+            Ok(CollectionItem::Item {
+                item,
                 knowledge,
                 material_count,
             })

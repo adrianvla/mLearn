@@ -65,7 +65,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                 &CollectionCatalogPage {
                     left_out: 0,
                     items: (offset..end)
-                        .map(|index| CollectionTarget {
+                        .map(|index| ListedItem {
                             unasked: if unasked.contains(&index) {
                                 vec![ability("meaning")]
                             } else {

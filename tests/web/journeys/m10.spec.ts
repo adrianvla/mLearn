@@ -111,10 +111,10 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-  const row = page.getByTestId(`knowledge-target-${itemId}`);
+  const row = page.getByTestId(`knowledge-item-${itemId}`);
   // The filter reads every prepared word, which takes longer than the default wait on a busy machine.
   await expect(row).toContainText('Known', { timeout: 60_000 });
-  await expect(page.getByTestId(/^knowledge-target-/)).toHaveCount(1);
+  await expect(page.getByTestId(/^knowledge-item-/)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('m10-knowledge-filter.png') });
 
   // A missing optional provider fails in place; saved content is unchanged.
