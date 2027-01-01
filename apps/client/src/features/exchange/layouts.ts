@@ -1,16 +1,16 @@
 import type { AnkiFields, AnkiFinding, AnkiLayout, AnkiPart, AnkiSetup } from '@mlearn/contracts';
 import type { BadgeState } from '@mlearn/ui/badge';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { LanguageOption } from '../linguistic';
 
 export type FieldPart = keyof AnkiFields;
 const parts: readonly FieldPart[] = ['word', 'reading', 'meaning', 'sound', 'sentence'];
 
-export const partOptions: readonly { readonly value: FieldPart | 'none'; readonly label: string }[] = [
-  { value: 'word', label: 'Word' }, { value: 'reading', label: 'Reading' }, { value: 'meaning', label: 'Meaning' },
-  { value: 'sound', label: 'Sound' }, { value: 'sentence', label: 'Sentence' }, { value: 'none', label: 'Not used' },
+export const partOptions: readonly { readonly value: FieldPart | 'none'; readonly label: Phrase }[] = [
+  { value: 'word', label: text('card.word') }, { value: 'reading', label: text('card.reading') }, { value: 'meaning', label: text('knowledge.meaning') },
+  { value: 'sound', label: text('anki.sound') }, { value: 'sentence', label: text('anki.sentence') }, { value: 'none', label: text('anki.notUsed') },
 ];
 
-export const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`;
 export const layoutKey = (layout: AnkiLayout) => [layout.noteType, ...layout.decks.map(deck => deck.id)].join(' ');
 
 /** The note type, with its deck where another deck of it stands in a row of its own. */
@@ -32,31 +32,32 @@ export function withPart(setup: AnkiSetup, field: string, value: string): AnkiSe
 }
 
 /** The choice that stands for the language, and whether it is one of the options. */
-export function languageValue(setup: AnkiSetup, options: readonly LanguageOption[]) {
+export function languageValue(setup: AnkiSetup, options: readonly LanguageOption<Said>[]) {
   const { language } = setup;
   if (!language) return null;
   const value = language.packageId ?? `name:${language.name}`;
   return { value, label: language.name, known: options.some(option => option.value === value) };
 }
 
-export function layoutState(layout: AnkiLayout): { readonly label: string; readonly state: BadgeState } {
+export function layoutState(layout: AnkiLayout): { readonly label: Phrase; readonly state: BadgeState } {
   switch (layout.state) {
     // Its notes come in as they are now. What is unsure stands beside the field.
-    case 'unsure': return layout.importable ? { label: 'Ready', state: 'positive' } : { label: 'Not sure', state: 'warning' };
-    case 'ready': return { label: 'Ready', state: 'positive' };
-    case 'waiting': return { label: `Waits for ${layout.setup.language?.name ?? 'its language'}`, state: 'info' };
-    case 'left_out': return { label: 'Left out', state: 'neutral' };
+    case 'unsure': return layout.importable ? { label: text('state.ready'), state: 'positive' } : { label: text('anki.notSure'), state: 'warning' };
+    case 'ready': return { label: text('state.ready'), state: 'positive' };
+    case 'waiting': return { label: layout.setup.language ? text('anki.waitsFor', { language: layout.setup.language.name }) : text('anki.waitsForLanguage'), state: 'info' };
+    case 'left_out': return { label: text('anki.isLeftOut'), state: 'neutral' };
   }
 }
 
-const partNames: Record<AnkiPart, string> = { language: 'Language', word: 'Word', reading: 'Reading', meaning: 'Meaning', sound: 'Sound', sentence: 'Sentence' };
+const partNames: Record<AnkiPart, Phrase> = { language: text('language.title'), word: text('card.word'), reading: text('card.reading'), meaning: text('knowledge.meaning'), sound: text('anki.sound'), sentence: text('anki.sentence') };
 
 /** How many notes and decks there are, and what is unsure though the notes are taken in. */
-export function layoutSummary(layout: AnkiLayout): string {
+export function layoutSummary(layout: AnkiLayout): Phrase {
   const unsure = layout.state === 'unsure' && layout.importable
     ? layout.findings.filter(one => !one.sure).map(one => partNames[one.part]) : [];
-  return [notes(layout.notes), layout.decks.length > 1 ? `${layout.decks.length} decks` : '',
-    unsure.length ? `${unsure.join(', ')} unsure` : ''].filter(Boolean).join(' · ');
+  return text('facts.line', { facts: [text('anki.notes', { count: layout.notes }),
+    ...layout.decks.length > 1 ? [text('anki.decks', { count: layout.decks.length })] : [],
+    ...unsure.length ? [text('anki.unsureParts', { parts: unsure })] : []] });
 }
 
 /** Whether the learner can settle it by looking at this one choice. Too few notes make every part unsure alike, and a
@@ -69,15 +70,15 @@ const canSettle = ({ sure, reason }: AnkiFinding) =>
  * part that is missing. Without a language that is what to choose first, and notes whose language has no package yet
  * cannot be read, so nothing is asked.
  */
-export function doubtOf(layout: AnkiLayout, part: AnkiPart | null, field?: string): string | null {
+export function doubtOf(layout: AnkiLayout, part: AnkiPart | null, field?: string): Phrase | null {
   if (layout.state === 'waiting' || layout.state === 'left_out' || !layout.setup.language) return null;
   if (part) {
     const finding = layout.findings.find(one => one.part === part);
-    return finding && canSettle(finding) ? 'Is this right?' : null;
+    return finding && canSettle(finding) ? text('anki.isThisRight') : null;
   }
   const isFilled = field !== undefined && layout.examples.some(values => !!values[layout.fieldNames.indexOf(field)]);
   const missing = layout.findings.find(one => canSettle(one) && one.part !== 'language' && layout.setup.fields[one.part] === null);
-  return isFilled && missing ? `${partNames[missing.part]}?` : null;
+  return isFilled && missing ? text('anki.isThisPart', { part: partNames[missing.part] }) : null;
 }
 
 /** The values of a field in a few real notes, on one line. */

@@ -1,30 +1,31 @@
 import type { ExchangeFormat, ExchangeGroup, ExchangeIssue, ExchangeTally } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import type { LanguageOption } from '../linguistic';
 
-export const formatLabel: Record<ExchangeFormat, string> = {
-  mlearn_archive: 'mLearn archive',
-  anki: 'Anki',
+export const formatLabel: Record<ExchangeFormat, Phrase> = {
+  mlearn_archive: text('exchange.archive'),
+  anki: text('exchange.anki'),
 };
 
-const codeMessage: Record<string, string> = {
-  exchange_rejected: 'This file can’t be imported. It isn’t a supported export, or it is damaged or too large.',
-  exchange_newer_anki: 'This file was made by a newer Anki than mLearn can read.',
-  exchange_package: 'Install this language before importing into it.',
-  exchange_stale: 'The file changed since it was checked. Choose it again.',
-  anki_unconfigured: 'Choose a deck and note type first.',
-  anki_no_setup: 'Get notes of this type from Anki first, so mLearn knows its fields.',
+const codeMessage: Record<string, Phrase> = {
+  exchange_rejected: text('exchange.rejected'),
+  exchange_newer_anki: text('exchange.newerAnki'),
+  exchange_package: text('exchange.languageMissing'),
+  exchange_stale: text('exchange.fileChanged'),
+  anki_unconfigured: text('anki.unconfigured'),
+  anki_no_setup: text('anki.typeUnknown'),
 };
 
-export const peerMessage: Record<string, string> = {
-  not_configured: 'Enter the address AnkiConnect listens on.',
-  not_running: 'Anki isn’t reachable. Open Anki with AnkiConnect, then check again.',
-  unavailable_here: 'This address points at this device. Enter the address of the computer running Anki.',
-  rejected: 'Anki refused the request. Check that AnkiConnect is up to date, then try again.',
+export const peerMessage: Record<string, Phrase> = {
+  not_configured: text('anki.needsAddress'),
+  not_running: text('anki.notRunning'),
+  unavailable_here: text('anki.ownAddress'),
+  rejected: text('anki.refused'),
 };
 
-export function exchangeFailure(cause: unknown, fallback: string): Failure {
+export function exchangeFailure(cause: unknown, fallback: Phrase): Failure {
   if (cause instanceof RuntimeError) {
     if (cause.code === 'anki_unavailable') return failure(cause, peerMessage[cause.message] ?? fallback);
     const known = codeMessage[cause.code];
@@ -37,14 +38,14 @@ export function exchangeFailure(cause: unknown, fallback: string): Failure {
 export const canRetry = (cause: unknown) =>
   !(cause instanceof RuntimeError && ['exchange_stale', 'invalid_exchange'].includes(cause.code));
 
-function reasonLabel(reason: ExchangeIssue['reason']): string {
+function reasonLabel(reason: ExchangeIssue['reason']): Phrase {
   switch (reason) {
-    case 'unmapped': return 'Kept, not used';
-    case 'missing_media': return 'Missing files';
-    case 'invalid': return 'Couldn’t be read';
-    case 'conflict': return 'Changed in both places, yours kept';
-    case 'rejected': return 'Refused';
-    case 'missing_field': return 'Notes without a word';
+    case 'unmapped': return text('issue.unmapped');
+    case 'missing_media': return text('issue.missingMedia');
+    case 'invalid': return text('issue.invalid');
+    case 'conflict': return text('issue.conflict');
+    case 'rejected': return text('issue.rejected');
+    case 'missing_field': return text('issue.missingField');
   }
 }
 
@@ -59,22 +60,19 @@ export function issueGroups(issues: readonly ExchangeIssue[]) {
   return [...groups].map(([reason, subjects]) => ({ reason, label: reasonLabel(reason), subjects }));
 }
 
-export function tallyText(tally: ExchangeTally): string {
-  const parts = [`${tally.created} added`, `${tally.reused} already here`];
-  if (tally.updated) parts.push(`${tally.updated} updated`);
-  if (tally.reviews) parts.push(`${tally.reviews} past reviews kept`);
-  return parts.join(' · ');
-}
+export const tallyText = ({ created, reused, updated, reviews }: ExchangeTally): Phrase => text('facts.line', { facts: [
+  text('exchange.added', { count: created }), text('exchange.alreadyHere', { count: reused }),
+  ...updated ? [text('exchange.updated', { count: updated })] : [], ...reviews ? [text('exchange.reviewsKept', { count: reviews })] : [],
+] });
 
-export function groupLabel(group: ExchangeGroup, packages: readonly LanguageOption[]): string {
-  if (group.packageId) return packages.find(option => option.value === group.packageId)?.label ?? 'A language that isn’t installed';
-  return 'Items';
+export function groupLabel(group: ExchangeGroup, packages: readonly LanguageOption<Said>[]): Said {
+  if (group.packageId) return packages.find(option => option.value === group.packageId)?.label ?? text('exchange.unknownLanguage');
+  return text('exchange.itemsTitle');
 }
 
 /** The package a group imports into by default: the one the source named, or the only one there is. */
-export function defaultPackage(group: ExchangeGroup, packages: readonly LanguageOption[]): string {
+export function defaultPackage(group: ExchangeGroup, packages: readonly LanguageOption<Said>[]): string {
   if (group.packageId) return packages.some(option => option.value === group.packageId) ? group.packageId : '';
   return packages.length === 1 ? packages[0]!.value : '';
 }
 
-export const items = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;

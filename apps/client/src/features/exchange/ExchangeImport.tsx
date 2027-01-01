@@ -8,11 +8,12 @@ import { Text } from '@mlearn/ui/text';
 import { Select } from '@mlearn/ui/select';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Said } from '@mlearn/texts';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
 import { AnkiNoteTypes } from './AnkiNoteTypes';
 import { IssueList } from './IssueList';
-import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText } from './copy';
+import { defaultPackage, exchangeFailure, formatLabel, groupLabel, tallyText } from './copy';
 import type { LanguageOption } from '../linguistic';
 
 type GroupState = { chosen: string | null; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
@@ -21,7 +22,7 @@ const key = (group: ExchangeGroup) => group.packageId ?? '';
 export function ExchangeImport({ client, host, packages: loaded, onImported }: {
   readonly client: RuntimeClient; readonly host: ExchangeHost;
   /** The installed languages. Missing while they are loading. */
-  readonly packages: readonly LanguageOption[] | null;
+  readonly packages: readonly LanguageOption<Said>[] | null;
   readonly onImported?: () => void;
 }) {
   const packages = loaded ?? [];
@@ -57,7 +58,7 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
         chosen: null, processed: 0, total: group.items, tally: null, running: false, error: null,
       }])));
     } catch (cause) {
-      if (alive.current) { setPreview(null); setError(exchangeFailure(cause, 'This file couldn’t be checked.')); }
+      if (alive.current) { setPreview(null); setError(exchangeFailure(cause, text('exchange.notChecked'))); }
     } finally { if (alive.current) setBusy(false); }
   }
 
@@ -87,7 +88,7 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
         update(group, value => ({ ...value, processed: progress.processed, total: progress.total, tally: snapshot }));
       }
     } catch (cause) {
-      if (alive.current) update(group, value => ({ ...value, error: exchangeFailure(cause, 'The import stopped. Items already imported are kept; retry to continue.') }));
+      if (alive.current) update(group, value => ({ ...value, error: exchangeFailure(cause, text('exchange.importStopped')) }));
     } finally {
       if (alive.current) { update(group, value => ({ ...value, running: false })); setBusy(false); }
     }
@@ -95,42 +96,43 @@ export function ExchangeImport({ client, host, packages: loaded, onImported }: {
 
   return <View style={styles.root}>
     <Row>
-      <Button label="Choose file to import" icon="plus" variant="secondary" busy={busy && !preview} disabled={busy}
+      <Button label={text('exchange.chooseFile')} icon="plus" variant="secondary" busy={busy && !preview} disabled={busy}
         onPress={() => void choose()} />
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
     {preview ? <View style={styles.preview} testID="exchange-preview">
       <View style={styles.heading}>
         <Text variant="listTitle" accessibilityRole="header">{preview.title || formatLabel[preview.format]}</Text>
-        <Text variant="detail" muted>{[formatLabel[preview.format], `${preview.media} media files`,
-          preview.reviews ? `${preview.reviews} past reviews` : null].filter(Boolean).join(' · ')}</Text>
+        <Text variant="detail" muted>{text('facts.line', { facts: [formatLabel[preview.format], text('exchange.mediaFiles', { count: preview.media }),
+          ...preview.reviews ? [text('exchange.pastReviews', { count: preview.reviews })] : []] })}</Text>
       </View>
       {preview.groups.map(group => {
         const state = groups[key(group)];
         if (!state) return null;
-        const label = loaded ? groupLabel(group, packages) : 'Items';
+        const label = loaded ? groupLabel(group, packages) : text('exchange.itemsTitle');
         // Languages can arrive after the file was read, so the choice follows from what is there now.
         const packageId = state.chosen ?? defaultPackage(group, packages);
         const done = state.tally !== null && state.processed >= state.total;
         return <SettingRow key={key(group)} label={label} description={<>
-          <Text variant="detail" muted>{`${items(group.items)}${group.imported ? `, ${group.imported} items already imported` : ''}`}</Text>
-          {state.running ? <Text variant="detail" accessibilityLiveRegion="polite">{`Importing ${state.processed} of ${state.total}…`}</Text> : null}
+          <Text variant="detail" muted>{group.imported
+            ? text('exchange.itemsImported', { items: text('exchange.items', { count: group.items }), count: group.imported }) : text('exchange.items', { count: group.items })}</Text>
+          {state.running ? <Text variant="detail" accessibilityLiveRegion="polite">{text('exchange.importing', { done: state.processed, all: state.total })}</Text> : null}
           {state.tally ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(state.tally)}</Text> : null}
           {state.tally ? <IssueList issues={state.tally.issues} /> : null}
           {state.error ? <FailureNotice message={state.error.message} detail={state.error.detail} /> : null}
-          {packageId ? null : <Text variant="detail" muted>{!loaded ? 'Loading languages…'
-            : group.packageId || !packages.length ? 'Install this language in Settings › Languages to import these items.' : 'Choose a language first.'}</Text>}
+          {packageId ? null : <Text variant="detail" muted>{!loaded ? text('language.loading')
+            : group.packageId || !packages.length ? text('exchange.needsLanguage') : text('language.chooseFirst')}</Text>}
         </>}>
-          {group.packageId ? null : <Select label={`Language for ${label}`} value={packageId}
-            placeholder="Choose language" options={packages} disabled={busy}
+          {group.packageId ? null : <Select label={text('exchange.languageFor', { group: label })} value={packageId}
+            placeholder={text('language.chooseShort')} options={packages} disabled={busy}
             onValueChange={chosen => update(group, value => ({ ...value, chosen }))} />}
-          <Button label={state.error ? 'Retry import' : done ? 'Import again' : 'Import'}
-            accessibilityLabel={`Import ${label}`} variant={preview.groups.length > 1 ? 'secondary' : 'primary'} busy={state.running} disabled={busy || !packageId}
+          <Button label={state.error ? text('exchange.retryImport') : done ? text('exchange.importAgain') : text('exchange.import')}
+            accessibilityLabel={text('exchange.importGroup', { group: label })} variant={preview.groups.length > 1 ? 'secondary' : 'primary'} busy={state.running} disabled={busy || !packageId}
             onPress={() => void importGroup(group)} />
         </SettingRow>;
       })}
       {preview.format === 'anki' ? <AnkiNoteTypes key={preview.source} client={client} source={preview.source} packages={loaded} isMain onImported={onImported} /> : null}
-      <IssueList issues={preview.issues} title="Not imported" />
+      <IssueList issues={preview.issues} title={text('exchange.notImported')} />
     </View> : null}
   </View>;
 }

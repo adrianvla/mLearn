@@ -4,17 +4,18 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { ExchangeIssue } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { text, type Phrase } from '@mlearn/texts';
 import { issueGroups } from './copy';
 
-export function IssueList({ issues, title = 'Details' }: { readonly issues: readonly ExchangeIssue[]; readonly title?: string }) {
+export function IssueList({ issues, title = text('source.details') }: { readonly issues: readonly ExchangeIssue[]; readonly title?: Phrase }) {
   const [open, setOpen] = useState(false);
   if (!issues.length) return null;
   return <View style={styles.root} testID="exchange-issues">
-    <Button label={`${title} (${issues.length})`} variant="disclosure" size="compact"
+    <Button label={text('text.counted', { title, count: issues.length })} variant="disclosure" size="compact"
       icon={open ? 'chevronDown' : 'chevronRight'} iconPosition="leading" accessibilityState={{ expanded: open }}
       onPress={() => setOpen(value => !value)} />
     {open ? issueGroups(issues).map(group => <Text key={group.reason} variant="detail" muted selectable>
-      {`${group.label}: ${group.subjects.join(', ')}`}</Text>) : null}
+      {text('exchange.issueLine', { reason: group.label, subjects: group.subjects })}</Text>) : null}
   </View>;
 }
 

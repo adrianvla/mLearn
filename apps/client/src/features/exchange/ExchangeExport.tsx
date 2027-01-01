@@ -7,17 +7,20 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase, type Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
 import { exchangeFailure } from './copy';
 
-const formats: readonly { value: ExchangeExportFormat; label: string; file: string }[] = [
-  { value: 'mlearn_archive', label: 'mLearn archive', file: 'mLearn Material.zip' },
-  { value: 'anki_package', label: 'Anki deck', file: 'mLearn.apkg' },
-  { value: 'anki_collection', label: 'Anki collection', file: 'mLearn.colpkg' },
+const formats: readonly { value: ExchangeExportFormat; label: Phrase; file: Said }[] = [
+  { value: 'mlearn_archive', label: text('exchange.archive'), file: text('exchange.archiveFile') },
+  { value: 'anki_package', label: text('exchange.ankiDeck'), file: 'mLearn.apkg' },
+  { value: 'anki_collection', label: text('exchange.ankiCollection'), file: 'mLearn.colpkg' },
 ];
 
 export function ExchangeExport({ client, host }: { readonly client: RuntimeClient; readonly host: ExchangeHost }) {
+  const read = useTexts();
   const [format, setFormat] = useState<ExchangeExportFormat>('mlearn_archive');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExchangeExported | null>(null);
@@ -29,12 +32,12 @@ export function ExchangeExport({ client, host }: { readonly client: RuntimeClien
     const chosen = formats.find(item => item.value === format)!;
     setBusy(true); setError(null); setResult(null);
     try {
-      const path = await host.pickDestination(chosen.file);
+      const path = await host.pickDestination(read(chosen.file));
       if (!path) return;
       const exported = await client.exportExchange(path, format);
       if (alive.current) setResult(exported);
     } catch (cause) {
-      if (alive.current) setError(exchangeFailure(cause, 'The export wasn’t saved. Nothing was written; try again.'));
+      if (alive.current) setError(exchangeFailure(cause, text('exchange.notExported')));
     } finally { if (alive.current) setBusy(false); }
   }
 
@@ -42,13 +45,14 @@ export function ExchangeExport({ client, host }: { readonly client: RuntimeClien
     <SegmentedControl value={format} options={formats.map(({ value, label }) => ({ value, label }))}
       onValueChange={value => { setFormat(value as ExchangeExportFormat); setResult(null); }} />
     <Text variant="detail" muted>{format === 'mlearn_archive'
-      ? 'Keeps Material, media, origins and past reviews.'
-      : 'Phrase, reading, meaning, context, notes, examples and media, with past card reviews.'}</Text>
+      ? text('exchange.archiveHelp')
+      : text('exchange.ankiHelp')}</Text>
     <View style={styles.action}>
-      <Button label="Export Material" icon="send" variant="secondary" busy={busy} disabled={busy} onPress={() => void save()} />
+      <Button label={text('exchange.exportMaterial')} icon="send" variant="secondary" busy={busy} disabled={busy} onPress={() => void save()} />
     </View>
     {result ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">
-      {`Exported ${result.items} items, ${result.media} media files and ${result.reviews} past reviews.`}</Text> : null}
+      {text('exchange.exported', { items: text('exchange.itemCount', { count: result.items }),
+        media: text('exchange.mediaFiles', { count: result.media }), reviews: text('exchange.pastReviews', { count: result.reviews }) })}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
   </View>;
 }

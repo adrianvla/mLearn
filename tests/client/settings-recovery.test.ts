@@ -5,14 +5,16 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect, type Page } from '@playwright/test';
 import { RuntimeError } from '../../packages/runtime-client/src/errors';
+import { text, worded } from '../../packages/texts/src/texts';
 import { exchangeFailure } from '../../apps/client/src/features/exchange/copy';
 import { failureNoticeStub } from './failure-notice-stub';
 
 test('a refused file says so plainly, with the runtime reason only under Details', () => {
   const cause = new RuntimeError('exchange_rejected', 'The file can\'t be opened');
-  const refused = exchangeFailure(cause, 'This file couldn’t be checked.');
-  assert.match(refused.message, /^This file can’t be imported\./);
-  assert.doesNotMatch(refused.message, /can't be opened/);
+  const refused = exchangeFailure(cause, text('exchange.notChecked'));
+  const message = worded('en', refused.message).text;
+  assert.match(message, /^This file can’t be imported\./);
+  assert.doesNotMatch(message, /can't be opened/);
   assert.match(refused.detail ?? '', /The file can't be opened/);
 });
 

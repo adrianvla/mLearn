@@ -5,9 +5,8 @@ import type { MaterialId, MaterialOrigin } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { text } from '@mlearn/texts';
 import { formatLabel } from './copy';
-
-const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 export function MaterialOrigins({ client, materialId, revision }: {
   readonly client: RuntimeClient; readonly materialId: MaterialId; readonly revision: number;
@@ -21,18 +20,19 @@ export function MaterialOrigins({ client, materialId, revision }: {
     client.materialOrigins(materialId).then(value => { if (current) setOrigins(value); }, () => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [client, materialId, revision]);
-  if (failed) return <Text variant="detail" muted>Import details couldn’t be loaded.</Text>;
+  if (failed) return <Text variant="detail" muted>{text('exchange.originsLost')}</Text>;
   if (!origins?.length) return null;
   return <View style={styles.root} testID="material-origins">
     {origins.map(origin => {
       const last = origin.reviews[0];
       return <View key={origin.originId} style={styles.origin}>
-        <Text variant="caption">{`From ${formatLabel[origin.format]}, imported ${date(origin.importedAtMs)}`}</Text>
+        <Text variant="caption">{text('exchange.from', { format: formatLabel[origin.format], at: origin.importedAtMs })}</Text>
         {origin.reviews.length ? <Text variant="detail" muted>
-          {`${origin.reviews.length} past reviews there${last ? `, last ${date(last.answeredAtMs)}` : ''}`}</Text> : null}
-        {origin.kept.length ? <Text variant="detail" muted>{`Also kept: ${origin.kept.join(', ')}`}</Text> : null}
-        {origin.unmapped.length ? <Button label="Details" variant="disclosure" size="compact"
-          accessibilityLabel="Source field details" icon={details ? 'chevronDown' : 'chevronRight'} iconPosition="leading"
+          {last ? text('exchange.reviewsThereLast', { count: origin.reviews.length, at: last.answeredAtMs })
+            : text('exchange.reviewsThere', { count: origin.reviews.length })}</Text> : null}
+        {origin.kept.length ? <Text variant="detail" muted>{text('exchange.alsoKept', { fields: origin.kept })}</Text> : null}
+        {origin.unmapped.length ? <Button label={text('source.details')} variant="disclosure" size="compact"
+          accessibilityLabel={text('exchange.fieldDetails')} icon={details ? 'chevronDown' : 'chevronRight'} iconPosition="leading"
           accessibilityState={{ expanded: details }} onPress={() => setDetails(value => !value)} /> : null}
         {details && origin.unmapped.length ? <Text variant="detail" muted selectable>{origin.unmapped.join(', ')}</Text> : null}
       </View>;

@@ -9,21 +9,22 @@ import { SettingField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { Failure } from '../failure';
 import { AnkiNoteTypes } from './AnkiNoteTypes';
 import { IssueList } from './IssueList';
-import { exchangeFailure, items, peerMessage } from './copy';
+import { exchangeFailure, peerMessage } from './copy';
 import type { LanguageOption } from '../linguistic';
 
 type Form = Omit<AnkiSettings, 'revision'>;
-const addressHelp = 'The address AnkiConnect listens on, usually http://127.0.0.1:8765.';
+const addressHelp = text('anki.addressHelp');
 type Busy = 'load' | 'save' | 'check' | 'pull' | 'send' | null;
-const fields: readonly { key: keyof Form; label: string }[] = [
-  { key: 'endpoint', label: 'AnkiConnect address' }, { key: 'deck', label: 'Send to deck' }, { key: 'noteType', label: 'Send as note type' },
+const fields: readonly { key: keyof Form; label: Phrase }[] = [
+  { key: 'endpoint', label: text('anki.address') }, { key: 'deck', label: text('anki.deck') }, { key: 'noteType', label: text('anki.noteType') },
 ];
 
 export function AnkiConnection({ client, packages, taken = 0 }: {
-  readonly client: RuntimeClient; readonly packages: readonly LanguageOption[] | null;
+  readonly client: RuntimeClient; readonly packages: readonly LanguageOption<Said>[] | null;
   /** How many times notes were taken in from a file. */
   readonly taken?: number;
 }) {
@@ -45,21 +46,21 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
     if (source) await client.releaseExchange(source).catch(() => undefined);
   }
 
-  async function act(target: Busy, action: () => Promise<void>, message: string) {
+  async function act(target: Busy, action: () => Promise<void>, message: Phrase) {
     setBusy(target); setError(null);
     try { await action(); }
     catch (cause) { if (alive.current) setError({ target, failure: exchangeFailure(cause, message) }); }
     finally { if (alive.current) setBusy(null); }
   }
   const check = () => act('check', async () => { const value = await client.checkAnki(); if (alive.current) setStatus(value); },
-    'The connection couldn’t be checked.');
+    text('anki.notChecked'));
   const load = (left?: AbortSignal) => act('load', async () => {
     const value = await client.ankiSettings(left);
     if (!alive.current) return;
     setSettings(value); setForm(value);
     const peer = await client.checkAnki(left);
     if (alive.current) setStatus(peer);
-  }, 'Anki settings couldn’t be loaded.');
+  }, text('anki.lost'));
   useEffect(() => {
     const left = new AbortController();
     alive.current = true;
@@ -74,7 +75,7 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
     if (!alive.current) return;
     setSettings(value); setForm(value);
     setStatus(await client.checkAnki());
-  }, 'These Anki settings weren’t saved. Check the address and field names.');
+  }, text('anki.notSaved'));
   const pull = () => act('pull', async () => {
     await release();
     let offset: number | null = 0;
@@ -85,7 +86,7 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
       staged.current = progress.source;
       setPulled({ processed: progress.processed, total: progress.total, source: progress.source });
     }
-  }, 'Reading the notes stopped. Nothing was changed; try again.');
+  }, text('anki.readingStopped'));
   const send = () => act('send', async () => {
     let after: MaterialId | null = null;
     let total = { sent: 0, issues: [] as ExchangeIssue[] };
@@ -96,7 +97,7 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
       if (alive.current) setSent(total);
     } while (after !== null && alive.current);
     if (alive.current) setStatus(await client.checkAnki());
-  }, 'Sending stopped. Items already sent are linked; try again to continue.');
+  }, text('anki.sendingStopped'));
 
   const peer = status?.peer;
   const connected = peer?.state === 'connected';
@@ -107,58 +108,59 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
   // Why Anki is unreachable, and what stays usable, is said in place with the check beside it.
   const reason = peer?.state === 'unavailable' ? peer.reason : null;
   const unreachable = reason !== null && reason !== 'not_configured';
-  const linked = status?.linked ? `${items(status.linked)} stay available here while Anki is closed.` : '';
-  const unreachableText = unreachable ? [peerMessage[reason] ?? peerMessage.not_running, linked].filter(Boolean).join(' ') : '';
-  const checkHint = changed ? 'Save the settings first.' : undefined;
-  const unready = changed ? 'Save the settings first.' : !connected ? 'Connect to Anki first.' : undefined;
+  const why = unreachable ? peerMessage[reason] ?? peerMessage.not_running! : null;
+  const unreachableText = why && status?.linked
+    ? text('exchange.unreachableLinked', { reason: why, linked: text('exchange.linkedStay', { count: status.linked }) }) : why;
+  const checkHint = changed ? text('anki.saveFirst') : undefined;
+  const unready = changed ? text('anki.saveFirst') : !connected ? text('anki.connectFirst') : undefined;
   // A disabled action says why beside it; a running action is its own reason.
   const pullReason = busy !== null ? null : unready ?? null;
-  const sendReason = busy !== null ? null : unready ?? (ready ? null : 'Choose a deck and a note type first.');
+  const sendReason = busy !== null ? null : unready ?? (ready ? null : text('anki.chooseFirst'));
 
   return <View style={styles.root}>
     {error?.target === 'load' ? <FailureNotice message={error.failure.message} detail={error.failure.detail}>
-      <Button label="Retry" accessibilityLabel="Retry loading Anki settings" variant="secondary" onPress={() => void load()} />
+      <Button label={text('action.retry')} accessibilityLabel={text('anki.retry')} variant="secondary" onPress={() => void load()} />
     </FailureNotice> : null}
     {form ? <View style={styles.form}>
       <View>{fields.map(({ key, label }) => choices(key).length
         ? <SettingRow key={key} label={label}>
-          <Select label={label} value={form[key]} placeholder="Choose" disabled={busy !== null}
+          <Select label={label} value={form[key]} placeholder={text('action.choose')} disabled={busy !== null}
             options={choices(key).map(name => ({ value: name, label: name, quotes: null }))} onValueChange={name => setForm({ ...form, [key]: name })} /></SettingRow>
         : <SettingField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
           help={key === 'endpoint' ? addressHelp : undefined}
           maxLength={key === 'endpoint' ? 2048 : 512} onChangeText={value => setForm({ ...form, [key]: value })} />)}</View>
       <Row>
-        <Button label="Save Anki settings" variant="secondary" busy={busy === 'save'} disabled={!changed || busy !== null}
-          accessibilityHint={changed ? undefined : 'Nothing to save.'} onPress={() => void save()} />
-        {unreachable ? null : <Button label="Check connection" variant="secondary" busy={busy === 'check'}
+        <Button label={text('anki.save')} variant="secondary" busy={busy === 'save'} disabled={!changed || busy !== null}
+          accessibilityHint={changed ? undefined : text('settings.nothingToSave')} onPress={() => void save()} />
+        {unreachable ? null : <Button label={text('anki.check')} variant="secondary" busy={busy === 'check'}
           disabled={busy !== null || changed} tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />}
-        {connected ? <Text testID="anki-status" variant="detail" tone="success">Connected</Text> : null}
+        {connected ? <Text testID="anki-status" variant="detail" tone="success">{text('provider.connected')}</Text> : null}
       </Row>
-      {unreachable ? <FailureNotice testID="anki-status" message={unreachableText}>
-        <Button label="Check again" variant="secondary" busy={busy === 'check'} disabled={busy !== null || changed}
+      {unreachableText ? <FailureNotice testID="anki-status" message={unreachableText}>
+        <Button label={text('anki.checkAgain')} variant="secondary" busy={busy === 'check'} disabled={busy !== null || changed}
           tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />
       </FailureNotice> : null}
       {notice('save')}{notice('check')}
     </View> : null}
-    <SettingRow label="Get notes from Anki" description={busy === 'pull' || error?.target === 'pull' || pullReason ? <>
+    <SettingRow label={text('anki.getTitle')} description={busy === 'pull' || error?.target === 'pull' || pullReason ? <>
       {pullReason ? <Text variant="detail" muted>{pullReason}</Text> : null}
-      {busy === 'pull' && pulled ? <Text variant="detail" accessibilityLiveRegion="polite">{`${pulled.processed} of ${pulled.total}…`}</Text> : null}
+      {busy === 'pull' && pulled ? <Text variant="detail" accessibilityLiveRegion="polite">{text('exchange.progress', { done: pulled.processed, all: pulled.total })}</Text> : null}
       {notice('pull')}
     </> : undefined}>
-      <Button label="Get notes" variant="secondary" busy={busy === 'pull'} disabled={!canRead} onPress={() => void pull()}
+      <Button label={text('anki.get')} variant="secondary" busy={busy === 'pull'} disabled={!canRead} onPress={() => void pull()}
         accessibilityHint={canRead ? undefined : unready} />
     </SettingRow>
     {pulled?.source ? <AnkiNoteTypes key={pulled.source} client={client} source={pulled.source} packages={packages}
       onImported={() => { setImported(value => value + 1); void check(); }} />
       : <AnkiNoteTypes key={`${imported} ${taken}`} client={client} source={null} packages={packages} />}
-    <SettingRow label="Send Material to Anki" description={sent || error?.target === 'send' || sendReason ? <>
+    <SettingRow label={text('anki.sendTitle')} description={sent || error?.target === 'send' || sendReason ? <>
       {sendReason ? <Text variant="detail" muted>{sendReason}</Text> : null}
-      {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{`${sent.sent} sent`}</Text> : null}
+      {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{text('exchange.sent', { count: sent.sent })}</Text> : null}
       {sent ? <IssueList issues={sent.issues} /> : null}
       {notice('send')}
     </> : undefined}>
-      <Button label="Send to Anki" variant="secondary" busy={busy === 'send'} disabled={!ready} onPress={() => void send()}
-        tooltip={ready ? 'Adds Material that isn’t in Anki yet as new notes in the chosen deck.' : undefined}
+      <Button label={text('anki.send')} variant="secondary" busy={busy === 'send'} disabled={!ready} onPress={() => void send()}
+        tooltip={ready ? text('anki.sendHelp') : undefined}
         accessibilityHint={sendReason ?? undefined} />
     </SettingRow>
   </View>;
