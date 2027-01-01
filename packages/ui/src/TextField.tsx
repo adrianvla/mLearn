@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
@@ -6,7 +6,7 @@ import { useTexts } from '@mlearn/texts/react';
 import type { Said } from '@mlearn/texts';
 import { surface, surfaceInteraction } from './primitives/Surface';
 import { compose, interactionFeedback } from './primitives/StylePart';
-import { ControlGround } from './primitives/ControlGround';
+import { useGround } from './primitives/Ground';
 import { Text } from './primitives/Text';
 import { SettingRow } from './Layout';
 import { TextFieldAccessory } from './TextFieldAccessory';
@@ -45,7 +45,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const read = useTexts();
   const { theme } = useUnistyles();
   const { named, font } = useShapes(writing);
-  const media = useContext(ControlGround) === 'media';
+  const media = useGround() === 'media';
   const window = useWindowDimensions();
   // A touch device is laid out as narrow for control heights, whatever its width.
   const width = useFormFactor() === 'desktop' ? window.width : Math.min(window.width, 719);
@@ -94,7 +94,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
     onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
     onPointerCancel={interaction.handlers.onPressOut}>
-    {variant === 'search' ? <View style={[styles.search, look, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
+    {variant === 'search' ? <View style={[styles.search, look, focused && styles.focus]}><Icon name="search" size={18} color={media ? theme.media.muted : theme.colors.muted} />{input}</View>
       : variant === 'composer' ? <View style={[styles.composer(media), look, focused && styles.focus]}>{input}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>
       : <>{variant === 'default' ? <View style={styles.label}><Text nativeID={id} variant="caption">{label}</Text>

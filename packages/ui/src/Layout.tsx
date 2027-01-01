@@ -11,6 +11,7 @@ import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
+import { useGround } from './primitives/Ground';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
@@ -128,7 +129,9 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
 export interface Fact extends Learned { readonly label: Said; readonly value: ReactNode | Phrase; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
  * media, which is a surface of its own, they are bare rows. */
-export function Facts({ facts, testID, tone = 'content' }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
+export function Facts({ facts, testID, tone: asked }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
+  const ground = useGround();
+  const tone = asked ?? ground;
   const bare = tone === 'media';
   return <View style={bare ? styles.bareFacts : styles.facts} testID={testID}>
     {facts.map((fact, index) => <View key={index} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>

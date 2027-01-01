@@ -21,6 +21,14 @@ export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info
 export type ButtonSize = 'default' | 'compact' | 'row' | 'large' | 'column';
 export type ButtonSurface = 'content' | 'media';
 
+/** How a variant is drawn on its ground. Media has one quiet and one raised look: glass, so that a label reads over any
+ * picture. An action of full size there stands on a notice of its own and is flat. */
+export function drawnAs(variant: ButtonVariant, ground: ButtonSurface, size: ButtonSize, iconOnly: boolean): ButtonVariant {
+  if (ground !== 'media') return variant;
+  return variant === 'secondary' && size !== 'default' && !iconOnly ? 'media'
+    : variant === 'quiet' || variant === 'select' ? 'mediaSelect' : variant;
+}
+
 const mediaControl = (variant: ButtonVariant, surface: ButtonSurface) =>
   surface === 'media' || variant.startsWith('media') || variant === 'capsule' || variant === 'dictionary';
 

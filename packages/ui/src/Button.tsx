@@ -1,14 +1,14 @@
-import { forwardRef, useContext, useImperativeHandle, useRef, type ReactNode } from 'react';
+import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import { text, type Said } from '@mlearn/texts';
-import styles, { buttonForeground, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
+import styles, { buttonForeground, drawnAs, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { BulletList } from './BulletList';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { ControlGround } from './primitives/ControlGround';
+import { useGround } from './primitives/Ground';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { chainHandlers, tooltipContent } from './primitives/StylePart';
@@ -52,11 +52,12 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style' | 'accessibi
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, singleLine = false, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant: asked = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, singleLine = false, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const read = useTexts();
   const { theme } = useUnistyles();
-  const ground = useContext(ControlGround);
+  const ground = useGround();
   const surface = ownSurface ?? ground;
+  const variant = drawnAs(asked, surface, size, iconOnly);
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
   // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.

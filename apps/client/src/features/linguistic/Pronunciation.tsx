@@ -21,7 +21,7 @@ export type PronunciationProps = {
 };
 
 /** Static package metadata; no language categories, lookup, or learner state. */
-export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false, tone = 'media', title }: PronunciationProps) {
+export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false, tone, title }: PronunciationProps) {
     // Entries can repeat one pattern under several senses; a learner sees each distinct pattern once.
     const contours = presentation?.contours.filter((contour, index, all) => all.findIndex(other =>
         drawnContour(other) === drawnContour(contour)) === index) ?? [];

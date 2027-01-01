@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { Text, type Learned } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
+import { GroundContext, useGround } from './primitives/Ground';
 import { useInteractionState } from './primitives/InteractionState';
 import { WritingScope } from './primitives/Writing';
 import { useFormFactor } from './primitives/FormFactor';
@@ -58,7 +59,8 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
   // The list of a control over media opens over the same media, so it is dark in both themes.
-  const media = variant === 'media';
+  const ground = useGround();
+  const media = variant === 'media' || variant === 'default' && ground === 'media';
   const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} media={media} />);
   return <Primitive.Root value={selected && { value: selected.value, label: read(selected.label) }} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
@@ -79,9 +81,9 @@ export function Select({ label, value, options, onValueChange, disabled = false,
           <View testID="select-surface" style={[styles.content(media), inlineSurface(theme, 'raised', { media }), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
-          <WritingScope.Provider value={writing}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
+          <WritingScope.Provider value={writing}><GroundContext.Provider value={media ? 'media' : 'content'}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
             : <ScrollView style={{ maxHeight: Math.min(310, height - 50) }}
-                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</WritingScope.Provider>
+                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</GroundContext.Provider></WritingScope.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>

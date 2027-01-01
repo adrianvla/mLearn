@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import { text as sayable } from '@mlearn/texts';
 import { Text } from './primitives/Text';
+import { OnSurface } from './primitives/Ground';
 import { useInteractionState } from './primitives/InteractionState';
 import { compose, interactionFeedback, pressMotion } from './primitives/StylePart';
 import { indicator, surface, surfaceInteraction } from './primitives/Surface';
@@ -36,7 +37,7 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
       : <View style={styles.copy}><Text variant="detail" writing numberOfLines={9}>{text}</Text></View>}
     {counter !== null ? <View style={styles.counter}>
       {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterBackdrop} /> : null}
-      <Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
+      <OnSurface role="popover"><Text variant="detail">{counter + 1}</Text></OnSurface></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
   </Pressable>;
 }

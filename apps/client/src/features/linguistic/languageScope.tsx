@@ -150,7 +150,7 @@ function useNoticeTurn(needed: boolean): boolean {
 /** Says beside the text that its letter shapes may be wrong: this device has no font for its language, or cannot tell, or
  * the language could not be read or is not installed. A list that mixes languages names its texts in `of` and says it once;
  * there only a text with letters that can be wrong counts, whatever is not known about its language. */
-export function WritingNotice({ tone = 'content', variant = 'caption', of }: { readonly tone?: 'content' | 'media'; readonly variant?: 'caption' | 'detail'; readonly of?: readonly ListedText[] }) {
+export function WritingNotice({ tone, variant = 'caption', of }: { readonly tone?: 'content' | 'media'; readonly variant?: 'caption' | 'detail'; readonly of?: readonly ListedText[] }) {
     const listed = useKnown();
     const scope = useWritingTag(true);
     const scopeUnread = useContext(UnreadLanguage);

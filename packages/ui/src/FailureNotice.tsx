@@ -3,7 +3,7 @@ import { View, type Text as NativeText } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { text, type Said } from '@mlearn/texts';
 import { Button } from './Button';
-import { ControlGround } from './primitives/ControlGround';
+import { GroundContext, useGround } from './primitives/Ground';
 import { Text } from './primitives/Text';
 import { useKeptFromHints } from './primitives/Tooltip';
 
@@ -20,13 +20,15 @@ export interface FailureNoticeProps {
   readonly testID?: string;
 }
 
-export function FailureNotice({ message, detail, tone = 'content', size = 'default', children, testID }: FailureNoticeProps) {
+export function FailureNotice({ message, detail, tone: asked, size = 'default', children, testID }: FailureNoticeProps) {
+  const ground = useGround();
+  const tone = asked ?? ground;
   const [open, setOpen] = useState(false);
   const sentence = useRef<NativeText>(null);
   const recovery = useRef<View>(null);
   useKeptFromHints(sentence, 'sentence');
   useKeptFromHints(recovery, 'always');
-  return <ControlGround.Provider value={tone}><View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
+  return <GroundContext.Provider value={tone}><View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
     <Text ref={sentence} tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
     {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
@@ -35,7 +37,7 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
         onPress={() => setOpen(value => !value)} /> : null}
     </View> : null}
     {open && detail ? <Text tone={tone} variant="detail" muted selectable>{detail}</Text> : null}
-  </View></ControlGround.Provider>;
+  </View></GroundContext.Provider>;
 }
 
 const styles = StyleSheet.create(theme => ({

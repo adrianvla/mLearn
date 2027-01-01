@@ -9,7 +9,7 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { ControlGround } from './primitives/ControlGround';
+import { OnSurface } from './primitives/Ground';
 import { divider, fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { HintLayer, type Kept } from './primitives/Tooltip';
@@ -270,7 +270,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <WritingScope.Provider value={writing}><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
+                        <WritingScope.Provider value={writing}><OnSurface role="overlay"><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
                             // The source beside the panel stays in use; only its own controls and Escape close it.
                             onInteractOutside: (event: { preventDefault: () => void }) => event.preventDefault() } : {})} onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
@@ -355,17 +355,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {popover}
                                 </ScrollView> : null}
                             </View>
-                        </Primitive.Content></HintLayer></WritingScope.Provider>
+                        </Primitive.Content></HintLayer></OnSurface></WritingScope.Provider>
                     </View>;
     return (
-        <DialogPortalContext.Provider value={portal}><ControlGround.Provider value={floating ? 'media' : 'content'}>
+        <DialogPortalContext.Provider value={portal}>
             <Primitive.Root open modal={!floating} onOpenChange={open => { if (!open) onClose(); }}>
                 <Primitive.Portal>
                     {/* Radix draws no overlay beside a panel that is not modal, and it clones its direct portal child. */}
                     {floating ? <View pointerEvents="box-none">{stage}</View> : <Primitive.Overlay asChild>{stage}</Primitive.Overlay>}
                 </Primitive.Portal>
             </Primitive.Root>
-        </ControlGround.Provider></DialogPortalContext.Provider>
+        </DialogPortalContext.Provider>
     );
 }
 const styles = StyleSheet.create(theme => ({
