@@ -4,7 +4,7 @@ use crate::index::{Index, LinkId, Tree};
 use crate::mix_up::weight;
 use mlearn_core::history::{
     All, Answer, Any, Change, Event, EventId, Finding, Got, Judge, LinkEnd, Need, Outcome, Place,
-    Record, Response, Said, Share, Statement, Way, statements,
+    Record, Response, Said, ScaffoldKind, Share, ShownScaffold, Statement, Way, statements,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +41,8 @@ impl Trial {
 pub(crate) struct Evidence {
     pub at: i64,
     pub trials: Vec<Trial>,
+    /// Their solution was shown a moment before.
+    pub shown: BTreeSet<LinkId>,
     /// The learner took this back later, so it counts no more.
     pub is_void: bool,
     /// Takes back what the learner said about the link before.
@@ -192,7 +194,40 @@ fn graded(got: Got) -> Option<(Grade, f64)> {
     }
 }
 
+/// What was shown a moment ago takes the worth from a right answer. Whoever misses it all the same
+/// does not know it, so a miss counts as if nothing had been shown.
 fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Index) -> Evidence {
+    let mut evidence = taken_as_it_is(record, answer, edits, index);
+    let is_before = |shown: &ShownScaffold| shown.scaffold.kind == ScaffoldKind::SolutionBefore;
+    let before = answer.scaffolds.iter().flatten();
+    let before = before.filter(|shown| is_before(shown));
+    let links = before.flat_map(|shown| shown.scaffold.gives.keys());
+    let shown: BTreeSet<_> = links.map(|link| index.id(link)).collect();
+    if shown.is_empty() {
+        return evidence;
+    }
+    let mut cold = answer.clone();
+    let scaffolds = cold.scaffolds.iter_mut();
+    scaffolds.for_each(|all| all.retain(|shown| !is_before(shown)));
+    let record = Record {
+        id: record.id.clone(),
+        event: Event::Answer(cold.clone()),
+    };
+    let missed = taken_as_it_is(&record, &cold, edits, index);
+    evidence.trials.retain(|trial| trial.right >= 1.0);
+    let misses = missed.trials.into_iter().filter(|trial| trial.right < 1.0);
+    evidence.trials.extend(misses);
+    (evidence.made, evidence.slips) = (missed.made, missed.slips);
+    evidence.shown = shown;
+    evidence
+}
+
+fn taken_as_it_is(
+    record: &Record,
+    answer: &Answer,
+    edits: &[Record],
+    index: &mut Index,
+) -> Evidence {
     let at = record
         .event
         .stamp()

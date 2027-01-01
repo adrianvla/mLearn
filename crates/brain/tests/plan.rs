@@ -314,6 +314,28 @@ fn a_miss_with_two_possible_causes_falls_on_the_shakier_link() {
 }
 
 #[test]
+fn a_miss_just_after_the_solution_counts_for_that_word_and_a_right_answer_for_none() {
+    let after = |got: Option<&str>| {
+        let mut device = studied(12);
+        let (need, at) = (json!("w1/read>m"), START + 20 * DAY);
+        device.answer(at, &need, "right");
+        if let Some(got) = got {
+            let shown = json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {"w1/read>m": "all"}}}]);
+            let part = json!([{"need": need, "got": got, "judge": "self"}]);
+            device.full(at + 60_000, part, shown, None);
+        }
+        let brain = device.brain();
+        ["w1/read>m", "w7/read>m"].map(|name| brain.chance(&link(name), at + DAY))
+    };
+    let ([before, other], [missed, untouched]) = (after(None), after(Some("wrong")));
+    assert!(missed.manages < before.manages);
+    assert!(missed.why.misses > before.why.misses + 0.9);
+    assert!((other.manages - untouched.manages).abs() < 1e-3);
+    let [right, _] = after(Some("right"));
+    assert!((right.manages - before.manages).abs() < 1e-9 && right.why == before.why);
+}
+
+#[test]
 fn meeting_and_hovering_change_nothing() {
     let mut device = studied(3);
     let at = START + 4 * DAY;
