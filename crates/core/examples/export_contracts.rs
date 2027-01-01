@@ -4,7 +4,7 @@ fn main() {
     use ts_rs::TS;
     let declarations = [
         serde_json::Value::decl(),
-        ContactId::decl(),
+        CharacterId::decl(),
         ConversationId::decl(),
         MessageId::decl(),
         GenerationId::decl(),
@@ -13,11 +13,11 @@ fn main() {
         ConversationContentStatus::decl(),
         GenerationStatus::decl(),
         ConversationTraceKind::decl(),
-        Contact::decl(),
-        ContactPage::decl(),
+        Character::decl(),
+        CharacterPage::decl(),
         Conversation::decl(),
         ConversationPreview::decl(),
-        ContactPicture::decl(),
+        CharacterPicture::decl(),
         ConversationPage::decl(),
         ConversationDraft::decl(),
         MessageReference::decl(),

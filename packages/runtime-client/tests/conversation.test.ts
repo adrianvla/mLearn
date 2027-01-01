@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Contact, Conversation, ConversationAnalysisBatch, ConversationGeneration, ConversationMessage } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationAnalysisBatch, ConversationGeneration, ConversationMessage } from '@mlearn/contracts';
 import { createConversationClient } from '../src/conversationClient.ts';
 import { isConversationResponse } from '../src/conversationProtocol.ts';
 import { RuntimeError } from '../src/errors.ts';
 import { createRuntimeClient } from '../src/client.ts';
 
 const revision = 'a'.repeat(64);
-const contact: Contact = { id: 'person', revision: 1, name: 'Person', description: '', archived: false, voice: '', picture: null };
+const character: Character = { id: 'person', revision: 1, name: 'Person', description: '', archived: false, voice: '', picture: null };
 const conversation: Conversation = { id: 'chat', revision: 4, kind: 'direct', title: 'Person',
-  purpose: '', packageId: 'language', participants: [contact.id], discarded: false, absent: [] };
+  purpose: '', packageId: 'language', participants: [character.id], discarded: false, absent: [] };
 const message: ConversationMessage = { id: 'message', conversationId: conversation.id, sequence: 1, revision: 1,
   text: '猫🌱', contentRevision: revision, createdAtMs: 123, role: 'user', participantId: null,
   replyTo: null, generationId: null, status: 'complete', sources: [], witnesses: [], integratedFrom: null, delivery: null };
@@ -19,7 +19,7 @@ const batch: ConversationAnalysisBatch = { conversationId: conversation.id, pack
   annotations: [{ messageId: message.id, tokenStart: 0, status: 'untracked' }] };
 const protocolError = (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol';
 
-test('contact retry preserves the admitted command and rejects another identity', async () => {
+test('character retry preserves the admitted command and rejects another identity', async () => {
   // Given an uncertain transport outcome, not an uncommitted UI-generated person.
   let sequence = 0;
   let fail = true;
@@ -27,27 +27,27 @@ test('contact retry preserves the admitted command and rejects another identity'
   const client = createConversationClient(async request => {
     commands.push(structuredClone(request));
     if (fail) { fail = false; throw new Error('transport lost'); }
-    return { type: 'conversation', result: { kind: 'contact', contact: { ...contact, revision: 2 } } };
+    return { type: 'conversation', result: { kind: 'character', character: { ...character, revision: 2 } } };
   }, () => `id-${++sequence}`);
-  const command = client.prepareConversationContact(contact);
+  const command = client.prepareCharacter(character);
   // When the same prepared action is retried.
-  await assert.rejects(client.saveConversationContact(command));
-  const saved = await client.saveConversationContact(command);
+  await assert.rejects(client.saveCharacter(command));
+  const saved = await client.saveCharacter(command);
   // Then both attempts have identical IDs, CAS values and payloads.
   assert.deepEqual(commands[0], commands[1]);
   assert.equal(saved.revision, 2);
   const wrong = createConversationClient(async () => ({
-    type: 'conversation', result: { kind: 'contact', contact: { ...saved, id: 'other-person' } },
+    type: 'conversation', result: { kind: 'character', character: { ...saved, id: 'other-person' } },
   }), () => 'unused');
-  await assert.rejects(wrong.saveConversationContact(command), protocolError);
+  await assert.rejects(wrong.saveCharacter(command), protocolError);
 });
 
-test('direct creation accepts native contact and package reuse without cloning its identity', async () => {
+test('direct creation accepts native character and package reuse without cloning its identity', async () => {
   const client = createConversationClient(async () => ({
     type: 'conversation', result: { kind: 'conversation', conversation },
   }), () => 'new-id');
   const command = client.prepareConversation({ kind: 'direct', title: 'Person', purpose: '',
-    packageId: conversation.packageId, participants: [contact.id] });
+    packageId: conversation.packageId, participants: [character.id] });
   const result = await client.createConversation(command);
   assert.equal(result.id, conversation.id);
   assert.notEqual(result.id, command.conversation.id);
@@ -80,7 +80,7 @@ test('native message analysis validates UTF-8 coverage and exact requested revis
 
 test('response guards bound list sizes and reject unknown publication states', () => {
   assert.equal(isConversationResponse({ type: 'conversation', result: {
-    kind: 'contacts', page: { items: Array.from({ length: 31 }, (_, index) => ({ ...contact, id: String(index) })), next: null },
+    kind: 'characters', page: { items: Array.from({ length: 31 }, (_, index) => ({ ...character, id: String(index) })), next: null },
   } }), false);
   assert.equal(isConversationResponse({ type: 'conversation', result: {
     kind: 'message', message: { ...message, status: 'invented' },
@@ -91,7 +91,7 @@ test('conversation previews are bounded native rows belonging to the returned pa
   const preview = { conversationId: conversation.id, messageId: message.id, text: message.text,
     createdAtMs: message.createdAtMs, status: message.status };
   let previews = [preview];
-  let pictures: unknown[] = [{ contactId: contact.id, picture: 'media-portrait' }];
+  let pictures: unknown[] = [{ characterId: character.id, picture: 'media-portrait' }];
   const client = createConversationClient(async () => ({
     type: 'conversation', result: { kind: 'conversations', page: { items: [conversation], previews, pictures, next: null } },
   }), () => 'unused');
@@ -127,7 +127,7 @@ test('prepared turns snapshot original source context and verify generation publ
     text: message.text, locator: { kind: 'message' as const, conversationId: conversation.id,
       messageId: message.id, messageRevision: message.revision, contextStart: 0, selectionStart: 0, selectionEnd: 3 },
   }];
-  const turn = client.prepareConversationTurn(conversation, contact.id, message.text, null, sources);
+  const turn = client.prepareConversationTurn(conversation, character.id, message.text, null, sources);
   sources[0].text = 'different';
   assert.equal(turn.sources[0].text, message.text);
   await assert.rejects(client.sendConversationTurn(turn), protocolError);

@@ -27,7 +27,7 @@ pub(super) fn persist_conversation(
         [&value.id.0],
     )?;
     for key in &value.participants {
-        contact(db, key)?;
+        character(db, key)?;
         db.execute(
             "INSERT INTO conversation_participants VALUES(?1,?2)",
             params![value.id.0, key.0],
@@ -38,7 +38,7 @@ pub(super) fn persist_conversation(
 
 fn command_identity(command: &ConversationCommand) -> Option<&str> {
     match command {
-        ConversationCommand::SaveContact { command_id, .. }
+        ConversationCommand::SaveCharacter { command_id, .. }
         | ConversationCommand::CreateConversation { command_id, .. }
         | ConversationCommand::UpdateConversation { command_id, .. }
         | ConversationCommand::DiscardConversation { command_id, .. }
@@ -53,8 +53,8 @@ fn command_identity(command: &ConversationCommand) -> Option<&str> {
         ConversationCommand::SendTurn { turn } => Some(&turn.command_id),
         ConversationCommand::RetryGeneration { retry } => Some(&retry.command_id),
         ConversationCommand::GenerateMaterial { command } => Some(&command.command_id),
-        ConversationCommand::ListContacts { .. }
-        | ConversationCommand::GetContact { .. }
+        ConversationCommand::ListCharacters { .. }
+        | ConversationCommand::GetCharacter { .. }
         | ConversationCommand::ListConversations { .. }
         | ConversationCommand::LatestConversation
         | ConversationCommand::GetConversation { .. }
@@ -83,8 +83,8 @@ impl ProfileStore {
         self.conversation_write(command, session_credential_ready, None)
     }
 
-    /// Saves a contact together with the picture the runtime prepared for it.
-    pub fn save_contact_picture(
+    /// Saves a character together with the picture the runtime prepared for it.
+    pub fn save_character_picture(
         &mut self,
         command: &ConversationCommand,
         picture: &AuthoredMedia,
@@ -167,8 +167,8 @@ fn refresh(
     ready: bool,
 ) -> Result<ConversationResult, StorageError> {
     Ok(match result {
-        ConversationResult::Contact { contact: value } => ConversationResult::Contact {
-            contact: contact(db, &value.id)?,
+        ConversationResult::Character { character: value } => ConversationResult::Character {
+            character: character(db, &value.id)?,
         },
         ConversationResult::Conversation {
             conversation: value,
@@ -190,7 +190,7 @@ fn refresh(
         ConversationResult::World { world } => ConversationResult::World {
             world: crate::conversation_world::world(db, &world.conversation_id)?,
         },
-        ConversationResult::Contacts { .. }
+        ConversationResult::Characters { .. }
         | ConversationResult::Conversations { .. }
         | ConversationResult::Messages { .. }
         | ConversationResult::Prepared { .. }
@@ -230,14 +230,14 @@ fn listed(db: &Connection, keys: &[ConversationId]) -> Result<ConversationPage, 
         .filter_map(|key| preview(db, key).transpose())
         .collect::<Result<Vec<_>, _>>()?;
     let next = shown.last().filter(|_| shown.len() < keys.len()).cloned();
-    let mut pictures: Vec<ContactPicture> = Vec::new();
+    let mut pictures: Vec<CharacterPicture> = Vec::new();
     let mut seen = BTreeSet::new();
     for key in items.iter().flat_map(|item| &item.participants) {
         if seen.insert(&key.0)
-            && let Some(picture) = contact(db, key)?.picture
+            && let Some(picture) = character(db, key)?.picture
         {
-            pictures.push(ContactPicture {
-                contact_id: key.clone(),
+            pictures.push(CharacterPicture {
+                character_id: key.clone(),
                 picture,
             });
         }
@@ -259,7 +259,7 @@ fn execute(
     use ConversationCommand as C;
     use ConversationResult as R;
     Ok(match command {
-        C::ListContacts {
+        C::ListCharacters {
             after,
             query,
             archived,
@@ -268,32 +268,32 @@ fn execute(
             if let Some(after) = after {
                 id(&after.0)?;
             }
-            let mut stmt = db.prepare("SELECT id FROM conversation_contacts WHERE (?1 IS NULL OR id>?1) AND (?2 IS NULL OR json_extract(data,'$.archived')=?2) AND instr(lower(json_extract(data,'$.name')||' '||json_extract(data,'$.description')),lower(?3))>0 ORDER BY id LIMIT 31")?;
+            let mut stmt = db.prepare("SELECT id FROM characters WHERE (?1 IS NULL OR id>?1) AND (?2 IS NULL OR json_extract(data,'$.archived')=?2) AND instr(lower(json_extract(data,'$.name')||' '||json_extract(data,'$.description')),lower(?3))>0 ORDER BY id LIMIT 31")?;
             let keys = stmt
                 .query_map(
                     params![after.as_ref().map(|v| &v.0), archived, query],
-                    |r| Ok(ContactId(crate::document_validation::json(r, 0, 128)?)),
+                    |r| Ok(CharacterId(crate::document_validation::json(r, 0, 128)?)),
                 )?
                 .collect::<Result<Vec<_>, _>>()?;
             let items = keys
                 .iter()
                 .take(CONVERSATION_LIST_LIMIT)
-                .map(|k| contact(db, k))
+                .map(|k| character(db, k))
                 .collect::<Result<Vec<_>, _>>()?;
             let next = if keys.len() > CONVERSATION_LIST_LIMIT {
                 items.last().map(|v| v.id.clone())
             } else {
                 None
             };
-            R::Contacts {
-                page: ContactPage { items, next },
+            R::Characters {
+                page: CharacterPage { items, next },
             }
         }
-        C::GetContact { id: key } => R::Contact {
-            contact: contact(db, key)?,
+        C::GetCharacter { id: key } => R::Character {
+            character: character(db, key)?,
         },
-        C::SaveContact {
-            contact: value,
+        C::SaveCharacter {
+            character: value,
             expected_revision,
             picture,
             ..
@@ -307,7 +307,7 @@ fn execute(
                 (None, None) => {}
                 _ => return Err(invalid("A contact picture needs its prepared file")),
             }
-            validate_contact(&saved)?;
+            validate_character(&saved)?;
             if let Some(picture) = &saved.picture
                 && read_media(db, picture)?.kind != MaterialMediaKind::Image
             {
@@ -315,7 +315,7 @@ fn execute(
             }
             let previous: Option<u32> = db
                 .query_row(
-                    "SELECT json_extract(data,'$.revision') FROM conversation_contacts WHERE id=?1",
+                    "SELECT json_extract(data,'$.revision') FROM characters WHERE id=?1",
                     [&value.id.0],
                     |r| r.get(0),
                 )
@@ -324,19 +324,19 @@ fn execute(
                 return Err(StorageError::Conflict);
             }
             let same_person = previous.is_some() && {
-                let mut before = contact(db, &saved.id)?;
+                let mut before = character(db, &saved.id)?;
                 before.picture = saved.picture.clone();
                 before == saved
             };
             saved.revision = next(*expected_revision)?;
-            write_contact(db, &saved)?;
+            write_character(db, &saved)?;
             // A picture is not part of what a reply was made from.
             if same_person {
-                crate::conversation_generation::advance_contact(db, &saved.id, saved.revision)?;
+                crate::conversation_generation::advance_character(db, &saved.id, saved.revision)?;
             } else {
-                crate::conversation_generation::invalidate_contact(db, &saved.id)?;
+                crate::conversation_generation::invalidate_character(db, &saved.id)?;
             }
-            R::Contact { contact: saved }
+            R::Character { character: saved }
         }
         C::ListConversations { after, query } => {
             text(query, 256)?;
@@ -592,10 +592,10 @@ fn execute(
         },
         C::ReadMemory {
             conversation_id,
-            contact_id,
+            character_id,
             before,
         } => R::Messages {
-            page: crate::conversation_world::memory(db, conversation_id, contact_id, *before)?,
+            page: crate::conversation_world::memory(db, conversation_id, character_id, *before)?,
         },
         C::SetSessionCredential { .. }
         | C::AnalyzeVisibleMessages { .. }
@@ -658,31 +658,31 @@ fn admit_explanation(
     )
 }
 
-fn write_contact(db: &Connection, contact: &Contact) -> Result<(), StorageError> {
-    let picture = contact.picture.as_ref().map(|id| &id.0);
+fn write_character(db: &Connection, character: &Character) -> Result<(), StorageError> {
+    let picture = character.picture.as_ref().map(|id| &id.0);
     db.execute(
-        "INSERT INTO conversation_contacts(id,data,picture) VALUES(?1,?2,?3)
+        "INSERT INTO characters(id,data,picture) VALUES(?1,?2,?3)
          ON CONFLICT(id) DO UPDATE SET data=excluded.data,picture=excluded.picture",
-        params![contact.id.0, serde_json::to_string(contact)?, picture],
+        params![character.id.0, serde_json::to_string(character)?, picture],
     )?;
     Ok(())
 }
 
-pub(super) fn assistant(db: &Connection) -> Result<ContactId, StorageError> {
-    let participant = ContactId(CONVERSATION_EXPLANATION_CONTACT_ID.into());
+pub(super) fn assistant(db: &Connection) -> Result<CharacterId, StorageError> {
+    let participant = CharacterId(CONVERSATION_EXPLANATION_CHARACTER_ID.into());
     let exists: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM conversation_contacts WHERE id=?1)",
+        "SELECT EXISTS(SELECT 1 FROM characters WHERE id=?1)",
         [&participant.0],
         |r| r.get(0),
     )?;
     if exists {
-        if contact(db, &participant)?.archived {
+        if character(db, &participant)?.archived {
             return Err(invalid(
                 "Restore the archived Assistant contact before requesting generation",
             ));
         }
     } else {
-        let assistant = Contact {
+        let assistant = Character {
             id: participant.clone(),
             revision: 1,
             name: "Assistant".into(),
@@ -691,7 +691,7 @@ pub(super) fn assistant(db: &Connection) -> Result<ContactId, StorageError> {
             voice: String::new(),
             picture: None,
         };
-        write_contact(db, &assistant)?;
+        write_character(db, &assistant)?;
     }
     Ok(participant)
 }

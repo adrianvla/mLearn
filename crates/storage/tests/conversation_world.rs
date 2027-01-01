@@ -19,7 +19,7 @@ fn room(store: &mut ProfileStore, members: &[&str]) -> Conversation {
                 title: "Cafe".into(),
                 purpose: "Shared history".into(),
                 package_id: "package".into(),
-                participants: members.iter().map(|key| ContactId((*key).into())).collect(),
+                participants: members.iter().map(|key| CharacterId((*key).into())).collect(),
                 discarded: false,
                 absent: Vec::new(),
             },
@@ -52,7 +52,7 @@ fn memory(store: &mut ProfileStore, owner: &Conversation, who: &str) -> Vec<Stri
             store,
             ConversationCommand::ReadMemory {
                 conversation_id: owner.id.clone(),
-                contact_id: ContactId(who.into()),
+                character_id: CharacterId(who.into()),
                 before,
             },
         ) {
@@ -69,7 +69,7 @@ fn memory(store: &mut ProfileStore, owner: &Conversation, who: &str) -> Vec<Stri
 
 fn say(store: &mut ProfileStore, owner: &Conversation, who: &str, key: &str) -> GenerationContext {
     let mut said = turn(&current(store, owner), key);
-    said.participant_id = ContactId(who.into());
+    said.participant_id = CharacterId(who.into());
     let generation = match run(store, ConversationCommand::SendTurn { turn: said }) {
         ConversationResult::Generation { generation } => generation,
         other => panic!("{other:?}"),
@@ -84,7 +84,7 @@ fn after_an_absence(store: &mut ProfileStore, rounds: usize) -> Conversation {
     let owner = room(store, &["ana", "ben"]);
     say(store, &owner, "ana", "heard");
     let mut away = current(store, &owner);
-    away.absent = vec![ContactId("ben".into())];
+    away.absent = vec![CharacterId("ben".into())];
     let away = update(store, &away, "away");
     for round in 0..rounds {
         say(store, &away, "ana", &format!("missed-{round}"));
@@ -111,7 +111,7 @@ fn a_long_absence_hides_no_memory_and_no_page_loses_its_place() {
         say(&mut store, &owner, "ben", &format!("again-{round}"));
     }
     let mut away = current(&mut store, &owner);
-    away.absent = vec![ContactId("ben".into())];
+    away.absent = vec![CharacterId("ben".into())];
     let away = update(&mut store, &away, "away-again");
     for round in 0..5 {
         say(&mut store, &away, "ana", &format!("missed-again-{round}"));
@@ -157,10 +157,10 @@ fn an_absent_member_neither_answers_nor_remembers_what_happened_meanwhile() {
     let owner = room(&mut store, &["ana", "ben"]);
     // Given Ben is away while the learner talks to Ana.
     let mut away = owner.clone();
-    away.absent = vec![ContactId("ben".into())];
+    away.absent = vec![CharacterId("ben".into())];
     let away = update(&mut store, &away, "away");
     let mut said = turn(&away, "secret");
-    said.participant_id = ContactId("ana".into());
+    said.participant_id = CharacterId("ana".into());
     said.text = "Only Ana hears this".into();
     let generation = match run(&mut store, ConversationCommand::SendTurn { turn: said }) {
         ConversationResult::Generation { generation } => generation,
@@ -169,7 +169,7 @@ fn an_absent_member_neither_answers_nor_remembers_what_happened_meanwhile() {
     finish(&mut store, &generation);
     // Then Ben cannot be chosen to answer while away.
     let mut refused = turn(&current(&mut store, &away), "ben-away");
-    refused.participant_id = ContactId("ben".into());
+    refused.participant_id = CharacterId("ben".into());
     assert!(
         store
             .conversation_command(&ConversationCommand::SendTurn { turn: refused }, false)
@@ -182,7 +182,7 @@ fn an_absent_member_neither_answers_nor_remembers_what_happened_meanwhile() {
     assert!(memory(&mut store, &back, "ana").contains(&"Only Ana hears this".to_owned()));
     assert!(!memory(&mut store, &back, "ben").contains(&"Only Ana hears this".to_owned()));
     let mut asked = turn(&back, "ben-back");
-    asked.participant_id = ContactId("ben".into());
+    asked.participant_id = CharacterId("ben".into());
     asked.text = "Ben, what did I tell Ana?".into();
     let generation = match run(&mut store, ConversationCommand::SendTurn { turn: asked }) {
         ConversationResult::Generation { generation } => generation,
@@ -211,7 +211,7 @@ fn director_picks_the_addressed_present_member_then_the_least_recent_speaker() {
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     let owner = room(&mut store, &["ana", "ben"]);
     let mut said = turn(&owner, "first");
-    said.participant_id = ContactId("ana".into());
+    said.participant_id = CharacterId("ana".into());
     let generation = match run(&mut store, ConversationCommand::SendTurn { turn: said }) {
         ConversationResult::Generation { generation } => generation,
         other => panic!("{other:?}"),
@@ -229,11 +229,11 @@ fn director_picks_the_addressed_present_member_then_the_least_recent_speaker() {
         other => panic!("{other:?}"),
     };
     // Ana just answered, so Ben is next unless someone is addressed by name.
-    assert_eq!(prepared(&mut store, &owner), Some(ContactId("ben".into())));
+    assert_eq!(prepared(&mut store, &owner), Some(CharacterId("ben".into())));
     let mut away = owner.clone();
-    away.absent = vec![ContactId("ben".into())];
+    away.absent = vec![CharacterId("ben".into())];
     let away = update(&mut store, &away, "director-away");
-    assert_eq!(prepared(&mut store, &away), Some(ContactId("ana".into())));
+    assert_eq!(prepared(&mut store, &away), Some(CharacterId("ana".into())));
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn a_thread_nobody_present_took_part_in_is_not_integrated() {
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     let owner = room(&mut store, &["person", "ben"]);
     let mut away = owner.clone();
-    away.absent = vec![ContactId("person".into())];
+    away.absent = vec![CharacterId("person".into())];
     let owner = update(&mut store, &away, "away");
     let thread = create(&mut store, "private", ConversationKind::Thread);
     let generation = send(&mut store, &thread, "private-turn");

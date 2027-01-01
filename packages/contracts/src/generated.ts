@@ -7,7 +7,7 @@ export const PLAYBACK_RATES = { least: 0.5, most: 2 } as const;
 
 export type JsonValue = number | string | boolean | Array<JsonValue> | { [key in string]?: JsonValue } | null;
 
-export type ContactId = string;
+export type CharacterId = string;
 
 export type ConversationId = string;
 
@@ -25,36 +25,36 @@ export type GenerationStatus = "pending" | "streaming" | "complete" | "failed" |
 
 export type ConversationTraceKind = "prompt" | "request" | "delta" | "response" | "tool_call" | "tool_result" | "error";
 
-export type Contact = { id: ContactId, revision: number, name: string, description: string, archived: boolean,
+export type Character = { id: CharacterId, revision: number, name: string, description: string, archived: boolean,
 /**
  * Persistent speaking voice for this person; empty uses the provider default.
  */
 voice: string, picture: AuthoredMediaId | null, };
 
-export type ContactPage = { items: Array<Contact>, next: ContactId | null, };
+export type CharacterPage = { items: Array<Character>, next: CharacterId | null, };
 
-export type Conversation = { id: ConversationId, revision: number, kind: ConversationKind, title: string, purpose: string, packageId: string, participants: Array<ContactId>, discarded: boolean,
+export type Conversation = { id: ConversationId, revision: number, kind: ConversationKind, title: string, purpose: string, packageId: string, participants: Array<CharacterId>, discarded: boolean,
 /**
  * Members who are away: they neither speak nor witness what happens meanwhile.
  */
-absent: Array<ContactId>, };
+absent: Array<CharacterId>, };
 
 export type ConversationPreview = { conversationId: ConversationId, messageId: MessageId, text: string, createdAtMs: number, status: ConversationContentStatus, };
 
-export type ContactPicture = { contactId: ContactId, picture: AuthoredMediaId, };
+export type CharacterPicture = { characterId: CharacterId, picture: AuthoredMediaId, };
 
-export type ConversationPage = { items: Array<Conversation>, previews: Array<ConversationPreview>, pictures: Array<ContactPicture>, next: ConversationId | null, };
+export type ConversationPage = { items: Array<Conversation>, previews: Array<ConversationPreview>, pictures: Array<CharacterPicture>, next: ConversationId | null, };
 
 export type ConversationDraft = { conversationId: ConversationId, revision: number, text: string, replyTo: MessageReference | null, };
 
 export type MessageReference = { id: MessageId, revision: number, };
 
-export type ConversationMessage = { id: MessageId, conversationId: ConversationId, sequence: number, revision: number, role: ConversationRole, participantId: ContactId | null, replyTo: MessageReference | null, text: string, contentRevision: string, createdAtMs: number, status: ConversationContentStatus, generationId: GenerationId | null, sources: Array<SourceAnchor>,
+export type ConversationMessage = { id: MessageId, conversationId: ConversationId, sequence: number, revision: number, role: ConversationRole, participantId: CharacterId | null, replyTo: MessageReference | null, text: string, contentRevision: string, createdAtMs: number, status: ConversationContentStatus, generationId: GenerationId | null, sources: Array<SourceAnchor>,
 /**
  * Participants present when this happened. Empty only for records written before
  * witnesses were recorded, which every participant of that conversation saw.
  */
-witnesses: Array<ContactId>,
+witnesses: Array<CharacterId>,
 /**
  * The Thread message this Room event was deliberately integrated from.
  */
@@ -68,7 +68,7 @@ export type ConversationMessagePage = { items: Array<ConversationMessage>, next:
 
 export type ConversationGeneration = { id: GenerationId, conversationId: ConversationId, conversationRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, retryOf: GenerationId | null, status: GenerationStatus, startedAtMs: number | null, finishedAtMs: number | null, error: string | null, };
 
-export type GenerationContext = { generation: ConversationGeneration, conversation: Conversation, participants: Array<Contact>, messages: Array<ConversationMessage>, truncated: boolean, };
+export type GenerationContext = { generation: ConversationGeneration, conversation: Conversation, participants: Array<Character>, messages: Array<ConversationMessage>, truncated: boolean, };
 
 export type ConversationTraceRow = { sequence: number, kind: ConversationTraceKind, content: string, atMs: number, };
 
@@ -368,7 +368,7 @@ previousAtMs: number | null, } | { "kind": "created", counts: BackupCounts,
  */
 missing: number, } | { "kind": "checked", counts: BackupCounts, createdAtMs: number, } | { "kind": "restored", counts: BackupCounts, };
 
-export type ConversationTurn = { commandId: string, conversationId: ConversationId, expectedRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, generationId: GenerationId, participantId: ContactId, text: string, replyTo: MessageReference | null, sources: Array<SourceAnchor>, };
+export type ConversationTurn = { commandId: string, conversationId: ConversationId, expectedRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, generationId: GenerationId, participantId: CharacterId, text: string, replyTo: MessageReference | null, sources: Array<SourceAnchor>, };
 
 export type ConversationRetry = { commandId: string, generationId: GenerationId, previousGenerationId: GenerationId, assistantMessageId: MessageId, expectedRevision: number, };
 
@@ -380,17 +380,17 @@ export type GenerationOutcome = { "kind": "complete", response: string, } | { "k
 
 export type GenerationFinish = { commandId: string, generationId: GenerationId, outcome: GenerationOutcome, finishedAtMs: number, };
 
-export type ConversationCommand = { "action": "list_contacts", after: ContactId | null, query: string, archived: boolean | null, } | { "action": "get_contact", id: ContactId, } | { "action": "save_contact", commandId: string, contact: Contact, expectedRevision: number,
+export type ConversationCommand = { "action": "list_characters", after: CharacterId | null, query: string, archived: boolean | null, } | { "action": "get_character", id: CharacterId, } | { "action": "save_character", commandId: string, character: Character, expectedRevision: number,
 /**
- * A picked file that becomes the contact's picture with this save.
+ * A picked file that becomes the character's picture with this save.
  */
-picture?: MaterialMediaImport | null, } | { "action": "list_conversations", after: ConversationId | null, query: string, } | { "action": "latest_conversation" } | { "action": "get_conversation", id: ConversationId, } | { "action": "create_conversation", commandId: string, conversation: Conversation, } | { "action": "update_conversation", commandId: string, conversation: Conversation, expectedRevision: number, } | { "action": "discard_conversation", commandId: string, id: ConversationId, expectedRevision: number, } | { "action": "read_messages", conversationId: ConversationId, before: number | null, query: string, } | { "action": "read_draft", conversationId: ConversationId, } | { "action": "save_draft", commandId: string, draft: ConversationDraft, expectedRevision: number, } | { "action": "edit_message", commandId: string, message: MessageReference, text: string, } | { "action": "delete_message", commandId: string, message: MessageReference, } | { "action": "prepare_turn", conversationId: ConversationId, expectedRevision: number, } | { "action": "send_turn", turn: ConversationTurn, } | { "action": "retry_generation", retry: ConversationRetry, } | { "action": "cancel_generation", commandId: string, id: GenerationId, } | { "action": "read_generation", id: GenerationId, } | { "action": "read_trace", id: GenerationId, after: number | null, } | { "action": "read_provider_settings" } | { "action": "save_provider_settings", commandId: string, expectedRevision: number, endpoint: string, model: string, } | { "action": "set_session_credential", credential: string | null, } | { "action": "analyze_visible_messages", conversationId: ConversationId, messages: Array<MessageReference>, } | { "action": "analyze_message_source", source: SourceAnchor, } | { "action": "explain", commandId: string, source: SourceAnchor, instruction: string, } | { "action": "generate_material", command: MaterialGenerationStart, } | { "action": "read_world", conversationId: ConversationId, } | { "action": "save_world", commandId: string, world: ConversationWorld, expectedRevision: number, } | { "action": "integrate_thread", commandId: string, threadId: ConversationId, roomId: ConversationId, expectedRoomRevision: number, messages: Array<MessageReference>, } | { "action": "read_memory", conversationId: ConversationId, contactId: ContactId, before: number | null, };
+picture?: MaterialMediaImport | null, } | { "action": "list_conversations", after: ConversationId | null, query: string, } | { "action": "latest_conversation" } | { "action": "get_conversation", id: ConversationId, } | { "action": "create_conversation", commandId: string, conversation: Conversation, } | { "action": "update_conversation", commandId: string, conversation: Conversation, expectedRevision: number, } | { "action": "discard_conversation", commandId: string, id: ConversationId, expectedRevision: number, } | { "action": "read_messages", conversationId: ConversationId, before: number | null, query: string, } | { "action": "read_draft", conversationId: ConversationId, } | { "action": "save_draft", commandId: string, draft: ConversationDraft, expectedRevision: number, } | { "action": "edit_message", commandId: string, message: MessageReference, text: string, } | { "action": "delete_message", commandId: string, message: MessageReference, } | { "action": "prepare_turn", conversationId: ConversationId, expectedRevision: number, } | { "action": "send_turn", turn: ConversationTurn, } | { "action": "retry_generation", retry: ConversationRetry, } | { "action": "cancel_generation", commandId: string, id: GenerationId, } | { "action": "read_generation", id: GenerationId, } | { "action": "read_trace", id: GenerationId, after: number | null, } | { "action": "read_provider_settings" } | { "action": "save_provider_settings", commandId: string, expectedRevision: number, endpoint: string, model: string, } | { "action": "set_session_credential", credential: string | null, } | { "action": "analyze_visible_messages", conversationId: ConversationId, messages: Array<MessageReference>, } | { "action": "analyze_message_source", source: SourceAnchor, } | { "action": "explain", commandId: string, source: SourceAnchor, instruction: string, } | { "action": "generate_material", command: MaterialGenerationStart, } | { "action": "read_world", conversationId: ConversationId, } | { "action": "save_world", commandId: string, world: ConversationWorld, expectedRevision: number, } | { "action": "integrate_thread", commandId: string, threadId: ConversationId, roomId: ConversationId, expectedRoomRevision: number, messages: Array<MessageReference>, } | { "action": "read_memory", conversationId: ConversationId, characterId: CharacterId, before: number | null, };
 
-export type ConversationResult = { "kind": "contacts", page: ContactPage, } | { "kind": "contact", contact: Contact, } | { "kind": "conversations", page: ConversationPage, } | { "kind": "conversation", conversation: Conversation, } | { "kind": "messages", page: ConversationMessagePage, } | { "kind": "message", message: ConversationMessage, } | { "kind": "draft", draft: ConversationDraft, } | { "kind": "prepared", conversation: Conversation, participants: Array<Contact>, messages: Array<ConversationMessage>, truncated: boolean,
+export type ConversationResult = { "kind": "characters", page: CharacterPage, } | { "kind": "character", character: Character, } | { "kind": "conversations", page: ConversationPage, } | { "kind": "conversation", conversation: Conversation, } | { "kind": "messages", page: ConversationMessagePage, } | { "kind": "message", message: ConversationMessage, } | { "kind": "draft", draft: ConversationDraft, } | { "kind": "prepared", conversation: Conversation, participants: Array<Character>, messages: Array<ConversationMessage>, truncated: boolean,
 /**
  * Scenario Director's choice of who answers next; None when nobody is present.
  */
-speaker: ContactId | null, } | { "kind": "world", world: ConversationWorld, } | { "kind": "generation", generation: ConversationGeneration, } | { "kind": "trace", page: ConversationTracePage, } | { "kind": "provider_settings", settings: ConversationProviderSettings, } | { "kind": "credential_ready", ready: boolean, } | { "kind": "analysis", batch: ConversationAnalysisBatch, };
+speaker: CharacterId | null, } | { "kind": "world", world: ConversationWorld, } | { "kind": "generation", generation: ConversationGeneration, } | { "kind": "trace", page: ConversationTracePage, } | { "kind": "provider_settings", settings: ConversationProviderSettings, } | { "kind": "credential_ready", ready: boolean, } | { "kind": "analysis", batch: ConversationAnalysisBatch, };
 
 export type ImageFit = "contain" | "width" | "height";
 

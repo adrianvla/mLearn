@@ -46,7 +46,7 @@ fn create_generation(
     user: &ConversationMessage,
     assistant: &MessageId,
     key: &GenerationId,
-    participant: &ContactId,
+    participant: &CharacterId,
     retry_of: Option<GenerationId>,
 ) -> Result<ConversationGeneration, StorageError> {
     let value = ConversationGeneration {
@@ -89,7 +89,7 @@ fn create_generation(
     )?;
     for person in participants(db, owner)? {
         db.execute(
-            "INSERT INTO conversation_generation_contacts VALUES(?1,?2,?3)",
+            "INSERT INTO conversation_generation_characters VALUES(?1,?2,?3)",
             params![key.0, person.id.0, person.revision],
         )?;
     }
@@ -273,22 +273,22 @@ pub(super) fn invalidate_active(db: &Connection, key: &ConversationId) -> Result
     )
 }
 
-pub(super) fn invalidate_contact(db: &Connection, key: &ContactId) -> Result<(), StorageError> {
+pub(super) fn invalidate_character(db: &Connection, key: &CharacterId) -> Result<(), StorageError> {
     invalidate(
         db,
-        "SELECT generation_id AS id FROM conversation_generation_contacts WHERE contact_id=?1",
+        "SELECT generation_id AS id FROM conversation_generation_characters WHERE character_id=?1",
         &key.0,
     )
 }
 
-/// Replies made with the previous revision of this contact stay valid for the new one.
-pub(super) fn advance_contact(
+/// Replies made with the previous revision of this character stay valid for the new one.
+pub(super) fn advance_character(
     db: &Connection,
-    key: &ContactId,
+    key: &CharacterId,
     revision: u32,
 ) -> Result<(), StorageError> {
     db.execute(
-        "UPDATE conversation_generation_contacts SET revision=?2 WHERE contact_id=?1 AND revision=?2-1",
+        "UPDATE conversation_generation_characters SET revision=?2 WHERE character_id=?1 AND revision=?2-1",
         params![key.0, revision],
     )?;
     Ok(())
@@ -358,7 +358,7 @@ fn generation_context(
     }
     let people = participants(db, &owner)?;
     for person in &people {
-        let expected: Option<u32> = db.query_row("SELECT revision FROM conversation_generation_contacts WHERE generation_id=?1 AND contact_id=?2", params![key.0, person.id.0], |r| r.get(0)).optional()?;
+        let expected: Option<u32> = db.query_row("SELECT revision FROM conversation_generation_characters WHERE generation_id=?1 AND character_id=?2", params![key.0, person.id.0], |r| r.get(0)).optional()?;
         if expected != Some(person.revision) {
             return Err(StorageError::Conflict);
         }

@@ -1,4 +1,4 @@
-import type { Contact, Conversation, ConversationCommand, ConversationWorld, ConversationDraft, ConversationGeneration,
+import type { Character, Conversation, ConversationCommand, ConversationWorld, ConversationDraft, ConversationGeneration,
   ConversationResult, ConversationRetry, ConversationTurn, MaterialMediaImport, MessageReference, Request, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { encodedBytes } from './materialProtocol';
@@ -32,27 +32,27 @@ export function createConversationClient(request: (request: Request, signal?: Ab
   }
   const ref = (message: MessageReference): MessageReference => ({ id: message.id, revision: message.revision });
   return {
-    async conversationContacts(query = '', archived: boolean | null = false, after: string | null = null, signal?: AbortSignal) {
-      const r = await read({ action: 'list_contacts', query, archived, after }, signal);
-      if (r.kind !== 'contacts' || r.page.items.some(item => archived !== null && item.archived !== archived)) throw malformed();
+    async characters(query = '', archived: boolean | null = false, after: string | null = null, signal?: AbortSignal) {
+      const r = await read({ action: 'list_characters', query, archived, after }, signal);
+      if (r.kind !== 'characters' || r.page.items.some(item => archived !== null && item.archived !== archived)) throw malformed();
       ordered(r.page.items, after, r.page.next); return r.page;
     },
-    async conversationContact(id: string) {
-      const r = await read({ action: 'get_contact', id });
-      if (r.kind !== 'contact' || r.contact.id !== id) throw malformed();
-      return r.contact;
+    async character(id: string) {
+      const r = await read({ action: 'get_character', id });
+      if (r.kind !== 'character' || r.character.id !== id) throw malformed();
+      return r.character;
     },
-    prepareConversationContact(contact: Omit<Contact, 'id' | 'revision'> & Partial<Pick<Contact, 'id' | 'revision'>>,
-      picture?: MaterialMediaImport): Command<'save_contact'> {
-      const value = { ...contact, id: contact.id ?? identity(), revision: contact.revision ?? 0 };
-      return { action: 'save_contact', commandId: identity(), contact: structuredClone(value), expectedRevision: value.revision,
+    prepareCharacter(character: Omit<Character, 'id' | 'revision'> & Partial<Pick<Character, 'id' | 'revision'>>,
+      picture?: MaterialMediaImport): Command<'save_character'> {
+      const value = { ...character, id: character.id ?? identity(), revision: character.revision ?? 0 };
+      return { action: 'save_character', commandId: identity(), character: structuredClone(value), expectedRevision: value.revision,
         ...(picture ? { picture } : {}) };
     },
-    async saveConversationContact(command: Command<'save_contact'>) {
+    async saveCharacter(command: Command<'save_character'>) {
       const r = await read(command);
-      if (r.kind !== 'contact' || r.contact.id !== command.contact.id
-        || r.contact.revision !== command.expectedRevision + 1) throw malformed();
-      return r.contact;
+      if (r.kind !== 'character' || r.character.id !== command.character.id
+        || r.character.revision !== command.expectedRevision + 1) throw malformed();
+      return r.character;
     },
     async conversations(query = '', after: string | null = null, signal?: AbortSignal) {
       const r = await read({ action: 'list_conversations', query, after }, signal);
@@ -98,8 +98,8 @@ export function createConversationClient(request: (request: Request, signal?: Ab
         || r.conversation.revision <= command.expectedRoomRevision) throw malformed();
       return r.conversation;
     },
-    async conversationMemory(conversationId: string, contactId: string, before: number | null = null) {
-      const r = await read({ action: 'read_memory', conversationId, contactId, before });
+    async conversationMemory(conversationId: string, characterId: string, before: number | null = null) {
+      const r = await read({ action: 'read_memory', conversationId, characterId, before });
       if (r.kind !== 'messages' || r.page.items.some((item, index, items) => item.conversationId !== conversationId
         || item.status !== 'complete' || item.sequence >= (index ? items[index - 1].sequence : before ?? Infinity))) throw malformed();
       return r.page;

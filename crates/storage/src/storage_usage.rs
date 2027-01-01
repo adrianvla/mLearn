@@ -14,6 +14,7 @@ fn category(table: &str) -> StorageCategory {
         | "listed_abilities" => Catalogs,
         "plugins" => Packages,
         "authored_media" => Material,
+        "characters" => Conversations,
         name if name.starts_with("material") => Material,
         name if name.starts_with("document") => Documents,
         name if name.starts_with("conversation") => Conversations,

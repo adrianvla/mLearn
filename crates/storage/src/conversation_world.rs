@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 /// Participants present now: they witness what is written at this moment.
-pub(super) fn present(owner: &Conversation) -> Vec<ContactId> {
+pub(super) fn present(owner: &Conversation) -> Vec<CharacterId> {
     owner
         .participants
         .iter()
@@ -16,10 +16,10 @@ pub(super) fn present(owner: &Conversation) -> Vec<ContactId> {
         .collect()
 }
 
-pub(super) fn witnessed(message: &ConversationMessage, contact: &ContactId) -> bool {
+pub(super) fn witnessed(message: &ConversationMessage, character: &CharacterId) -> bool {
     message.witnesses.is_empty()
-        || message.witnesses.contains(contact)
-        || message.participant_id.as_ref() == Some(contact)
+        || message.witnesses.contains(character)
+        || message.participant_id.as_ref() == Some(character)
 }
 
 pub(super) fn validate_world(value: &ConversationWorld) -> Result<(), StorageError> {
@@ -103,9 +103,9 @@ fn live_conversation_any(
 /// the present participant who spoke least recently.
 pub(super) fn speaker(
     owner: &Conversation,
-    people: &[Contact],
+    people: &[Character],
     recent: &[ConversationMessage],
-) -> Option<ContactId> {
+) -> Option<CharacterId> {
     let present = present(owner);
     if present.is_empty() {
         return None;
@@ -217,11 +217,11 @@ pub(super) fn integrate(
 pub(super) fn memory(
     db: &Connection,
     owner: &ConversationId,
-    contact: &ContactId,
+    character: &CharacterId,
     before: Option<u32>,
 ) -> Result<ConversationMessagePage, StorageError> {
     let current = live_conversation_any(db, owner)?;
-    if !current.participants.contains(contact) {
+    if !current.participants.contains(character) {
         return Err(invalid("This person is not in the conversation"));
     }
     let walk = Walk {
@@ -229,7 +229,7 @@ pub(super) fn memory(
         messages: CONVERSATION_MESSAGE_LIMIT,
         bytes: PAGE_BYTES,
     };
-    let (items, next) = complete(db, owner, before, walk, |item| witnessed(item, contact))?;
+    let (items, next) = complete(db, owner, before, walk, |item| witnessed(item, character))?;
     Ok(ConversationMessagePage { items, next })
 }
 

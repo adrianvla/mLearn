@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Contact, Conversation, ConversationTracePage, PluginSummary } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationTracePage, PluginSummary } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Avatar } from '@mlearn/ui/avatar';
@@ -47,17 +47,17 @@ export function LoadFailure({ failure: problem, retry, onRetry }: {
     <Button label={text('action.retry')} accessibilityLabel={retry} size="compact" variant="secondary" onPress={onRetry} /></FailureNotice>;
 }
 
-export function ContactEditor({ actions, contact, picture, media, trigger, onSaved }: {
-  readonly actions: Actions; readonly contact: Contact | null; readonly trigger: ReactElement;
+export function CharacterEditor({ actions, character, picture, media, trigger, onSaved }: {
+  readonly actions: Actions; readonly character: Character | null; readonly trigger: ReactElement;
   /** The saved picture, ready to draw. */
   readonly picture: string | null;
   readonly media: Pick<MaterialMediaHost, 'pick'> | null;
-  readonly onSaved: (contact: Contact) => Promise<void>;
+  readonly onSaved: (character: Character) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(contact?.name ?? '');
-  const [description, setDescription] = useState(contact?.description ?? '');
-  const [voice, setVoice] = useState(contact?.voice ?? '');
+  const [name, setName] = useState(character?.name ?? '');
+  const [description, setDescription] = useState(character?.description ?? '');
+  const [voice, setVoice] = useState(character?.voice ?? '');
   const [removed, setRemoved] = useState(false);
   const [picked, setPicked] = useState<StagedMedia | null>(null);
   const staged = useRef<StagedMedia | null>(null);
@@ -81,24 +81,24 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
     } });
   }
   function save() {
-    const command = actions.client.prepareConversationContact({
-      ...(contact ?? {}), name, description, voice: voice.trim(), archived: contact?.archived ?? false,
-      picture: removed ? null : contact?.picture ?? null,
+    const command = actions.client.prepareCharacter({
+      ...(character ?? {}), name, description, voice: voice.trim(), archived: character?.archived ?? false,
+      picture: removed ? null : character?.picture ?? null,
     }, picked ? mediaImportOf(picked) : undefined);
     void actions.act({ origin: 'contact-editor',
       refused: picked ? text('contact.pictureRefused') : undefined, run: async () => {
-        const saved = await actions.client.saveConversationContact(command);
+        const saved = await actions.client.saveCharacter(command);
         if (alive.current) { stage(null); await onSaved(saved); setOpen(false); }
       } });
   }
-  const kept = !removed && !picked && contact?.picture;
+  const kept = !removed && !picked && character?.picture;
   return <Dialog open={open} onOpenChange={value => {
     if (actions.busy) return;
-    if (value) { setName(contact?.name ?? ''); setDescription(contact?.description ?? ''); setVoice(contact?.voice ?? ''); setRemoved(false); }
+    if (value) { setName(character?.name ?? ''); setDescription(character?.description ?? ''); setVoice(character?.voice ?? ''); setRemoved(false); }
     else stage(null);
     setOpen(value);
   }}
-    title={contact ? text('contact.edit') : text('contact.new')}
+    title={character ? text('contact.edit') : text('contact.new')}
     trigger={trigger}>
     {media ? <Row>
       <Avatar pictures={[kept ? picture : null]} />
@@ -118,7 +118,7 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
 }
 
 export function ConversationEditor({ actions, conversation, people, languages, startLanguage, languageNotice, onSaved, trigger }: {
-  readonly actions: Actions; readonly conversation: Conversation | null; readonly people: readonly Contact[];
+  readonly actions: Actions; readonly conversation: Conversation | null; readonly people: readonly Character[];
   readonly languages: readonly PluginSummary[]; readonly startLanguage: string; readonly trigger: ReactElement;
   /** Why no conversation can be started, with the way out; it takes the place of the form. */
   readonly languageNotice?: (close: () => void) => ReactNode;
@@ -132,9 +132,9 @@ export function ConversationEditor({ actions, conversation, people, languages, s
   const [participants, setParticipants] = useState<string[]>(conversation?.participants ?? []);
   const [kind, setKind] = useState<'thread' | 'room'>(conversation?.kind === 'room' ? 'room' : 'thread');
   const [absent, setAbsent] = useState<string[]>(conversation?.absent ?? []);
-  const [available, setAvailable] = useState<Contact[]>([...people]);
+  const [available, setAvailable] = useState<Character[]>([...people]);
   // Whoever was found by an earlier search keeps their name among the participants.
-  const [picked, setPicked] = useState<Contact[]>([]);
+  const [picked, setPicked] = useState<Character[]>([]);
   const nameOf = (id: string) => personName(id, [...available, ...people, ...picked], conversation ?? undefined);
   const [query, setQuery] = useState('');
   const [peopleAttempt, setPeopleAttempt] = useState(0);
@@ -146,7 +146,7 @@ export function ConversationEditor({ actions, conversation, people, languages, s
   useEffect(() => {
     const owned = ++peopleEpoch.current;
     if (!open) return;
-    actions.client.conversationContacts(query).then(page => {
+    actions.client.characters(query).then(page => {
       if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); setPeopleError(null); }
     }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, text('contact.listLost'))); });
     return () => { if (peopleEpoch.current === owned) peopleEpoch.current++; };
@@ -214,7 +214,7 @@ export function ConversationEditor({ actions, conversation, people, languages, s
         onPress={() => { setParticipants(previous => [...previous, person.id]); setPicked(previous => [...previous, person]); }} />)}
       {next && !peopleError ? <Button label={text('contact.more')} variant="quiet" onPress={() => {
         const owned = peopleEpoch.current;
-        void actions.client.conversationContacts(query, false, next).then(page => {
+        void actions.client.characters(query, false, next).then(page => {
           if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); }
         }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, text('contact.listLost'))); });
       }} /> : null}

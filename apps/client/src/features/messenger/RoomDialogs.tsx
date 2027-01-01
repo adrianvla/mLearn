@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Contact, Conversation, ConversationMessage, ConversationWorld } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationMessage, ConversationWorld } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -122,7 +122,7 @@ export function IntegrateDialog({ client, thread, messages, onIntegrated }: {
 }
 
 export function MemoryDialog({ client, conversation, people }: {
-  readonly client: RuntimeClient; readonly conversation: Conversation; readonly people: readonly Contact[];
+  readonly client: RuntimeClient; readonly conversation: Conversation; readonly people: readonly Character[];
 }) {
   const [open, setOpen] = useState(false);
   const [personId, setPersonId] = useState(conversation.participants[0] ?? '');

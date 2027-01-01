@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Contact, Conversation, ConversationGeneration } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationGeneration } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -28,7 +28,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
   readonly client: RuntimeClient;
   readonly speech: SpeechHost | undefined;
   readonly conversation: Conversation;
-  readonly participants: readonly Contact[];
+  readonly participants: readonly Character[];
   readonly speaker: () => Promise<string | null>;
   readonly say: (participantId: string, text: string) => Promise<ConversationGeneration>;
   readonly refresh: () => Promise<void>;
@@ -75,7 +75,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         const page = await client.conversationMessages(conversation.id);
         const reply = page.items.find(message => message.id === generation.assistantMessageId);
         if (!reply || signal.aborted) return;
-        const person = latest.current.participants.find(contact => contact.id === reply.participantId);
+        const person = latest.current.participants.find(character => character.id === reply.participantId);
         const speaking = new AbortController();
         const stop = () => speaking.abort();
         signal.addEventListener('abort', stop, { once: true });

@@ -111,22 +111,22 @@ pub(super) fn next(revision: u32) -> Result<u32, StorageError> {
         .ok_or_else(|| invalid("Conversation revision exhausted"))
 }
 
-pub(super) fn contact(db: &Connection, key: &ContactId) -> Result<Contact, StorageError> {
+pub(super) fn character(db: &Connection, key: &CharacterId) -> Result<Character, StorageError> {
     id(&key.0)?;
     let data = db.query_row(
-        "SELECT data FROM conversation_contacts WHERE id=?1",
+        "SELECT data FROM characters WHERE id=?1",
         [&key.0],
         |r| json(r, 0, 12288),
     )?;
-    let value: Contact = serde_json::from_str(&data)?;
-    validate_contact(&value)?;
+    let value: Character = serde_json::from_str(&data)?;
+    validate_character(&value)?;
     if value.id != *key {
-        return Err(invalid("Stored contact identity mismatch"));
+        return Err(invalid("Stored character identity mismatch"));
     }
     Ok(value)
 }
 
-pub(super) fn validate_contact(value: &Contact) -> Result<(), StorageError> {
+pub(super) fn validate_character(value: &Character) -> Result<(), StorageError> {
     id(&value.id.0)?;
     text(&value.name, 256)?;
     text(&value.description, 8192)?;
@@ -166,7 +166,7 @@ pub(super) fn validate_conversation(value: &Conversation) -> Result<(), StorageE
         return Err(invalid("Conversation requires one to eight participants"));
     }
     if value.kind == ConversationKind::Direct && value.participants.len() != 1 {
-        return Err(invalid("Direct conversations require exactly one contact"));
+        return Err(invalid("Direct conversations require exactly one character"));
     }
     for (index, participant) in value.participants.iter().enumerate() {
         id(&participant.0)?;
@@ -469,11 +469,11 @@ pub(super) struct Walk {
 pub(super) fn participants(
     db: &Connection,
     owner: &Conversation,
-) -> Result<Vec<Contact>, StorageError> {
+) -> Result<Vec<Character>, StorageError> {
     owner
         .participants
         .iter()
-        .map(|key| contact(db, key))
+        .map(|key| character(db, key))
         .collect()
 }
 
@@ -481,7 +481,7 @@ pub(super) fn participants(
 pub(super) fn context(
     db: &Connection,
     owner: &Conversation,
-    witness: Option<&ContactId>,
+    witness: Option<&CharacterId>,
 ) -> Result<(Vec<ConversationMessage>, bool), StorageError> {
     // Up to a thousand messages can have passed since the witness was there.
     let walk = Walk {

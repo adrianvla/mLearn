@@ -169,7 +169,7 @@ test('Messenger says the language of every learned text @messenger @inspector', 
   const client = createRuntimeBrowserClient(nativeCore);
   const { revision } = await client.conversationProvider();
   await client.saveConversationProvider(client.prepareConversationProvider(revision, `${nativeCore.url}/v1`, 'fixture-local'));
-  const person = await client.saveConversationContact(client.prepareConversationContact(
+  const person = await client.saveCharacter(client.prepareCharacter(
     { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
   const chat = await client.createConversation(client.prepareConversation(
     { kind: 'direct', title: '海', purpose: '', packageId: south, participants: [person.id] }));
@@ -272,7 +272,7 @@ test('what is typed or proposed in a language is drawn in its shapes @home @plan
     await typed('Scope text', 'the scope of Word Sync and the line that repeats it');
     await page.goto(`/knowledge?packageId=${south}`);
     await typed('Search Knowledge', 'the search for words');
-    await client.saveConversationContact(client.prepareConversationContact(
+    await client.saveCharacter(client.prepareCharacter(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
     await page.goto('/messenger');
     await page.getByRole('button', { name: 'New Thread', exact: true }).click();
@@ -305,7 +305,7 @@ test('without a font for the language the app says so beside the text, and the h
     await expect.poll(() => events(nativeCore, 'meeting/1').length).toBeGreaterThan(0);
     expect(events(nativeCore, 'meeting/1').some(met => 'writing' in met)).toBe(false);
     const client = createRuntimeBrowserClient(nativeCore);
-    const person = await client.saveConversationContact(client.prepareConversationContact(
+    const person = await client.saveCharacter(client.prepareCharacter(
       { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
     for (const title of ['海', '骨']) await client.createConversation(client.prepareConversation(
       { kind: 'thread', title, purpose: '', packageId: south, participants: [person.id] }));
@@ -465,7 +465,7 @@ test('the names of contacts claim no language @messenger', async ({ page, native
   page.setDefaultTimeout(30_000);
   await install(page, nativeCore);
   const client = createRuntimeBrowserClient(nativeCore);
-  await client.saveConversationContact(client.prepareConversationContact(
+  await client.saveCharacter(client.prepareCharacter(
     { name: '山川', description: '', voice: '', archived: false, picture: null }));
   await page.goto('/messenger');
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();

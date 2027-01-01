@@ -267,7 +267,7 @@ test('people that cannot be loaded keep their name above a reply, and a retry br
   await expect(history.getByText('Children walked home.', { exact: true })).toBeVisible();
   const failure = page.getByText('People in this conversation couldn’t be loaded.', { exact: true });
   // First only the people of this conversation are lost, then every way to learn a name but the header's.
-  for (const actions of [['get_contact'], ['get_contact', 'list_contacts']]) {
+  for (const actions of [['get_character'], ['get_character', 'list_characters']]) {
     const restore = await loseRequests(page, nativeCore, request => actions.includes(request.command?.action ?? ''));
     await page.goto('/messenger');
     if (actions.length === 1) await page.getByRole('button', { name: 'Coach', exact: true }).click();
@@ -288,7 +288,7 @@ test('people that cannot be loaded keep their name above a reply, and a retry br
 test('contacts that cannot be loaded for a new conversation come back with a retry beside their sentence @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
-  const restore = await loseRequests(page, nativeCore, request => request.command?.action === 'list_contacts');
+  const restore = await loseRequests(page, nativeCore, request => request.command?.action === 'list_characters');
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New conversation', exact: true });
   const failure = dialog.getByText('Contacts couldn’t be loaded.', { exact: true });
@@ -304,9 +304,9 @@ test('someone chosen for a conversation keeps their name while others are search
   await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
   const client = createRuntimeBrowserClient(nativeCore);
   // More people than one page of contacts holds, and the last of them is found by a search.
-  for (let index = 0; index < 31; index++) await client.saveConversationContact(client.prepareConversationContact(
+  for (let index = 0; index < 31; index++) await client.saveCharacter(client.prepareCharacter(
     { id: `a-${String(index).padStart(2, '0')}`, name: `Guest ${index}`, description: '', voice: '', archived: false, picture: null }));
-  await client.saveConversationContact(client.prepareConversationContact(
+  await client.saveCharacter(client.prepareCharacter(
     { id: 'z-last', name: 'Zoe', description: '', voice: '', archived: false, picture: null }));
   await page.goto('/messenger');
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();
@@ -341,7 +341,7 @@ test('without a language the ways to start a chat say why and lead to one, and i
   try {
     await attachRuntimeBrowserQa(page, backend.url);
     const client = createRuntimeBrowserClient(backend);
-    await client.saveConversationContact(client.prepareConversationContact(
+    await client.saveCharacter(client.prepareCharacter(
       { name: 'Coach', description: '', voice: '', archived: false, picture: null }));
     await page.goto('/messenger');
     await page.getByRole('button', { name: 'Contacts', exact: true }).click();
