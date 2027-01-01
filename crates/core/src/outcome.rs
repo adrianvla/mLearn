@@ -1,6 +1,6 @@
 //! Package-defined outcomes: curricula and lists with their groups, requirements
 //! and assessment blueprints. Packages declare them; core resolves membership and
-//! evidence by stable identities, never by language, and never invents calibration.
+//! evidence by stable identities, never by language, and never invents a result.
 use crate::CollectionDescription;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

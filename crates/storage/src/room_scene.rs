@@ -1,4 +1,4 @@
-//! Room continuity: who witnessed what, scenario/canon direction and deliberate
+//! The lasting history of a Room: who witnessed what, scenario/canon direction and deliberate
 //! Thread integration. Memory is derived from authoritative messages on read, so
 //! a correction or deletion never leaves a contradicting stored memory behind.
 use crate::{ProfileStore, StorageError, conversation::persist_conversation, conversation_read::*};
