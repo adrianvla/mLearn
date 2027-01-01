@@ -60,8 +60,8 @@ fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
     let catalogs: u64 = db
         .query_row(
             "SELECT sum(pgsize) FROM dbstat JOIN sqlite_schema s USING(name)
-         WHERE s.tbl_name IN ('ability','collection_targets','collection_capabilities',
-         'collection_scopes','collection_catalogs','collection_levels')",
+         WHERE s.tbl_name IN ('ability','listed_items','listed_abilities',
+         'collection_scopes','item_lists','collection_levels')",
             [],
             |row| row.get(0),
         )

@@ -98,8 +98,8 @@ export function isScopeCoverage(value: unknown): value is ScopeCoverage {
     && list(value.groups, 64, group) && uint(value.distinctItems) && uint(value.overlappingItems)
     && value.overlappingItems <= value.distinctItems
     && list(value.requirements, 64, (row): row is ScopeCoverage['requirements'][number] =>
-      record(row, ['requirement', 'label', 'capability', 'counts', 'unavailableGroups'])
-      && text(row.requirement) && text(row.label, 256) && text(row.capability) && counts(row.counts)
+      record(row, ['requirement', 'label', 'ability', 'counts', 'unavailableGroups'])
+      && text(row.requirement) && text(row.label, 256) && text(row.ability) && counts(row.counts)
       && list(row.unavailableGroups, 64, (id): id is string => text(id)))
     && list(value.assessments, 64, (row): row is ScopeCoverage['assessments'][number] =>
       record(row, ['assessment', 'label', 'timeLimitSeconds', 'grading', 'checkedOptions', 'items', 'unavailable'])
@@ -120,8 +120,8 @@ export function isAssessmentResult(value: unknown): value is AssessmentResult {
     && nullable(value.timeLimitSeconds, uint) && uint(value.elapsedSeconds) && uint(value.pausedSeconds)
     && member(value.progress, ['in_progress', 'finished', 'ended'])
     && list(value.sections, 16, (section): section is AssessmentResult['sections'][number] =>
-      record(section, ['section', 'label', 'capability', 'pool', 'minimumCorrect', 'met', 'items'])
-      && text(section.section) && text(section.label, 256) && text(section.capability) && uint(section.pool)
+      record(section, ['section', 'label', 'ability', 'pool', 'minimumCorrect', 'met', 'items'])
+      && text(section.section) && text(section.label, 256) && text(section.ability) && uint(section.pool)
       && nullable(section.minimumCorrect, uint)
       && nullable(section.met, (met): met is boolean => typeof met === 'boolean')
       && list(section.items, 64, (item): item is AssessmentResult['sections'][number]['items'][number] =>

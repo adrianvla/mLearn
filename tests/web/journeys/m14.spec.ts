@@ -4,7 +4,7 @@ import { expect, test } from './fixture';
 test('M14 long history is complete after a crash @m14 @review @knowledge @settings', async ({ nativeCore }) => {
   const client = createRuntimeBrowserClient(nativeCore);
   await nativeCore.invoke('seed_review_history', {});
-  const query = { scope: null, capability: null, after: null };
+  const query = { scope: null, ability: null, after: null };
   const link = 'x:stable/meaning>end';
   const everything = async () => {
     const newest = await client.evidence({ link, after: null });
@@ -30,7 +30,7 @@ test('M14 long history is complete after a crash @m14 @review @knowledge @settin
   expect(await everything()).toEqual(before);
   expect(await client.progress(query)).toEqual(first);
   expect(await client.progress({ ...query, after: first.next })).toEqual(second);
-  const scoped = await client.progress({ ...query, capability: 'meaning' });
+  const scoped = await client.progress({ ...query, ability: 'meaning' });
   expect(scoped).toMatchObject({ attempts: 24, assessed: 24, fluent: 12 });
   expect(scoped.items[0]?.observations).toHaveLength(1);
 });

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ProgressQuery {
     pub scope: Option<CollectionQuery>,
-    pub capability: Option<String>,
+    pub ability: Option<String>,
     pub after: Option<String>,
 }
 

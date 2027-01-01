@@ -37,7 +37,7 @@ test('with long words the bar that acts on a selection stays in view, and the ro
     await createRuntimeBrowserClient(backend).chooseInterfaceLanguage('xx-long');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/knowledge?packageId=org.mlearn.english');
-    const entry = page.getByTestId(/^knowledge-target-/).first();
+    const entry = page.getByTestId(/^knowledge-item-/).first();
     await expect(entry).toBeVisible();
     await page.getByRole('button', { name: words('Select items') }).click();
     await entry.getByRole('button', { name: /^(?:Select |⟦Šéléćt )/ }).click();

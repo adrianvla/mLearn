@@ -320,7 +320,7 @@ fn main() {
     report("taps", taps);
     report("meetings of 60 words", meetings);
     for (what, ability) in [("all", None), ("one ability", Some(&meaning))] {
-        let query = json!({"scope": null, "capability": ability, "after": null});
+        let query = json!({"scope": null, "ability": ability, "after": null});
         let mut times = Vec::new();
         for _ in 0..20 {
             let since = Instant::now();

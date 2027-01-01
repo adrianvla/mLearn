@@ -102,28 +102,28 @@ CREATE TABLE view_preference_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE TABLE ability(
             package TEXT NOT NULL,id TEXT NOT NULL,label TEXT NOT NULL,kind TEXT NOT NULL,
             end TEXT NOT NULL,PRIMARY KEY(package,id)) WITHOUT ROWID;
-CREATE TABLE collection_catalogs(
+CREATE TABLE item_lists(
             package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
             total INTEGER NOT NULL,processed INTEGER NOT NULL, package_cursor TEXT);
-CREATE TABLE collection_targets(
+CREATE TABLE listed_items(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
             document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
-            entity_kind TEXT NOT NULL,
+            item_kind TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
-            FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
-CREATE TABLE collection_capabilities(
-            package_id TEXT NOT NULL,item_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
+            FOREIGN KEY(package_id) REFERENCES item_lists(package_id) ON DELETE CASCADE);
+CREATE TABLE listed_abilities(
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,ability TEXT NOT NULL,link TEXT NOT NULL,
             asked INTEGER NOT NULL,
-            PRIMARY KEY(package_id,item_id,capability),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            PRIMARY KEY(package_id,item_id,ability),
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scope_id TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id,scope_id),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_levels(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scale_id TEXT NOT NULL,level TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id,scale_id,level),
-            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
 CREATE TABLE collection_selections(
             id TEXT PRIMARY KEY,digest BLOB NOT NULL,document TEXT);
@@ -266,8 +266,8 @@ CREATE INDEX documents_recent ON documents(touched DESC,id);
 CREATE UNIQUE INDEX ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
 CREATE INDEX document_pages_resource ON document_pages(source_id,resource_id);
 CREATE UNIQUE INDEX conversation_one_active ON conversation_generations(conversation_id) WHERE active=1;
-CREATE INDEX collection_targets_label ON collection_targets(package_id,sort_label,item_id);
-CREATE INDEX collection_targets_kind ON collection_targets(package_id,entity_kind,item_id);
+CREATE INDEX listed_items_label ON listed_items(package_id,sort_label,item_id);
+CREATE INDEX listed_items_kind ON listed_items(package_id,item_kind,item_id);
 CREATE INDEX collection_scopes_membership ON collection_scopes(package_id,scope_id,item_id);
 CREATE INDEX collection_levels_membership ON collection_levels(package_id,scale_id,level,item_id);
 CREATE INDEX review_work_media ON review_work(media_id);
@@ -288,7 +288,7 @@ CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);
 CREATE INDEX managed_queue ON managed_outbox(material);
 CREATE INDEX review_encounter_answer ON review_encounters(answer);
-CREATE INDEX collection_capability_link ON collection_capabilities(link);
+CREATE INDEX listed_ability_link ON listed_abilities(link);
 CREATE INDEX review_receipts_session ON review_receipts(session_id, revision);
 CREATE TRIGGER collection_material_insert AFTER INSERT ON materials
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
@@ -308,11 +308,11 @@ CREATE TRIGGER collection_plan_update AFTER UPDATE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_plan_delete AFTER DELETE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_insert AFTER INSERT ON collection_catalogs
+CREATE TRIGGER item_list_insert AFTER INSERT ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_update AFTER UPDATE ON collection_catalogs
+CREATE TRIGGER item_list_update AFTER UPDATE ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_delete AFTER DELETE ON collection_catalogs
+CREATE TRIGGER item_list_delete AFTER DELETE ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 INSERT INTO conversation_provider VALUES(1,'{"revision":0,"endpoint":"","model":"","sessionCredentialReady":false}');
 INSERT INTO view_preferences(id,revision) VALUES(1,0);

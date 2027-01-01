@@ -6,27 +6,24 @@ use std::collections::BTreeMap;
 pub const PACKAGE: &str = "example.language";
 pub const REVISION: &str = "revision-one";
 
-pub fn capability(name: &str) -> String {
+pub fn ability(name: &str) -> String {
     format!("{PACKAGE}:{name}")
 }
 
 pub fn catalog(store: &mut ProfileStore, count: u32) {
     let description = CollectionDescription {
-        word_sync_capabilities: Some(vec![capability("meaning"), capability("reading")]),
-        capabilities: ["meaning", "reading"]
-            .map(|name| Capability {
-                id: capability(name),
-                label: name.into(),
-            })
+        word_sync_abilities: Some(vec![ability("meaning"), ability("reading")]),
+        abilities: ["meaning", "reading"]
+            .map(|name| super::support::ability(&ability(name), name, name))
             .into(),
         kinds: vec![LinguisticLabel {
-            id: capability("lexeme"),
+            id: ability("lexeme"),
             label: "Lexeme".into(),
             color: None,
             attribution: "Original storage fixture".into(),
         }],
         scopes: vec![LinguisticLabel {
-            id: capability("even"),
+            id: ability("even"),
             label: "Even entries".into(),
             color: None,
             attribution: "Original storage fixture".into(),
@@ -35,7 +32,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
         outcomes: None,
     };
     store
-        .begin_collection_catalog(PACKAGE, REVISION, &description, count)
+        .begin_item_list(PACKAGE, REVISION, &description, count)
         .unwrap();
     let mut offset = 0;
     let mut cursor = None;
@@ -43,15 +40,15 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
         let end = (offset + 64).min(count);
         let next = (end < count).then(|| format!("fixture/{end}"));
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 REVISION,
                 offset,
                 cursor.as_deref(),
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: (offset..end)
-                        .map(|index| CollectionTarget {
+                        .map(|index| ListedItem {
                             unasked: vec![],
                             summary: ItemSummary {
                                 item_id: format!("entry-{index:03}"),
@@ -61,9 +58,9 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                                 summary: "Original fixture".into(),
                                 presentation: None,
                             },
-                            kind: capability("lexeme"),
+                            kind: ability("lexeme"),
                             main: description
-                                .capabilities
+                                .abilities
                                 .iter()
                                 .map(|value| {
                                     let entry = format!("entry-{index:03}");
@@ -71,7 +68,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                                 })
                                 .collect(),
                             scopes: if index % 2 == 0 {
-                                vec![capability("even")]
+                                vec![ability("even")]
                             } else {
                                 vec![]
                             },
@@ -110,26 +107,26 @@ pub fn all(store: &mut ProfileStore, id: &str) -> CollectionSelection {
     select(store, id, CollectionFilter::All { filters: vec![] })
 }
 
-pub fn start_command(selection: &CollectionSelection, capabilities: &[String]) -> ReviewStart {
+pub fn start_command(selection: &CollectionSelection, abilities: &[String]) -> ReviewStart {
     ReviewStart {
         command_id: "start-collection".into(),
         session_id: ReviewSessionId("collection".into()),
         mode: ReviewMode::CollectionPractice {
             selection_id: selection.id.clone(),
-            capabilities: capabilities.to_vec(),
+            abilities: abilities.to_vec(),
         },
     }
 }
 
-// Each capability becomes one actual task; no Material, due queue or SQL mock.
+// Each ability becomes one actual task; no Material, due queue or SQL mock.
 pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
-    item.capabilities
+    item.abilities
         .iter()
-        .map(|capability| {
-            let tested = link(&item.item_id, capability);
+        .map(|ability| {
+            let tested = link(&item.item_id, ability);
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(format!("{}-{capability}", item.item_id)),
+                work_id: ReviewWorkId(format!("{}-{ability}", item.item_id)),
                 subject: ReviewSubject::Item {
                     item_id: item.item_id.clone(),
                 },
@@ -139,17 +136,17 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
-                    id: capability.clone(),
+                    id: ability.clone(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
                     parts: vec![AskedPart {
-                        id: capability.clone(),
-                        label: capability.clone(),
+                        id: ability.clone(),
+                        label: ability.clone(),
                         mnemonic: None,
                         link: tested.clone(),
-                        ability: Some(capability.clone()),
+                        ability: Some(ability.clone()),
                     }],
                     given_away: vec![],
                     required_media: None,

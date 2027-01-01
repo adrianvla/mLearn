@@ -1,6 +1,6 @@
 //! Rebuildable package metadata, never an authority for learner state.
 use crate::{ProfileStore, StorageError, material_validation::bounded};
-use mlearn_core::{CollectionCatalogPage, CollectionDescription, CollectionTarget};
+use mlearn_core::{CollectionDescription, ItemListPage, ListedItem};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeSet;
 
@@ -16,13 +16,13 @@ fn namespaced(package: &str, id: &str) -> Result<(), StorageError> {
 
 fn target(
     package: &str,
-    entry: &CollectionTarget,
+    entry: &ListedItem,
     description: &CollectionDescription,
 ) -> Result<String, StorageError> {
     bounded(&entry.summary.item_id, 512)?;
     bounded(&entry.summary.title, 2048)?;
     // Metadata-only targets remain browsable without creating learner keys.
-    // Capability membership, not catalog membership, controls their projections.
+    // Ability membership, not catalog membership, controls their projections.
     if entry.summary.summary.len() > 4096
         || entry.main.len() > 32
         || entry.scopes.len() > 128
@@ -43,10 +43,10 @@ fn target(
     if entry
         .main
         .keys()
-        .any(|id| !description.capabilities.iter().any(|value| &value.id == id))
+        .any(|id| !description.abilities.iter().any(|value| &value.id == id))
     {
         return Err(StorageError::Invalid(
-            "Invalid catalog target capability".into(),
+            "Invalid catalog target ability".into(),
         ));
     }
     let mut scopes = BTreeSet::new();
@@ -125,7 +125,7 @@ impl ProfileStore {
     }
 
     /// Starts or resumes an authenticated immutable package catalog projection.
-    pub fn begin_collection_catalog(
+    pub fn begin_item_list(
         &mut self,
         package_id: &str,
         revision: &str,
@@ -145,7 +145,7 @@ impl ProfileStore {
         let json = serde_json::to_string(metadata)?;
         let tx = self.connection.transaction()?;
         let existing: Option<(String, String, u32, u32, Option<String>)> = tx.query_row(
-            "SELECT revision,description,total,processed,package_cursor FROM collection_catalogs WHERE package_id=?1",
+            "SELECT revision,description,total,processed,package_cursor FROM item_lists WHERE package_id=?1",
             [package_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)),
         ).optional()?;
         if let Some((old_revision, old_description, old_total, processed, cursor)) = existing
@@ -158,12 +158,9 @@ impl ProfileStore {
             }
             return Ok((processed, cursor));
         }
+        tx.execute("DELETE FROM item_lists WHERE package_id=?1", [package_id])?;
         tx.execute(
-            "DELETE FROM collection_catalogs WHERE package_id=?1",
-            [package_id],
-        )?;
-        tx.execute(
-            "INSERT INTO collection_catalogs VALUES(?1,?2,?3,?4,0,NULL)",
+            "INSERT INTO item_lists VALUES(?1,?2,?3,?4,0,NULL)",
             params![package_id, revision, json, total],
         )?;
         tx.commit()?;
@@ -171,13 +168,13 @@ impl ProfileStore {
     }
 
     /// Commits a bounded, contiguous page atomically, including its resume cursor.
-    pub fn put_collection_catalog_page(
+    pub fn put_item_list_page(
         &mut self,
         package_id: &str,
         revision: &str,
         offset: u32,
         after: Option<&str>,
-        page: &CollectionCatalogPage,
+        page: &ItemListPage,
     ) -> Result<(), StorageError> {
         if page.items.len() > 64 || serde_json::to_vec(page)?.len() > 262144 {
             return Err(StorageError::Invalid("Catalog page exceeds bounds".into()));
@@ -207,7 +204,7 @@ impl ProfileStore {
         let tx = self.connection.transaction()?;
         let (stored_revision, json, total, processed, cursor): (String, String, u32, u32, Option<String>) =
             tx.query_row(
-                "SELECT revision,description,total,processed,package_cursor FROM collection_catalogs WHERE package_id=?1",
+                "SELECT revision,description,total,processed,package_cursor FROM item_lists WHERE package_id=?1",
                 [package_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)),
             )?;
         if stored_revision != revision
@@ -231,7 +228,7 @@ impl ProfileStore {
                 + u32::try_from(index)
                     .map_err(|_| StorageError::Invalid("Catalog offset exceeds bounds".into()))?;
             tx.execute(
-                "INSERT INTO collection_targets VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                "INSERT INTO listed_items VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     package_id,
                     entry.summary.item_id,
@@ -242,16 +239,16 @@ impl ProfileStore {
                     entry.kind
                 ],
             )?;
-            for (capability, link) in &entry.main {
+            for (ability, link) in &entry.main {
                 let link = self.names.links.same(link);
                 tx.execute(
-                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4,?5)",
+                    "INSERT INTO listed_abilities VALUES(?1,?2,?3,?4,?5)",
                     params![
                         package_id,
                         entry.summary.item_id,
-                        capability,
+                        ability,
                         link.to_string(),
-                        !entry.unasked.contains(capability)
+                        !entry.unasked.contains(ability)
                     ],
                 )?;
             }
@@ -274,7 +271,7 @@ impl ProfileStore {
             }
         }
         tx.execute(
-            "UPDATE collection_catalogs SET processed=?2,package_cursor=?3 WHERE package_id=?1",
+            "UPDATE item_lists SET processed=?2,package_cursor=?3 WHERE package_id=?1",
             params![package_id, next, page.next],
         )?;
         tx.commit()?;

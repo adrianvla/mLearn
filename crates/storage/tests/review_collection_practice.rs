@@ -18,7 +18,7 @@ fn evidence(store: &ProfileStore, link: mlearn_core::history::LinkEnd) -> Vec<Ev
 }
 const REVISION: &str = "revision-one";
 
-fn capability(name: &str) -> String {
+fn ability(name: &str) -> String {
     format!("{PACKAGE}:{name}")
 }
 
@@ -29,21 +29,18 @@ fn catalog(store: &mut ProfileStore, count: u32) {
 /// `unasked`: entries whose meaning cannot be asked.
 fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
     let description = CollectionDescription {
-        word_sync_capabilities: Some(vec![capability("meaning"), capability("reading")]),
-        capabilities: ["meaning", "reading"]
-            .map(|name| Capability {
-                id: capability(name),
-                label: name.into(),
-            })
+        word_sync_abilities: Some(vec![ability("meaning"), ability("reading")]),
+        abilities: ["meaning", "reading"]
+            .map(|name| support::ability(&ability(name), name, name))
             .into(),
         kinds: vec![LinguisticLabel {
-            id: capability("lexeme"),
+            id: ability("lexeme"),
             label: "Lexeme".into(),
             color: None,
             attribution: "Original storage fixture".into(),
         }],
         scopes: vec![LinguisticLabel {
-            id: capability("even"),
+            id: ability("even"),
             label: "Even entries".into(),
             color: None,
             attribution: "Original storage fixture".into(),
@@ -52,7 +49,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
         outcomes: None,
     };
     store
-        .begin_collection_catalog(PACKAGE, REVISION, &description, count)
+        .begin_item_list(PACKAGE, REVISION, &description, count)
         .unwrap();
     let mut offset = 0;
     let mut cursor = None;
@@ -60,17 +57,17 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
         let end = (offset + 64).min(count);
         let next = (end < count).then(|| format!("fixture/{end}"));
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 REVISION,
                 offset,
                 cursor.as_deref(),
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: (offset..end)
-                        .map(|index| CollectionTarget {
+                        .map(|index| ListedItem {
                             unasked: if unasked.contains(&index) {
-                                vec![capability("meaning")]
+                                vec![ability("meaning")]
                             } else {
                                 vec![]
                             },
@@ -82,9 +79,9 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 summary: "Original fixture".into(),
                                 presentation: None,
                             },
-                            kind: capability("lexeme"),
+                            kind: ability("lexeme"),
                             main: description
-                                .capabilities
+                                .abilities
                                 .iter()
                                 .map(|value| {
                                     let entry = format!("entry-{index:03}");
@@ -92,7 +89,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 })
                                 .collect(),
                             scopes: if index % 2 == 0 {
-                                vec![capability("even")]
+                                vec![ability("even")]
                             } else {
                                 vec![]
                             },
@@ -131,26 +128,26 @@ fn all(store: &mut ProfileStore, id: &str) -> CollectionSelection {
     select(store, id, CollectionFilter::All { filters: vec![] })
 }
 
-fn start_command(selection: &CollectionSelection, capabilities: &[String]) -> ReviewStart {
+fn start_command(selection: &CollectionSelection, abilities: &[String]) -> ReviewStart {
     ReviewStart {
         command_id: "start-collection".into(),
         session_id: ReviewSessionId("collection".into()),
         mode: ReviewMode::CollectionPractice {
             selection_id: selection.id.clone(),
-            capabilities: capabilities.to_vec(),
+            abilities: abilities.to_vec(),
         },
     }
 }
 
-// Each capability becomes one actual task; no Material, due queue or SQL mock.
+// Each ability becomes one actual task; no Material, due queue or SQL mock.
 fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
-    item.capabilities
+    item.abilities
         .iter()
-        .map(|capability| {
-            let tested = link(&item.item_id, capability);
+        .map(|ability| {
+            let tested = link(&item.item_id, ability);
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(format!("{}-{capability}", item.item_id)),
+                work_id: ReviewWorkId(format!("{}-{ability}", item.item_id)),
                 subject: ReviewSubject::Item {
                     item_id: item.item_id.clone(),
                 },
@@ -160,17 +157,17 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
-                    id: capability.clone(),
+                    id: ability.clone(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
                     parts: vec![AskedPart {
-                        id: capability.clone(),
-                        label: capability.clone(),
+                        id: ability.clone(),
+                        label: ability.clone(),
                         mnemonic: None,
                         link: tested.clone(),
-                        ability: Some(capability.clone()),
+                        ability: Some(ability.clone()),
                     }],
                     given_away: vec![],
                     required_media: None,
@@ -232,7 +229,7 @@ fn empty_material_and_released_selections_cannot_start_canonical_collection_prac
     for selection in [empty, material, released] {
         // Then it fails explicitly rather than substituting due or saved work.
         assert!(matches!(
-            store.review_collection_first(&selection.id, &[capability("meaning")]),
+            store.review_collection_first(&selection.id, &[ability("meaning")]),
             Err(StorageError::Invalid(_))
         ));
     }
@@ -251,21 +248,21 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         CollectionFilter::All {
             filters: vec![
                 CollectionFilter::Scope {
-                    id: capability("even"),
+                    id: ability("even"),
                 },
-                CollectionFilter::Capability {
-                    capability: capability("meaning"),
+                CollectionFilter::Ability {
+                    ability: ability("meaning"),
                     states: vec![KnowledgeState::Untracked],
                 },
             ],
         },
     );
     assert_eq!(selection.item_count, 129);
-    let capabilities = vec![capability("meaning")];
+    let abilities = vec![ability("meaning")];
     let first = store
-        .review_collection_first(&selection.id, &capabilities)
+        .review_collection_first(&selection.id, &abilities)
         .unwrap();
-    let start = start_command(&selection, &capabilities);
+    let start = start_command(&selection, &abilities);
     let started = store
         .review_start(&start, &admissions(&first), 100)
         .unwrap();
@@ -296,7 +293,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         assert_eq!(encounter.package_id, PACKAGE);
         assert_eq!(encounter.package_revision, REVISION);
         assert_eq!(encounter.source, None);
-        assert_eq!(encounter.parts[0].ability.as_ref(), capabilities.first());
+        assert_eq!(encounter.parts[0].ability.as_ref(), abilities.first());
         assert!(
             encounter
                 .conditions
@@ -347,13 +344,13 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
     let mut store = ProfileStore::open(&path).unwrap();
     catalog(&mut store, 2);
     let selection = all(&mut store, "queued-selection");
-    let capabilities = vec![capability("meaning"), capability("reading")];
+    let abilities = vec![ability("meaning"), ability("reading")];
     let first = store
-        .review_collection_first(&selection.id, &capabilities)
+        .review_collection_first(&selection.id, &abilities)
         .unwrap();
     let session = store
         .review_start(
-            &start_command(&selection, &capabilities),
+            &start_command(&selection, &abilities),
             &admissions(&first),
             100,
         )
@@ -406,7 +403,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
         .session;
     assert_eq!(
         reading.encounter.as_ref().unwrap().probe_id,
-        capability("reading")
+        ability("reading")
     );
     assert_eq!(
         reading.encounter.as_ref().unwrap().subject,
@@ -422,7 +419,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
     // Then the last target's queued tasks own their content, even after release.
     assert_eq!(
         last.encounter.as_ref().unwrap().probe_id,
-        capability("meaning")
+        ability("meaning")
     );
     assert!(store.review_collection_pending(&last.id).unwrap());
     assert_eq!(
@@ -438,7 +435,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
         .session;
     assert_eq!(
         reading.encounter.as_ref().unwrap().probe_id,
-        capability("reading")
+        ability("reading")
     );
     let done = finish(&mut store, &reading, "last-reading");
     let ended = store
@@ -452,32 +449,30 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
 
 #[test]
 fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_cursor() {
-    // Given exact two-capability tasks for a real frozen selection.
+    // Given exact two-ability tasks for a real frozen selection.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog(&mut store, 2);
     let selection = all(&mut store, "validation-selection");
-    for capabilities in [
+    for abilities in [
         vec![],
         vec![String::new()],
         vec!["x".repeat(513)],
-        vec![capability("meaning"); 2],
-        (0..33)
-            .map(|index| capability(&index.to_string()))
-            .collect(),
+        vec![ability("meaning"); 2],
+        (0..33).map(|index| ability(&index.to_string())).collect(),
     ] {
         assert!(
             store
-                .review_collection_first(&selection.id, &capabilities)
+                .review_collection_first(&selection.id, &abilities)
                 .is_err()
         );
     }
-    let capabilities = vec![capability("meaning"), capability("reading")];
+    let abilities = vec![ability("meaning"), ability("reading")];
     let first = store
-        .review_collection_first(&selection.id, &capabilities)
+        .review_collection_first(&selection.id, &abilities)
         .unwrap();
     let valid = admissions(&first);
-    let start = start_command(&selection, &capabilities);
+    let start = start_command(&selection, &abilities);
     let mut stale = valid.clone();
     stale[0].package_revision = "wrong-revision".into();
     let mut foreign = valid.clone();
@@ -491,7 +486,7 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
     let mut duplicate = valid.clone();
     duplicate[1].work_id = duplicate[0].work_id.clone();
     let mut unsupported = valid.clone();
-    unsupported[0].probe.parts[0].ability = Some(capability("unsupported"));
+    unsupported[0].probe.parts[0].ability = Some(ability("unsupported"));
     let mut malformed = valid.clone();
     malformed[0].package_version.clear();
 
@@ -591,13 +586,13 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
     let mut store = ProfileStore::open(&path).unwrap();
     catalog(&mut store, 3);
     let selection = all(&mut store, "stoppable-selection");
-    let capabilities = vec![capability("meaning")];
+    let abilities = vec![ability("meaning")];
     let first = store
-        .review_collection_first(&selection.id, &capabilities)
+        .review_collection_first(&selection.id, &abilities)
         .unwrap();
     let session = store
         .review_start(
-            &start_command(&selection, &capabilities),
+            &start_command(&selection, &abilities),
             &admissions(&first),
             100,
         )
@@ -669,9 +664,9 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
         .unwrap();
     let query = WordSyncQuery {
         package_id: PACKAGE.into(),
-        capability: capability("meaning"),
+        ability: ability("meaning"),
         filter: CollectionFilter::Scope {
-            id: capability("even"),
+            id: ability("even"),
         },
         limit: 4,
     };
@@ -782,7 +777,7 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
     catalog(&mut store, 40);
     let query = WordSyncQuery {
         package_id: PACKAGE.into(),
-        capability: capability("meaning"),
+        ability: ability("meaning"),
         filter: CollectionFilter::All { filters: vec![] },
         limit: 32,
     };
@@ -801,7 +796,7 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
     assert!(
         store
             .word_sync_candidates(&WordSyncQuery {
-                capability: capability("unavailable"),
+                ability: ability("unavailable"),
                 ..query.clone()
             })
             .is_err()
@@ -809,10 +804,10 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
     let mut stale = items.clone();
     stale[0].package_revision = "stale".into();
     let mut broadened = items.clone();
-    broadened[0].capabilities.push(capability("reading"));
+    broadened[0].abilities.push(ability("reading"));
     let mut reordered = items.clone();
     reordered.swap(0, 1);
-    // When a caller changes membership, revision, capabilities or preparation order.
+    // When a caller changes membership, revision, abilities or preparation order.
     for selected in [vec![], items[..31].to_vec(), stale, broadened, reordered] {
         let start = ReviewStart {
             command_id: "uncharged-word-sync".into(),
@@ -850,7 +845,7 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
         );
         let query = WordSyncQuery {
             package_id: PACKAGE.into(),
-            capability: capability("meaning"),
+            ability: ability("meaning"),
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
@@ -915,7 +910,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
     let query = |name: &str, limit| WordSyncQuery {
         package_id: PACKAGE.into(),
         filter: CollectionFilter::All { filters: vec![] },
-        capability: capability(name),
+        ability: ability(name),
         limit,
     };
     let ids = |items: Vec<TargetPracticeItem>| -> Vec<String> {
@@ -928,7 +923,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
     assert_eq!(reading.len(), 5);
     // Practising a list goes past them, and ends after the last one that can be asked.
     let selection = all(&mut store, "list");
-    let chosen = [capability("meaning")];
+    let chosen = [ability("meaning")];
     let first = store
         .review_collection_first(&selection.id, &chosen)
         .unwrap();

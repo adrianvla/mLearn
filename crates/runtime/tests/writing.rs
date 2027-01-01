@@ -23,7 +23,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
     let language = language.to_string().into_bytes();
     let sha256 = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
     let mut manifest = json!({
-        "id": id, "version": "1", "abiVersion": 3,
+        "id": id, "version": "1", "abiVersion": 4,
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "standin.wasm", "byteLength": code.len(), "sha256": sha256(&code)},
         "assets": {"language.json": {"path": "language.json", "byteLength": language.len(),
@@ -82,7 +82,7 @@ fn events(root: &Path, kind: &str) -> Vec<Value> {
 fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) -> Value {
     let mode = json!({"kind": "target_practice", "items": [{"packageId": package,
         "packageRevision": look_up(app, package)["packageRevision"], "itemId": item(package),
-        "capabilities": [format!("{package}:understand")], "source": null}]});
+        "abilities": [format!("{package}:understand")], "source": null}]});
     let review = |command: Value| {
         let reply = call(app, &json!({"type": "review", "command": command}));
         reply["commit"]["session"].clone()

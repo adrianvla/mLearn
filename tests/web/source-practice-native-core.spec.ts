@@ -53,16 +53,16 @@ test('visible unsaved source words use canonical Practice and retain their exact
       throw new Error('Visible words must admit a canonical session with an encounter');
     expect(session.mode.items).toHaveLength(4);
     expect(session.mode.scaffolds).toEqual(['source']);
-    expect(session.mode.items.every(item => item.capabilities.length > 0 && item.source?.sourceId === opened.source.id)).toBe(true);
+    expect(session.mode.items.every(item => item.abilities.length > 0 && item.source?.sourceId === opened.source.id)).toBe(true);
     expect(session.encounter.conditions.scaffolds).toContain('source');
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link } = testedLink(session.encounter);
     // Suspending source work and syncing another scope must not replace its queue.
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
-    expect((await client.prepareCollectionCatalog(client.prepareCollection('org.mlearn.english'))).phase).toBe('succeeded');
+    expect((await client.prepareItemList(client.prepareCollection('org.mlearn.english'))).phase).toBe('succeeded');
     const query = {
-      packageId: 'org.mlearn.english', capability: 'org.mlearn.english:grammar-form',
+      packageId: 'org.mlearn.english', ability: 'org.mlearn.english:grammar-form',
       filter: { kind: 'text' as const, text: 'Past simple negative' }, limit: 1,
     };
     const wordSync = (await client.review(client.prepareReviewStart({

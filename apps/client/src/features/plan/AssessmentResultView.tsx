@@ -47,7 +47,7 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
   }, [client, sessionId, attempt]));
   const gaps = result?.sections.flatMap(section => section.items.filter(item => item.outcome !== 'correct')
     .map(item => ({ packageId: result.query.packageId, packageRevision: result.packageRevision,
-      itemId: item.itemId, capabilities: [section.capability], source: null }))) ?? [];
+      itemId: item.itemId, abilities: [section.ability], source: null }))) ?? [];
   async function practise() {
     setPending(true); setError(null);
     try { await onPractice(gaps); } catch (cause) { setError(failure(cause, text('practice.notStarted'))); }

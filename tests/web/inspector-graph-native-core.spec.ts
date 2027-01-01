@@ -38,10 +38,10 @@ test('Inspector related words refresh native states without transferring Knowled
     const itemId = materials.items[0].content.itemId;
     if (!itemId) throw new Error('Native capture did not retain its inspected target');
     expect(itemId).toBe('wordnet:run');
-    const capability = await colouringAbility(client, packageId);
+    const ability = await colouringAbility(client, packageId);
     const word = named(packageId, itemId);
     const root = await client.lookUp(word);
-    const link = mainLink(root, capability.id);
+    const link = mainLink(root, ability.id);
     const first = await client.related({ met: word, after: null });
     expect(first.next).not.toBeNull();
     const bridge = first.bridges[0];
@@ -61,9 +61,9 @@ test('Inspector related words refresh native states without transferring Knowled
     // read again, so what was said about one of them elsewhere shows as well.
     await client.tap(client.prepareTap(nearWord, bridge.to, 'known', fromList));
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: capability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: ability.label, exact: true }).click();
+    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     const changed = await client.related({ met: word, after: null });
     expect(changed.center.states).toEqual([{ link, state: 'known' }]);

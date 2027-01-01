@@ -26,10 +26,10 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
       case 'text': return typeof value.text === 'string'
         && new TextEncoder().encode(value.text).length <= 2048;
       case 'scope':
-      case 'entity_kind': return text(value.id, 512);
+      case 'item_kind': return text(value.id, 512);
       case 'source': return text(value.sourceId, 512);
       case 'level': return text(value.scaleId, 512) && text(value.level, 128);
-      case 'capability': return text(value.capability, 512) && Array.isArray(value.states)
+      case 'ability': return text(value.ability, 512) && Array.isArray(value.states)
         && value.states.length > 0 && value.states.length <= 5
         && new Set(value.states).size === value.states.length
         && value.states.every(state => typeof state === 'string'
@@ -41,7 +41,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
   }
   return filter(value, 0);
 }
-function target(value: unknown): boolean {
+function listedItem(value: unknown): boolean {
   if (!object(value)) return false;
   const main = value.main;
   return isItemSummary(value.summary) && text(value.kind, 512)
@@ -56,8 +56,8 @@ function target(value: unknown): boolean {
 function item(value: unknown): boolean {
   if (!object(value) || !list(value.knowledge, 32, isLinkState)) return false;
   switch (value.kind) {
-    case 'target': return target(value.target) && uint(value.materialCount);
-    case 'material': return isMaterial(value.material) && (value.target === null || target(value.target));
+    case 'item': return listedItem(value.item) && uint(value.materialCount);
+    case 'material': return isMaterial(value.material) && (value.item === null || listedItem(value.item));
     default: return false;
   }
 }

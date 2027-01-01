@@ -112,7 +112,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
                 state.failList = false; return failure('List unavailable');
               }
               return JSON.stringify({ type: 'collection', result: { state: 'ready', page: {
-                items: materials.map(material => ({ kind: 'material', material, target: null, knowledge: [] })),
+                items: materials.map(material => ({ kind: 'material', material, item: null, knowledge: [] })),
                 count: materials.length, next: null, previous: null, packageRevision: null, knowledgeRevision: 0, materialRevision: 1,
               } } });
             case 'material':

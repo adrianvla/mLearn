@@ -15,7 +15,7 @@ impl Runtime {
         let revision = package.revision()?;
         if self
             .store
-            .collection_catalog_revision(package_id)
+            .item_list_revision(package_id)
             .map_err(storage_failure)?
             .as_deref()
             != Some(revision.as_str())

@@ -1,8 +1,9 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    Capability, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
+    InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
     history::{KnowledgeState, LinkEnd},
+    package::Ability,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CollectionDescription {
-    pub capabilities: Vec<Capability>,
+    pub abilities: Vec<Ability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    pub word_sync_capabilities: Option<Vec<String>>,
+    pub word_sync_abilities: Option<Vec<String>>,
     pub kinds: Vec<LinguisticLabel>,
     pub scopes: Vec<LinguisticLabel>,
     pub levels: Vec<InlineLevel>,
@@ -29,8 +30,8 @@ impl CollectionDescription {
         let namespace = format!("{package}:");
         let qualified = |id: &str| text(id, 512) && id.starts_with(&namespace);
         if !text(package, 512)
-            || self.capabilities.is_empty()
-            || self.capabilities.len() > 32
+            || self.abilities.is_empty()
+            || self.abilities.len() > 32
             || self.kinds.is_empty()
             || self.kinds.len() > 64
             || self.scopes.len() > 128
@@ -38,23 +39,23 @@ impl CollectionDescription {
         {
             return Err("Catalog metadata exceeds bounds".into());
         }
-        let mut capabilities = BTreeSet::new();
-        for capability in &self.capabilities {
-            if !qualified(&capability.id)
-                || !text(&capability.label, 256)
-                || !capabilities.insert(&capability.id)
+        let mut abilities = BTreeSet::new();
+        for ability in &self.abilities {
+            if !qualified(&ability.id)
+                || !text(&ability.label, 256)
+                || !abilities.insert(&ability.id)
             {
-                return Err("Invalid or duplicate catalog capability".into());
+                return Err("Invalid or duplicate catalog ability".into());
             }
         }
-        if let Some(selected) = &self.word_sync_capabilities {
+        if let Some(selected) = &self.word_sync_abilities {
             let mut seen = BTreeSet::new();
             if selected.len() > 32
                 || selected
                     .iter()
-                    .any(|id| !capabilities.contains(id) || !seen.insert(id))
+                    .any(|id| !abilities.contains(id) || !seen.insert(id))
             {
-                return Err("Invalid catalog Word Sync capabilities".into());
+                return Err("Invalid catalog Word Sync abilities".into());
             }
         }
         for choices in [&self.kinds, &self.scopes] {
@@ -115,7 +116,7 @@ pub struct CollectionLevelMembership {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct CollectionTarget {
+pub struct ListedItem {
     pub summary: ItemSummary,
     pub kind: String,
     /// The link that stands for each ability the item has.
@@ -135,8 +136,8 @@ pub struct CollectionTarget {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct CollectionCatalogPage {
-    pub items: Vec<CollectionTarget>,
+pub struct ItemListPage {
+    pub items: Vec<ListedItem>,
     /// How many more the package listed here that are nothing to study.
     pub left_out: u32,
     pub next: Option<String>,
@@ -145,11 +146,11 @@ pub struct CollectionCatalogPage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CollectionCatalogRequest {
+pub struct ItemListRequest {
     pub after: Option<String>,
     pub limit: u32,
 }
-impl CollectionCatalogRequest {
+impl ItemListRequest {
     pub fn validate(&self) -> Result<(), String> {
         if !(1..=64).contains(&self.limit)
             || self
@@ -218,8 +219,8 @@ pub enum CollectionFilter {
         scale_id: String,
         level: String,
     },
-    Capability {
-        capability: String,
+    Ability {
+        ability: String,
         states: Vec<KnowledgeState>,
     },
     Material {
@@ -229,7 +230,7 @@ pub enum CollectionFilter {
         #[serde(rename = "sourceId")]
         source_id: String,
     },
-    EntityKind {
+    ItemKind {
         id: String,
     },
 }
@@ -251,15 +252,15 @@ pub struct CollectionQuery {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CollectionItem {
-    Target {
-        target: CollectionTarget,
+    Item {
+        item: ListedItem,
         knowledge: Vec<LinkState>,
         #[serde(rename = "materialCount")]
         material_count: u32,
     },
     Material {
         material: Box<Material>,
-        target: Option<CollectionTarget>,
+        item: Option<ListedItem>,
         knowledge: Vec<LinkState>,
     },
 }

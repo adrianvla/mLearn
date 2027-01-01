@@ -12,8 +12,8 @@ fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), Storag
     match mode {
         ReviewMode::CollectionPractice {
             selection_id,
-            capabilities,
-        } => Ok((selection_id, capabilities)),
+            abilities,
+        } => Ok((selection_id, abilities)),
         ReviewMode::Continuous { .. }
         | ReviewMode::Finite { .. }
         | ReviewMode::Practice { .. }
@@ -45,25 +45,25 @@ fn selection(
 }
 
 /// Leaves out a word if the package says that one of the chosen abilities (?3) cannot be asked.
-const ASKED: &str = "NOT EXISTS(SELECT 1 FROM collection_capabilities f
-    JOIN json_each(?3) chosen ON f.capability=chosen.value
+const ASKED: &str = "NOT EXISTS(SELECT 1 FROM listed_abilities f
+    JOIN json_each(?3) chosen ON f.ability=chosen.value
     WHERE f.package_id=e.package_id AND f.item_id=e.entry_id AND f.asked=0)";
 
 fn read_target(
     db: &Connection,
     selected: &CollectionSelection,
     after: Option<&str>,
-    capabilities: &[String],
+    abilities: &[String],
 ) -> Result<TargetPracticeItem, StorageError> {
-    // Bound the copy before canonical validation owns capability uniqueness
+    // Bound the copy before canonical validation owns ability uniqueness
     // and target eligibility.
-    if !(1..=32).contains(&capabilities.len()) {
+    if !(1..=32).contains(&abilities.len()) {
         return Err(StorageError::Invalid(
-            "Collection Practice requires 1..32 capabilities".into(),
+            "Collection Practice requires 1..32 abilities".into(),
         ));
     }
-    for capability in capabilities {
-        bounded(capability, 512)?;
+    for ability in abilities {
+        bounded(ability, 512)?;
     }
     // Keep continuation an indexed seek, rather than scanning the admitted
     // prefix through a nullable-cursor OR on every operation.
@@ -78,7 +78,7 @@ fn read_target(
                  FROM collection_selection_entries e
                  WHERE selection_id=?1 AND {from} AND {ASKED} ORDER BY entry_id LIMIT 1"
             ),
-            params![selected.id.0, after, serde_json::to_string(capabilities)?],
+            params![selected.id.0, after, serde_json::to_string(abilities)?],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?;
@@ -99,7 +99,7 @@ fn read_target(
             StorageError::Invalid("Frozen collection Practice revision is missing".into())
         })?,
         item_id,
-        capabilities: capabilities.to_vec(),
+        abilities: abilities.to_vec(),
         // A list is answer-disclosing, but is not an arbitrary saved source anchor.
         source: None,
     };
@@ -110,10 +110,10 @@ fn read_target(
 pub(crate) fn first(
     db: &Connection,
     selection_id: &CollectionSelectionId,
-    capabilities: &[String],
+    abilities: &[String],
 ) -> Result<TargetPracticeItem, StorageError> {
     let selected = selection(db, selection_id)?;
-    read_target(db, &selected, None, capabilities)
+    read_target(db, &selected, None, abilities)
 }
 
 fn scope(db: &Connection, session: &ReviewSession) -> Result<(String, bool), StorageError> {
@@ -141,7 +141,7 @@ pub(crate) fn candidate(
     db: &Connection,
     session: &ReviewSession,
 ) -> Result<Option<TargetPracticeItem>, StorageError> {
-    let (selection_id, capabilities) = mode(&session.mode)?;
+    let (selection_id, abilities) = mode(&session.mode)?;
     let (after, exhausted) = scope(db, session)?;
     if exhausted {
         // Fully queued work owns its content; the selection may already be released.
@@ -165,7 +165,7 @@ pub(crate) fn candidate(
             "Frozen collection Practice cursor target is missing or changed".into(),
         ));
     }
-    read_target(db, &selected, Some(&after), capabilities).map(Some)
+    read_target(db, &selected, Some(&after), abilities).map(Some)
 }
 
 pub(crate) fn admit_start(
@@ -173,8 +173,8 @@ pub(crate) fn admit_start(
     mode_value: &ReviewMode,
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
-    let (selection_id, capabilities) = mode(mode_value)?;
-    let item = first(db, selection_id, capabilities)?;
+    let (selection_id, abilities) = mode(mode_value)?;
+    let item = first(db, selection_id, abilities)?;
     review_target_practice::admit(
         db,
         std::slice::from_ref(&item),
@@ -187,23 +187,23 @@ fn has_later(
     db: &Connection,
     selection_id: &CollectionSelectionId,
     after: &str,
-    capabilities: &[String],
+    abilities: &[String],
 ) -> Result<bool, StorageError> {
     Ok(db.query_row(
         &format!(
             "SELECT EXISTS(SELECT 1 FROM collection_selection_entries e
              WHERE selection_id=?1 AND entry_id>?2 AND {ASKED})"
         ),
-        params![selection_id.0, after, serde_json::to_string(capabilities)?],
+        params![selection_id.0, after, serde_json::to_string(abilities)?],
         |row| row.get(0),
     )?)
 }
 
 /// `received`: another device froze this list, which stays there; its targets come with its commands.
 pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
-    let (selection_id, capabilities) = mode(&session.mode)?;
-    let item = first(db, selection_id, capabilities)?;
-    let exhausted = !has_later(db, selection_id, &item.item_id, capabilities)?;
+    let (selection_id, abilities) = mode(&session.mode)?;
+    let item = first(db, selection_id, abilities)?;
+    let exhausted = !has_later(db, selection_id, &item.item_id, abilities)?;
     db.execute(
         "INSERT INTO review_collection_scopes(session_id,selection_id,after_id,exhausted)
          VALUES(?1,?2,?3,?4)",
@@ -225,7 +225,7 @@ pub(crate) fn append(
     session: &ReviewSession,
     admissions: &[ReviewAdmission],
 ) -> Result<(), StorageError> {
-    let (selection_id, capabilities) = mode(&session.mode)?;
+    let (selection_id, abilities) = mode(&session.mode)?;
     let (_, exhausted) = scope(db, session)?;
     if pending(db, &session.id)? || exhausted {
         if !admissions.is_empty() {
@@ -258,7 +258,7 @@ pub(crate) fn append(
             StorageError::Invalid("Collection Practice position exhausted".into())
         })?;
     }
-    let exhausted = !has_later(db, selection_id, &item.item_id, capabilities)?;
+    let exhausted = !has_later(db, selection_id, &item.item_id, abilities)?;
     db.execute(
         "UPDATE review_collection_scopes SET after_id=?2,exhausted=?3 WHERE session_id=?1",
         params![session.id.0, item.item_id, exhausted],
@@ -296,10 +296,10 @@ impl ProfileStore {
     pub fn review_collection_first(
         &self,
         selection_id: &CollectionSelectionId,
-        capabilities: &[String],
+        abilities: &[String],
     ) -> Result<TargetPracticeItem, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
-        let item = first(&tx, selection_id, capabilities)?;
+        let item = first(&tx, selection_id, abilities)?;
         tx.commit()?;
         Ok(item)
     }

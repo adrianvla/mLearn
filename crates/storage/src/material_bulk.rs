@@ -159,7 +159,7 @@ fn result_label(
          json_extract(t.document,'$.summary.title')
          FROM collection_selection_entries e
          LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.entry_id
-         LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.item_id=e.entry_id
+         LEFT JOIN listed_items t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.item_id=e.entry_id
          WHERE e.selection_id=?1 AND e.entry_id=?2",
         params![selection_id.0,entry_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
     )?;

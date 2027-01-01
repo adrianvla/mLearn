@@ -341,7 +341,7 @@ impl Runtime {
                             "Install the selected language package".into(),
                         ));
                     }
-                    self.refresh_collection_catalogs(scope)?;
+                    self.refresh_item_lists(scope)?;
                 }
                 Ok(Response::Progress {
                     page: self

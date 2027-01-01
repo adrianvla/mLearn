@@ -86,14 +86,14 @@ export function isAssessmentQuery(value: unknown): value is AssessmentQuery {
   return record(value, ['packageId', 'outcomeId', 'assessmentId', 'checked'])
     && text(value.packageId) && text(value.outcomeId) && text(value.assessmentId) && typeof value.checked === 'boolean';
 }
-/** One package revision, one tested capability per item and no item drawn twice. */
+/** One package revision, one tested ability per item and no item drawn twice. */
 export function isAssessmentDraws(value: unknown, packageId: string): value is AssessmentDraw[] {
   if (!list(value, 16, (draw): draw is AssessmentDraw => record(draw, ['section', 'items', 'choices'])
     && text(draw.section) && list(draw.items, 64, targetPracticeItem) && draw.items.length > 0
     && list(draw.choices, 64, choiceRequest) && (draw.choices.length === 0 || draw.choices.length === draw.items.length))
     || value.length === 0) return false;
   const items = value.flatMap(draw => draw.items);
-  return items.every(item => item.packageId === packageId && item.source === null && item.capabilities.length === 1
+  return items.every(item => item.packageId === packageId && item.source === null && item.abilities.length === 1
     && item.packageRevision === items[0]?.packageRevision)
     && new Set(items.map(item => item.itemId)).size === items.length;
 }
@@ -103,16 +103,16 @@ function choiceRequest(value: unknown): value is ChoiceRequest {
     && new Set(value.distractors).size === value.distractors.length;
 }
 function targetPracticeItem(value: unknown): value is TargetPracticeItem {
-  return record(value, ['packageId', 'packageRevision', 'itemId', 'capabilities', 'source'])
+  return record(value, ['packageId', 'packageRevision', 'itemId', 'abilities', 'source'])
     && text(value.packageId) && text(value.packageRevision) && text(value.itemId)
-    && list(value.capabilities, 32, (item): item is string => text(item)) && value.capabilities.length > 0
-    && new Set(value.capabilities).size === value.capabilities.length
+    && list(value.abilities, 32, (item): item is string => text(item)) && value.abilities.length > 0
+    && new Set(value.abilities).size === value.abilities.length
     && nullable(value.source, isSourceAnchor);
 }
 export function isWordSyncQuery(value: unknown): value is WordSyncQuery {
-  return record(value, ['packageId', 'capability', 'filter', 'limit'])
+  return record(value, ['packageId', 'ability', 'filter', 'limit'])
     && text(value.packageId) && !value.packageId.includes('\0')
-    && text(value.capability) && !value.capability.includes('\0')
+    && text(value.ability) && !value.ability.includes('\0')
     && positive(value.limit) && value.limit <= 32
     && isCollectionFilter(value.filter) && encodedBytes(value) <= 262144;
 }
@@ -186,9 +186,9 @@ function mode(value: unknown): value is ReviewMode {
         && new Set(value.scaffolds).size === value.scaffolds.length)
       && list(value.items, 128, targetPracticeItem) && value.items.length > 0
       && new Set(value.items.map(item => JSON.stringify([item.packageId, item.itemId]))).size === value.items.length;
-    case 'collection_practice': return record(value, ['kind', 'selectionId', 'capabilities'])
-      && text(value.selectionId, 128) && list(value.capabilities, 32, item => text(item))
-      && value.capabilities.length > 0 && new Set(value.capabilities).size === value.capabilities.length;
+    case 'collection_practice': return record(value, ['kind', 'selectionId', 'abilities'])
+      && text(value.selectionId, 128) && list(value.abilities, 32, item => text(item))
+      && value.abilities.length > 0 && new Set(value.abilities).size === value.abilities.length;
     case 'assessment': return record(value, ['kind', 'query', 'sections']) && isAssessmentQuery(value.query)
       && isAssessmentDraws(value.sections, value.query.packageId);
     case 'word_sync': {
@@ -198,7 +198,7 @@ function mode(value: unknown): value is ReviewMode {
       const query = value.query;
       const revision = value.items[0]?.packageRevision;
       return value.items.every(item => item.packageId === query.packageId && item.packageRevision === revision
-        && item.source === null && item.capabilities.length === 1 && item.capabilities[0] === query.capability)
+        && item.source === null && item.abilities.length === 1 && item.abilities[0] === query.ability)
         && new Set(value.items.map(item => item.itemId)).size === value.items.length;
     }
     default: return false;
@@ -312,7 +312,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
           && item.packageId === currentEncounter.packageId
           && item.packageRevision === currentEncounter.packageRevision
           && currentEncounter.parts.every(row => row.ability !== null
-            && item.capabilities.includes(row.ability))));
+            && item.abilities.includes(row.ability))));
     case 'word_sync': {
       const items = value.mode.items;
       return uint(value.total) && value.total >= items.length && value.total <= items.length * 8
@@ -321,7 +321,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
           && items.some(item => item.itemId === currentEncounter.itemId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision
-            && currentEncounter.parts.every(row => row.ability !== null && item.capabilities.includes(row.ability))));
+            && currentEncounter.parts.every(row => row.ability !== null && item.abilities.includes(row.ability))));
     }
     case 'assessment': {
       const items = value.mode.sections.flatMap(draw => draw.items);
@@ -332,10 +332,10 @@ export function isReviewSession(value: unknown): value is ReviewSession {
           && items.some(item => item.itemId === currentEncounter.itemId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision
-            && currentEncounter.parts.every(row => row.ability !== null && item.capabilities.includes(row.ability))));
+            && currentEncounter.parts.every(row => row.ability !== null && item.abilities.includes(row.ability))));
     }
     case 'collection_practice': {
-      const capabilities = value.mode.capabilities;
+      const abilities = value.mode.abilities;
       return (value.total === null
       || uint(value.total) && value.total >= value.completed)
       && (value.state !== 'complete' || value.total === value.completed)
@@ -343,7 +343,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
         && currentEncounter.conditions.scaffolds.includes('source')
         && (currentEncounter.capture === undefined || currentEncounter.capture.conditions.scaffolds.includes('source'))
         && currentEncounter.parts.every(row => row.ability !== null
-          && capabilities.includes(row.ability)));
+          && abilities.includes(row.ability)));
     }
   }
 }
@@ -404,7 +404,7 @@ export function isReviewResponse(value: unknown): value is ReviewWireResponse {
     case 'word_sync': {
       if (!record(value, ['type', 'items']) || !list(value.items, 32, targetPracticeItem)) return false;
       const items = value.items;
-      return items.every(item => item.source === null && item.capabilities.length === 1
+      return items.every(item => item.source === null && item.abilities.length === 1
         && item.packageId === items[0]?.packageId && item.packageRevision === items[0]?.packageRevision)
         && new Set(items.map(item => item.itemId)).size === items.length;
     }

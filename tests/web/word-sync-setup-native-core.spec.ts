@@ -73,7 +73,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
   const itemId = `${packageId}:grammar/past-simple-negative`;
-  const capability = `${packageId}:grammar-form`;
+  const ability = `${packageId}:grammar-form`;
   let readBehavior: 'normal' | 'hold' | 'fail' = 'normal';
   let readEntered = () => {};
   let releaseRead = () => {};
@@ -109,7 +109,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     const catalog = await client.collection({ packageId, list: 'knowledge',
       filter: { kind: 'all', filters: [] }, sort: 'default', after: null });
     if (catalog.state !== 'ready')
-      expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+      expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     await page.getByRole('combobox', { name: /^Word Sync capability:/ }).click();
     await page.getByRole('option', { name: 'Grammar formation', exact: true }).click();
     await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
@@ -182,7 +182,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     const original = admitted[0];
     if (!original || original.mode.kind !== 'word_sync') throw new Error('Expected the exact native Word Sync admission');
     expect(original.mode.items.map(item => item.itemId)).toEqual([itemId]);
-    expect(original.mode.query.capability).toBe(capability);
+    expect(original.mode.query.ability).toBe(ability);
     expect(original.mode.query.limit).toBe(2);
     await retryStart.click();
     await expect(page.getByTestId('review-cue')).toBeVisible();
@@ -211,7 +211,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     // A single-target item has no Adjust, so its whole-item grade reads "Fluent".
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
-    const recorded = await client.evidence({ link: mainLink(await client.lookUp(named(packageId, itemId)), capability), after: null });
+    const recorded = await client.evidence({ link: mainLink(await client.lookUp(named(packageId, itemId)), ability), after: null });
     expect(recorded.items).toHaveLength(1);
     const [answer] = recorded.items;
     expect(answer).toMatchObject({ now: true, what: { kind: 'answered', got: 'right', judge: 'check', response: 'did not fold' } });
@@ -219,7 +219,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     const search = page.getByRole('textbox', { name: 'Search Knowledge', exact: true });
     await search.fill('Past simple negative');
     await search.press('Enter');
-    await page.getByTestId(`knowledge-target-${itemId}`).getByText('Past simple negative', { exact: true }).click();
+    await page.getByTestId(`knowledge-item-${itemId}`).getByText('Past simple negative', { exact: true }).click();
     await openKnowledge(page);
     await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = page.getByTestId('knowledge-evidence');

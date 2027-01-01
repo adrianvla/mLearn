@@ -9,7 +9,6 @@ mod backup;
 mod brain_cache;
 mod candidates;
 mod collection;
-mod collection_catalog;
 mod collection_selection;
 mod conversation;
 mod conversation_generation;
@@ -25,6 +24,7 @@ mod exchange;
 mod exchange_read;
 mod exchange_settings;
 mod imported;
+mod item_list;
 pub mod managed;
 mod material;
 mod material_bulk;
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 71;
+const SCHEMA: u32 = 72;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -250,7 +250,7 @@ impl ProfileStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let removed = tx.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0;
         if removed {
-            tx.execute("DELETE FROM collection_catalogs WHERE package_id=?1", [id])?;
+            tx.execute("DELETE FROM item_lists WHERE package_id=?1", [id])?;
         }
         tx.commit()?;
         Ok(removed)

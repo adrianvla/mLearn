@@ -442,7 +442,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'source_practice', items: request.items.map(target => {
                 if (!object(target)) throw new Error('Invalid source Practice target');
                 return { ...target, packageId: request.packageId, packageRevision: request.packageRevision,
-                  capabilities: ['package:meaning'] };
+                  abilities: ['package:meaning'] };
               }) });
             }
             case 'review': {

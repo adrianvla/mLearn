@@ -487,7 +487,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   // JSON drops the undefined Material identity, leaving a target subject.
   const item = { ...encounter, materialId: undefined, materialRevision: undefined };
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
-    id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
+    id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', abilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
     encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
@@ -526,7 +526,7 @@ test('Reveal is durable, and text, IME, selection, modal and held keys retain in
   expect(await submitCount(page)).toBe(0);
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');
-  // The rating's capability line must follow the accepted theme just like other muted content.
+  // The rating's ability line must follow the accepted theme just like other muted content.
   // This protects the asynchronous light-to-dark startup subscription boundary.
   const muted = await page.getByText('0 reviewed', { exact: true }).evaluate(node => getComputedStyle(node).color);
   await expect(page.getByText('Reading · Meaning · Pitch', { exact: true })).toHaveCSS('color', muted);

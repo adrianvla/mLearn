@@ -4,7 +4,7 @@ use serde_json::Value;
 fn fixture(body: &str) -> Vec<u8> {
     wat::parse_str(format!(r#"(module
         (memory (export "memory") 1)
-        (func (export "mlearn_abi_version") (result i32) i32.const 3)
+        (func (export "mlearn_abi_version") (result i32) i32.const 4)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 64)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param i32 i32) (result i64) {body})
@@ -56,7 +56,7 @@ fn admission_rejects_compilable_but_unusable_abi_and_initialization() {
     // Given compilable modules with distinct linking, start, ABI and export failures.
     let module = r#"(module
         (memory (export "memory") 1)
-        (func (export "mlearn_abi_version") (result i32) i32.const 3)
+        (func (export "mlearn_abi_version") (result i32) i32.const 4)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 64)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param i32 i32) (result i64) unreachable)
@@ -177,7 +177,7 @@ fn indexed_resource_sizes_are_bounded_and_guest_capacity_is_negotiated(){
  (memory (export "memory") 1)
  (data(i32.const 0) "dictionary") (data(i32.const 16) "key")
  (data(i32.const 32) "{\22ok\22:true,\22value\22:true}")
- (func(export "mlearn_abi_version")(result i32) i32.const 3)
+ (func(export "mlearn_abi_version")(result i32) i32.const 4)
  (func(export "mlearn_alloc")(param i32)(result i32)i32.const 20000)
  (func(export "mlearn_dealloc")(param i32 i32))
  (func(export "mlearn_call")(param i32 i32)(result i64)

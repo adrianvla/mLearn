@@ -126,7 +126,7 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
     const file = info.outputPath('word.txt');
     await writeFile(file, `${word}\n`);
     const signs = packageId === 'example.tide';
-    if (signs) expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+    if (signs) expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const address = signs ? `/knowledge?packageId=${packageId}` : `/reader?id=${(await client.openDocument(file, packageId)).source.id}`;
     const touch = await browser.newContext({ hasTouch: true, viewport: { width, height: 844 }, baseURL: 'http://127.0.0.1:4173' });
     try {
@@ -178,7 +178,7 @@ test('an answer that only just came is called neither right nor missed @inspecto
   // The line belongs to a state, so the learner has said something about the word before.
   await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', { ...fromList, cue: [{ ch: 'text', v: 'anywhere' }] }));
   const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{
-    packageId: english, itemId: known.item.item, packageRevision: known.packageRevision, capabilities: [`${english}:meaning`], source: null }] }));
+    packageId: english, itemId: known.item.item, packageRevision: known.packageRevision, abilities: [`${english}:meaning`], source: null }] }));
   expect(session.encounter?.parts.map(target => target.link)).toEqual([mainLink(known, `${english}:meaning`)]);
   await page.goto(`/review?sessionId=${session.id}`);
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();

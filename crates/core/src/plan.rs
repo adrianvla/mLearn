@@ -110,7 +110,7 @@ record!(CoverageCounts {
 record!(RequirementCoverage {
     requirement: String,
     label: String,
-    capability: String,
+    ability: String,
     counts: CoverageCounts,
     unavailable_groups: Vec<String>
 });
@@ -193,7 +193,7 @@ record!(AssessmentItemResult {
 record!(AssessmentSectionResult {
     section: String,
     label: String,
-    capability: String,
+    ability: String,
     pool: u32,
     minimum_correct: Option<u32>,
     /// Present only where a pass mark exists and the section is finished.

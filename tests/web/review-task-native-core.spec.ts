@@ -17,7 +17,7 @@ async function startGrammarPractice(
       kind: 'target_practice', items: [{
         packageId: 'org.mlearn.english', itemId: inspected.item.item,
         packageRevision: inspected.packageRevision,
-        capabilities: Object.keys(inspected.item.main),
+        abilities: Object.keys(inspected.item.main),
         source: null,
       }],
     }))).session;

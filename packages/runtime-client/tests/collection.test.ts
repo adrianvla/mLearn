@@ -31,24 +31,24 @@ test('collection filter wire bounds preserve Boolean scope rather than accepting
   for (const invalid of [
     deep, { kind: 'all', filters: Array.from({ length: 64 }, () => ({ kind: 'text', text: '' })) },
     { kind: 'text', text: wideText.repeat(683) },
-    { kind: 'capability', capability: 'org.example:meaning', states: ['untracked', 'untracked'] },
+    { kind: 'ability', ability: 'org.example:meaning', states: ['untracked', 'untracked'] },
     { kind: 'future_operator', filters: [] },
   ]) assert.equal(isCollectionFilter(invalid), false);
 });
 
-test('Word Sync declarations are optional bounded subsets of package capabilities', () => {
-  // Given a retained package description and one declared task capability.
-  const capability = 'org.example:written';
-  const description = { capabilities: [{ id: capability, label: 'Written' }],
+test('Word Sync declarations are optional bounded subsets of package abilities', () => {
+  // Given a retained package description and one declared task ability.
+  const ability = 'org.example:written';
+  const description = { abilities: [{ id: ability, label: 'Written', kind: 'word', end: 'written' }],
     kinds: [{ id: 'org.example:entry', label: 'Entry', color: null, attribution: 'Fixture' }],
     scopes: [], levels: [] };
   // When old or newly declared metadata crosses the same bounded wire owner.
   assert.equal(isCollectionDescription(description), true);
-  assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities: [capability] }), true);
-  // Then new declarations cannot invent capability authority or exceed their work bound.
-  for (const wordSyncCapabilities of [[capability, capability], ['foreign:written'], 'written',
-    Array.from({ length: 33 }, () => capability)])
-    assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities }), false);
+  assert.equal(isCollectionDescription({ ...description, wordSyncAbilities: [ability] }), true);
+  // Then new declarations cannot invent ability authority or exceed their work bound.
+  for (const wordSyncAbilities of [[ability, ability], ['foreign:written'], 'written',
+    Array.from({ length: 33 }, () => ability)])
+    assert.equal(isCollectionDescription({ ...description, wordSyncAbilities }), false);
 });
 
 test('frozen selection lifetime pins are native booleans rather than renderer guesses', () => {
@@ -225,7 +225,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
     },
   });
   const prepared = client.prepareCollection(command.packageId);
-  const pending = client.prepareCollectionCatalog(prepared);
+  const pending = client.prepareItemList(prepared);
   const lost = assert.rejects(pending, /preparation receipt lost/);
   await started;
   try {
@@ -239,7 +239,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
   }
   await lost;
   // Then transport recovery resubmits the exact admitted command.
-  assert.deepEqual(await client.prepareCollectionCatalog(prepared), completed);
+  assert.deepEqual(await client.prepareItemList(prepared), completed);
   assert.equal(submissions.length, 2);
   assert.equal(submissions[0], submissions[1]);
 });
@@ -263,8 +263,8 @@ test('collection preparation rejects impossible progress and foreign receipts', 
 
 test('collection pages retain native counts and reject malformed or oversized rows', async () => {
   const item = {
-    kind: 'target',
-    target: {
+    kind: 'item',
+    item: {
       summary: { itemId: 'entry-1', title: 'word', sound: null, reading: null, summary: 'meaning', presentation: null },
       kind: 'org.example:lexeme', main: { 'org.example:meaning': 'target>meaning' }, scopes: [], levels: [],
       extensions: { 'org.future:data': { schemaVersion: 2, value: 'preserved' } },
@@ -286,7 +286,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
   // fields. Valid future namespaced data must survive the transport unchanged.
   const extended = {
     ...item,
-    target: { ...item.target, extensions: Object.fromEntries(
+    item: { ...item.item, extensions: Object.fromEntries(
       Array.from({ length: 33 }, (_, index) => [`org.future:field-${index}`, { value: index }]),
     ) },
   };
@@ -295,13 +295,13 @@ test('collection pages retain native counts and reject malformed or oversized ro
   assert.deepEqual(await client.collection(query), extendedResult);
   for (const invalid of [
     { ...page, items: Array.from({ length: 25 }, () => item) },
-    { ...page, items: [{ ...item, target: { ...item.target, summary: { itemId: 'missing-fields' } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, summary: { itemId: 'missing-fields' } } }] },
     { ...page, count: -1 },
     { ...page, count: 0 },
     { ...page, previous: 42 },
     { ...page, previous: 'x'.repeat(8193) },
-    { ...page, items: [{ ...item, target: { ...item.target, extensions: { unnamespaced: 1 } } }] },
-    { ...page, items: [{ ...item, target: { ...item.target, extensions: { 'org.future:data': 'x'.repeat(16384) } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, extensions: { unnamespaced: 1 } } }] },
+    { ...page, items: [{ ...item, item: { ...item.item, extensions: { 'org.future:data': 'x'.repeat(16384) } } }] },
   ]) {
     response = { type: 'collection', result: { state: 'ready', page: invalid } };
     await assert.rejects(client.collection(query), { code: 'protocol' });
@@ -310,7 +310,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
 
 test('language catalog metadata is optional but checked before the filter UI consumes it', async () => {
   const catalog = {
-    capabilities: [{ id: 'org.example:meaning', label: 'Meaning' }],
+    abilities: [{ id: 'org.example:meaning', label: 'Meaning', kind: 'word', end: 'meaning' }],
     kinds: [{ id: 'org.example:lexeme', label: 'Lexeme', color: null, attribution: 'Fixture' }],
     scopes: [], levels: [{
       scaleId: 'org.example:course', level: 'stage-42', label: 'Stage 42', rank: 42, attribution: 'Fixture',

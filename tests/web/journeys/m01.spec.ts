@@ -22,7 +22,7 @@ Our house is near the river.
 `;
 
 // PLAN M01 Review: open content, play/pause/seek, inspect several occurrences, change one
-// capability claim, confirm relevant annotations agree, close/reopen and return to the same
+// ability claim, confirm relevant annotations agree, close/reopen and return to the same
 // source; a failed/missing file or package keeps existing state.
 test('M01 Watch to Inspector to Knowledge with exact resume and recoverable failures @watch @inspector @knowledge @home @settings @corpus', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
@@ -63,7 +63,7 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(4);
     await page.screenshot({ path: info.outputPath('m01-seeked.png') });
 
-    // Inspect an occurrence, then claim one capability and check the other occurrence agrees.
+    // Inspect an occurrence, then claim one ability and check the other occurrence agrees.
     const children = subtitlesWindow.getByRole('button', { name: /^children: / });
     const before = await children.first().getAttribute('aria-label');
     await children.first().click();

@@ -1,6 +1,6 @@
 //! What lists of German words can be about.
 use crate::{links, texts::Texts};
-use mlearn_core::{Capability, CollectionDescription, LinguisticLabel};
+use mlearn_core::{CollectionDescription, LinguisticLabel};
 
 /// The package itself, which the app wants in front of every name that a list uses.
 pub const PACKAGE: &str = "org.mlearn.german";
@@ -38,14 +38,8 @@ pub fn description(texts: &Texts) -> Result<CollectionDescription, String> {
         label(kind_id(kind), name, source)
     });
     Ok(CollectionDescription {
-        word_sync_capabilities: Some(["meaning", "spelling"].map(links::ability_id).into()),
-        capabilities: links::abilities(texts)?
-            .into_iter()
-            .map(|ability| Capability {
-                id: ability.id,
-                label: ability.label,
-            })
-            .collect(),
+        word_sync_abilities: Some(["meaning", "spelling"].map(links::ability_id).into()),
+        abilities: links::abilities(texts)?,
         kinds: kinds.into(),
         scopes: vec![label(dictionary_id(), "fact.pack", "source.wiktionary")],
         levels: Vec::new(),

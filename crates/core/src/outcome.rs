@@ -50,12 +50,12 @@ record!(OutcomeGroup {
     member: OutcomeMember
 });
 
-// One conjunct of the outcome: every listed group under one capability.
+// One conjunct of the outcome: every listed group under one ability.
 record!(OutcomeRequirement {
     id: String,
     label: String,
     groups: Vec<String>,
-    capability: String
+    ability: String
 });
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -80,7 +80,7 @@ record!(AssessmentSection {
     id: String,
     label: String,
     group: String,
-    capability: String,
+    ability: String,
     items: u32,
     /// A pass mark only where the source defines one; absent means none exists.
     minimum_correct: Option<u32>
@@ -134,7 +134,7 @@ impl OutcomeDefinition {
         {
             return invalid("definition");
         }
-        let capabilities: BTreeSet<_> = catalog.capabilities.iter().map(|c| &c.id).collect();
+        let abilities: BTreeSet<_> = catalog.abilities.iter().map(|c| &c.id).collect();
         let mut groups = BTreeSet::new();
         for group in &self.groups {
             let member = match &group.member {
@@ -152,7 +152,7 @@ impl OutcomeDefinition {
                 || !text(&requirement.label, 256)
                 || requirement.groups.is_empty()
                 || requirement.groups.iter().any(|id| !groups.contains(id))
-                || !capabilities.contains(&requirement.capability)
+                || !abilities.contains(&requirement.ability)
                 || !ids.insert(&requirement.id)
             {
                 return invalid("requirement");
@@ -173,7 +173,7 @@ impl OutcomeDefinition {
                     !qualified(&section.id)
                         || !text(&section.label, 256)
                         || !groups.contains(&section.group)
-                        || !capabilities.contains(&section.capability)
+                        || !abilities.contains(&section.ability)
                         || !(1..=64).contains(&section.items)
                         || section.minimum_correct.is_some_and(|m| m == 0 || m > section.items)
                         || !sections.insert(&section.id)
@@ -194,12 +194,17 @@ impl OutcomeDefinition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Capability;
+    use crate::package::Ability;
 
     fn catalog() -> CollectionDescription {
         CollectionDescription {
-            capabilities: vec![Capability { id: "p:read".into(), label: "Reading".into() }],
-            word_sync_capabilities: None,
+            abilities: vec![Ability {
+                id: "p:read".into(),
+                label: "Reading".into(),
+                kind: "read".into(),
+                end: crate::history::End::parse("sense").unwrap(),
+            }],
+            word_sync_abilities: None,
             kinds: vec![],
             scopes: vec![],
             levels: vec![],
@@ -217,13 +222,13 @@ mod tests {
                 OutcomeGroup { id: "p:a".into(), label: "A".into(), member: OutcomeMember::Level { scale_id: "p:scale".into(), level: "1".into() } },
                 OutcomeGroup { id: "p:b".into(), label: "B".into(), member: OutcomeMember::Unsupplied { reason: "No items".into() } },
             ],
-            requirements: vec![OutcomeRequirement { id: "p:r".into(), label: "R".into(), groups: vec!["p:a".into()], capability: "p:read".into() }],
+            requirements: vec![OutcomeRequirement { id: "p:r".into(), label: "R".into(), groups: vec!["p:a".into()], ability: "p:read".into() }],
             assessments: vec![AssessmentBlueprint {
                 id: "p:check".into(), label: "Check".into(), time_limit_seconds: Some(300),
                 grading: AssessmentGrading::SelfGraded, feedback: AssessmentFeedback::AnswerAfterEachResponse,
                 choice: Some(AssessmentChoice { options: 4 }),
                 attribution: "Derived".into(),
-                sections: vec![AssessmentSection { id: "p:s".into(), label: "S".into(), group: "p:a".into(), capability: "p:read".into(), items: 10, minimum_correct: None }],
+                sections: vec![AssessmentSection { id: "p:s".into(), label: "S".into(), group: "p:a".into(), ability: "p:read".into(), items: 10, minimum_correct: None }],
             }],
             limitations: "Not official".into(),
         }
@@ -235,9 +240,9 @@ mod tests {
         let mut foreign = outcome();
         foreign.requirements[0].groups = vec!["p:missing".into()];
         assert!(foreign.validate("p", &catalog()).is_err());
-        let mut capability = outcome();
-        capability.assessments[0].sections[0].capability = "p:listen".into();
-        assert!(capability.validate("p", &catalog()).is_err());
+        let mut ability = outcome();
+        ability.assessments[0].sections[0].ability = "p:listen".into();
+        assert!(ability.validate("p", &catalog()).is_err());
         let mut pass_mark = outcome();
         pass_mark.assessments[0].sections[0].minimum_correct = Some(11);
         assert!(pass_mark.validate("p", &catalog()).is_err());

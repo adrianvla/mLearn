@@ -576,9 +576,9 @@ pub(super) fn standing(
 /// expression over it. The arguments are SQL identifiers or placeholders, never text of a request.
 fn listed(field: &str, package: &str, target: &str, ability: &str) -> String {
     format!(
-        "(SELECT {field} FROM collection_capabilities main JOIN state s ON s.link=
+        "(SELECT {field} FROM listed_abilities main JOIN state s ON s.link=
             coalesce((SELECT other FROM alias WHERE kind='link' AND one=main.link),main.link)
-          WHERE main.package_id={package} AND main.item_id={target} AND main.capability={ability})"
+          WHERE main.package_id={package} AND main.item_id={target} AND main.ability={ability})"
     )
 }
 

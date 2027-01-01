@@ -43,7 +43,7 @@ fn check(
             id: id(&format!("{name}-section")),
             label: format!("Section {name}"),
             group: id(group),
-            capability: id("meaning"),
+            ability: id("meaning"),
             items: 3,
             minimum_correct,
         }],
@@ -64,11 +64,8 @@ fn catalog(store: &mut ProfileStore) {
         attribution: "Fixture".into(),
     };
     let description = CollectionDescription {
-        word_sync_capabilities: Some(vec![id("meaning")]),
-        capabilities: vec![Capability {
-            id: id("meaning"),
-            label: "Meaning".into(),
-        }],
+        word_sync_abilities: Some(vec![id("meaning")]),
+        abilities: vec![support::ability(&id("meaning"), "meaning", "Meaning")],
         kinds: vec![label("lexeme")],
         scopes: vec![],
         levels: ["1", "2"]
@@ -101,13 +98,13 @@ fn catalog(store: &mut ProfileStore) {
                     id: id("recognize"),
                     label: "Recognize".into(),
                     groups: vec![id("one"), id("two"), id("unsupplied")],
-                    capability: id("meaning"),
+                    ability: id("meaning"),
                 },
                 OutcomeRequirement {
                     id: id("recognize-two"),
                     label: "Recognize two".into(),
                     groups: vec![id("two")],
-                    capability: id("meaning"),
+                    ability: id("meaning"),
                 },
             ],
             assessments: vec![
@@ -122,10 +119,10 @@ fn catalog(store: &mut ProfileStore) {
         }]),
     };
     store
-        .begin_collection_catalog(PACKAGE, REVISION, &description, 20)
+        .begin_item_list(PACKAGE, REVISION, &description, 20)
         .unwrap();
     let items = (0..20_u32)
-        .map(|index| CollectionTarget {
+        .map(|index| ListedItem {
             unasked: vec![],
             summary: ItemSummary {
                 item_id: format!("entry-{index:03}"),
@@ -150,12 +147,12 @@ fn catalog(store: &mut ProfileStore) {
         })
         .collect();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             REVISION,
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items,
                 next: None,

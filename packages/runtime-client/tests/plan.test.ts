@@ -14,7 +14,7 @@ function coverage(): ScopeCoverage {
       { group: 'package:b', label: 'B', availability: { state: 'unavailable', reason: { kind: 'unsupplied', reason: 'No items' } }, items: 0, shared: 0 },
     ],
     distinctItems: 12, overlappingItems: 4,
-    requirements: [{ requirement: 'package:r', label: 'R', capability: 'package:meaning', unavailableGroups: ['package:b'],
+    requirements: [{ requirement: 'package:r', label: 'R', ability: 'package:meaning', unavailableGroups: ['package:b'],
       counts: { known: 1, inferredKnown: 1, inferredUnknown: 1, unknown: 0, untracked: 9 } }],
     assessments: [{ assessment: 'package:check', label: 'Check', timeLimitSeconds: 300, grading: 'self_graded', checkedOptions: 4, items: 10, unavailable: null }],
     limits: [{ kind: 'not_official', provenance: 'community_list' }, { kind: 'unavailable_group', group: 'package:b', label: 'B' }],
@@ -36,7 +36,7 @@ test('coverage rejects an unavailable group that claims members and more overlap
 
 test('an assessment draw stays in one package revision without repeating an item', () => {
   const item = (itemId: string, packageRevision = 'revision') =>
-    ({ packageId: 'package', packageRevision, itemId, capabilities: ['package:meaning'], source: null });
+    ({ packageId: 'package', packageRevision, itemId, abilities: ['package:meaning'], source: null });
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [] }], 'package'), true);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [] }, { section: 't', items: [item('a')], choices: [] }], 'package'), false);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b', 'other')], choices: [] }], 'package'), false);

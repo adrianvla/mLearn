@@ -60,7 +60,7 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
     for requirement in &outcome.requirements {
         let mut values = vec![
             Value::Text(goal.package_id.clone()),
-            Value::Text(requirement.capability.clone()),
+            Value::Text(requirement.ability.clone()),
         ];
         let groups = outcome.groups.iter().filter(|group| {
             goal.groups.contains(&group.id) && requirement.groups.contains(&group.id)
@@ -72,8 +72,8 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
             continue;
         }
         let mut statement = db.prepare(&format!(
-            "SELECT o.item_id,o.link FROM collection_capabilities o
-             WHERE o.package_id=?1 AND o.capability=?2 AND o.asked=1
+            "SELECT o.item_id,o.link FROM listed_abilities o
+             WHERE o.package_id=?1 AND o.ability=?2 AND o.asked=1
                AND o.item_id IN ({}) AND NOT {EXCLUDED}",
             members.join(" UNION ")
         ))?;
@@ -95,7 +95,7 @@ const ANSWERED: &str = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
 /// The items without a card that may be asked, because they were answered or are unknown.
 fn without_card() -> String {
     format!(
-        "FROM state s JOIN collection_capabilities o ON o.link=s.link
+        "FROM state s JOIN listed_abilities o ON o.link=s.link
          WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
            AND NOT EXISTS(SELECT 1 FROM materials m
                 WHERE m.package_id=o.package_id AND m.item_id=o.item_id)"
@@ -154,7 +154,7 @@ impl ProfileStore {
              WHERE o.item_id IS NOT NULL AND {ANSWERED}
              UNION
              SELECT o.package_id,o.item_id FROM state s
-             JOIN collection_capabilities o ON o.link=s.link
+             JOIN listed_abilities o ON o.link=s.link
              WHERE s.answer IS NOT NULL OR s.said IS NOT NULL
              ORDER BY 1,2"
         ))?;

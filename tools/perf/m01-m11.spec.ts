@@ -58,7 +58,7 @@ test('perf: cue annotation and Knowledge filter', async ({ page, nativeCore }) =
     await search.fill(query);
     const started = Date.now();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId(/^knowledge-target-/).first()).toContainText(new RegExp(query, 'i'), { timeout: 30_000 });
+    await expect(page.getByTestId(/^knowledge-item-/).first()).toContainText(new RegExp(query, 'i'), { timeout: 30_000 });
     filters.push(Date.now() - started);
   }
   results.knowledgeFilterMs = stats(filters);

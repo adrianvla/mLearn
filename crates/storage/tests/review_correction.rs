@@ -64,7 +64,7 @@ fn undo_and_correction_keep_the_next_card() {
 
 #[test]
 fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
-    // Given an ordinary revealed retrieval with one unresolved capability.
+    // Given an ordinary revealed retrieval with one unresolved ability.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let item = admission(&mut store, "one");

@@ -171,7 +171,7 @@ test('source practice includes unsaved eligible targets at native cue positions 
     },
     async cuePosition(...args) { positions.push(args); return 900; },
     async sourcePractice(packageId, packageRevision, items) {
-      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+      return items.map(item => ({ ...item, packageId, packageRevision, abilities: [`${packageId}:meaning`] }));
     },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
   };
@@ -201,7 +201,7 @@ test('source practice preserves the Reader image selection and original region p
       item, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
     async sourcePractice(packageId, packageRevision, items) {
-      return items.map(item => ({ ...item, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
+      return items.map(item => ({ ...item, packageId, packageRevision, abilities: [`${packageId}:meaning`] }));
     },
     async cuePosition() { throw new Error('An image must not resolve a video cue.'); },
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
@@ -256,7 +256,7 @@ test('shared source practice retries the original admission after an uncertain r
               const request = JSON.parse(raw);
               return JSON.stringify({ type: 'source_practice', items: request.items.map(item => ({
                 ...item, packageId: request.packageId, packageRevision: request.packageRevision,
-                capabilities: [request.packageId + ':meaning']
+                abilities: [request.packageId + ':meaning']
               })) });
             },
             cancel: async () => {},

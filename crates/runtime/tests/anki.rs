@@ -1235,7 +1235,7 @@ fn mark(profile: &Path) -> i64 {
 }
 
 fn progress(runtime: &RuntimeExecutor) -> Value {
-    let query = json!({"scope": null, "capability": null, "after": null});
+    let query = json!({"scope": null, "ability": null, "after": null});
     let found = reply(runtime, &json!({"type": "progress", "query": query}));
     assert_eq!(found["type"], "progress", "{found}");
     found["page"].clone()
@@ -1710,7 +1710,7 @@ fn stub(described: &Value) -> BundledPlugin {
     // The name of the call begins at byte 15 of what it is given.
     let code = wat::parse_str(format!(
         r#"(module (memory (export "memory") 32) {data}
-        (func (export "mlearn_abi_version") (result i32) i32.const 3)
+        (func (export "mlearn_abi_version") (result i32) i32.const 4)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
@@ -1730,7 +1730,7 @@ fn stub(described: &Value) -> BundledPlugin {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(&code))
     };
-    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 3,
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 4,
         "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});

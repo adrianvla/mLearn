@@ -437,7 +437,7 @@ mod tests {
         assert!(validate_lexicon_metadata(&incompatible).is_err());
     }
     #[test]
-    fn publisher_creation_metadata_is_browsable_without_lexical_learning_capabilities() {
+    fn publisher_creation_metadata_is_browsable_without_lexical_learning_abilities() {
         // Given the publisher's source-metadata identity, not a learner vocabulary item.
         let target = "jmdict:9999999";
         let source = json!({
