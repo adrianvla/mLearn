@@ -647,6 +647,7 @@ export interface Texts {
   readonly 'failure.noLanguage': Record<never, never>;
   readonly 'failure.noPermission': Record<never, never>;
   readonly 'failure.noSpace': Record<never, never>;
+  readonly 'failure.noWords': Record<never, never>;
   readonly 'failure.number': { readonly number: Values['number'] };
   readonly 'failure.openFileAgain': Record<never, never>;
   readonly 'failure.otherLanguage': { readonly language: Values['text'] };
@@ -1107,7 +1108,6 @@ export interface Texts {
   readonly 'ocr.testOne': Record<never, never>;
   readonly 'ocr.testResult': { readonly regions: Values['numeral']; readonly time: Values['numeral'] };
   readonly 'ocr.title': Record<never, never>;
-  readonly 'ocr.unusable': Record<never, never>;
   readonly 'ocr.update': Record<never, never>;
   readonly 'ocr.updateAvailable': Record<never, never>;
   readonly 'ownQuestions.answer': Record<never, never>;

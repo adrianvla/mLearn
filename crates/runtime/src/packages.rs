@@ -100,9 +100,10 @@ impl InstallOwner {
                         })))
                     }
                     PackageInstallPhase::Cancelled => Err(Failure::Cancelled),
-                    PackageInstallPhase::Failed => Err(Failure::Operation(
-                        record.status.message.clone().unwrap_or_default(),
-                    )),
+                    PackageInstallPhase::Failed => Err(match record.status.failure.clone() {
+                        Some(failure) => failure.into(),
+                        None => Failure::Operation("A failed installation without a reason".into()),
+                    }),
                     PackageInstallPhase::Downloading | PackageInstallPhase::Validating => {
                         Err(Failure::Busy)
                     }
@@ -122,7 +123,7 @@ impl InstallOwner {
                         phase: PackageInstallPhase::Downloading,
                         downloaded_bytes: 0,
                         total_bytes: None,
-                        message: None,
+                        failure: None,
                     },
                     active: true,
                     package: None,
@@ -257,12 +258,13 @@ impl InstallTransfer {
                 } else {
                     PackageInstallPhase::Failed
                 };
-                record.status.message = Some(error.to_string().chars().take(2048).collect());
+                let failure = crate::execution::told(&error);
+                record.status.failure = Some(failure.clone());
                 record.active = false;
                 if cancelled {
                     Err(Failure::Cancelled)
                 } else {
-                    Err(error)
+                    Err(failure.into())
                 }
             }
         }
@@ -278,8 +280,10 @@ impl Drop for InstallTransfer {
             } else {
                 PackageInstallPhase::Failed
             };
-            record.status.message =
-                Some("Package installation interrupted before activation".into());
+            record.status.failure = Some(crate::log::logged(
+                "operation",
+                "Package installation interrupted before activation",
+            ));
         }
     }
 }

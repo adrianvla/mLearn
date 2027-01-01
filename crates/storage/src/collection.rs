@@ -419,7 +419,7 @@ fn read_collection_page(
         None => match query.list {
             CollectionList::Knowledge => {
                 return Ok(CollectionResult::Unavailable {
-                    message: "This package has no prepared collection catalog".into(),
+                    failure: Failure::NO_WORDS,
                 });
             }
             CollectionList::Material => (

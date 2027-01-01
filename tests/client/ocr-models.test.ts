@@ -9,11 +9,11 @@ import { createOcrModelsHost } from '../../apps/client/src/host/ocrModels';
 // windows-native-ocr/test-results/native-ocr/desktop-ocr-results.json:modelTest.
 const nativeModelTest: unknown = JSON.parse(readFileSync(new URL('../fixtures/ocr/native-model-test.json', import.meta.url), 'utf8'));
 const phase = { command: { commandId: 'native-install', packageId: 'profile' }, phase: 'downloading',
-    downloadedBytes: 800_000_000, totalBytes: 1_328_861_776, message: null };
+    downloadedBytes: 800_000_000, totalBytes: 1_328_861_776, failure: null };
 const row = { profile: { id: 'profile', label: 'Native detector and recognizer', target: 'macos-aarch64',
     runtime: { path: 'runtime.tar.gz', byteLength: 875_274_349 },
     models: { path: 'models.tar.gz', byteLength: 453_587_427 } },
-    profileRevision: 'a'.repeat(64), installed: true, installedRevision: 'a'.repeat(64), reason: null };
+    profileRevision: 'a'.repeat(64), installed: true, installedRevision: 'a'.repeat(64) };
 const inventory = { models: [row], catalogReason: null,
     installation: { type: 'package_install_status', status: phase } };
 
@@ -29,7 +29,7 @@ test('native OCR inventory projects bounded metadata and large native transfers 
     const result = await host.list();
     assert.deepEqual(result.items, [{ id: 'profile', label: row.profile.label, target: row.profile.target,
         revision: row.profileRevision, installedRevision: row.installedRevision, installed: true,
-        reason: null, bytes: 1_328_861_776 }]);
+        bytes: 1_328_861_776 }]);
     assert.deepEqual(await host.status(), phase);
     assert.equal(isPackageInstallStatus(phase), false);
     assert.equal(isPackageInstallStatus(phase, 4 * 1024 ** 3), true);

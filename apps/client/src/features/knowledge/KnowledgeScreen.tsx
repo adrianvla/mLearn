@@ -23,7 +23,7 @@ import {
 import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { divider, surface } from '@mlearn/ui/surface';
 import { text, type Phrase } from '@mlearn/texts';
 import { ProgressView } from './ProgressView';
@@ -186,7 +186,7 @@ export function KnowledgeScreen() {
     const scope = owner.current;
     const command = host.client.prepareCollection(packageId);
     preparing.current = command;
-    setPreparation({ command, phase: 'preparing', processed: 0, total: null, message: null });
+    setPreparation({ command, phase: 'preparing', processed: 0, total: null, failure: null });
     setError(null);
     try {
       const status = await host.client.prepareItemList(command);
@@ -312,7 +312,7 @@ export function KnowledgeScreen() {
   const preparationNotice = <>
     {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
       {description?.catalog ? <Text>{text('knowledge.needsWords')}</Text>
-        : description ? <FailureNotice message={text('knowledge.unavailable')} detail={currentResult.message} /> : null}
+        : description ? <FailureNotice {...explained(currentResult.failure, text('knowledge.unavailable'))} /> : null}
       {description?.catalog ? <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId}
         onPress={() => void prepare()} /></Row> : null}
     </View> : null}
@@ -324,8 +324,7 @@ export function KnowledgeScreen() {
       <Text accessibilityLiveRegion="polite">{preparation.total === null
         ? text('knowledge.preparation', { phase: preparationLabel[preparation.phase], done: preparation.processed })
         : text('knowledge.preparationOf', { phase: preparationLabel[preparation.phase], done: preparation.processed, all: preparation.total })}</Text>
-      {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly')}
-        detail={preparation.message} /> : null}
+      {preparation.failure ? <FailureNotice {...explained(preparation.failure, preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly'))} /> : null}
       {activePreparation ? <Row>
         <Button label={text('knowledge.cancelPreparation')} variant="quiet" onPress={() => void cancelPreparation()} />
       </Row> : null}

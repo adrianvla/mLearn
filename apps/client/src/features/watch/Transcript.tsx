@@ -13,7 +13,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, isFinal, type Failure } from '../failure';
+import { explained, failure, isFinal, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { InspectedWord } from '../inspector';
 import { around, reads, type Help } from '../meeting';
@@ -216,7 +216,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {dictionaryError && !sourceError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
       {isFinal(dictionaryError) ? null : <Button label={text('action.retry')} accessibilityLabel={text('transcript.retryEntries')} size="compact" onPress={() => { onRetry(); meanings.retry(); }} />}</FailureNotice> : null}
     {dictionaryItems.map(item => item.state === 'unavailable'
-      ? <Text key={item.itemId} variant="caption">{failure(new RuntimeError(item.failure), text('reader.entriesLost')).message}</Text> : null)}
+      ? <Text key={item.itemId} variant="caption">{explained(item.failure, text('reader.entriesLost')).message}</Text> : null)}
   </>;
   const vocabularyControls = <>
     <Row>

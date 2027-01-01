@@ -140,7 +140,7 @@ impl CollectionOwner {
                         phase: CollectionPreparationPhase::Preparing,
                         processed: 0,
                         total: None,
-                        message: None,
+                        failure: None,
                     },
                 ),
                 epoch: Arc::new(AtomicU64::new(0)),
@@ -303,7 +303,7 @@ impl Transfer {
                     } else {
                         CollectionPreparationPhase::Failed
                     };
-                    status.message = Some(error.to_string().chars().take(2048).collect());
+                    status.failure = Some(crate::execution::told(&error));
                 }
             }
         }
@@ -322,7 +322,10 @@ impl Drop for Transfer {
             } else {
                 CollectionPreparationPhase::Failed
             };
-            status.message = Some("Collection preparation interrupted".into());
+            status.failure = Some(crate::log::logged(
+                "operation",
+                "Collection preparation interrupted",
+            ));
         }
     }
 }
@@ -350,14 +353,14 @@ impl Runtime {
                     result: mlearn_core::CollectionResult::Ready { .. },
                 } => {}
                 Response::Collection {
-                    result: mlearn_core::CollectionResult::Unavailable { message },
+                    result: mlearn_core::CollectionResult::Unavailable { failure },
                 } => {
-                    return Err(Failure::Operation(message));
+                    return Err(failure.into());
                 }
                 Response::Collection {
                     result: mlearn_core::CollectionResult::Preparing { .. },
                 } => {
-                    return Err(Told::NotReady.into());
+                    return Err(Told::NO_WORDS.into());
                 }
                 _ => return Err(Failure::Operation("Unexpected collection response".into())),
             }
@@ -387,7 +390,7 @@ impl Runtime {
         {
             return Ok(Response::Collection {
                 result: mlearn_core::CollectionResult::Unavailable {
-                    message: "Install the selected language package".into(),
+                    failure: Told::NO_PACKAGE,
                 },
             });
         }

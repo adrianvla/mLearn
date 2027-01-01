@@ -1902,7 +1902,9 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
                 CollectionFilter::All { filters: vec![] },
             ))
             .unwrap(),
-        CollectionResult::Unavailable { .. }
+        CollectionResult::Unavailable {
+            failure: Failure::NO_WORDS
+        }
     ));
 }
 

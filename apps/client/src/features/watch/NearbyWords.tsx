@@ -13,7 +13,7 @@ import type { InspectedWord } from '../inspector';
 import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, isFinal, type Failure } from '../failure';
+import { explained, failure, isFinal, type Failure } from '../failure';
 import { around } from '../meeting';
 import { text } from '@mlearn/texts';
 
@@ -32,7 +32,7 @@ const sameForm = (a: Candidate | undefined, b: Candidate) => JSON.stringify([a?.
 /** A bounded display history, never a second dictionary or Knowledge authority. */
 /** A word without an entry. Only what may pass invites to try again. */
 function NoEntry({ word, why, onRetry }: { readonly word: string; readonly why: Why; readonly onRetry: () => void }) {
-    const failed = failure(new RuntimeError(why), text('watch.noEntryFor', { word }));
+    const failed = explained(why, text('watch.noEntryFor', { word }));
     const never = isFinal(failed);
     return <FailureNotice message={never ? text('watch.noEntryFor', { word }) : failed.message} detail={failed.detail}>
         {never ? null : <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="secondary" onPress={onRetry} />}

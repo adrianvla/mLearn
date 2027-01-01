@@ -8,7 +8,7 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Row, Stack, SettingRow } from '@mlearn/ui/layout';
 import type { usePackageInstall } from './usePackageInstall';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { forgetLanguages } from '../linguistic';
 import { WritingScope } from '@mlearn/ui/writing';
 import { text, type Phrase } from '@mlearn/texts';
@@ -92,7 +92,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
         {active && <Progress label={text('package.progress', { package: packageName })}
           value={status.totalBytes !== null && status.totalBytes > 0
             ? status.downloadedBytes / status.totalBytes * 100 : undefined} />}
-        {failedHere && <FailureNotice message={text('package.notInstalled')} detail={status.message}>
+        {failedHere && <FailureNotice {...status.failure ? explained(status.failure, text('package.notInstalled')) : { message: text('package.notInstalled'), detail: null }}>
           <Button label={text('action.retry')} accessibilityLabel={text('package.retryInstalling', { package: packageName })} variant="secondary" disabled={!install.canStart}
             onPress={() => install.start(status.command.packageId)} />
         </FailureNotice>}
@@ -127,7 +127,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
       return <WritingScope.Provider key={item.id} value={item.writing ?? null}><SettingRow label={item.displayName ?? text('package.unnamed')} description={
           <>
           <Text variant="detail" muted>{text('package.version', { version: releaseVersion(item.version) ?? '' })}</Text>
-          {retrying && failedHere ? <FailureNotice message={text('package.notInstalled')} detail={status.message} /> : null}
+          {retrying && failedHere ? <FailureNotice {...status.failure ? explained(status.failure, text('package.notInstalled')) : { message: text('package.notInstalled'), detail: null }} /> : null}
           {retrying && !failedHere ? <Text variant="detail" accessibilityLiveRegion="polite">{phases.cancelled}</Text> : null}
           {removal?.id === item.id && removal.error ? <FailureNotice message={removal.error.message} detail={removal.error.detail}>
             <Button label={text('action.retry')} accessibilityLabel={text('package.retryRemoving', { package: item.displayName ?? text('package.oneInside') })} variant="secondary"

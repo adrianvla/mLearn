@@ -1,7 +1,10 @@
 import type { CaptureExclusion, Material, MaterialCaptureBatch, MaterialCaptureResult, MaterialContent,
   MaterialCreate, MaterialEdit, MaterialQuery, MaterialRemove, PackageItem, Request } from '@mlearn/contracts';
-import { RuntimeError } from './errors';
+import { RuntimeError, type Why } from './errors';
 import { encodedBytes, isMaterialContent, isMaterialResponse } from './materialProtocol';
+
+/** What became of one word. Where no answer came back, nobody has written anything into a log either. */
+export type CaptureResult = Exclude<MaterialCaptureResult, { state: 'failed' }> | { readonly state: 'failed'; readonly commandId: string; readonly failure: Why };
 
 export function createMaterialClient(request: (command: Request) => Promise<unknown>, commandId: () => string) {
   const malformed = () => new RuntimeError('bug', 'Malformed or mismatched Material response.');
@@ -60,14 +63,14 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
         || r.outcome.committedRevision !== command.expectedRevision + 1) throw malformed();
       return r.outcome;
     },
-    async captureMaterials(batch: MaterialCaptureBatch): Promise<MaterialCaptureResult[]> {
+    async captureMaterials(batch: MaterialCaptureBatch): Promise<CaptureResult[]> {
       if (new Set(batch.commands.map(command => command.commandId)).size !== batch.commands.length)
         throw new RuntimeError('declined', 'Capture commands must have unique identities.');
       for (const command of batch.commands) {
         content(command.content);
         if (command.content.packageId !== batch.packageId) throw new RuntimeError('declined', 'Capture language mismatch.');
       }
-      const results: MaterialCaptureResult[] = [];
+      const results: CaptureResult[] = [];
       // Every group uses the existing action queue. A lost group retains its
       // original command IDs; callers can retry failed entries, not successes.
       let offset = 0;
@@ -87,7 +90,7 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
           results.push(...r.results);
         } catch (cause) {
           if (!(cause instanceof Error)) throw cause;
-          results.push(...commands.map(command => ({ state: 'failed', commandId: command.commandId, message: cause.message } satisfies MaterialCaptureResult)));
+          results.push(...commands.map(command => ({ state: 'failed', commandId: command.commandId, failure: cause instanceof RuntimeError ? cause.failure : { kind: 'bug', number: null } } satisfies CaptureResult)));
         }
       }
       return results;

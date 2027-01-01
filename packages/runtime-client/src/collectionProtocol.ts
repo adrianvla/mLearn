@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import type { CollectionFilter, CollectionPreparationStatus, CollectionSelectionEntry, Response } from '@mlearn/contracts';
 import { encodedBytes, isMaterial } from './materialProtocol';
 import { isItemSummary, isLinkState } from './watchProtocol';
@@ -91,7 +92,7 @@ export function isCollectionSelectionEntry(value: unknown): value is CollectionS
 export function isCollectionPreparationStatus(value: unknown): value is CollectionPreparationStatus {
   if (!object(value) || !object(value.command) || !text(value.command.commandId, 128)
     || !text(value.command.packageId, 128) || !uint(value.processed, 1000000)
-    || !(value.message === null || text(value.message, 2048))) return false;
+    || !(value.failure === null || isFailure(value.failure))) return false;
   if (value.total === null) {
     if (value.processed !== 0) return false;
   } else if (!uint(value.total, 1000000) || value.processed > value.total) return false;
@@ -125,7 +126,7 @@ export function isCollectionResponse(value: unknown): value is Response {
       if (!object(value.result)) return false;
       const result = value.result;
       switch (result.state) {
-        case 'unavailable': return text(result.message, 2048);
+        case 'unavailable': return isFailure(result.failure);
         case 'preparing':
           return uint(result.processed, 1000000) && uint(result.total, 1000000)
             && result.processed <= result.total;

@@ -83,7 +83,7 @@ pub(super) enum GuestOutput {
     Validation(mlearn_core::package::CheckResult),
     Review(Box<crate::review::ReviewReady>),
     Learner(Box<Response>),
-    Capture(Vec<Result<(), String>>),
+    Capture(Vec<Result<(), mlearn_core::Failure>>),
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
     Description(Arc<mlearn_core::package::Description>),

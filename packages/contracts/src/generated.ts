@@ -354,7 +354,7 @@ export type Thing = "saved" | "preview" | "file" | "package" | "word" | "watch_p
 
 export type SourcePart = "original" | "subtitles";
 
-export type Setup = "voice" | "anki_target" | "anki_notes" | "language" | "clips";
+export type Setup = "voice" | "anki_target" | "anki_notes" | "language" | "clips" | "words";
 
 export type Service = "provider" | "anki" | "watch_together" | "voice";
 
@@ -792,7 +792,7 @@ export type CaptureExclusion = { commandId: string, item: PackageItem, excluded:
 
 export type MaterialCaptureBatch = { packageId: string, commands: Array<MaterialCreate>, };
 
-export type MaterialCaptureResult = { "state": "saved", commandId: string, materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "duplicate", commandId: string, materialIds: Array<MaterialId>, } | { "state": "failed", commandId: string, message: string, };
+export type MaterialCaptureResult = { "state": "saved", commandId: string, materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "duplicate", commandId: string, materialIds: Array<MaterialId>, } | { "state": "failed", commandId: string, failure: Failure, };
 
 export type ReadingSpan = { start: number, end: number, text: string, attribution: string, base?: string, };
 
@@ -1141,13 +1141,17 @@ previous: string | null,
  */
 packageRevision: string | null, knowledgeRevision: number, materialRevision: number, };
 
-export type CollectionResult = { "state": "ready", page: CollectionPage, } | { "state": "preparing", processed: number, total: number, } | { "state": "unavailable", message: string, };
+export type CollectionResult = { "state": "ready", page: CollectionPage, } | { "state": "preparing", processed: number, total: number, } | { "state": "unavailable", failure: Failure, };
 
 export type CollectionPreparationCommand = { commandId: string, packageId: string, };
 
 export type CollectionPreparationPhase = "preparing" | "cancelling" | "succeeded" | "cancelled" | "failed";
 
-export type CollectionPreparationStatus = { command: CollectionPreparationCommand, phase: CollectionPreparationPhase, processed: number, total: number | null, message: string | null, };
+export type CollectionPreparationStatus = { command: CollectionPreparationCommand, phase: CollectionPreparationPhase, processed: number, total: number | null,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
 export type CollectionSelectionId = string;
 
@@ -1456,13 +1460,17 @@ export type PackageSummary = { id: string, displayName?: string | null,
  */
 writing?: WritingTag, version: string, capabilities: Array<string>, };
 
-export type PackageIssue = { packageId: string, message: string, };
+export type PackageIssue = { packageId: string, failure: Failure, };
 
 export type PackageInstallCommand = { packageId: string, commandId: string, };
 
 export type PackageInstallPhase = "downloading" | "validating" | "succeeded" | "failed" | "cancelled";
 
-export type PackageInstallStatus = { command: PackageInstallCommand, phase: PackageInstallPhase, downloadedBytes: number, totalBytes: number | null, message: string | null, };
+export type PackageInstallStatus = { command: PackageInstallCommand, phase: PackageInstallPhase, downloadedBytes: number, totalBytes: number | null,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
 export type Topic = "answers" | "anki_notes" | "word_list" | "devices" | "files" | "recognition_models" | "package_install" | "watch_together";
 

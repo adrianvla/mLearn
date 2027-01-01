@@ -2,8 +2,8 @@ import { text, type Phrase, type Said } from '@mlearn/texts';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AnalyzedToken, CaptureExclusion, MaterialContent, MaterialCreate, MaterialCaptureResult, MaterialEligibility } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import type { AnalyzedToken, CaptureExclusion, MaterialContent, MaterialCreate, MaterialEligibility } from '@mlearn/contracts';
+import type { CaptureResult, RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Panel, Row } from '@mlearn/ui/layout';
@@ -14,7 +14,7 @@ import { LanguageScope, LinguisticWord, Pronunciation, meaningLine } from '../li
 import { around, reads, type Help } from '../meeting';
 import { samePlace, type SavedPlace } from './SavedPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { surface } from '@mlearn/ui/surface';
 
 export type CaptureCandidate = {
@@ -31,7 +31,7 @@ export type CaptureCandidate = {
 /** The help a tile of this list gives about its word. */
 export const tileHelp = ({ headword, presentation, content }: CaptureCandidate): Help =>
   around({ sound: reads(headword ?? { presentation }), meaning: !!content.meaning });
-type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
+type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: CaptureResult };
 
 /** Names a duplicate choice by its saved context, shortened, numbered when contexts alone cannot tell choices apart. */
 function existingChoice(phrase: string, ids: readonly string[], index: number, contexts: ReadonlyMap<string, string>): Phrase {
@@ -305,10 +305,10 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         {!actions && result?.state === 'saved' ? <Text accessibilityLiveRegion="polite" testID="capture-receipt">
           {result.reused ? text('capture.savedEarlier') : text('capture.saved')}</Text> : null}
         {item && (!result || result.state === 'failed') ? actions ? result?.state === 'failed' || error
-          ? <FailureNotice message={text('capture.wordNotSaved')} detail={result?.state === 'failed' ? result.message : error?.detail ?? null}>
+          ? <FailureNotice {...result?.state === 'failed' ? explained(result.failure, text('capture.wordNotSaved')) : { message: text('capture.wordNotSaved'), detail: error?.detail ?? null }}>
             <Button label={text('action.retry')} accessibilityLabel={text('capture.retryWord', { word: candidate.content.phrase })} variant={primary} size="compact"
               disabled={disabled || pending} onPress={() => void capture([item])} /></FailureNotice> : null
-          : <>{result?.state === 'failed' ? <FailureNotice message={text('capture.wordNotSaved')} detail={result.message} /> : null}
+          : <>{result?.state === 'failed' ? <FailureNotice {...explained(result.failure, text('capture.wordNotSaved'))} /> : null}
           <Button label={text('capture.retryWord', { word: candidate.content.phrase })} variant={primary} disabled={disabled || pending} onPress={() => void capture([item])} /></> : null}
         {result?.state === 'duplicate' ? <View style={styles.choice}>
           <Text>{text('capture.chooseExisting')}</Text>

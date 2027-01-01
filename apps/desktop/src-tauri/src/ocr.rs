@@ -863,6 +863,7 @@ pub(crate) async fn ocr_models(
     tauri::async_runtime::spawn_blocking(move || {
         let (_permit, _guard) = (permit, guard);
         let (inventory, reason) = models.inventory()?;
+        let reason = reason.map(|sentence| mlearn_runtime::logged("models", &sentence));
         Ok(json!({"models":inventory,"catalogReason":reason,"installation":models.status()?}))
     })
     .await

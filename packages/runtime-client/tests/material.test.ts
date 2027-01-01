@@ -192,7 +192,7 @@ test('bulk capture packs bounded groups and retries only failed command identiti
     assert.ok(value.batch && typeof value.batch === 'object' && 'commands' in value.batch && Array.isArray(value.batch.commands));
     const results = value.batch.commands.map((command: unknown) => {
       assert.ok(command && typeof command === 'object' && 'commandId' in command && typeof command.commandId === 'string');
-      if (lost) { lost = false; return { state: 'failed', commandId: command.commandId, message: 'Receipt lost' }; }
+      if (lost) { lost = false; return { state: 'failed', commandId: command.commandId, failure: { kind: 'bug', number: 3 } }; }
       return { state: 'saved', commandId: command.commandId, materialId: `material-${command.commandId}`, committedRevision: 1, reused: false };
     });
     return JSON.stringify({ type: 'material_captured', results });

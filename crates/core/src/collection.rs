@@ -1,7 +1,7 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
+    Failure, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
     history::{KnowledgeState, LinkEnd},
     package::Ability,
 };
@@ -300,7 +300,7 @@ pub struct AssignmentBadge {
 pub enum CollectionResult {
     Ready { page: CollectionPage },
     Preparing { processed: u32, total: u32 },
-    Unavailable { message: String },
+    Unavailable { failure: Failure },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -330,7 +330,8 @@ pub struct CollectionPreparationStatus {
     pub phase: CollectionPreparationPhase,
     pub processed: u32,
     pub total: Option<u32>,
-    pub message: Option<String>,
+    /// Why it did not get to its end.
+    pub failure: Option<Failure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -50,7 +50,7 @@ function bundlePlanScreen() {
                   planGoals: async () => [goal],
                   describeLanguage: async () => ({ catalog: { outcomes: [{ id: 'outcome-1', label: 'Outcome', attribution: null,
                     groups: [{ id: 'group-1', label: 'Group one' }] }] } }),
-                  collection: async () => ({ state: 'unavailable', message: 'Not prepared' }),
+                  collection: async () => ({ state: 'unavailable', failure: { kind: 'needs_setup', what: 'words' } }),
                   savePlanGoal: async value => {
                     window.saves.push(value);
                     if (window.failNextSave) { window.failNextSave = false; throw new RuntimeError('declined', 'Plan goal deadline is invalid'); }

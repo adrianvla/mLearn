@@ -126,7 +126,7 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
       const results = value.results as { state: string; commandId: string }[];
       const last = results[results.length - 1];
       failedOne = last.commandId;
-      results[results.length - 1] = { state: 'failed', commandId: last.commandId, message: 'Capture was interrupted' } as never;
+      results[results.length - 1] = { state: 'failed', commandId: last.commandId, failure: { kind: 'bug', number: 5 } } as never;
       await route.fulfill({ response, json: { ...envelope, value: JSON.stringify(value) } });
     });
     await page.getByRole('button', { name: 'Save all for review', exact: true }).click();

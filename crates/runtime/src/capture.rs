@@ -16,7 +16,7 @@ pub(super) enum CaptureDelivery {
 pub(super) enum CaptureAdmission {
     Ready,
     Replayed(MaterialWriteResult),
-    Rejected(String),
+    Rejected(mlearn_core::Failure),
 }
 
 pub(super) struct CaptureInput {
@@ -69,15 +69,12 @@ impl Runtime {
                     }
                     if command.content.item_id.is_some() {
                         let package = self.installed.get(&batch.package_id).ok_or_else(|| {
-                            Failure::Operation("Language package unavailable".into())
+                            Failure::from(mlearn_core::Failure::NO_PACKAGE)
                         })?;
                         if let Some(revision) = &command.content.package_revision
                             && package.revision()? != *revision
                         {
-                            return Err(Failure::Operation(
-                                "Language package changed; inspect the item before capturing"
-                                    .into(),
-                            ));
+                            return Err(mlearn_core::Failure::PACKAGE_CHANGED.into());
                         }
                     }
                     Ok(CaptureAdmission::Ready)
@@ -85,7 +82,7 @@ impl Runtime {
                 CaptureInput {
                     command,
                     admission: checked
-                        .unwrap_or_else(|e| CaptureAdmission::Rejected(e.to_string())),
+                        .unwrap_or_else(|e| CaptureAdmission::Rejected(crate::execution::told(&e))),
                 }
             })
             .collect::<Vec<_>>();
@@ -110,7 +107,7 @@ impl Runtime {
     pub(super) fn complete_material_capture(
         &mut self,
         inputs: &[CaptureInput],
-        checks: Vec<Result<(), String>>,
+        checks: Vec<Result<(), mlearn_core::Failure>>,
         delivery: CaptureDelivery,
     ) -> Result<Response, Failure> {
         if inputs.len() != checks.len() {
@@ -122,10 +119,10 @@ impl Runtime {
         for (input, check) in inputs.iter().zip(checks) {
             let result = match &input.admission {
                 CaptureAdmission::Replayed(receipt) => Ok(receipt.clone()),
-                CaptureAdmission::Rejected(message) => Err(message.clone()),
+                CaptureAdmission::Rejected(failure) => Err(failure.clone()),
                 CaptureAdmission::Ready => check.and_then(|()| {
                     self.write_material_create(&input.command)
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| crate::execution::told(&e))
                 }),
             };
             outcomes.push((input.command.command_id.clone(), result));
@@ -137,7 +134,7 @@ impl Runtime {
                     .next()
                     .ok_or_else(|| Failure::Operation("Missing capture command".into()))?;
                 Ok(Response::MaterialWritten {
-                    outcome: result.map_err(Failure::Operation)?,
+                    outcome: result.map_err(Failure::from)?,
                 })
             }
             CaptureDelivery::Batch => {
@@ -160,9 +157,9 @@ impl Runtime {
                                 material_ids: items.into_iter().map(|item| item.id).collect(),
                             }
                         }
-                        Err(message) => MaterialCaptureResult::Failed {
+                        Err(failure) => MaterialCaptureResult::Failed {
                             command_id,
-                            message: message.chars().take(512).collect(),
+                            failure,
                         },
                     })
                     .collect();
@@ -173,7 +170,7 @@ impl Runtime {
 }
 
 impl LanguageWork {
-    pub(super) fn check_captured_items(&self, inputs: &[CaptureInput]) -> Vec<Result<(), String>> {
+    pub(super) fn check_captured_items(&self, inputs: &[CaptureInput]) -> Vec<Result<(), mlearn_core::Failure>> {
         inputs
             .iter()
             .map(|input| {
@@ -183,11 +180,13 @@ impl LanguageWork {
                 let Some(named) = &input.command.content.item_id else {
                     return Ok(());
                 };
-                let item = self.item(named).map_err(|e| e.to_string())?;
+                let item = self
+                    .item(named)
+                    .map_err(|e| crate::execution::told(&e))?;
                 if let Some(selected) = &input.command.content.sense
                     && !item.senses.contains(selected)
                 {
-                    return Err("Selected dictionary sense changed; inspect the item again".into());
+                    return Err(mlearn_core::Failure::PACKAGE_CHANGED);
                 }
                 Ok(())
             })

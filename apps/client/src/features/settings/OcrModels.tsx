@@ -8,7 +8,7 @@ import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { Progress } from '@mlearn/ui/progress';
 import { Row, Stack, SettingRow } from '@mlearn/ui/layout';
 import { text, type Phrase, type Said } from '@mlearn/texts';
@@ -96,8 +96,7 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
         {error ? null : <Row><Button label={text('ocr.refresh')} variant="secondary" disabled={loading}
             onPress={() => { setError(null); setReload(value => value + 1); }} /></Row>}
         {loading ? <Text variant="caption" accessibilityLiveRegion="polite">{text('ocr.checking')}</Text> : null}
-        {inventory?.catalogReason ? <FailureNotice message={text('ocr.noDownloads')}
-            detail={inventory.catalogReason} /> : null}
+        {inventory?.catalogReason ? <FailureNotice {...explained(inventory.catalogReason, text('ocr.noDownloads'))} /> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail}>
             <Button label={text('action.retry')} accessibilityLabel={text('ocr.retry')} variant="secondary" disabled={loading}
                 onPress={() => { setError(null); setReload(value => value + 1); }} />
@@ -108,8 +107,6 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
             <Text variant="caption" tone={model.installed ? 'success' : undefined}>
                 {text(!model.installed ? 'ocr.notInstalled' : model.installedRevision !== model.revision ? 'ocr.updateAvailable' : 'package.installed')}
             </Text>
-            {/* Before installation its resources are expectedly absent; only an installed model can be unusable. */}
-            {model.installed && model.reason ? <FailureNotice message={text('ocr.unusable')} detail={model.reason} /> : null}
             {result?.id === model.id ? <>
                 {developerMode ? <Text variant="caption" accessibilityLiveRegion="polite">
                     {text('ocr.testResult', { regions: result.value.detectedRegions, time: result.value.elapsedMs })}
@@ -150,7 +147,7 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
                 <Text variant="caption" accessibilityLiveRegion="polite">{phases[status.phase]}</Text>
                 {active ? <Progress label={text('ocr.installation')} value={status.totalBytes && status.totalBytes > 0
                     ? status.downloadedBytes / status.totalBytes * 100 : undefined} /> : null}
-                {status.phase === 'failed' ? <FailureNotice message={text('ocr.failed')} detail={status.message} /> : null}
+                {status.phase === 'failed' ? <FailureNotice {...status.failure ? explained(status.failure, text('ocr.failed')) : { message: text('ocr.failed'), detail: null }} /> : null}
             </>}>
             {active ? <Button label={cancelling ? text('ocr.cancelRequested') : text('ocr.cancel')}
                 accessibilityLabel={text('ocr.cancel')} variant="secondary" disabled={cancelling}
