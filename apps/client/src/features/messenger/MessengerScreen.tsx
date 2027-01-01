@@ -21,7 +21,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
-import { around, lookUpScene, messageScene, reads, useMeetings } from '../meeting';
+import { around, lookUpMetText, messageMetText, reads, useMeetings } from '../meeting';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -174,7 +174,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       // What the learner wrote themselves was not put in front of them.
       if (message.role === 'user' || message.status !== 'complete' || !inView.includes(message.id)) return [];
       const found = analysis.messages.find(value => value.messageId === message.id && value.messageRevision === message.revision);
-      return found ? [messageScene(message, id, analysis.packageId, writing, found.tokens, shownAnalysis.has(message.id))] : [];
+      return found ? [messageMetText(message, id, analysis.packageId, writing, found.tokens, shownAnalysis.has(message.id))] : [];
     }));
   }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis, writing]);
   const chat = messenger.conversation;
@@ -547,7 +547,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
                     const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
                       ...around({ sound: reads(token) }) };
-                    const openedAt = meetings.opened(lookUpScene('messenger', messenger.analysis.packageId, writing, word));
+                    const openedAt = meetings.opened(lookUpMetText('messenger', messenger.analysis.packageId, writing, word));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ ...word, openedAt,
                       anchor: { ...anchor, keepFree, sourceHeader, ...(wide ? { region: { x: railWidth, width: width - railWidth } } : {}) },

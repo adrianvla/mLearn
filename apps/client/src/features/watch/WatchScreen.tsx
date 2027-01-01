@@ -24,7 +24,7 @@ import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvi
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
-import { cueHelp, cueScene, lookUpScene, useMeetings } from '../meeting';
+import { cueHelp, cueMetText, lookUpMetText, useMeetings } from '../meeting';
 import { Transcript } from './Transcript';
 import { NearbyWords } from './NearbyWords';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -134,7 +134,7 @@ function WatchWorkspace() {
     const withRegion = <Value extends Pick<Inspection, 'anchor'>>(value: Value): Value => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: InspectedWord) {
         if (!window) return;
-        setInspection(withRegion({ ...value, openedAt: meetings.opened(lookUpScene('watch', window.source.packageId, writing, value)) }));
+        setInspection(withRegion({ ...value, openedAt: meetings.opened(lookUpMetText('watch', window.source.packageId, writing, value)) }));
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
@@ -224,7 +224,7 @@ function WatchWorkspace() {
             restoredInspection.current = returnedSelection;
             const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
-                packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpScene('watch', batch.packageId, writing, word)),
+                packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpMetText('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);
@@ -380,7 +380,7 @@ function WatchWorkspace() {
             && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
         meetings.show(inView.flatMap(cue => {
             const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
-            return source && tokens ? [cueScene(source, source.packageId, writing, cue, tokens, meanings)] : [];
+            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, meanings)] : [];
         }));
     }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing]);
     useEffect(() => {
