@@ -7,13 +7,13 @@ import { useTexts } from '@mlearn/texts/react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
+import { Surface } from '@mlearn/ui/ground';
 import { Text } from '@mlearn/ui/text';
 import { useInteractionState, type InteractionState } from '@mlearn/ui/interaction-state';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
 import { interactionFeedback } from '@mlearn/ui/style-part';
-import { surface } from '@mlearn/ui/surface';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -238,8 +238,8 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
             callbacks.current.onProgress(Math.round(v.currentTime * 1000), Math.round(v.duration * 1000), checkpoint);
         }
     };
-    const time = <Text tone="media" variant="mediaTitle">{text('player.time', { at: timeLabel(playback.position), length: timeLabel(playback.duration) })}</Text>;
-    return <View style={styles.player}><View style={styles.picture}><video
+    const time = <Text variant="mediaTitle">{text('player.time', { at: timeLabel(playback.position), length: timeLabel(playback.duration) })}</Text>;
+    return <Surface role="stage" style={styles.player}><View style={styles.picture}><video
     ref={ref}
     src={uri}
     playsInline
@@ -264,8 +264,9 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
     onError={() => callbacks.current.onError(text('player.cannotPlay'), `media error ${ref.current?.error?.code ?? 'unknown'}`)}/></View>
-    <View testID="media-controls" style={[styles.controls, capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
-        {capsule ? <View pointerEvents="none" style={styles.capsuleMaterial} /> : null}
+    <Surface role={capsule ? 'overlay' : 'popover'} look={capsule ? { layer: 'container', capsule: true } : { fill: 'opaque', outline: false, flat: true }}
+        testID="media-controls" style={[styles.controls(capsule), capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
+        {capsule ? <Surface role="overlay" look={{ layer: 'backdrop', capsule: true }} pointerEvents="none" style={styles.capsuleMaterial} /> : null}
         <View style={stacked ? styles.scrub : null}>
             <View style={stacked ? styles.spacer : null}><MediaRange label={text('player.position')} value={playback.position} maximum={playback.duration}
                 valueText={text('player.positionOf', { at: timeLabel(playback.position), length: timeLabel(playback.duration) })} touch={stacked}
@@ -275,10 +276,10 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
         <View style={styles.controlRow(stacked)}>
             {leading}
             <Button label={playback.playing ? text('player.pause') : text('player.play')} icon={playback.playing ? 'pause' : 'play'}
-                iconOnly variant={capsule ? 'capsule' : 'mediaSelect'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
+                iconOnly variant={capsule ? 'capsule' : 'quiet'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
             {capsule ? null : <>
                 <Button label={playback.muted ? text('player.unmute') : text('player.mute')} icon={playback.muted ? 'volumeOff' : 'volume'}
-                    iconOnly variant="mediaSelect" size="compact"
+                    iconOnly variant="quiet" size="compact"
                     onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
                 {stacked ? null : <>
                     <MediaRange label={text('player.volume')} compact value={playback.volume} maximum={1}
@@ -289,30 +290,29 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
             <View style={styles.spacer} />
             {controls}
             {pictureInPicture === 'unavailable' || width < roomForEveryControl ? null : <Button label={text('player.picture')} icon="pictureInPicture"
-                iconOnly variant="mediaSelect" size="compact" disabled={!playback.duration}
+                iconOnly variant="quiet" size="compact" disabled={!playback.duration}
                 accessibilityState={{ selected: pictureInPicture === 'on' }} onPress={togglePictureInPicture} />}
             {/* A phone is the whole screen already; turning it is how the picture grows. */}
             {formFactor === 'phone' ? null : <Button label={fullscreen ? text('player.leaveFullscreen') : text('player.fullscreen')} icon={fullscreen ? 'shrink' : 'expand'}
-                iconOnly variant="mediaSelect" size="compact" onPress={toggleFullscreen} />}
+                iconOnly variant="quiet" size="compact" onPress={toggleFullscreen} />}
         </View>
-    </View></View>;
+    </Surface></Surface>;
 }
 const capsuleEdge = 12;
 /** Below this width the row would break into two with every control in it. */
 const roomForEveryControl = 380;
 const styles = StyleSheet.create(theme => ({
     // Letterboxing shows the stage behind the video element.
-    player: { flex: 1, minHeight: 0, ...surface(theme, 'stage') },
+    player: { flex: 1, minHeight: 0 },
     picture: { flex: 1, minHeight: 0 },
     capsule: { position: 'absolute', left: capsuleEdge, right: capsuleEdge, bottom: capsuleEdge, maxWidth: 560, marginHorizontal: 'auto',
-        paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2,
-        ...surface(theme, 'overlay', { layer: 'container', capsule: true }) },
-    capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
+        paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2 },
+    capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
     scrub: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 16 },
-    controls: {
+    controls: (capsule: boolean) => ({
         // Room below the buttons for the focus ring, which sits outside a pointer button's extended hit box.
-        gap: 0, paddingBottom: 10, ...surface(theme, 'popover', { fill: 'opaque', outline: false, flat: true }), borderRadius: 0,
-    },
+        gap: 0, paddingBottom: 10, ...(capsule ? {} : { borderRadius: 0 }),
+    }),
     controlRow: (stacked: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
         gap: stacked ? 0 : 4, paddingHorizontal: stacked ? 0 : 8 }),
     spacer: { flex: 1 },

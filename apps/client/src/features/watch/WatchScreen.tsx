@@ -1,5 +1,6 @@
 import { LanguageScope, WritingNotice, languageOption, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
+import { Surface } from '@mlearn/ui/ground';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -32,7 +33,6 @@ import { failure, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
-import { surface } from '@mlearn/ui/surface';
 
 const web = Platform.OS === 'web';
 type VideoSelection = SourceAnchor & {
@@ -769,12 +769,12 @@ function WatchWorkspace() {
     const settingPlace = !settingFailure ? null : settingFailure.from === 'capsule' && synchronizationOpen ? 'capsule'
         : playbackOpen ? 'options' : !settingFailure.change ? null : web && viewport.width - sidebarInset >= roomInBar ? 'bar' : 'film';
     const repeatable = settingFailure?.change;
-    const settingNotice = settingFailure ? <FailureNotice testID="playback-preference-error" tone={settingPlace === 'options' ? 'content' : 'media'}
+    const settingNotice = settingFailure ? <FailureNotice testID="playback-preference-error"
         size={settingPlace === 'options' ? 'default' : 'bar'} message={settingFailure.message}>
-        {repeatable ? <Button label={text('action.retry')} size="compact" variant={settingPlace === 'options' ? 'secondary' : 'media'} disabled={busy}
+        {repeatable ? <Button label={text('action.retry')} size="compact" variant="secondary" disabled={busy}
             onPress={() => void changeSource(repeatable, settingFailure.reanalyze, settingFailure.from)} /> : null}
     </FailureNotice> : null;
-    const capsuleNotice = settingPlace === 'capsule' ? <View style={styles.feedback}>{settingNotice}</View> : null;
+    const capsuleNotice = settingPlace === 'capsule' ? <Surface role="popover" style={styles.feedback}>{settingNotice}</Surface> : null;
     const nearbyWordsUnavailable = sourceCovered ? text('watch.translatorNeedsRoom')
         : batch ? null : !subtitleRevision ? text('watch.translatorNeedsSubtitles')
         : analysisError ? text('watch.translatorNeedsAnalysis') : text('watch.waitingForAnalysis');
@@ -802,16 +802,16 @@ function WatchWorkspace() {
     }
     const sourceActions = <>
                     {settingPlace === 'bar' ? settingNotice : null}
-                    {web && window ? <Select label={text('watch.rateLabel')} variant="media"
+                    {web && window ? <Select label={text('watch.rateLabel')}
                       value={String(window.source.playbackRate)} disabled={busy}
                       options={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: text('watch.rate', { rate }) }))}
                       onValueChange={rate => void changeSource(client => client.setPlaybackRate(id, Number(rate)))} /> : null}
                     {window ? (
                         <Button label={window.source.subtitlePath ? text('watch.replaceSubtitles') : text('watch.openSubtitles')}
-                            icon="subtitles" iconOnly size="compact" variant="mediaSelect" disabled={busy} onPress={() => void attach()} />
+                            icon="subtitles" iconOnly size="compact" variant="quiet" disabled={busy} onPress={() => void attach()} />
                     ) : null}
                     {window && host.available ? (
-                        <Button label={text('watch.translator')} icon="translatedSubtitles" iconOnly size="compact" variant="mediaSelect"
+                        <Button label={text('watch.translator')} icon="translatedSubtitles" iconOnly size="compact" variant="quiet"
                             disabled={!!nearbyWordsUnavailable} accessibilityHint={nearbyWordsUnavailable ?? undefined}
                             accessibilityState={{ selected: nearbyWordsOpen && !nearbyWordsUnavailable }}
                             onPress={() => setNearbyWordsOpen(value => !value)} />
@@ -936,19 +936,19 @@ function WatchWorkspace() {
         const packageId = window?.source.packageId ?? recorded?.packageId;
         router.replace({ pathname: '/watch', params: packageId ? { packageId } : {} });
     };
-    const videoNotice = error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+    const videoNotice = error ? <FailureNotice message={error.message} detail={error.detail}>
         <Button label={text('action.retry')} accessibilityLabel={text('watch.retrySource')} variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
         {error.subtitles
             ? <Button label={text('watch.reselectSubtitles')} variant="secondary" disabled={busy} onPress={() => void attach()} />
             : <Button label={text('watch.reselectVideo')} variant="secondary" disabled={busy} onPress={reselectVideo} />}
     </FailureNotice> : null;
     const analysisNotice = !window || !analysisError ? null : packageMissing
-        ? <FailureNotice testID="watch-package-missing" tone="media" message={text('watch.packageMissing')} detail={analysisError.detail}>
+        ? <FailureNotice testID="watch-package-missing" message={text('watch.packageMissing')} detail={analysisError.detail}>
             <Button label={text('language.getPackages')} variant="secondary" onPress={() => {
                 void pauseAndSave().catch(() => {}).then(() => router.push({ pathname: '/settings', params: { section: 'languages' } }));
             }} />
         </FailureNotice>
-        : languageUpdated ? <FailureNotice tone="media" message={text('reader.languageUpdated')} detail={analysisError.detail}>
+        : languageUpdated ? <FailureNotice message={text('reader.languageUpdated')} detail={analysisError.detail}>
             <Button label={text('reader.useInstalledLanguage')} variant="secondary" disabled={busy}
                 onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
             <Button label={text('action.retry')} accessibilityLabel={text('watch.retryAnalysis')} variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
@@ -965,36 +965,36 @@ function WatchWorkspace() {
     const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!momentFailure;
     return (
         <LanguageScope packageId={window?.source.packageId}>
-        <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
-            <View testID="watch-toolbar" style={[styles.toolbar, stripUsed ? { paddingLeft: Math.max(16, windowControls) } : styles.emptyToolbar]}
+        <Surface role="stage" style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
+            <Surface role="stage" testID="watch-toolbar" style={[styles.toolbar, stripUsed ? { paddingLeft: Math.max(16, windowControls) } : styles.emptyToolbar]}
                 onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
-                    {homeInStrip ? <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="media" recessive tooltip={title}
+                    {homeInStrip ? <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" recessive tooltip={title}
                         disabled={busy} onPress={() => router.dismissTo('/')} /> : null}
                     {(opening || updating) && host.available ? (
-                        <Button label={opening ? text('source.cancelOpening') : text('watch.cancelUpdate')} variant="media" size="compact"
+                        <Button label={opening ? text('source.cancelOpening') : text('watch.cancelUpdate')} variant="secondary" size="compact"
                             onPress={() => {
                                 if (opening) void cancelOpening();
                                 else setSourceReload(value => value + 1);
                             }} />
                     ) : null}
-                    {returnedSelection ? <Text testID="returned-source-selection" tone="media" variant="caption" selectable>
+                    {returnedSelection ? <Text testID="returned-source-selection" variant="caption" selectable>
                         {returnedSelection.locator.cueIndex === null
                             ? text('watch.returnedFrame', { seconds: returnedSelection.locator.positionMs / 1000 })
                             : text('watch.returnedSelection', { words: new TextDecoder().decode(new TextEncoder().encode(returnedSelection.text)
                                 .slice(returnedSelection.locator.selectionStart, returnedSelection.locator.selectionEnd)) })}
                     </Text> : null}
-                    {returnedSelection ? <Button label={text('watch.clearReturned')} variant="media" size="compact"
+                    {returnedSelection ? <Button label={text('watch.clearReturned')} variant="secondary" size="compact"
                         onPress={() => { setReturnedSelection(null); setInspection(null); }} /> : null}
                     {!web ? sourceActions : null}
                 </Row>
                 {window ? videoNotice : null}
-                {subtitleError ? <FailureNotice tone="media" message={subtitleError.message} detail={subtitleError.detail}>
+                {subtitleError ? <FailureNotice message={subtitleError.message} detail={subtitleError.detail}>
                     <Button label={text('watch.reselectSubtitles')} variant="secondary" disabled={busy} onPress={() => void attach()} />
                 </FailureNotice> : null}
                 {analysisNotice}
-                <WritingNotice tone="media" />
-            </View>
+                <WritingNotice />
+            </Surface>
             {showNearbyWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
                 style={[styles.overlays(viewport.width - sidebarInset < 720),
@@ -1017,7 +1017,7 @@ function WatchWorkspace() {
             </View> : null}
             </View> : null}
             {window && host.available && MediaPlayer ? <>
-                <View style={styles.stage} onLayout={event => setStageHeight(event.nativeEvent.layout.height)}>
+                <Surface role="stage" style={styles.stage} onLayout={event => setStageHeight(event.nativeEvent.layout.height)}>
                     <MediaPlayer key={window.source.id} uri={host.media.uri(window.source)} centred={sidebarInset > 0}
                         controls={web ? sourceActions : undefined}
                         leading={capsule ? <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" tooltip={title}
@@ -1059,28 +1059,28 @@ function WatchWorkspace() {
                         })}
                       </ScrollView>
                     </View> : null}</StillWhilePressed>
-                    {settingPlace === 'film' ? <View onLayout={event => setSettingNoticeHeight(event.nativeEvent.layout.height)}
+                    {settingPlace === 'film' ? <Surface role="popover" onLayout={event => setSettingNoticeHeight(event.nativeEvent.layout.height)}
                         style={[styles.feedback, styles.settingNotice(subtitleInset + theme.spacing.small
-                            + (cues.length ? theme.spacing.large - theme.spacing.small + subtitleHeight : 0))]}>{settingNotice}</View> : null}
-                </View>
-                <View pointerEvents="box-none"
-                    style={[styles.status(sidebarInset), { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
-                    {!window.source.subtitlePath ? <Text tone="media">{text('watch.noSubtitles')}</Text> : null}
-                    {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">{text('watch.analyzing')}</Text> : null}
-                    {momentFailure ? <FailureNotice tone="media" message={momentFailure.message} detail={momentFailure.detail}>
+                            + (cues.length ? theme.spacing.large - theme.spacing.small + subtitleHeight : 0))]}>{settingNotice}</Surface> : null}
+                </Surface>
+                {statusShown ? <Surface role="popover" pointerEvents="box-none"
+                    style={[styles.status(sidebarInset), { top: insets.top + toolbarHeight + 8 + overlayInset }, styles.feedback]}>
+                    {!window.source.subtitlePath ? <Text>{text('watch.noSubtitles')}</Text> : null}
+                    {analysisPending && !batch && !sourceCovered ? <Text accessibilityLiveRegion="polite">{text('watch.analyzing')}</Text> : null}
+                    {momentFailure ? <FailureNotice message={momentFailure.message} detail={momentFailure.detail}>
                         <Button label={text('action.retry')} accessibilityLabel={readError ? undefined : text('watch.retryPlace')} variant="secondary" onPress={retryMoment} />
                     </FailureNotice> : null}
-                </View>
+                </Surface> : null}
                 {!transcriptOpen ? inspector : null}
-            </> : error ? <View style={styles.unopened}>
-                <View style={[styles.feedback, styles.unopenedNotice]}>
-                    {title ? <Text testID="watch-source-title" variant="mediaTitle" tone="media" accessibilityRole="header">{title}</Text> : null}
+            </> : error ? <Surface role="stage" style={styles.unopened}>
+                <Surface role="popover" style={[styles.feedback, styles.unopenedNotice]}>
+                    {title ? <Text testID="watch-source-title" variant="mediaTitle" accessibilityRole="header">{title}</Text> : null}
                     {videoNotice}
-                </View>
-            </View> : <View style={[styles.status(0), styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
-                <Text tone="media" accessibilityLiveRegion="polite">{text('source.opening')}</Text>
-            </View>}
-        </View></LanguageScope>
+                </Surface>
+            </Surface> : <Surface role="popover" style={[styles.status(0), styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
+                <Text accessibilityLiveRegion="polite">{text('source.opening')}</Text>
+            </Surface>}
+        </Surface></LanguageScope>
     );
 }
 const styles = StyleSheet.create(theme => ({
@@ -1103,16 +1103,16 @@ const styles = StyleSheet.create(theme => ({
     // Laid out for its place, but neither seen, reached nor read out.
     hidden: { opacity: 0, _web: { visibility: 'hidden' } },
     screen: (top: number, bottom: number) => ({
-        flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
+        flex: 1, paddingTop: top, paddingBottom: bottom
     }), toolbar: {
-        zIndex: 2, ...surface(theme, 'stage'),
+        zIndex: 2,
         paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small,
     }, emptyToolbar: {
         paddingVertical: 0
     }, stage: {
-        flex: 1, minHeight: 240, ...surface(theme, 'stage')
+        flex: 1, minHeight: 240
     }, unopened: {
-        flex: 1, padding: theme.spacing.medium, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'stage')
+        flex: 1, padding: theme.spacing.medium, alignItems: 'center', justifyContent: 'center'
     }, unopenedNotice: {
         width: '100%', maxWidth: 480, gap: theme.spacing.compact
     }, subtitle: (overlayInset: number, controlsHeight: number) => ({
@@ -1127,6 +1127,6 @@ const styles = StyleSheet.create(theme => ({
     }, status: (sidebarInset: number) => ({
         position: 'absolute', left: theme.spacing.medium, right: sidebarInset + theme.spacing.medium, gap: theme.spacing.small
     }), feedback: {
-        padding: theme.spacing.compact, ...surface(theme, 'popover')
+        padding: theme.spacing.compact
     }
 }));

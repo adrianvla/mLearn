@@ -1,4 +1,5 @@
 import { isKnown } from '@mlearn/ui/word-color';
+import { Surface } from '@mlearn/ui/ground';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -14,7 +15,6 @@ import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { around } from '../meeting';
-import { surface } from '@mlearn/ui/surface';
 import { text } from '@mlearn/texts';
 
 type NearbyWord = {
@@ -147,8 +147,8 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
     return <MediaOverlay testID="nearby-words" variant="words"
         closeLabel={text('watch.hideTranslator')} onClose={onClose}>
         <View style={styles.column}>
-            {empty ? <View style={styles.feedback}><Text variant="caption" tone="media" accessibilityLiveRegion="polite">
-                {visible.size ? text('watch.noWordsInLine') : text('watch.noLine')}</Text></View> : null}
+            {empty ? <Surface role="popover" style={styles.feedback}><Text variant="caption" accessibilityLiveRegion="polite">
+                {visible.size ? text('watch.noWordsInLine') : text('watch.noLine')}</Text></Surface> : null}
             {shown.map(nearby => nearby.result.state === 'available' ?
                 <View key={nearby.id} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
                     <WordPreview meaning={meaningLine(nearby.result.summary.summary)}
@@ -156,15 +156,15 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                         reading={nearby.result.summary.sound ?? nearby.result.summary.title}
                         onActivate={anchor => void inspect(nearby, anchor)} />
                 </View> :
-                <View key={nearby.id} style={styles.feedback}>
-                    <FailureNotice tone="media" message={text('watch.noEntryFor', { word: nearby.sourceForm })} detail={nearby.result.message}>
-                        <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+                <Surface role="popover" key={nearby.id} style={styles.feedback}>
+                    <FailureNotice message={text('watch.noEntryFor', { word: nearby.sourceForm })} detail={nearby.result.message}>
+                        <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
                     </FailureNotice>
-                </View>)}
-            {waiting && !words.length && !error ? <View style={styles.feedback}>
-                <Text variant="caption" tone="media" accessibilityLiveRegion="polite">{text('watch.lookingUp')}</Text></View> : null}
-            {error ? <View style={styles.feedback}><FailureNotice tone="media" message={error.message} detail={error.detail}>
-                <Button label={text('action.retry')} accessibilityLabel={text('watch.retryLookUp')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
+                </Surface>)}
+            {waiting && !words.length && !error ? <Surface role="popover" style={styles.feedback}>
+                <Text variant="caption" accessibilityLiveRegion="polite">{text('watch.lookingUp')}</Text></Surface> : null}
+            {error ? <Surface role="popover" style={styles.feedback}><FailureNotice message={error.message} detail={error.detail}>
+                <Button label={text('action.retry')} accessibilityLabel={text('watch.retryLookUp')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></Surface> : null}
         </View>
     </MediaOverlay>;
 }
@@ -172,5 +172,5 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
 const gap = 10;
 const styles = StyleSheet.create(theme => ({
     column: { alignSelf: 'flex-start', width: 300 + 2 * gap, maxWidth: '100%', gap, padding: gap },
-    feedback: { padding: theme.spacing.small, ...surface(theme, 'popover') },
+    feedback: { padding: theme.spacing.small },
 }));
