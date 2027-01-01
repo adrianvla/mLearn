@@ -53,6 +53,7 @@ export interface Texts {
   readonly 'anki.get': Record<never, never>;
   readonly 'anki.getTitle': Record<never, never>;
   readonly 'anki.hideType': { readonly type: Values['text'] };
+  readonly 'anki.holdsMore': Record<never, never>;
   readonly 'anki.import': { readonly count: Values['numeral'] };
   readonly 'anki.importStopped': Record<never, never>;
   readonly 'anki.include': Record<never, never>;
@@ -76,6 +77,7 @@ export interface Texts {
   readonly 'anki.notes': { readonly count: Values['numeral'] };
   readonly 'anki.notesWait': { readonly count: Values['numeral'] };
   readonly 'anki.ownAddress': Record<never, never>;
+  readonly 'anki.picture': Record<never, never>;
   readonly 'anki.readingOf': { readonly done: Values['numeral']; readonly all: Values['numeral'] };
   readonly 'anki.readingStopped': Record<never, never>;
   readonly 'anki.readingTypes': Record<never, never>;

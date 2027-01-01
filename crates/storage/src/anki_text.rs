@@ -1,5 +1,5 @@
 //! Anki field markup: what a field says, how it sounds and the files it names.
-use mlearn_core::{Cell, CellFile};
+use mlearn_core::{Cell, CellFile, Markup};
 
 fn entity(name: &str) -> Option<char> {
     match name {
@@ -150,6 +150,29 @@ pub fn cell(html: &str) -> Cell {
     }
 }
 
+/// What a field holds beside text, line breaks, readings, sounds and pictures. Every other tag counts,
+/// and so does everything that Anki itself makes something else of.
+#[must_use]
+pub fn markup(html: &str) -> Markup {
+    const MADE: [&str; 7] = ["{{c", "[latex]", "[$", "[anki:", r"\(", r"\[", "<!"];
+    if MADE.iter().any(|mark| html.contains(mark)) {
+        return Markup::Beyond;
+    }
+    let tags = html.split('<').skip(1).map(|rest| {
+        let Some((tag, _)) = rest.split_once('>') else {
+            return Markup::Beyond;
+        };
+        let tag = tag.trim_end_matches('/').trim().to_ascii_lowercase();
+        match tag.strip_prefix('/').unwrap_or(&tag) {
+            "br" | "div" | "p" | "ruby" | "rb" | "rt" | "rp" => Markup::None,
+            "b" | "strong" | "i" | "em" | "u" => Markup::Emphasis,
+            name if name.starts_with("img ") && name.contains("src=") => Markup::None,
+            _ => Markup::Beyond,
+        }
+    });
+    tags.max().unwrap_or_default()
+}
+
 /// The files a field refers to, in document order, without duplicates.
 #[must_use]
 pub fn files(html: &str) -> Vec<CellFile> {
@@ -202,6 +225,27 @@ mod tests {
         assert_eq!(files(field), [CellFile::Sound("gehen.mp3".into()), CellFile::Picture("walk.jpg".into())]);
         assert_eq!(plain("a<br>b &#x41;&lt;"), "a\nb A<");
         assert_eq!(files("<img src='a.png'>[sound:b.wav]<img src=a.png>"), [CellFile::Picture("a.png".into()), CellFile::Sound("b.wav".into())]);
+    }
+
+    #[test]
+    fn whatever_is_more_than_text_sounds_and_pictures_is_named_so() {
+        let clear = [
+            "gehen", "gehen<br>lief<br/>ging", "<div>a</div><p>b</p>", "<ruby>海<rp>(</rp><rt>かい</rt><rp>)</rp></ruby>",
+            "海[かい]", "[sound:a.mp3]<img src=\"a.png\" width=20>", "a &lt; b&nbsp;c", "1 > 0", "[x]", "",
+        ];
+        for field in clear {
+            assert_eq!(markup(field), Markup::None, "{field}");
+        }
+        for field in ["<b>gehen</b>", "ich <I>gehe</I><br>", "<u>a</u><strong>b</strong><em>c</em>"] {
+            assert_eq!(markup(field), Markup::Emphasis, "{field}");
+        }
+        let unclear = [
+            "橋<svg viewBox='0 0 9 9'><path d='M0 0'/></svg>", "<b style=\"color:red\">gehen</b>", "<b>a</b><span>b</span>", "<div style=\"color:red\">a</div>", "<span class=up>a</span>",
+            "{{c1::gehen}}", "[latex]x[/latex]", "[$]x[/$]", r"\(x\)", "<!-- a -->", "<script>x()</script>", "a < b", "<img alt=x>",
+        ];
+        for field in unclear {
+            assert_eq!(markup(field), Markup::Beyond, "{field}");
+        }
     }
 
     #[test]

@@ -16,7 +16,8 @@ use mlearn_core::{
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
-const PAYLOAD_BYTES: usize = 65_536;
+/// More than this about one item is not kept with it.
+pub const PAYLOAD_BYTES: usize = 65_536;
 /// How the origin of a note from Anki starts.
 pub const ANKI_NOTE: &str = "anki:note:";
 

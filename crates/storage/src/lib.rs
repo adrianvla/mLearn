@@ -65,7 +65,7 @@ pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
 pub use events::{Clock, HistoryMark, OwnHistory};
 pub use exchange::{
     ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
-    anki_storage,
+    PAYLOAD_BYTES, anki_storage,
 };
 pub use imported::{Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;

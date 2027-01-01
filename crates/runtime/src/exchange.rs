@@ -169,11 +169,8 @@ impl StagedAnki {
         runtime: &Mutex<Runtime>,
         readers: &Readers,
         until: Option<Instant>,
-    ) -> Result<Samples, Failure> {
-        let (samples, kinds) = (
-            anki_rows::staged(&self.source),
-            anki_rows::kinds(&self.source),
-        );
+    ) -> Result<Arc<Samples>, Failure> {
+        let (samples, kinds) = (Arc::clone(&self.samples), anki_rows::kinds(&self.source));
         let mut layouts = match self.layouts.take() {
             Some(layouts) => layouts,
             None => {
@@ -199,7 +196,8 @@ impl StagedAnki {
                 *layout = known;
             }
         }
-        let layouts = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
+        let mut layouts = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
+        anki_layouts::doubt_markup(&kinds, &samples, &mut layouts);
         self.layouts = Some(layouts);
         Ok(samples)
     }
@@ -527,7 +525,7 @@ impl ExchangeOwner {
         }
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let layouts = current(runtime, &readers)?;
-        let samples = anki_rows::kept(runtime, &names)?;
+        let samples = anki_rows::kept(runtime, &names, false)?;
         let (_, total) = samples.read(&layouts);
         let worker = Worker::new(runtime, &readers);
         let left = self.background.left(&worker, &layouts, &names.kinds)?;
@@ -568,14 +566,12 @@ impl ExchangeOwner {
         let _alone = self.background.alone();
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let mut layouts = current(runtime, &readers)?;
-        let samples = anki_rows::kept(runtime, &names)?;
-        said.take(
-            &readers,
-            &anki_rows::kinds(&names),
-            &samples,
-            &mut layouts,
-            keys,
-        )?;
+        let (kinds, samples) = (
+            anki_rows::kinds(&names),
+            anki_rows::kept(runtime, &names, true)?,
+        );
+        said.take(&readers, &kinds, &samples, &mut layouts, keys)?;
+        anki_layouts::doubt_markup(&kinds, &samples, &mut layouts);
         let decided = keys.iter().copied().collect();
         lock(runtime)?.save_anki_layouts(&layouts, &decided)
     }

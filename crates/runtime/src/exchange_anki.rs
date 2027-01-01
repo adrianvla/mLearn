@@ -2,7 +2,8 @@
 //! running Anki, with a way to get at the files they name.
 use crate::{
     anki_connect::Peer,
-    anki_layouts::Layouts,
+    anki_layouts::{Layouts, Samples},
+    anki_rows,
     exchange::peer_failure,
     exchange_source::{Issues, Source, StagedMedia, io, media_kind, rejected},
     execution::Failure,
@@ -16,6 +17,7 @@ use mlearn_storage::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
+    sync::Arc,
 };
 use tempfile::TempDir;
 
@@ -37,6 +39,8 @@ enum Files {
 
 pub(crate) struct StagedAnki {
     pub source: AnkiSource,
+    /// What is looked at of them. They do not change, so it is read once.
+    pub samples: Arc<Samples>,
     /// Found the first time they are asked for.
     pub layouts: Option<Layouts>,
     /// Those that are found while there are more to find.
@@ -134,6 +138,7 @@ impl StagedAnki {
         std::fs::remove_file(&file).map_err(io)?;
         let names = media_names(&mut source, staging, is_packed)?;
         Ok(Self {
+            samples: Arc::new(anki_rows::staged(&anki)),
             source: anki,
             layouts: None,
             begun: None,
@@ -150,6 +155,7 @@ impl StagedAnki {
 
     pub fn peer(peer: Peer, source: AnkiSource, directory: TempDir) -> Self {
         Self {
+            samples: Arc::new(anki_rows::staged(&source)),
             source,
             layouts: None,
             begun: None,

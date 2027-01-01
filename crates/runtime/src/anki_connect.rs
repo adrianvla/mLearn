@@ -42,6 +42,56 @@ impl PeerError {
     }
 }
 
+/// Everything that is ever asked of a running Anki. Notes that mLearn did not make are the learner's:
+/// the only action that writes adds one.
+enum Action<'a> {
+    Version,
+    DeckNames,
+    ModelNames,
+    ModelFieldNames(&'a str),
+    ModelNamesAndIds,
+    DeckNamesAndIds,
+    FindNotes(&'a str),
+    FindCards(&'a str),
+    CardsInfo(&'a [i64]),
+    RetrieveMediaFile(&'a str),
+    ModelTemplates(&'a str),
+    NotesInfo(&'a [i64]),
+    GetReviewsOfCards(&'a [String]),
+    AddNote {
+        settings: &'a AnkiSettings,
+        fields: BTreeMap<String, String>,
+    },
+}
+
+impl Action<'_> {
+    fn request(&self) -> Value {
+        let (action, params) = match self {
+            Self::Version => ("version", json!({})),
+            Self::DeckNames => ("deckNames", json!({})),
+            Self::ModelNames => ("modelNames", json!({})),
+            Self::ModelFieldNames(kind) => ("modelFieldNames", json!({ "modelName": kind })),
+            Self::ModelNamesAndIds => ("modelNamesAndIds", json!({})),
+            Self::DeckNamesAndIds => ("deckNamesAndIds", json!({})),
+            Self::FindNotes(query) => ("findNotes", json!({ "query": query })),
+            Self::FindCards(query) => ("findCards", json!({ "query": query })),
+            Self::CardsInfo(cards) => ("cardsInfo", json!({ "cards": cards })),
+            Self::RetrieveMediaFile(name) => ("retrieveMediaFile", json!({ "filename": name })),
+            Self::ModelTemplates(kind) => ("modelTemplates", json!({ "modelName": kind })),
+            Self::NotesInfo(notes) => ("notesInfo", json!({ "notes": notes })),
+            Self::GetReviewsOfCards(cards) => ("getReviewsOfCards", json!({ "cards": cards })),
+            Self::AddNote { settings, fields } => (
+                "addNote",
+                json!({ "note": {
+                    "deckName": settings.deck, "modelName": settings.note_type, "fields": fields, "tags": ["mlearn"],
+                    "options": { "allowDuplicate": false, "duplicateScope": "deck" },
+                }}),
+            ),
+        };
+        json!({ "action": action, "version": 6, "params": params })
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Peer {
     client: reqwest::Client,
@@ -172,12 +222,12 @@ impl Peer {
         Ok(Self { client, url })
     }
 
-    fn call<T: DeserializeOwned>(&self, action: &str, params: Value) -> Result<T, PeerError> {
+    fn call<T: DeserializeOwned>(&self, action: &Action<'_>) -> Result<T, PeerError> {
         let request = self
             .client
             .post(self.url.clone())
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(json!({ "action": action, "version": 6, "params": params }).to_string());
+            .body(action.request().to_string());
         let body = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -214,39 +264,39 @@ impl Peer {
     }
 
     pub fn status(&self) -> Result<AnkiPeer, PeerError> {
-        if self.call::<i64>("version", json!({}))? < 6 {
+        if self.call::<i64>(&Action::Version)? < 6 {
             return Err(PeerError::Rejected);
         }
-        let names = |action: &str| -> Result<Vec<String>, PeerError> {
-            let mut names: Vec<String> = self.call(action, json!({}))?;
+        let names = |action: &Action<'_>| -> Result<Vec<String>, PeerError> {
+            let mut names: Vec<String> = self.call(action)?;
             names.truncate(1000);
             Ok(names)
         };
         Ok(AnkiPeer::Connected {
-            decks: names("deckNames")?,
-            note_types: names("modelNames")?,
+            decks: names(&Action::DeckNames)?,
+            note_types: names(&Action::ModelNames)?,
         })
     }
 
     pub fn field_names(&self, kind: &str) -> Result<Vec<String>, PeerError> {
-        self.call("modelFieldNames", json!({ "modelName": kind }))
+        self.call(&Action::ModelFieldNames(kind))
     }
 
     /// Asks what there is. The notes follow a few at a time.
     pub fn pull(self) -> Result<Pulling, PeerError> {
-        let kinds: BTreeMap<String, i64> = self.call("modelNamesAndIds", json!({}))?;
-        let decks: BTreeMap<String, i64> = self.call("deckNamesAndIds", json!({}))?;
-        let mut ids: Vec<i64> = self.call("findNotes", json!({ "query": "deck:*" }))?;
+        let kinds: BTreeMap<String, i64> = self.call(&Action::ModelNamesAndIds)?;
+        let decks: BTreeMap<String, i64> = self.call(&Action::DeckNamesAndIds)?;
+        let mut ids: Vec<i64> = self.call(&Action::FindNotes("deck:*"))?;
         if ids.len() > EXCHANGE_ITEMS {
             return Err(PeerError::Rejected);
         }
         ids.sort_unstable();
-        let held: Vec<i64> = self.call("findCards", json!({ "query": "deck:filtered" }))?;
+        let held: Vec<i64> = self.call(&Action::FindCards("deck:filtered"))?;
         let held: BTreeSet<_> = held.into_iter().collect();
         let mut homes: BTreeMap<i64, Vec<String>> = BTreeMap::new();
         for deck in decks.keys().filter(|_| !held.is_empty()) {
             let query = format!("{} deck:filtered", quoted(deck));
-            let found: Vec<i64> = self.call("findCards", json!({ "query": query }))?;
+            let found: Vec<i64> = self.call(&Action::FindCards(&query))?;
             for card in found {
                 homes.entry(card).or_default().push(deck.clone());
             }
@@ -282,11 +332,11 @@ impl Peer {
     }
 
     fn cards(&self, ids: &[i64]) -> Result<Vec<Card>, PeerError> {
-        self.call("cardsInfo", json!({ "cards": ids }))
+        self.call(&Action::CardsInfo(ids))
     }
 
     pub fn media(&self, name: &str) -> Result<Option<Vec<u8>>, PeerError> {
-        let found: Value = self.call("retrieveMediaFile", json!({ "filename": name }))?;
+        let found: Value = self.call(&Action::RetrieveMediaFile(name))?;
         let Some(data) = found.as_str() else {
             return Ok(None);
         };
@@ -301,13 +351,7 @@ impl Peer {
         settings: &AnkiSettings,
         fields: BTreeMap<String, String>,
     ) -> Result<i64, PeerError> {
-        self.call(
-            "addNote",
-            json!({ "note": {
-                "deckName": settings.deck, "modelName": settings.note_type, "fields": fields, "tags": ["mlearn"],
-                "options": { "allowDuplicate": false, "duplicateScope": "deck" },
-            }}),
-        )
+        self.call(&Action::AddNote { settings, fields })
     }
 }
 
@@ -325,9 +369,7 @@ impl Pulling {
             return Ok(None);
         };
         if let std::collections::btree_map::Entry::Vacant(place) = self.source.kinds.entry(id) {
-            let layouts: Ordered<Layout> = self
-                .peer
-                .call("modelTemplates", json!({ "modelName": name }))?;
+            let layouts: Ordered<Layout> = self.peer.call(&Action::ModelTemplates(name))?;
             let mut names: Vec<_> = fields
                 .iter()
                 .map(|(name, field)| (field.order, name))
@@ -358,7 +400,7 @@ impl Pulling {
             return Ok(end);
         };
         self.source.notes.retain(|note| note.id < first);
-        let notes: Vec<Note> = self.peer.call("notesInfo", json!({ "notes": ids }))?;
+        let notes: Vec<Note> = self.peer.call(&Action::NotesInfo(&ids))?;
         let cards: Vec<i64> = notes
             .iter()
             .flat_map(|note| note.cards.iter().copied())
@@ -366,9 +408,8 @@ impl Pulling {
         let mut found: BTreeMap<i64, Vec<AnkiCard>> = BTreeMap::new();
         if !cards.is_empty() {
             let names: Vec<_> = cards.iter().map(i64::to_string).collect();
-            let mut reviews: BTreeMap<String, Vec<Review>> = self
-                .peer
-                .call("getReviewsOfCards", json!({ "cards": names }))?;
+            let mut reviews: BTreeMap<String, Vec<Review>> =
+                self.peer.call(&Action::GetReviewsOfCards(&names))?;
             for card in self.peer.cards(&cards)? {
                 let Some(id) = card.card_id else { continue };
                 let home = self.homes.get(&id).unwrap_or(&card.deck_name);

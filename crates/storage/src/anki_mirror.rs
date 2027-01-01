@@ -311,6 +311,24 @@ impl ProfileStore {
         self.anki_notes(&ids.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// Shows the fields of every note of a type in a deck, one note after the other.
+    pub fn anki_fields(
+        &self,
+        kind: i64,
+        deck: i64,
+        mut look: impl FnMut(&[String]),
+    ) -> Result<(), StorageError> {
+        let sql = "SELECT fields FROM anki_notes WHERE kind=?1 AND deck=?2";
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let mut rows = statement.query([kind, deck])?;
+        while let Some(row) = rows.next()? {
+            let fields = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            let fields: Vec<_> = fields.split(LEVEL).map(str::to_owned).collect();
+            look(&fields);
+        }
+        Ok(())
+    }
+
     pub fn anki_layouts(&self) -> Result<BTreeMap<LayoutKey, KeptLayout>, StorageError> {
         let sql = "SELECT kind,deck,document FROM anki_layouts";
         let mut statement = self.connection.prepare_cached(sql)?;

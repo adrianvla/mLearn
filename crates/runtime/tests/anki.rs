@@ -1820,7 +1820,7 @@ fn a_small_deck_of_a_type_that_was_set_up_is_asked_about_with_that_setup() {
     let first = layouts(&runtime, &source).remove(0);
     assert_eq!(first["importable"], false, "{first}");
     let setup = json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
-        "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}});
+        "columns": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null, "picture": null}});
     for _ in 0..2 {
         confirm(&runtime, &source, |_| setup.clone());
     }
@@ -2200,5 +2200,213 @@ fn five_notes_are_sure_only_if_the_dictionary_confirms_them(runtime: &RuntimeExe
         let layout = layouts(runtime, &source).remove(0);
         println!("{count}: {layout}");
         assert_eq!(layout["state"], state, "{count}");
+    }
+}
+
+fn finding<'a>(layout: &'a Value, part: &str) -> &'a Value {
+    let mut all = layout["findings"].as_array().unwrap().iter();
+    all.find(|one| one["part"] == part).unwrap()
+}
+
+/// More words than are looked at closely, so that most notes are never in the sample.
+fn many_words() -> Vec<Vec<String>> {
+    let words = anki_collections::japanese();
+    let rows = words.iter().cycle().take(words.len().max(300));
+    rows.map(|row| row[..3].iter().map(ToString::to_string).collect())
+        .collect()
+}
+
+const DRAWING: &str = "<svg viewBox=\"0 0 9 9\"><path d=\"M0 9L9 0\"/></svg>";
+
+/// One drawing in one word of many, in a note that no sample holds. Nobody here knows what it says.
+#[test]
+fn a_word_that_holds_more_than_text_is_asked_about_and_stays_as_it_came() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let names = || vec!["Word", "Reading", "Meaning"];
+    let source = stage(&runtime, &deck(names(), many_words()));
+    let plain = layouts(&runtime, &source).remove(0);
+    assert_eq!(plain["state"], "ready", "{plain}");
+
+    let mut rows = many_words();
+    rows[1][0].push_str(DRAWING);
+    let word = rows[1][0].clone();
+    let made = deck(names(), rows);
+    let source = stage(&runtime, &made);
+    let asked = layouts(&runtime, &source).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "holds_more", "{asked}");
+    assert_eq!(finding(&asked, "reading")["sure"], true, "{asked}");
+    assert_eq!(asked["importable"], false);
+    assert_eq!(import(&runtime, &source)["created"], 0);
+
+    let said = set_up(&runtime, &source, &asked, &asked["setup"]).remove(0);
+    assert_eq!(finding(&said, "word")["reason"], "chosen", "{said}");
+    import(&runtime, &source);
+    settled(&runtime);
+    assert_eq!(words(profile.path()).len(), made.notes.len());
+    // It stays confirmed, and the note stays whole.
+    let source = stage(&runtime, &made);
+    let again = layouts(&runtime, &source).remove(0);
+    assert_eq!(finding(&again, "word")["reason"], "chosen", "{again}");
+    let sql = "SELECT fields FROM anki_notes WHERE id=?1";
+    let db = database(profile.path());
+    let kept = db.query_row(sql, [made.notes[1].id], |row| row.get::<_, String>(0));
+    assert_eq!(kept.unwrap().split('\u{1f}').next(), Some(word.as_str()));
+}
+
+/// A mark inside a sentence says which word it is about. On the word itself it can be part of what the
+/// note teaches, and nobody here knows.
+#[test]
+fn bold_is_understood_in_a_sentence_and_asked_about_on_the_word() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let rows = |word: &dyn Fn(&str) -> String, sentence: &dyn Fn(&str) -> String| {
+        let words = anki_collections::japanese().into_iter().take(40);
+        let words = words.enumerate().map(|(at, row)| {
+            let of = |is: bool, as_written: &dyn Fn(&str) -> String| match is {
+                true => as_written(row[0]),
+                false => row[0].to_owned(),
+            };
+            let sentence = of(true, sentence);
+            vec![
+                of(at == 1, word),
+                row[1].to_owned(),
+                row[2].to_owned(),
+                format!("昨日、{sentence}を見ました。"),
+            ]
+        });
+        deck(vec!["Word", "Reading", "Meaning", "Sentence"], words.collect())
+    };
+    let bold = |text: &str| format!("<b>{text}</b>");
+    let plain = |text: &str| text.to_owned();
+    let red = |text: &str| format!("<span style=\"color:red\">{text}</span>");
+    for (name, made, doubted, state) in [
+        ("a bold word in a sentence", rows(&plain, &bold), None, "ready"),
+        ("a red word in a sentence", rows(&plain, &red), Some("sentence"), "unsure"),
+        ("a bold word", rows(&bold, &plain), Some("word"), "unsure"),
+    ] {
+        let source = stage(&runtime, &made);
+        let layout = layouts(&runtime, &source).remove(0);
+        assert_eq!(layout["state"], state, "{name}: {layout}");
+        assert_eq!(layout["importable"], doubted != Some("word"), "{name}");
+        let more = layout["findings"].as_array().unwrap().iter();
+        let more = more.filter(|one| one["reason"] == "holds_more");
+        let more: Vec<_> = more.map(|one| one["part"].as_str().unwrap()).collect();
+        assert_eq!(more, Vec::from_iter(doubted), "{name}: {layout}");
+    }
+    let source = stage(&runtime, &rows(&plain, &bold));
+    import(&runtime, &source);
+    let db = database(profile.path());
+    let sql = "SELECT count(*) FROM anki_notes WHERE fields LIKE '%昨日、<b>%</b>を見ました。'";
+    let kept: i64 = db.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(kept, 40, "what came stays as it came");
+}
+
+/// The setup was sure when the first file came. That says nothing about what a later one holds.
+#[test]
+fn a_sure_setup_is_asked_about_once_a_note_holds_more() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let names = || vec!["Word", "Reading", "Meaning"];
+    let source = stage(&runtime, &deck(names(), many_words()));
+    import(&runtime, &source);
+    let before = words(profile.path());
+
+    let mut made = deck(names(), many_words());
+    made.notes[1].values[0].push_str(DRAWING);
+    made.notes[1].modified += 1;
+    let source = stage(&runtime, &made);
+    let asked = layouts(&runtime, &source).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "holds_more", "{asked}");
+    import(&runtime, &source);
+    assert_eq!(words(profile.path()), before, "what is here stays as it is");
+}
+
+#[test]
+fn a_column_of_pictures_is_read_as_one() {
+    let mut rows = many_words();
+    for (at, row) in rows.iter_mut().enumerate() {
+        row.push(format!("<img src=\"{at}.png\">"));
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let source = stage(&runtime, &deck(vec!["Word", "Reading", "Meaning", "Seen"], rows));
+    let layout = layouts(&runtime, &source).remove(0);
+    assert_eq!(layout["setup"]["columns"]["picture"], "Seen", "{layout}");
+    assert_eq!(finding(&layout, "picture")["reason"], "pictures", "{layout}");
+    assert_eq!(layout["state"], "ready", "{layout}");
+}
+
+/// What the learner has in Anki is theirs. mLearn only ever adds notes of its own.
+#[test]
+fn notes_that_mlearn_did_not_make_stay_as_they_are_to_the_last_byte() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut rows = many_words();
+    rows.truncate(12);
+    rows[1][0].push_str(DRAWING);
+    rows[2][2] = format!("<b>{}</b>&nbsp;[sound:a.mp3]", rows[2][2]);
+    let made = deck(vec!["Word", "Reading", "Meaning"], rows);
+    let (address, live) = serve(made.live());
+    let foreign = || {
+        let live = live.lock().unwrap();
+        let notes = live["notes"].as_array().unwrap().iter();
+        let notes = notes.filter(|note| made.notes.iter().any(|one| note["noteId"] == one.id));
+        notes.map(Value::to_string).collect::<Vec<_>>()
+    };
+    let before = foreign();
+    assert_eq!(before.len(), 12);
+    let port = address.rsplit(':').next().unwrap();
+    let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+        "endpoint": format!("http://0.0.0.0:{port}"), "deck": made.decks[0].1, "noteType": made.kinds[0].name});
+    exchange(&runtime, command);
+    let columns = json!({"leftOut": false, "language": {"packageId": JAPANESE, "name": "Japanese"},
+        "columns": {"word": "Word", "reading": "Reading", "meaning": "Meaning", "sound": null, "sentence": null, "picture": null}});
+    let source = pull(&runtime);
+    for _ in 0..2 {
+        confirm(&runtime, &source, |_| columns.clone());
+    }
+    assert_eq!(import(&runtime, &source)["created"], 12);
+    settled(&runtime);
+
+    // The learner changes an item from there, reads a column as something else, and sends new ones.
+    let db = database(profile.path());
+    let sql = "UPDATE materials SET content=json_set(content,'$.meaning','changed here'),revision=revision+1";
+    assert_eq!(db.execute(sql, []), Ok(12));
+    let mut other = columns.clone();
+    other["columns"]["meaning"] = Value::Null;
+    for layout in settled(&runtime) {
+        set_up(&runtime, &Value::Null, &layout, &other);
+    }
+    settled(&runtime);
+    create(&runtime, "川岸", "the land along a river");
+    let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
+    let source = pull(&runtime);
+    import(&runtime, &source);
+    assert_eq!(foreign(), before);
+    let added = live.lock().unwrap()["added"].as_array().map_or(0, Vec::len);
+    assert_eq!(sent["sent"]["sent"], added, "{sent}");
+}
+
+/// Somebody who pressed "easy" a hundred times said nothing to mLearn. It can only guess from that.
+#[test]
+fn answers_from_elsewhere_give_a_guess_and_never_more() {
+    for name in ["sides", "characters"] {
+        let mut made = one(name);
+        for card in made.notes.iter_mut().flat_map(|note| &mut note.cards) {
+            for review in &mut card.reviews {
+                (review.ease, review.interval) = (4, 3_650);
+            }
+        }
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path(), &BOTH);
+        let source = stage(&runtime, &made);
+        confirm(&runtime, &source, |layout| by_hand(name, layout));
+        import(&runtime, &source);
+        settled(&runtime);
+        let states = states(profile.path());
+        assert!(name != "sides" || !states.is_empty());
+        let told = states.values().filter(|state| !state.starts_with("inferred"));
+        assert_eq!(told.count(), 0, "{name}: {states:?}");
     }
 }

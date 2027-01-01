@@ -53,6 +53,7 @@
   "anki.get": "Get notes",
   "anki.getTitle": "Get notes from Anki",
   "anki.hideType": "Hide {type:text}",
+  "anki.holdsMore": "There is more in it than text. Is this right?",
   "anki.import": {
     "one": "Import {count:numeral} note",
     "other": "Import {count:numeral} notes"
@@ -85,6 +86,7 @@
     "other": "{count:numeral} notes wait until you check them."
   },
   "anki.ownAddress": "This address points at this device. Enter the address of the computer running Anki.",
+  "anki.picture": "Picture",
   "anki.readingOf": "Reading note types… {done:numeral} of {all:numeral}",
   "anki.readingStopped": "Reading the notes stopped. Nothing was changed; try again.",
   "anki.readingTypes": "Reading note types…",

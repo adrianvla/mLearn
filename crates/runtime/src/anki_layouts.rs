@@ -7,7 +7,7 @@ use crate::{
 };
 use mlearn_core::{
     CardSource, Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage,
-    ImportSetup, ImportedGroup, ImportedSet, ImportedSetState,
+    ImportSetup, ImportedGroup, ImportedSet, ImportedSetState, Markup,
 };
 use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS, StorageError};
 use sha2::{Digest, Sha256};
@@ -226,8 +226,18 @@ pub(crate) fn spread<'a, T>(all: &[&'a T]) -> Vec<&'a T> {
     all.iter().step_by(step).copied().collect()
 }
 
-/// Some of the rows by kind and deck, with how many there are.
-pub(crate) struct Samples(pub BTreeMap<(i64, i64), (u32, Vec<Vec<Cell>>)>);
+/// The rows of one kind in one deck.
+#[derive(Default)]
+pub(crate) struct Sample {
+    pub count: u32,
+    /// Some of them, spread over all.
+    pub rows: Vec<Vec<Cell>>,
+    /// The most markup that each column has in any of all the rows, by its place.
+    pub markup: BTreeMap<usize, Markup>,
+}
+
+/// The rows by kind and deck.
+pub(crate) struct Samples(pub BTreeMap<(i64, i64), Sample>);
 
 impl Samples {
     /// How many note types have a layout in each of their decks, and how many there are.
@@ -248,7 +258,7 @@ impl Samples {
 
     fn of_kind(&self, kind: i64) -> Vec<(i64, u32, &[Vec<Cell>])> {
         let decks = self.0.range((kind, i64::MIN)..=(kind, i64::MAX));
-        let decks = decks.map(|((_, deck), (count, notes))| (*deck, *count, notes.as_slice()));
+        let decks = decks.map(|((_, deck), one)| (*deck, one.count, one.rows.as_slice()));
         let mut decks: Vec<_> = decks.collect();
         decks.sort_by_key(|(deck, count, _)| (std::cmp::Reverse(*count), *deck));
         decks
@@ -260,9 +270,9 @@ impl Samples {
             .iter()
             .filter_map(|key| self.0.get(&(key.kind, key.deck)));
         let found: Vec<_> = found.collect();
-        let all: Vec<_> = found.iter().flat_map(|(_, notes)| notes).collect();
+        let all: Vec<_> = found.iter().flat_map(|one| &one.rows).collect();
         let some = spread(&all).into_iter().cloned().collect();
-        (found.iter().map(|(count, _)| count).sum(), some)
+        (found.iter().map(|one| one.count).sum(), some)
     }
 }
 
@@ -348,7 +358,7 @@ pub(crate) fn propose(readers: &Readers, samples: &Samples, layouts: &mut Layout
     };
     let is_small = |key: &LayoutKey| {
         let notes = samples.0.get(&(key.kind, key.deck));
-        notes.is_some_and(|(count, _)| (*count as usize) < ENOUGH)
+        notes.is_some_and(|one| (one.count as usize) < ENOUGH)
     };
     let open = layouts.iter().filter(|(_, layout)| is_open(layout));
     let open: Vec<_> = open.map(|(key, _)| *key).filter(is_small).collect();
@@ -364,6 +374,29 @@ pub(crate) fn propose(readers: &Readers, samples: &Samples, layouts: &mut Layout
         if is_same && (own.is_none() || own == one.package()) {
             let proposed = layouts[&key].proposing(&one.setup);
             layouts.insert(key, proposed);
+        }
+    }
+}
+
+/// A column with more markup than its part understands is never sure, whatever proves it, until the
+/// learner says what it is. One row in all of them is enough.
+pub(crate) fn doubt_markup(source: &Kinds, samples: &Samples, layouts: &mut Layouts) {
+    for (key, layout) in layouts {
+        let Some(one) = samples.0.get(&(key.kind, key.deck)) else {
+            continue;
+        };
+        let width = one.markup.keys().last().map_or(0, |at| at + 1);
+        let names = column_names(&source.get(key.kind), width);
+        let setup = layout.0.setup.clone();
+        let settled = |reason| matches!(reason, ColumnReason::Chosen | ColumnReason::Own);
+        for finding in &mut layout.0.findings {
+            let column = field(&setup, finding.part).and_then(Option::as_ref);
+            let place = column.and_then(|column| names.iter().position(|name| name == column));
+            let markup = place.and_then(|at| one.markup.get(&at)).copied();
+            let is_more = markup.unwrap_or_default() > finding.part.understands();
+            if finding.sure && !settled(finding.reason) && is_more {
+                (finding.sure, finding.reason) = (false, ColumnReason::HoldsMore);
+            }
         }
     }
 }
@@ -413,6 +446,7 @@ fn certain(readers: &Readers, setup: ImportSetup) -> Result<Layout, Failure> {
         ColumnPart::Meaning,
         ColumnPart::Sound,
         ColumnPart::Sentence,
+        ColumnPart::Picture,
     ];
     let findings = parts.map(|part| ColumnFinding {
         part,
@@ -530,6 +564,7 @@ fn field(setup: &ImportSetup, part: ColumnPart) -> Option<&Option<String>> {
         ColumnPart::Meaning => Some(&fields.meaning),
         ColumnPart::Sound => Some(&fields.sound),
         ColumnPart::Sentence => Some(&fields.sentence),
+        ColumnPart::Picture => Some(&fields.picture),
     }
 }
 
@@ -542,6 +577,7 @@ fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
         ColumnPart::Meaning => fields.meaning = value,
         ColumnPart::Sound => fields.sound = value,
         ColumnPart::Sentence => fields.sentence = value,
+        ColumnPart::Picture => fields.picture = value,
     }
 }
 

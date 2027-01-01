@@ -19,7 +19,8 @@ use mlearn_core::{
     package::{MAX_NOTE_BYTES, NoteMatch, NoteText},
 };
 use mlearn_storage::{
-    ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading, anki_source::AnkiKind,
+    ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, PAYLOAD_BYTES, Reading,
+    anki_source::AnkiKind,
 };
 use serde_json::{Map, Value};
 use std::{
@@ -30,7 +31,6 @@ use std::{
 
 /// How many files of one note are taken in.
 const FILES: usize = 8;
-const UNMAPPED_CHARS: usize = 4096;
 /// How many notes the background takes at once.
 const STEP: u32 = 32;
 /// The answers of so many notes are saved at once. Each time the disk is waited for, and meanwhile
@@ -72,15 +72,15 @@ struct Said {
     text: ExchangeText,
     /// The first sound of the column that holds it.
     recording: Option<String>,
+    /// The places of the columns that are there for their files. What they name goes before the rest.
+    shown: [Option<usize>; 2],
     unmapped: Map<String, Value>,
 }
 
 fn said(layout: &Layout, names: &[String], row: &ImportedRow) -> Said {
     let columns = &layout.setup.columns;
-    let cell = |name: &Option<String>| {
-        let at = names.iter().position(|own| Some(own) == name.as_ref())?;
-        row.cells.get(at)
-    };
+    let place = |name: &Option<String>| names.iter().position(|own| Some(own) == name.as_ref());
+    let cell = |name: &Option<String>| row.cells.get(place(name)?);
     let sounded = |name: &Option<String>| cell(name).and_then(|cell| cell.sounded.clone());
     let plain = |name: &Option<String>| cell(name).map(|cell| cell.text.clone());
     let named = [
@@ -89,15 +89,13 @@ fn said(layout: &Layout, names: &[String], row: &ImportedRow) -> Said {
         &columns.meaning,
         &columns.sound,
         &columns.sentence,
+        &columns.picture,
     ];
     let rest = names.iter().zip(&row.raw).filter(|(name, value)| {
         let is_named = named.iter().any(|named| named.as_ref() == Some(*name));
         !is_named && !value.trim().is_empty()
     });
-    let unmapped = rest.map(|(name, value)| {
-        let value = value.chars().take(UNMAPPED_CHARS).collect();
-        (name.clone(), Value::String(value))
-    });
+    let unmapped = rest.map(|(name, value)| (name.clone(), Value::String(value.clone())));
     let sentence = plain(&columns.sentence);
     let phrase = match &columns.word {
         Some(_) => plain(&columns.word),
@@ -108,6 +106,7 @@ fn said(layout: &Layout, names: &[String], row: &ImportedRow) -> Said {
         recording: cell(&columns.sound)
             .and_then(|cell| cell.sounds().next())
             .map(str::to_owned),
+        shown: [place(&columns.sound), place(&columns.picture)],
         text: ExchangeText {
             phrase: phrase.unwrap_or_default(),
             // The word itself can say how it sounds.
@@ -314,7 +313,24 @@ impl<'a> Worker<'a> {
     }
 }
 
-fn payload(row: &ImportedRow, unmapped: Map<String, Value>) -> Value {
+/// What the source says beside the item. A column that says too much keeps its name only: never a part
+/// of it, which would look like the whole. The row itself stays as it came where it was imported.
+fn payload(row: &ImportedRow, mut unmapped: Map<String, Value>) -> Value {
+    let size = |unmapped: &Map<String, Value>| {
+        let size = |value: &Value| value.to_string().len();
+        size(&row.about)
+            + unmapped
+                .iter()
+                .map(|(name, value)| name.len() * 2 + size(value) + 8)
+                .sum::<usize>()
+    };
+    while size(&unmapped) > PAYLOAD_BYTES {
+        let largest = unmapped.iter_mut().filter(|(_, value)| !value.is_null());
+        let Some((_, value)) = largest.max_by_key(|(_, value)| value.to_string().len()) else {
+            break;
+        };
+        *value = Value::Null;
+    }
     let mut payload = row.about.clone();
     payload["unmapped"] = Value::Object(unmapped);
     payload
@@ -348,7 +364,9 @@ impl Made<'_> {
     ) -> Result<(ExchangeOutcome, Option<Reading>), Failure> {
         let package = self.reader.id.clone();
         let target = found.and_then(|found| Some(found.item.as_ref()?.to_string()));
-        let wanted: Vec<_> = row.cells.iter().flat_map(|cell| &cell.files).collect();
+        let mut wanted: Vec<_> = row.cells.iter().enumerate().collect();
+        wanted.sort_by_key(|(at, _)| !said.shown.contains(&Some(*at)));
+        let wanted: Vec<_> = wanted.iter().flat_map(|(_, cell)| &cell.files).collect();
         let mut media = Vec::new();
         for name in wanted.iter().map(|file| CellFile::name(file)) {
             let Some(files) = files else { break };
@@ -511,8 +529,12 @@ pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Lay
         return Ok(layouts);
     }
     let source = lock(runtime)?.store.anki_names().map_err(stored)?;
-    let samples = anki_rows::kept(runtime, &source)?;
-    let renewed = anki_layouts::renew(readers, &anki_rows::kinds(&source), &samples, &layouts)?;
+    let (kinds, samples) = (
+        anki_rows::kinds(&source),
+        anki_rows::kept(runtime, &source, true)?,
+    );
+    let mut renewed = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
+    anki_layouts::doubt_markup(&kinds, &samples, &mut renewed);
     lock(runtime)?.save_anki_layouts(&renewed, &BTreeSet::new())?;
     Ok(renewed)
 }

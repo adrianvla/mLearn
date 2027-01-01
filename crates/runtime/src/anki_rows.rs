@@ -1,20 +1,20 @@
 //! Reads the notes that Anki gave as rows of cells. Nothing behind this file knows where a row came from.
 use crate::{
     Runtime,
-    anki_layouts::{Kind, Kinds, Layout, Samples, column_names, lock, spread, stored},
+    anki_layouts::{Kind, Kinds, Layout, Sample, Samples, column_names, lock, spread, stored},
     anki_recognize::SAMPLE,
     anki_work::{Files, ImportedRow, PastReview, Worked, Worker},
     exchange_export::Written,
     exchange_source::Issues,
     execution::Failure,
 };
-use mlearn_core::{CardSource, Cell, ImportColumns, ImportedReview, MaterialId};
+use mlearn_core::{CardSource, Cell, ImportColumns, ImportedReview, Markup, MaterialId};
 use mlearn_storage::{
     ANKI_NOTE,
     anki_collection::{OWN_FIELDS, own_kind},
     anki_front,
     anki_source::{AnkiKind, AnkiReview, AnkiSource, SourceNote},
-    anki_storage,
+    anki_storage, anki_text,
 };
 use std::{cell::OnceCell, collections::BTreeMap, sync::Mutex};
 
@@ -50,11 +50,20 @@ pub(crate) fn own_columns() -> ImportColumns {
         meaning,
         sound,
         sentence,
+        picture: None,
     }
 }
 
 fn cells(kind: &AnkiKind, note: &SourceNote) -> Vec<Cell> {
     anki_front::cells(kind.fronts(), &kind.look.fields, &note.values)
+}
+
+/// Adds the fields of a note to the most markup that each field has, by its place.
+fn note_markup(most: &mut BTreeMap<usize, Markup>, fields: &[String]) {
+    for (at, field) in fields.iter().enumerate() {
+        let most = most.entry(at).or_default();
+        *most = (*most).max(anki_text::markup(field));
+    }
 }
 
 /// Some of the staged notes of every type in every deck.
@@ -66,22 +75,43 @@ pub(crate) fn staged(source: &AnkiSource) -> Samples {
     let samples = all.into_iter().map(|(key, notes)| {
         let kind = source.kinds.get(&key.0).cloned().unwrap_or_default();
         let some = spread(&notes).into_iter();
-        let some = some.map(|note| cells(&kind, note)).collect();
-        (key, (notes.len() as u32, some))
+        let mut markup = BTreeMap::new();
+        for note in &notes {
+            note_markup(&mut markup, &note.values);
+        }
+        let one = Sample {
+            count: notes.len() as u32,
+            rows: some.map(|note| cells(&kind, note)).collect(),
+            markup,
+        };
+        (key, one)
     });
     Samples(samples.collect())
 }
 
-/// Some of the notes that are here already.
-pub(crate) fn kept(runtime: &Mutex<Runtime>, source: &AnkiSource) -> Result<Samples, Failure> {
+/// The notes that are here already. `is_read`: each of them is looked at, as a setup needs it.
+pub(crate) fn kept(
+    runtime: &Mutex<Runtime>,
+    source: &AnkiSource,
+    is_read: bool,
+) -> Result<Samples, Failure> {
     let runtime = lock(runtime)?;
     let counts = runtime.store.anki_counts().map_err(stored)?;
     let samples = counts.into_iter().map(|((id, deck), count)| {
         let kind = source.kinds.get(&id).cloned().unwrap_or_default();
         let some = runtime.store.anki_sample(id, deck, SAMPLE as u32);
         let some = some.map_err(stored)?;
-        let some = some.iter().map(|note| cells(&kind, note)).collect();
-        Ok(((id, deck), (count, some)))
+        let mut found = BTreeMap::new();
+        if is_read {
+            let look = |fields: &[String]| note_markup(&mut found, fields);
+            runtime.store.anki_fields(id, deck, look).map_err(stored)?;
+        }
+        let one = Sample {
+            count,
+            rows: some.iter().map(|note| cells(&kind, note)).collect(),
+            markup: found,
+        };
+        Ok(((id, deck), one))
     });
     Ok(Samples(samples.collect::<Result<_, Failure>>()?))
 }

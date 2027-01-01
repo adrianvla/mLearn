@@ -255,7 +255,7 @@ export type ExchangeCommand = { "action": "inspect", path: string, } | { "action
 
 export type CardSource = "anki";
 
-export type ImportColumns = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, };
+export type ImportColumns = { word: string | null, reading: string | null, meaning: string | null, sound: string | null, sentence: string | null, picture: string | null, };
 
 export type ImportLanguage = {
 /**
@@ -265,9 +265,9 @@ packageId: string | null, name: string, };
 
 export type ImportSetup = { language: ImportLanguage | null, columns: ImportColumns, leftOut: boolean, };
 
-export type ColumnPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence";
+export type ColumnPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence" | "picture";
 
-export type ColumnReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
+export type ColumnReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "pictures" | "holds_more" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
 
 export type ColumnFinding = { part: ColumnPart, sure: boolean, reason: ColumnReason, };
 

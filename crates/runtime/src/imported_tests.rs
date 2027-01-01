@@ -1,7 +1,7 @@
 //! Rows of a source that does not exist. Its sounds are plain file names, and it has no marks of its own.
 use crate::{
     Runtime, RuntimeExecutor,
-    anki_layouts::{Kind, Kinds, Layouts, Samples, find, lock},
+    anki_layouts::{Kind, Kinds, Layouts, Sample, Samples, find, lock},
     anki_recognize::Readers,
     anki_work::{ImportedRow, Worked, Worker},
     exchange_source::Issues,
@@ -69,7 +69,12 @@ fn cards_of_an_unknown_source_are_recognized_and_their_answers_count() {
         groups: BTreeMap::from([(key.deck, "Everything".into())]),
     };
     let cards = cards();
-    let samples = BTreeMap::from([((key.kind, key.deck), (cards.len() as u32, cards.clone()))]);
+    let sample = Sample {
+        count: cards.len() as u32,
+        rows: cards.clone(),
+        ..Sample::default()
+    };
+    let samples = BTreeMap::from([((key.kind, key.deck), sample)]);
     let found = find(&readers, &kinds, &Samples(samples), Layouts::new(), None).unwrap();
     let layout = &found[&key];
 

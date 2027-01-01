@@ -182,6 +182,17 @@ impl From<CardSource> for ExchangeFormat {
     }
 }
 
+/// What a column holds beside text, line breaks, readings, sounds and pictures.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Markup {
+    #[default]
+    None,
+    /// Bold, italic or underlined text, and nothing else. It marks something inside a text.
+    Emphasis,
+    /// A drawing, a colour, a script or whatever else. Nobody here knows what it says.
+    Beyond,
+}
+
 /// What one cell of an imported row holds, as the reader of its source understands it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Cell {
@@ -218,6 +229,14 @@ impl Cell {
             CellFile::Picture(_) => None,
         })
     }
+
+    /// The names of its pictures.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().filter_map(|file| match file {
+            CellFile::Picture(name) => Some(name.as_str()),
+            CellFile::Sound(_) => None,
+        })
+    }
 }
 
 /// Which column holds what. Any of them can be missing.
@@ -230,6 +249,7 @@ pub struct ImportColumns {
     pub meaning: Option<String>,
     pub sound: Option<String>,
     pub sentence: Option<String>,
+    pub picture: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -261,6 +281,24 @@ pub enum ColumnPart {
     Meaning,
     Sound,
     Sentence,
+    Picture,
+}
+
+impl ColumnPart {
+    /// How much markup a column can hold and still be surely this part. More than that is a guess
+    /// until the learner confirms it.
+    #[must_use]
+    pub const fn understands(self) -> Markup {
+        match self {
+            // A mark on the word itself can be a part of what it teaches.
+            Self::Word => Markup::None,
+            Self::Reading | Self::Meaning | Self::Sentence => Markup::Emphasis,
+            // What counts there are the files.
+            Self::Sound | Self::Picture => Markup::Emphasis,
+            // It is no column.
+            Self::Language => Markup::Beyond,
+        }
+    }
 }
 
 /// What a part of a setup rests on.
@@ -280,6 +318,11 @@ pub enum ColumnReason {
     HoldsWord,
     /// It holds nothing but sounds.
     Recordings,
+    /// It holds nothing but pictures.
+    Pictures,
+    /// Somewhere it holds more than text, sounds and pictures, so nobody can say that all of it was
+    /// understood.
+    HoldsMore,
     /// No column is left that could be it.
     NothingLeft,
     /// Nobody can read it, and no other column is left.

@@ -168,6 +168,7 @@ struct Column {
     sounds: Vec<Option<String>>,
     filled: usize,
     is_recording: bool,
+    is_picture: bool,
     is_numbers: bool,
     is_front: bool,
 }
@@ -255,12 +256,15 @@ fn columns(group: &Group) -> Vec<Column> {
         let values = values.map(|cell| cell.map_or_else(String::new, |cell| cell.text.clone()));
         let values: Vec<_> = values.collect();
         let filled = values.iter().filter(|value| !value.is_empty()).count();
-        let heard = cells.iter().flatten();
-        let heard = heard.filter(|cell| cell.text.is_empty() && cell.sounds().next().is_some());
+        let silent = || cells.iter().flatten().filter(|cell| cell.text.is_empty());
+        let heard = silent().filter(|cell| cell.sounds().next().is_some());
         let heard = heard.count();
+        let seen = silent().filter(|cell| cell.pictures().next().is_some());
+        let seen = seen.count();
         let numbers = values.iter().filter(|value| is_number(value)).count();
         Column {
             is_recording: heard > 0 && heard >= filled * 4,
+            is_picture: seen > heard && seen >= filled * 4,
             is_numbers: filled > 0 && rate(numbers, filled) >= MOST,
             is_front: group.front.contains(&group.names[at]),
             sounds: cells
@@ -276,7 +280,7 @@ fn columns(group: &Group) -> Vec<Column> {
 
 impl Column {
     fn says_something(&self) -> bool {
-        self.filled > 0 && !self.is_numbers && !self.is_recording
+        self.filled > 0 && !self.is_numbers && !self.is_recording && !self.is_picture
     }
 
     fn has_sounds(&self) -> bool {
@@ -553,16 +557,31 @@ fn finding(part: ColumnPart, sure: bool, reason: ColumnReason) -> ColumnFinding 
     ColumnFinding { part, sure, reason }
 }
 
-/// The field that holds the recordings.
-fn sound(group: &Group, columns: &[Column]) -> (Option<String>, ColumnFinding) {
-    let mut recordings = (0..columns.len()).filter(|at| columns[*at].is_recording);
-    let first = recordings.next().map(|at| group.names[at].clone());
-    let (sure, reason) = match (&first, recordings.next()) {
-        (Some(_), None) => (true, ColumnReason::Recordings),
+/// The column that holds nothing but the files of one kind.
+fn files(
+    group: &Group,
+    columns: &[Column],
+    (part, proof): (ColumnPart, ColumnReason),
+    is_one: fn(&Column) -> bool,
+) -> (Option<String>, ColumnFinding) {
+    let mut found = (0..columns.len()).filter(|at| is_one(&columns[*at]));
+    let first = found.next().map(|at| group.names[at].clone());
+    let (sure, reason) = match (&first, found.next()) {
+        (Some(_), None) => (true, proof),
         (Some(_), Some(_)) => (false, ColumnReason::Close),
         (None, _) => (true, ColumnReason::NothingLeft),
     };
-    (first, finding(ColumnPart::Sound, sure, reason))
+    (first, finding(part, sure, reason))
+}
+
+fn sound(group: &Group, columns: &[Column]) -> (Option<String>, ColumnFinding) {
+    let what = (ColumnPart::Sound, ColumnReason::Recordings);
+    files(group, columns, what, |column| column.is_recording)
+}
+
+fn picture(group: &Group, columns: &[Column]) -> (Option<String>, ColumnFinding) {
+    let what = (ColumnPart::Picture, ColumnReason::Pictures);
+    files(group, columns, what, |column| column.is_picture)
 }
 
 /// Why a part is open: nobody reads the fields that could be it, or somebody does.
@@ -584,6 +603,7 @@ fn unread(
     language: (Option<ImportLanguage>, ColumnFinding),
 ) -> Found {
     let (sound, heard) = sound(group, columns);
+    let (picture, seen) = picture(group, columns);
     let says = || (0..columns.len()).filter(|at| columns[*at].says_something());
     let word = says().find(|at| columns[*at].is_front);
     let word = word.or_else(|| says().next());
@@ -596,6 +616,7 @@ fn unread(
         columns: ImportColumns {
             word: word.map(|at| group.names[at].clone()),
             sound,
+            picture,
             ..ImportColumns::default()
         },
         left_out: false,
@@ -607,6 +628,7 @@ fn unread(
         part(ColumnPart::Meaning),
         heard,
         part(ColumnPart::Sentence),
+        seen,
     ];
     (setup, findings)
 }
@@ -649,6 +671,7 @@ fn told(
         .filter(|at| columns[*at].says_something() && !taken.contains(&Some(*at)))
         .collect();
     let (sound, heard) = sound(group, columns);
+    let (picture, seen) = picture(group, columns);
     let alone = match left.as_slice() {
         [only] if agreed.is_none() => Some(*only),
         _ => None,
@@ -703,6 +726,7 @@ fn told(
             meaning: agreed.or(alone).map(name),
             sound,
             sentence: sentence.map(|(at, _)| name(at)),
+            picture,
         },
         left_out: false,
     };
@@ -713,6 +737,7 @@ fn told(
         finding(ColumnPart::Meaning, meant.0, meant.1),
         heard,
         finding(ColumnPart::Sentence, said.0, said.1),
+        seen,
     ];
     (setup, findings)
 }

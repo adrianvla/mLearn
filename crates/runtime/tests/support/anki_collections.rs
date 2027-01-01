@@ -1083,6 +1083,16 @@ fn answer(live: &mut Value, request: &Value) -> String {
         live["cards"].as_array_mut().unwrap().push(card);
         return json!({"result": id, "error": null}).to_string();
     }
+    // mLearn never asks for this. A stand-in that could not do it would hide that it had.
+    if request["action"] == "updateNoteFields" {
+        let wanted = &request["params"]["note"];
+        let mut notes = live["notes"].as_array_mut().unwrap().iter_mut();
+        let note = notes.find(|note| note["noteId"] == wanted["id"]).unwrap();
+        for (name, value) in wanted["fields"].as_object().unwrap() {
+            note["fields"][name]["value"] = value.clone();
+        }
+        return json!({"result": null, "error": null}).to_string();
+    }
     let live = &*live;
     let wanted = |key: &str| -> BTreeSet<i64> {
         let ids = request["params"][key].as_array().into_iter().flatten();

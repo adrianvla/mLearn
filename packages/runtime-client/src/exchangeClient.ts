@@ -1,5 +1,5 @@
 import type {
-  ColumnFinding, ImportedSet, ImportedSets, AnkiPeer, ColumnReason, AnkiSettings, ImportSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
+  ColumnPart, ColumnFinding, ImportedSet, ImportedSets, AnkiPeer, ColumnReason, AnkiSettings, ImportSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
   ExchangeTally, ImportedReview, MaterialId, MaterialOrigin, Request, Response,
 } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
@@ -30,10 +30,12 @@ const isOrigin = (v: unknown): v is MaterialOrigin =>
   && list(v.reviews, 500, isReview) && list(v.unmapped, 32, u => text(u, 512));
 const isSettings = (v: unknown): v is AnkiSettings =>
   object(v) && uint(v.revision) && text(v.endpoint, 2048) && text(v.deck, 2048) && text(v.noteType, 2048);
-const parts = ['language', 'word', 'reading', 'meaning', 'sound', 'sentence'];
+const parts = Object.keys({
+  language: true, word: true, reading: true, meaning: true, sound: true, sentence: true, picture: true,
+} satisfies Record<ColumnPart, true>);
 // A reason that is missing here is a type error, because every reply that names it would be refused.
 const partReasons = Object.keys({
-  chosen: true, own: true, read: true, agrees: true, holds_word: true, recordings: true, nothing_left: true, only_one_left: true,
+  chosen: true, own: true, read: true, agrees: true, holds_word: true, recordings: true, pictures: true, holds_more: true, nothing_left: true, only_one_left: true,
   close: true, partly: true, unread: true, unexplained: true, few: true,
 } satisfies Record<ColumnReason, true>);
 const states = ['unsure', 'ready', 'waiting', 'left_out'];
@@ -45,7 +47,7 @@ const isFinding = (v: unknown): v is ColumnFinding =>
   object(v) && parts.includes(v.part as string) && typeof v.sure === 'boolean' && partReasons.includes(v.reason as string);
 const isSet = (v: unknown): v is ImportedSet =>
   object(v) && v.from === 'anki' && text(v.kind, 32) && name(v.name) && list(v.groups, 1000, g => object(g) && text(g.id, 32) && name(g.name)) && v.groups.length > 0
-  && list(v.columnNames, 256, name) && uint(v.rows) && isSetup(v.setup) && list(v.findings, 6, isFinding) && v.findings.length === 6
+  && list(v.columnNames, 256, name) && uint(v.rows) && isSetup(v.setup) && list(v.findings, parts.length, isFinding) && v.findings.length === parts.length
   && states.includes(v.state as string) && typeof v.importable === 'boolean'
   && list(v.examples, 3, row => list(row, 256, value => text(value, 256)));
 const isSets = (v: unknown): v is ImportedSets =>

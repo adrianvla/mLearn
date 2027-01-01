@@ -4,11 +4,11 @@ import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { LanguageOption } from '../linguistic';
 
 export type FieldPart = keyof ImportColumns;
-const parts: readonly FieldPart[] = ['word', 'reading', 'meaning', 'sound', 'sentence'];
+const parts: readonly FieldPart[] = ['word', 'reading', 'meaning', 'sound', 'sentence', 'picture'];
 
 export const partOptions: readonly { readonly value: FieldPart | 'none'; readonly label: Phrase }[] = [
   { value: 'word', label: text('card.word') }, { value: 'reading', label: text('card.reading') }, { value: 'meaning', label: text('knowledge.meaning') },
-  { value: 'sound', label: text('anki.sound') }, { value: 'sentence', label: text('anki.sentence') }, { value: 'none', label: text('anki.notUsed') },
+  { value: 'sound', label: text('anki.sound') }, { value: 'sentence', label: text('anki.sentence') }, { value: 'picture', label: text('anki.picture') }, { value: 'none', label: text('anki.notUsed') },
 ];
 
 export const layoutKey = (layout: ImportedSet) => [layout.kind, ...layout.groups.map(group => group.id)].join(' ');
@@ -49,7 +49,7 @@ export function layoutState(layout: ImportedSet): { readonly label: Phrase; read
   }
 }
 
-const partNames: Record<ColumnPart, Phrase> = { language: text('language.title'), word: text('card.word'), reading: text('card.reading'), meaning: text('knowledge.meaning'), sound: text('anki.sound'), sentence: text('anki.sentence') };
+const partNames: Record<ColumnPart, Phrase> = { language: text('language.title'), word: text('card.word'), reading: text('card.reading'), meaning: text('knowledge.meaning'), sound: text('anki.sound'), sentence: text('anki.sentence'), picture: text('anki.picture') };
 
 /** How many notes and decks there are, and what is unsure though the notes are taken in. */
 export function layoutSummary(layout: ImportedSet): Phrase {
@@ -63,7 +63,7 @@ export function layoutSummary(layout: ImportedSet): Phrase {
 /** Whether the learner can settle it by looking at this one choice. Too few notes make every part unsure alike, and a
  * part that holds if the language does is settled there. */
 const canSettle = ({ sure, reason }: ColumnFinding) =>
-  !sure && ['close', 'partly', 'only_one_left', 'unexplained', 'unread'].includes(reason);
+  !sure && ['close', 'partly', 'only_one_left', 'unexplained', 'unread', 'holds_more'].includes(reason);
 
 /**
  * What to look at in a choice that is unsure, or nothing. A field that is not used is asked about if it may be the
@@ -74,7 +74,8 @@ export function doubtOf(layout: ImportedSet, part: ColumnPart | null, field?: st
   if (layout.state === 'waiting' || layout.state === 'left_out' || !layout.setup.language) return null;
   if (part) {
     const finding = layout.findings.find(one => one.part === part);
-    return finding && canSettle(finding) ? text('anki.isThisRight') : null;
+    if (!finding || !canSettle(finding)) return null;
+    return finding.reason === 'holds_more' ? text('anki.holdsMore') : text('anki.isThisRight');
   }
   const isFilled = field !== undefined && layout.examples.some(values => !!values[layout.columnNames.indexOf(field)]);
   const missing = layout.findings.find(one => canSettle(one) && one.part !== 'language' && layout.setup.columns[one.part] === null);
