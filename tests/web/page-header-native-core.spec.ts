@@ -22,6 +22,17 @@ for (const width of [390, 1280]) {
     }
   });
 
+  test(`the note stands under the title, whatever stands before it, at ${width}px @settings`, async ({ page, nativeCore: _core }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [place, title, note] of [['/cards', 'Bring in cards', /^From another app/], ['/settings', 'Settings', /./]] as const) {
+      await page.goto(place);
+      const heading = page.getByRole('heading', { name: title, exact: true, level: 1 }).first();
+      await expect(heading).toBeVisible();
+      const line = heading.locator('xpath=ancestor::*[@data-testid="page-header-line"]/following-sibling::*[1]').getByText(note).last();
+      expect(Math.abs((await box(line)).x - (await box(heading)).x), place).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   test(`a state and the button beside it are as tall and share a centre, at ${width}px @settings @material`, async ({ page, nativeCore }) => {
     const work = await mkdtemp(path.join(tmpdir(), 'mlearn-row-'));
     try {
