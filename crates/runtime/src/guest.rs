@@ -185,7 +185,7 @@ impl GuestWork {
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
                                     item_id: one.item.to_string(),
-                                    message: error.to_string().chars().take(256).collect(),
+                                    failure: crate::execution::told(&error),
                                 },
                             });
                         }

@@ -5,7 +5,7 @@ import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, Doc
     DocumentWindow, OcrPage, PackageSummary, SourceAnchor } from '@mlearn/contracts';
 import { failedAs, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
-import { failure } from '../failure';
+import { failure, type Failure } from '../failure';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 import type { PagesReport, Visit } from './usePages';
 
@@ -29,7 +29,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [analysisPending, setAnalysisPending] = useState(false);
     const [contentsPending, setContentsPending] = useState(false);
     const [error, setError] = useState<Said>('');
-    const [analysisError, setAnalysisError] = useState<Said>('');
+    const [analysisError, setAnalysisError] = useState<Failure | null>(null);
     const [contentsError, setContentsError] = useState('');
     const [saveError, setSaveError] = useState('');
     const [reload, setReload] = useState(0);
@@ -178,12 +178,12 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const owned = session.current;
         const active = scope.current;
         if (!value || !active || !owned?.isCurrent() || pending) return;
-        if (imageMode) { setAnalysisPending(false); setAnalysisError(''); return; }
+        if (imageMode) { setAnalysisPending(false); setAnalysisError(null); return; }
         const loaded: DocumentWindow = value;
         let live = true;
         let running = false;
         const entries = projections.current;
-        const failed = new Map<string, Said>();
+        const failed = new Map<string, Failure>();
         const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
         const viewport = () => visiblePassages(loaded);
         function nextPassage(): DocumentPosition | null {
@@ -215,21 +215,21 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                             && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
                             || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion) {
-                            failed.set(blockKey(point.resource, point.blockId), text('reader.lookUpFailed'));
+                            failed.set(blockKey(point.resource, point.blockId), { message: text('reader.lookUpFailed'), detail: null });
                             continue;
                         }
                         entries.set(positionKey({ ...point, offset: slice.start }), result);
                         publishAnalysis(loaded, entries);
                     } catch (cause) {
                         if (!valid() || failedAs(cause, 'cancelled')) return;
-                        failed.set(blockKey(point.resource, point.blockId), failure(cause, text('reader.lookUpFailed')).message);
+                        failed.set(blockKey(point.resource, point.blockId), failure(cause, text('reader.lookUpFailed')));
                     }
                 }
             } finally {
                 running = false;
                 if (valid()) {
                     const error = viewport().map(point => failed.get(blockKey(point.resource, point.blockId))).find(Boolean);
-                    setAnalysisError(error ?? '');
+                    setAnalysisError(error ?? null);
                     setAnalysisPending(false);
                 }
             }

@@ -27,7 +27,7 @@ import { StateLabel } from './StateLabel';
 import { RelatedDetails } from './RelatedDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { failure, isFinal, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
 export type Inspection = {
     sourceForm: string;
@@ -509,8 +509,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </Dialog> : null}
             </> : !error ? <Text>{text('inspector.loading')}</Text> : null}
             {error && !retry ? <FailureNotice message={error.message} detail={error.detail}>
-                <Button size="compact" variant="secondary" label={text('inspector.retry')} disabled={busy}
-                    onPress={() => setLookupVersion(v => v + 1)} />
+                {isFinal(error) ? null : <Button size="compact" variant="secondary" label={text('inspector.retry')} disabled={busy}
+                    onPress={() => setLookupVersion(v => v + 1)} />}
             </FailureNotice> : null}
         </ContextPanel>
     );

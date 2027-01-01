@@ -99,5 +99,9 @@ export function failure(error: unknown, message: Said): Failure {
   return { message, detail: error instanceof Error ? error.message : typeof error === 'string' ? error : null };
 }
 
+/** Whether the same request would fail the same way for ever, so that a screen offers no second try. */
+export const isFinal = (failed: Failure | null): boolean =>
+  failed?.why?.kind === 'other_language' || failed?.why?.kind === 'missing' && failed.why.what === 'word';
+
 export const cancelled = (error: unknown): boolean => failedAs(error, 'cancelled')
   || typeof error === 'object' && error !== null && 'code' in error && error.code === 'cancelled';

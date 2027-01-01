@@ -155,7 +155,7 @@ test('dictionary batches reject mismatched source and target identities',async()
  const revision='a'.repeat(64);
  const client=createRuntimeClient({commandId:()=> 'dictionary',execute:async()=>JSON.stringify({type:'dictionary',
   batch:{sourceId:'source',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:revision,
-   items:[{state:'unavailable',itemId:'other',message:'Unavailable'}]}})});
+   items:[{state:'unavailable',itemId:'other',failure:{kind:'missing',what:'word'}}]}})});
  await assert.rejects(client.inspectItems('source','r',revision,[{item:'target',seen:[],link:null}]),{ failure: { kind: 'bug', number: null } });
  await assert.rejects(client.inspectItems('replacement','r',revision,[{item:'other',seen:[],link:null}]),{ failure: { kind: 'bug', number: null } });
 });

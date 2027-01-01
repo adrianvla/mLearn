@@ -814,7 +814,7 @@ export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Arr
 
 export type ItemSummary = { itemId: string, title: string, sound: string | null, reading: string | null, summary: string, presentation: LinguisticPresentation | null, };
 
-export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", itemId: string, message: string, };
+export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", itemId: string, failure: Failure, };
 
 export type DictionaryBatch = { sourceId: string, subtitleRevision: string, packageId: string, packageVersion: string, packageRevision: string, items: Array<DictionaryResult>, };
 

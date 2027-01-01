@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import { isPlaybackRate } from './sourceProtocol';
 import type { AnalyzedToken, CollectionDescription, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
@@ -79,7 +80,7 @@ function presentation(v: unknown, text: string): boolean {
    &&Array.isArray(c.units)&&c.units.length>0);
 }
 function dictionaryItem(item: unknown): boolean {
-  return object(item) && (item.state === 'unavailable' && string(item.itemId) && string(item.message)
+  return object(item) && (item.state === 'unavailable' && string(item.itemId) && isFailure(item.failure)
     || item.state === 'available' && isItemSummary(item.summary));
 }
 export function isItemSummary(v: unknown): v is ItemSummary {

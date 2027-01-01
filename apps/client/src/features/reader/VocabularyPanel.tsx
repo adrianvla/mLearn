@@ -1,3 +1,4 @@
+import { isFinal } from '../failure';
 import { isKnown } from '@mlearn/ui/word-color';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -133,7 +134,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
         </Row>
         {practice.error ? <Text variant="caption" accessibilityRole="alert">{text('practice.didNotStart')}</Text> : null}
         {meanings.error ? <FailureNotice message={meanings.error.message} detail={meanings.error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('reader.retryEntries')} variant="secondary" size="compact" onPress={meanings.retry} />
+            {isFinal(meanings.error) ? null : <Button label={text('action.retry')} accessibilityLabel={text('reader.retryEntries')} variant="secondary" size="compact" onPress={meanings.retry} />}
         </FailureNotice> : null}
         <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}
             options={[{ value: 'reading', label: text('reader.inReadingOrder') }, { value: 'unknown', label: text('reader.unknownFirst') }]}

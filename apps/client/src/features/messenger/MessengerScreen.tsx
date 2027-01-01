@@ -19,6 +19,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { KeyboardAvoidingView } from '@mlearn/ui/keyboard-avoiding-view';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { isFinal } from '../failure';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { around, lookUpMetText, messageMetText, reads, useMeetings } from '../meeting';
@@ -588,7 +589,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             </View>;
           }} />
         {messenger.analysisError ? <View style={styles.notice}><FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
-          <Button label={text('conversation.retryAnalysis')} variant="secondary" size="compact" onPress={messenger.retryAnalysis} /></FailureNotice></View> : null}
+          {isFinal(messenger.analysisError) ? null : <Button label={text('conversation.retryAnalysis')} variant="secondary" size="compact" onPress={messenger.retryAnalysis} />}</FailureNotice></View> : null}
         {calling ? <CallPanel client={client} speech={speech} conversation={chat} participants={messenger.participants}
           nextSpeaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View ref={composer} style={styles.composer}>
           {!following || messenger.historyQuery ? <Button label={text('conversation.latest')} variant="secondary" size="compact"

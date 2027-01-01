@@ -7,7 +7,7 @@ import { chromium, expect, type Page } from '@playwright/test';
 import { RuntimeError } from '../../packages/runtime-client/src/errors';
 import { text, worded, type Said } from '../../packages/texts/src/texts';
 import type { Failure } from '@mlearn/contracts';
-import { failure } from '../../apps/client/src/features/failure/failure';
+import { failure, isFinal } from '../../apps/client/src/features/failure/failure';
 import { failureNoticeStub } from './failure-notice-stub';
 
 test('a refused file says so plainly, and of our own mistake only its number is shown', () => {
@@ -21,6 +21,8 @@ test('a refused file says so plainly, and of our own mistake only its number is 
   assert.equal(said(of({ kind: 'not_ready' }).message), `${tried} mLearn is still preparing it. Try again in a moment.`);
   assert.equal(said(of({ kind: 'source_missing', part: 'original' }).message), `${tried} Its file is missing or was changed. Open the file again.`);
   assert.equal(said(of({ kind: 'cancelled' }).message), tried);
+  assert.deepEqual([{ kind: 'other_language', language: 'English' }, { kind: 'missing', what: 'word' }, { kind: 'missing', what: 'package' }, { kind: 'busy' }]
+    .map(why => isFinal(of(why as never))), [true, true, false, false]);
   const bug = of({ kind: 'bug', number: 12 });
   assert.equal(said(bug.message), worded('en', text('exchange.notChecked')).text);
   assert.equal(said(bug.detail), 'Failure 12. The log has more under this number.');

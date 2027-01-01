@@ -6,7 +6,7 @@ import { text } from '@mlearn/texts';
 import { Button } from '@mlearn/ui/button';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Text } from '@mlearn/ui/text';
-import { failure, type Failure } from '../failure';
+import { failure, isFinal, type Failure } from '../failure';
 import { meaningLine } from '../linguistic';
 import { meaning, metItem, title } from './word';
 
@@ -40,7 +40,7 @@ export function Alternatives({ client, packageId, packageRevision, words, curren
         {found.map(({ index, item }) => <Button key={index} variant="option" disabled={disabled}
             label={[title(item), meaningLine(meaning(item))].filter(Boolean).join(' · ')} onPress={() => onChoose(index)} />)}
         {error ? <FailureNotice message={error.message} detail={error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('inspector.retryAlternatives')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
+            {isFinal(error) ? null : <Button label={text('action.retry')} accessibilityLabel={text('inspector.retryAlternatives')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />}
         </FailureNotice> : found.length < words.length - 1 ? <Text muted variant="caption" accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
     </View>;
 }

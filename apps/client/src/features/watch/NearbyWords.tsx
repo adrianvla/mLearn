@@ -3,8 +3,8 @@ import { Surface } from '@mlearn/ui/ground';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Candidate, AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import type { Candidate, AnalysisBatch, DictionaryResult, Failure as Why, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { WordPreview } from '@mlearn/ui/word-preview';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Button } from '@mlearn/ui/button';
@@ -13,7 +13,7 @@ import type { InspectedWord } from '../inspector';
 import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { failure, isFinal, type Failure } from '../failure';
 import { around } from '../meeting';
 import { text } from '@mlearn/texts';
 
@@ -30,6 +30,15 @@ type NearbyWord = {
 const sameForm = (a: Candidate | undefined, b: Candidate) => JSON.stringify([a?.seen, a?.hints]) === JSON.stringify([b.seen, b.hints]);
 
 /** A bounded display history, never a second dictionary or Knowledge authority. */
+/** A word without an entry. Only what may pass invites to try again. */
+function NoEntry({ word, why, onRetry }: { readonly word: string; readonly why: Why; readonly onRetry: () => void }) {
+    const failed = failure(new RuntimeError(why), text('watch.noEntryFor', { word }));
+    const never = isFinal(failed);
+    return <FailureNotice message={never ? text('watch.noEntryFor', { word }) : failed.message} detail={failed.detail}>
+        {never ? null : <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="secondary" onPress={onRetry} />}
+    </FailureNotice>;
+}
+
 export function NearbyWords({ client, batch, ready, room, source, cueKey, onInspect, onShown, focusFallback, onClose }: {
     readonly client: RuntimeClient;
     readonly batch: AnalysisBatch;
@@ -157,14 +166,12 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                         onActivate={anchor => void inspect(nearby, anchor)} />
                 </View> :
                 <Surface role="popover" key={nearby.id} style={styles.feedback}>
-                    <FailureNotice message={text('watch.noEntryFor', { word: nearby.sourceForm })} detail={nearby.result.message}>
-                        <Button label={text('action.retry')} accessibilityLabel={text('watch.retryEntry')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
-                    </FailureNotice>
+                    <NoEntry word={nearby.sourceForm} why={nearby.result.failure} onRetry={() => setReload(value => value + 1)} />
                 </Surface>)}
             {waiting && !words.length && !error ? <Surface role="popover" style={styles.feedback}>
                 <Text variant="caption" accessibilityLiveRegion="polite">{text('watch.lookingUp')}</Text></Surface> : null}
             {error ? <Surface role="popover" style={styles.feedback}><FailureNotice message={error.message} detail={error.detail}>
-                <Button label={text('action.retry')} accessibilityLabel={text('watch.retryLookUp')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></Surface> : null}
+                {isFinal(error) ? null : <Button label={text('action.retry')} accessibilityLabel={text('watch.retryLookUp')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />}</FailureNotice></Surface> : null}
         </View>
     </MediaOverlay>;
 }
