@@ -1,12 +1,12 @@
 /// <reference types="node" />
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { selectionAction } from './collection-actions';
-import { pickThrough, zip } from './journeys/anki';
+import { decksOf, pickThrough } from './journeys/anki';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 // Invented for this test: traditional shapes, which no system draws unless it is told to.
@@ -498,27 +498,6 @@ test('Material says once for all cards that this device has no font @material', 
 
 /** Two languages that share characters, and each has one the other does not write. */
 const gates = [{ ...language, words: [...language.words, ['門', 'gate']] }, { ...north, words: [...language.words, ['门', 'gate']] }] as const;
-/** One note type in several decks, as Anki exports it. */
-async function decksOf(directory: string, decks: Record<string, readonly (readonly [string, string])[]>) {
-  const collection = path.join(directory, 'collection.anki2'), file = path.join(directory, 'Decks.apkg');
-  const db = new DatabaseSync(collection);
-  db.exec(`CREATE TABLE col(models TEXT, decks TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
-    CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER, did INTEGER, odid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
-  const names = Object.keys(decks);
-  db.prepare('INSERT INTO col VALUES(?,?)').run(JSON.stringify({ 1: { name: '型', flds: ['詞', 'Meaning'].map((name, ord) => ({ name, ord })),
-    tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{詞}}', afmt: '{{FrontSide}}<hr id=answer>{{Meaning}}' }] } }),
-  JSON.stringify(Object.fromEntries(names.map((name, at) => [at + 1, { name }]))));
-  let id = 1700000000000;
-  for (const [at, name] of names.entries()) for (const fields of decks[name]) {
-    id += 1;
-    db.prepare('INSERT INTO notes VALUES(?,?,1,1700000500,?,?)').run(id, `note${id}`, '', fields.join('\u001f'));
-    db.prepare('INSERT INTO cards VALUES(?,?,0,?,0)').run(id, id, at + 1);
-  }
-  db.close();
-  await writeFile(file, zip({ 'collection.anki2': await readFile(collection), media: Buffer.from('{}') }));
-  await rm(collection);
-  return file;
-}
 async function chooseFile(page: Page) {
   await page.goto('/settings?section=import');
   await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();

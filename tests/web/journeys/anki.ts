@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -133,4 +133,26 @@ export async function ankiPackage(work: string, file: string) {
   db.close();
   await writeFile(file, zip({ 'collection.anki2': await readFile(collection),
     media: Buffer.from(JSON.stringify({ 0: 'river.png', 1: 'walk.wav' })), 0: await readFile(PICTURE), 1: toneWav(0.2, 0) }));
+}
+
+/** One note type in several decks, as Anki exports it. */
+export async function decksOf(directory: string, decks: Record<string, readonly (readonly [string, string])[]>) {
+  const collection = path.join(directory, 'collection.anki2'), file = path.join(directory, 'Decks.apkg');
+  const db = new DatabaseSync(collection);
+  db.exec(`CREATE TABLE col(models TEXT, decks TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
+    CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER, did INTEGER, odid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
+  const names = Object.keys(decks);
+  db.prepare('INSERT INTO col VALUES(?,?)').run(JSON.stringify({ 1: { name: '型', flds: ['詞', 'Meaning'].map((name, ord) => ({ name, ord })),
+    tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{詞}}', afmt: '{{FrontSide}}<hr id=answer>{{Meaning}}' }] } }),
+  JSON.stringify(Object.fromEntries(names.map((name, at) => [at + 1, { name }]))));
+  let id = 1700000000000;
+  for (const [at, name] of names.entries()) for (const fields of decks[name]) {
+    id += 1;
+    db.prepare('INSERT INTO notes VALUES(?,?,1,1700000500,?,?)').run(id, `note${id}`, '', fields.join('\u001f'));
+    db.prepare('INSERT INTO cards VALUES(?,?,0,?,0)').run(id, id, at + 1);
+  }
+  db.close();
+  await writeFile(file, zip({ 'collection.anki2': await readFile(collection), media: Buffer.from('{}') }));
+  await rm(collection);
+  return file;
 }
