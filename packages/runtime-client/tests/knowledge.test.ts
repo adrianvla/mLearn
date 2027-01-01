@@ -5,7 +5,7 @@ import type { EvidencePage, EvidenceQuery } from '@mlearn/contracts';
 import { createBoundedReadTestClient as createRuntimeClient, knownItem, metItem } from './boundedReadFixture.ts';
 
 function fixture(): { query: EvidenceQuery; page: EvidencePage } {
-  const event = { environment: 'review', imported: false, undone: false, corrected: false, now: false };
+  const event = { environment: 'review' as const, imported: false, undone: false, corrected: false, now: false };
   return {
     query: { link: 'target>meaning', after: null },
     page: {

@@ -11,6 +11,7 @@ const source: DocumentWindow = {
     position: { parserRevision: 'images-1', resource: 'image-0', blockId: 'page-0', offset: 0 },
     totalBlocks: 1, totalPages: 1, progression: null, fidelity: [],
   },
+  firstOrdinal: 0,
   blocks: [{ resource: 'image-0', id: 'page-0', kind: 'image', text: '', readings: [],
     image: { resourceId: 'image-0', alt: 'Original page' }, page: 0, writingMode: null }],
   previous: null, next: null,

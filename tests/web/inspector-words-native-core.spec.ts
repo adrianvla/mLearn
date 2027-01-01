@@ -291,7 +291,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     const basic = (await client.importedSets(pulled.source)).sets.find(set => set.name === 'Basic');
     if (!basic) throw new Error('The note type is missing');
     await client.setUpImported(pulled.source, basic, { language: { packageId: english, name: 'English' }, leftOut: false,
-      columns: { word: 'Front', reading: null, meaning: 'Back', sound: null, sentence: null } });
+      columns: { word: 'Front', reading: null, meaning: 'Back', sound: null, sentence: null, picture: null } });
     await client.importRows(pulled.source, 0);
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();

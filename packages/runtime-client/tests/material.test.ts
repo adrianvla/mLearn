@@ -257,8 +257,8 @@ test('source return validates exact source language revision and playback clock'
 });
 
 test('saved frame media accepts a source without subtitle selection', () => {
-  const source: SourceAnchor = { ...anchor, text: '', locator: { ...anchor.locator,
-    subtitleRevision: null, cueIndex: null, selectionStart: 0, selectionEnd: 0 } };
+  const source: SourceAnchor = { ...anchor, text: '', locator: { kind: 'video', subtitleRevision: null, cueIndex: null,
+    selectionStart: 0, selectionEnd: 0, positionMs: 1000, subtitleOffsetMs: -250, playbackRate: 1.25 } };
   const frame: Material = { ...material, content: { ...content, source, phrase: '', sense: null,
     itemId: null, packageRevision: null, attachments: [{ mediaId: 'frame', segment: null }] },
     media: [{ id: 'frame', kind: 'image', name: 'frame.png', mimeType: 'image/png', byteLength: 123 }] };
