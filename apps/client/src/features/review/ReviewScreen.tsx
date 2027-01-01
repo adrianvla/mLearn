@@ -44,7 +44,7 @@ function practiceScope(mode: ReviewMode): string | null {
     case 'material_practice': return 'Your Material';
     case 'item_practice': return 'Selected words';
     case 'collection_practice': return 'Selected Knowledge items';
-    case 'word_sync': return 'Unmeasured words';
+    case 'word_sync': return 'Words without data yet';
     case 'assessment': return 'Assessment items';
     case 'continuous':
     case 'finite': return null;
@@ -505,7 +505,8 @@ function ReviewWorkspace({ client, media, speech }: {
     : { label: 'Back to Home', onPress: home };
   const assessment = session?.mode.kind === 'assessment' ? session.mode : null;
   const purpose = assessment ? 'Assessment' : session?.mode.kind === 'word_sync' || !session && wordSyncSetup
-    ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
+    ? 'Word Sync' : selectedScope || authoringSetup && !session ? 'Word Practice' : 'Review';
+  const heading = authoringSetup && !session ? text('ownQuestions.title') : purpose;
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
   const packageId = typeof params.packageId === 'string' ? params.packageId : undefined;
   const continuation = sessions.find(value => value.state === 'active' || value.state === 'paused' || value.state === 'unavailable');
@@ -602,9 +603,9 @@ function ReviewWorkspace({ client, media, speech }: {
     </> : null}
   </ControlCapsule> : <ActivityCapsule active="review" {...(packageId ? { packageId } : {})} {...setupBack} />;
   return <AppShell capsule={capsule} header={session || requestedSession
-    ? { title: purpose, ...(touch ? {} : { back: { ...back, disabled: blockedBack } }),
+    ? { title: heading, ...(touch ? {} : { back: { ...back, disabled: blockedBack } }),
       ...(session ? { progress: session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}` } : {}) }
-    : { title: purpose, ...place }}>
+    : { title: heading, ...place }}>
     <View style={styles.workspace(tablet)}>
       {readError ? <Panel><FailureNotice message={readError.message} detail={readError.detail}><Button label="Retry Review sessions" busy={loading} onPress={() => void refresh()} /></FailureNotice></Panel> : null}
       {loading ? <Text accessibilityLiveRegion="polite">Loading Review sessions…</Text> : null}

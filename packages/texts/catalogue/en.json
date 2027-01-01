@@ -1211,6 +1211,15 @@
   "ocr.unusable": "This model can’t be used on this device.",
   "ocr.update": "Update model",
   "ocr.updateAvailable": "Installed · update available",
+  "ownQuestions.asked": "What is asked",
+  "ownQuestions.counts": "You rate yourself. You’ve seen the answers here, so a right one counts as helped.",
+  "ownQuestions.lost": "The questions for this word couldn’t be shown.",
+  "ownQuestions.practise": "Practise these questions",
+  "ownQuestions.retry": "Retry showing the questions",
+  "ownQuestions.show": "Show the questions",
+  "ownQuestions.stop": "Stop preparing the questions",
+  "ownQuestions.stopped": "The questions weren’t prepared.",
+  "ownQuestions.title": "Your own questions",
   "package.cancel": "Cancel installation",
   "package.cancelNotConfirmed": "Cancellation wasn’t confirmed. Try cancelling again.",
   "package.check": "Check for packages",
@@ -2154,5 +2163,10 @@
   "word.state.unresolved": "unresolved",
   "word.state.untracked": "untracked",
   "word.withReading": "{word:quote}, {reading:quote}",
-  "wordSync.open": "Open Word Sync"
+  "wordSync.choosing": "Choosing words…",
+  "wordSync.howMany": "How many words",
+  "wordSync.noneLeft": "No words left to check here.",
+  "wordSync.open": "Open Word Sync",
+  "wordSync.what": "What to check",
+  "wordSync.which": "Which words"
 }

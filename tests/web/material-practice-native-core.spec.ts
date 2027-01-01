@@ -19,7 +19,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       await page.setViewportSize({ width, height: 900 });
       if (name.startsWith('authoring-preview-')) {
         await page.locator('[data-testid="app-shell-content"]:visible').evaluate(node => { node.scrollTop = 0; });
-        await expect(page.getByRole('button', { name: 'Practice authored probes', exact: true }))
+        await expect(page.getByRole('button', { name: 'Practise these questions', exact: true }))
           .toBeInViewport({ ratio: 1 });
       }
       await page.screenshot({ path: info.outputPath(`${name}-${width}.png`) });
@@ -58,12 +58,12 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       }
       await route.continue();
     });
-    await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
+    await page.getByRole('button', { name: 'Show the questions', exact: true }).click();
     await enteredPreview;
     const cancelledPreview = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'cancel_bounded_read');
-    await page.getByRole('button', { name: 'Cancel probe preview', exact: true }).click();
+    await page.getByRole('button', { name: 'Stop preparing the questions', exact: true }).click();
     await cancelledPreview;
     releasePreview();
     await expect(page.getByTestId('authored-preview-cancelled')).toBeVisible();
@@ -75,20 +75,14 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       await author.scrollIntoViewIfNeeded();
       await capture(`authoring-editor-${theme.id}`);
       await author.click();
-      await expect(page.getByRole('heading', { name: 'Author probes', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Your own questions', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Show the questions', exact: true }).click();
       await expect(page.getByTestId('authored-question-preview')).toBeVisible();
       await expect(page.getByTestId('authored-question-preview')
         .getByText('Revised authored answer', { exact: true }).first()).toBeVisible();
-      const details = page.getByRole('button', { name: 'Assessment limits', exact: true });
-      const packageIdentity = page.getByText(`Language package: ${packageId}`, { exact: true });
-      await expect(packageIdentity).toBeHidden();
-      await details.focus();
-      await details.press('Enter');
-      await expect(packageIdentity).toBeVisible();
-      await capture(`authoring-details-${theme.id}`);
-      await details.click();
-      await expect(packageIdentity).toBeHidden();
+      // What counts is said beside the questions, and nothing there is a name that only mLearn knows.
+      await expect(page.getByText('You rate yourself. You’ve seen the answers here, so a right one counts as helped.', { exact: true })).toBeVisible();
+      await expect(page.getByText(packageId)).toHaveCount(0);
       await capture(`authoring-preview-${theme.id}`);
     }
     const preview = await client.materialPracticePreview(edited.id, edited.revision);
@@ -110,17 +104,17 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'runtime_execute'
       && JSON.parse(response.request().postDataJSON().args.request).command?.start?.mode?.kind === 'material_practice');
-    await page.getByRole('button', { name: 'Practice authored probes', exact: true }).click();
+    await page.getByRole('button', { name: 'Practise these questions', exact: true }).click();
     await rejected;
     await expect(page.getByTestId('authored-question-preview')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Retry Review save', exact: true })).toHaveCount(0);
     expect(await client.reviewSessions()).toEqual([]);
-    await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
+    await page.getByRole('button', { name: 'Show the questions', exact: true }).click();
     await expect(page.getByTestId('authored-question-preview')
       .getByText('Latest authored answer', { exact: true }).first()).toBeVisible();
     const latest = await client.materialPracticePreview(changed.material.id, changed.material.revision);
     expect(latest.fingerprint).not.toBe(preview.fingerprint);
-    await page.getByRole('button', { name: 'Practice authored probes', exact: true }).click();
+    await page.getByRole('button', { name: 'Practise these questions', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toBeVisible();
     const session = (await client.reviewSessions())[0];
     if (!session || session.mode.kind !== 'material_practice') throw new Error('Expected actual authored session');

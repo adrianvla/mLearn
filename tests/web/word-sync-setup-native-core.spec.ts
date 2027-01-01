@@ -18,7 +18,7 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto('/review?activity=word_sync&packageId=org.mlearn.english');
       const start = page.getByRole('button', { name: 'Start Word Sync', exact: true });
-      const options = page.getByRole('button', { name: 'Unmeasured items', exact: true });
+      const options = page.getByRole('button', { name: 'Which words', exact: true });
       await expect(start).toBeEnabled();
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
@@ -32,7 +32,7 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
         await page.screenshot({ path: info.outputPath(`compact-setup-${theme.id}-${width}.png`) });
         await options.click();
         const scope = page.getByRole('textbox', { name: 'Scope text', exact: true });
-        const limit = page.getByRole('textbox', { name: 'Maximum targets', exact: true });
+        const limit = page.getByRole('textbox', { name: 'How many words', exact: true });
         await scope.fill('Past simple negative');
         await limit.fill('3');
         await options.click();
@@ -103,18 +103,18 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
       await expect(page.getByRole('button', { name: 'Word Sync', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Word Sync', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
-      await expect(page.getByRole('combobox', { name: /^Word Sync capability:/ })).toBeEnabled();
+      await expect(page.getByRole('combobox', { name: /^What to check:/ })).toBeEnabled();
       await capture(`word-sync-setup-${theme.id}`);
     }
     const catalog = await client.collection({ packageId, list: 'knowledge',
       filter: { kind: 'all', filters: [] }, sort: 'default', after: null });
     if (catalog.state !== 'ready')
       expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
-    await page.getByRole('combobox', { name: /^Word Sync capability:/ }).click();
+    await page.getByRole('combobox', { name: /^What to check:/ }).click();
     await page.getByRole('option', { name: 'Grammar formation', exact: true }).click();
-    await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
+    await page.getByRole('button', { name: 'Which words', exact: true }).click();
     const scope = page.getByRole('textbox', { name: 'Scope text', exact: true });
-    const bound = page.getByRole('textbox', { name: 'Maximum targets', exact: true });
+    const bound = page.getByRole('textbox', { name: 'How many words', exact: true });
     const start = page.getByRole('button', { name: 'Start Word Sync', exact: true });
     await bound.fill('0');
     await expect(start).toBeDisabled();

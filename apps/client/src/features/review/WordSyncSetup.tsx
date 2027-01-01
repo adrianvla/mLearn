@@ -7,6 +7,7 @@ import { Row, SettingRow, Stack } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { text as phrase } from '@mlearn/texts';
 import { CollectionFilters } from '../collection';
 import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 
@@ -114,7 +115,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
   </>;
   if (selecting) return <LanguageScope packageId={packageId}><Stack>
     {selection}
-    <Text accessibilityLiveRegion="polite">Selecting unmeasured targets...</Text>
+    <Text accessibilityLiveRegion="polite">{phrase('wordSync.choosing')}</Text>
     <Button label={cancelling ? 'Stopping selection' : 'Cancel selection'} variant="secondary"
       disabled={cancelling} onPress={() => { setCancelling(true); operation.current?.abort(); }} />
   </Stack></LanguageScope>;
@@ -135,11 +136,11 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       <Button label="Retry Word Sync options" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
     {!loading && !metadataError && !abilities.length
       ? <Text>Word Sync isn’t available for this language.</Text> : null}
-    <SettingRow size="compact" label="Skill to check">
-    <Select label="Word Sync capability" value={ability} disabled={loading} size="compact"
+    <SettingRow size="compact" label={phrase('wordSync.what')}>
+    <Select label={phrase('wordSync.what')} value={ability} disabled={loading} size="compact"
       options={abilities.map(item => ({ value: item.id, label: item.label }))}
       onValueChange={value => { changed(); setAbility(value); }} /></SettingRow>
-    <Button label="Unmeasured items" variant="disclosure" size="compact" icon={scopeOptions ? 'chevronDown' : 'chevronRight'}
+    <Button label={phrase('wordSync.which')} variant="disclosure" size="compact" icon={scopeOptions ? 'chevronDown' : 'chevronRight'}
       iconPosition="trailing" accessibilityState={{ expanded: scopeOptions }}
       onPress={() => setScopeOptions(value => !value)} />
     {scopeOptions ? <Stack>
@@ -147,12 +148,12 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       onChangeText={value => { changed(); setText(value); }} />
     <CollectionFilters key={packageId} client={client} packageId={packageId || null} value={filter}
       onApply={value => { changed(); setFilter(value); }} />
-    <TextField label="Maximum targets" value={limit} keyboardType="number-pad" maxLength={2}
+    <TextField label={phrase('wordSync.howMany')} value={limit} keyboardType="number-pad" maxLength={2}
       onChangeText={value => { changed(); setLimit(value); }} />
     </Stack> : null}
     {scopeSummary}
     <Button label="Start Word Sync" disabled={loading || !valid || !!metadataError} onPress={() => void select()} />
-    {notice === 'empty' ? <Text testID="word-sync-empty" accessibilityLiveRegion="polite">No unmeasured targets match this scope.</Text> : null}
+    {notice === 'empty' ? <Text testID="word-sync-empty" accessibilityLiveRegion="polite">{phrase('wordSync.noneLeft')}</Text> : null}
     {notice === 'cancelled' ? <Text testID="word-sync-cancelled" accessibilityLiveRegion="polite">Selection cancelled.</Text> : null}
     {notice === 'unprepared' ? <Stack>
       <Text testID="word-sync-unprepared" accessibilityLiveRegion="polite">Words in this language need to be prepared before Word Sync can choose from them.</Text>

@@ -1079,6 +1079,15 @@ export interface Texts {
   readonly 'ocr.unusable': Record<never, never>;
   readonly 'ocr.update': Record<never, never>;
   readonly 'ocr.updateAvailable': Record<never, never>;
+  readonly 'ownQuestions.asked': Record<never, never>;
+  readonly 'ownQuestions.counts': Record<never, never>;
+  readonly 'ownQuestions.lost': Record<never, never>;
+  readonly 'ownQuestions.practise': Record<never, never>;
+  readonly 'ownQuestions.retry': Record<never, never>;
+  readonly 'ownQuestions.show': Record<never, never>;
+  readonly 'ownQuestions.stop': Record<never, never>;
+  readonly 'ownQuestions.stopped': Record<never, never>;
+  readonly 'ownQuestions.title': Record<never, never>;
   readonly 'package.cancel': Record<never, never>;
   readonly 'package.cancelNotConfirmed': Record<never, never>;
   readonly 'package.check': Record<never, never>;
@@ -1932,5 +1941,10 @@ export interface Texts {
   readonly 'word.state.unresolved': Record<never, never>;
   readonly 'word.state.untracked': Record<never, never>;
   readonly 'word.withReading': { readonly word: Values['quote']; readonly reading: Values['quote'] };
+  readonly 'wordSync.choosing': Record<never, never>;
+  readonly 'wordSync.howMany': Record<never, never>;
+  readonly 'wordSync.noneLeft': Record<never, never>;
   readonly 'wordSync.open': Record<never, never>;
+  readonly 'wordSync.what': Record<never, never>;
+  readonly 'wordSync.which': Record<never, never>;
 }
