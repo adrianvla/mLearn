@@ -53,7 +53,7 @@ fn result(
             row.get::<_, Option<bool>>(3)?, row.get::<_, bool>(4)?)))?
     {
         let (encounter, at, quality, checked, skipped) = row?;
-        let ReviewSubject::Target { target_id } =
+        let ReviewSubject::Item { item_id } =
             serde_json::from_str::<ReviewEncounter>(&encounter)?.subject
         else {
             return Err(StorageError::Invalid("An assessment asks about entries of a list".into()));
@@ -70,7 +70,7 @@ fn result(
                 _ => None,
             }
         };
-        answers.insert(target_id, (quality, active_time(started, &pauses, at, now).0));
+        answers.insert(item_id, (quality, active_time(started, &pauses, at, now).0));
     }
     let progress = match session.state {
         ReviewSessionState::Complete => AssessmentProgress::Finished,
@@ -109,7 +109,7 @@ fn result(
             .ok_or_else(|| StorageError::Invalid("Assessment record is incomplete".into()))?;
         let mut items = Vec::new();
         for item in &draw.items {
-            let outcome = match answers.get(&item.target_id) {
+            let outcome = match answers.get(&item.item_id) {
                 None | Some((None, _)) => AssessmentItemOutcome::Unanswered,
                 Some((_, at))
                     if blueprint
@@ -128,15 +128,15 @@ fn result(
             let label = db
                 .query_row(
                     "SELECT json_extract(document,'$.summary.title') FROM collection_targets
-                    WHERE package_id=?1 AND target_id=?2",
-                    params![item.package_id, item.target_id],
+                    WHERE package_id=?1 AND item_id=?2",
+                    params![item.package_id, item.item_id],
                     |row| row.get::<_, Option<String>>(0),
                 )
                 .optional()?
                 .flatten()
-                .unwrap_or_else(|| item.target_id.clone());
+                .unwrap_or_else(|| item.item_id.clone());
             items.push(AssessmentItemResult {
-                target_id: item.target_id.clone(),
+                item_id: item.item_id.clone(),
                 label,
                 outcome,
             });

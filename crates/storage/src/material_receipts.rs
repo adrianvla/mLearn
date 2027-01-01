@@ -31,7 +31,7 @@ impl ProfileStore {
 
 pub(crate) struct Receipt {
     pub digest: Vec<u8>,
-    pub item_id: Option<String>,
+    pub material_id: Option<String>,
     pub revision: Option<u32>,
     pub reused: bool,
     pub duplicate_ids: Vec<String>,
@@ -43,12 +43,12 @@ pub(crate) fn receipt(
     digest: &[u8],
 ) -> Result<Option<Receipt>, StorageError> {
     let row = db.query_row(
-        "SELECT digest,item_id,revision,reused,duplicate_ids FROM material_receipts WHERE command_id=?1",
+        "SELECT digest,material_id,revision,reused,duplicate_ids FROM material_receipts WHERE command_id=?1",
         [command_id],
         |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Option<String>>(1)?,
             r.get::<_, Option<u32>>(2)?, r.get::<_, bool>(3)?, r.get::<_, String>(4)?)),
     ).optional()?;
-    row.map(|(old, item_id, revision, reused, ids)| {
+    row.map(|(old, material_id, revision, reused, ids)| {
         if old != digest {
             return Err(StorageError::Invalid(
                 "Command identity reused for different Material action or payload".into(),
@@ -56,7 +56,7 @@ pub(crate) fn receipt(
         }
         Ok(Receipt {
             digest: old,
-            item_id,
+            material_id,
             revision,
             reused,
             duplicate_ids: serde_json::from_str(&ids)?,
@@ -68,15 +68,15 @@ pub(crate) fn receipt(
 impl Receipt {
     pub fn write(&self, db: &Connection, command_id: &str) -> Result<(), StorageError> {
         db.execute(
-            "INSERT INTO material_receipts(command_id,digest,item_id,revision,reused,duplicate_ids) VALUES(?1,?2,?3,?4,?5,?6)",
-            params![command_id, self.digest, self.item_id, self.revision, self.reused,
+            "INSERT INTO material_receipts(command_id,digest,material_id,revision,reused,duplicate_ids) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![command_id, self.digest, self.material_id, self.revision, self.reused,
                 serde_json::to_string(&self.duplicate_ids)?],
         )?;
         Ok(())
     }
 
     pub fn result(&self, db: &Connection) -> Result<MaterialWriteResult, StorageError> {
-        match (&self.item_id, self.revision) {
+        match (&self.material_id, self.revision) {
             (Some(id), Some(committed_revision)) => Ok(MaterialWriteResult::Saved {
                 material: Box::new(read_material(db, &MaterialId(id.clone()))?),
                 reused: self.reused,

@@ -52,7 +52,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const sessions = await client.reviewSessions();
   const wordSync = sessions.find(session => session.id !== practice.id);
   if (!wordSync?.encounter) throw new Error('Word Sync did not admit its own scope');
-  expect(wordSync.encounter.targets.map(target => target.link)).not.toContain(testedLink(cue).link);
+  expect(wordSync.encounter.parts.map(target => target.link)).not.toContain(testedLink(cue).link);
   await page.screenshot({ path: info.outputPath('m11-word-sync.png') });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
@@ -68,7 +68,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const grammar = await client.lookUp(named(packageId, 'org.mlearn.english:grammar/past-simple-negative'));
   const typed = (await client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
-      packageId, targetId: grammar.item.item, packageRevision: grammar.packageRevision,
+      packageId, itemId: grammar.item.item, packageRevision: grammar.packageRevision,
       capabilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).session;
@@ -84,7 +84,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect.poll(async () => (await client.reviewSession(typed.id)).completed).toBe(1);
   await expect(client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
-      packageId, targetId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
+      packageId, itemId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
       capabilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).rejects.toThrow();

@@ -4,7 +4,7 @@ use crate::{
     material_media::{PreparedAuthoredMedia, prepared_content, register_media, replace_references},
     material_read::{eligibility, read_material},
     material_receipts::{Receipt, receipt},
-    material_validation::{bounded, content, target},
+    material_validation::{bounded, content, package_item},
 };
 use mlearn_core::{
     CaptureExclusion, MaterialCreate, MaterialEdit, MaterialEligibility, MaterialId,
@@ -50,7 +50,7 @@ pub(crate) fn create_in_transaction(
         let identity = identity(&value)?;
         let mut previous = Receipt {
             digest,
-            item_id: None,
+            material_id: None,
             revision: None,
             reused: false,
             duplicate_ids: Vec::new(),
@@ -62,7 +62,7 @@ pub(crate) fn create_in_transaction(
                 .query_map([&identity.exact], |r| r.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(id) = exact.first() {
-                previous.item_id = Some(id.clone());
+                previous.material_id = Some(id.clone());
                 previous.revision = Some(read_material(tx, &MaterialId(id.clone()))?.revision);
                 previous.reused = true;
             } else {
@@ -74,19 +74,19 @@ pub(crate) fn create_in_transaction(
                     .collect::<Result<Vec<_>, _>>()?;
             }
         }
-        if previous.item_id.is_none()
-            && let Some(target_id) = &command.content.target_id
+        if previous.material_id.is_none()
+            && let Some(item_id) = &command.content.item_id
         {
             let excluded: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM capture_exclusions WHERE package_id=?1 AND target_id=?2 AND excluded=1)",
-                    params![command.content.package_id, target_id], |r| r.get(0))?;
+                    "SELECT EXISTS(SELECT 1 FROM capture_exclusions WHERE package_id=?1 AND item_id=?2 AND excluded=1)",
+                    params![command.content.package_id, item_id], |r| r.get(0))?;
             if excluded {
                 return Err(StorageError::Invalid(
                     "Capture target is excluded; explicitly withdraw its exclusion first".into(),
                 ));
             }
         }
-        if previous.item_id.is_none() && previous.duplicate_ids.is_empty() {
+        if previous.material_id.is_none() && previous.duplicate_ids.is_empty() {
             let id = format!(
                 "material-{:x}",
                 Sha256::digest(command.command_id.as_bytes())
@@ -94,7 +94,7 @@ pub(crate) fn create_in_transaction(
             insert_material(tx, &id, &value, media)?;
             append(tx, EntryKind::MaterialPut, &command.command_id,
                 &put_payload(tx, &id, &value, false, None)?, Some(format!("material:{id}").as_str()), None)?;
-            previous.item_id = Some(id);
+            previous.material_id = Some(id);
             previous.revision = Some(1);
         }
         previous.write(tx, &command.command_id)?;
@@ -113,8 +113,8 @@ pub(crate) fn insert_material(
     for asset in media {
         register_media(tx, &asset.media)?;
     }
-    tx.execute("INSERT INTO materials(id,revision,excluded,content,package_id,target_id,source_id,exact_identity,capture_identity,search_text) VALUES(?1,1,0,?2,?3,?4,?5,?6,?7,?8)",
-        params![id, encoded, value.package_id, value.target_id, value.source.as_ref().map(|s| &s.source_id),
+    tx.execute("INSERT INTO materials(id,revision,excluded,content,package_id,item_id,source_id,exact_identity,capture_identity,search_text) VALUES(?1,1,0,?2,?3,?4,?5,?6,?7,?8)",
+        params![id, encoded, value.package_id, value.item_id, value.source.as_ref().map(|s| &s.source_id),
             identity.exact, identity.capture, search_text(value)])?;
     replace_references(tx, id, value)
 }
@@ -183,7 +183,7 @@ pub(crate) fn update(
         }
         let previous = Receipt {
             digest,
-            item_id: Some(command.id.0.clone()),
+            material_id: Some(command.id.0.clone()),
             revision: Some(revision),
             reused: false,
             duplicate_ids: Vec::new(),
@@ -198,24 +198,24 @@ impl ProfileStore {
         command: &CaptureExclusion,
     ) -> Result<MaterialEligibility, StorageError> {
         bounded(&command.command_id, 128)?;
-        target(&command.target)?;
+        package_item(&command.item)?;
         let digest = digest("exclusion", &serde_json::to_vec(command)?);
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if receipt(&tx, &command.command_id, &digest)?.is_none() {
-            tx.execute("INSERT INTO capture_exclusions(package_id,target_id,excluded) VALUES(?1,?2,?3) ON CONFLICT(package_id,target_id) DO UPDATE SET excluded=excluded.excluded",
-                params![command.target.package_id, command.target.target_id, command.excluded])?;
+            tx.execute("INSERT INTO capture_exclusions(package_id,item_id,excluded) VALUES(?1,?2,?3) ON CONFLICT(package_id,item_id) DO UPDATE SET excluded=excluded.excluded",
+                params![command.item.package_id, command.item.item_id, command.excluded])?;
             Receipt {
                 digest,
-                item_id: None,
+                material_id: None,
                 revision: None,
                 reused: false,
                 duplicate_ids: Vec::new(),
             }
             .write(&tx, &command.command_id)?;
         }
-        let result = eligibility(&tx, &command.target)?;
+        let result = eligibility(&tx, &command.item)?;
         tx.commit()?;
         Ok(result)
     }
@@ -230,8 +230,8 @@ pub(crate) fn write_revision(
 ) -> Result<(), StorageError> {
     let encoded = content(value)?;
     let identity = identity(value)?;
-    tx.execute("UPDATE materials SET revision=?2,excluded=?3,content=?4,package_id=?5,target_id=?6,source_id=?7,exact_identity=?8,capture_identity=?9,search_text=?10 WHERE id=?1",
-        params![id, revision, excluded, encoded, value.package_id, value.target_id,
+    tx.execute("UPDATE materials SET revision=?2,excluded=?3,content=?4,package_id=?5,item_id=?6,source_id=?7,exact_identity=?8,capture_identity=?9,search_text=?10 WHERE id=?1",
+        params![id, revision, excluded, encoded, value.package_id, value.item_id,
             value.source.as_ref().map(|s| &s.source_id), identity.exact, identity.capture, search_text(value)])?;
     replace_references(tx, id, value)
 }

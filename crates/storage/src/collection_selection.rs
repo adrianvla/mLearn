@@ -72,7 +72,7 @@ fn receipt(
 
 fn item_ids(
     items: &[CollectionItemId],
-    surface: CollectionSurface,
+    list: CollectionList,
     maximum: usize,
 ) -> Result<BTreeSet<&str>, StorageError> {
     if items.len() > maximum {
@@ -82,11 +82,11 @@ fn item_ids(
     }
     let mut ids = BTreeSet::new();
     for item in items {
-        let id = match (surface, item) {
-            (CollectionSurface::Knowledge, CollectionItemId::Target { target_id }) => {
-                target_id.as_str()
+        let id = match (list, item) {
+            (CollectionList::Knowledge, CollectionItemId::Item { item_id }) => {
+                item_id.as_str()
             }
-            (CollectionSurface::Material, CollectionItemId::Material { id }) => id.0.as_str(),
+            (CollectionList::Material, CollectionItemId::Material { id }) => id.0.as_str(),
             _ => {
                 return Err(StorageError::Invalid(
                     "Selection item has the wrong kind".into(),
@@ -160,15 +160,15 @@ fn insert_entries(
     db: &Connection,
     compiled: &mut CollectionSql,
     id: &CollectionSelectionId,
-    surface: CollectionSurface,
+    list: CollectionList,
     limit: u32,
 ) -> Result<usize, StorageError> {
-    let (revision, material_revision) = match surface {
-        CollectionSurface::Knowledge => (
+    let (revision, material_revision) = match list {
+        CollectionList::Knowledge => (
             "(SELECT revision FROM collection_catalogs WHERE package_id=t.package_id)",
             "NULL",
         ),
-        CollectionSurface::Material => {
+        CollectionList::Material => {
             ("json_extract(m.content,'$.packageRevision')", "m.revision")
         }
     };
@@ -212,16 +212,16 @@ fn amend(
         bounded(package_id, 512)?;
     }
     let base = selection(db, selection_id)?;
-    if base.target_count > 0
-        && (query.surface != CollectionSurface::Knowledge || base.package_id != query.package_id)
-        || base.material_count > 0 && query.surface != CollectionSurface::Material
+    if base.item_count > 0
+        && (query.list != CollectionList::Knowledge || base.package_id != query.package_id)
+        || base.material_count > 0 && query.list != CollectionList::Material
     {
         return Err(StorageError::Invalid(
             "Selection amendment changed its collection identity".into(),
         ));
     }
-    let add_ids = item_ids(add, query.surface, 256)?;
-    let remove_ids = item_ids(remove, query.surface, 256)?;
+    let add_ids = item_ids(add, query.list, 256)?;
+    let remove_ids = item_ids(remove, query.list, 256)?;
     if !add_ids.is_disjoint(&remove_ids) {
         return Err(StorageError::Invalid(
             "Selection amendment adds and removes the same item".into(),
@@ -243,12 +243,12 @@ fn amend(
     let excludes = if parameters.is_empty() {
         "1".into()
     } else {
-        format!("item_id NOT IN ({})", parameters.join(","))
+        format!("entry_id NOT IN ({})", parameters.join(","))
     };
     let copied = db.execute(
         &format!(
             "INSERT INTO collection_selection_entries
-             SELECT ?1,item_id,package_id,package_revision,material_revision
+             SELECT ?1,entry_id,package_id,package_revision,material_revision
              FROM collection_selection_entries WHERE selection_id=?2 AND {excludes} LIMIT {}",
             available + 1,
         ),
@@ -271,8 +271,8 @@ fn amend(
         if matches != add_ids.len() {
             return Err(StorageError::Conflict);
         }
-        insert_entries(db, &mut compiled, id, query.surface, available + 1)?;
-        if base.target_count == 0 && base.material_count == 0 {
+        insert_entries(db, &mut compiled, id, query.list, available + 1)?;
+        if base.item_count == 0 && base.material_count == 0 {
             package_id = query.package_id.clone();
             package_revision = revision;
         } else if package_id != query.package_id {
@@ -297,12 +297,12 @@ fn amend(
         in_use: None,
         package_id,
         package_revision,
-        target_count: if query.surface == CollectionSurface::Knowledge {
+        item_count: if query.list == CollectionList::Knowledge {
             count
         } else {
             0
         },
-        material_count: if query.surface == CollectionSurface::Material {
+        material_count: if query.list == CollectionList::Material {
             count
         } else {
             0
@@ -320,32 +320,32 @@ impl ProfileStore {
         &self,
         id: &CollectionSelectionId,
         package_id: Option<&str>,
-        surface: CollectionSurface,
+        list: CollectionList,
         items: &[CollectionItemId],
     ) -> Result<Vec<CollectionSelectionMembership>, StorageError> {
         if let Some(package_id) = package_id {
             bounded(package_id, 512)?;
         }
-        if surface == CollectionSurface::Knowledge && package_id.is_none() {
+        if list == CollectionList::Knowledge && package_id.is_none() {
             return Err(StorageError::Invalid(
                 "Knowledge membership requires its explicit package".into(),
             ));
         }
-        let ids = item_ids(items, surface, 64)?;
+        let ids = item_ids(items, list, 64)?;
         let tx = self.connection.unchecked_transaction()?;
         selection(&tx, id)?;
         let mut values = vec![Value::Text(id.0.clone())];
         let mut parameters = Vec::with_capacity(ids.len());
-        for item_id in ids {
-            values.push(Value::Text(item_id.into()));
+        for entry_id in ids {
+            values.push(Value::Text(entry_id.into()));
             parameters.push(format!("?{}", values.len()));
         }
         let selected = if parameters.is_empty() {
             BTreeMap::new()
         } else {
             let mut statement = tx.prepare(&format!(
-                "SELECT item_id,package_id,material_revision IS NOT NULL
-                 FROM collection_selection_entries WHERE selection_id=?1 AND item_id IN ({})",
+                "SELECT entry_id,package_id,material_revision IS NOT NULL
+                 FROM collection_selection_entries WHERE selection_id=?1 AND entry_id IN ({})",
                 parameters.join(","),
             ))?;
             statement
@@ -361,7 +361,7 @@ impl ProfileStore {
             .iter()
             .map(|item| {
                 let (key, material) = match item {
-                    CollectionItemId::Target { target_id } => (target_id, false),
+                    CollectionItemId::Item { item_id } => (item_id, false),
                     CollectionItemId::Material { id } => (&id.0, true),
                 };
                 CollectionSelectionMembership {
@@ -422,7 +422,7 @@ impl ProfileStore {
         let (query, explicit) = match &command.source {
             CollectionSelectionSource::Matching { query } => (query, None),
             CollectionSelectionSource::Items { query, items } => {
-                (query, Some(item_ids(items, query.surface, 256)?))
+                (query, Some(item_ids(items, query.list, 256)?))
             }
             CollectionSelectionSource::Amend { .. } => {
                 let selected = amend(&tx, command, &id, &digest, MAX_ENTRIES - entries)?;
@@ -439,7 +439,7 @@ impl ProfileStore {
             &tx,
             &mut compiled,
             &id,
-            query.surface,
+            query.list,
             MAX_ENTRIES - entries + 1,
         )?;
         if count > (MAX_ENTRIES - entries) as usize {
@@ -457,12 +457,12 @@ impl ProfileStore {
             in_use: None,
             package_id: query.package_id.clone(),
             package_revision,
-            target_count: if query.surface == CollectionSurface::Knowledge {
+            item_count: if query.list == CollectionList::Knowledge {
                 count
             } else {
                 0
             },
-            material_count: if query.surface == CollectionSurface::Material {
+            material_count: if query.list == CollectionList::Material {
                 count
             } else {
                 0
@@ -495,21 +495,21 @@ impl ProfileStore {
         selection(&tx, id)?;
         let rows = {
             let mut statement = tx.prepare(
-                "SELECT item_id,package_id,package_revision,material_revision
+                "SELECT entry_id,package_id,package_revision,material_revision
                  FROM collection_selection_entries
-                 WHERE selection_id=?1 AND (?2 IS NULL OR item_id>?2)
-                 ORDER BY item_id LIMIT 65",
+                 WHERE selection_id=?1 AND (?2 IS NULL OR entry_id>?2)
+                 ORDER BY entry_id LIMIT 65",
             )?;
             statement
                 .query_map(params![id.0, after], |row| {
-                    let item_id: String = row.get(0)?;
+                    let entry_id: String = row.get(0)?;
                     let material_revision: Option<u32> = row.get(3)?;
                     Ok(CollectionSelectionEntry {
                         item: match material_revision {
                             Some(_) => CollectionItemId::Material {
-                                id: MaterialId(item_id),
+                                id: MaterialId(entry_id),
                             },
-                            None => CollectionItemId::Target { target_id: item_id },
+                            None => CollectionItemId::Item { item_id: entry_id },
                         },
                         package_id: row.get(1)?,
                         package_revision: row.get(2)?,
@@ -528,7 +528,7 @@ impl ProfileStore {
             page.next = if index + 1 < row_count {
                 Some(match &row.item {
                     CollectionItemId::Material { id } => id.0.clone(),
-                    CollectionItemId::Target { target_id } => target_id.clone(),
+                    CollectionItemId::Item { item_id } => item_id.clone(),
                 })
             } else {
                 None

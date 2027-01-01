@@ -166,7 +166,7 @@ impl CollectionCatalogRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum CollectionSurface {
+pub enum CollectionList {
     Knowledge,
     Material,
 }
@@ -240,7 +240,7 @@ pub enum CollectionFilter {
 pub struct CollectionQuery {
     /// None browses Material across packages; Knowledge requires one package.
     pub package_id: Option<String>,
-    pub surface: CollectionSurface,
+    pub list: CollectionList,
     pub filter: CollectionFilter,
     pub sort: CollectionSort,
     /// Opaque, query- and revision-bound cursor; never a renderer array offset.
@@ -341,9 +341,9 @@ pub struct CollectionSelectionId(pub String);
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CollectionItemId {
-    Target {
-        #[serde(rename = "targetId")]
-        target_id: String,
+    Item {
+        #[serde(rename = "itemId")]
+        item_id: String,
     },
     Material {
         id: MaterialId,
@@ -386,7 +386,7 @@ pub struct CollectionSelection {
     pub id: CollectionSelectionId,
     pub package_id: Option<String>,
     pub package_revision: Option<String>,
-    pub target_count: u32,
+    pub item_count: u32,
     pub material_count: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]

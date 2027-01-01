@@ -487,8 +487,8 @@ impl ReviewWork {
                     let mut asked = BTreeSet::new();
                     questions.retain(|question| {
                         let before = asked.len();
-                        let targets = question.probe.targets.iter();
-                        asked.extend(targets.map(|target| target.link.clone()));
+                        let parts = question.probe.parts.iter();
+                        asked.extend(parts.map(|part| part.link.clone()));
                         asked.len() > before
                     });
                     return Ok(Some(questions));
@@ -611,7 +611,7 @@ fn target_bound_audio(material: &Material, id: &mlearn_core::AuthoredMediaId) ->
         &attachment.media_id == id
             && attachment.audio_binding.as_ref().is_some_and(|binding| {
                 binding.package_id == material.content.package_id
-                    && binding.target_id == material.content.target_id
+                    && binding.item_id == material.content.item_id
                     && binding.phrase == material.content.phrase
             })
     })
@@ -775,7 +775,7 @@ mod tests {
     pub(super) fn material() -> Material {
         serde_json::from_value(json!({
             "id":"material","revision":1,"excluded":false,
-            "content":{"packageId":"example.language","targetId":null,"packageRevision":null,
+            "content":{"packageId":"example.language","itemId":null,"packageRevision":null,
                 "sense":null,"phrase":"a phrase","sound":"","meaning":"a meaning",
                 "context":"","notes":"","examples":[],"source":null,"attachments":[]},
             "media":[]
@@ -793,7 +793,7 @@ mod tests {
         .unwrap();
         material.content.attachments = serde_json::from_value(json!([{
             "mediaId":"clip","segment":null,"audioBinding":{
-                "packageId":"example.language","targetId":null,"phrase":"a phrase"
+                "packageId":"example.language","itemId":null,"phrase":"a phrase"
             }
         }]))
         .unwrap();
@@ -828,14 +828,14 @@ mod tests {
         let mut typed = asked.iter().filter(|asked| !asked.is_self_rated());
         let question = typed.next().unwrap();
         assert!(typed.next().is_none());
-        assert_eq!(question.probe.targets[0].ability.as_ref(), form.first());
+        assert_eq!(question.probe.parts[0].ability.as_ref(), form.first());
         let judged = [" DID NOT FOLD ", "did not folded", "never folded"].map(|typed| {
             let response = TaskResponse::TypedText { text: typed.into() };
             let request = CheckRequest {
                 task: question.task.question.clone(),
                 response: response.given(&question.task).unwrap(),
             };
-            let parts = question.probe.targets.iter().map(|row| row.id.as_str());
+            let parts = question.probe.parts.iter().map(|row| row.id.as_str());
             work.check(parts, &request).unwrap().parts[0].got
         });
         assert_eq!(judged, [Got::Right, Got::Wrong, Got::Unjudged]);
@@ -874,7 +874,7 @@ mod tests {
             media.map(|id| id.0).collect::<Vec<_>>()
         };
         assert_eq!(played(json!(null)), Vec::<String>::new());
-        let bound = json!({"packageId":"org.mlearn.english","targetId":null,"phrase":"a phrase"});
+        let bound = json!({"packageId":"org.mlearn.english","itemId":null,"phrase":"a phrase"});
         assert_eq!(played(bound), ["clip"]);
     }
 }

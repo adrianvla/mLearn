@@ -94,7 +94,7 @@ test('old source cleanup cannot cancel its replacement session',async()=>{
 test('source cancellation drops queued Inspector lookups without dropping durable writes',{timeout:5000},async()=>{
  for(const lookup of [
   (client:ReturnType<typeof createRuntimeClient>)=>client.lookUp(metItem),
-  (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTargets('source','subtitles','a'.repeat(64),[{item:'target',seen:[],link:null}]),
+  (client:ReturnType<typeof createRuntimeClient>)=>client.inspectItems('source','subtitles','a'.repeat(64),[{item:'target',seen:[],link:null}]),
  ]){
   let release!:()=>void;let entered!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;});
@@ -119,7 +119,7 @@ test('linguistic transport rejects executable colors and excessive nested pronun
  const presentation={readings:[],labels:[{id:'p:level',label:'Level A',color:'#00b84a',attribution:'Vocabulary list'}],
   contours:[{id:'p:pattern-a',reading:'ab',units:[{text:'a',height:0},{text:'b',height:1}],followingHeight:0,label:'Pattern A',color:null,attribution:'Dictionary'}]};
  const response={type:'dictionary',batch:{sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-  items:[{state:'available',summary:{targetId:'t',title:'ab',sound:'ab',reading:'ab',summary:'meaning',presentation}}]}};
+  items:[{state:'available',summary:{itemId:'t',title:'ab',sound:'ab',reading:'ab',summary:'meaning',presentation}}]}};
  assert.equal(isWatchResponse(response),true);
  const unsafe=structuredClone(response);unsafe.batch.items[0].summary.presentation.labels[0].color='url(unsafe)';
  assert.equal(isWatchResponse(unsafe),false);
@@ -155,9 +155,9 @@ test('dictionary batches reject mismatched source and target identities',async()
  const revision='a'.repeat(64);
  const client=createRuntimeClient({commandId:()=> 'dictionary',execute:async()=>JSON.stringify({type:'dictionary',
   batch:{sourceId:'source',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:revision,
-   items:[{state:'unavailable',targetId:'other',message:'Unavailable'}]}})});
- await assert.rejects(client.inspectTargets('source','r',revision,[{item:'target',seen:[],link:null}]),{code:'protocol'});
- await assert.rejects(client.inspectTargets('replacement','r',revision,[{item:'other',seen:[],link:null}]),{code:'protocol'});
+   items:[{state:'unavailable',itemId:'other',message:'Unavailable'}]}})});
+ await assert.rejects(client.inspectItems('source','r',revision,[{item:'target',seen:[],link:null}]),{code:'protocol'});
+ await assert.rejects(client.inspectItems('replacement','r',revision,[{item:'other',seen:[],link:null}]),{code:'protocol'});
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
  const token={start:0,end:12,text:'a(reading)',candidates:[{item:'t',seen:[],link:null}],nearbyMeaning:false,

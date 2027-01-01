@@ -59,7 +59,7 @@ pub(crate) fn members(
             values.push(Value::Text(scale_id.clone()));
             values.push(Value::Text(level.clone()));
             Ok(format!(
-                "SELECT target_id FROM collection_levels WHERE package_id=?1 AND scale_id=?{} AND level=?{}",
+                "SELECT item_id FROM collection_levels WHERE package_id=?1 AND scale_id=?{} AND level=?{}",
                 values.len() - 1,
                 values.len()
             ))
@@ -70,7 +70,7 @@ pub(crate) fn members(
             }
             values.push(Value::Text(id.clone()));
             Ok(format!(
-                "SELECT target_id FROM collection_scopes WHERE package_id=?1 AND scope_id=?{}",
+                "SELECT item_id FROM collection_scopes WHERE package_id=?1 AND scope_id=?{}",
                 values.len()
             ))
         }
@@ -111,20 +111,20 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
         selected
             .iter()
             .enumerate()
-            .map(|(index, (_, sql))| format!("SELECT {index} AS g,target_id FROM ({sql})"))
+            .map(|(index, (_, sql))| format!("SELECT {index} AS g,item_id FROM ({sql})"))
             .collect::<Vec<_>>()
             .join(" UNION ALL ")
     };
     let all: Vec<_> = available.iter().collect();
     let mut group_coverage = Vec::new();
-    let (mut distinct_targets, mut overlapping_targets) = (0, 0);
+    let (mut distinct_items, mut overlapping_items) = (0, 0);
     if !all.is_empty() {
         let members = union(&all);
         for (index, (group, _)) in available.iter().enumerate() {
-            let (targets, shared): (u32, u32) = db.query_row(
+            let (items, shared): (u32, u32) = db.query_row(
                 &format!(
                     "WITH m AS ({members}) SELECT count(*),coalesce(sum(EXISTS(SELECT 1 FROM m o
-                    WHERE o.target_id=m.target_id AND o.g<>m.g)),0) FROM m WHERE m.g={index}"
+                    WHERE o.item_id=m.item_id AND o.g<>m.g)),0) FROM m WHERE m.g={index}"
                 ),
                 params_from_iter(&values),
                 |row| Ok((row.get(0)?, row.get(1)?)),
@@ -133,20 +133,20 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
                 group: group.id.clone(),
                 label: group.label.clone(),
                 availability: GroupAvailability::Available,
-                targets,
+                items,
                 shared,
             });
         }
-        distinct_targets = count(
+        distinct_items = count(
             db,
-            &format!("WITH m AS ({members}) SELECT count(DISTINCT target_id) FROM m"),
+            &format!("WITH m AS ({members}) SELECT count(DISTINCT item_id) FROM m"),
             &values,
         )?;
-        overlapping_targets = count(
+        overlapping_items = count(
             db,
             &format!(
                 "WITH m AS ({members}) SELECT count(*) FROM
-            (SELECT target_id FROM m GROUP BY target_id HAVING count(DISTINCT g)>1)"
+            (SELECT item_id FROM m GROUP BY item_id HAVING count(DISTINCT g)>1)"
             ),
             &values,
         )?;
@@ -156,7 +156,7 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
             group: group.id.clone(),
             label: group.label.clone(),
             availability,
-            targets: 0,
+            items: 0,
             shared: 0,
         });
     }
@@ -195,15 +195,15 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
             let capability = format!("?{}", scoped.len());
             key_values.push(Value::Text(requirement.capability.clone()));
             keys.push(format!(
-                "SELECT target_id,?{} AS capability FROM ({})",
+                "SELECT item_id,?{} AS capability FROM ({})",
                 key_values.len(),
                 union(&selected)
             ));
-            let state = listed_state_sql("?1", "t.target_id", &capability);
+            let state = listed_state_sql("?1", "t.item_id", &capability);
             let mut statement = db.prepare(&format!(
-                "WITH m AS ({}) SELECT {state},count(*) FROM (SELECT DISTINCT target_id FROM m) t
+                "WITH m AS ({}) SELECT {state},count(*) FROM (SELECT DISTINCT item_id FROM m) t
                  WHERE EXISTS(SELECT 1 FROM collection_capabilities c WHERE c.package_id=?1
-                   AND c.target_id=t.target_id AND c.capability={capability}) GROUP BY 1",
+                   AND c.item_id=t.item_id AND c.capability={capability}) GROUP BY 1",
                 union(&selected)
             ))?;
             let rows = statement.query_map(params_from_iter(&scoped), |row| {
@@ -233,14 +233,14 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
     }
     let (mut claimed, mut unmeasured) = (0, 0);
     if !keys.is_empty() {
-        let state = listed_state_sql("?1", "k.target_id", "k.capability");
-        let answer = listed_tested_sql("?1", "k.target_id", "k.capability");
+        let state = listed_state_sql("?1", "k.item_id", "k.capability");
+        let answer = listed_tested_sql("?1", "k.item_id", "k.capability");
         (claimed, unmeasured) = db.query_row(
             &format!(
                 "SELECT coalesce(sum({state}<>'untracked'),0),count(*)
-                 FROM (SELECT DISTINCT target_id,capability FROM ({})) k
+                 FROM (SELECT DISTINCT item_id,capability FROM ({})) k
                  WHERE EXISTS(SELECT 1 FROM collection_capabilities c WHERE c.package_id=?1
-                   AND c.target_id=k.target_id AND c.capability=k.capability) AND {answer}=0",
+                   AND c.item_id=k.item_id AND c.capability=k.capability) AND {answer}=0",
                 keys.join(" UNION ALL ")
             ),
             params_from_iter(&key_values),
@@ -291,8 +291,8 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
         package_revision: revision,
         outcome_id: outcome.id,
         groups: group_coverage,
-        distinct_targets,
-        overlapping_targets,
+        distinct_items,
+        overlapping_items,
         requirements,
         assessments,
         limits,

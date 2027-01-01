@@ -65,14 +65,14 @@ function selection(value: unknown): boolean {
   return object(value) && text(value.id, 128)
     && (value.packageId === null || text(value.packageId, 512))
     && (value.packageRevision === null || text(value.packageRevision, 512))
-    && uint(value.targetCount, 1000000) && uint(value.materialCount, 1000000)
+    && uint(value.itemCount, 1000000) && uint(value.materialCount, 1000000)
     && (value.inUse === undefined || value.inUse === null || typeof value.inUse === 'boolean')
-    && (value.targetCount === 0 || value.materialCount === 0);
+    && (value.itemCount === 0 || value.materialCount === 0);
 }
 function selectionItem(value: unknown): boolean {
   if (!object(value)) return false;
   switch (value.kind) {
-    case 'target': return text(value.targetId, 512);
+    case 'item': return text(value.itemId, 512);
     case 'material': return text(value.id, 512);
     default: return false;
   }
@@ -81,8 +81,8 @@ export function isCollectionSelectionEntry(value: unknown): value is CollectionS
   if (!object(value) || !object(value.item) || !text(value.packageId, 512)
     || !(value.packageRevision === null || text(value.packageRevision, 512))) return false;
   switch (value.item.kind) {
-    case 'target':
-      return text(value.item.targetId, 512) && value.materialRevision === null;
+    case 'item':
+      return text(value.item.itemId, 512) && value.materialRevision === null;
     case 'material':
       return text(value.item.id, 512) && uint(value.materialRevision) && value.materialRevision > 0;
     default: return false;

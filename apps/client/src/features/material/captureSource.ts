@@ -2,7 +2,7 @@ import type { MaterialCaptureResult, MaterialCreate, SourceRecord } from '@mlear
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { cueAnchor, displayedText, emptyMaterial } from './content';
 
-type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectTargets' |
+type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectItems' |
   'prepareMaterial' | 'captureMaterials'>;
 
 export type SourceCapturePage = {
@@ -42,21 +42,21 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   for (let offset = 0; offset < targets.length; offset += 6) {
     check();
     const group = targets.slice(offset, offset + 6);
-    const eligibility = await client.materialEligibility(group.map(targetId => ({ packageId: source.packageId, targetId })));
+    const eligibility = await client.materialEligibility(group.map(itemId => ({ packageId: source.packageId, itemId })));
     check();
-    const eligible = group.filter(id => eligibility.some(item => item.target.targetId === id && item.availability.state === 'eligible'));
+    const eligible = group.filter(id => eligibility.some(item => item.item.itemId === id && item.availability.state === 'eligible'));
     if (!eligible.length) continue;
-    const dictionary = await client.inspectTargets(source.id, batch.subtitleRevision, batch.packageRevision,
+    const dictionary = await client.inspectItems(source.id, batch.subtitleRevision, batch.packageRevision,
       eligible.flatMap(id => candidates.get(id)?.token.candidates[0] ?? []));
     check();
     const commands = eligible.map(id => {
       const candidate = candidates.get(id);
       if (!candidate) throw new RuntimeError('protocol', 'Missing source capture candidate.');
-      const entry = dictionary.items.find(item => item.state === 'available' && item.summary.targetId === id);
+      const entry = dictionary.items.find(item => item.state === 'available' && item.summary.itemId === id);
       if (!entry || entry.state !== 'available')
         throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
-        ...emptyMaterial(source.packageId), targetId: id, packageRevision: batch.packageRevision,
+        ...emptyMaterial(source.packageId), itemId: id, packageRevision: batch.packageRevision,
         phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.reading ?? '',
         context: displayedText(candidate.cue.text, candidate.tokens),
         source: cueAnchor(source, candidate.cue, candidate.token, Math.max(0, candidate.cue.startMs - source.subtitleOffsetMs)),

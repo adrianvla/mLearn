@@ -360,7 +360,7 @@ mod tests {
             let met = json!({"packageId": "example.tide", "expectedRevision": null,
                 "item": item, "seen": seen, "hints": hints});
             [
-                json!({"type": "target_summaries", "packageId": "example.tide",
+                json!({"type": "item_summaries", "packageId": "example.tide",
                     "packageRevision": revision, "words": [word]}),
                 json!({"type": "look_up", "met": met}),
             ]
@@ -372,7 +372,7 @@ mod tests {
         let refused = ["error", "error"];
         assert_eq!(
             answers(wave, dots(16), hints(16, 1_024)),
-            ["target_summaries", "item"]
+            ["item_summaries", "item"]
         );
         assert_eq!(answers("", vec![], vec![]), refused);
         assert_eq!(answers(&"w".repeat(513), vec![], vec![]), refused);

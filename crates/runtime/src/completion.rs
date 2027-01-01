@@ -216,7 +216,7 @@ impl Runtime {
                     (
                         LanguageAction::Summaries { source: None, .. },
                         GuestOutput::Dictionary(items),
-                    ) => Response::TargetSummaries {
+                    ) => Response::ItemSummaries {
                         package_id: work.package.manifest.id.clone(),
                         package_revision: work.package.revision()?,
                         items: items.clone(),

@@ -75,7 +75,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                                 vec![]
                             },
                             summary: ItemSummary {
-                                target_id: format!("entry-{index:03}"),
+                                item_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
                                 sound: None,
                                 reading: None,
@@ -117,7 +117,7 @@ fn select(store: &mut ProfileStore, id: &str, filter: CollectionFilter) -> Colle
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some(PACKAGE.into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter,
                     sort: CollectionSort::Default,
                     after: None,
@@ -147,17 +147,17 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
     item.capabilities
         .iter()
         .map(|capability| {
-            let tested = link(&item.target_id, capability);
+            let tested = link(&item.item_id, capability);
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
-                subject: ReviewSubject::Target {
-                    target_id: item.target_id.clone(),
+                work_id: ReviewWorkId(format!("{}-{capability}", item.item_id)),
+                subject: ReviewSubject::Item {
+                    item_id: item.item_id.clone(),
                 },
                 package_id: item.package_id.clone(),
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
-                item: Some(item.target_id.clone()),
+                item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
                     id: capability.clone(),
@@ -165,7 +165,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,
@@ -215,7 +215,7 @@ fn empty_material_and_released_selections_cannot_start_canonical_collection_prac
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -223,7 +223,7 @@ fn empty_material_and_released_selections_cannot_start_canonical_collection_prac
             },
         })
         .unwrap();
-    assert_eq!(empty.target_count, 0);
+    assert_eq!(empty.item_count, 0);
     assert_eq!(material.material_count, 1);
     let released = all(&mut store, "released-selection");
     store.release_collection_selection(&released.id).unwrap();
@@ -260,7 +260,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
             ],
         },
     );
-    assert_eq!(selection.target_count, 129);
+    assert_eq!(selection.item_count, 129);
     let capabilities = vec![capability("meaning")];
     let first = store
         .review_collection_first(&selection.id, &capabilities)
@@ -289,14 +289,14 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         let encounter = session.encounter.as_ref().unwrap();
         assert_eq!(
             encounter.subject,
-            ReviewSubject::Target {
-                target_id: format!("entry-{:03}", index * 2)
+            ReviewSubject::Item {
+                item_id: format!("entry-{:03}", index * 2)
             }
         );
         assert_eq!(encounter.package_id, PACKAGE);
         assert_eq!(encounter.package_revision, REVISION);
         assert_eq!(encounter.source, None);
-        assert_eq!(encounter.targets[0].ability.as_ref(), capabilities.first());
+        assert_eq!(encounter.parts[0].ability.as_ref(), capabilities.first());
         assert!(
             encounter
                 .conditions
@@ -312,7 +312,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
                 .review_collection_candidate(&session.id)
                 .unwrap()
                 .unwrap();
-            assert_eq!(next.target_id, format!("entry-{:03}", (index + 1) * 2));
+            assert_eq!(next.item_id, format!("entry-{:03}", (index + 1) * 2));
             let mutation = mutation(&session, &format!("next-{index}"));
             let plan = admissions(&next);
             let committed = store.review_collection_next(&mutation, &plan, 103).unwrap();
@@ -481,17 +481,17 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
     let mut stale = valid.clone();
     stale[0].package_revision = "wrong-revision".into();
     let mut foreign = valid.clone();
-    foreign[0].subject = ReviewSubject::Target {
-        target_id: "unselected".into(),
+    foreign[0].subject = ReviewSubject::Item {
+        item_id: "unselected".into(),
     };
     let mut wrong_key = valid.clone();
-    wrong_key[0].probe.targets[0].ability = None;
+    wrong_key[0].probe.parts[0].ability = None;
     let mut missing_task = valid.clone();
     missing_task[0].task = None;
     let mut duplicate = valid.clone();
     duplicate[1].work_id = duplicate[0].work_id.clone();
     let mut unsupported = valid.clone();
-    unsupported[0].probe.targets[0].ability = Some(capability("unsupported"));
+    unsupported[0].probe.parts[0].ability = Some(capability("unsupported"));
     let mut malformed = valid.clone();
     malformed[0].package_version.clear();
 
@@ -577,7 +577,7 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
     );
     assert_eq!(
         store
-            .link_states(&[link(&first.target_id, "meaning")])
+            .link_states(&[link(&first.item_id, "meaning")])
             .unwrap(),
         [KnowledgeState::Untracked]
     );
@@ -639,7 +639,7 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
             .review_collection_next(&mutation(&stopped.session, "after-stop"), &[], 103)
             .is_err()
     );
-    let answered = link(&first.target_id, "meaning");
+    let answered = link(&first.item_id, "meaning");
     let found = evidence(&store, answered.clone());
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].environment, Some(Environment::Practice));
@@ -660,9 +660,9 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "exclude-four".into(),
-            target: MaterialTarget {
+            item: PackageItem {
                 package_id: PACKAGE.into(),
-                target_id: "entry-004".into(),
+                item_id: "entry-004".into(),
             },
             excluded: true,
         })
@@ -679,7 +679,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
     assert_eq!(
         items
             .iter()
-            .map(|item| item.target_id.as_str())
+            .map(|item| item.item_id.as_str())
             .collect::<Vec<_>>(),
         ["entry-000", "entry-002"]
     );
@@ -756,7 +756,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
             .word_sync_candidates(&query)
             .unwrap()
             .iter()
-            .map(|item| item.target_id.as_str())
+            .map(|item| item.item_id.as_str())
             .collect::<Vec<_>>(),
         ["entry-002"]
     );
@@ -919,7 +919,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         limit,
     };
     let ids = |items: Vec<TargetPracticeItem>| -> Vec<String> {
-        items.into_iter().map(|item| item.target_id).collect()
+        items.into_iter().map(|item| item.item_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.
     let meaning = store.word_sync_candidates(&query("meaning", 2)).unwrap();
@@ -932,7 +932,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
     let first = store
         .review_collection_first(&selection.id, &chosen)
         .unwrap();
-    assert_eq!(first.target_id, "entry-001");
+    assert_eq!(first.item_id, "entry-001");
     let session = store
         .review_start(
             &start_command(&selection, &chosen),
@@ -946,7 +946,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         .review_collection_candidate(&session.id)
         .unwrap()
         .unwrap();
-    assert_eq!(second.target_id, "entry-003");
+    assert_eq!(second.item_id, "entry-003");
     let session = store
         .review_collection_next(&mutation(&session, "next"), &admissions(&second), 103)
         .unwrap()

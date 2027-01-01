@@ -12,8 +12,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let value = ReviewAdmission {
         meant: vec![],
         work_id: ReviewWorkId("work".into()),
-        subject: ReviewSubject::Target {
-            target_id: "stable".into(),
+        subject: ReviewSubject::Item {
+            item_id: "stable".into(),
         },
         package_id: "package".into(),
         package_version: "1".into(),
@@ -25,8 +25,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             direction: ReviewDirection::Written,
             cue: "cue".into(),
             answer: "answer".into(),
-            targets: abilities
-                .map(|ability| ReviewTarget {
+            parts: abilities
+                .map(|ability| AskedPart {
                     id: ability.into(),
                     label: ability.into(),
                     mnemonic: None,
@@ -54,31 +54,31 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         items: vec![TargetPracticeItem {
             package_id: "package".into(),
             package_revision: "revision".into(),
-            target_id: "stable".into(),
+            item_id: "stable".into(),
             capabilities: vec!["meaning".into(), "reading".into()],
             source: None,
         }],
     };
     let mut omitted = value.clone();
-    omitted.probe.targets.pop();
+    omitted.probe.parts.pop();
     let mut broadened = value.clone();
-    broadened.probe.targets[1].ability = Some("writing".into());
+    broadened.probe.parts[1].ability = Some("writing".into());
     let mut duplicated = value.clone();
-    let mut duplicate = value.probe.targets[0].clone();
+    let mut duplicate = value.probe.parts[0].clone();
     duplicate.id = "another-row".into();
-    duplicated.probe.targets.push(duplicate);
+    duplicated.probe.parts.push(duplicate);
     let mut stale = value.clone();
     stale.package_revision = "other-revision".into();
     let mut foreign = value.clone();
-    foreign.subject = ReviewSubject::Target {
-        target_id: "other-target".into(),
+    foreign.subject = ReviewSubject::Item {
+        item_id: "other-target".into(),
     };
     let mut missing_task = value.clone();
     missing_task.task = None;
     let mut first = value.clone();
-    first.probe.targets.truncate(1);
+    first.probe.parts.truncate(1);
     let mut second = value.clone();
-    second.probe.targets.remove(0);
+    second.probe.parts.remove(0);
     let plans = [
         vec![omitted],
         vec![broadened],

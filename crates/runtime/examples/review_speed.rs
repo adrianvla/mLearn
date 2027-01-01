@@ -116,11 +116,11 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     let db = Connection::open(&profile).unwrap();
     let mut listed = db
         .prepare(
-            "SELECT t.target_id,json_extract(t.document,'$.summary.title'),c.link,a.kind,
+            "SELECT t.item_id,json_extract(t.document,'$.summary.title'),c.link,a.kind,
                 (SELECT revision FROM collection_catalogs)
-             FROM collection_targets t JOIN collection_capabilities c USING(package_id,target_id)
+             FROM collection_targets t JOIN collection_capabilities c USING(package_id,item_id)
              JOIN ability a ON a.package=c.package_id AND a.id=c.capability
-             WHERE c.asked=1 AND t.ordinal%7=0 GROUP BY t.target_id ORDER BY t.ordinal LIMIT ?1",
+             WHERE c.asked=1 AND t.ordinal%7=0 GROUP BY t.item_id ORDER BY t.ordinal LIMIT ?1",
         )
         .unwrap();
     let words: Vec<[String; 5]> = listed
@@ -141,7 +141,7 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     drop(db);
     let mut store = ProfileStore::open(&profile).unwrap();
     for (at, [item, title, _, _, revision]) in words.iter().enumerate() {
-        let content = json!({"packageId": ENGLISH, "targetId": item, "packageRevision": revision,
+        let content = json!({"packageId": ENGLISH, "itemId": item, "packageRevision": revision,
             "sense": null, "phrase": title, "sound": "", "meaning": "invented", "context": "",
             "notes": "", "examples": [], "source": null, "attachments": []});
         let create = MaterialCreate {
@@ -255,7 +255,7 @@ fn opened(root: &Path) -> (RuntimeExecutor, Instant) {
     let app = open(root);
     let snapshot = send(&app, &json!({"type": "snapshot"}));
     assert_eq!(snapshot["type"], "snapshot");
-    let list = json!({"packageId": ENGLISH, "surface": "material", "sort": "default", "after": null,
+    let list = json!({"packageId": ENGLISH, "list": "material", "sort": "default", "after": null,
         "filter": {"kind": "all", "filters": []}});
     send(&app, &json!({"type": "collection", "query": list}));
     println!(
@@ -351,8 +351,8 @@ fn again(root: &Path, row: usize, pause: Duration) {
         } else {
             "fluent"
         };
-        let grades = shown["targets"].as_array().unwrap().iter().map(|target| {
-            json!({"targetId": target["id"], "quality": quality, "way": "remembered", "easy": false})
+        let grades = shown["parts"].as_array().unwrap().iter().map(|target| {
+            json!({"partId": target["id"], "quality": quality, "way": "remembered", "easy": false})
         });
         let response = json!({"encounterId": shown["id"], "grades": grades.collect::<Vec<_>>(),
             "ms": {"answered": 2_000, "submitted": 2_500}});

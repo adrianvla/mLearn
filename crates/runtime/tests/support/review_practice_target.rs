@@ -31,7 +31,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     assert!(token["candidates"][0]["item"].is_string());
     let material = create(&mut runtime, "saved", "Children", "young people");
     let mut content = material["content"].clone();
-    content["targetId"] = token["candidates"][0]["item"].clone();
+    content["itemId"] = token["candidates"][0]["item"].clone();
     content["packageRevision"] = analysis["batch"]["packageRevision"].clone();
     call(
         &mut runtime,
@@ -69,7 +69,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     // Evidence inspection consumes the same actual admitted target and source,
     // and remains readable after the executable package is unavailable.
     let session = &started["commit"]["session"];
-    let link = session["encounter"]["targets"][0]["link"].clone();
+    let link = session["encounter"]["parts"][0]["link"].clone();
     let revealed = mutate(
         &mut runtime,
         session,

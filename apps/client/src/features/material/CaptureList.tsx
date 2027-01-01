@@ -121,7 +121,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
     const scope = owner.current;
     let active = true;
     setAvailabilityError(null);
-    const targets = candidates.flatMap(({ content }) => content.targetId ? [{ packageId: content.packageId, targetId: content.targetId }] : []);
+    const targets = candidates.flatMap(({ content }) => content.itemId ? [{ packageId: content.packageId, itemId: content.itemId }] : []);
     if (!targets.length) { setAvailability([]); return () => { active = false; }; }
     void client.materialEligibility(targets).then(items => {
       if (active && scope && owner.current === scope && current.current === identity) setAvailability(items);
@@ -131,7 +131,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
     return () => { active = false; };
   }, [client, identity, reload, refreshKey]);
   function eligibility(candidate: CaptureCandidate) {
-    return availability.find(item => item.target.packageId === candidate.content.packageId && item.target.targetId === candidate.content.targetId);
+    return availability.find(item => item.item.packageId === candidate.content.packageId && item.item.itemId === candidate.content.itemId);
   }
   function available(candidate: CaptureCandidate) {
     return eligibility(candidate)?.availability;
@@ -191,7 +191,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
     lock.current = true; setPending(true); setError(null);
     try {
       const material = await client.material(id);
-      const targets = candidates.flatMap(({ content }) => content.targetId ? [{ packageId: content.packageId, targetId: content.targetId }] : []);
+      const targets = candidates.flatMap(({ content }) => content.itemId ? [{ packageId: content.packageId, itemId: content.itemId }] : []);
       const items = await client.materialEligibility(targets);
       if (scope && owner.current === scope && current.current === identity) {
         setAvailability(items);
@@ -209,7 +209,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
     try {
       const item = await client.setCaptureExclusion(command);
       if (scope && owner.current === scope && current.current === identity) {
-        setAvailability(previous => [...previous.filter(value => value.target.targetId !== item.target.targetId || value.target.packageId !== item.target.packageId), item]);
+        setAvailability(previous => [...previous.filter(value => value.item.itemId !== item.item.itemId || value.item.packageId !== item.item.packageId), item]);
         setExclusionRetry(null);
       }
     } catch (cause) {
@@ -255,23 +255,23 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         ...(actions && !item && status?.state === 'existing' && !excluded ? [{
           id: 'recapture', label: text('capture.again'), disabled: disabled || pending, onPress: () => void begin([candidate]),
         }] : []),
-        ...(status && candidate.content.targetId ? [{
+        ...(status && candidate.content.itemId ? [{
           id: 'capture-exclusion',
           label: text(excluded ? 'capture.allowWord' : 'capture.excludeWord', { word: candidate.content.phrase }),
           disabled: disabled || pending, onPress: () => {
-            if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({
-              packageId: candidate.content.packageId, targetId: candidate.content.targetId,
+            if (candidate.content.itemId) void exclude(client.prepareCaptureExclusion({
+              packageId: candidate.content.packageId, itemId: candidate.content.itemId,
             }, !excluded));
           },
         }] : []),
       ];
       const actionSize = actions && width >= 720 ? 'default' : 'compact';
       const checking = !status ? <Text muted variant="caption">{text('capture.checking')}</Text> : null;
-      const exclusion = status && candidate.content.targetId ? <Button label={excluded ? text('capture.include') : text('capture.exclude')}
+      const exclusion = status && candidate.content.itemId ? <Button label={excluded ? text('capture.include') : text('capture.exclude')}
         accessibilityLabel={text(excluded ? 'capture.allowWord' : 'capture.excludeWord', { word: candidate.content.phrase })}
         variant="pill" size="compact"
         disabled={disabled || pending} onPress={() => {
-          if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, targetId: candidate.content.targetId }, !excluded));
+          if (candidate.content.itemId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, itemId: candidate.content.itemId }, !excluded));
         }} /> : null;
       const content = <View style={actions ? styles.action : styles.tile}>
         {!actions ? <><View style={styles.wordHeading}>

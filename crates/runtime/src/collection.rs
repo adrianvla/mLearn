@@ -393,13 +393,13 @@ impl Runtime {
         query: mlearn_core::CollectionQuery,
         refresh_material: bool,
     ) -> Result<Response, Failure> {
-        if refresh_material && query.surface != mlearn_core::CollectionSurface::Material {
+        if refresh_material && query.list != mlearn_core::CollectionList::Material {
             return Err(Failure::Protocol(
                 "invalid_request",
                 "Only Material bookmarks support explicit refresh".into(),
             ));
         }
-        if query.surface == mlearn_core::CollectionSurface::Knowledge
+        if query.list == mlearn_core::CollectionList::Knowledge
             && query
                 .package_id
                 .as_ref()
@@ -504,7 +504,7 @@ mod tests {
     use crate::native_test_profile::NativeTestProfile;
     use crate::{BundledPlugin, RuntimeExecutor};
     use mlearn_core::{
-        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionSurface,
+        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionList,
         Request,
     };
     use mlearn_language_host::CodePolicy;
@@ -586,7 +586,7 @@ mod tests {
         );
         let mut query = CollectionQuery {
             package_id: None,
-            surface: CollectionSurface::Material,
+            list: CollectionList::Material,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
@@ -596,7 +596,7 @@ mod tests {
             Response::Collection { result: CollectionResult::Ready { page } }
                 if page.items.is_empty() && page.count == 0
         ));
-        query.surface = CollectionSurface::Knowledge;
+        query.list = CollectionList::Knowledge;
         query.package_id = Some("not-installed".into());
         assert!(matches!(
             call(&executor, Request::RefreshMaterialCollection { query }),
@@ -695,7 +695,7 @@ mod tests {
                 met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
-                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    item: history::Dot::parse(&entry.item_id).unwrap(),
                     seen: vec![],
                     hints: vec![],
                 },
@@ -736,7 +736,7 @@ mod tests {
             "commandId": "known-before", "link": link, "said": "known", "environment": "knowledge",
             "cue": [], "minutesEast": 0,
             "thing": {"place": [0, 0], "candidates": [], "scaffolds": []},
-            "met": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
+            "met": {"packageId": package_id, "expectedRevision": null, "item": entry.item_id, "seen": []},
         }});
         let tapped = call(&executor, serde_json::from_value(tap).unwrap());
         assert!(matches!(tapped, Response::Item { .. }));
@@ -751,7 +751,7 @@ mod tests {
                     media_imports: vec![],
                     content: MaterialContent {
                         package_id: package_id.into(),
-                        target_id: Some(entry.target_id),
+                        item_id: Some(entry.item_id),
                         package_revision: Some(package_revision),
                         sense: None,
                         phrase: entry.title,
@@ -771,7 +771,7 @@ mod tests {
         };
         let query = CollectionQuery {
             package_id: None,
-            surface: CollectionSurface::Material,
+            list: CollectionList::Material,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
@@ -837,7 +837,7 @@ mod tests {
                 met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
-                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    item: history::Dot::parse(&entry.item_id).unwrap(),
                     seen: vec![],
                     hints: vec![],
                 },
@@ -881,7 +881,7 @@ mod tests {
                     source: CollectionSelectionSource::Matching {
                         query: CollectionQuery {
                             package_id: Some(package_id.into()),
-                            surface: CollectionSurface::Knowledge,
+                            list: CollectionList::Knowledge,
                             filter: CollectionFilter::All { filters: vec![] },
                             sort: CollectionSort::Default,
                             after: None,
@@ -902,20 +902,20 @@ mod tests {
         drop(retired);
         let scope = CollectionQuery {
             package_id: Some(package_id.into()),
-            surface: CollectionSurface::Knowledge,
+            list: CollectionList::Knowledge,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,
         };
-        let item = CollectionItemId::Target {
-            target_id: entry.target_id.clone(),
+        let item = CollectionItemId::Item {
+            item_id: entry.item_id.clone(),
         };
         let Response::CollectionSelectionMembership { id, items } = call(
             &executor,
             Request::CollectionSelectionMembership {
                 id: selection.id.clone(),
                 package_id: scope.package_id.clone(),
-                surface: scope.surface,
+                list: scope.list,
                 items: vec![item.clone()],
             },
         ) else {
@@ -945,7 +945,7 @@ mod tests {
         ) else {
             panic!("Expected removal-only amendment without a live package");
         };
-        assert_eq!(empty.target_count, 0);
+        assert_eq!(empty.item_count, 0);
         assert!(matches!(
             call(
                 &executor,
@@ -1023,8 +1023,8 @@ mod tests {
         assert_eq!(material.content.package_id, package_id);
         assert_eq!(material.content.package_revision, Some(package_revision));
         assert_eq!(
-            material.content.target_id.as_deref(),
-            Some(entry.target_id.as_str())
+            material.content.item_id.as_deref(),
+            Some(entry.item_id.as_str())
         );
         assert_eq!(material.content.phrase, entry.title);
         assert_eq!(material.content.sense, known.item.senses.first().cloned());
@@ -1049,7 +1049,7 @@ mod tests {
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -1109,7 +1109,7 @@ mod tests {
                         source: CollectionSelectionSource::Matching {
                             query: CollectionQuery {
                                 package_id: Some("org.missing".into()),
-                                surface: CollectionSurface::Knowledge,
+                                list: CollectionList::Knowledge,
                                 filter: CollectionFilter::All { filters: vec![] },
                                 sort: CollectionSort::Default,
                                 after: None,
@@ -1178,7 +1178,7 @@ mod tests {
         let executor = open(&profile);
         let query = CollectionQuery {
             package_id: Some(command.package_id.clone()),
-            surface: CollectionSurface::Knowledge,
+            list: CollectionList::Knowledge,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,

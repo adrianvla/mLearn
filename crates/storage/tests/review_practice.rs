@@ -203,9 +203,9 @@ fn practice_capture_exclusion_is_native_and_receipt_failure_keeps_retry_identity
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "exclude".into(),
-            target: MaterialTarget {
+            item: PackageItem {
                 package_id: "package".into(),
-                target_id: "stable".into(),
+                item_id: "stable".into(),
             },
             excluded: true,
         })
@@ -223,9 +223,9 @@ fn practice_capture_exclusion_is_native_and_receipt_failure_keeps_retry_identity
     store
         .set_capture_exclusion(&CaptureExclusion {
             command_id: "include".into(),
-            target: MaterialTarget {
+            item: PackageItem {
                 package_id: "package".into(),
-                target_id: "stable".into(),
+                item_id: "stable".into(),
             },
             excluded: false,
         })

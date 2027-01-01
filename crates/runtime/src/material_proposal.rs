@@ -46,7 +46,7 @@ impl Runtime {
                 // Existing Material already owns its dictionary/source identity.
                 // Fresh source proposals are text drafts, not invented dictionary entries.
                 if command.replaces.is_none() {
-                    if command.content.target_id.is_some() || command.content.sense.is_some() {
+                    if command.content.item_id.is_some() || command.content.sense.is_some() {
                         return Err(Failure::Operation(
                             "Suggest source text or choose existing Material; a proposal cannot invent dictionary identity".into(),
                         ));

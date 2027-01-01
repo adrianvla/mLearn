@@ -123,7 +123,7 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<CollectionSelectionEntry> 
     Ok(CollectionSelectionEntry {
         item: match material_revision {
             Some(_) => CollectionItemId::Material { id: MaterialId(id) },
-            None => CollectionItemId::Target { target_id: id },
+            None => CollectionItemId::Item { item_id: id },
         },
         package_id: row.get(1)?,
         package_revision: row.get(2)?,
@@ -134,11 +134,11 @@ fn entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<CollectionSelectionEntry> 
 fn result(
     db: &Connection,
     command_id: &str,
-    item_id: &str,
+    entry_id: &str,
 ) -> Result<Option<MaterialBulkOutcome>, StorageError> {
     db.query_row(
-        "SELECT outcome FROM material_bulk_results WHERE command_id=?1 AND item_id=?2",
-        params![command_id, item_id],
+        "SELECT outcome FROM material_bulk_results WHERE command_id=?1 AND entry_id=?2",
+        params![command_id, entry_id],
         |row| row.get::<_, String>(0),
     )
     .optional()?
@@ -149,7 +149,7 @@ fn result(
 fn result_label(
     db: &Connection,
     selection_id: &CollectionSelectionId,
-    item_id: &str,
+    entry_id: &str,
 ) -> Result<String, StorageError> {
     let (phrase,media,title): (Option<String>,Option<String>,Option<String>) = db.query_row(
         "SELECT json_extract(m.content,'$.phrase'),
@@ -158,22 +158,22 @@ fn result_label(
           ON a.id=r.media_id WHERE r.material_id=m.id ORDER BY r.media_id LIMIT 1),
          json_extract(t.document,'$.summary.title')
          FROM collection_selection_entries e
-         LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.item_id
-         LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.target_id=e.item_id
-         WHERE e.selection_id=?1 AND e.item_id=?2",
-        params![selection_id.0,item_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
+         LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.entry_id
+         LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.item_id=e.entry_id
+         WHERE e.selection_id=?1 AND e.entry_id=?2",
+        params![selection_id.0,entry_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
     )?;
     Ok([phrase, media, title]
         .into_iter()
         .flatten()
         .find(|label| !label.trim().is_empty())
-        .unwrap_or_else(|| item_id.into()))
+        .unwrap_or_else(|| entry_id.into()))
 }
 
 fn commit_result(
     db: &Connection,
     current: &mut MaterialBulkStatus,
-    item_id: &str,
+    entry_id: &str,
     label: &str,
     outcome: &MaterialBulkOutcome,
 ) -> Result<(), StorageError> {
@@ -200,18 +200,18 @@ fn commit_result(
         }
     };
     db.execute(
-        "INSERT INTO material_bulk_results(command_id,item_id,state,outcome,label) VALUES(?1,?2,?3,?4,?5)",
+        "INSERT INTO material_bulk_results(command_id,entry_id,state,outcome,label) VALUES(?1,?2,?3,?4,?5)",
         params![
             current.command.command_id,
-            item_id,
+            entry_id,
             state,
             serde_json::to_string(outcome)?,
             label
         ],
     )?;
     if db.execute(
-        "DELETE FROM material_bulk_pending WHERE command_id=?1 AND item_id=?2",
-        params![current.command.command_id, item_id],
+        "DELETE FROM material_bulk_pending WHERE command_id=?1 AND entry_id=?2",
+        params![current.command.command_id, entry_id],
     )? != 1
     {
         return Err(StorageError::Conflict);
@@ -279,13 +279,13 @@ impl ProfileStore {
         }
         let selected = collection_selection::selection(&tx, &command.selection_id)?;
         let total = match &command.action {
-            MaterialBulkAction::Add { .. } if selected.material_count == 0 => selected.target_count,
-            MaterialBulkAction::Edit { patch } if selected.target_count == 0 => {
+            MaterialBulkAction::Add { .. } if selected.material_count == 0 => selected.item_count,
+            MaterialBulkAction::Edit { patch } if selected.item_count == 0 => {
                 validate_patch(patch)?;
                 selected.material_count
             }
             MaterialBulkAction::Exclude { .. } | MaterialBulkAction::Remove
-                if selected.target_count == 0 =>
+                if selected.item_count == 0 =>
             {
                 selected.material_count
             }
@@ -336,7 +336,7 @@ impl ProfileStore {
             params![command.command_id, digest, command.selection_id.0, document],
         )?;
         let admitted = tx.execute(
-            "INSERT INTO material_bulk_pending SELECT ?1,item_id FROM collection_selection_entries WHERE selection_id=?2",
+            "INSERT INTO material_bulk_pending SELECT ?1,entry_id FROM collection_selection_entries WHERE selection_id=?2",
             params![command.command_id,command.selection_id.0],
         )?;
         if admitted != total as usize {
@@ -367,10 +367,10 @@ impl ProfileStore {
         running(&current)?;
         let next = tx
             .query_row(
-                "SELECT e.item_id,e.package_id,e.package_revision,e.material_revision
+                "SELECT e.entry_id,e.package_id,e.package_revision,e.material_revision
              FROM material_bulk_pending p JOIN collection_selection_entries e
-             ON e.selection_id=?1 AND e.item_id=p.item_id
-             WHERE p.command_id=?2 ORDER BY p.item_id LIMIT 1",
+             ON e.selection_id=?1 AND e.entry_id=p.entry_id
+             WHERE p.command_id=?2 ORDER BY p.entry_id LIMIT 1",
                 params![current.command.selection_id.0, command_id],
                 entry,
             )
@@ -384,23 +384,23 @@ impl ProfileStore {
     pub fn apply_material_bulk_item(
         &mut self,
         command_id: &str,
-        item_id: &str,
+        entry_id: &str,
         add_content: Option<&MaterialContent>,
     ) -> Result<MaterialBulkOutcome, StorageError> {
-        bounded(item_id, 512)?;
+        bounded(entry_id, 512)?;
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut current = status(&tx, command_id)?;
         retained(&current)?;
-        if let Some(outcome) = result(&tx, command_id, item_id)? {
+        if let Some(outcome) = result(&tx, command_id, entry_id)? {
             return Ok(outcome);
         }
         running(&current)?;
         let selected = tx.query_row(
-            "SELECT item_id,package_id,package_revision,material_revision
-             FROM collection_selection_entries WHERE selection_id=?1 AND item_id=?2",
-            params![current.command.selection_id.0, item_id],
+            "SELECT entry_id,package_id,package_revision,material_revision
+             FROM collection_selection_entries WHERE selection_id=?1 AND entry_id=?2",
+            params![current.command.selection_id.0, entry_id],
             entry,
         )?;
         let label = match (&current.command.action, add_content) {
@@ -409,24 +409,24 @@ impl ProfileStore {
             {
                 content.phrase.clone()
             }
-            _ => result_label(&tx, &current.command.selection_id, item_id)?,
+            _ => result_label(&tx, &current.command.selection_id, entry_id)?,
         };
         let item_command = format!(
             "bulk-{:x}",
-            Sha256::digest(serde_json::to_vec(&(command_id, item_id))?)
+            Sha256::digest(serde_json::to_vec(&(command_id, entry_id))?)
         );
         let outcome = match &current.command.action {
             MaterialBulkAction::Add { distinct } => {
                 let content = add_content.ok_or_else(|| {
                     StorageError::Invalid("Package-produced Material is required".into())
                 })?;
-                let CollectionItemId::Target { target_id } = &selected.item else {
+                let CollectionItemId::Item { item_id } = &selected.item else {
                     return Err(StorageError::Invalid(
                         "Bulk add requires a selected target".into(),
                     ));
                 };
                 if content.package_id != selected.package_id
-                    || content.target_id.as_ref() != Some(target_id)
+                    || content.item_id.as_ref() != Some(item_id)
                     || content.package_revision != selected.package_revision
                     || content.source.is_some()
                     || !content.attachments.is_empty()
@@ -502,7 +502,7 @@ impl ProfileStore {
                     material_id: removed.id,
                     committed_revision: removed.committed_revision,
                 };
-                commit_result(&tx, &mut current, item_id, &label, &outcome)?;
+                commit_result(&tx, &mut current, entry_id, &label, &outcome)?;
                 tx.commit()?;
                 return Ok(outcome);
             }
@@ -521,7 +521,7 @@ impl ProfileStore {
                 material_ids: items.into_iter().map(|item| item.id).collect(),
             },
         };
-        commit_result(&tx, &mut current, item_id, &label, &outcome)?;
+        commit_result(&tx, &mut current, entry_id, &label, &outcome)?;
         tx.commit()?;
         Ok(outcome)
     }
@@ -529,23 +529,23 @@ impl ProfileStore {
     pub fn fail_material_bulk_item(
         &mut self,
         command_id: &str,
-        item_id: &str,
+        entry_id: &str,
         message: &str,
     ) -> Result<MaterialBulkOutcome, StorageError> {
-        bounded(item_id, 512)?;
+        bounded(entry_id, 512)?;
         bounded(message, 2048)?;
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut current = status(&tx, command_id)?;
         retained(&current)?;
-        if let Some(outcome) = result(&tx, command_id, item_id)? {
+        if let Some(outcome) = result(&tx, command_id, entry_id)? {
             return Ok(outcome);
         }
         running(&current)?;
         let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM collection_selection_entries WHERE selection_id=?1 AND item_id=?2)",
-            params![current.command.selection_id.0,item_id], |row| row.get(0),
+            "SELECT EXISTS(SELECT 1 FROM collection_selection_entries WHERE selection_id=?1 AND entry_id=?2)",
+            params![current.command.selection_id.0,entry_id], |row| row.get(0),
         )?;
         if !exists {
             return Err(StorageError::Invalid(
@@ -555,8 +555,8 @@ impl ProfileStore {
         let outcome = MaterialBulkOutcome::Failed {
             message: message.into(),
         };
-        let label = result_label(&tx, &current.command.selection_id, item_id)?;
-        commit_result(&tx, &mut current, item_id, &label, &outcome)?;
+        let label = result_label(&tx, &current.command.selection_id, entry_id)?;
+        commit_result(&tx, &mut current, entry_id, &label, &outcome)?;
         tx.commit()?;
         Ok(outcome)
     }
@@ -574,11 +574,11 @@ impl ProfileStore {
         retained(&current)?;
         let rows = {
             let mut statement = tx.prepare(
-                "SELECT e.item_id,e.package_id,e.package_revision,e.material_revision,r.outcome,r.label
+                "SELECT e.entry_id,e.package_id,e.package_revision,e.material_revision,r.outcome,r.label
                  FROM collection_selection_entries e LEFT JOIN material_bulk_results r
-                 ON r.command_id=?1 AND r.item_id=e.item_id
-                 WHERE e.selection_id=?2 AND (?3 IS NULL OR e.item_id>?3)
-                 ORDER BY e.item_id LIMIT 25",
+                 ON r.command_id=?1 AND r.entry_id=e.entry_id
+                 WHERE e.selection_id=?2 AND (?3 IS NULL OR e.entry_id>?3)
+                 ORDER BY e.entry_id LIMIT 25",
             )?;
             statement
                 .query_map(
@@ -605,7 +605,7 @@ impl ProfileStore {
                     &tx,
                     &current.command.selection_id,
                     match &entry.item {
-                        CollectionItemId::Target { target_id } => target_id,
+                        CollectionItemId::Item { item_id } => item_id,
                         CollectionItemId::Material { id } => &id.0,
                     },
                 )?,
@@ -620,7 +620,7 @@ impl ProfileStore {
             });
             page.next = if index + 1 < rows.len() {
                 Some(match &entry.item {
-                    CollectionItemId::Target { target_id } => target_id.clone(),
+                    CollectionItemId::Item { item_id } => item_id.clone(),
                     CollectionItemId::Material { id } => id.0.clone(),
                 })
             } else {
@@ -678,7 +678,7 @@ impl ProfileStore {
             return Err(StorageError::Conflict);
         }
         tx.execute(
-            "INSERT INTO material_bulk_pending SELECT command_id,item_id FROM material_bulk_results WHERE command_id=?1 AND state='failed'",
+            "INSERT INTO material_bulk_pending SELECT command_id,entry_id FROM material_bulk_results WHERE command_id=?1 AND state='failed'",
             [command_id],
         )?;
         tx.execute(
@@ -710,34 +710,34 @@ impl ProfileStore {
         forget_old(&tx)?;
         let removed = {
             let mut statement = tx.prepare(
-                "SELECT r.item_id,m.revision FROM material_bulk_results r
-                 LEFT JOIN materials m ON m.id=r.item_id
-                 LEFT JOIN material_removals g ON g.id=r.item_id
+                "SELECT r.entry_id,m.revision FROM material_bulk_results r
+                 LEFT JOIN materials m ON m.id=r.entry_id
+                 LEFT JOIN material_removals g ON g.id=r.entry_id
                  WHERE r.command_id=?1 AND json_extract(r.outcome,'$.state')='removed'
                    AND (m.id IS NOT NULL OR g.content IS NOT NULL)
-                 ORDER BY r.item_id LIMIT 64",
+                 ORDER BY r.entry_id LIMIT 64",
             )?;
             statement
                 .query_map([command_id], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<Result<Vec<(String, Option<u32>)>, _>>()?
         };
         let mut brought = 0;
-        for (item_id, here) in removed {
+        for (entry_id, here) in removed {
             let revision = match here {
                 // Another device brought it back already.
                 Some(revision) => revision,
                 None => {
-                    let undo = Sha256::digest(serde_json::to_vec(&(command_id, &item_id))?);
-                    restore_in_transaction(&tx, &format!("bulk-undo-{undo:x}"), &item_id)?
+                    let undo = Sha256::digest(serde_json::to_vec(&(command_id, &entry_id))?);
+                    restore_in_transaction(&tx, &format!("bulk-undo-{undo:x}"), &entry_id)?
                 }
             };
             let outcome = MaterialBulkOutcome::Restored {
-                material_id: MaterialId(item_id.clone()),
+                material_id: MaterialId(entry_id.clone()),
                 committed_revision: revision,
             };
             tx.execute(
-                "UPDATE material_bulk_results SET outcome=?3 WHERE command_id=?1 AND item_id=?2",
-                params![command_id, item_id, serde_json::to_string(&outcome)?],
+                "UPDATE material_bulk_results SET outcome=?3 WHERE command_id=?1 AND entry_id=?2",
+                params![command_id, entry_id, serde_json::to_string(&outcome)?],
             )?;
             brought += 1;
         }

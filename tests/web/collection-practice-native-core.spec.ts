@@ -38,26 +38,26 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     await client.availablePackages();
     if (!(await client.snapshot()).installedPlugins.some(value => value.id === packageId))
       await client.installPackage(client.prepareInstall(packageId));
-    const query: CollectionQuery = { packageId, surface: 'knowledge', sort: 'default', after: null,
+    const query: CollectionQuery = { packageId, list: 'knowledge', sort: 'default', after: null,
       filter: { kind: 'capability', capability, states: ['untracked'] } };
     if ((await client.collection(query)).state !== 'ready')
       expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const previousSessions = await client.reviewSessions();
     const previousIds = new Set(previousSessions.map(value => value.id));
     const selection = await client.createCollectionSelection(client.prepareCollectionSelection({ kind: 'matching', query }));
-    expect(selection.targetCount).toBeGreaterThan(128);
+    expect(selection.itemCount).toBeGreaterThan(128);
     const window = await client.collectionSelectionPage(selection.id);
     expect(window.items.length).toBeLessThanOrEqual(64);
     const [first, second] = window.items;
-    if (!first || !second || first.item.kind !== 'target' || second.item.kind !== 'target')
+    if (!first || !second || first.item.kind !== 'item' || second.item.kind !== 'item')
       throw new Error('Actual frozen Knowledge scope must contain canonical targets');
-    const link = mainLink(await client.lookUp(named(packageId, first.item.targetId)), capability);
+    const link = mainLink(await client.lookUp(named(packageId, first.item.itemId)), capability);
     const previous = new Set((await client.evidence({ link, after: null })).items.map(item => item.id));
-    const secondWord = named(packageId, second.item.targetId);
+    const secondWord = named(packageId, second.item.itemId);
     await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), capability), 'known', fromList));
     const changed = await client.collection(query);
     if (changed.state !== 'ready') throw new Error('Actual live collection must remain readable');
-    expect(changed.page.count).toBe(selection.targetCount - 1);
+    expect(changed.page.count).toBe(selection.itemCount - 1);
     // Unsupported task directions remain errors, never due work or observations.
     await expect(client.review(client.prepareReviewStart({ kind: 'collection_practice',
       selectionId: selection.id, capabilities: [`${packageId}:listening`] }))).rejects.toThrow();
@@ -72,7 +72,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
       await selectionAction(page, 'Saved selections');
       await page.getByRole('combobox', { name: /^Retained selection:/ }).click();
       const retainedIndex = (await client.collectionSelections()).findIndex(value => value.id === selection.id) + 1;
-      await page.getByRole('option', { name: new RegExp(`^${retainedIndex}: ${selection.targetCount} items`) }).click();
+      await page.getByRole('option', { name: new RegExp(`^${retainedIndex}: ${selection.itemCount} items`) }).click();
       await page.getByRole('combobox', { name: /^Practice:/ }).click();
       await page.getByRole('option', { name: 'Meaning', exact: true }).click();
       await expect(start).toBeEnabled();
@@ -110,7 +110,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
     expect(session.mode).toEqual({ kind: 'collection_practice', selectionId: selection.id, capabilities: [capability] });
-    expect(session.encounter).toMatchObject({ targetId: first.item.targetId });
+    expect(session.encounter).toMatchObject({ itemId: first.item.itemId });
     expect(session.encounter?.conditions.scaffolds).toContain('source');
     expect(session.total).toBeNull();
     expect((await client.collectionSelections()).find(value => value.id === selection.id)?.inUse).toBe(true);
@@ -138,7 +138,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     await advanced;
     const next = await client.reviewSession(session.id);
     expect(next.completed).toBe(1);
-    expect(next.encounter).toMatchObject({ targetId: second.item.targetId });
+    expect(next.encounter).toMatchObject({ itemId: second.item.itemId });
     expect(next.mode).toEqual(session.mode);
     const evidence = await client.evidence({ link, after: null });
     const added = evidence.items.filter(item => !previous.has(item.id));

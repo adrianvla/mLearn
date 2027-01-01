@@ -9,7 +9,7 @@ fn create(command: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "package".into(),
-            target_id: None,
+            item_id: None,
             package_revision: None,
             sense: None,
             phrase: "phrase".into(),
@@ -144,7 +144,7 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
         |c| c.command_id.clear(),
         |c| c.command_id = "x".repeat(129),
         |c| c.content.package_id = "x".repeat(513),
-        |c| c.content.target_id = Some("x".repeat(513)),
+        |c| c.content.item_id = Some("x".repeat(513)),
         |c| c.content.phrase = "x".repeat(2049),
         |c| c.content.sound = "x".repeat(2049),
         |c| c.content.meaning = "x".repeat(32769),
@@ -206,9 +206,9 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
     assert!(
         store
             .capture_eligibility(&vec![
-                MaterialTarget {
+                PackageItem {
                     package_id: "package".into(),
-                    target_id: "target".into()
+                    item_id: "target".into()
                 };
                 129
             ])

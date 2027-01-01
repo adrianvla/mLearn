@@ -11,7 +11,7 @@ const encounter = {
   packageId: 'package', packageVersion: '1', packageRevision: 'revision',
   probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '勇気',
   answer: null, source: null, requiredMedia: null, givenAway: [], correction: false,
-  targets: [
+  parts: [
     { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'courage/reading>sound', ability: null },
     { id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: null },
     { id: 'pitch', label: 'Pitch', mnemonic: 'p', link: 'courage/pitch>pitch', ability: null },
@@ -395,9 +395,9 @@ test('Close Adjust retains explicit Missed and Untested when rating from the col
   await expect(page.getByTestId('review-answer')).toHaveCount(0);
   const submission = await page.evaluate(() => window.__reviewTest.commands.find(command => command.kind === 'submit'));
   expect(submission?.response.grades).toEqual([
-    { targetId: 'reading', quality: 'missed', way: 'remembered', easy: false },
-    { targetId: 'meaning', quality: 'fluent', way: 'remembered', easy: false },
-    { targetId: 'pitch', quality: null, way: 'remembered', easy: false },
+    { partId: 'reading', quality: 'missed', way: 'remembered', easy: false },
+    { partId: 'meaning', quality: 'fluent', way: 'remembered', easy: false },
+    { partId: 'pitch', quality: null, way: 'remembered', easy: false },
   ]);
 });
 
@@ -489,7 +489,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
-    encounter: { ...item, targetId: 'courage', targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
+    encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
       conditions: { ...item.conditions, scaffolds: ['source'] } },
   });
@@ -576,9 +576,9 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   expect(submissions).toHaveLength(2);
   expect(submissions[0]).toEqual(submissions[1]);
   expect(submissions[0].response.grades).toEqual([
-    { targetId: 'reading', quality: 'missed', way: 'remembered', easy: false },
-    { targetId: 'meaning', quality: 'fluent', way: 'remembered', easy: true },
-    { targetId: 'pitch', quality: null, way: 'remembered', easy: false },
+    { partId: 'reading', quality: 'missed', way: 'remembered', easy: false },
+    { partId: 'meaning', quality: 'fluent', way: 'remembered', easy: true },
+    { partId: 'pitch', quality: null, way: 'remembered', easy: false },
   ]);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');

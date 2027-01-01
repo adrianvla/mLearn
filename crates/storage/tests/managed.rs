@@ -128,7 +128,7 @@ fn a_lesson_is_listed_with_its_school_and_a_withdrawn_permission_empties_the_que
         store.apply_managed(&school, &policy()).unwrap();
         let query = CollectionQuery {
             package_id: None,
-            surface: CollectionSurface::Material,
+            list: CollectionList::Material,
             filter: CollectionFilter::All { filters: vec![] },
             sort: CollectionSort::Default,
             after: None,

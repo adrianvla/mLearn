@@ -126,8 +126,8 @@ pub(super) fn key(candidate: &Candidate) -> String {
         Candidate::Card { material_id, .. } => format!("card {}", material_id.0),
         Candidate::Item {
             package_id,
-            target_id,
-        } => format!("item {package_id} {target_id}"),
+            item_id,
+        } => format!("item {package_id} {item_id}"),
     }
 }
 
@@ -139,8 +139,8 @@ pub(super) fn package_of(candidate: &Candidate) -> &str {
 
 pub(super) fn item_of(candidate: &Candidate) -> Option<&str> {
     match candidate {
-        Candidate::Card { target_id, .. } => target_id.as_deref(),
-        Candidate::Item { target_id, .. } => Some(target_id),
+        Candidate::Card { item_id, .. } => item_id.as_deref(),
+        Candidate::Item { item_id, .. } => Some(item_id),
     }
 }
 
@@ -195,7 +195,7 @@ pub(super) fn asked(
             let material = store.material(material_id).map_err(storage_failure)?;
             work(package).card_questions(&material)
         }
-        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None),
+        Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
     }
 }
 
@@ -208,12 +208,12 @@ pub(super) fn question(package: &str, asked: &Asked) -> Question {
             _ => None,
         })
         .collect();
-    let parts = asked.probe.targets.iter().map(|target| Part {
-        link: target.link.clone(),
+    let parts = asked.probe.parts.iter().map(|part| Part {
+        link: part.link.clone(),
         kind: kind(
             package,
-            kinds.get(&target.link.link).copied().unwrap_or_default(),
-            target.link.end.as_str(),
+            kinds.get(&part.link.link).copied().unwrap_or_default(),
+            part.link.end.as_str(),
         ),
     });
     Question {
@@ -615,8 +615,8 @@ pub(super) fn admission(
     else {
         return Ok(None);
     };
-    probe.targets.retain(|target| links.contains(&target.link));
-    if probe.targets.len() != links.len() {
+    probe.parts.retain(|part| links.contains(&part.link));
+    if probe.parts.len() != links.len() {
         return Ok(None);
     }
     let (review_subject, source) = match &subject.candidate {
@@ -635,9 +635,9 @@ pub(super) fn admission(
             };
             (subject, material.content.source)
         }
-        Candidate::Item { target_id, .. } => {
-            let subject = ReviewSubject::Target {
-                target_id: target_id.clone(),
+        Candidate::Item { item_id, .. } => {
+            let subject = ReviewSubject::Item {
+                item_id: item_id.clone(),
             };
             (subject, None)
         }

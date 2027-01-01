@@ -124,7 +124,7 @@ pub fn catalog(store: &mut ProfileStore) {
         .map(|index| CollectionTarget {
             unasked: vec![],
             summary: ItemSummary {
-                target_id: format!("entry-{index:03}"),
+                item_id: format!("entry-{index:03}"),
                 title: format!("word {index}"),
                 sound: None,
                 reading: None,
@@ -177,17 +177,17 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     ReviewMode::assessment_items(sections)
         .iter()
         .map(|item| {
-            let tested = link(&item.target_id, "meaning");
+            let tested = link(&item.item_id, "meaning");
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(item.target_id.clone()),
-                subject: ReviewSubject::Target {
-                    target_id: item.target_id.clone(),
+                work_id: ReviewWorkId(item.item_id.clone()),
+                subject: ReviewSubject::Item {
+                    item_id: item.item_id.clone(),
                 },
                 package_id: PACKAGE.into(),
                 package_version: "1".into(),
                 package_revision: REVISION.into(),
-                item: Some(item.target_id.clone()),
+                item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
                     id: "meaning".into(),
@@ -195,7 +195,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: "row".into(),
                         label: "Meaning".into(),
                         mnemonic: None,

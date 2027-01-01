@@ -60,8 +60,10 @@ pub struct Meetings {
 /// One part of an answer as it counts now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PartNow {
+    pub need: Need,
     pub got: Got,
     pub judge: Judge,
+    pub way: Option<Way>,
     pub raw: Option<serde_json::Value>,
 }
 
@@ -183,8 +185,10 @@ pub fn settled(id: &EventId, names: &Lineage<LinkEnd>, records: &[Record]) -> Op
         }
     }
     let part = |part: &Counted<'_>| PartNow {
+        need: part.need.clone(),
         got: part.got,
         judge: part.judge,
+        way: part.how.map(|how| how.way),
         raw: part.raw.cloned(),
     };
     Some(Settled {

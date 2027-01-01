@@ -8,7 +8,7 @@ CREATE TABLE sources(id TEXT PRIMARY KEY,document TEXT NOT NULL,touched REAL NOT
 CREATE TABLE install_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT,command_id TEXT NOT NULL UNIQUE,digest BLOB NOT NULL,outcome TEXT NOT NULL);
 CREATE TABLE materials(
             id TEXT PRIMARY KEY,revision INTEGER NOT NULL,excluded INTEGER NOT NULL,
-            content TEXT NOT NULL,package_id TEXT NOT NULL,target_id TEXT,source_id TEXT,
+            content TEXT NOT NULL,package_id TEXT NOT NULL,item_id TEXT,source_id TEXT,
             exact_identity BLOB NOT NULL,capture_identity BLOB NOT NULL,search_text TEXT NOT NULL);
 -- A row means that the file is on this device.
 CREATE TABLE authored_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
@@ -21,10 +21,10 @@ CREATE TABLE material_assets(
             media_id TEXT NOT NULL,
             PRIMARY KEY(material_id,media_id));
 CREATE TABLE capture_exclusions(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,excluded INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id));
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,excluded INTEGER NOT NULL,
+            PRIMARY KEY(package_id,item_id));
 CREATE TABLE material_receipts(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,item_id TEXT,
+            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,material_id TEXT,
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
@@ -106,32 +106,32 @@ CREATE TABLE collection_catalogs(
             package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
             total INTEGER NOT NULL,processed INTEGER NOT NULL, package_cursor TEXT);
 CREATE TABLE collection_targets(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
             document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
             entity_kind TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id),UNIQUE(package_id,ordinal),
+            PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
             FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
 CREATE TABLE collection_capabilities(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
             asked INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
+            PRIMARY KEY(package_id,item_id,capability),
+            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,scope_id TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,scope_id),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,scope_id TEXT NOT NULL,
+            PRIMARY KEY(package_id,item_id,scope_id),
+            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_levels(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,scale_id TEXT NOT NULL,level TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,scale_id,level),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
+            package_id TEXT NOT NULL,item_id TEXT NOT NULL,scale_id TEXT NOT NULL,level TEXT NOT NULL,
+            PRIMARY KEY(package_id,item_id,scale_id,level),
+            FOREIGN KEY(package_id,item_id) REFERENCES collection_targets(package_id,item_id) ON DELETE CASCADE);
 CREATE TABLE collection_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
 CREATE TABLE collection_selections(
             id TEXT PRIMARY KEY,digest BLOB NOT NULL,document TEXT);
 CREATE TABLE collection_selection_entries(
             selection_id TEXT NOT NULL REFERENCES collection_selections(id),
-            item_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
+            entry_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
             material_revision INTEGER,
-            PRIMARY KEY(selection_id,item_id));
+            PRIMARY KEY(selection_id,entry_id));
 -- An item that was removed. While content is kept here the removal can be taken back.
 CREATE TABLE material_removals(
             id TEXT PRIMARY KEY,revision INTEGER NOT NULL,removed_at INTEGER,
@@ -142,11 +142,11 @@ CREATE TABLE material_bulk_jobs(
             retained INTEGER NOT NULL,document TEXT NOT NULL);
 CREATE TABLE material_bulk_pending(
             command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,PRIMARY KEY(command_id,item_id));
+            entry_id TEXT NOT NULL,PRIMARY KEY(command_id,entry_id));
 CREATE TABLE material_bulk_results(
             command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,state TEXT NOT NULL,outcome TEXT NOT NULL, label TEXT,
-            PRIMARY KEY(command_id,item_id));
+            entry_id TEXT NOT NULL,state TEXT NOT NULL,outcome TEXT NOT NULL, label TEXT,
+            PRIMARY KEY(command_id,entry_id));
 CREATE TABLE material_proposals(
             id TEXT PRIMARY KEY,package_id TEXT NOT NULL,pending INTEGER NOT NULL,
             document TEXT NOT NULL);
@@ -254,7 +254,7 @@ CREATE TABLE device_positions(
             PRIMARY KEY(peer, relay, source));
 CREATE TABLE profile_restores(copy TEXT NOT NULL);
 CREATE INDEX cues_time ON cues(source_id,start_ms);
-CREATE INDEX materials_target ON materials(package_id,target_id,id);
+CREATE INDEX materials_target ON materials(package_id,item_id,id);
 CREATE INDEX materials_exact ON materials(exact_identity,id);
 CREATE INDEX materials_capture ON materials(capture_identity,id);
 CREATE INDEX materials_source ON materials(source_id,id);
@@ -266,10 +266,10 @@ CREATE INDEX documents_recent ON documents(touched DESC,id);
 CREATE UNIQUE INDEX ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
 CREATE INDEX document_pages_resource ON document_pages(source_id,resource_id);
 CREATE UNIQUE INDEX conversation_one_active ON conversation_generations(conversation_id) WHERE active=1;
-CREATE INDEX collection_targets_label ON collection_targets(package_id,sort_label,target_id);
-CREATE INDEX collection_targets_kind ON collection_targets(package_id,entity_kind,target_id);
-CREATE INDEX collection_scopes_membership ON collection_scopes(package_id,scope_id,target_id);
-CREATE INDEX collection_levels_membership ON collection_levels(package_id,scale_id,level,target_id);
+CREATE INDEX collection_targets_label ON collection_targets(package_id,sort_label,item_id);
+CREATE INDEX collection_targets_kind ON collection_targets(package_id,entity_kind,item_id);
+CREATE INDEX collection_scopes_membership ON collection_scopes(package_id,scope_id,item_id);
+CREATE INDEX collection_levels_membership ON collection_levels(package_id,scale_id,level,item_id);
 CREATE INDEX review_work_media ON review_work(media_id);
 CREATE INDEX material_bulk_selection ON material_bulk_jobs(selection_id,retained);
 CREATE INDEX material_proposals_scope ON material_proposals(package_id,pending,id);

@@ -45,7 +45,7 @@ impl Policy {
         for a in &self.assignments {
             bounded(&a.id, 128)?;
             bounded(&a.title, 128)?;
-            bounded(&a.key.target_id, 512)?;
+            bounded(&a.key.item_id, 512)?;
             bounded(&a.key.capability, 512)?;
             bounded(&a.phrase, 2048)?;
             bounded(&a.meaning, 4096)?;
@@ -158,7 +158,7 @@ impl ProfileStore {
                 media_imports: vec![],
                 content: MaterialContent {
                     package_id: a.key.package_id.clone(),
-                    target_id: Some(a.key.target_id.clone()),
+                    item_id: Some(a.key.item_id.clone()),
                     package_revision: None,
                     phrase: a.phrase.clone(),
                     meaning: a.meaning.clone(),
@@ -339,17 +339,17 @@ pub(crate) fn record(
     let mut extra = None;
     if p.performance {
         db.execute("DELETE FROM managed_attempts WHERE attempt=?", [&answer])?;
-        let targets = &admission.probe.targets;
-        if let Some(target) = targets
+        let parts = &admission.probe.parts;
+        if let Some(part) = parts
             .iter()
-            .find(|target| admission.listed_key(target).as_ref() == Some(&a.key))
+            .find(|part| admission.listed_key(part).as_ref() == Some(&a.key))
         {
             // Nothing after an undo: what was taken back is not reported.
             let result: Option<Option<bool>> = db
                 .query_row(
                     "SELECT right FROM result
                 WHERE id=? AND link=? AND got NOT IN ('skip','unjudged')",
-                    params![answer, target.link.to_string()],
+                    params![answer, part.link.to_string()],
                     |r| r.get(0),
                 )
                 .optional()?;

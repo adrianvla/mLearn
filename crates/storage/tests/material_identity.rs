@@ -8,7 +8,7 @@ fn capture(command: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "example.language".into(),
-            target_id: Some("target-one".into()),
+            item_id: Some("target-one".into()),
             package_revision: Some("package-v1".into()),
             sense: Some(Meaning {
                 heading: "sense".into(),
@@ -208,13 +208,13 @@ fn manual_content_and_targeted_sense_snapshots_have_separate_identities() {
     let mut store = ProfileStore::open(&dir.path().join("p")).unwrap();
     let captured = saved(store.create_material(&capture("capture")).unwrap());
     let mut manual = capture("manual");
-    manual.content.target_id = None;
+    manual.content.item_id = None;
     let authored = saved(store.create_material(&manual).unwrap());
     // When content or explicit target/sense identity differs despite equal phrase.
     manual.command_id = "manual-edited".into();
     manual.content.notes = "different authored content".into();
     let mut other_target = capture("other-target");
-    other_target.content.target_id = Some("target-two".into());
+    other_target.content.item_id = Some("target-two".into());
     let mut other_sense = capture("other-sense");
     other_sense.content.sense.as_mut().unwrap().definitions =
         vec!["another selected definition".into()];

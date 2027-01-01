@@ -69,7 +69,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     execute: request => backend.invoke('runtime_execute', { request }),
   });
   const packageId = 'org.mlearn.english';
-  const query: CollectionQuery = { packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null };
+  const query: CollectionQuery = { packageId, list: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null };
   try {
     // Given: an installed real package with no derived collection or learner data.
     await attachRuntimeBrowserQa(page, backend.url);
@@ -109,7 +109,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
       const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
-      await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
+      await expect(page.getByTestId(`knowledge-target-${entry.summary.itemId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
 
@@ -146,16 +146,16 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const second = await client.collection({ ...query, after: first.page.next });
     if (second.state !== 'ready') throw new Error('Next native collection page was not ready');
     const next = second.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
-    expect(new Set([...entries, ...next].map(entry => entry.summary.targetId)).size).toBe(48);
+    expect(new Set([...entries, ...next].map(entry => entry.summary.itemId)).size).toBe(48);
     for (const entry of next) {
       const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
-      await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
+      await expect(page.getByTestId(`knowledge-target-${entry.summary.itemId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
     const inspector = page.getByTestId('inspector-panel');
     const claimed = next.find(entry => entry.main[capability.id]);
     if (!claimed) throw new Error('Next page has no target supporting the claimed capability');
-    await page.getByTestId(`knowledge-target-${claimed.summary.targetId}`).getByRole('button').click();
+    await page.getByTestId(`knowledge-target-${claimed.summary.itemId}`).getByRole('button').click();
     await openKnowledge(inspector);
     await page.screenshot({ path: info.outputPath('knowledge-capability-picker.png') });
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
@@ -205,7 +205,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await admitted;
       await evidence.getByRole('button', { name: 'Stop loading evidence', exact: true }).click();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-stopped.png') });
-      const word = named(packageId, claimed.summary.targetId);
+      const word = named(packageId, claimed.summary.itemId);
       await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', fromList));
       await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
       await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
@@ -236,7 +236,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeDisabled();
     const target = entries.find(entry => entry.main[capability.id]);
     if (!target) throw new Error('First page has no target supporting the captured capability');
-    const word = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
+    const word = page.getByTestId(`knowledge-target-${target.summary.itemId}`)
       .getByRole('button', { name: `${target.summary.title}: untracked`, exact: true });
     await word.click();
     await expect(inspector).toBeVisible();
@@ -257,7 +257,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const materials = await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true });
     expect(materials.items).toHaveLength(1);
     expect(materials.items[0].content).toMatchObject({
-      targetId: target.summary.targetId, source: null, packageRevision: first.page.packageRevision,
+      itemId: target.summary.itemId, source: null, packageRevision: first.page.packageRevision,
     });
     // When switching management routes, retain unsaved presentation state and
     // the actual bounded page, without creating another native data authority.
@@ -287,7 +287,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         });
       }
       try {
-        await page.getByTestId(`knowledge-target-${target.summary.targetId}`).getByRole('button').click();
+        await page.getByTestId(`knowledge-target-${target.summary.itemId}`).getByRole('button').click();
         if (width === 1080) await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toBeDisabled();
       } finally {
         releaseLookup();
@@ -298,7 +298,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'material';
+        return request.type === 'collection' && request.query.list === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
         materialReentry, openSavedCard(inspector),
@@ -434,7 +434,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'material';
+        return request.type === 'collection' && request.query.list === 'material';
       });
       const [sourceReceipt] = await Promise.all([entered, openSavedCard(inspector)]);
       await sourceReceipt.finished();
@@ -462,7 +462,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await backend.crashRestart();
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.goto('/knowledge');
-    const known = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
+    const known = page.getByTestId(`knowledge-target-${target.summary.itemId}`)
       .getByRole('button', { name: `${target.summary.title}: known`, exact: true });
     await expect(known).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-desktop.png') });
@@ -547,7 +547,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'knowledge'
+        return request.type === 'collection' && request.query.list === 'knowledge'
           && request.query.packageId === scope.packageId;
       });
       const [receipt] = await Promise.all([
@@ -603,7 +603,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
         const payload = response.request().postDataJSON();
         if (typeof payload.args?.request !== 'string') return false;
         const request = JSON.parse(payload.args.request);
-        return request.type === 'collection' && request.query.surface === 'knowledge'
+        return request.type === 'collection' && request.query.list === 'knowledge'
           && request.query.packageId === 'org.mlearn.english';
       });
       const [returnedReceipt] = await Promise.all([returned, (async () => {

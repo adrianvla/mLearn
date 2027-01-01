@@ -204,12 +204,12 @@ fn linked_item(
     let imports: Vec<Value> = media.iter().map(|(_, kind, _)| json!({
         "path": "captured", "kind": kind, "name": "captured",
         "segment": {"sourceId": "video", "contentRevision": "one", "startMs": 1000, "endMs": 2000},
-        "audioBinding": (*kind == MaterialMediaKind::Audio).then(|| json!({"packageId": ENGLISH, "targetId": target, "phrase": "river"})),
+        "audioBinding": (*kind == MaterialMediaKind::Audio).then(|| json!({"packageId": ENGLISH, "itemId": target, "phrase": "river"})),
     })).collect();
     let command: MaterialCreate = serde_json::from_value(json!({
         "commandId": "capture", "distinct": true, "mediaImports": imports,
         "content": {
-            "packageId": ENGLISH, "targetId": target, "packageRevision": "package-one",
+            "packageId": ENGLISH, "itemId": target, "packageRevision": "package-one",
             "sense": {"heading": "noun", "labels": ["water"], "definitions": ["a large natural stream"], "notes": []},
             "phrase": "river", "sound": "riv-er", "meaning": "a stream",
             "context": "They crossed the river.", "notes": "written here", "examples": ["The river froze."],

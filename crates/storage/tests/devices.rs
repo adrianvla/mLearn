@@ -5,7 +5,7 @@ pub mod chat;
 pub mod support;
 use mlearn_core::history::{
     Answer, Change, Correction, Edit, Event, EventId, Got, Import, Judge, KnowledgeState, LinkEnd,
-    LinkUse, Need, Origin, Part, Releases, Said, Say, Stamp, Understood,
+    LinkUse, Need, Origin, Part, Releases, Said, Say, Stamp, Understood, Way,
 };
 use mlearn_core::*;
 use mlearn_storage::*;
@@ -253,7 +253,7 @@ fn count(dir: &TempDir, name: &str, query: &str) -> i64 {
 fn content(phrase: &str, meaning: &str) -> MaterialContent {
     MaterialContent {
         package_id: "package".into(),
-        target_id: None,
+        item_id: None,
         package_revision: None,
         sense: None,
         phrase: phrase.into(),
@@ -390,7 +390,7 @@ fn review(
 ) -> (ReviewSession, EventId) {
     let mode = practice(std::slice::from_ref(item));
     let session = begin(store, id, std::slice::from_ref(item), mode, now);
-    let link = item.probe.targets[0].link.clone();
+    let link = item.probe.parts[0].link.clone();
     let done = answer(store, &session, id, now, quality);
     let newest = store
         .evidence(&EvidenceQuery { link, after: None })
@@ -1622,7 +1622,7 @@ fn the_same_card_answered_before_and_after_a_restore_gives_two_answers() {
     let (_, after) = review(&mut b, &item, "open", NOW + 60, AttemptQuality::Missed);
     assert_ne!(before, after);
     both(&mut a, &mut b, &peer);
-    let link = item.probe.targets[0].link.clone();
+    let link = item.probe.parts[0].link.clone();
     for store in [&a, &b] {
         let query = EvidenceQuery {
             link: link.clone(),
@@ -1695,6 +1695,42 @@ fn an_answer_from_an_unknown_environment_counts_and_is_passed_on_unchanged() {
         };
         assert_eq!(store.evidence(&query).unwrap().items[0].environment, None);
     }
+}
+
+/// A newer version may send a grade in words this one does not know. What the answer counts as is
+/// said beside it, so nothing is lost where the learner goes back to it.
+#[test]
+fn an_answer_corrected_by_a_newer_version_is_named_by_what_it_counts_as() {
+    let (dir, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "river");
+    both(&mut a, &mut b, &peer);
+    let (done, answer) = review(&mut a, &item, "a", NOW, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    let parts = item.probe.parts.iter().zip(1_u32..).map(|(part, was)| {
+        json!({"was": was, "need": part.link, "got": "shaky", "judge": "self",
+            "how": {"way": "worked_out", "by": "learner"}, "raw": {"about": part.id, "sureness": 0.4}})
+    });
+    let corrected = json!({"replace": {"rel": {"x": "9"}, "parts": parts.collect::<Vec<_>>()}});
+    let corrected = serde_json::from_value(corrected).unwrap();
+    change(&mut b, "newer", &answer, (NOW + 60) * 1_000, corrected);
+    both(&mut a, &mut b, &peer);
+    let saved = history(&dir, "b");
+    assert!(saved.iter().any(|row| row.contains(r#""sureness":0.4"#)));
+    assert_eq!(history(&dir, "a"), saved);
+
+    let undo = ReviewCommand::Undo {
+        mutation: mutation(&done, "back"),
+    };
+    let back = a.review_apply(&undo, NOW + 120).unwrap().session;
+    let kept = back.encounter.unwrap().kept.unwrap();
+    let expected = item.probe.parts.iter().map(|part| ReviewGrade {
+        part_id: part.id.clone(),
+        quality: Some(AttemptQuality::Struggled),
+        way: Way::WorkedOut,
+        easy: false,
+    });
+    assert_eq!(kept, expected.collect::<Vec<_>>());
+    assert_eq!(history(&dir, "a"), saved, "looking at it changes nothing");
 }
 
 #[test]

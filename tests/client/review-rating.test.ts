@@ -1,78 +1,78 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ReviewTarget } from '@mlearn/contracts';
-import { initialRating, learningKeyAllowed, rateAll, rateTarget, ratingActions, ratingGrade, ratingKey } from '../../apps/client/src/features/review/rating';
+import type { AskedPart } from '@mlearn/contracts';
+import { initialRating, learningKeyAllowed, rateAll, ratePart, ratingActions, ratingGrade, ratingKey } from '../../apps/client/src/features/review/rating';
 
-const targets: ReviewTarget[] = [
+const parts: AskedPart[] = [
   { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'word>reading', ability: null },
   { id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'word>meaning', ability: null },
   { id: 'pitch', label: 'Pitch', mnemonic: 'p', link: 'word>pitch', ability: null },
 ];
 test('collapsed digits submit compatible rows and Easy remains fluent evidence', () => {
   for (const action of ratingActions) {
-    const result = ratingKey(targets, initialRating(), action.key, 10, true);
-    assert.deepEqual(result.grades, targets.map(target => ({
-      targetId: target.id, quality: action.quality, easy: action.easy, way: 'worked_out',
+    const result = ratingKey(parts, initialRating(), action.key, 10, true);
+    assert.deepEqual(result.grades, parts.map(part => ({
+      partId: part.id, quality: action.quality, easy: action.easy, way: 'worked_out',
     })));
   }
 });
 test('expanded double-key All preserves explicit mixed and untested exceptions', () => {
   let state = initialRating(true);
-  const missed = ratingKey(targets, state, '1', 10, false);
+  const missed = ratingKey(parts, state, '1', 10, false);
   assert.equal(missed.grades, null);
-  const reading = ratingKey(targets, missed.state, 'r', 11, false);
+  const reading = ratingKey(parts, missed.state, 'r', 11, false);
   assert.equal(reading.grades, null);
-  state = rateTarget(targets, reading.state, { targetId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
-  const armed = ratingKey(targets, state, '4', 20, false);
+  state = ratePart(parts, reading.state, { partId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
+  const armed = ratingKey(parts, state, '4', 20, false);
   assert.equal(armed.grades, null);
-  const result = ratingKey(targets, armed.state, '4', 21, false);
+  const result = ratingKey(parts, armed.state, '4', 21, false);
   assert.deepEqual(result.grades, [
-    { targetId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
-    { targetId: 'meaning', quality: 'fluent', easy: true, way: 'remembered' },
-    { targetId: 'pitch', quality: null, easy: false, way: 'remembered' },
+    { partId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
+    { partId: 'meaning', quality: 'fluent', easy: true, way: 'remembered' },
+    { partId: 'pitch', quality: null, easy: false, way: 'remembered' },
   ]);
 });
-test('explicit row actions submit once all targets have an intentional outcome', () => {
+test('explicit row actions submit once all parts have an intentional outcome', () => {
   let state = initialRating(true);
-  for (const [index, target] of targets.entries()) {
-    const result = rateTarget(targets, state, ratingGrade(target.id, ratingActions[2], 'remembered'));
-    assert.equal(result.grades?.length ?? 0, index === targets.length - 1 ? targets.length : 0);
+  for (const [index, part] of parts.entries()) {
+    const result = ratePart(parts, state, ratingGrade(part.id, ratingActions[2], 'remembered'));
+    assert.equal(result.grades?.length ?? 0, index === parts.length - 1 ? parts.length : 0);
     state = result.state;
   }
 });
 test('closing Adjust preserves explicit grades and Untested for bulk clicks and shortcuts', () => {
   let state = initialRating(true);
-  state = rateTarget(targets, state, ratingGrade('reading', ratingActions[0], 'remembered')).state;
-  state = rateTarget(targets, state, { targetId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
+  state = ratePart(parts, state, ratingGrade('reading', ratingActions[0], 'remembered')).state;
+  state = ratePart(parts, state, { partId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
   const closed = { ...state, expanded: false };
   const expected = [
-    { targetId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
-    { targetId: 'meaning', quality: 'fluent', easy: false, way: 'remembered' },
-    { targetId: 'pitch', quality: null, easy: false, way: 'remembered' },
+    { partId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
+    { partId: 'meaning', quality: 'fluent', easy: false, way: 'remembered' },
+    { partId: 'pitch', quality: null, easy: false, way: 'remembered' },
   ];
-  assert.deepEqual(rateAll(targets, closed, ratingActions[2], 'remembered'), expected);
-  assert.deepEqual(ratingKey(targets, closed, '3', 20, false).grades, expected);
+  assert.deepEqual(rateAll(parts, closed, ratingActions[2], 'remembered'), expected);
+  assert.deepEqual(ratingKey(parts, closed, '3', 20, false).grades, expected);
 });
 test('expired chord cannot rate a row or act as a double-key All', () => {
-  const armed = ratingKey(targets, initialRating(true), '2', 10, false);
-  assert.equal(ratingKey(targets, armed.state, 'm', 1511, false).handled, false);
-  const expiredDigit = ratingKey(targets, armed.state, '2', 1511, false);
+  const armed = ratingKey(parts, initialRating(true), '2', 10, false);
+  assert.equal(ratingKey(parts, armed.state, 'm', 1511, false).handled, false);
+  const expiredDigit = ratingKey(parts, armed.state, '2', 1511, false);
   assert.equal(expiredDigit.grades, null);
   assert.deepEqual(expiredDigit.state.pending, { key: '2', at: 1511 });
 });
 test('Escape clears pending before collapsing and duplicate package mnemonics never guess', () => {
-  const armed = ratingKey(targets, initialRating(true), '3', 10, false);
-  const cleared = ratingKey(targets, armed.state, 'Escape', 20, false);
+  const armed = ratingKey(parts, initialRating(true), '3', 10, false);
+  const cleared = ratingKey(parts, armed.state, 'Escape', 20, false);
   assert.equal(cleared.state.expanded, true);
   assert.equal(cleared.state.pending, null);
-  assert.equal(ratingKey(targets, cleared.state, 'Escape', 21, false).state.expanded, false);
-  const duplicates = targets.map(target => ({ ...target, mnemonic: 'r' }));
+  assert.equal(ratingKey(parts, cleared.state, 'Escape', 21, false).state.expanded, false);
+  const duplicates = parts.map(part => ({ ...part, mnemonic: 'r' }));
   assert.equal(ratingKey(duplicates, armed.state, 'r', 22, false).handled, false);
 });
-test('expanded All applies only to admitted targets; supplied and unknown rows cannot appear', () => {
-  const state = rateTarget(targets, initialRating(true), ratingGrade('not-admitted', ratingActions[0], 'remembered')).state;
-  assert.deepEqual(rateAll(targets, state, ratingActions[2], 'remembered').map(grade => grade.targetId), targets.map(target => target.id));
+test('expanded All applies only to admitted parts; supplied and unknown rows cannot appear', () => {
+  const state = ratePart(parts, initialRating(true), ratingGrade('not-admitted', ratingActions[0], 'remembered')).state;
+  assert.deepEqual(rateAll(parts, state, ratingActions[2], 'remembered').map(grade => grade.partId), parts.map(part => part.id));
 });
 test('learning input suppresses composition, repeat, editable, selection, modal and modified contexts independently', () => {
   const allowed = { repeat: false, composing: false, prevented: false, editable: false, selected: false, modal: false, modified: false };

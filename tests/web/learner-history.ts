@@ -16,7 +16,7 @@ const CHAPTER = 28 * DAY;
 /** A card of a dictionary word, as Capture makes one. */
 export async function saveCard(client: RuntimeClient, phrase: string) {
   const known = await client.lookUp(named(english, `wordnet:${phrase}`));
-  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(english), phrase, targetId: known.item.item,
+  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(english), phrase, itemId: known.item.item,
     packageRevision: known.packageRevision, meaning: known.item.senses?.[0]?.definitions[0] ?? '' }));
   if (saved.status !== 'saved') throw new Error(`${phrase} was not saved`);
   return known;
@@ -27,10 +27,10 @@ export async function missUntilAsked(client: RuntimeClient, native: NativeCore):
   for (let round = 0; round < 8; round += 1) {
     let { session } = await client.review(client.prepareReviewStart({ kind: 'continuous' }));
     while (session.encounter) {
-      const { id, targets } = session.encounter;
+      const { id, parts } = session.encounter;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: id }))).session;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'submit', response: { encounterId: id,
-        grades: targets.map(target => ({ targetId: target.id, quality: 'missed', way: 'remembered', easy: false })) } }))).session;
+        grades: parts.map(part => ({ partId: part.id, quality: 'missed', way: 'remembered', easy: false })) } }))).session;
       if (session.mixUp) return session;
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
     }

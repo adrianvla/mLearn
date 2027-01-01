@@ -1,7 +1,7 @@
 //! The questions of a language package, as Review asks them.
 use super::*;
 use mlearn_core::{
-    ChoiceRequest, ResponseSpec, ReviewDirection, ReviewTarget, TaskContract, Written,
+    ChoiceRequest, ResponseSpec, ReviewDirection, AskedPart, TaskContract, Written,
     history::{Dot, Event, LinkEnd, Need, ScaffoldKind, Share, Shown},
     package::{AskRequest, Options, OwnContent, Question},
 };
@@ -66,13 +66,13 @@ fn asked(
     }
     let given_by_cue = given_away(question.given_away(&ScaffoldKind::Cue));
     let solution_gives_away = given_away(question.given_away(&ScaffoldKind::Solution));
-    let targets = question.parts.into_iter().map(|part| {
+    let parts = question.parts.into_iter().map(|part| {
         let Need::Link(tested) = part.need else {
             return Err(Failure::Operation(
                 "Review cannot ask for several links with one result yet".into(),
             ));
         };
-        Ok(ReviewTarget {
+        Ok(AskedPart {
             label: if part.label.is_empty() {
                 "Answer".into()
             } else {
@@ -97,7 +97,7 @@ fn asked(
         cue_writing: cue_writing.filter(|_| !plays),
         answer: text(&question.answer),
         answer_writing,
-        targets: targets.collect::<Result<_, _>>()?,
+        parts: parts.collect::<Result<_, _>>()?,
         given_away: given_by_cue,
         required_media: recording
             .filter(|_| plays)
@@ -136,7 +136,7 @@ impl LanguageWork {
         recording: Option<&str>,
     ) -> Result<Vec<Asked>, Failure> {
         let content = &material.content;
-        let item = content.target_id.as_deref().map(dot).transpose()?;
+        let item = content.item_id.as_deref().map(dot).transpose()?;
         let request = AskRequest {
             item,
             own: Some(OwnContent {

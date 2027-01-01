@@ -192,7 +192,7 @@ for (const [size, use] of [['1280x900', { viewport: { width: 1280, height: 900 }
       await mended();
       await page.getByRole('button', { name: 'Retry saving position', exact: true }).click();
       await expect(alerts(page)).toHaveCount(0);
-      await broken(page, 'inspect_targets');
+      await broken(page, 'inspect_items');
       await bar(page).getByRole('button', { name: 'Live word translator', exact: true }).click();
       await read('the nearby words', 'Meanings for these words couldn’t be looked up.', 'Retry live word lookup');
     });
@@ -216,7 +216,7 @@ test('after an outage one Retry brings the words back, although the line on the 
       const response = await route.fetch();
       lineDone = true;
       await route.fulfill({ response });
-    } else if (body.includes('inspect_targets') && !lineDone) {
+    } else if (body.includes('inspect_items') && !lineDone) {
       await lineStarted;
       await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
     } else await route.fallback();

@@ -8,7 +8,7 @@ import { isSourceAnchor } from '../src/sourceProtocol';
 const anchor: SourceAnchor = { sourceId: 'source', contentRevision: 'media-revision', packageId: 'package', packageVersion: '1',
   text: ' e\u0301 日本語', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 7, selectionStart: 5, selectionEnd: 14,
     positionMs: 1000, subtitleOffsetMs: -250, playbackRate: 1.25 } };
-const content: MaterialContent = { packageId: 'package', targetId: 'target', packageRevision: 'a'.repeat(64),
+const content: MaterialContent = { packageId: 'package', itemId: 'target', packageRevision: 'a'.repeat(64),
   sense: { heading: 'noun', labels: ['package:category'], definitions: ['a meaning'], notes: [] },
   phrase: '日本語', sound: 'reading', meaning: 'meaning', context: anchor.text, notes: '', examples: [], source: anchor, attachments: [] };
 const material: Material = { id: 'material', revision: 3, excluded: false, content, media: [] };
@@ -63,8 +63,8 @@ test('Material responses reject malformed nested values and invalid UTF-8 coordi
     { type: 'material', material: { ...material, content: { ...content, sense: { ...content.sense, definitions: [] } } } },
     { type: 'material_written', outcome: { status: 'duplicate', items: [] } },
     { type: 'material_captured', results: [{ state: 'saved', commandId: 'command', materialId: 'material', committedRevision: 0, reused: true }] },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' }, externalStorage: [] }] },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'eligible' }, externalStorage: [{ providerId: 7, label: 'Store' }] }] },
+    { type: 'material_eligibility', items: [{ item: { packageId: 'package', itemId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' }, externalStorage: [] }] },
+    { type: 'material_eligibility', items: [{ item: { packageId: 'package', itemId: 'target' }, availability: { state: 'eligible' }, externalStorage: [{ providerId: 7, label: 'Store' }] }] },
   ]) {
     // Then no generated Material type is admitted.
     assert.equal(isMaterialResponse(value), false);
@@ -117,14 +117,14 @@ test('Material reads validate requested record cursor and target identities', as
   const responses = [
     { type: 'material', material },
     { type: 'materials', page: { items: [material], next: 'wrong-cursor' } },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'other' }, availability: { state: 'eligible' }, externalStorage: [] }] },
+    { type: 'material_eligibility', items: [{ item: { packageId: 'package', itemId: 'other' }, availability: { state: 'eligible' }, externalStorage: [] }] },
   ];
   const client = createRuntimeClient({ commandId: () => 'id', execute: async () => JSON.stringify(responses.shift()) });
   // When scoped requests receive another record/cursor/target.
   // Then each request fails at admission rather than publishing unrelated state.
   await assert.rejects(client.material('other'), isProtocol);
   await assert.rejects(client.materials({ after: null, query: '', sourceId: 'source', includeExcluded: true }), isProtocol);
-  await assert.rejects(client.materialEligibility([{ packageId: 'package', targetId: 'target' }]), isProtocol);
+  await assert.rejects(client.materialEligibility([{ packageId: 'package', itemId: 'target' }]), isProtocol);
 });
 
 test('prepared Material retries preserve durable intent after cancellation and lost receipts', { timeout: 5000 }, async () => {
@@ -166,7 +166,7 @@ test('obsolete queued Return is fenced while queued create edit and exclusion re
       case 'create_material': return JSON.stringify(saved);
       case 'update_material': return JSON.stringify({ ...saved, outcome: { ...saved.outcome, material: { ...material, revision: 4 }, committedRevision: 4 } });
       case 'set_capture_exclusion': return JSON.stringify({ type: 'capture_exclusion_changed', item: {
-        target: { packageId: 'package', targetId: 'target' }, availability: { state: 'excluded' }, externalStorage: [] } });
+        item: { packageId: 'package', itemId: 'target' }, availability: { state: 'excluded' }, externalStorage: [] } });
       default: throw new Error('Obsolete Return reached the native transport');
     }
   } });
@@ -174,7 +174,7 @@ test('obsolete queued Return is fenced while queued create edit and exclusion re
   const obsolete = assert.rejects(client.returnMaterialSource('material'), { code: 'cancelled' });
   const create = client.createMaterial(client.prepareMaterial(content));
   const edit = client.updateMaterial(client.prepareMaterialEdit(material, content, false));
-  const exclusion = client.setCaptureExclusion(client.prepareCaptureExclusion({ packageId: 'package', targetId: 'target' }, true));
+  const exclusion = client.setCaptureExclusion(client.prepareCaptureExclusion({ packageId: 'package', itemId: 'target' }, true));
   // When another source session opens before queued actions start.
   try { await client.beginSourceSession().ready; } finally { release.release(); }
   // Then only Return is discarded, and every durable action gets its receipt.
@@ -260,7 +260,7 @@ test('saved frame media accepts a source without subtitle selection', () => {
   const source: SourceAnchor = { ...anchor, text: '', locator: { ...anchor.locator,
     subtitleRevision: null, cueIndex: null, selectionStart: 0, selectionEnd: 0 } };
   const frame: Material = { ...material, content: { ...content, source, phrase: '', sense: null,
-    targetId: null, packageRevision: null, attachments: [{ mediaId: 'frame', segment: null }] },
+    itemId: null, packageRevision: null, attachments: [{ mediaId: 'frame', segment: null }] },
     media: [{ id: 'frame', kind: 'image', name: 'frame.png', mimeType: 'image/png', byteLength: 123 }] };
   assert.equal(isMaterialResponse({ type: 'material', material: frame }), true);
 });
@@ -286,7 +286,7 @@ test('audio binding preserves explicit target snapshots and rejects changed or n
     attachments: [{ mediaId: 'audio', segment: null }] },
     media: [{ id: 'audio', kind: 'audio', name: 'word.wav', mimeType: 'audio/wav', byteLength: 128 }] };
   assert.equal(isMaterialResponse({ type: 'material', material: audio }), true);
-  const binding = { packageId: content.packageId, targetId: content.targetId, phrase: content.phrase };
+  const binding = { packageId: content.packageId, itemId: content.itemId, phrase: content.phrase };
   const bound = { ...audio, content: { ...audio.content, attachments: [
     { mediaId: 'audio', segment: null, audioBinding: binding },
   ] } };
@@ -294,7 +294,7 @@ test('audio binding preserves explicit target snapshots and rejects changed or n
   assert.equal(isMaterialResponse({ type: 'material', material: bound }), true);
   for (const changed of [
     { ...bound, content: { ...bound.content, phrase: 'Changed phrase' } },
-    { ...bound, content: { ...bound.content, targetId: 'other-target' } },
+    { ...bound, content: { ...bound.content, itemId: 'other-target' } },
     { ...bound, content: { ...bound.content, packageId: 'other-package' } },
     { ...bound, media: [{ ...audio.media[0], kind: 'image' }] },
     { ...bound, content: { ...bound.content, attachments: [
@@ -317,6 +317,6 @@ test('source return retains the admitted package version after an installed pack
 });
 
 test('manual authoring retains copied sense data after unlinking its target', () => {
-  const authored: Material = { ...material, content: { ...content, targetId: null } };
+  const authored: Material = { ...material, content: { ...content, itemId: null } };
   assert.equal(isMaterialResponse({ type: 'material', material: authored }), true);
 });

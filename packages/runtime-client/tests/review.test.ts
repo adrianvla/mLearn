@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourcePracticeTarget, TargetPracticeItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, TargetPracticeItem } from '@mlearn/contracts';
 import { createReviewClient, type ReviewAction } from '../src/reviewClient';
 import { createRuntimeClient } from '../src/client';
 import { RuntimeError } from '../src/errors';
@@ -11,7 +11,7 @@ const encounter: ReviewEncounter = {
   id: 'encounter', workId: 'work', materialId: 'material', materialRevision: 1,
   packageId: 'package', packageVersion: '1', packageRevision: 'revision', probeId: 'written',
   probeContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
-  targets: [{ id: 'row', label: 'Meaning', mnemonic: null,
+  parts: [{ id: 'row', label: 'Meaning', mnemonic: null,
     link: 'target>meaning', ability: 'package:meaning' }],
   givenAway: [], requiredMedia: null, source: null,
   conditions: { revealed: false, timesShown: 1, scaffolds: [], delivery: 'not_required' }, correction: false,
@@ -54,8 +54,8 @@ const wordSyncQuery: WordSyncQuery = {
   packageId: 'package', capability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
-const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(targetId => ({
-  packageId: 'package', packageRevision: 'revision', targetId,
+const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => ({
+  packageId: 'package', packageRevision: 'revision', itemId,
   capabilities: ['package:meaning'], source: null,
 }));
 
@@ -64,7 +64,7 @@ test('authored preview binds saved revisions and admits only assisted self-repor
     materialId: 'material', materialRevision: 1, packageRevision: 'revision',
     fingerprint: 'a'.repeat(64), probes: [{
       id: 'written', contractVersion: 1, direction: 'written',
-      cue: 'authored cue', answer: 'authored answer', targets: encounter.targets,
+      cue: 'authored cue', answer: 'authored answer', parts: encounter.parts,
       givenAway: [], requiredMedia: null,
     }],
   };
@@ -79,7 +79,7 @@ test('authored preview binds saved revisions and admits only assisted self-repor
     { ...preview, fingerprint: 'unbound' },
     { ...preview, probes: [preview.probes[0], preview.probes[0]] },
     { ...preview, probes: [{ ...preview.probes[0], contractVersion: 2 }] },
-    { ...preview, probes: [{ ...preview.probes[0], targets: [] }] },
+    { ...preview, probes: [{ ...preview.probes[0], parts: [] }] },
   ]) {
     response = { type: 'authored_practice_preview', preview: malformed };
     await assert.rejects(client.authoredPracticePreview('material', 1), protocol);
@@ -121,7 +121,7 @@ test('Word Sync preparation freezes its query and rejects broadened native membe
     [{ ...wordSyncItems[0], capabilities: ['package:reading'] }],
     [wordSyncItems[0], { ...wordSyncItems[1], packageRevision: 'changed' }],
     [wordSyncItems[0], wordSyncItems[0]],
-    [...wordSyncItems, { ...wordSyncItems[0], targetId: 'third' }],
+    [...wordSyncItems, { ...wordSyncItems[0], itemId: 'third' }],
     [{ ...wordSyncItems[0], source: {
       sourceId: 'source', contentRevision: 'media', packageId: 'package', packageVersion: '1',
       text: 'cue', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
@@ -139,7 +139,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
   // Given one native canonical question in a frozen, finite Word Sync.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: typedEncounter.task };
+  const current = { ...canonical, itemId: 'target', task: typedEncounter.task };
   const projection = { ...session, total: 2, encounter: current,
     mode: { kind: 'word_sync', query: wordSyncQuery, items: wordSyncItems } };
   // When the shared Review boundary admits the command and current projection.
@@ -156,7 +156,7 @@ test('Word Sync keeps canonical session scope without discarding legitimate help
   for (const invalid of [
     { ...projection, total: null },
     { ...projection, state: 'complete' },
-    { ...projection, encounter: { ...current, targetId: 'foreign' } },
+    { ...projection, encounter: { ...current, itemId: 'foreign' } },
     { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, capability: 'package:reading' } } },
     { ...projection, mode: { ...projection.mode, items: [] } },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
@@ -197,8 +197,8 @@ test('Word Sync cancellation drains its own bounded slot and permits a fresh rea
 
 test('source Practice preparation rejects widened targets, revisions and return anchors', async () => {
   // Given one explicitly selected source target and the native preparation transport.
-  const targets: SourcePracticeTarget[] = [{
-    targetId: 'target',
+  const targets: SourceItem[] = [{
+    itemId: 'target',
     source: { sourceId: 'source', contentRevision: 'media', packageId: 'package', packageVersion: '1',
       text: 'word', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
         selectionStart: 0, selectionEnd: 4, positionMs: 0, subtitleOffsetMs: 0, playbackRate: 1 } },
@@ -213,7 +213,7 @@ test('source Practice preparation rejects widened targets, revisions and return 
   assert.deepEqual(await client.sourcePractice('package', 'revision', targets), [item]);
   // Then malformed support or scope changes fail rather than becoming a different Practice session.
   for (const changed of [
-    { ...item, targetId: 'another' },
+    { ...item, itemId: 'another' },
     { ...item, packageRevision: 'another' },
     { ...item, source: { ...targets[0]?.source, text: 'another' } },
     { ...item, capabilities: [] },
@@ -517,11 +517,11 @@ test('Review takes a question that the package checks', () => {
 
 test('canonical Practice confines target identity revision and tested capabilities', () => {
   // Given one explicit canonical scope, with no authored identity.
-  const item = { packageId: 'package', packageRevision: 'revision', targetId: 'target',
+  const item = { packageId: 'package', packageRevision: 'revision', itemId: 'target',
     capabilities: ['package:meaning'], source: null };
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: {
+  const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   } };
@@ -542,11 +542,11 @@ test('canonical Practice confines target identity revision and tested capabiliti
   }
   // Then a different subject, revision, ability or authored identity cannot broaden it.
   for (const invalid of [
-    { ...current, targetId: 'other-target' },
+    { ...current, itemId: 'other-target' },
     { ...current, packageRevision: 'other-revision' },
     { ...current, materialId: 'invented', materialRevision: 1 },
-    { ...current, targets: [{ ...encounter.targets[0], ability: 'package:reading' }] },
-    { ...current, targets: [{ ...encounter.targets[0], ability: null }] },
+    { ...current, parts: [{ ...encounter.parts[0], ability: 'package:reading' }] },
+    { ...current, parts: [{ ...encounter.parts[0], ability: null }] },
   ]) assert.equal(isReviewResponse({
     type: 'review_session', session: { ...practice, encounter: invalid },
   }), false);
@@ -556,7 +556,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   // Given a frozen selection and one source-assisted canonical encounter.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  const current = { ...canonical, targetId: 'target', task: {
+  const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };
@@ -602,10 +602,10 @@ test('Review rejects leaked answers malformed rows and incompatible delivery at 
     { ...encounter, answer: null, conditions: { ...encounter.conditions, revealed: true } },
     { ...encounter, hiddenAnswer: 'leaked' },
     { ...encounter, cue: 'é'.repeat(8193) },
-    { ...encounter, targets: [...encounter.targets, ...encounter.targets] },
-    { ...encounter, givenAway: [encounter.targets[0].link] },
-    { ...encounter, targets: [encounter.targets[0], { ...encounter.targets[0], id: 'same-link' }] },
-    { ...encounter, targets: [{ ...encounter.targets[0], link: null }] },
+    { ...encounter, parts: [...encounter.parts, ...encounter.parts] },
+    { ...encounter, givenAway: [encounter.parts[0].link] },
+    { ...encounter, parts: [encounter.parts[0], { ...encounter.parts[0], id: 'same-link' }] },
+    { ...encounter, parts: [{ ...encounter.parts[0], link: null }] },
     { ...encounter, direction: 'audio' },
     { ...encounter, requiredMedia: 'audio' },
     { ...encounter, conditions: { ...encounter.conditions, delivery: 'completed' } },
@@ -622,7 +622,7 @@ test('Review rejects leaked answers malformed rows and incompatible delivery at 
   for (const value of invalidEncounters)
     assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: value } }), false);
   assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: {
-    ...encounter, targets: [{ ...encounter.targets[0], ability: null }], direction: 'audio',
+    ...encounter, parts: [{ ...encounter.parts[0], ability: null }], direction: 'audio',
     requiredMedia: 'audio', conditions: { ...encounter.conditions, delivery: 'failed' },
   } } }), true);
 });
@@ -653,7 +653,7 @@ test('Review commands preserve granular untested outcomes and reject duplicate o
   // Given a response with a deliberately untested row.
   const command: ReviewCommand = { kind: 'submit',
     mutation: { commandId: 'id', sessionId: 'session', expectedRevision: 2 },
-    response: { encounterId: 'encounter', grades: [{ targetId: 'row', quality: null, way: 'worked_out', easy: false }] },
+    response: { encounterId: 'encounter', grades: [{ partId: 'row', quality: null, way: 'worked_out', easy: false }] },
   };
   assert.equal(isReviewCommand(command), true);
   // When grades duplicate an observation or label a non-fluent result Easy.
@@ -679,7 +679,7 @@ test('prepared Review retries retain their complete identity and detached grade 
       session: { ...revealed, revision: 7, encounter: null, completed: 1, canUndo: true } } };
   }, () => 'once');
   const action: ReviewAction = { kind: 'submit', response: {
-    encounterId: 'encounter', grades: [{ targetId: 'row', quality: 'fluent', way: 'remembered', easy: true }],
+    encounterId: 'encounter', grades: [{ partId: 'row', quality: 'fluent', way: 'remembered', easy: true }],
   } };
   const command = client.prepareReviewMutation(revealed, action);
   action.response.grades[0].quality = 'missed';
@@ -713,10 +713,10 @@ test('Review prepares and dispatches every supported action through the typed re
     { kind: 'delivery', encounterId: 'encounter', delivery: 'interrupted' },
     { kind: 'scaffold', encounterId: 'encounter', scaffold: 'inspector' },
     { kind: 'submit', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'struggled', way: 'worked_out', easy: false },
+      { partId: 'row', quality: 'struggled', way: 'worked_out', easy: false },
     ] } },
     { kind: 'undo' }, { kind: 'correct', response: { encounterId: 'encounter', grades: [
-      { targetId: 'row', quality: 'missed', way: 'remembered', easy: false },
+      { partId: 'row', quality: 'missed', way: 'remembered', easy: false },
     ] } }, { kind: 'pause' }, { kind: 'resume' },
   ];
   // When prepared commands are dispatched.
@@ -784,7 +784,7 @@ test('Review fences whole stale lists without poisoning unrelated session revisi
 
 test('an answer may say how long it took, but not that it was submitted before it was given', () => {
   const submit = (extra: object) => ({ kind: 'submit', mutation: { commandId: 'c', sessionId: 's', expectedRevision: 1 },
-    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', way: 'remembered', easy: false }], ...extra } });
+    response: { encounterId: 'e', grades: [{ partId: 't', quality: 'fluent', way: 'remembered', easy: false }], ...extra } });
   for (const [extra, valid] of [
     [{}, true], [{ ms: { answered: 900, submitted: 1500 } }, true], [{ ms: { answered: 0, submitted: 0 } }, true],
     [{ ms: { answered: 1501, submitted: 1500 } }, false], [{ ms: { answered: -1, submitted: 1500 } }, false],

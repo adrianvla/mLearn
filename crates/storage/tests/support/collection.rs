@@ -54,7 +54,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                         .map(|index| CollectionTarget {
                             unasked: vec![],
                             summary: ItemSummary {
-                                target_id: format!("entry-{index:03}"),
+                                item_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
                                 sound: None,
                                 reading: None,
@@ -96,7 +96,7 @@ pub fn select(store: &mut ProfileStore, id: &str, filter: CollectionFilter) -> C
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some(PACKAGE.into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter,
                     sort: CollectionSort::Default,
                     after: None,
@@ -126,17 +126,17 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
     item.capabilities
         .iter()
         .map(|capability| {
-            let tested = link(&item.target_id, capability);
+            let tested = link(&item.item_id, capability);
             ReviewAdmission {
                 meant: vec![],
-                work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
-                subject: ReviewSubject::Target {
-                    target_id: item.target_id.clone(),
+                work_id: ReviewWorkId(format!("{}-{capability}", item.item_id)),
+                subject: ReviewSubject::Item {
+                    item_id: item.item_id.clone(),
                 },
                 package_id: item.package_id.clone(),
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
-                item: Some(item.target_id.clone()),
+                item: Some(item.item_id.clone()),
                 source: None,
                 probe: ReviewProbe {
                     id: capability.clone(),
@@ -144,7 +144,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     direction: ReviewDirection::Written,
                     cue: "Original cue".into(),
                     answer: "Original answer".into(),
-                    targets: vec![ReviewTarget {
+                    parts: vec![AskedPart {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,

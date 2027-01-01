@@ -25,7 +25,7 @@ fn backup(app: &RuntimeExecutor, kind: &str, path: Option<&Path>) -> Value {
 }
 
 fn save(app: &RuntimeExecutor, phrase: &str) {
-    let content = json!({"packageId": "package", "targetId": null, "packageRevision": null, "sense": null,
+    let content = json!({"packageId": "package", "itemId": null, "packageRevision": null, "sense": null,
         "phrase": phrase, "sound": "", "meaning": "meaning", "context": "", "notes": "", "examples": [],
         "source": null, "attachments": []});
     let saved = send(
@@ -198,7 +198,7 @@ fn a_profile_of_an_earlier_version_is_not_opened_and_is_kept_beside_the_new_one(
     fs::create_dir_all(&root).unwrap();
     let database = root.join("profile.sqlite3");
     let db = rusqlite::Connection::open(&database).unwrap();
-    db.execute_batch("CREATE TABLE claims(target_id TEXT, claim INTEGER); INSERT INTO claims VALUES('a',1); PRAGMA user_version=31;")
+    db.execute_batch("CREATE TABLE claims(item_id TEXT, claim INTEGER); INSERT INTO claims VALUES('a',1); PRAGMA user_version=31;")
         .unwrap();
     drop(db);
     let before = fs::read(&database).unwrap();

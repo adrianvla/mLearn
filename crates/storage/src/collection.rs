@@ -24,7 +24,7 @@ struct Cursor {
 
 struct FilterSql<'a> {
     metadata: &'a CollectionDescription,
-    surface: CollectionSurface,
+    list: CollectionList,
     values: Vec<Value>,
     nodes: u32,
     catalog_filter: bool,
@@ -52,8 +52,9 @@ impl FilterSql<'_> {
                 "Collection filter exceeds bounds".into(),
             ));
         }
-        let material = matches!(self.surface, CollectionSurface::Material);
-        let target_materials = "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.target_id=t.target_id";
+        let material = matches!(self.list, CollectionList::Material);
+        let target_materials =
+            "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.item_id=t.item_id";
         match filter {
             CollectionFilter::All { filters } | CollectionFilter::Any { filters } => {
                 let all = matches!(filter, CollectionFilter::All { .. });
@@ -97,7 +98,7 @@ impl FilterSql<'_> {
                 }
                 let value = self.bind(id.clone());
                 Ok(format!(
-                    "EXISTS(SELECT 1 FROM collection_scopes f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.scope_id={value})"
+                    "EXISTS(SELECT 1 FROM collection_scopes f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.scope_id={value})"
                 ))
             }
             CollectionFilter::Level { scale_id, level } => {
@@ -115,7 +116,7 @@ impl FilterSql<'_> {
                 let scale = self.bind(scale_id.clone());
                 let level = self.bind(level.clone());
                 Ok(format!(
-                    "EXISTS(SELECT 1 FROM collection_levels f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.scale_id={scale} AND f.level={level})"
+                    "EXISTS(SELECT 1 FROM collection_levels f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.scale_id={scale} AND f.level={level})"
                 ))
             }
             CollectionFilter::Capability { capability, states } => {
@@ -142,9 +143,9 @@ impl FilterSql<'_> {
                     }
                     values.push(self.bind(name.into()));
                 }
-                let state = listed_state_sql("t.package_id", "t.target_id", &capability);
+                let state = listed_state_sql("t.package_id", "t.item_id", &capability);
                 Ok(format!(
-                    "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.capability={capability}) AND ({state}) IN ({}))",
+                    "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.item_id=t.item_id AND f.capability={capability}) AND ({state}) IN ({}))",
                     values.join(",")
                 ))
             }
@@ -203,7 +204,7 @@ pub(crate) fn compile_collection(
 ) -> Result<CollectionSql, StorageError> {
     let mut filter = FilterSql {
         metadata,
-        surface: query.surface,
+        list: query.list,
         values: vec![match &query.package_id {
             Some(package_id) => Value::Text(package_id.clone()),
             None => Value::Null,
@@ -212,15 +213,15 @@ pub(crate) fn compile_collection(
         catalog_filter: false,
     };
     let predicate = filter.filter(&query.filter, 0)?;
-    let (from, id, package, label) = match query.surface {
-        CollectionSurface::Knowledge => (
+    let (from, id, package, label) = match query.list {
+        CollectionList::Knowledge => (
             "collection_targets t",
-            "t.target_id",
+            "t.item_id",
             "t.package_id",
             "t.sort_label",
         ),
-        CollectionSurface::Material => (
-            "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.target_id=m.target_id",
+        CollectionList::Material => (
+            "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.item_id=m.item_id",
             "m.id",
             "m.package_id",
             "json_extract(m.content,'$.phrase')",
@@ -258,23 +259,23 @@ fn exact_query(filter: &CollectionFilter) -> Option<String> {
 
 fn item(
     db: &Connection,
-    surface: CollectionSurface,
+    list: CollectionList,
     package_id: &str,
     id: &str,
 ) -> Result<CollectionItem, StorageError> {
-    let material = match surface {
-        CollectionSurface::Knowledge => None,
-        CollectionSurface::Material => Some(read_material(db, &MaterialId(id.into()))?),
+    let material = match list {
+        CollectionList::Knowledge => None,
+        CollectionList::Material => Some(read_material(db, &MaterialId(id.into()))?),
     };
-    let target_id = match &material {
-        Some(material) => material.content.target_id.as_deref(),
+    let item_id = match &material {
+        Some(material) => material.content.item_id.as_deref(),
         None => Some(id),
     };
-    let target: Option<CollectionTarget> = match target_id {
-        Some(target_id) => db
+    let target: Option<CollectionTarget> = match item_id {
+        Some(item_id) => db
             .query_row(
-                "SELECT t.document FROM collection_targets t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.target_id=?2 AND c.processed=c.total",
-                params![package_id, target_id],
+                "SELECT t.document FROM collection_targets t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
+                params![package_id, item_id],
                 |r| r.get::<_, String>(0),
             )
             .optional()?
@@ -287,7 +288,7 @@ fn item(
         for (ability, link) in &target.main {
             let state: String = db.query_row(
                 &format!("SELECT {}", listed_state_sql("?1", "?2", "?3")),
-                params![package_id, target.summary.target_id, ability],
+                params![package_id, target.summary.item_id, ability],
                 |r| r.get(0),
             )?;
             knowledge.push(LinkState {
@@ -306,8 +307,8 @@ fn item(
             let target =
                 target.ok_or_else(|| StorageError::Invalid("Catalog target is missing".into()))?;
             let material_count = db.query_row(
-                "SELECT COUNT(*) FROM materials WHERE package_id=?1 AND target_id=?2",
-                params![package_id, target.summary.target_id],
+                "SELECT COUNT(*) FROM materials WHERE package_id=?1 AND item_id=?2",
+                params![package_id, target.summary.item_id],
                 |r| r.get(0),
             )?;
             Ok(CollectionItem::Target {
@@ -372,7 +373,7 @@ impl ProfileStore {
         &self,
         query: &CollectionQuery,
     ) -> Result<CollectionResult, StorageError> {
-        if query.surface != CollectionSurface::Material {
+        if query.list != CollectionList::Material {
             return Err(StorageError::Invalid(
                 "Only Material bookmarks support explicit refresh".into(),
             ));
@@ -417,13 +418,13 @@ fn read_collection_page(
                 serde_json::from_str::<CollectionDescription>(&json)?,
             )
         }
-        None => match query.surface {
-            CollectionSurface::Knowledge => {
+        None => match query.list {
+            CollectionList::Knowledge => {
                 return Ok(CollectionResult::Unavailable {
                     message: "This package has no prepared collection catalog".into(),
                 });
             }
-            CollectionSurface::Material => (
+            CollectionList::Material => (
                 None,
                 CollectionDescription {
                     capabilities: Vec::new(),
@@ -445,7 +446,7 @@ fn read_collection_page(
         label,
     } = compile_collection(query, &metadata)?;
     if let Some((processed, total)) = preparing
-        && (query.surface == CollectionSurface::Knowledge || catalog_filter)
+        && (query.list == CollectionList::Knowledge || catalog_filter)
     {
         return Ok(CollectionResult::Preparing { processed, total });
     }
@@ -480,7 +481,7 @@ fn read_collection_page(
         "{:x}",
         Sha256::digest(serde_json::to_vec(&(
             &query.package_id,
-            query.surface,
+            query.list,
             &query.filter,
             query.sort,
         ))?)
@@ -488,8 +489,8 @@ fn read_collection_page(
     // A Knowledge text search in default order lists entries whose label is exactly
     // the query first. The rank prefixes the identity, so it is part of the keyset
     // value. Only Knowledge labels are lowercased in Rust; SQLite lower() is ASCII-only.
-    let sort = match (exact_query(&query.filter), query.sort, query.surface) {
-        (Some(text), CollectionSort::Default, CollectionSurface::Knowledge) => {
+    let sort = match (exact_query(&query.filter), query.sort, query.list) {
+        (Some(text), CollectionSort::Default, CollectionList::Knowledge) => {
             values.push(Value::Text(text));
             format!(
                 "(CASE WHEN {label}=?{} THEN '0' ELSE '1' END)||{id}",
@@ -514,13 +515,13 @@ fn read_collection_page(
         values.push(Value::Text(cursor.id.clone()));
         let id_parameter = values.len();
         format!(
-            "WHERE (sort_key {comparison} ?{key_parameter} OR (sort_key=?{key_parameter} AND item_id {comparison} ?{id_parameter}))"
+            "WHERE (sort_key {comparison} ?{key_parameter} OR (sort_key=?{key_parameter} AND entry_id {comparison} ?{id_parameter}))"
         )
     } else {
         String::new()
     };
     let sql = format!(
-        "SELECT item_id,sort_key,item_package FROM (SELECT {id} AS item_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY sort_key {direction},item_id {direction} LIMIT 25"
+        "SELECT entry_id,sort_key,item_package FROM (SELECT {id} AS entry_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY sort_key {direction},entry_id {direction} LIMIT 25"
     );
     let rows = {
         let mut statement = tx.prepare(&sql)?;
@@ -536,7 +537,7 @@ fn read_collection_page(
     };
     let mut page = CollectionPage {
         items: Vec::new(),
-        assignments: if query.surface == CollectionSurface::Material
+        assignments: if query.list == CollectionList::Material
             && tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM managed_assignments)",
                 [],
@@ -566,7 +567,7 @@ fn read_collection_page(
     };
     for (index, (id, value, package_id)) in rows.iter().take(24).enumerate() {
         let bookmarks = (page.next.clone(), page.previous.clone());
-        let entry = item(tx, query.surface, package_id, id)?;
+        let entry = item(tx, query.list, package_id, id)?;
         if let Some(badges) = &mut page.assignments {
             badges.extend(crate::managed::badge(tx, id)?);
         }

@@ -22,7 +22,7 @@ pub(crate) fn card_of(text: &ExchangeText, package_id: String) -> MaterialConten
     let given = |part: &Option<String>| part.clone().unwrap_or_default();
     MaterialContent {
         package_id,
-        target_id: None,
+        item_id: None,
         package_revision: None,
         sense: None,
         phrase: text.phrase.clone(),

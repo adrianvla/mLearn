@@ -404,7 +404,7 @@ mod tests {
     fn save(profile: &Profile, phrase: &str) -> String {
         let request = json!({"type":"create_material","command":{
             "commandId":phrase,"distinct":true,
-            "content":{"packageId":"example.language","targetId":null,"packageRevision":null,
+            "content":{"packageId":"example.language","itemId":null,"packageRevision":null,
                 "sense":null,"phrase":phrase,"sound":"","meaning":"","context":"","notes":"",
                 "examples":[],"source":null,"attachments":[]}
         }});

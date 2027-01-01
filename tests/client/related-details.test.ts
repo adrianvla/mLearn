@@ -67,7 +67,7 @@ test('related items show why they are there, their own state, and recover', { ti
                     return receipt;
                 };
                 const render = props => flushSync(() => root.render(<RelatedDetails client={client}
-                    packageId={first.center.packageId} targetId={first.center.item.item}
+                    packageId={first.center.packageId} itemId={first.center.item.item}
                     packageRevision={first.center.packageRevision} onInspectTarget={id => inspected.push(id)} {...props} />));
                 window.related = { queries, inspected, cancelled, release: () => { release?.(); return Promise.all(receipts); }, render,
                     unmount: () => flushSync(() => root.render(null)) };
@@ -118,7 +118,7 @@ test('related items show why they are there, their own state, and recover', { ti
                         // When replacing scope before releasing an old receipt,
                         // then only the replacement may remain visible.
                         await page.evaluate(mode => Reflect.get(window, 'related').render(mode === 'held'
-                            ? { targetId: 'replacement' } : { packageRevision: 'c'.repeat(64) }), mode);
+                            ? { itemId: 'replacement' } : { packageRevision: 'c'.repeat(64) }), mode);
                         assert.equal(await page.evaluate(() => Reflect.get(window, 'related').cancelled.length), 1);
                         await expect(page.getByTestId('related-details')).toContainText('Replacement');
                         await page.evaluate(() => Reflect.get(window, 'related').release());

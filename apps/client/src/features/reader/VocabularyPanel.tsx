@@ -34,14 +34,14 @@ export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBat
     const words: VocabularyWord[] = [];
     for (const block of batch.blocks) for (const token of block.tokens) {
         const word = token.candidates[0];
-        const targetId = word?.item;
-        if (!targetId || token.notStudied || seen.has(targetId)) continue;
-        seen.add(targetId);
+        const itemId = word?.item;
+        if (!itemId || token.notStudied || seen.has(itemId)) continue;
+        seen.add(itemId);
         const status = batch.annotations.find(item => item.resource === block.resource && item.blockId === block.blockId
             && item.tokenStart === token.start)?.status ?? 'untracked';
         words.push({ found: token.candidates, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
-            candidate: { key: targetId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
-                content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
+            candidate: { key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
+                content: { ...emptyMaterial(source.packageId), itemId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
                     context: block.text, source: documentAnchor(source, block, token) } } });
     }
     return words;
@@ -58,14 +58,14 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
             if (!region || region.readingOf) continue;
             for (const token of analyzed.tokens) {
                 const word = token.candidates[0];
-                const targetId = word?.item;
-                if (!targetId || token.notStudied || seen.has(targetId)) continue;
-                seen.add(targetId);
+                const itemId = word?.item;
+                if (!itemId || token.notStudied || seen.has(itemId)) continue;
+                seen.add(itemId);
                 const status = item.batch.annotations.find(annotation => annotation.regionId === region.id
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
                 words.push({ found: token.candidates, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
-                    candidate: { key: targetId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
-                        content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text,
+                    candidate: { key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
+                        content: { ...emptyMaterial(source.packageId), itemId, phrase: token.displayText ?? token.text,
                             packageRevision: item.batch.packageRevision, context: imageContext(item.page, region),
                             source: imageAnchor(source, item.page, item.descriptor.pageIndex, region, token) } } });
             }
@@ -111,7 +111,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     const scope = JSON.stringify([source.id, source.contentRevision, source.packageId, source.packageVersion]);
     // One package revision analyzed this view; its entries supply each word's nearby meaning.
     const packageRevision = visible[0]?.packageRevision ?? null;
-    const meanings = useCandidateMeanings(packageRevision && ready ? words => client.targetSummaries(source.packageId, packageRevision, words) : null,
+    const meanings = useCandidateMeanings(packageRevision && ready ? words => client.itemSummaries(source.packageId, packageRevision, words) : null,
         JSON.stringify([source.packageId, packageRevision]), visible.map(word => word.candidate));
     const candidates = visible.map(word => meanings.resolve(word.candidate) ?? word.candidate);
     const practice = useSourcePractice(client, candidates, scope, sessionId => {

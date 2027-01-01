@@ -34,9 +34,9 @@ fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageError> {
                 return Err(StorageError::Invalid("Invalid Material revision".into()));
             }
         }
-        ReviewSubject::Target { target_id } => {
-            bounded(target_id, 512)?;
-            if value.task.is_none() || value.probe.targets.iter().any(|row| row.ability.is_none()) {
+        ReviewSubject::Item { item_id } => {
+            bounded(item_id, 512)?;
+            if value.task.is_none() || value.probe.parts.iter().any(|row| row.ability.is_none()) {
                 return Err(StorageError::Invalid(
                     "Invalid canonical Review subject".into(),
                 ));
@@ -75,13 +75,13 @@ pub(crate) fn practice_material(
         }
         error => error,
     })?;
-    let excluded = match &material.content.target_id {
-        Some(target_id) => matches!(
+    let excluded = match &material.content.item_id {
+        Some(item_id) => matches!(
             crate::material_read::eligibility(
                 db,
-                &MaterialTarget {
+                &PackageItem {
                     package_id: material.content.package_id.clone(),
-                    target_id: target_id.clone(),
+                    item_id: item_id.clone(),
                 },
             )?
             .availability,
@@ -226,7 +226,7 @@ pub(crate) fn admit(
             )?,
             None => false,
         };
-        let tested: Vec<_> = value.probe.targets.iter().map(|row| &row.link).collect();
+        let tested: Vec<_> = value.probe.parts.iter().map(|row| &row.link).collect();
         let is_helped = match chosen {
             Some((_, given)) if given.iter().all(|link| tested.contains(&link)) => {
                 !given.is_empty()
@@ -260,7 +260,7 @@ pub(crate) fn admit(
             cue_writing: value.probe.cue_writing.clone(),
             answer: None,
             answer_writing: Vec::new(),
-            targets: value.probe.targets.clone(),
+            parts: value.probe.parts.clone(),
             given_away: value.probe.given_away.clone(),
             required_media: value.probe.required_media.clone(),
             source: value.source.clone(),

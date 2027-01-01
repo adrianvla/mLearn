@@ -16,7 +16,7 @@ fn typed(store: &mut ProfileStore) -> (ReviewAdmission, ReviewSession) {
         stands_for: Default::default(),
         solution_gives_away: item
             .probe
-            .targets
+            .parts
             .iter()
             .map(|row| row.link.clone())
             .collect(),
@@ -300,7 +300,7 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let mut first = admission(&mut store, "first");
-    first.probe.targets.retain(|row| row.id == "reading");
+    first.probe.parts.retain(|row| row.id == "reading");
     first.probe.given_away = vec![tested("stable", "meaning")];
     let first_session = start(
         &mut store,
@@ -317,7 +317,7 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
             .revealed
     );
     let mut second = admission(&mut store, "second");
-    second.probe.targets.retain(|row| row.id == "meaning");
+    second.probe.parts.retain(|row| row.id == "meaning");
     // When another session admits the canonical direction it gave away without Reveal.
     let session = start(
         &mut store,

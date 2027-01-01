@@ -128,11 +128,11 @@ model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:Stri
 model!(Meaning { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
 model!(KnowledgeKey {
     package_id: String,
-    target_id: String,
+    item_id: String,
     capability: String
 });
 // `sound` is for the eye, `reading` for a voice and for a saved word.
-model!(ItemSummary { target_id:String,title:String,sound:Option<String>,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
+model!(ItemSummary { item_id:String,title:String,sound:Option<String>,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
 impl ItemSummary {
     #[must_use]
     pub fn new(item: &crate::package::Item, language: &crate::package::Description) -> Self {
@@ -143,7 +143,7 @@ impl ItemSummary {
             .first()
             .map(|sense| sense.definitions.join("; "));
         Self {
-            target_id: item.item.to_string(),
+            item_id: item.item.to_string(),
             title: title.unwrap_or_default(),
             sound: sounds.shown,
             reading: sounds.reading,
@@ -160,8 +160,8 @@ pub enum DictionaryResult {
         summary: ItemSummary,
     },
     Unavailable {
-        #[serde(rename = "targetId")]
-        target_id: String,
+        #[serde(rename = "itemId")]
+        item_id: String,
         message: String,
     },
 }

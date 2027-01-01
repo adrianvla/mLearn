@@ -81,7 +81,7 @@ fn events(root: &Path, kind: &str) -> Vec<Value> {
 /// Asks what the character means, shows the solution and takes the answer as right.
 fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) -> Value {
     let mode = json!({"kind": "target_practice", "items": [{"packageId": package,
-        "packageRevision": look_up(app, package)["packageRevision"], "targetId": item(package),
+        "packageRevision": look_up(app, package)["packageRevision"], "itemId": item(package),
         "capabilities": [format!("{package}:understand")], "source": null}]});
     let review = |command: Value| {
         let reply = call(app, &json!({"type": "review", "command": command}));
@@ -95,8 +95,8 @@ fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) ->
     let id = &asked["encounter"]["id"];
     let shown = review(json!({"kind": "reveal", "mutation": next(&asked, "reveal"),
         "encounterId": id, "drawn": drawn}));
-    let target = &shown["encounter"]["targets"][0]["id"];
-    let grade = json!({"targetId": target, "quality": "fluent", "way": "remembered", "easy": false});
+    let target = &shown["encounter"]["parts"][0]["id"];
+    let grade = json!({"partId": target, "quality": "fluent", "way": "remembered", "easy": false});
     review(json!({"kind": "submit", "mutation": next(&shown, "submit"),
         "response": {"encounterId": id, "grades": [grade], "drawn": drawn}}));
     shown["encounter"].clone()

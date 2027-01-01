@@ -93,7 +93,7 @@ record!(GroupCoverage {
     group: String,
     label: String,
     availability: GroupAvailability,
-    targets: u32,
+    items: u32,
     /// Members also in another selected group, counted once in the distinct total.
     shared: u32
 });
@@ -149,8 +149,8 @@ record!(ScopeCoverage {
     package_revision: String,
     outcome_id: String,
     groups: Vec<GroupCoverage>,
-    distinct_targets: u32,
-    overlapping_targets: u32,
+    distinct_items: u32,
+    overlapping_items: u32,
     requirements: Vec<RequirementCoverage>,
     assessments: Vec<AssessmentAvailability>,
     limits: Vec<EvidenceLimit>
@@ -185,7 +185,7 @@ pub enum AssessmentItemOutcome {
 }
 
 record!(AssessmentItemResult {
-    target_id: String,
+    item_id: String,
     label: String,
     outcome: AssessmentItemOutcome
 });

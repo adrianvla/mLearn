@@ -43,7 +43,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, list, scope,
   const [savedOpen, setSavedOpen] = useState(false);
   const actions = useRef<View>(null);
   const retained = state.retained.filter(value => list === 'knowledge'
-    ? value.materialCount === 0 : value.targetCount === 0);
+    ? value.materialCount === 0 : value.itemCount === 0);
   const language = (id: string | null): LanguageName<Said> => id === null ? { label: text('language.all'), quotes: null }
     : languageName(packages.find(value => value.id === id), id);
   const elsewhere = state.selection && state.selection.packageId !== scope ? language(state.selection.packageId) : null;
@@ -77,7 +77,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, list, scope,
         value={state.selection?.id ?? ''} disabled={state.pending}
         options={[{ value: '', label: text('selection.none') }, ...retained.map((value, index) => {
           const { label, quotes } = language(value.packageId);
-          return { value: value.id, quotes, label: text('selection.savedOne', { number: index + 1, count: value.targetCount + value.materialCount, language: label }) };
+          return { value: value.id, quotes, label: text('selection.savedOne', { number: index + 1, count: value.itemCount + value.materialCount, language: label }) };
         })]} onValueChange={id => { state.choose(id); setSavedOpen(false); }} />
     </Dialog>
   </View>;

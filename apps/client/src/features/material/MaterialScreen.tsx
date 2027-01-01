@@ -118,7 +118,7 @@ export function MaterialScreen() {
     if (query) filters.push({ kind: 'text', text: query });
     if (!includeExcluded) filters.push({ kind: 'material', state: 'not_excluded' });
     if (sourceOnly && sourceId) filters.push({ kind: 'source', sourceId });
-    return { packageId: collectionPackageId, surface: 'material', filter: { kind: 'all', filters }, sort, after: null };
+    return { packageId: collectionPackageId, list: 'material', filter: { kind: 'all', filters }, sort, after: null };
   }, [filter, query, includeExcluded, assigned, sourceOnly, sourceId, collectionPackageId, sort]);
   const writingOf = useWritingOf();
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'material'

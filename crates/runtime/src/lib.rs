@@ -330,7 +330,7 @@ impl Runtime {
             | Request::AssessmentResult { .. }) => self.plan(request),
             Request::Progress { query } => {
                 if let Some(scope) = &query.scope {
-                    if scope.surface == mlearn_core::CollectionSurface::Knowledge
+                    if scope.list == mlearn_core::CollectionList::Knowledge
                         && scope
                             .package_id
                             .as_ref()
@@ -391,12 +391,12 @@ impl Runtime {
             Request::CollectionSelectionMembership {
                 id,
                 package_id,
-                surface,
+                list,
                 items,
             } => Ok(Response::CollectionSelectionMembership {
                 items: self
                     .store
-                    .collection_selection_membership(&id, package_id.as_deref(), surface, &items)
+                    .collection_selection_membership(&id, package_id.as_deref(), list, &items)
                     .map_err(|error| Failure::Operation(error.to_string()))?,
                 id,
             }),

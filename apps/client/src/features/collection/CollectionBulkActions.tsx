@@ -56,7 +56,7 @@ export function CollectionBulkBar({ bulk, list, retrying, additionalActions = []
 /** Confirms a proposed bulk change. */
 export function CollectionBulkConfirmation({ bulk }: { readonly bulk: CollectionBulkActions }) {
   const { proposal } = bulk;
-  const proposedCount = proposal ? proposal.selection.targetCount + proposal.selection.materialCount : 0;
+  const proposedCount = proposal ? proposal.selection.itemCount + proposal.selection.materialCount : 0;
   return <Dialog open={proposal !== null} onOpenChange={open => { if (!open) bulk.setProposal(null); }}
     title={proposal ? text('bulk.confirmTitle', { action: bulkLabel(proposal.action), count: proposedCount }) : text('bulk.title')}
     description={text('bulk.help')}
@@ -117,7 +117,7 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
         <Button label={text('bulk.clearResults')} variant="quiet" size="compact" disabled={!!submission || controlling}
           onPress={() => void bulk.control(current.command.commandId, 'release')} />
       </>}</Row>
-      {page?.items.map(item => <Stack key={item.entry.item.kind === 'material' ? item.entry.item.id : item.entry.item.targetId}>
+      {page?.items.map(item => <Stack key={item.entry.item.kind === 'material' ? item.entry.item.id : item.entry.item.itemId}>
         <Text>{item.label}</Text>
         {item.outcome === null ? <Text variant="caption" muted>{text('bulk.notProcessed')}</Text>
           : item.outcome.state === 'failed' ? <FailureNotice message={text('bulk.itemNotChanged')} detail={item.outcome.message} />

@@ -229,7 +229,7 @@ pub enum Response {
     Dictionary {
         batch: DictionaryBatch,
     },
-    TargetSummaries {
+    ItemSummaries {
         #[serde(rename = "packageId")]
         package_id: String,
         #[serde(rename = "packageRevision")]

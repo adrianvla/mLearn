@@ -63,14 +63,14 @@ impl Runtime {
                         self.validate_capture_source(anchor)?;
                     }
                     if command.content.sense.is_some()
-                        && command.content.target_id.is_some()
+                        && command.content.item_id.is_some()
                         && command.content.package_revision.is_none()
                     {
                         return Err(Failure::Operation(
                             "A selected sense requires its target".into(),
                         ));
                     }
-                    if command.content.target_id.is_some() {
+                    if command.content.item_id.is_some() {
                         let package = self.installed.get(&batch.package_id).ok_or_else(|| {
                             Failure::Operation("Language package unavailable".into())
                         })?;
@@ -94,7 +94,7 @@ impl Runtime {
             .collect::<Vec<_>>();
         let needs_lookup = inputs.iter().any(|input| {
             matches!(input.admission, CaptureAdmission::Ready)
-                && input.command.content.target_id.is_some()
+                && input.command.content.item_id.is_some()
         });
         if needs_lookup {
             self.language_work(
@@ -183,7 +183,7 @@ impl LanguageWork {
                 if !matches!(input.admission, CaptureAdmission::Ready) {
                     return Ok(());
                 }
-                let Some(target) = &input.command.content.target_id else {
+                let Some(target) = &input.command.content.item_id else {
                     return Ok(());
                 };
                 let item = self.item(target).map_err(|e| e.to_string())?;

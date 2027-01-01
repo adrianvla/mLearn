@@ -33,12 +33,12 @@ pub(crate) fn validate(
     let mut identities = BTreeSet::new();
     for item in items {
         material_validation::bounded(&item.package_revision, 512)?;
-        let target = MaterialTarget {
+        let target = PackageItem {
             package_id: item.package_id.clone(),
-            target_id: item.target_id.clone(),
+            item_id: item.item_id.clone(),
         };
-        material_validation::target(&target)?;
-        if !identities.insert((&item.package_id, &item.target_id))
+        material_validation::package_item(&target)?;
+        if !identities.insert((&item.package_id, &item.item_id))
             || !(1..=32).contains(&item.capabilities.len())
         {
             return Err(StorageError::Invalid(
@@ -92,7 +92,7 @@ pub(crate) fn admit(
             item.capabilities.iter().map(|capability| {
                 (
                     item.package_id.as_str(),
-                    item.target_id.as_str(),
+                    item.item_id.as_str(),
                     capability.as_str(),
                 )
             })
@@ -100,14 +100,14 @@ pub(crate) fn admit(
         .collect();
     let mut tested = BTreeSet::new();
     for admission in admissions {
-        let ReviewSubject::Target { target_id } = &admission.subject else {
+        let ReviewSubject::Item { item_id } = &admission.subject else {
             return Err(StorageError::Invalid(
                 "Canonical Practice cannot admit a Material".into(),
             ));
         };
         let item = items
             .iter()
-            .find(|item| item.package_id == admission.package_id && item.target_id == *target_id)
+            .find(|item| item.package_id == admission.package_id && item.item_id == *item_id)
             .ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice broadened its target scope".into())
             })?;
@@ -116,11 +116,11 @@ pub(crate) fn admit(
                 "Canonical Practice admission changed its origin".into(),
             ));
         }
-        for row in &admission.probe.targets {
+        for row in &admission.probe.parts {
             let ability = row.ability.as_deref().ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;
-            let identity = (item.package_id.as_str(), item.target_id.as_str(), ability);
+            let identity = (item.package_id.as_str(), item.item_id.as_str(), ability);
             if !expected.contains(&identity) {
                 return Err(StorageError::Invalid(
                     "Canonical Practice broadened its tested scope".into(),

@@ -37,7 +37,7 @@ export type Inspection = {
     anchor: TextAnchor;
     sourceAnchor: SourceAnchor | null;
     packageRevision?: string;
-    initialTargetId?: string;
+    initialItemId?: string;
     showContext?: boolean;
     onChanged?: () => Promise<void>;
     /** Where it was opened and what stood around it there, read when the learner says something about it. */
@@ -66,7 +66,7 @@ export function Inspector(props: InspectorProps) {
     // including callers that do not key Inspector themselves.
     return <LanguageScope packageId={packageId}><InspectorSession key={JSON.stringify([packageId, inspection.packageRevision,
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
-        inspection.initialTargetId])} {...props} /></LanguageScope>;
+        inspection.initialItemId])} {...props} /></LanguageScope>;
 }
 function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason, onProviderChanged }: InspectorProps) {
     const router = useRouter();
@@ -82,11 +82,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [selectedSense, setSelectedSense] = useState<Meaning | null>(null);
     const [captureOpen, setCaptureOpen] = useState(false);
     const [captureRefresh, setCaptureRefresh] = useState(0);
-    const [index, setIndex] = useState(() => Math.max(0, inspection.words.findIndex(word => word.item === inspection.initialTargetId)));
+    const [index, setIndex] = useState(() => Math.max(0, inspection.words.findIndex(word => word.item === inspection.initialItemId)));
     const [history, setHistory] = useState<string[]>([]);
     const linked = history.at(-1);
     const met: Pick<MetItem, 'item' | 'seen' | 'hints'> = linked ? { item: linked, seen: [] } : inspection.words[index];
-    const targetId = met.item;
+    const itemId = met.item;
     const query = metItem(packageId, inspection.packageRevision, met);
     const [showRelated, setShowRelated] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
@@ -169,7 +169,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 setError(failure(e, text('inspector.notLookedUp')));
         });
         return () => { active = false; if (scope.current === owner) scope.current = null; };
-    }, [client, packageId, inspection.packageRevision, targetId, lookupVersion]);
+    }, [client, packageId, inspection.packageRevision, itemId, lookupVersion]);
     function navigate(targets: string[]) {
         // Invalidate the previous lookup/claim before React runs effect cleanup.
         scope.current = null;
@@ -230,7 +230,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         if (!owner || !result || !entry || busy || startingPractice.current === owner) return;
         const command = prepared ?? client.prepareReviewStart({
             kind: 'target_practice', scaffolds: ['inspector'], items: [{
-                packageId, packageRevision: result.packageRevision, targetId: entry.item,
+                packageId, packageRevision: result.packageRevision, itemId: entry.item,
                 capabilities: [capability],
                 source: inspection.words.some(word => word.item === entry.item) ? inspection.sourceAnchor : null,
             }],
@@ -258,11 +258,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             if (scope.current === owner) setBusy(false);
         }
     }
-    function inspectRelated(nextTargetId: string) {
-        if (busy || nextTargetId === targetId) return;
+    function inspectRelated(nextItemId: string) {
+        if (busy || nextItemId === itemId) return;
         // Root is retained separately, so Return survives history eviction.
-        navigate(nextTargetId === inspection.words[index].item
-            ? [] : [...history, nextTargetId].slice(-16));
+        navigate(nextItemId === inspection.words[index].item
+            ? [] : [...history, nextItemId].slice(-16));
     }
     const { writing: drawn } = useDrawnWriting(useLanguageLook(packageId).writing);
     const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said, {
@@ -299,7 +299,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
-        ...emptyMaterial(packageId), targetId: entry.item, packageRevision: result.packageRevision,
+        ...emptyMaterial(packageId), itemId: entry.item, packageRevision: result.packageRevision,
         sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, sound: result.sounds.reading ?? '',
         meaning: capturedSense?.definitions.join('; ') ?? meaning(entry),
         context: inspection.context, source: inspection.sourceAnchor,
@@ -483,7 +483,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {showRelated && result ? <RelatedDetails
                     key={JSON.stringify([packageId, entry.item, result.packageRevision,
                         result.states])}
-                    client={client} packageId={packageId} targetId={entry.item}
+                    client={client} packageId={packageId} itemId={entry.item}
                     packageRevision={result.packageRevision} onInspectTarget={inspectRelated} /> : null}
                 </> : null}
                 {entry.senses?.length ? <View style={styles.dictionary}>

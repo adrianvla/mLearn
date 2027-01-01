@@ -1,7 +1,7 @@
 use crate::{ProfileStore, StorageError, material_media::attached_media, material_validation::bounded};
 use mlearn_core::{
     CaptureAvailability, Material, MaterialContent, MaterialEligibility, MaterialId, MaterialPage,
-    MaterialQuery, MaterialTarget,
+    MaterialQuery, PackageItem,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -51,19 +51,19 @@ pub(crate) fn read_material(db: &Connection, id: &MaterialId) -> Result<Material
 
 pub(crate) fn eligibility(
     db: &Connection,
-    target: &MaterialTarget,
+    item: &PackageItem,
 ) -> Result<MaterialEligibility, StorageError> {
     let excluded: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM capture_exclusions WHERE package_id=?1 AND target_id=?2 AND excluded=1)",
-        params![target.package_id, target.target_id], |r| r.get(0))?;
+        "SELECT EXISTS(SELECT 1 FROM capture_exclusions WHERE package_id=?1 AND item_id=?2 AND excluded=1)",
+        params![item.package_id, item.item_id], |r| r.get(0))?;
     let existing: Option<String> = db
         .query_row(
-            "SELECT id FROM materials WHERE package_id=?1 AND target_id=?2 ORDER BY id LIMIT 1",
-            params![target.package_id, target.target_id],
+            "SELECT id FROM materials WHERE package_id=?1 AND item_id=?2 ORDER BY id LIMIT 1",
+            params![item.package_id, item.item_id],
             |r| r.get(0),
         )
         .optional()?;
-    let external_storage = crate::exchange::stores_of(db, &target.package_id, &target.target_id)?;
+    let external_storage = crate::exchange::stores_of(db, &item.package_id, &item.item_id)?;
     let availability = match existing {
         Some(id) => CaptureAvailability::Existing {
             material_id: MaterialId(id),
@@ -78,7 +78,7 @@ pub(crate) fn eligibility(
         }
     };
     Ok(MaterialEligibility {
-        target: target.clone(),
+        item: item.clone(),
         availability,
         external_storage,
     })
@@ -92,18 +92,18 @@ impl ProfileStore {
 
     pub fn capture_eligibility(
         &self,
-        targets: &[MaterialTarget],
+        items: &[PackageItem],
     ) -> Result<Vec<MaterialEligibility>, StorageError> {
-        if targets.len() > 128 {
+        if items.len() > 128 {
             return Err(StorageError::Invalid(
-                "Capture batch exceeds 128 targets".into(),
+                "Capture batch exceeds 128 items".into(),
             ));
         }
-        targets
+        items
             .iter()
-            .map(|target| {
-                crate::material_validation::target(target)?;
-                eligibility(&self.connection, target)
+            .map(|item| {
+                crate::material_validation::package_item(item)?;
+                eligibility(&self.connection, item)
             })
             .collect()
     }

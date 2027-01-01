@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 70;
+const SCHEMA: u32 = 71;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

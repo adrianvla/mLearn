@@ -59,14 +59,14 @@ function counts(value: unknown): value is CoverageCounts {
 }
 
 function group(value: unknown): value is GroupCoverage {
-  if (!record(value, ['group', 'label', 'availability', 'targets', 'shared'])
-    || !text(value.group) || !text(value.label, 256) || !uint(value.targets) || !uint(value.shared)
-    || value.shared > value.targets || !object(value.availability)) return false;
+  if (!record(value, ['group', 'label', 'availability', 'items', 'shared'])
+    || !text(value.group) || !text(value.label, 256) || !uint(value.items) || !uint(value.shared)
+    || value.shared > value.items || !object(value.availability)) return false;
   const availability = value.availability;
   switch (availability.state) {
     case 'available': return record(availability, ['state']);
     case 'unavailable': {
-      if (!record(availability, ['state', 'reason']) || !object(availability.reason) || value.targets !== 0) return false;
+      if (!record(availability, ['state', 'reason']) || !object(availability.reason) || value.items !== 0) return false;
       const reason = availability.reason;
       return reason.kind === 'not_in_catalog' ? record(reason, ['kind'])
         : reason.kind === 'unsupplied' && record(reason, ['kind', 'reason']) && text(reason.reason);
@@ -92,11 +92,11 @@ function limit(value: unknown): value is EvidenceLimit {
 }
 
 export function isScopeCoverage(value: unknown): value is ScopeCoverage {
-  return record(value, ['packageId', 'packageRevision', 'outcomeId', 'groups', 'distinctTargets',
-    'overlappingTargets', 'requirements', 'assessments', 'limits'])
+  return record(value, ['packageId', 'packageRevision', 'outcomeId', 'groups', 'distinctItems',
+    'overlappingItems', 'requirements', 'assessments', 'limits'])
     && text(value.packageId) && text(value.packageRevision) && text(value.outcomeId)
-    && list(value.groups, 64, group) && uint(value.distinctTargets) && uint(value.overlappingTargets)
-    && value.overlappingTargets <= value.distinctTargets
+    && list(value.groups, 64, group) && uint(value.distinctItems) && uint(value.overlappingItems)
+    && value.overlappingItems <= value.distinctItems
     && list(value.requirements, 64, (row): row is ScopeCoverage['requirements'][number] =>
       record(row, ['requirement', 'label', 'capability', 'counts', 'unavailableGroups'])
       && text(row.requirement) && text(row.label, 256) && text(row.capability) && counts(row.counts)
@@ -125,7 +125,7 @@ export function isAssessmentResult(value: unknown): value is AssessmentResult {
       && nullable(section.minimumCorrect, uint)
       && nullable(section.met, (met): met is boolean => typeof met === 'boolean')
       && list(section.items, 64, (item): item is AssessmentResult['sections'][number]['items'][number] =>
-        record(item, ['targetId', 'label', 'outcome']) && text(item.targetId) && text(item.label, 1024)
+        record(item, ['itemId', 'label', 'outcome']) && text(item.itemId) && text(item.label, 1024)
         && member(item.outcome, ['correct', 'incorrect', 'late', 'unanswered'])))
     && list(value.limits, 256, limit);
 }

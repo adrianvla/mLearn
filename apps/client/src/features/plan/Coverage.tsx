@@ -12,13 +12,13 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
   return <>
     <Section title={text('coverage.title')}>
       <View style={styles.rows} testID="plan-coverage">
-        <Text>{coverage.overlappingTargets ? text('coverage.wordsShared', { count: coverage.distinctTargets, shared: coverage.overlappingTargets })
-          : text('coverage.words', { count: coverage.distinctTargets })}</Text>
+        <Text>{coverage.overlappingItems ? text('coverage.wordsShared', { count: coverage.distinctItems, shared: coverage.overlappingItems })
+          : text('coverage.words', { count: coverage.distinctItems })}</Text>
         {coverage.groups.map(group => <View key={group.group} style={styles.row}>
           <Text variant="listTitle">{group.label}</Text>
           {group.availability.state === 'available'
-            ? <Text variant="caption" muted>{group.shared ? text('coverage.groupShared', { count: group.targets, shared: group.shared })
-              : text('coverage.group', { count: group.targets })}</Text>
+            ? <Text variant="caption" muted>{group.shared ? text('coverage.groupShared', { count: group.items, shared: group.shared })
+              : text('coverage.group', { count: group.items })}</Text>
             : <View style={styles.unavailable}><Badge variant="label" state="warning" label={text('state.unavailable')} />
               <Text variant="caption" muted>{group.availability.reason.kind === 'unsupplied'
                 ? group.availability.reason.reason : text('coverage.groupNotListed')}</Text></View>}

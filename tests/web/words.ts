@@ -23,7 +23,7 @@ export function mainLink(known: KnownItem, ability: string): string {
 }
 
 export function testedLink(encounter: ReviewEncounter | null | undefined) {
-  const target = encounter?.targets.find(value => value.ability);
+  const target = encounter?.parts.find(value => value.ability);
   if (!target?.ability) throw new Error('The encounter tests no ability');
   return { link: target.link, ability: target.ability };
 }
@@ -39,7 +39,7 @@ export async function meetWord(client: RuntimeClient, file: string, packageId: s
 
 /** A card of such a word. */
 export async function saveWord(client: RuntimeClient, packageId: string, { item, packageRevision }: KnownItem) {
-  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(packageId), phrase: item.shown[0]?.v ?? '', targetId: item.item,
+  const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(packageId), phrase: item.shown[0]?.v ?? '', itemId: item.item,
     packageRevision, meaning: item.senses?.[0]?.definitions[0] ?? 'meaning' }));
   if (saved.status !== 'saved') throw new Error(`${item.item} was not saved`);
 }

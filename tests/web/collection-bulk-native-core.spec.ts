@@ -176,7 +176,7 @@ test('a released retained bulk operation resets the replacement job to its first
     }
     const selected = await client.createCollectionSelection(client.prepareCollectionSelection({
       kind: 'matching', query: {
-        packageId: null, surface: 'material', filter: { kind: 'all', filters: [] }, sort: 'default', after: null,
+        packageId: null, list: 'material', filter: { kind: 'all', filters: [] }, sort: 'default', after: null,
       },
     }));
     const first = await client.startMaterialBulk(client.prepareMaterialBulk(selected.id, {

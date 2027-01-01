@@ -67,7 +67,7 @@ function item(value: unknown): boolean {
     case 'saved':
       return text(outcome.materialId, 512) && uint(outcome.committedRevision, 4294967295)
         && outcome.committedRevision > 0 && typeof outcome.reused === 'boolean'
-        && (entry.item.kind === 'target' || entry.item.kind === 'material'
+        && (entry.item.kind === 'item' || entry.item.kind === 'material'
           && outcome.materialId === entry.item.id && typeof entry.materialRevision === 'number'
           && outcome.committedRevision === entry.materialRevision + 1);
     case 'removed':
@@ -79,7 +79,7 @@ function item(value: unknown): boolean {
         && entry.item.kind === 'material' && outcome.materialId === entry.item.id
         && typeof entry.materialRevision === 'number' && outcome.committedRevision > entry.materialRevision + 1;
     case 'duplicate':
-      return entry.item.kind === 'target' && list(outcome.materialIds, 3, id => text(id, 512))
+      return entry.item.kind === 'item' && list(outcome.materialIds, 3, id => text(id, 512))
         && outcome.materialIds.length > 0 && new Set(outcome.materialIds).size === outcome.materialIds.length;
     case 'failed': return text(outcome.message, 2048);
     default: return false;
@@ -104,7 +104,7 @@ export function isMaterialBulkResponse(value: unknown): value is BulkResponse {
         || !(page.next === null || text(page.next, 512)) || encodedBytes(page) > 262144) return false;
       const identities = page.items.map(row => {
         if (!object(row) || !object(row.entry) || !object(row.entry.item)) return null;
-        return row.entry.item.kind === 'material' ? row.entry.item.id : row.entry.item.targetId;
+        return row.entry.item.kind === 'material' ? row.entry.item.id : row.entry.item.itemId;
       });
       return new Set(identities).size === identities.length
         && (page.next === null || page.next === identities.at(-1));

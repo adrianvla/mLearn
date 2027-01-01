@@ -21,7 +21,7 @@ async function record(client: RuntimeClient, initial: ReviewSession, quality: At
     session = (await client.review(client.prepareReviewMutation(revealed.session, {
       kind: 'submit', response: {
         encounterId: encounter.id,
-        grades: encounter.targets.map(target => ({ targetId: target.id, quality, way: 'remembered', easy: false })),
+        grades: encounter.parts.map(target => ({ partId: target.id, quality, way: 'remembered', easy: false })),
       },
     }))).session;
   }

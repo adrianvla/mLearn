@@ -90,7 +90,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
         setNotice('cancelled');
       else {
         // Selection reads the prepared Knowledge catalog; retrying cannot help until it is prepared.
-        const catalog = await client.collection({ packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
+        const catalog = await client.collection({ packageId, list: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
           .catch(() => null);
         if (owner.current !== scope) return;
         if (catalog && catalog.state !== 'ready') setNotice('unprepared');

@@ -133,7 +133,7 @@ test('a failed selection change with room for more selections offers Retry, not 
       if (result.status !== 'saved') throw new Error('Fresh failure fixture was not saved');
       if (phrase === 'failure-0') await client.createCollectionSelection(client.prepareCollectionSelection({
         kind: 'items',
-        query: { surface: 'material', packageId: null, sort: 'default', after: null, filter: { kind: 'all', filters: [] } },
+        query: { list: 'material', packageId: null, sort: 'default', after: null, filter: { kind: 'all', filters: [] } },
         items: [{ kind: 'material', id: result.material.id }],
       }));
     }
@@ -225,7 +225,7 @@ test('a full saved-selection list remains manageable after a new selection is re
       saved.push(result.material);
       if (index < 8) await client.createCollectionSelection(client.prepareCollectionSelection({
         kind: 'items',
-        query: { surface: 'material', packageId: null, sort: 'default', after: null, filter: { kind: 'all', filters: [] } },
+        query: { list: 'material', packageId: null, sort: 'default', after: null, filter: { kind: 'all', filters: [] } },
         items: [{ kind: 'material', id: result.material.id }],
       }));
     }

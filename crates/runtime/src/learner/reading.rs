@@ -139,7 +139,7 @@ impl Reading {
                 if listed.insert((plan.package_id.clone(), target.clone())) {
                     candidates.push(Candidate::Item {
                         package_id: plan.package_id.clone(),
-                        target_id: target.clone(),
+                        item_id: target.clone(),
                     });
                 }
             }
@@ -147,11 +147,11 @@ impl Reading {
         // How links lead to each other is learned from everything that was answered, so it must not
         // change when the learner takes something out of Review.
         let asked = candidates.len();
-        for (package_id, target_id) in store.answered_items().map_err(storage_failure)? {
-            if listed.insert((package_id.clone(), target_id.clone())) {
+        for (package_id, item_id) in store.answered_items().map_err(storage_failure)? {
+            if listed.insert((package_id.clone(), item_id.clone())) {
                 candidates.push(Candidate::Item {
                     package_id,
-                    target_id,
+                    item_id,
                 });
             }
         }

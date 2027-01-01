@@ -59,10 +59,10 @@ impl ReviewWork {
                 action: LanguageAction::Describe,
             };
             if let Some(anchor) = &item.source {
-                work.validate_canonical_practice_source(&item.target_id, anchor)?;
+                work.validate_canonical_practice_source(&item.item_id, anchor)?;
             }
             let questions = work.item_questions(
-                &item.target_id,
+                &item.item_id,
                 Some(&item.capabilities),
                 choices.get(index),
             )?;
@@ -72,7 +72,7 @@ impl ReviewWork {
                     "canonical-target",
                     &item.package_id,
                     &revision,
-                    &item.target_id,
+                    &item.item_id,
                     &task.probe.id,
                     &task.probe,
                     &task.task,
@@ -80,13 +80,13 @@ impl ReviewWork {
                 .map_err(|error| Failure::Operation(error.to_string()))?;
                 admissions.push(ReviewAdmission {
                     work_id: ReviewWorkId(format!("{:x}", Sha256::digest(identity))),
-                    subject: mlearn_core::ReviewSubject::Target {
-                        target_id: item.target_id.clone(),
+                    subject: mlearn_core::ReviewSubject::Item {
+                        item_id: item.item_id.clone(),
                     },
                     package_id: item.package_id.clone(),
                     package_version: package.manifest.version.clone(),
                     package_revision: revision.clone(),
-                    item: Some(item.target_id.clone()),
+                    item: Some(item.item_id.clone()),
                     probe: task.probe,
                     source: item.source.clone(),
                     task: Some(task.task),
@@ -101,7 +101,7 @@ impl ReviewWork {
 impl LanguageWork {
     pub(crate) fn source_practice(
         &self,
-        targets: &[mlearn_core::SourcePracticeTarget],
+        targets: &[mlearn_core::SourceItem],
     ) -> Result<Vec<TargetPracticeItem>, Failure> {
         let revision = self.package.revision()?;
         let mut items = Vec::with_capacity(targets.len());
@@ -109,10 +109,10 @@ impl LanguageWork {
             self.cancellation.check()?;
             // Every ability that can really be asked, once.
             let mut capabilities = Vec::new();
-            for asked in self.item_questions(&target.target_id, None, None)? {
+            for asked in self.item_questions(&target.item_id, None, None)? {
                 let abilities = asked
                     .probe
-                    .targets
+                    .parts
                     .into_iter()
                     .filter_map(|row| row.ability);
                 capabilities.extend(abilities);
@@ -122,14 +122,14 @@ impl LanguageWork {
             if capabilities.is_empty() {
                 return Err(Failure::Operation(format!(
                     "Selected target {} cannot be practised",
-                    target.target_id
+                    target.item_id
                 )));
             }
-            self.validate_canonical_practice_source(&target.target_id, &target.source)?;
+            self.validate_canonical_practice_source(&target.item_id, &target.source)?;
             items.push(TargetPracticeItem {
                 package_id: self.package.manifest.id.clone(),
                 package_revision: revision.clone(),
-                target_id: target.target_id.clone(),
+                item_id: target.item_id.clone(),
                 capabilities,
                 source: Some(target.source.clone()),
             });

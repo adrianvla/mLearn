@@ -63,7 +63,7 @@ pub(super) enum LanguageAction {
     LookUp(crate::items::Met),
     /// The word it is about, and the one its panel was opened from.
     Tap(Box<mlearn_core::Tap>, Vec<crate::items::Met>),
-    SourcePractice(Vec<mlearn_core::SourcePracticeTarget>),
+    SourcePractice(Vec<mlearn_core::SourceItem>),
     AuthoredPreview(Box<mlearn_core::Material>),
     Related(crate::items::Met, Option<String>),
     /// A video source window checks its subtitle/package identity on completion; without one the
@@ -138,7 +138,7 @@ impl GuestWork {
                         )?))
                     }
                     LanguageAction::EditMaterial(command) => {
-                        let target = command.content.target_id.as_deref().ok_or_else(|| {
+                        let target = command.content.item_id.as_deref().ok_or_else(|| {
                             Failure::Operation("Missing edited target identity".into())
                         })?;
                         let item = work.item(target)?;
@@ -184,7 +184,7 @@ impl GuestWork {
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
-                                    target_id: target.item.to_string(),
+                                    item_id: target.item.to_string(),
                                     message: error.to_string().chars().take(256).collect(),
                                 },
                             });

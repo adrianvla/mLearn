@@ -470,7 +470,7 @@ fn document_capture_returns_the_original_duplicate_passage_and_rejects_changed_o
         &mut runtime,
         json!({
             "type":"create_material","command":{"commandId":"capture-bridge","distinct":false,
-                "content":{"packageId":"org.mlearn.english","targetId":null,"packageRevision":null,
+                "content":{"packageId":"org.mlearn.english","itemId":null,"packageRevision":null,
                     "sense":null,"phrase":"small bridge","sound":"","meaning":"a short bridge","context":"",
                     "notes":"","examples":[],"attachments":[],"source":anchor}},
         }),
@@ -640,7 +640,7 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         invalid["locator"] = locator;
         let rejected:Value = serde_json::from_str(&runtime.execute(&json!({
             "type":"create_material","command":{"commandId":format!("invalid-image-selection-{index}"),"distinct":false,
-                "content":{"packageId":"org.mlearn.english","targetId":null,"packageRevision":null,"sense":null,
+                "content":{"packageId":"org.mlearn.english","itemId":null,"packageRevision":null,"sense":null,
                     "phrase":"bridge","sound":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":invalid}},
         }).to_string())).unwrap();
         assert_eq!(rejected["type"], "error");
@@ -649,7 +649,7 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         &mut runtime,
         json!({
             "type":"create_material","command":{"commandId":"capture-image","distinct":false,"content":{
-                "packageId":"org.mlearn.english","targetId":null,"packageRevision":null,"sense":null,
+                "packageId":"org.mlearn.english","itemId":null,"packageRevision":null,"sense":null,
                 "phrase":"bridge","sound":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":anchor}},
         }),
     );

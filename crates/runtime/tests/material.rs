@@ -21,7 +21,7 @@ fn create(id: &str) -> Value {
     json!({
         "commandId":id, "distinct":false,
         "content":{
-            "packageId":"example.language", "targetId":null, "packageRevision":null,
+            "packageId":"example.language", "itemId":null, "packageRevision":null,
             "sense":null, "phrase":"authored phrase", "sound":"", "meaning":"meaning",
             "context":"", "notes":"", "examples":[], "source":null, "attachments":[]
         }

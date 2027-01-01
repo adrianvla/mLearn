@@ -204,7 +204,7 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
     // When another guest request arrives while even Runtime is unavailable.
     let (before_release, worker, response) = foreground_attempt(
         &executor,
-        json!({"type":"target_summaries","packageId":source.package_id,"packageRevision":"","words":[]}),
+        json!({"type":"item_summaries","packageId":source.package_id,"packageRevision":"","words":[]}),
     );
     drop(runtime);
     drop(admission);

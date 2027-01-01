@@ -197,13 +197,13 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
     assert!(found["item"]["links"].as_array().unwrap().len() > 1);
     assert_eq!(found["packageRevision"], before["batch"]["packageRevision"]);
     assert_eq!(words::state(found, &word), "untracked");
-    let dictionary_request = json!({"type":"inspect_targets","sourceId":id,
+    let dictionary_request = json!({"type":"inspect_items","sourceId":id,
         "subtitleRevision":before["batch"]["subtitleRevision"],"packageRevision":before["batch"]["packageRevision"],
         "words":[word,{"item":"missing","seen":[],"link":null}]});
     let dictionary = call(&mut runtime, dictionary_request.clone());
     assert_eq!(dictionary["batch"]["items"][0]["state"], "available");
     assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["targetId"],
+        dictionary["batch"]["items"][0]["summary"]["itemId"],
         target
     );
     assert_eq!(
@@ -217,7 +217,7 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
             .is_empty()
     );
     assert_eq!(dictionary["batch"]["items"][1]["state"], "unavailable");
-    assert_eq!(dictionary["batch"]["items"][1]["targetId"], "missing");
+    assert_eq!(dictionary["batch"]["items"][1]["itemId"], "missing");
     for invalid in [
         {
             let mut request = dictionary_request.clone();

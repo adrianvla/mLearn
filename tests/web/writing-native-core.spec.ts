@@ -130,7 +130,7 @@ test('Vocabulary, Material and Review say the language of every learned text, an
   await install(page, nativeCore);
   const client = createRuntimeBrowserClient(nativeCore);
   const { item, packageRevision } = await client.lookUp({ packageId: south, expectedRevision: null, item: 'south:word/直', seen: [] });
-  await client.createMaterial(client.prepareMaterial({ packageId: south, targetId: item.item, packageRevision, sense: null, phrase: '直', sound: '',
+  await client.createMaterial(client.prepareMaterial({ packageId: south, itemId: item.item, packageRevision, sense: null, phrase: '直', sound: '',
     meaning: 'straight', context: sentence, notes: '', examples: [], source: null, attachments: [] }));
   await page.goto(`/materials?packageId=${south}`);
   await expect(page.getByText(sentence)).toBeVisible();
@@ -487,7 +487,7 @@ test('Material says once for all cards that this device has no font @material', 
   const client = createRuntimeBrowserClient(nativeCore);
   for (const [phrase, meaning] of language.words.slice(0, 3)) {
     const { item, packageRevision } = await client.lookUp({ packageId: south, expectedRevision: null, item: `south:word/${phrase}`, seen: [] });
-    await client.createMaterial(client.prepareMaterial({ packageId: south, targetId: item.item, packageRevision, sense: null, phrase, sound: '',
+    await client.createMaterial(client.prepareMaterial({ packageId: south, itemId: item.item, packageRevision, sense: null, phrase, sound: '',
       meaning, context: '', notes: '', examples: [], source: null, attachments: [] }));
   }
   await page.goto('/materials');

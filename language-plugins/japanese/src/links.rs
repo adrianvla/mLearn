@@ -329,7 +329,7 @@ pub(super) fn senses_of<'a>(entry: &'a DictionaryEntry, form: &str) -> Vec<&'a D
 }
 
 pub(super) fn sense_dot(entry: &DictionaryEntry, sense: &DictionarySense) -> Result<Dot, String> {
-    let owner = entry.target_id.trim_start_matches("jmdict:");
+    let owner = entry.item_id.trim_start_matches("jmdict:");
     dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])
 }
 
@@ -362,7 +362,7 @@ fn word_links(
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Links, String> {
-    let owner = entry.target_id.trim_start_matches("jmdict:");
+    let owner = entry.item_id.trim_start_matches("jmdict:");
     let mut more = false;
     let mut wanted = |text: &String, dot: &Dot| {
         let keep = seen.contains(dot) || !entry.rare.contains(text);

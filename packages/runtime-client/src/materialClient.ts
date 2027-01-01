@@ -1,5 +1,5 @@
 import type { CaptureExclusion, Material, MaterialCaptureBatch, MaterialCaptureResult, MaterialContent,
-  MaterialCreate, MaterialEdit, MaterialQuery, MaterialRemove, MaterialTarget, Request } from '@mlearn/contracts';
+  MaterialCreate, MaterialEdit, MaterialQuery, MaterialRemove, PackageItem, Request } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { encodedBytes, isMaterialContent, isMaterialResponse } from './materialProtocol';
 
@@ -13,7 +13,7 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
     if (!isMaterialResponse(response)) throw malformed();
     return response;
   }
-  const sameTarget = (a: MaterialTarget, b: MaterialTarget) => a.packageId === b.packageId && a.targetId === b.targetId;
+  const sameItem = (a: PackageItem, b: PackageItem) => a.packageId === b.packageId && a.itemId === b.itemId;
   return {
     async materials(query: MaterialQuery) {
       const r = await read({ type: 'materials', query });
@@ -92,18 +92,18 @@ export function createMaterialClient(request: (command: Request) => Promise<unkn
       }
       return results;
     },
-    async materialEligibility(targets: MaterialTarget[]) {
-      const r = await read({ type: 'material_eligibility', targets });
-      if (r.type !== 'material_eligibility' || r.items.length !== targets.length
-        || r.items.some((item, index) => !sameTarget(item.target, targets[index]))) throw malformed();
+    async materialEligibility(items: PackageItem[]) {
+      const r = await read({ type: 'material_eligibility', items });
+      if (r.type !== 'material_eligibility' || r.items.length !== items.length
+        || r.items.some((found, index) => !sameItem(found.item, items[index]))) throw malformed();
       return r.items;
     },
-    prepareCaptureExclusion(target: MaterialTarget, excluded: boolean): CaptureExclusion {
-      return { commandId: commandId(), target: { ...target }, excluded };
+    prepareCaptureExclusion(item: PackageItem, excluded: boolean): CaptureExclusion {
+      return { commandId: commandId(), item: { ...item }, excluded };
     },
     async setCaptureExclusion(command: CaptureExclusion) {
       const r = await read({ type: 'set_capture_exclusion', command });
-      if (r.type !== 'capture_exclusion_changed' || !sameTarget(r.item.target, command.target)) throw malformed();
+      if (r.type !== 'capture_exclusion_changed' || !sameItem(r.item.item, command.item)) throw malformed();
       return r.item;
     },
     async returnMaterialSource(id: string) {

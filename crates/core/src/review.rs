@@ -47,7 +47,7 @@ pub enum ReviewDirection {
     Audio,
 }
 
-record!(ReviewTarget {
+record!(AskedPart {
     id: String,
     label: String,
     mnemonic: Option<String>,
@@ -79,7 +79,7 @@ record!(ReviewProbe {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
     answer_writing: Vec<Written>,
-    targets: Vec<ReviewTarget>,
+    parts: Vec<AskedPart>,
     given_away: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>
 });
@@ -95,8 +95,8 @@ impl ReviewProbe {
             || self.cue.len() > 16_384
             || self.answer.is_empty()
             || self.answer.len() > 16_384
-            || self.targets.is_empty()
-            || self.targets.len() > 32
+            || self.parts.is_empty()
+            || self.parts.len() > 32
             || self.given_away.len() > 512
             || self
                 .answer_writing
@@ -123,18 +123,18 @@ impl ReviewProbe {
         }
         let mut row_ids = BTreeSet::new();
         let mut tested = BTreeSet::new();
-        for target in &self.targets {
-            if target.id.is_empty()
-                || target.id.len() > 256
-                || target.label.is_empty()
-                || target.label.len() > 256
-                || !row_ids.insert(&target.id)
+        for part in &self.parts {
+            if part.id.is_empty()
+                || part.id.len() > 256
+                || part.label.is_empty()
+                || part.label.len() > 256
+                || !row_ids.insert(&part.id)
             {
                 return false;
             }
-            if !tested.insert(&target.link)
-                || self.given_away.contains(&target.link)
-                || target.ability.as_ref().is_some_and(String::is_empty)
+            if !tested.insert(&part.link)
+                || self.given_away.contains(&part.link)
+                || part.ability.as_ref().is_some_and(String::is_empty)
             {
                 return false;
             }
@@ -158,7 +158,7 @@ pub fn authored_probe_fingerprint(probes: &[ReviewProbe]) -> Result<String, serd
     Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(probes)?)))
 }
 
-/// An authored revision and a canonical package target have different identities.
+/// An authored revision and an item of a package have different identities.
 /// Flattening retains the existing Material wire shape and persisted admissions.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -170,9 +170,9 @@ pub enum ReviewSubject {
         #[serde(rename = "materialRevision")]
         material_revision: u32,
     },
-    Target {
-        #[serde(rename = "targetId")]
-        target_id: String,
+    Item {
+        #[serde(rename = "itemId")]
+        item_id: String,
     },
 }
 
@@ -184,7 +184,7 @@ impl ReviewSubject {
                 material_id,
                 material_revision,
             } => Some((material_id, *material_revision)),
-            Self::Target { .. } => None,
+            Self::Item { .. } => None,
         }
     }
 }
@@ -214,15 +214,15 @@ record!(ReviewAdmission {
 impl ReviewAdmission {
     /// The name the predictor, Progress and assignments still use for what a part tests.
     #[must_use]
-    pub fn listed_key(&self, target: &ReviewTarget) -> Option<KnowledgeKey> {
+    pub fn listed_key(&self, part: &AskedPart) -> Option<KnowledgeKey> {
         let item = match &self.subject {
-            ReviewSubject::Target { target_id } => Some(target_id),
+            ReviewSubject::Item { item_id } => Some(item_id),
             ReviewSubject::Material { .. } => self.item.as_ref(),
         };
         Some(KnowledgeKey {
             package_id: self.package_id.clone(),
-            target_id: item?.clone(),
-            capability: target.ability.clone()?,
+            item_id: item?.clone(),
+            capability: part.ability.clone()?,
         })
     }
 }
@@ -249,13 +249,13 @@ record!(PracticeItem {
 record!(TargetPracticeItem {
     package_id: String,
     package_revision: String,
-    target_id: String,
+    item_id: String,
     capabilities: Vec<String>,
     source: Option<SourceAnchor>
 });
 
-record!(SourcePracticeTarget {
-    target_id: String,
+record!(SourceItem {
+    item_id: String,
     source: SourceAnchor
 });
 
@@ -407,7 +407,7 @@ record!(ReviewEncounter {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
     answer_writing: Vec<Written>,
-    targets: Vec<ReviewTarget>,
+    parts: Vec<AskedPart>,
     given_away: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>,
     source: Option<SourceAnchor>,
@@ -469,7 +469,7 @@ record!(ReviewMutation {
 });
 
 record!(ReviewGrade {
-    target_id: String,
+    part_id: String,
     quality: Option<AttemptQuality>,
     way: Way,
     easy: bool
@@ -578,7 +578,7 @@ mod tests {
             direction: ReviewDirection::Written,
             cue: "word".into(),
             answer: "definition".into(),
-            targets: vec![ReviewTarget {
+            parts: vec![AskedPart {
                 id: "meaning-row".into(),
                 label: "Meaning".into(),
                 mnemonic: Some("m".into()),
@@ -606,7 +606,7 @@ mod tests {
         candidate.direction = ReviewDirection::Audio;
         assert!(!candidate.is_fair());
         candidate.required_media = Some(AuthoredMediaId("authored-audio".into()));
-        candidate.targets[0].link = link("listening");
+        candidate.parts[0].link = link("listening");
         assert!(candidate.is_fair());
         candidate.given_away.push(link("listening"));
         assert!(!candidate.is_fair());
@@ -615,9 +615,9 @@ mod tests {
     #[test]
     fn a_link_that_stands_for_no_ability_can_be_tested() {
         let mut candidate = probe();
-        candidate.targets[0].ability = None;
+        candidate.parts[0].ability = None;
         assert!(candidate.is_fair());
-        candidate.targets.push(candidate.targets[0].clone());
+        candidate.parts.push(candidate.parts[0].clone());
         assert!(!candidate.is_fair());
     }
 }

@@ -30,7 +30,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     await client.installPackage(client.prepareInstall(packageId));
     const inspected = await client.lookUp(named(packageId, 'wordnet:run'));
     const saved = await client.createMaterial(client.prepareMaterial({
-      packageId, packageRevision: inspected.packageRevision, targetId: inspected.item.item, sense: null,
+      packageId, packageRevision: inspected.packageRevision, itemId: inspected.item.item, sense: null,
       phrase: inspected.item.shown[0].v, sound: '', meaning: 'First authored answer', context: '', notes: '',
       examples: [], source: null, attachments: [],
     }, true));
@@ -93,7 +93,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     }
     const preview = await client.authoredPracticePreview(edited.id, edited.revision);
     expect(preview.probes.some(probe => probe.answer === 'Revised authored answer')).toBe(true);
-    const link = preview.probes.flatMap(probe => probe.targets).find(target => target.ability)?.link;
+    const link = preview.probes.flatMap(probe => probe.parts).find(target => target.ability)?.link;
     if (!link) throw new Error('Expected accountable package targets');
     await expect(client.review(client.prepareReviewStart({
       kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
@@ -154,7 +154,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     expect(evidence.items[0]).toMatchObject({ environment: 'practice', now: false, what: { kind: 'answered', helped: true } });
     const grammar = await client.lookUp(named(packageId, `${packageId}:grammar/past-simple-negative`));
     const unsupported = await client.createMaterial(client.prepareMaterial({
-      packageId, packageRevision: grammar.packageRevision, targetId: grammar.item.item, sense: null,
+      packageId, packageRevision: grammar.packageRevision, itemId: grammar.item.item, sense: null,
       phrase: grammar.item.shown[0].v, sound: '', meaning: 'Authored answer must not become a fixed grammar task',
       context: '', notes: '', examples: [], source: null, attachments: [],
     }, true));

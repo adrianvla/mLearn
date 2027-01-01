@@ -96,7 +96,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
         function present(items: readonly DictionaryResult[]) {
             const current = targets.flatMap(id => {
                 const source = candidates.get(id);
-                const result = items.find(item => (item.state === 'available' ? item.summary.targetId : item.targetId) === id)
+                const result = items.find(item => (item.state === 'available' ? item.summary.itemId : item.itemId) === id)
                     ?? retained.find(nearby => nearby.id === id)?.result;
                 return source && result ? [{ id, ...source, result, expiresAt: Date.now() + 30000 }] : [];
             });
@@ -105,7 +105,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
         if (!missing.length) present([]);
         else {
             setPending(true);
-            void client.inspectTargets(batch.sourceId, batch.subtitleRevision, batch.packageRevision, missing)
+            void client.inspectItems(batch.sourceId, batch.subtitleRevision, batch.packageRevision, missing)
                 .then(value => { if (latest.current === wanted) present(value.items); })
                 .catch((cause: unknown) => {
                     if (latest.current === wanted) setError(failure(cause, text('watch.meaningsLost')));
@@ -137,7 +137,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
             if (current.current !== sourceIdentity) return;
             onInspect({ sourceForm: nearby.sourceForm, context: nearby.context, words: nearby.alternatives,
                 ...around({ sound: nearby.result.state === 'available' && !!nearby.result.summary.sound, meaning: true }),
-                initialTargetId: nearby.id, packageRevision: batch.packageRevision, anchor,
+                initialItemId: nearby.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, text('watch.wordNotOpened'))); }
     }

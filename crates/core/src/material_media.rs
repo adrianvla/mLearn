@@ -41,7 +41,7 @@ pub struct AuthoredMedia {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MaterialAudioBinding {
     pub package_id: String,
-    pub target_id: Option<String>,
+    pub item_id: Option<String>,
     pub phrase: String,
 }
 

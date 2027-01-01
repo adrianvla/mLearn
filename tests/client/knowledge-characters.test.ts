@@ -71,7 +71,7 @@ function bundleKnowledgeScreen() {
                     attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
                   const row = (id, title, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
-                      targetId: id, title, sound: null, reading: null, summary: id,
+                      itemId: id, title, sound: null, reading: null, summary: id,
                       presentation: null,
                     }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
                     knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],
@@ -131,10 +131,10 @@ function bundleKnowledgeScreen() {
                     const [ids, setIds] = React.useState([]);
                     window.selectionInput = { query, items };
                     return { enabled, setEnabled, count: ids.length, canToggle: true, blocked: false,
-                      selection: ids.length ? { id: 'selection-1', targetCount: ids.length, materialCount: 0 } : null,
-                      selected: item => ids.includes(item.targetId),
-                      toggle: item => setIds(old => old.includes(item.targetId)
-                        ? old.filter(id => id !== item.targetId) : [...old, item.targetId]),
+                      selection: ids.length ? { id: 'selection-1', itemCount: ids.length, materialCount: 0 } : null,
+                      selected: item => ids.includes(item.itemId),
+                      toggle: item => setIds(old => old.includes(item.itemId)
+                        ? old.filter(id => id !== item.itemId) : [...old, item.itemId]),
                     };
                   }
                   export const CollectionSelectionControls = ({ state }) => <>
@@ -264,7 +264,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       });
       assert.deepEqual(scoped.selection.query, { ...scoped.request, after: null });
       assert.deepEqual(scoped.selection.items, [
-        { kind: 'target', targetId: 'opaque-a' }, { kind: 'target', targetId: 'opaque-b' },
+        { kind: 'item', itemId: 'opaque-a' }, { kind: 'item', itemId: 'opaque-b' },
       ]);
 
       // When switching layout, selection and the bounded data page are retained.

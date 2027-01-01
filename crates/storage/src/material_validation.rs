@@ -1,5 +1,5 @@
 use crate::{StorageError, material_media::ATTACHMENTS};
-use mlearn_core::{MaterialContent, MaterialTarget, SourceAnchor, SourceLocator};
+use mlearn_core::{MaterialContent, PackageItem, SourceAnchor, SourceLocator};
 use std::collections::HashSet;
 
 pub(crate) fn bounded(value: &str, max: usize) -> Result<(), StorageError> {
@@ -11,14 +11,14 @@ pub(crate) fn bounded(value: &str, max: usize) -> Result<(), StorageError> {
     Ok(())
 }
 
-pub(crate) fn target(value: &MaterialTarget) -> Result<(), StorageError> {
+pub(crate) fn package_item(value: &PackageItem) -> Result<(), StorageError> {
     bounded(&value.package_id, 512)?;
-    bounded(&value.target_id, 512)
+    bounded(&value.item_id, 512)
 }
 
 pub(crate) fn content(value: &MaterialContent) -> Result<String, StorageError> {
     bounded(&value.package_id, 512)?;
-    if let Some(id) = &value.target_id {
+    if let Some(id) = &value.item_id {
         bounded(id, 512)?;
     }
     if let Some(revision) = &value.package_revision {
@@ -44,7 +44,7 @@ pub(crate) fn content(value: &MaterialContent) -> Result<String, StorageError> {
         if let Some(binding) = &attachment.audio_binding
             && (value.phrase.trim().is_empty()
                 || binding.package_id != value.package_id
-                || binding.target_id != value.target_id
+                || binding.item_id != value.item_id
                 || binding.phrase != value.phrase)
         {
             return Err(StorageError::Invalid(

@@ -10,9 +10,9 @@ pub struct MaterialId(pub String);
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct MaterialTarget {
+pub struct PackageItem {
     pub package_id: String,
-    pub target_id: String,
+    pub item_id: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,7 +20,7 @@ pub struct MaterialTarget {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MaterialContent {
     pub package_id: String,
-    pub target_id: Option<String>,
+    pub item_id: Option<String>,
     pub package_revision: Option<String>,
     /// The selected package-produced snapshot, not a positional linguistic ID.
     pub sense: Option<Meaning>,
@@ -148,14 +148,14 @@ pub enum CaptureAvailability {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MaterialEligibility {
-    pub target: MaterialTarget,
+    pub item: PackageItem,
     pub availability: CaptureAvailability,
-    /// External flashcard stores that already hold this target, whatever its local state.
+    /// External flashcard stores that already hold this item, whatever its local state.
     #[serde(default)]
     pub external_storage: Vec<ExternalStorageRef>,
 }
 
-/// A connected external storage provider holding a target. Providers are data, not
+/// A connected external storage provider holding an item. Providers are data, not
 /// built-in kinds: a new store only adds memberships, never a new variant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,7 +170,7 @@ pub struct ExternalStorageRef {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CaptureExclusion {
     pub command_id: String,
-    pub target: MaterialTarget,
+    pub item: PackageItem,
     pub excluded: bool,
 }
 

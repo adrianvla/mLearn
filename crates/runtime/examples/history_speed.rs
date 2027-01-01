@@ -121,7 +121,7 @@ fn main() {
     };
     let app = open();
     for n in 0..CARDS {
-        let content = json!({"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
+        let content = json!({"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
             "phrase": format!("card {n}"), "sound": "", "meaning": format!("meaning {n}"), "context": "",
             "notes": "", "examples": [], "source": null, "attachments": []});
         send(
@@ -140,7 +140,7 @@ fn main() {
             cards.push((
                 material_id.0,
                 shown.probe_id.clone(),
-                shown.targets[0].link.clone(),
+                shown.parts[0].link.clone(),
             ));
             session = rate(
                 &app,

@@ -4,7 +4,7 @@ import type { MaterialContent, MaterialProposal, MaterialProposalReceipt } from 
 import { createRuntimeClient } from '../src/client.ts';
 
 const content: MaterialContent = {
-  packageId: 'example.language', targetId: null, packageRevision: null, sense: null,
+  packageId: 'example.language', itemId: null, packageRevision: null, sense: null,
   phrase: 'authored phrase', sound: '', meaning: 'meaning', context: '', notes: '',
   examples: [], source: null, attachments: [],
 };

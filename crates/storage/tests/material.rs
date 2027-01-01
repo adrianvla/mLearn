@@ -198,7 +198,7 @@ fn capture(command: &str) -> MaterialCreate {
         media_imports: vec![],
         content: MaterialContent {
             package_id: "example.language".into(),
-            target_id: Some("target-one".into()),
+            item_id: Some("target-one".into()),
             package_revision: Some("package-v1".into()),
             sense: Some(Meaning {
                 heading: "sense".into(),
@@ -258,7 +258,7 @@ fn select_materials(store: &mut ProfileStore, command: &str) -> CollectionSelect
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -271,7 +271,7 @@ fn select_materials(store: &mut ProfileStore, command: &str) -> CollectionSelect
 fn selected_material_id(entry: &CollectionSelectionEntry) -> &MaterialId {
     match &entry.item {
         CollectionItemId::Material { id } => id,
-        CollectionItemId::Target { .. } => panic!("Expected authored Material"),
+        CollectionItemId::Item { .. } => panic!("Expected authored Material"),
     }
 }
 
@@ -530,14 +530,14 @@ fn bulk_removal_pages_are_bounded_and_result_capacity_is_explicitly_released() {
     let mut collision = command(0);
     collision.action = MaterialBulkAction::Exclude { excluded: true };
     assert!(store.begin_material_bulk(&collision).is_err());
-    let item_id = selected_material_id(&first.items[0].entry);
+    let material_id = selected_material_id(&first.items[0].entry);
     assert!(matches!(
         store
-            .apply_material_bulk_item("remove-0", &item_id.0, None)
+            .apply_material_bulk_item("remove-0", &material_id.0, None)
             .unwrap(),
         MaterialBulkOutcome::Removed { .. }
     ));
-    assert!(store.material(item_id).is_err());
+    assert!(store.material(material_id).is_err());
     store.cancel_material_bulk("remove-0").unwrap();
     for index in 1..8 {
         store.begin_material_bulk(&command(index)).unwrap();
@@ -587,7 +587,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
                 items: vec![CollectionTarget {
                     unasked: vec![],
                     summary: ItemSummary {
-                        target_id: "target-one".into(),
+                        item_id: "target-one".into(),
                         title: "語".into(),
                         sound: None,
                         reading: None,
@@ -615,7 +615,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: Some("example.language".into()),
-                    surface: CollectionSurface::Knowledge,
+                    list: CollectionList::Knowledge,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -702,7 +702,7 @@ fn removal_preserves_receipts_and_claims_without_recreating_authored_material() 
             source: CollectionSelectionSource::Matching {
                 query: CollectionQuery {
                     package_id: None,
-                    surface: CollectionSurface::Material,
+                    list: CollectionList::Material,
                     filter: CollectionFilter::All { filters: vec![] },
                     sort: CollectionSort::Default,
                     after: None,
@@ -827,9 +827,9 @@ fn command_payload_and_operation_collisions_are_rejected() {
     ));
     let exclusion = CaptureExclusion {
         command_id: "one-command".into(),
-        target: MaterialTarget {
+        item: PackageItem {
             package_id: item.content.package_id,
-            target_id: "target-one".into(),
+            item_id: "target-one".into(),
         },
         excluded: true,
     };
@@ -845,9 +845,9 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("p");
     let mut store = ProfileStore::open(&path).unwrap();
-    let target = MaterialTarget {
+    let target = PackageItem {
         package_id: "example.language".into(),
-        target_id: "target-one".into(),
+        item_id: "target-one".into(),
     };
     let known = links::link("target-one", "meaning");
     links::say(&mut store, "known", known.clone(), Some(true));
@@ -860,7 +860,7 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
     ));
     let old = CaptureExclusion {
         command_id: "exclude".into(),
-        target: target.clone(),
+        item: target.clone(),
         excluded: true,
     };
     store.set_capture_exclusion(&old).unwrap();

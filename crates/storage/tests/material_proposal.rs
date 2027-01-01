@@ -49,7 +49,7 @@ fn replacement_review_preserves_a_different_source_language_without_reinterpreti
     let current = store.material(&original.id).unwrap();
     assert_eq!(current.content.source, original.content.source);
     assert_eq!(current.content.package_id, original.content.package_id);
-    assert_eq!(current.content.target_id, original.content.target_id);
+    assert_eq!(current.content.item_id, original.content.item_id);
     assert_eq!(
         current.content.package_revision,
         original.content.package_revision
@@ -63,7 +63,7 @@ fn suggestion(command: &str) -> MaterialSuggestion {
         replaces: None,
         content: MaterialContent {
             package_id: "example.language".into(),
-            target_id: Some("target-cat".into()),
+            item_id: Some("target-cat".into()),
             package_revision: Some("package-v1".into()),
             sense: None,
             phrase: "cat".into(),
@@ -296,7 +296,7 @@ fn replacement_proposals_keep_manual_identity_and_refuse_changed_authored_revisi
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut content = suggestion("unused").content;
     content.source = None;
-    content.target_id = None;
+    content.item_id = None;
     content.package_revision = None;
     let original = saved(
         store

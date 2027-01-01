@@ -34,9 +34,9 @@ impl Runtime {
         {
             self.validate_capture_source(anchor)?;
         }
-        if command.content.target_id.is_some()
+        if command.content.item_id.is_some()
             && (current.content.package_id != command.content.package_id
-                || current.content.target_id != command.content.target_id
+                || current.content.item_id != command.content.item_id
                 || current.content.package_revision != command.content.package_revision
                 || current.content.sense != command.content.sense)
         {
@@ -99,10 +99,10 @@ impl Runtime {
                     .material(&id)
                     .map_err(|e| Failure::Operation(e.to_string()))?,
             }),
-            Request::MaterialEligibility { targets } => Ok(Response::MaterialEligibility {
+            Request::MaterialEligibility { items } => Ok(Response::MaterialEligibility {
                 items: self
                     .store
-                    .capture_eligibility(&targets)
+                    .capture_eligibility(&items)
                     .map_err(|e| Failure::Operation(e.to_string()))?,
             }),
             Request::SetCaptureExclusion { command } => Ok(Response::CaptureExclusionChanged {
