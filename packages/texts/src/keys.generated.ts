@@ -1533,6 +1533,7 @@ export interface Texts {
   readonly 'relay.sync': Record<never, never>;
   readonly 'relay.title': Record<never, never>;
   readonly 'review.adjust': Record<never, never>;
+  readonly 'review.answerJustSeen': Record<never, never>;
   readonly 'review.assisted': Record<never, never>;
   readonly 'review.assistedBecause': { readonly reasons: Values['facts'] };
   readonly 'review.audio.again': Record<never, never>;
@@ -1569,7 +1570,7 @@ export interface Texts {
   readonly 'review.gradePart': { readonly part: Values['text']; readonly grade: Values['text'] };
   readonly 'review.help.answerSeen': Record<never, never>;
   readonly 'review.help.chosen': Record<never, never>;
-  readonly 'review.help.justSeen': Record<never, never>;
+  readonly 'review.help.heardAgain': Record<never, never>;
   readonly 'review.help.lookedUp': Record<never, never>;
   readonly 'review.help.ownMaterial': Record<never, never>;
   readonly 'review.help.source': Record<never, never>;
@@ -1589,13 +1590,12 @@ export interface Texts {
   readonly 'review.notStarted': Record<never, never>;
   readonly 'review.ongoing': Record<never, never>;
   readonly 'review.open': Record<never, never>;
+  readonly 'review.over.anotherDay': Record<never, never>;
   readonly 'review.over.completeNamed': { readonly name: Values['text'] };
   readonly 'review.over.ended': Record<never, never>;
   readonly 'review.over.endedNamed': { readonly name: Values['text'] };
-  readonly 'review.over.justSeen': Record<never, never>;
   readonly 'review.over.nothing': Record<never, never>;
   readonly 'review.over.nothingMore': Record<never, never>;
-  readonly 'review.over.othersJustSeen': Record<never, never>;
   readonly 'review.over.shared': { readonly institution: Values['text'] };
   readonly 'review.over.sharedLater': { readonly institution: Values['text'] };
   readonly 'review.pausedNamed': { readonly activity: Values['text'] };

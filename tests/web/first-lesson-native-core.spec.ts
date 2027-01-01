@@ -40,6 +40,7 @@ for (const [language, packageId, words] of lessons) for (const width of [390, 12
       asked.push(encounter.materialId);
       for (const part of encounter.parts) links.add(part.link);
       await page.screenshot({ path: info.outputPath(`9-lesson-${language.toLowerCase()}-${width}-${turn}.png`) });
+      if (turn === 3) await expect(page.getByTestId('review-scaffolds')).toContainText(/you saw the answer a moment ago/i);
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       await page.getByRole('button', { name: turn ? /^(All )?Fluent$/ : /^(All )?Missed$/ }).first().click();
       await expect.poll(async () => {

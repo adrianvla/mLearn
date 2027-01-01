@@ -109,7 +109,7 @@ test('Review says whether the learner ended it or a missed word comes later @rev
   // It was just looked up and is asked all the same. Missed and alone, it is not asked twice in a row.
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
-  await expect(page.getByText('The other words were just seen and come later.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The words that didn’t stick come again another day.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

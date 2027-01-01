@@ -69,14 +69,14 @@ const sourceKindLabel = {
 /** Characters past which an answer, such as a dictionary definition, reads at the focused size rather than the example size. */
 const longAnswer = 48;
 
-/** Why an answer counts as assisted, in the learner's words. */
+/** What helped with an answer, in the learner's words. */
 function scaffoldLabel(kind: ScaffoldKind): Phrase | null {
   if (typeof kind !== 'string') return 'package' in kind ? null : kind satisfies never;
   switch (kind) {
     case 'inspector': return text('review.help.lookedUp');
     case 'source': return text('review.help.source');
     case 'solution_before': return text('review.help.answerSeen');
-    case 'shown_again': return text('review.help.justSeen');
+    case 'shown_again': return text('review.help.heardAgain');
     case 'cue': case 'solution': case 'sound_above': case 'meaning_beside': case 'card_front': return null;
   }
 }
@@ -92,7 +92,10 @@ function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): Phrase | null {
 }
 
 function assistance(scaffolds: readonly ScaffoldKind[], mode: ReviewMode): Phrase {
-  const reasons = [...new Set(scaffolds)].flatMap(kind => scaffoldReason(kind, mode) ?? []);
+  // Asked once more after a miss. That is how it is meant to be, so it does not read like help that somebody took.
+  const given = [...new Set(scaffolds)];
+  if (given.every(kind => kind === 'solution_before' || !scaffoldReason(kind, mode)) && given.includes('solution_before')) return text('review.answerJustSeen');
+  const reasons = given.flatMap(kind => scaffoldReason(kind, mode) ?? []);
   return reasons.length ? text('review.assistedBecause', { reasons }) : text('review.assisted');
 }
 
