@@ -50,7 +50,7 @@ pub(crate) fn create_in_transaction(
         let identity = identity(&value)?;
         let mut previous = Receipt {
             digest,
-            item_id: None,
+            material_id: None,
             revision: None,
             reused: false,
             duplicate_ids: Vec::new(),
@@ -62,7 +62,7 @@ pub(crate) fn create_in_transaction(
                 .query_map([&identity.exact], |r| r.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(id) = exact.first() {
-                previous.item_id = Some(id.clone());
+                previous.material_id = Some(id.clone());
                 previous.revision = Some(read_material(tx, &MaterialId(id.clone()))?.revision);
                 previous.reused = true;
             } else {
@@ -74,7 +74,7 @@ pub(crate) fn create_in_transaction(
                     .collect::<Result<Vec<_>, _>>()?;
             }
         }
-        if previous.item_id.is_none()
+        if previous.material_id.is_none()
             && let Some(target_id) = &command.content.target_id
         {
             let excluded: bool = tx.query_row(
@@ -86,7 +86,7 @@ pub(crate) fn create_in_transaction(
                 ));
             }
         }
-        if previous.item_id.is_none() && previous.duplicate_ids.is_empty() {
+        if previous.material_id.is_none() && previous.duplicate_ids.is_empty() {
             let id = format!(
                 "material-{:x}",
                 Sha256::digest(command.command_id.as_bytes())
@@ -94,7 +94,7 @@ pub(crate) fn create_in_transaction(
             insert_material(tx, &id, &value, media)?;
             append(tx, EntryKind::MaterialPut, &command.command_id,
                 &put_payload(tx, &id, &value, false, None)?, Some(format!("material:{id}").as_str()), None)?;
-            previous.item_id = Some(id);
+            previous.material_id = Some(id);
             previous.revision = Some(1);
         }
         previous.write(tx, &command.command_id)?;
@@ -183,7 +183,7 @@ pub(crate) fn update(
         }
         let previous = Receipt {
             digest,
-            item_id: Some(command.id.0.clone()),
+            material_id: Some(command.id.0.clone()),
             revision: Some(revision),
             reused: false,
             duplicate_ids: Vec::new(),
@@ -208,7 +208,7 @@ impl ProfileStore {
                 params![command.target.package_id, command.target.target_id, command.excluded])?;
             Receipt {
                 digest,
-                item_id: None,
+                material_id: None,
                 revision: None,
                 reused: false,
                 duplicate_ids: Vec::new(),

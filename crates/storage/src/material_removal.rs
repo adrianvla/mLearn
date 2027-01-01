@@ -51,7 +51,7 @@ pub(crate) fn remove_in_transaction(
     bounded(&command.id.0, 512)?;
     let digest = digest("remove", &serde_json::to_vec(command)?);
     if let Some(previous) = receipt(tx, &command.command_id, &digest)? {
-        return match (previous.item_id, previous.revision) {
+        return match (previous.material_id, previous.revision) {
             (Some(id), Some(revision)) if id == command.id.0 => Ok(MaterialRemoval {
                 id: command.id.clone(),
                 committed_revision: revision,
@@ -81,7 +81,7 @@ pub(crate) fn remove_in_transaction(
         Some(&target), None)?;
     Receipt {
         digest,
-        item_id: Some(command.id.0.clone()),
+        material_id: Some(command.id.0.clone()),
         revision: Some(revision),
         reused: false,
         duplicate_ids: vec![],

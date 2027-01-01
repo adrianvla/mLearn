@@ -514,13 +514,13 @@ fn read_collection_page(
         values.push(Value::Text(cursor.id.clone()));
         let id_parameter = values.len();
         format!(
-            "WHERE (sort_key {comparison} ?{key_parameter} OR (sort_key=?{key_parameter} AND item_id {comparison} ?{id_parameter}))"
+            "WHERE (sort_key {comparison} ?{key_parameter} OR (sort_key=?{key_parameter} AND entry_id {comparison} ?{id_parameter}))"
         )
     } else {
         String::new()
     };
     let sql = format!(
-        "SELECT item_id,sort_key,item_package FROM (SELECT {id} AS item_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY sort_key {direction},item_id {direction} LIMIT 25"
+        "SELECT entry_id,sort_key,item_package FROM (SELECT {id} AS entry_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY sort_key {direction},entry_id {direction} LIMIT 25"
     );
     let rows = {
         let mut statement = tx.prepare(&sql)?;

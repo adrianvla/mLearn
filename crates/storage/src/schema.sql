@@ -24,7 +24,7 @@ CREATE TABLE capture_exclusions(
             package_id TEXT NOT NULL,target_id TEXT NOT NULL,excluded INTEGER NOT NULL,
             PRIMARY KEY(package_id,target_id));
 CREATE TABLE material_receipts(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,item_id TEXT,
+            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,material_id TEXT,
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
@@ -129,9 +129,9 @@ CREATE TABLE collection_selections(
             id TEXT PRIMARY KEY,digest BLOB NOT NULL,document TEXT);
 CREATE TABLE collection_selection_entries(
             selection_id TEXT NOT NULL REFERENCES collection_selections(id),
-            item_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
+            entry_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
             material_revision INTEGER,
-            PRIMARY KEY(selection_id,item_id));
+            PRIMARY KEY(selection_id,entry_id));
 -- An item that was removed. While content is kept here the removal can be taken back.
 CREATE TABLE material_removals(
             id TEXT PRIMARY KEY,revision INTEGER NOT NULL,removed_at INTEGER,
@@ -142,11 +142,11 @@ CREATE TABLE material_bulk_jobs(
             retained INTEGER NOT NULL,document TEXT NOT NULL);
 CREATE TABLE material_bulk_pending(
             command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,PRIMARY KEY(command_id,item_id));
+            entry_id TEXT NOT NULL,PRIMARY KEY(command_id,entry_id));
 CREATE TABLE material_bulk_results(
             command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,state TEXT NOT NULL,outcome TEXT NOT NULL, label TEXT,
-            PRIMARY KEY(command_id,item_id));
+            entry_id TEXT NOT NULL,state TEXT NOT NULL,outcome TEXT NOT NULL, label TEXT,
+            PRIMARY KEY(command_id,entry_id));
 CREATE TABLE material_proposals(
             id TEXT PRIMARY KEY,package_id TEXT NOT NULL,pending INTEGER NOT NULL,
             document TEXT NOT NULL);

@@ -349,7 +349,7 @@ impl Transfer<'_> {
         let content = self.content(selected);
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         self.cancellation().check()?;
-        let item_id = match &selected.item {
+        let entry_id = match &selected.item {
             CollectionItemId::Target { target_id } => target_id,
             CollectionItemId::Material { id } => &id.0,
         };
@@ -359,7 +359,7 @@ impl Transfer<'_> {
             }
             runtime
                 .store
-                .apply_material_bulk_item(&self.command.command_id, item_id, content.as_ref())
+                .apply_material_bulk_item(&self.command.command_id, entry_id, content.as_ref())
                 .map_err(storage)
         });
         match outcome {
@@ -368,7 +368,7 @@ impl Transfer<'_> {
             Err(error) => {
                 runtime
                     .store
-                    .fail_material_bulk_item(&self.command.command_id, item_id, &message(&error))
+                    .fail_material_bulk_item(&self.command.command_id, entry_id, &message(&error))
                     .map_err(storage)?;
                 Ok(())
             }

@@ -47,7 +47,7 @@ fn selection(
 /// Leaves out a word if the package says that one of the chosen abilities (?3) cannot be asked.
 const ASKED: &str = "NOT EXISTS(SELECT 1 FROM collection_capabilities f
     JOIN json_each(?3) chosen ON f.capability=chosen.value
-    WHERE f.package_id=e.package_id AND f.target_id=e.item_id AND f.asked=0)";
+    WHERE f.package_id=e.package_id AND f.target_id=e.entry_id AND f.asked=0)";
 
 fn read_target(
     db: &Connection,
@@ -68,15 +68,15 @@ fn read_target(
     // Keep continuation an indexed seek, rather than scanning the admitted
     // prefix through a nullable-cursor OR on every operation.
     let from = match after {
-        Some(_) => "item_id>?2",
+        Some(_) => "entry_id>?2",
         None => "?2 IS NULL",
     };
     let row: Option<(String, String, Option<String>, Option<u32>)> = db
         .query_row(
             &format!(
-                "SELECT item_id,package_id,package_revision,material_revision
+                "SELECT entry_id,package_id,package_revision,material_revision
                  FROM collection_selection_entries e
-                 WHERE selection_id=?1 AND {from} AND {ASKED} ORDER BY item_id LIMIT 1"
+                 WHERE selection_id=?1 AND {from} AND {ASKED} ORDER BY entry_id LIMIT 1"
             ),
             params![selected.id.0, after, serde_json::to_string(capabilities)?],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
@@ -150,7 +150,7 @@ pub(crate) fn candidate(
     let selected = selection(db, selection_id)?;
     let cursor_exists: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM collection_selection_entries
-         WHERE selection_id=?1 AND item_id=?2 AND package_id=?3
+         WHERE selection_id=?1 AND entry_id=?2 AND package_id=?3
          AND package_revision=?4 AND material_revision IS NULL)",
         params![
             selection_id.0,
@@ -192,7 +192,7 @@ fn has_later(
     Ok(db.query_row(
         &format!(
             "SELECT EXISTS(SELECT 1 FROM collection_selection_entries e
-             WHERE selection_id=?1 AND item_id>?2 AND {ASKED})"
+             WHERE selection_id=?1 AND entry_id>?2 AND {ASKED})"
         ),
         params![selection_id.0, after, serde_json::to_string(capabilities)?],
         |row| row.get(0),

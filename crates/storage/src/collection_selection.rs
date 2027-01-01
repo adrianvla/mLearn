@@ -243,12 +243,12 @@ fn amend(
     let excludes = if parameters.is_empty() {
         "1".into()
     } else {
-        format!("item_id NOT IN ({})", parameters.join(","))
+        format!("entry_id NOT IN ({})", parameters.join(","))
     };
     let copied = db.execute(
         &format!(
             "INSERT INTO collection_selection_entries
-             SELECT ?1,item_id,package_id,package_revision,material_revision
+             SELECT ?1,entry_id,package_id,package_revision,material_revision
              FROM collection_selection_entries WHERE selection_id=?2 AND {excludes} LIMIT {}",
             available + 1,
         ),
@@ -336,16 +336,16 @@ impl ProfileStore {
         selection(&tx, id)?;
         let mut values = vec![Value::Text(id.0.clone())];
         let mut parameters = Vec::with_capacity(ids.len());
-        for item_id in ids {
-            values.push(Value::Text(item_id.into()));
+        for entry_id in ids {
+            values.push(Value::Text(entry_id.into()));
             parameters.push(format!("?{}", values.len()));
         }
         let selected = if parameters.is_empty() {
             BTreeMap::new()
         } else {
             let mut statement = tx.prepare(&format!(
-                "SELECT item_id,package_id,material_revision IS NOT NULL
-                 FROM collection_selection_entries WHERE selection_id=?1 AND item_id IN ({})",
+                "SELECT entry_id,package_id,material_revision IS NOT NULL
+                 FROM collection_selection_entries WHERE selection_id=?1 AND entry_id IN ({})",
                 parameters.join(","),
             ))?;
             statement
@@ -495,21 +495,21 @@ impl ProfileStore {
         selection(&tx, id)?;
         let rows = {
             let mut statement = tx.prepare(
-                "SELECT item_id,package_id,package_revision,material_revision
+                "SELECT entry_id,package_id,package_revision,material_revision
                  FROM collection_selection_entries
-                 WHERE selection_id=?1 AND (?2 IS NULL OR item_id>?2)
-                 ORDER BY item_id LIMIT 65",
+                 WHERE selection_id=?1 AND (?2 IS NULL OR entry_id>?2)
+                 ORDER BY entry_id LIMIT 65",
             )?;
             statement
                 .query_map(params![id.0, after], |row| {
-                    let item_id: String = row.get(0)?;
+                    let entry_id: String = row.get(0)?;
                     let material_revision: Option<u32> = row.get(3)?;
                     Ok(CollectionSelectionEntry {
                         item: match material_revision {
                             Some(_) => CollectionItemId::Material {
-                                id: MaterialId(item_id),
+                                id: MaterialId(entry_id),
                             },
-                            None => CollectionItemId::Target { target_id: item_id },
+                            None => CollectionItemId::Target { target_id: entry_id },
                         },
                         package_id: row.get(1)?,
                         package_revision: row.get(2)?,

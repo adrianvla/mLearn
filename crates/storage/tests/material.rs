@@ -530,14 +530,14 @@ fn bulk_removal_pages_are_bounded_and_result_capacity_is_explicitly_released() {
     let mut collision = command(0);
     collision.action = MaterialBulkAction::Exclude { excluded: true };
     assert!(store.begin_material_bulk(&collision).is_err());
-    let item_id = selected_material_id(&first.items[0].entry);
+    let material_id = selected_material_id(&first.items[0].entry);
     assert!(matches!(
         store
-            .apply_material_bulk_item("remove-0", &item_id.0, None)
+            .apply_material_bulk_item("remove-0", &material_id.0, None)
             .unwrap(),
         MaterialBulkOutcome::Removed { .. }
     ));
-    assert!(store.material(item_id).is_err());
+    assert!(store.material(material_id).is_err());
     store.cancel_material_bulk("remove-0").unwrap();
     for index in 1..8 {
         store.begin_material_bulk(&command(index)).unwrap();
