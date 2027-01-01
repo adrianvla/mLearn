@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AssessmentAvailability, Description, PlanGoal, PluginSummary, ScopeCoverage, TargetPracticeItem } from '@mlearn/contracts';
+import { text, type Said } from '@mlearn/texts';
 import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -69,7 +70,7 @@ export function PlanScreen() {
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('links'));
       setPackages(languages); setGoals(stored);
       setOpening(openingLanguage(snapshot, languages));
-    }, (cause: unknown) => { if (live) setError(failure(cause, 'Your Plan couldn’t be loaded.')); });
+    }, (cause: unknown) => { if (live) setError(failure(cause, text('plan.lost'))); });
     return () => { live = false; };
   }, [client, reload]));
   useEffect(() => {
@@ -77,7 +78,7 @@ export function PlanScreen() {
     let live = true;
     setPrepared(null);
     client.describeLanguage(packageId).then(value => { if (live) setDescription({ packageId, value }); },
-      (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+      (cause: unknown) => { if (live) setError(failure(cause, text('plan.outcomesLost'))); });
     return () => { live = false; };
   }, [client, packageId, reload]);
   // Words are prepared in Knowledge while this route stays mounted, so readiness is re-read on every visit.
@@ -86,7 +87,7 @@ export function PlanScreen() {
     let live = true;
     client.collection({ packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
       .then(collection => { if (live) setPrepared(collection.state === 'ready'); },
-        (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+        (cause: unknown) => { if (live) setError(failure(cause, text('plan.outcomesLost'))); });
     return () => { live = false; };
   }, [client, packageId, reload]));
   useEffect(() => {
@@ -103,14 +104,14 @@ export function PlanScreen() {
     if (!client || !scope || !prepared) { setCoverage(null); return; }
     let live = true;
     client.planCoverage(scope).then(value => { if (live) setCoverage(value); },
-      (cause: unknown) => { if (live) setError(failure(cause, 'Coverage couldn’t be inspected.')); });
+      (cause: unknown) => { if (live) setError(failure(cause, text('coverage.lost'))); });
     return () => { live = false; };
   }, [client, scope, prepared, reload]);
-  async function run(action: () => Promise<void>, message: string) {
+  async function run(action: () => Promise<void>, message: Said) {
     setPending(true); setError(null);
     try { await action(); } catch (cause) { setError(failure(cause, message)); } finally { setPending(false); }
   }
-  async function changeScope(action: () => Promise<void>, message: string, retry: () => void) {
+  async function changeScope(action: () => Promise<void>, message: Said, retry: () => void) {
     setPending(true); setScopeFailure(null);
     try { await action(); } catch (cause) { setScopeFailure({ failure: failure(cause, message), retry }); } finally { setPending(false); }
   }
@@ -118,11 +119,11 @@ export function PlanScreen() {
     if (!client || !goal) return;
     const stored = await client.savePlanGoal(goal);
     setGoals(previous => [...previous.filter(value => value.packageId !== stored.packageId || value.outcomeId !== stored.outcomeId), stored]);
-  }, 'Your scope couldn’t be saved.', () => save());
+  }, text('plan.scopeNotSaved'), () => save());
   const remove = (): void => void changeScope(async () => {
     if (!client || !saved) return;
     setGoals(await client.removePlanGoal(saved.packageId, saved.outcomeId));
-  }, 'Your scope couldn’t be removed.', () => remove());
+  }, text('plan.scopeNotRemoved'), () => remove());
   const start = (assessment: AssessmentAvailability) => void run(async () => {
     if (!client || !outcome) return;
     const query = { packageId, outcomeId: outcome.id, assessmentId: assessment.assessment,
@@ -130,7 +131,7 @@ export function PlanScreen() {
     const sections = await client.prepareAssessment(query);
     const { session } = await client.review(client.prepareReviewStart({ kind: 'assessment', query, sections }));
     router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
-  }, 'The assessment couldn’t be started.');
+  }, text('assessment.notStarted'));
   async function practise(items: TargetPracticeItem[]) {
     if (!client || !items.length) return;
     const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items }));
@@ -142,35 +143,35 @@ export function PlanScreen() {
     groups: value.groups.includes(id) ? value.groups.filter(item => item !== id) : [...value.groups, id] }));
   return <LanguageScope packageId={packageId}><AppShell capsule={touch ? <ActivityCapsule active="plan" {...(packageId ? { packageId } : {})} /> : undefined}
     header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
-    <Text variant="heading" accessibilityRole="header">Plan</Text>
+    <Text variant="heading" accessibilityRole="header">{text('place.plan')}</Text>
   </ActivityNavigation>}>
     <View style={styles.workspace}>
       {error ? <FailureNotice message={error.message} detail={error.detail}>
-        <Button label="Retry" variant="secondary" onPress={() => { setError(null); setReload(value => value + 1); }} />
+        <Button label={text('action.retry')} variant="secondary" onPress={() => { setError(null); setReload(value => value + 1); }} />
       </FailureNotice> : null}
       {result && client ? <AssessmentResultView client={client} sessionId={result} onPractice={practise}
         onClose={() => router.setParams({ result: '' })} /> : null}
       {packages?.length === 0 ? <Panel>
-        <Text>Install a language package to plan what to learn.</Text>
-        <Row><Button label="Get language packages" icon="package"
+        <Text>{text('plan.needsPackage')}</Text>
+        <Row><Button label={text('language.getPackages')} icon="package"
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
       </Panel> : null}
-      {packages && packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
+      {packages && packages.length > 1 ? <Select label={text('language.title')} value={packageId} onValueChange={setPackageId}
         options={packages.map(item => languageOption(item))} /> : null}
       {client && packageId && !result ? <NextStep key={`${packageId}/${outcome?.id ?? ''}`} origin="plan"
         client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length
         ? <Panel>
-          <Text>This language has no curriculum to plan against. You can still choose words to practise in Knowledge.</Text>
-          <Row><Button label="Open Knowledge" variant="secondary"
+          <Text>{text('plan.noCurriculum')}</Text>
+          <Row><Button label={text('knowledge.open')} variant="secondary"
             onPress={() => router.navigate({ pathname: '/knowledge', params: { packageId } })} /></Row>
         </Panel> : null}
       {outcome ? <Panel>
-        {outcomes.length > 1 ? <Select label="Outcome" value={outcome.id} onValueChange={setOutcomeId}
+        {outcomes.length > 1 ? <Select label={text('plan.outcome')} value={outcome.id} onValueChange={setOutcomeId}
           options={outcomes.map(item => ({ value: item.id, label: item.label }))} />
           : <Text variant="section" accessibilityRole="header">{outcome.label}</Text>}
         <OutcomeAttribution key={outcome.id} attribution={outcome.attribution} />
-        <Section title="Groups">
+        <Section title={text('plan.groups')}>
           <View style={styles.groups}>
             {outcome.groups.map(group => <Button key={group.id} label={group.label} variant="secondary" size="compact"
               icon={draft.groups.includes(group.id) ? 'check' : undefined}
@@ -178,49 +179,49 @@ export function PlanScreen() {
           </View>
         </Section>
         <Row>
-          <TextField label="Deadline (YYYY-MM-DD)" value={draft.deadline} maxLength={10}
+          <TextField label={text('plan.deadline')} value={draft.deadline} maxLength={10}
             onChangeText={deadline => setDraft(value => ({ ...value, deadline }))} />
-          <TextField label="Minutes per day" value={draft.minutes} keyboardType="number-pad" maxLength={4}
+          <TextField label={text('plan.minutesPerDay')} value={draft.minutes} keyboardType="number-pad" maxLength={4}
             onChangeText={minutes => setDraft(value => ({ ...value, minutes }))} />
         </Row>
-        {!validDate(draft.deadline) ? <Text variant="caption">Use a date like 2027-07-04.</Text> : null}
-        {!validMinutes(draft.minutes) ? <Text variant="caption">Use 1 to 1440 minutes.</Text> : null}
+        {!validDate(draft.deadline) ? <Text variant="caption">{text('plan.dateExample')}</Text> : null}
+        {!validMinutes(draft.minutes) ? <Text variant="caption">{text('plan.minutesRange')}</Text> : null}
         <Row>
-          <Button label={saved ? 'Save changes' : 'Save scope'} disabled={pending || !changed} onPress={save} />
-          {saved ? <Button label="Remove scope" variant="quiet" disabled={pending} onPress={remove} /> : null}
-          {!draft.groups.length ? <Text variant="caption" muted>Choose at least one group.</Text> : null}
+          <Button label={saved ? text('action.saveChanges') : text('plan.saveScope')} disabled={pending || !changed} onPress={save} />
+          {saved ? <Button label={text('plan.removeScope')} variant="quiet" disabled={pending} onPress={remove} /> : null}
+          {!draft.groups.length ? <Text variant="caption" muted>{text('plan.needsGroup')}</Text> : null}
         </Row>
         {scopeFailure ? <FailureNotice message={scopeFailure.failure.message} detail={scopeFailure.failure.detail}>
-          <Button label="Retry" variant="secondary" disabled={pending}
+          <Button label={text('action.retry')} variant="secondary" disabled={pending}
             onPress={scopeFailure.retry} />
         </FailureNotice> : null}
       </Panel> : null}
       {outcome && prepared === false ? <Panel>
-        <Text>Words in this language need to be prepared before coverage can be inspected.</Text>
-        <Button label="Prepare words" variant="secondary"
+        <Text>{text('coverage.needsWords')}</Text>
+        <Button label={text('knowledge.prepareWords')} variant="secondary"
           onPress={() => router.push({ pathname: '/knowledge', params: { packageId } })} />
       </Panel> : null}
       {coverage && outcome ? <>
         <Coverage coverage={coverage} capabilities={description?.value.catalog?.capabilities ?? []} />
-        <Section title="Assessments">
+        <Section title={text('assessment.title')}>
           <View style={styles.assessments}>
             {coverage.assessments.map(assessment => <View key={assessment.assessment} style={styles.assessment}
               testID={`assessment-row-${assessment.assessment}`}>
               <View style={styles.assessmentCopy}>
                 <Text variant="listTitle">{assessment.label}</Text>
-                <Text variant="caption" muted>{assessment.items} items · {assessment.timeLimitSeconds === null ? 'untimed'
-                  : `${duration(assessment.timeLimitSeconds)} limit`}</Text>
+                <Text variant="caption" muted>{assessment.timeLimitSeconds === null ? text('assessment.untimed', { count: assessment.items })
+                  : text('assessment.timed', { count: assessment.items, limit: duration(assessment.timeLimitSeconds) })}</Text>
                 {assessment.unavailable ? <Text variant="caption">{assessment.unavailable}</Text> : null}
               </View>
               {assessment.checkedOptions !== null ? <SegmentedControl
                 value={selfGraded.has(assessment.assessment) ? 'self' : 'checked'}
-                options={[{ value: 'checked', label: `Checked · ${assessment.checkedOptions} choices` }, { value: 'self', label: 'Self-graded' }]}
+                options={[{ value: 'checked', label: text('assessment.choices', { count: assessment.checkedOptions }) }, { value: 'self', label: text('assessment.selfGraded') }]}
                 onValueChange={value => setSelfGraded(previous => {
                   const next = new Set(previous);
                   if (value === 'self') next.add(assessment.assessment); else next.delete(assessment.assessment);
                   return next;
-                })} /> : <Text variant="caption" muted>Self-graded</Text>}
-              <Button label="Start" accessibilityLabel={`Start ${assessment.label}`} variant="secondary" size="compact"
+                })} /> : <Text variant="caption" muted>{text('assessment.selfGraded')}</Text>}
+              <Button label={text('action.start')} accessibilityLabel={text('assessment.start', { assessment: assessment.label })} variant="secondary" size="compact"
                 disabled={pending || assessment.unavailable !== null} onPress={() => start(assessment)} />
             </View>)}
           </View>

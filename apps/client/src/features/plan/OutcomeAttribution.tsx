@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
+import { text } from '@mlearn/texts';
 
 export function OutcomeAttribution({ attribution }: { readonly attribution: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -13,9 +14,9 @@ export function OutcomeAttribution({ attribution }: { readonly attribution: stri
   return <>
     <Row>
       <Text variant="caption" muted selectable>{source}; {qualifier}</Text>
-      <Button label="Details" variant="disclosure" size="compact"
+      <Button label={text('source.details')} variant="disclosure" size="compact"
         accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} />
     </Row>
-    {expanded ? <Text variant="caption" muted selectable>Source revision: {revision}</Text> : null}
+    {expanded ? <Text variant="caption" muted selectable>{text('source.revision', { revision })}</Text> : null}
   </>;
 }

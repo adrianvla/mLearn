@@ -1,29 +1,28 @@
 import type { EvidenceLimit, OutcomeProvenance } from '@mlearn/contracts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 
-const source: Record<OutcomeProvenance, string> = {
-  community_list: 'Community list, not an official syllabus or score',
-  authored_curriculum: 'Written for this package, not an official syllabus or score',
-  assessment_mapping: 'Mapped to an external assessment, not an official score',
+const source: Record<OutcomeProvenance, Phrase> = {
+  community_list: text('plan.fromCommunity'),
+  authored_curriculum: text('plan.fromPackage'),
+  assessment_mapping: text('plan.fromAssessment'),
 };
 
-const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
-
 /** One row of a limits table: what the limit is about, and what can't be concluded from it. */
-export function limitRow(limit: EvidenceLimit): { readonly label: string; readonly value: string } {
+export function limitRow(limit: EvidenceLimit): { readonly label: Said; readonly value: Said } {
   switch (limit.kind) {
-    case 'not_official': return { label: 'Source', value: source[limit.provenance] };
-    case 'no_success_condition': return { label: 'Readiness', value: 'No pass mark defined' };
-    case 'unavailable_group': return { label: limit.label, value: 'Not in this package, nothing concluded' };
+    case 'not_official': return { label: text('plan.source'), value: source[limit.provenance] };
+    case 'no_success_condition': return { label: text('plan.readiness'), value: text('plan.noPassMarkDefined') };
+    case 'unavailable_group': return { label: limit.label, value: text('plan.notInPackage') };
     case 'claims_are_not_measurements':
-      return { label: 'Marked by you', value: `${plural(limit.count, 'item', 'items')}, not measured` };
-    case 'unmeasured': return { label: 'Without data', value: `${plural(limit.count, 'item', 'items')}, state open` };
-    case 'self_graded': return { label: 'Grading', value: 'Self-graded after seeing the answer' };
+      return { label: text('plan.markedByYou'), value: text('plan.notMeasured', { count: limit.count }) };
+    case 'unmeasured': return { label: text('plan.withoutData'), value: text('plan.stateOpen', { count: limit.count }) };
+    case 'self_graded': return { label: text('assessment.grading'), value: text('assessment.selfGradedAfter') };
     case 'sample': return { label: limit.section,
-      value: `${limit.drawn.toLocaleString()} of ${limit.pool.toLocaleString()} asked, ${(limit.pool - limit.drawn).toLocaleString()} untested` };
-    case 'no_pass_mark': return { label: limit.section, value: 'No pass mark, not a pass or a fail' };
-    case 'late_not_scored': return { label: 'After time', value: `${plural(limit.count, 'answer', 'answers')}, not scored` };
-    case 'unanswered': return { label: 'Unanswered', value: `${plural(limit.count, 'item', 'items')}, not scored` };
-    case 'package': return { label: 'Package note', value: limit.text };
+      value: text('plan.sample', { drawn: limit.drawn, pool: limit.pool, untested: limit.pool - limit.drawn }) };
+    case 'no_pass_mark': return { label: limit.section, value: text('assessment.noPassMark') };
+    case 'late_not_scored': return { label: text('assessment.late'), value: text('plan.answersNotScored', { count: limit.count }) };
+    case 'unanswered': return { label: text('assessment.unanswered'), value: text('plan.itemsNotScored', { count: limit.count }) };
+    case 'package': return { label: text('plan.packageNote'), value: limit.text };
   }
 }
 

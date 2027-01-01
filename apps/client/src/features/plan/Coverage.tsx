@@ -4,24 +4,24 @@ import type { Capability, ScopeCoverage } from '@mlearn/contracts';
 import { Facts, Section } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Badge } from '@mlearn/ui/badge';
+import { text, type Phrase } from '@mlearn/texts';
 import { limitRow } from './limits';
 import { divider } from '@mlearn/ui/surface';
 
-const count = (value: number) => value.toLocaleString();
-
 export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeCoverage; readonly capabilities: readonly Capability[] }) {
   return <>
-    <Section title="Coverage">
+    <Section title={text('coverage.title')}>
       <View style={styles.rows} testID="plan-coverage">
-        <Text>{count(coverage.distinctTargets)} words in this scope{coverage.overlappingTargets
-          ? ` · ${count(coverage.overlappingTargets)} in more than one group, counted once` : ''}</Text>
+        <Text>{coverage.overlappingTargets ? text('coverage.wordsShared', { count: coverage.distinctTargets, shared: coverage.overlappingTargets })
+          : text('coverage.words', { count: coverage.distinctTargets })}</Text>
         {coverage.groups.map(group => <View key={group.group} style={styles.row}>
           <Text variant="listTitle">{group.label}</Text>
           {group.availability.state === 'available'
-            ? <Text variant="caption" muted>{count(group.targets)} words{group.shared ? ` · ${count(group.shared)} shared` : ''}</Text>
-            : <View style={styles.unavailable}><Badge variant="label" state="warning" label="Unavailable" />
+            ? <Text variant="caption" muted>{group.shared ? text('coverage.groupShared', { count: group.targets, shared: group.shared })
+              : text('coverage.group', { count: group.targets })}</Text>
+            : <View style={styles.unavailable}><Badge variant="label" state="warning" label={text('state.unavailable')} />
               <Text variant="caption" muted>{group.availability.reason.kind === 'unsupplied'
-                ? group.availability.reason.reason : 'This language package doesn’t list this group.'}</Text></View>}
+                ? group.availability.reason.reason : text('coverage.groupNotListed')}</Text></View>}
         </View>)}
         {coverage.requirements.map(requirement => {
           const { known, inferredKnown, inferredUnknown, unknown, untracked } = requirement.counts;
@@ -30,23 +30,23 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
             <Text variant="listTitle">{requirement.label}</Text>
             {capability ? <Text variant="caption" muted>{capability}</Text> : null}
             <View style={styles.counts}>
-              <Badge variant="label" state="positive" label={`Known ${count(known)}`} />
-              {inferredKnown ? <Badge variant="label" state="positive" label={`Known? ${count(inferredKnown)}`} /> : null}
-              {inferredUnknown ? <Badge variant="label" state="negative" label={`Unknown? ${count(inferredUnknown)}`} /> : null}
-              <Badge variant="label" state="negative" label={`Unknown ${count(unknown)}`} />
-              <Badge variant="label" state="neutral" label={`Untracked ${count(untracked)}`} />
+              <Badge variant="label" state="positive" label={text('coverage.known', { words: known })} />
+              {inferredKnown ? <Badge variant="label" state="positive" label={text('coverage.knownGuess', { words: inferredKnown })} /> : null}
+              {inferredUnknown ? <Badge variant="label" state="negative" label={text('coverage.unknownGuess', { words: inferredUnknown })} /> : null}
+              <Badge variant="label" state="negative" label={text('coverage.unknown', { words: unknown })} />
+              <Badge variant="label" state="neutral" label={text('coverage.untracked', { words: untracked })} />
             </View>
           </View>;
         })}
       </View>
     </Section>
-    <Limits limits={coverage.limits} title="What this can’t tell you" testID="plan-limits" />
+    <Limits limits={coverage.limits} title={text('coverage.limits')} testID="plan-limits" />
   </>;
 }
 
 export function Limits({ limits, title, testID }: {
   readonly limits: ScopeCoverage['limits'];
-  readonly title: string;
+  readonly title: Phrase;
   readonly testID: string;
 }) {
   return <Section title={title}>
