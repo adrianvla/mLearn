@@ -223,6 +223,11 @@ for (const [width, language, packageId, line, word] of [[390, 'English', english
     const state = page.getByTestId('knowledge-state');
     await expect(state).toHaveText('Known');
     expect(await shapeOf(state)).toEqual([]);
+    // Once it is said, the word is there once, and one press takes it back.
+    await expect(known).toHaveCount(0);
+    await page.getByTestId('inspector-footer').getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(state).toHaveCount(0);
+    await expect(known).toBeEnabled();
   });
 
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {

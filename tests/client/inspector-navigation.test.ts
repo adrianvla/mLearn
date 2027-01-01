@@ -293,16 +293,14 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims.map((tap: { said: string }) => tap.said), ['known']);
           } else if (scenario === 'alreadyKnown') {
-            // Then a word the learner already called known, by a tap or in Review, reads plain "Known", and the Known
-            // action says nothing twice: it opens the controls that change or withdraw it.
+            // Then a word the learner already called known, by a tap or in Review, reads plain "Known", and the action
+            // beside it takes that back with one press and then offers Known again.
             const state = page.getByTestId('knowledge-state');
             await expect(state).toHaveText('Known');
-            await page.getByRole('button', { name: 'Known', exact: true }).click();
-            const withdraw = page.getByRole('button', { name: 'Withdraw Meaning claim', exact: true });
-            await expect(withdraw).toBeEnabled();
-            assert.deepEqual((await page.evaluate(() => Reflect.get(window, 'navigationState')())).claims, []);
-            await withdraw.click();
+            await expect(page.getByRole('button', { name: 'Known', exact: true })).toHaveCount(0);
+            await page.getByRole('button', { name: 'Undo', exact: true }).click();
             await expect(state).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Known', exact: true })).toBeEnabled();
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims.map((tap: { link: string; said: string }) => [tap.link, tap.said]),
               [['alternative-meaning>meaning', 'withdraw']]);

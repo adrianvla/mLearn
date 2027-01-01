@@ -305,8 +305,8 @@ export interface Texts {
   readonly 'claim.marksKnown': Record<never, never>;
   readonly 'claim.none': Record<never, never>;
   readonly 'claim.notSaved': Record<never, never>;
-  readonly 'claim.opens': Record<never, never>;
   readonly 'claim.retry': Record<never, never>;
+  readonly 'claim.takesBack': Record<never, never>;
   readonly 'claim.unavailable': Record<never, never>;
   readonly 'claim.unknown': Record<never, never>;
   readonly 'claim.unknownSkill': { readonly skill: Values['text'] };

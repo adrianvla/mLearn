@@ -151,7 +151,7 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
         await expect(reason).not.toHaveText(/%/);
         // The line lies over the entry: the state, what can be done and the entry stay where they are.
         await expect(state).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
         if (how === 'tap') { const box = await state.boundingBox(); expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44); await state.tap(); }
         else await screen.mouse.move(0, 0);
         await expect(reason).toHaveCount(0);

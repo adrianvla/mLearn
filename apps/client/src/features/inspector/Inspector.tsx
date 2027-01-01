@@ -351,18 +351,15 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} onProviderChanged={onProviderChanged} />
             : <Menu ref={moreTrigger} label={text('action.moreActions')} icon="more" variant="quiet" disabled={busy} actions={actions} />;
     };
-    // Known is an action, never the word's state: it asserts the word known, and once the learner has claimed that
-    // it opens the claims to change or withdraw it. The state label above is the only place the state shows.
+    // Known is an action, never the word's state: it says that the word is known, and once that is said, the action is
+    // to take it back. The state label above is the only place the state shows.
     const claimedKnown = stateOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
-    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
-        label={text('claim.known')} icon="arrowRight"
-        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.opens') : text('claim.marksKnown'))}
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone={claimedKnown ? undefined : 'positive'} size={narrow ? 'compact' : 'default'}
+        label={text(claimedKnown ? 'action.undo' : 'claim.known')} icon={claimedKnown ? 'undo' : 'arrowRight'}
+        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : text(claimedKnown ? 'claim.takesBack' : 'claim.marksKnown'))}
         disabled={busy || !wordLink}
-        onPress={() => {
-            if (!claimedKnown && wordLink) say(wordLink, 'known');
-            else openClaims(knowledgeTrigger.current);
-        }} />;
+        onPress={() => { if (wordLink) say(wordLink, claimedKnown ? 'withdraw' : 'known'); }} />;
     if (explanation.open && inspection.sourceAnchor) return <ExplanationPanel client={client} explanation={explanation}
         source={inspection.sourceAnchor} anchor={inspection.anchor} handsOver={() => true} />;
     return (
