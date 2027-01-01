@@ -33,7 +33,7 @@ const protocol = (error: unknown) => error instanceof RuntimeError && error.fail
 const typedEncounter: ReviewEncounter = {
   ...encounter,
   task: { responseSpec: { kind: 'typed_text', maxBytes: 2048 },
-    attribution: 'Original package content', limitations: 'Finite matching only' },
+    attribution: 'Original package content', limit: 'one_example' },
 };
 const typedSession: ReviewSession = {
   ...session, mode: { kind: 'practice', items: [{ materialId: 'material', source: null }] },
@@ -394,7 +394,7 @@ test('captured responses require the cancellable host capability without ordinar
 
 test('captured questions reject feedback leaks and foreign validator rows', () => {
   // Given valid hidden and Revealed projections of one immutable capture.
-  const feedback = { parts: [{ id: 'row', got: 'right', reason: 'finite_match' }] };
+  const feedback = { parts: [{ id: 'row', got: 'right' }] };
   const revealedCapture = { ...capturedEncounter, answer: 'answer',
     conditions: { ...encounter.conditions, revealed: true },
     capture: { ...capturedEncounter.capture, feedback },
@@ -432,7 +432,7 @@ test('choice captures retain only a declared option identity', () => {
   const choice = { ...capturedEncounter, task: {
     responseSpec: { kind: 'choice_id', options: [
       { id: 'a', label: 'First sentence' }, { id: 'b', label: 'Second sentence' },
-    ] }, attribution: 'Original package content', limitations: 'Choice contrast only',
+    ] }, attribution: 'Original package content', limit: 'few_options',
   }, capture: { ...capturedEncounter.capture, response: { kind: 'choice_id', id: 'a' } } };
   // When the host projects a declared option and an invented replacement.
   const accepted = isReviewResponse({ type: 'review_session', session: { ...typedSession, encounter: choice } });
@@ -523,7 +523,7 @@ test('canonical Practice confines target identity revision and tested abilities'
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
-    attribution: 'Package content', limitations: 'Recall only',
+    attribution: 'Package content', limit: 'dictionary_facts',
   } };
   const practice = { ...session, mode: { kind: 'item_practice', items: [item] },
     total: 1, encounter: current };
@@ -558,7 +558,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, itemId: 'target', task: {
     responseSpec: { kind: 'self_report' },
-    attribution: 'Package content', limitations: 'Recall only',
+    attribution: 'Package content', limit: 'dictionary_facts',
   }, conditions: { ...encounter.conditions, scaffolds: ['source'] } };
   const practice = { ...session, total: null, mode: {
     kind: 'collection_practice', selectionId: 'frozen', abilities: ['package:meaning'],

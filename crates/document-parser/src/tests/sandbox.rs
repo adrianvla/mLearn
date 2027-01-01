@@ -51,7 +51,7 @@ fn sandbox_failure(code: &str) -> String {
     let bytes = wat::parse_str(format!(
         r#"(module
         (memory (export "memory") 1)
-        (func (export "mlearn_abi_version") (result i32) i32.const 4)
+        (func (export "mlearn_abi_version") (result i32) i32.const 5)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1024)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param i32 i32) (result i64) {code})

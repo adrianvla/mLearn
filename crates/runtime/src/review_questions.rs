@@ -109,7 +109,7 @@ fn asked(
         question: question.task,
         solution_gives_away,
         attribution: question.attribution,
-        limitations: question.limitations,
+        limit: question.limit,
     };
     if !made.is_fair() || task.validate().is_err() {
         return Err(Failure::Operation(

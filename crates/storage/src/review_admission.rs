@@ -269,7 +269,7 @@ pub(crate) fn admit(
             task: shown_task.map(|task| ReviewTask {
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
-                limitations: task.limitations.clone(),
+                limit: task.limit,
             }),
             capture: None,
             kept: None,

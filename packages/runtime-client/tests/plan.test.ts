@@ -11,7 +11,7 @@ function coverage(): ScopeCoverage {
     packageId: 'package', packageRevision: 'revision', outcomeId: 'package:list',
     groups: [
       { group: 'package:a', label: 'A', availability: { state: 'available' }, items: 12, shared: 4 },
-      { group: 'package:b', label: 'B', availability: { state: 'unavailable', reason: { kind: 'unsupplied', reason: 'No items' } }, items: 0, shared: 0 },
+      { group: 'package:b', label: 'B', availability: { state: 'unavailable', reason: { kind: 'unsupplied' } }, items: 0, shared: 0 },
     ],
     distinctItems: 12, overlappingItems: 4,
     requirements: [{ requirement: 'package:r', label: 'R', ability: 'package:meaning', unavailableGroups: ['package:b'],

@@ -6,19 +6,17 @@ use mlearn_core::{
         Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Scaffold, ScaffoldKind, Share, Shown, WritingTag,
     },
     package::{
-        Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
+        Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink, QuestionLimit,
         Options, OwnContent, Question,
     },
     ChoiceOption, ResponseSpec,
 };
+use crate::CallError;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const TEXT: &str = "text";
 pub const SOUND: &str = "sound";
-
-const SELF_REPORT: &str = "Dictionary facts, not the meaning in one sentence. You rate yourself.";
-const CHOICE: &str = "The other options come from the same list. Recognizing one of a few is easier than recalling it.";
 
 /// A name of several parts, such as `ja:form/橋`. The signs that separate parts, or that the
 /// core reserves, are escaped.
@@ -257,8 +255,8 @@ pub fn unasked(
 pub fn ask(
     request: &AskRequest,
     subject: &Subject<'_>,
-    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, String>,
-) -> Result<AskPage, String> {
+    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, CallError>,
+) -> Result<AskPage, CallError> {
     let recorded = request.own.as_ref().is_some_and(|own| own.audio.is_some());
     let wanted = if request.links.is_empty() {
         subject.main
@@ -301,8 +299,8 @@ fn question(
     request: &AskRequest,
     subject: &Subject<'_>,
     parts: &[Asked<'_>],
-    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, String>,
-) -> Result<Question, String> {
+    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, CallError>,
+) -> Result<Question, CallError> {
     let cue = parts[0].cue;
     let mut known: BTreeSet<_> = parts.iter().map(|part| &part.answer.dot).collect();
     known.insert(&cue.dot);
@@ -360,13 +358,13 @@ fn question(
         .filter(|link| parts.iter().any(|part| part.link.link == link.link))
         .cloned()
         .collect();
-    let (response, stands_for, limitations) = match &request.options {
-        None => (ResponseSpec::SelfReport, BTreeMap::new(), SELF_REPORT),
+    let (response, stands_for, limit) = match &request.options {
+        None => (ResponseSpec::SelfReport, BTreeMap::new(), QuestionLimit::DictionaryFacts),
         Some(options) => {
             let choices = choices(request, options, parts, other)?;
             links.extend(choices.links);
             let options = choices.options;
-            (ResponseSpec::ChoiceId { options }, choices.stands_for, CHOICE)
+            (ResponseSpec::ChoiceId { options }, choices.stands_for, QuestionLimit::FewOptions)
         }
     };
     Ok(Question {
@@ -392,7 +390,7 @@ fn question(
         response,
         stands_for,
         attribution: subject.attribution.into(),
-        limitations: limitations.into(),
+        limit,
     })
 }
 
@@ -413,8 +411,8 @@ fn choices(
     request: &AskRequest,
     options: &Options,
     parts: &[Asked<'_>],
-    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, String>,
-) -> Result<Choices, String> {
+    other: &dyn Fn(&Dot) -> Result<Vec<ItemLink>, CallError>,
+) -> Result<Choices, CallError> {
     let [part] = parts else {
         return Err("Options are for one link at a time".into());
     };
@@ -470,16 +468,14 @@ pub fn check(request: &CheckRequest) -> Result<CheckResult, String> {
         return Err("This question takes one of its options".into());
     };
     let right = right_place(options, link) + 1;
-    let (got, reason) = match chosen {
-        Some(chosen) if chosen.get() as usize == right => (Got::Right, "right option"),
-        Some(_) => (Got::Wrong, "another option"),
-        None => (Got::Wrong, "no option"),
+    let got = match chosen {
+        Some(chosen) if chosen.get() as usize == right => Got::Right,
+        _ => Got::Wrong,
     };
     Ok(CheckResult {
         parts: vec![CheckedPart {
             id: link.to_string(),
             got,
-            reason: reason.into(),
         }],
     })
 }

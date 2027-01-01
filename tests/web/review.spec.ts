@@ -490,7 +490,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', abilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
     encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
-      task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
+      task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limit: 'dictionary_facts' },
       conditions: { ...item.conditions, scaffolds: ['source'] } },
   });
   await start(page, info.project.name.endsWith('dark'), false, false, true);

@@ -16,7 +16,7 @@ export type Why = RuntimeError['failure'];
 
 const kinds = Object.keys({
   busy: true, cancelled: true, changed: true, missing: true, source_missing: true, not_ready: true, needs_setup: true,
-  unreachable: true, too_much: true, too_large: true, too_many: true, no_space: true, no_permission: true, refused: true, declined: true, bug: true,
+  unreachable: true, too_much: true, too_large: true, too_many: true, no_space: true, no_permission: true, other_language: true, refused: true, declined: true, bug: true,
 } satisfies Record<Failure['kind'], true>);
 /** Whether it is a kind that this interface knows. Its values come from the same build as the kind. */
 export const isFailure = (value: unknown): value is Failure =>

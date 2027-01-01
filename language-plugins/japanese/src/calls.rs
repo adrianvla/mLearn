@@ -11,7 +11,7 @@ use mlearn_core::{
 use mlearn_language_sdk::{
     links as shared, output,
     serde_json::{self, Value},
-    Output, ResourceKeyPage,
+    CallError, Output, ResourceKeyPage,
 };
 use serde::{de::DeserializeOwned, Deserialize};
 use std::{cell::OnceCell, collections::BTreeSet, rc::Rc};
@@ -77,32 +77,19 @@ pub(super) fn handle(
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
     records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<Output, String> {
-    match call {
-        "describe" => describe().and_then(|answer| output(&answer)),
-        "links" => input(value)
-            .and_then(|request| find(request, lookup, keys))
-            .and_then(|answer| output(&answer)),
-        "read" => input(value)
-            .and_then(|request| read::read(&request, analyze, has_word, lookup))
-            .and_then(|answer| output(&answer)),
-        "ask" => input(value)
-            .and_then(|request| ask::ask(&request, analyze, lookup))
-            .and_then(|answer| output(&answer)),
-        "check" => input(value)
-            .and_then(|request| shared::check(&request))
-            .and_then(|answer| output(&answer)),
-        "sample" => input(value)
-            .and_then(|request| notes::sample(&request, analyze, lookup))
-            .and_then(|answer| output(&answer)),
-        "match" => input(value)
-            .and_then(|request| notes::matched(&request, analyze, lookup, records))
-            .and_then(|answer| output(&answer)),
-        "typed" => input(value)
-            .and_then(|request| typed::typed(&request, analyze, lookup, keys))
-            .and_then(|answer| output(&answer)),
-        _ => Err("Not a call of this package".into()),
-    }
+) -> Result<Output, CallError> {
+    let answer = match call {
+        "describe" => output(&describe()?),
+        "links" => output(&find(input(value)?, lookup, keys)?),
+        "read" => output(&read::read(&input(value)?, analyze, has_word, lookup)?),
+        "ask" => output(&ask::ask(&input(value)?, analyze, lookup)?),
+        "check" => output(&shared::check(&input(value)?)?),
+        "sample" => output(&notes::sample(&input(value)?, analyze, lookup)?),
+        "match" => output(&notes::matched(&input(value)?, analyze, lookup, records)?),
+        "typed" => output(&typed::typed(&input(value)?, analyze, lookup, keys)?),
+        _ => return Err("Not a call of this package".into()),
+    };
+    Ok(answer?)
 }
 
 /// As many of the entries as fit in one call, in order, and at least one.
@@ -111,7 +98,7 @@ fn inspect_some(
     seen: &[Dot],
     hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Vec<Item>, String> {
+) -> Result<Vec<Item>, CallError> {
     let (mut items, mut links) = (Vec::new(), 0);
     for entry in entries.iter().take(PAGE) {
         let next = links::count(entry, lookup)?;
@@ -129,7 +116,7 @@ fn find(
     request: LinksRequest,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<LinksPage, String> {
+) -> Result<LinksPage, CallError> {
     match request {
         LinksRequest::Items { items, seen, hints } => {
             let found = inspect_some(&items, &seen, &hints, lookup)?;
@@ -174,7 +161,7 @@ fn page(
     limit: u32,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<LinksPage, String> {
+) -> Result<LinksPage, CallError> {
     let (words, characters) = counts(lookup)?;
     let in_characters = after.is_some_and(|after| after.starts_with(CHARACTERS));
     let prefix = if in_characters { CHARACTERS } else { WORDS };
@@ -284,7 +271,7 @@ fn around(
     item: &Dot,
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<LinksPage, String> {
+) -> Result<LinksPage, CallError> {
     let center = links::inspect(item, &[], &[], lookup)?;
     let mut near = BTreeSet::<Near>::new();
     if item.as_str().starts_with("jmdict:") {

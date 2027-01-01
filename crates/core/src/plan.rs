@@ -84,7 +84,7 @@ pub enum GroupAvailability {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum GroupUnavailable {
     /// The package declares this part of the outcome but supplies no members.
-    Unsupplied { reason: String },
+    Unsupplied,
     /// The installed catalog does not list the referenced level or scope.
     NotInCatalog,
 }
@@ -141,7 +141,8 @@ pub enum EvidenceLimit {
     NoPassMark { section: String },
     LateNotScored { count: u32 },
     Unanswered { count: u32 },
-    Package { text: String },
+    /// Practice is no exam and does not foretell one.
+    PracticeOnly,
 }
 
 record!(ScopeCoverage {

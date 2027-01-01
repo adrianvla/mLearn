@@ -231,7 +231,7 @@ impl ReviewAdmission {
 record!(ReviewTask {
     response_spec: crate::ResponseSpec,
     attribution: String,
-    limitations: String
+    limit: crate::package::QuestionLimit
 });
 
 record!(ReviewCapture {

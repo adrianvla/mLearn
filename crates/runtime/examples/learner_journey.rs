@@ -205,7 +205,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
         stands_for: Default::default(),
         solution_gives_away: vec![],
         attribution: "Invented".into(),
-        limitations: "Invented".into(),
+        limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
     });
     let one = std::slice::from_ref(&item);
     let start = ReviewStart {
@@ -222,7 +222,6 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
             .map(|target| package::CheckedPart {
                 id: target.id.clone(),
                 got: history::Got::Right,
-                reason: "finite_match".into(),
             })
             .collect(),
     };

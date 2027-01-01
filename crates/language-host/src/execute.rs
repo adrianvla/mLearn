@@ -1,6 +1,6 @@
 use crate::{Resource, ResourceKind};
 use mlearn_language_sdk::{
-    ABI_VERSION, Call, MAX_MESSAGE_BYTES, RESOURCE_KEYS_MAX_OUTPUT_BYTES,
+    ABI_VERSION, Call, MAX_MESSAGE_BYTES, NoAnswer, RESOURCE_KEYS_MAX_OUTPUT_BYTES,
     RESOURCE_KEYS_MAX_PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
@@ -31,11 +31,9 @@ pub enum InvocationError {
     Busy,
     /// The call used up its allowance. One that asks for less may not.
     Exhausted,
+    /// Nothing is broken: the package says why it has no answer.
+    NoAnswer(NoAnswer),
     Operation(String),
-}
-impl InvocationError {
-    pub fn is_busy(&self) -> bool { matches!(self, Self::Busy) }
-    pub fn is_exhausted(&self) -> bool { matches!(self, Self::Exhausted) }
 }
 impl From<String> for InvocationError {
     fn from(message: String) -> Self { Self::Operation(message) }
@@ -45,11 +43,14 @@ impl std::fmt::Display for InvocationError {
         match self {
             Self::Busy => f.write_str("Native language execution is busy; retry the action"),
             Self::Exhausted => f.write_str(EXHAUSTED),
+            Self::NoAnswer(why) => write!(f, "The package has no answer: {why:?}"),
             Self::Operation(message) => f.write_str(message),
         }
     }
 }
 impl std::error::Error for InvocationError {}
+/// What a package returned. One that has no answer is healthy and stays loaded.
+type Answer = Result<serde_json::Value, NoAnswer>;
 const EXHAUSTED: &str = "Plugin exhausted its fuel allowance";
 const HOST_READ_BUDGET: usize = 8 * 1024 * 1024;
 const CALL_FUEL: u64 = 32_000_000;
@@ -781,7 +782,7 @@ impl CompiledPlugin {
         } else {
             slot_metrics(self.owner, "reuse", "same-owner");
         }
-        let result: Result<serde_json::Value, String> = (|| {
+        let result: Result<Answer, String> = (|| {
             let active = slot.as_mut().ok_or("Execution slot unavailable")?;
             active.store.data_mut().cancellation = Arc::clone(&cancellation);
             active.store.data_mut().epoch = epoch;
@@ -829,7 +830,8 @@ impl CompiledPlugin {
         }
         result.map_err(|message| {
             if is_exhausted { InvocationError::Exhausted } else { InvocationError::Operation(message) }
-        })
+        })?
+        .map_err(InvocationError::NoAnswer)
     }
 }
 fn reset(store: &mut Store<State>, fuel: u64, read_limit: usize) -> Result<(), String> {
@@ -913,7 +915,7 @@ fn metrics(
     }
 }
 impl Active {
-    fn invoke(&mut self, capability: &str, bytes: &[u8]) -> Result<serde_json::Value, String> {
+    fn invoke(&mut self, capability: &str, bytes: &[u8]) -> Result<Answer, String> {
         let store = &mut self.store;
         let memory = self
             .instance
@@ -980,7 +982,13 @@ impl Active {
             Some(true) => reply
                 .get("value")
                 .cloned()
+                .map(Ok)
                 .ok_or_else(|| "Plugin response has no value".into()),
+            Some(false) if reply.get("noAnswer").is_some() => {
+                serde_json::from_value(reply["noAnswer"].clone())
+                    .map(Err)
+                    .map_err(|e| e.to_string())
+            }
             Some(false) => Err(reply
                 .get("error")
                 .and_then(serde_json::Value::as_str)
@@ -1004,7 +1012,7 @@ mod tests {
             r#"(module
           (memory (export "memory") 1)
           (data (i32.const 64) "{\22ok\22:true,\22value\22:1}")
-          (func (export "mlearn_abi_version") (result i32) i32.const 4)
+          (func (export "mlearn_abi_version") (result i32) i32.const 5)
           (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1024)
           (func (export "mlearn_dealloc") (param i32 i32))
           (func (export "mlearn_call") (param i32 i32) (result i64) (local $left i32)
@@ -1028,7 +1036,7 @@ mod tests {
         let code = wat::parse_str(
             r#"(module
           (memory (export "memory") 1)
-          (func (export "mlearn_abi_version") (result i32) i32.const 4)
+          (func (export "mlearn_abi_version") (result i32) i32.const 5)
           (func (export "work") (result i32) (local $remaining i32)
             i32.const 300000 local.set $remaining
             (loop $again
@@ -1065,7 +1073,7 @@ mod tests {
         let code = wat::parse_str(
             r#"(module
           (memory (export "memory") 1)
-          (func (export "mlearn_abi_version") (result i32) i32.const 4)
+          (func (export "mlearn_abi_version") (result i32) i32.const 5)
         )"#,
         )
         .unwrap();
@@ -1092,7 +1100,7 @@ mod tests {
         // Given a real Wasmi store with conjunctive source/operation cancellation.
         let code = wat::parse_str(r#"(module
             (memory (export "memory") 1)
-            (func (export "mlearn_abi_version") (result i32) i32.const 4)
+            (func (export "mlearn_abi_version") (result i32) i32.const 5)
         )"#).unwrap();
         let plugin = CompiledPlugin::new(&code, AssetMap::new()).unwrap();
         let source = Arc::new(AtomicU64::new(0));
@@ -1119,7 +1127,7 @@ mod tests {
         // Given another execution owner holding the actual process-global slot.
         let code = wat::parse_str(r#"(module
             (memory (export "memory") 1)
-            (func (export "mlearn_abi_version") (result i32) i32.const 4)
+            (func (export "mlearn_abi_version") (result i32) i32.const 5)
         )"#).unwrap();
         let plugin = CompiledPlugin::new(&code, AssetMap::new()).unwrap();
         let slot = ACTIVE.lock().unwrap();
@@ -1131,7 +1139,7 @@ mod tests {
             Some(Arc::new(AtomicBool::new(false))),
         );
         // Then typed Busy returns before the blocker is released or touched.
-        assert!(result.unwrap_err().is_busy());
+        assert!(matches!(result, Err(InvocationError::Busy)));
         assert_eq!(slot.as_ref().map(|active| active.owner), owner);
         assert_eq!(source.load(Ordering::Relaxed), 0);
         drop(slot); // Must precede CompiledPlugin::drop, which also owns ACTIVE.

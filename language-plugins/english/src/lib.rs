@@ -1,6 +1,6 @@
 //! English package: UAX #29 spans, WordNet 3.0 exceptions and Morphy suffix rules.
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
-use mlearn_language_sdk::{Call, Output, output};
+use mlearn_language_sdk::{Call, CallError, Output, output};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 mod calls;
 mod catalog;
@@ -25,7 +25,7 @@ fn remembering() -> impl Fn(&str) -> Result<Option<calls::Record>, String> {
         Ok(record)
     }
 }
-fn handle(call: Call) -> Result<Output, String> {
+fn handle(call: Call) -> Result<Output, CallError> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
@@ -39,7 +39,7 @@ fn handle(call: Call) -> Result<Output, String> {
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
         _ => Err("Unsupported English capability".into()),
     }?;
-    output(&answer)
+    Ok(output(&answer)?)
 }
 mlearn_language_sdk::export_plugin!(handle);
 #[cfg(test)]
@@ -54,7 +54,8 @@ mod tests {
             capability: "read".into(),
             input: json!({"content":[{"ch":"text","v":"日本語"}]}),
         });
-        assert!(result.unwrap_err().contains("English"));
+        let why = mlearn_language_sdk::NoAnswer::OtherLanguage;
+        assert_eq!(result.unwrap_err(), CallError::NoAnswer(why));
     }
     #[test]
     fn unicode_spans_and_irregular_forms_resolve_without_claiming_a_sense() {

@@ -931,7 +931,7 @@ try {
     video.getClientRects().length&&video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-20)<0.01)`);
   await resumeWatch();
   await observedSourceView('Raw-subtitle source must finish restoring its native position before the seek');
-  await text('Words in these subtitles couldn’t be analyzed.');await text('字幕');
+  await text('This text isn’t in the language you chose (English).');await text('字幕');
   await observeSourceView(`Array.from(document.querySelectorAll('video')).some(video=>
     video.getClientRects().length&&!video.seeking&&Math.abs(video.currentTime-2)<0.01)&&document.body.innerText.includes('日本語')`);
   await script('document.querySelector("video").currentTime=2');

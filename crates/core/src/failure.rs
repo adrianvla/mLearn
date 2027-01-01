@@ -45,6 +45,10 @@ pub enum Failure {
     TooMany {
         most: u32,
     },
+    /// A text is not in the language that was chosen for it.
+    OtherLanguage {
+        language: String,
+    },
     /// The disk is full.
     NoSpace,
     /// The system does not let mLearn do it.
@@ -92,6 +96,8 @@ pub enum Thing {
     /// The file that is just being taken in.
     File,
     Package,
+    /// A word that the dictionary in use does not have.
+    Word,
     WatchParty,
     /// The learner is not in a watch party.
     Session,
@@ -172,6 +178,10 @@ pub enum FileProblem {
     Unreadable,
     /// A text that is not saved as UTF-8.
     NotText,
+    /// It opens only with a password, or a copy protection keeps it closed.
+    Locked,
+    /// It has more in it than can be read.
+    TooLong,
     /// Subtitles without a line.
     NoLines,
     /// It holds nothing that can be taken in.

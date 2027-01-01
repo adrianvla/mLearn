@@ -7,7 +7,10 @@ use mlearn_core::{
     history::LinkEnd,
     package::{AskPage, AskRequest, ItemLink},
 };
-use mlearn_language_sdk::links::{self as shared, Subject};
+use mlearn_language_sdk::{
+    CallError,
+    links::{self as shared, Subject},
+};
 
 /// Whether the answer stands in the cue as a word of its own: *der* stands in *der Tisch*, not in
 /// *Leder*.
@@ -21,7 +24,7 @@ pub fn visible(answer: &str, cue: &str) -> bool {
                 .any(|word| word == answer))
 }
 
-pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, String> {
+pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, CallError> {
     let texts = &lexicon.packs.texts;
     let abilities = links::abilities(texts)?;
     let (shown, meant, main, attribution): (Vec<ItemLink>, Vec<ItemLink>, Vec<LinkEnd>, String) =

@@ -29,7 +29,7 @@ mod tests;
 
 pub use lexicon::Source;
 use mlearn_language_sdk::{
-    Output, output,
+    CallError, Output, output,
     serde_json::{self, Value},
 };
 pub use packs::{File, Packs};
@@ -44,18 +44,18 @@ pub fn answer(
     value: Value,
     source: &dyn Source,
     packs: &Packs,
-) -> Result<Output, String> {
+) -> Result<Output, CallError> {
     let lexicon = lexicon::Lexicon::new(source, packs);
     let answer = match call {
         "describe" => output(&links::describe(packs)?),
-        "links" => links::answer(input(value)?, &lexicon),
+        "links" => Ok(links::answer(input(value)?, &lexicon)?),
         "read" => output(&read::read(&input(value)?, &lexicon)?),
         "ask" => output(&ask::ask(&input(value)?, &lexicon)?),
         "check" => output(&mlearn_language_sdk::links::check(&input(value)?)?),
         "sample" => output(&notes::sample(&input(value)?, &lexicon.for_notes())?),
         "match" => output(&notes::matched(&input(value)?, &lexicon.for_notes())?),
         "typed" => output(&typed::typed(&input(value)?, &lexicon)?),
-        _ => Err("Not a call of the German package".into()),
+        _ => return Err("Not a call of the German package".into()),
     }?;
     if answer.get().len() > links::MAX_ANSWER {
         return Err(lexicon::TOO_MUCH.into());
@@ -66,7 +66,7 @@ pub fn answer(
 #[cfg(target_arch = "wasm32")]
 mod host {
     use super::{File, Packs, Source, answer, lexicon};
-    use mlearn_language_sdk::{Call, Output, ResourceKeyPage};
+    use mlearn_language_sdk::{Call, CallError, Output, ResourceKeyPage};
     use std::sync::OnceLock;
 
     struct Host;
@@ -93,7 +93,7 @@ mod host {
         lexicon::Lexicon::new(&Host, packs).metadata().map(|_| ())
     }
 
-    fn handle(call: Call) -> Result<Output, String> {
+    fn handle(call: Call) -> Result<Output, CallError> {
         let packs = PACKS.get_or_init(|| Packs::open(&Host));
         answer(&call.capability, call.input, &Host, packs)
     }

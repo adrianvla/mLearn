@@ -20,6 +20,12 @@ pub struct Request {
     pub stream_bytes: usize,
     pub text_bytes: usize,
 }
+#[derive(Debug, Serialize, Deserialize)]
+pub enum Answer {
+    /// It opens only with a password.
+    Locked,
+    Read(Reply),
+}
 /// As many pages in a row as fit. A page that cannot be read ends them, and is the error of the
 /// request that begins with it.
 #[derive(Debug, Serialize, Deserialize)]

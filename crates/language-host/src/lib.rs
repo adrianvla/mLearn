@@ -1,7 +1,9 @@
 mod execute;
 mod resources;
 pub use resources::{Resource, ResourceKind};
-pub use execute::{AssetMap, CompiledPlugin, ExecutionPolicy, ResourcePaths, Resources};
+pub use execute::{
+    AssetMap, CompiledPlugin, ExecutionPolicy, InvocationError, ResourcePaths, Resources,
+};
 
 /// Executable origin is fixed by the native host, never by renderer input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

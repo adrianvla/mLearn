@@ -42,7 +42,7 @@ fn tide() -> BundledPlugin {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
-        "id": TIDE, "version": "1", "abiVersion": 4, "assets": {},
+        "id": TIDE, "version": "1", "abiVersion": 5, "assets": {},
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},

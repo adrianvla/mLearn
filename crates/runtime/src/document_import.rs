@@ -319,6 +319,13 @@ pub(super) fn prepare(
     )
     .map_err(|error| match error {
         parser::Error::Cancelled => Failure::Cancelled,
+        parser::Error::Locked => refused(FileProblem::Locked),
+        parser::Error::Limit(_) => because(
+            Told::Refused {
+                why: FileProblem::TooLong,
+            },
+            &error.to_string(),
+        ),
         error => because(
             Told::Refused {
                 why: FileProblem::Unreadable,

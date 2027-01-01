@@ -180,7 +180,7 @@ fn admissions(item: &ItemPracticeItem) -> Vec<ReviewAdmission> {
                     stands_for: Default::default(),
                     solution_gives_away: vec![tested],
                     attribution: "Original storage fixture".into(),
-                    limitations: "Retrospective recall only".into(),
+                    limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
                 }),
             }
         })

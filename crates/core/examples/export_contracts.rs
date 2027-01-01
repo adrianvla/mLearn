@@ -166,6 +166,7 @@ fn main() {
         history::Judge::decl(),
         Environment::decl(),
         history::Way::decl(),
+        package::QuestionLimit::decl(),
         package::CheckedPart::decl(),
         package::CheckResult::decl(),
         PracticeItem::decl(),

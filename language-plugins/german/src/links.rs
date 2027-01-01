@@ -19,7 +19,7 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    MAX_MESSAGE_BYTES, Output,
+    CallError, MAX_MESSAGE_BYTES, NoAnswer, Output,
     links::{self as shared, end, shown, written},
     output,
 };
@@ -879,8 +879,6 @@ fn word_of_today(item: &Dot, lexicon: &Lexicon<'_>) -> Result<Option<String>, St
     Ok(None)
 }
 
-const NO_WORD: &str = "This dictionary has no such word";
-
 /// The meanings of the word `id` that pass, under its own name and only to be read: what is known about
 /// them is kept with that word, so they are no links here.
 fn borrow<'a>(
@@ -930,10 +928,10 @@ fn lend<'a>(
     }
 }
 
-fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Result<Item, String> {
+fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let texts = &lexicon.packs.texts;
-    let id = word_of_today(item, lexicon)?.ok_or(NO_WORD)?;
-    let entry = lexicon.entry(&id)?.ok_or(NO_WORD)?;
+    let id = word_of_today(item, lexicon)?.ok_or(NoAnswer::NoEntry)?;
+    let entry = lexicon.entry(&id)?.ok_or(NoAnswer::NoEntry)?;
     let lemma = if entry.lemma.is_empty() {
         lemma_of(&id).to_owned()
     } else {
@@ -1277,7 +1275,7 @@ fn expression_item(
     asked: &str,
     met: Met<'_>,
     lexicon: &Lexicon<'_>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     let mut name = asked.to_owned();
     let mut divided = false;
     let mut key = key_of_expression(&name, met.hints, lexicon)?;
@@ -1290,7 +1288,7 @@ fn expression_item(
             key = key_of_expression(&name, &[], lexicon)?;
         }
     }
-    let key = key.ok_or("This dictionary has no such expression")?;
+    let key = key.ok_or(NoAnswer::NoEntry)?;
     let patterns = lexicon.patterns(&key)?;
     let pattern = patterns.iter().find(|one| one.name == name);
     let verb = pattern.map(|one| verb_of(one, lexicon)).transpose()?;
@@ -1316,11 +1314,11 @@ fn expression_item(
         parts: pattern.and_then(made_of),
     };
     let told = told(&[expression_dot(&name)?.as_str()], lexicon)?;
-    plain.item(item, told, met, lexicon)
+    Ok(plain.item(item, told, met, lexicon)?)
 }
 
 /// A name says that it is one, and of what. It has no link, so nobody is asked about it and no list has it.
-fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item, String> {
+fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let texts = &lexicon.packs.texts;
     let known = |name: &str, sort: &str| -> Result<bool, String> {
         let last = name.rsplit(' ').next().unwrap_or(name);
@@ -1329,10 +1327,10 @@ fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item
         Ok(names.any(|line| line.lemma() == name && line.mark() == Some(sort)))
     };
     let [name, sort] = parts else {
-        return Err(NO_NAME.into());
+        return Err(NoAnswer::NoEntry.into());
     };
     if !known(name, sort)? {
-        return Err(NO_NAME.into());
+        return Err(NoAnswer::NoEntry.into());
     }
     Ok(Item {
         item: item.clone(),
@@ -1351,14 +1349,12 @@ fn name_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item
     })
 }
 
-const NO_NAME: &str = "This dictionary has no such name";
-
 const ADDED: &str = "pack:";
 
 /// A word that only a pack has, such as one a school added.
-fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, String> {
+fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let name = item.as_str().strip_prefix(ADDED);
-    let (id, word) = name.and_then(|name| name.split_once('/')).ok_or(NO_WORD)?;
+    let (id, word) = name.and_then(|name| name.split_once('/')).ok_or(NoAnswer::NoEntry)?;
     let mut told = told(&[item.as_str()], lexicon)?;
     told.by
         .retain(|(_, pack, item)| pack.id == id && item.word.is_some());
@@ -1366,7 +1362,7 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
     let Some((file, pack, record, own)) =
         own.and_then(|(file, pack, item)| Some((*file, *pack, item, item.word.as_ref()?)))
     else {
-        return Err(told.said.pop().unwrap_or_else(|| NO_WORD.into()));
+        return Err(told.said.pop().map_or(NoAnswer::NoEntry.into(), CallError::from));
     };
     let facts = own.facts.iter().take(8).map(|one| Fact {
         label: one.label.clone(),
@@ -1393,7 +1389,7 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
         verb: None,
         parts: None,
     };
-    plain.item(item, told, met, lexicon)
+    Ok(plain.item(item, told, met, lexicon)?)
 }
 
 /// The word of another language that a false friend looks like. It is not German and nobody is asked
@@ -1469,15 +1465,15 @@ impl Lookalike<'_> {
 const ENGLISH: &str = "en";
 
 /// The item names the German word too, because the pack keeps the lookalike there.
-fn lookalike_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item, String> {
+fn lookalike_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let [language, word, id @ ..] = parts else {
-        return Err(NO_WORD.into());
+        return Err(NoAnswer::NoEntry.into());
     };
     let told = told(&[word_dot(&id.join("/"))?.as_str()], lexicon)?;
     let mut friends = told.friends();
     let (pack, friend) = friends
         .find(|(pack, one)| pack.meaning_language == *language && one.word == *word)
-        .ok_or("The chosen dictionaries have no such word")?;
+        .ok_or(NoAnswer::NoEntry)?;
     let lookalike = Lookalike {
         language,
         label: &pack.meaning_language_name,
@@ -1486,11 +1482,11 @@ fn lookalike_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result
         at: Some((&pack.id, id)),
         attribution: pack.attribution.clone(),
     };
-    lookalike.item(item)
+    Ok(lookalike.item(item)?)
 }
 
 /// One item with its links, of any kind this package names.
-pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, String> {
+pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let parts = |kind: &str| parts_of(item.as_str(), kind);
     if item.as_str().starts_with(ADDED) {
         return added_item(item, met, lexicon);
@@ -1502,7 +1498,7 @@ pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, 
         return name_item(item, &parts, lexicon);
     }
     if let Some(parts) = parts("rule") {
-        return rule_item(item, &parts.join("/"), met, &lexicon.packs.texts);
+        return Ok(rule_item(item, &parts.join("/"), met, &lexicon.packs.texts)?);
     }
     if let Some(parts) = parts("expression") {
         return expression_item(item, &parts.join("/"), met, lexicon);
@@ -1520,14 +1516,14 @@ pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, 
             at: None,
             attribution: lexicon.packs.texts.say("source.wiktionary"),
         };
-        return lookalike.item(item);
+        return Ok(lookalike.item(item)?);
     }
     Err("Not an item of the German package".into())
 }
 
 /// The items up to the first one that cannot be answered. `next` names that one, so the caller keeps the
 /// good ones before it and learns the reason when it goes on from there.
-fn items(items: &[Dot], met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<LinksPage, String> {
+fn items(items: &[Dot], met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<LinksPage, CallError> {
     let mut found = Vec::new();
     for item in items.iter().take(PAGE) {
         match inspect(item, met, lexicon) {
@@ -1546,7 +1542,7 @@ fn items(items: &[Dot], met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<LinksPage
 
 /// The answer to `links`. If the items asked for do not fit into one message, the later ones are left for
 /// the next call.
-pub fn answer(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<Output, String> {
+pub fn answer(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<Output, CallError> {
     let by_name = matches!(request, LinksRequest::Items { .. });
     let mut page = find(request, lexicon)?;
     let mut answer = output(&page)?;
@@ -1558,7 +1554,7 @@ pub fn answer(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<Output, St
     Ok(answer)
 }
 
-fn find(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<LinksPage, String> {
+fn find(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<LinksPage, CallError> {
     match request {
         LinksRequest::Items {
             items: asked,
@@ -1579,7 +1575,7 @@ fn find(request: LinksRequest, lexicon: &Lexicon<'_>) -> Result<LinksPage, Strin
 const ENTRIES: &str = "entry/";
 
 /// Entries of the whole dictionary in order. A list shows little of each, so their links stay out.
-fn page(after: Option<&str>, limit: u32, lexicon: &Lexicon<'_>) -> Result<LinksPage, String> {
+fn page(after: Option<&str>, limit: u32, lexicon: &Lexicon<'_>) -> Result<LinksPage, CallError> {
     if after.is_some_and(|after| !after.starts_with(ENTRIES)) {
         return Err("Not a place in this list".into());
     }
@@ -1613,7 +1609,7 @@ fn main_of<'a>(item: &'a Item, ability: &str) -> Option<&'a LinkEnd> {
 /// Items near this one: its parts, words of the same base, words written or sounding the same,
 /// and the word of the meaning language a false friend looks like. Their strengths are not measured, so none is
 /// claimed.
-fn around(item: &Dot, after: Option<&str>, lexicon: &Lexicon<'_>) -> Result<LinksPage, String> {
+fn around(item: &Dot, after: Option<&str>, lexicon: &Lexicon<'_>) -> Result<LinksPage, CallError> {
     let center = inspect(item, Met::default(), lexicon)?;
     let skip = after
         .map(|after| {

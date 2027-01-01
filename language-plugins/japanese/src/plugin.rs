@@ -3,7 +3,7 @@ use mlearn_core::{LinguisticPresentation, Meaning};
 use mlearn_language_sdk::{
     output,
     serde_json::{self, json, Value},
-    Call, Output,
+    Call, CallError, Output,
 };
 use serde::Deserialize;
 use std::{
@@ -361,7 +361,7 @@ fn has_word(surface: &str, classes: &[&str]) -> Result<bool, String> {
     })
 }
 
-fn handle(call: Call) -> Result<Output, String> {
+fn handle(call: Call) -> Result<Output, CallError> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
@@ -388,7 +388,7 @@ fn handle(call: Call) -> Result<Output, String> {
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
         _ => Err("Unsupported Japanese capability".into()),
     }?;
-    output(&answer)
+    Ok(output(&answer)?)
 }
 mlearn_language_sdk::export_plugin!(handle, initialize);
 

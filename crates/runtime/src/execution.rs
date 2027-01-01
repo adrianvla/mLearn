@@ -6,7 +6,10 @@ use crate::{
     log::{because, logged, numbered},
     operation_leases::{BoundedReadError, OperationLeases},
 };
-use mlearn_core::{Failure as Told, Limit, Request, Response, SPEECH_MESSAGE_BYTES};
+use mlearn_core::{
+    Failure as Told, Limit, Request, Response, SPEECH_MESSAGE_BYTES, Thing, package::NoAnswer,
+};
+use mlearn_language_host::InvocationError;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
@@ -131,14 +134,16 @@ impl Cancellation {
             self.operation.clone(),
         );
         self.check()?;
-        output.map_err(|error| {
-            if error.is_busy() {
-                Failure::Busy
-            } else if error.is_exhausted() {
-                Failure::Exhausted
-            } else {
-                Failure::Operation(error.to_string())
+        output.map_err(|error| match error {
+            InvocationError::Busy => Failure::Busy,
+            InvocationError::Exhausted => Failure::Exhausted,
+            InvocationError::NoAnswer(NoAnswer::OtherLanguage) => {
+                let manifest = &package.manifest;
+                let language = manifest.display_name.as_ref().unwrap_or(&manifest.id).clone();
+                Told::OtherLanguage { language }.into()
             }
+            InvocationError::NoAnswer(NoAnswer::NoEntry) => Told::Missing { what: Thing::Word }.into(),
+            InvocationError::Operation(sentence) => Failure::Operation(sentence),
         })
     }
 }

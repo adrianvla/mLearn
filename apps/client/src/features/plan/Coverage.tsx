@@ -21,7 +21,7 @@ export function Coverage({ coverage, abilities }: { readonly coverage: ScopeCove
               : text('coverage.group', { count: group.items })}</Text>
             : <View style={styles.unavailable}><Badge variant="label" state="warning" label={text('state.unavailable')} />
               <Text variant="caption" muted>{group.availability.reason.kind === 'unsupplied'
-                ? group.availability.reason.reason : text('coverage.groupNotListed')}</Text></View>}
+                ? text('coverage.notSupplied') : text('coverage.groupNotListed')}</Text></View>}
         </View>)}
         {coverage.requirements.map(requirement => {
           const { known, inferredKnown, inferredUnknown, unknown, untracked } = requirement.counts;

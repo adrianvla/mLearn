@@ -37,6 +37,8 @@ function refusedFile(why: FileProblem): Phrase | null {
     case 'unknown_kind': return text('source.unknownFile');
     case 'unreadable': return text('file.unreadable');
     case 'not_text': return text('file.notText');
+    case 'locked': return text('file.locked');
+    case 'too_long': return text('file.tooLong');
     case 'no_lines': return text('file.noLines');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
@@ -62,9 +64,11 @@ function describe(why: Why): Phrase | null {
     case 'refused': return refusedFile(why.why);
     case 'too_large': return text('file.tooLarge', { megabytes: why.megabytes });
     case 'too_many': return text('file.tooMany', { most: why.most });
+    case 'other_language': return text('failure.otherLanguage', { language: why.language });
     case 'no_space': return text('failure.noSpace');
     case 'no_permission': return text('failure.noPermission');
-    case 'cancelled': case 'missing': case 'source_missing': case 'not_ready': case 'too_much': case 'declined': case 'bug': return null;
+    case 'missing': return why.what === 'word' ? text('failure.noEntry') : null;
+    case 'cancelled': case 'source_missing': case 'not_ready': case 'too_much': case 'declined': case 'bug': return null;
   }
 }
 
@@ -75,7 +79,7 @@ function advice(why: Why): Phrase | null {
     case 'not_ready': return text('failure.stillPreparing');
     case 'too_much': return why.what === 'message' ? text('failure.chooseLess') : null;
     // The screens that look for a line, a package or others to watch with say themselves what to do.
-    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'no_space':
+    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'other_language': case 'no_space':
     case 'no_permission': case 'refused': case 'declined': case 'bug': return null;
   }
 }

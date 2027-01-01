@@ -5,6 +5,7 @@ import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, Doc
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
 import { failedAs, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
+import { failure } from '../failure';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 import type { PagesReport, Visit } from './usePages';
 
@@ -214,14 +215,14 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                             && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
                             || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion) {
-                            failed.set(blockKey(point.resource, point.blockId), text('reader.notAnalyzed'));
+                            failed.set(blockKey(point.resource, point.blockId), text('reader.lookUpFailed'));
                             continue;
                         }
                         entries.set(positionKey({ ...point, offset: slice.start }), result);
                         publishAnalysis(loaded, entries);
                     } catch (cause) {
                         if (!valid() || failedAs(cause, 'cancelled')) return;
-                        failed.set(blockKey(point.resource, point.blockId), message(cause));
+                        failed.set(blockKey(point.resource, point.blockId), failure(cause, text('reader.lookUpFailed')).message);
                     }
                 }
             } finally {

@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_document_pdf_guest::wire::{self, Reply, Request};
+use mlearn_document_pdf_guest::wire::{self, Answer, Reply, Request};
 use mlearn_language_host::{AssetMap, CompiledPlugin};
 
 /// Host-owned code, never supplied by imported content or a language catalog.
@@ -95,7 +95,11 @@ impl PdfReader {
             self.control.epoch,
         );
         self.control.check()?;
-        serde_json::from_value(result.map_err(Error::Sandbox)?).map_err(|e| invalid(e.to_string()))
+        let answer = serde_json::from_value(result.map_err(Error::Sandbox)?);
+        match answer.map_err(|e| invalid(e.to_string()))? {
+            Answer::Locked => Err(Error::Locked),
+            Answer::Read(reply) => Ok(reply),
+        }
     }
     /// Read one original zero-based page. Failed/repeated attempts consume budget.
     ///

@@ -45,7 +45,7 @@ fn question() -> Value {
             "sign": {"dot": "tide:wave", "shown": [{"ch": "hands", "v": "clip:wave"}]},
             "idea": {"dot": "tide:sea", "shown": [{"ch": "hands", "v": "picture:sea"}]}}}],
         "scaffolds": [{"kind": "solution", "gives": {"tide:wave=sea>sign": "all"}}], "offered": [],
-        "response": {"kind": "self_report"}, "attribution": "Invented", "limitations": "None"})
+        "response": {"kind": "self_report"}, "attribution": "Invented", "limit": "few_options"})
 }
 
 fn ask_everything() -> AskRequest {
@@ -78,7 +78,7 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
         .check(&language, &ask_everything())
         .expect("a question");
     let result: CheckResult =
-        parsed(json!({"parts": [{"id": "idea", "got": "right", "reason": "same"}]}));
+        parsed(json!({"parts": [{"id": "idea", "got": "right"}]}));
     result.check(["idea"]).expect("a verdict");
     assert!(
         result.check(["idea", "sign"]).is_err(),

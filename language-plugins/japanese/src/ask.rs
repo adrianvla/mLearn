@@ -8,6 +8,7 @@ use mlearn_core::{
 use mlearn_language_sdk::{
     links::{self as shared, Subject},
     serde_json::Value,
+    CallError,
 };
 use std::{collections::BTreeSet, rc::Rc};
 
@@ -89,7 +90,7 @@ fn material(
     request: &AskRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Material, String> {
+) -> Result<Material, CallError> {
     let own = request.own.as_ref();
     let only_own = || -> Result<_, String> {
         let (links, main) = links::own(own.ok_or("Nothing to ask about")?)?;
@@ -101,11 +102,11 @@ fn material(
         })
     };
     let Some(target) = &request.item else {
-        return only_own();
+        return Ok(only_own()?);
     };
     // The dictionary may have dropped the word since it was saved.
     if own.is_some() && !links::exists(target, lookup)? {
-        return only_own();
+        return Ok(only_own()?);
     }
     let seen = own
         .map(|own| links::form_dot(own.form.trim()))
@@ -140,7 +141,7 @@ fn material(
             let phrase = own.form.trim();
             // A card about another word than the dictionary's is only the learner's own.
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
-                return only_own();
+                return Ok(only_own()?);
             };
             item = links::inspect(target, &with(Some(form)), &[], lookup)?;
             meant.clone_from(&item.links);
@@ -181,7 +182,7 @@ pub(super) fn ask(
     request: &AskRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<AskPage, String> {
+) -> Result<AskPage, CallError> {
     let material = material(request, analyze, lookup)?;
     let subject = Subject {
         links: &material.links,

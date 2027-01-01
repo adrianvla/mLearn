@@ -87,9 +87,7 @@ fn catalog(store: &mut ProfileStore) {
                 group("two", level("2")),
                 group(
                     "unsupplied",
-                    OutcomeMember::Unsupplied {
-                        reason: "No items".into(),
-                    },
+                    OutcomeMember::Unsupplied,
                 ),
                 group("missing", level("9")),
             ],
@@ -115,7 +113,6 @@ fn catalog(store: &mut ProfileStore) {
                     ..check("choice", "one", None, None)
                 },
             ],
-            limitations: "Fixture limitations".into(),
         }]),
     };
     store
@@ -226,7 +223,7 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     stands_for: Default::default(),
                     solution_gives_away: vec![tested],
                     attribution: "Original storage fixture".into(),
-                    limitations: "Retrospective recall only".into(),
+                    limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
                 }),
             }
         })
@@ -345,9 +342,7 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
                 0,
                 0,
                 GroupAvailability::Unavailable {
-                    reason: GroupUnavailable::Unsupplied {
-                        reason: "No items".into()
-                    }
+                    reason: GroupUnavailable::Unsupplied
                 }
             ),
             (
@@ -627,7 +622,6 @@ fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_valida
             parts: vec![package::CheckedPart {
                 id: "row".into(),
                 got: result,
-                reason: "choice".into(),
             }],
         };
         session = store.review_capture(&command, &output).unwrap().session;

@@ -1143,7 +1143,7 @@ fn plan(app: &RuntimeExecutor, root: &Path, signs: &[&str], days: i64) {
     description["scopes"] =
         json!([{"id": name("exam"), "label": "Exam", "color": null, "attribution": "Invented"}]);
     description["outcomes"] = json!([{"id": name("list"), "label": "Exam", "provenance": "community_list",
-        "attribution": "Invented", "limitations": "Invented", "assessments": [],
+        "attribution": "Invented", "assessments": [],
         "groups": [{"id": name("group"), "label": "Exam", "member": {"kind": "scope", "id": name("exam")}}],
         "requirements": [{"id": name("understand it"), "label": "Understand", "groups": [name("group")],
             "ability": name("understand")}]}]);

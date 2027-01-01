@@ -348,9 +348,9 @@ left: number, };
 
 export type FileKind = "video" | "subtitles" | "document" | "images" | "cards" | "archive" | "backup" | "several" | "unknown";
 
-export type Failure = { "kind": "busy" } | { "kind": "cancelled" } | { "kind": "changed", what: Thing, } | { "kind": "missing", what: Thing, } | { "kind": "source_missing", part: SourcePart, } | { "kind": "not_ready" } | { "kind": "needs_setup", what: Setup, } | { "kind": "unreachable", service: Service, why: Reach, } | { "kind": "too_much", what: Limit, } | { "kind": "too_large", megabytes: number, } | { "kind": "too_many", most: number, } | { "kind": "no_space" } | { "kind": "no_permission" } | { "kind": "refused", why: FileProblem, } | { "kind": "declined", number: number, } | { "kind": "bug", number: number, };
+export type Failure = { "kind": "busy" } | { "kind": "cancelled" } | { "kind": "changed", what: Thing, } | { "kind": "missing", what: Thing, } | { "kind": "source_missing", part: SourcePart, } | { "kind": "not_ready" } | { "kind": "needs_setup", what: Setup, } | { "kind": "unreachable", service: Service, why: Reach, } | { "kind": "too_much", what: Limit, } | { "kind": "too_large", megabytes: number, } | { "kind": "too_many", most: number, } | { "kind": "other_language", language: string, } | { "kind": "no_space" } | { "kind": "no_permission" } | { "kind": "refused", why: FileProblem, } | { "kind": "declined", number: number, } | { "kind": "bug", number: number, };
 
-export type Thing = "saved" | "preview" | "file" | "package" | "watch_party" | "session" | "line_before" | "line_after";
+export type Thing = "saved" | "preview" | "file" | "package" | "word" | "watch_party" | "session" | "line_before" | "line_after";
 
 export type SourcePart = "original" | "subtitles";
 
@@ -362,7 +362,7 @@ export type Reach = "no_address" | "this_device" | "silent" | "refuses" | "too_f
 
 export type Limit = "watch_party" | "message" | "selections";
 
-export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup" | "unheard" | "no_place";
+export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "locked" | "too_long" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup" | "unheard" | "no_place";
 
 export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "imported_sets", sets: ImportedSets, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 
@@ -554,11 +554,11 @@ question: string,
 /**
  * Knowledge disclosed by revealing the answer, including related task directions.
  */
-solutionGivesAway: Array<LinkEnd>, attribution: string, limitations: string, };
+solutionGivesAway: Array<LinkEnd>, attribution: string, limit: QuestionLimit, };
 
 export type ReviewSubject = { materialId: MaterialId, materialRevision: number, } | { itemId: string, };
 
-export type ReviewTask = { responseSpec: ResponseSpec, attribution: string, limitations: string, };
+export type ReviewTask = { responseSpec: ResponseSpec, attribution: string, limit: QuestionLimit, };
 
 export type ReviewCapture = { id: ReviewCaptureId, response: TaskResponse, conditions: ReviewConditions, feedback: CheckResult | null, };
 
@@ -570,7 +570,9 @@ export type Environment = "review" | "practice" | "assessment" | "word_sync" | "
 
 export type Way = "remembered" | "worked_out" | "lucky";
 
-export type CheckedPart = { id: string, got: Got, reason: string, };
+export type QuestionLimit = "dictionary_facts" | "few_options" | "one_example";
+
+export type CheckedPart = { id: string, got: Got, };
 
 export type CheckResult = { parts: Array<CheckedPart>, };
 
@@ -844,7 +846,7 @@ export type CollectionDescription = { abilities: Array<Ability>, wordSyncAbiliti
 
 export type OutcomeProvenance = "community_list" | "authored_curriculum" | "assessment_mapping";
 
-export type OutcomeMember = { "kind": "level", scaleId: string, level: string, } | { "kind": "scope", id: string, } | { "kind": "unsupplied", reason: string, };
+export type OutcomeMember = { "kind": "level", scaleId: string, level: string, } | { "kind": "scope", id: string, } | { "kind": "unsupplied" };
 
 export type OutcomeGroup = { id: string, label: string, member: OutcomeMember, };
 
@@ -868,11 +870,7 @@ export type AssessmentBlueprint = { id: string, label: string, sections: Array<A
  */
 timeLimitSeconds: number | null, grading: AssessmentGrading, choice: AssessmentChoice | null, feedback: AssessmentFeedback, attribution: string, };
 
-export type OutcomeDefinition = { id: string, label: string, provenance: OutcomeProvenance, attribution: string, groups: Array<OutcomeGroup>, requirements: Array<OutcomeRequirement>, assessments: Array<AssessmentBlueprint>,
-/**
- * The package's own statement of what its definition cannot establish.
- */
-limitations: string, };
+export type OutcomeDefinition = { id: string, label: string, provenance: OutcomeProvenance, attribution: string, groups: Array<OutcomeGroup>, requirements: Array<OutcomeRequirement>, assessments: Array<AssessmentBlueprint>, };
 
 export type ManagedAction = { "kind": "list" } | { "kind": "connect", issuer: string, token: string, } | { "kind": "sync", id: string, } | { "kind": "consent", id: string, detail: boolean, } | { "kind": "disconnect", id: string, };
 
@@ -1043,7 +1041,7 @@ goal: PlanGoal, };
 
 export type GroupAvailability = { "state": "available" } | { "state": "unavailable", reason: GroupUnavailable, };
 
-export type GroupUnavailable = { "kind": "unsupplied", reason: string, } | { "kind": "not_in_catalog" };
+export type GroupUnavailable = { "kind": "unsupplied" } | { "kind": "not_in_catalog" };
 
 export type GroupCoverage = { group: string, label: string, availability: GroupAvailability, items: number,
 /**
@@ -1061,7 +1059,7 @@ export type AssessmentAvailability = { assessment: string, label: string, timeLi
  */
 checkedOptions: number | null, items: number, unavailable: string | null, };
 
-export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "package", text: string, };
+export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "practice_only" };
 
 export type ScopeCoverage = { packageId: string, packageRevision: string, outcomeId: string, groups: Array<GroupCoverage>, distinctItems: number, overlappingItems: number, requirements: Array<RequirementCoverage>, assessments: Array<AssessmentAvailability>, limits: Array<EvidenceLimit>, };
 

@@ -23,7 +23,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
     let language = language.to_string().into_bytes();
     let sha256 = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
     let mut manifest = json!({
-        "id": id, "version": "1", "abiVersion": 4,
+        "id": id, "version": "1", "abiVersion": 5,
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "standin.wasm", "byteLength": code.len(), "sha256": sha256(&code)},
         "assets": {"language.json": {"path": "language.json", "byteLength": language.len(),

@@ -176,9 +176,7 @@ fn result(
     if unanswered > 0 && progress != AssessmentProgress::InProgress {
         limits.push(EvidenceLimit::Unanswered { count: unanswered });
     }
-    limits.push(EvidenceLimit::Package {
-        text: outcome.limitations.clone(),
-    });
+    limits.push(EvidenceLimit::PracticeOnly);
     Ok(AssessmentResult {
         session_id: session_id.clone(),
         query: query.clone(),

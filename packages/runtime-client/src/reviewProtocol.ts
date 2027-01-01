@@ -141,16 +141,16 @@ function taskResponse(value: unknown): value is TaskResponse {
   }
 }
 function task(value: unknown): value is ReviewTask {
-  return record(value, ['responseSpec', 'attribution', 'limitations'])
+  return record(value, ['responseSpec', 'attribution', 'limit'])
     && responseSpec(value.responseSpec)
-    && text(value.attribution, 4096) && text(value.limitations, 4096);
+    && text(value.attribution, 4096)
+    && member(value.limit, ['dictionary_facts', 'few_options', 'one_example']);
 }
 function checked(value: unknown): value is CheckResult {
   return record(value, ['parts'])
     && list(value.parts, 32, (part): part is CheckResult['parts'][number] =>
-      record(part, ['id', 'got', 'reason']) && text(part.id, 512)
-      && isGot(part.got)
-      && typeof part.reason === 'string' && encoder.encode(part.reason).length <= 256)
+      record(part, ['id', 'got']) && text(part.id, 512)
+      && isGot(part.got))
     && value.parts.length > 0
     && new Set(value.parts.map(part => part.id)).size === value.parts.length;
 }

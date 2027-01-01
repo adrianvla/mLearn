@@ -46,7 +46,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             stands_for: Default::default(),
             solution_gives_away: abilities.map(link).into(),
             attribution: "Original fixture".into(),
-            limitations: "Retrospective recall only".into(),
+            limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
         }),
     };
     let mode = ReviewMode::ItemPractice {

@@ -164,7 +164,7 @@ pub(super) fn read_archive<'a>(
             return Err(Error::Unsupported("archive symlink"));
         }
         if file.encrypted() {
-            return Err(Error::Unsupported("encrypted ZIP entry"));
+            return Err(Error::Locked);
         }
         if index == 0
             && (path != "mimetype" || file.compression() != zip::CompressionMethod::Stored)

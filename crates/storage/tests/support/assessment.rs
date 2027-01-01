@@ -87,9 +87,7 @@ pub fn catalog(store: &mut ProfileStore) {
                 group("two", level("2")),
                 group(
                     "unsupplied",
-                    OutcomeMember::Unsupplied {
-                        reason: "No items".into(),
-                    },
+                    OutcomeMember::Unsupplied,
                 ),
                 group("missing", level("9")),
             ],
@@ -115,7 +113,6 @@ pub fn catalog(store: &mut ProfileStore) {
                     ..check("choice", "one", None, None)
                 },
             ],
-            limitations: "Fixture limitations".into(),
         }]),
     };
     store
@@ -226,7 +223,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     stands_for: Default::default(),
                     solution_gives_away: vec![tested],
                     attribution: "Original storage fixture".into(),
-                    limitations: "Retrospective recall only".into(),
+                    limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
                 }),
             }
         })

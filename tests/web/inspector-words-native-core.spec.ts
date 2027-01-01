@@ -349,6 +349,14 @@ test('what Inspect opens is in view at once, also from the end of the senses, an
   }
 });
 
+for (const width of [390, 1280])
+  test(`a text in another language is told as that, at ${width}px @inspector @reader`, async ({ page, nativeCore }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await installPackage(page, 'English');
+    await read(page, nativeCore, info, english, '日本語の字幕です。\n');
+    await expect(page.getByRole('alert')).toHaveText('This text isn’t in the language you chose (English). Choose another text, or the language it is in.');
+  });
+
 test('a word whose language could not be read says so, and Retry brings Known back @inspector @reader', async ({ page, nativeCore }, info) => {
   await installPackage(page, 'English');
   const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');

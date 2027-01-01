@@ -463,7 +463,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],
                   task: { responseSpec: { kind: 'self_report' },
-                    attribution: 'Fixture package', limitations: 'Recall only' },
+                    attribution: 'Fixture package', limit: 'dictionary_facts' },
                   conditions: { revealed: false, timesShown: 1, scaffolds: ['source'], delivery: 'not_required' },
                 } };
               if (losePracticeReceipt) {

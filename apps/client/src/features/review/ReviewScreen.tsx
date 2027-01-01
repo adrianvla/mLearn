@@ -3,9 +3,9 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { failedAs, failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { text } from '@mlearn/texts';
+import { text, type Phrase } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -711,7 +711,7 @@ function ReviewWorkspace({ client, media, speech }: {
                 onPress={() => setTaskDetails(value => !value)} />
               {taskDetails ? <>
                 <Text variant="caption" muted>{encounter.task.attribution}</Text>
-                {encounter.task.limitations ? <Text variant="caption" muted>{encounter.task.limitations}</Text> : null}
+                <Text variant="caption" muted>{questionLimit[encounter.task.limit]}</Text>
               </> : null}
             </Stack> : null}
             {encounter.source ? <Button label="Return to source" variant="quiet" disabled={blocked || !!audioPlaying}
@@ -738,6 +738,10 @@ function ReviewWorkspace({ client, media, speech }: {
     </View>
   </AppShell>;
 }
+/** What an answer to this kind of question does not show. */
+const questionLimit: Readonly<Record<QuestionLimit, Phrase>> = {
+  dictionary_facts: text('question.dictionaryFacts'), few_options: text('question.fewOptions'), one_example: text('question.oneExample'),
+};
 // A checked pick is graded by the package validator, never by the learner.
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
   return encounter.parts.map(({ id }) => {
