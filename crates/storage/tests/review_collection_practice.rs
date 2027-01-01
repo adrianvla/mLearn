@@ -694,7 +694,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let plan: Vec<_> = items.iter().flat_map(admissions).collect();
     // When the existing Review owner admits, rates, pauses and reopens that finite queue.
     let committed = store.review_start(&start, &plan, 100).unwrap();
-    assert!(!committed.session.mode.is_scheduled());
+    assert!(!committed.session.mode.is_chosen());
     assert_eq!(committed.session.total, Some(2));
     assert!(
         committed

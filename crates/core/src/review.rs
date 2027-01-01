@@ -318,7 +318,7 @@ pub enum ReviewMode {
 
 impl ReviewMode {
     #[must_use]
-    pub const fn is_scheduled(&self) -> bool {
+    pub const fn is_chosen(&self) -> bool {
         match self {
             Self::Continuous { .. } | Self::Finite { .. } => true,
             Self::Practice { .. }

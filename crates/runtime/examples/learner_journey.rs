@@ -149,7 +149,7 @@ fn answer(
         session_id: ReviewSessionId(format!("{device}-session-{at}")),
         mode,
     };
-    let is_chosen = start.mode.is_scheduled();
+    let is_chosen = start.mode.is_chosen();
     let mut current = review::begin(store, start, items, at);
     for index in 0..items.len() as i64 {
         let t = at + index * 30;

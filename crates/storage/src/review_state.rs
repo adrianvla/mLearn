@@ -58,7 +58,7 @@ pub(crate) fn apply(
         ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
         ReviewCommand::Next { .. } => next(db, writing.names, session, writing.now),
         ReviewCommand::Stop { .. } => {
-            let is_review = session.mode.is_scheduled();
+            let is_review = session.mode.is_chosen();
             if !assessment
                 && !is_review
                 && !matches!(session.mode, ReviewMode::CollectionPractice { .. })
