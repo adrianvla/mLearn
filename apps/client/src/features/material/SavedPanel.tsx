@@ -12,12 +12,12 @@ import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { meaningLine } from '../linguistic';
 
-/** One place that holds a card of a word: mLearn itself, or a connected store. */
-export type SavedCard = { readonly materialId: string; readonly storage: ExternalStorageRef | null };
-export const sameCard = (a: SavedCard | null, b: SavedCard) => a !== null
+/** One place where a word is saved: mLearn itself, or a connected store. */
+export type SavedPlace = { readonly materialId: string; readonly storage: ExternalStorageRef | null };
+export const samePlace = (a: SavedPlace | null, b: SavedPlace) => a !== null
   && a.materialId === b.materialId && a.storage?.providerId === b.storage?.providerId;
 
-/** What a connected store said about the card when it was last reviewed there. mLearn itself plans no dates. */
+/** What a connected store said about its card when it was last reviewed there. mLearn itself plans no dates. */
 function scheduling(last: ImportedReview | undefined): Fact[] {
   return last ? [
     { label: text('card.lastReview'), value: text('time.date', { at: last.answeredAtMs }) },
@@ -25,9 +25,9 @@ function scheduling(last: ImportedReview | undefined): Fact[] {
   ] : [];
 }
 
-export function CardPanel({ client, card, disabled, onOpen }: {
+export function SavedPanel({ client, place, disabled, onOpen }: {
   readonly client: RuntimeClient;
-  readonly card: SavedCard;
+  readonly place: SavedPlace;
   readonly disabled: boolean;
   readonly onOpen: (materialId: string) => void;
 }) {
@@ -37,13 +37,13 @@ export function CardPanel({ client, card, disabled, onOpen }: {
   useEffect(() => {
     let active = true;
     setShown(null); setError(null);
-    Promise.all([client.material(card.materialId), card.storage ? client.materialOrigins(card.materialId) : []]).then(([material, origins]) => {
-      const last = origins.find(origin => origin.format === card.storage?.providerId)?.reviews[0];
+    Promise.all([client.material(place.materialId), place.storage ? client.materialOrigins(place.materialId) : []]).then(([material, origins]) => {
+      const last = origins.find(origin => origin.format === place.storage?.providerId)?.reviews[0];
       if (active) setShown({ content: material.content, facts: material.excluded ? [] : scheduling(last) });
     }, (cause: unknown) => { if (active) setError(failure(cause, text('card.lost'))); });
     return () => { active = false; };
-  }, [client, card, reload]);
-  return <View style={styles.panel} testID="inspector-card">
+  }, [client, place, reload]);
+  return <View style={styles.panel} testID="inspector-saved">
     {error ? <FailureNotice message={error.message} detail={error.detail}>
       <Button label={text('action.retry')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
     </FailureNotice> : null}
@@ -53,10 +53,10 @@ export function CardPanel({ client, card, disabled, onOpen }: {
         ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: text('card.reading'), value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
         ...shown.content.meaning ? [{ label: text('knowledge.meaning'), value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
       ]} /></View>
-      {card.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="secondary"
-        disabled={disabled} onPress={() => onOpen(card.materialId)} />}</View>
-      {card.storage && shown.facts.length ? <View style={styles.scheduling}>
-        <Text muted variant="detail">{text('card.scheduleOf', { place: card.storage.label })}</Text>
+      {place.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="secondary"
+        disabled={disabled} onPress={() => onOpen(place.materialId)} />}</View>
+      {place.storage && shown.facts.length ? <View style={styles.scheduling}>
+        <Text muted variant="detail">{text('card.scheduleOf', { place: place.storage.label })}</Text>
         <Facts facts={shown.facts} />
       </View> : null}
     </> : null}

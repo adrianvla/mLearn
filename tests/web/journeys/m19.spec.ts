@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage } from './fixture';
-import { openSavedCard } from '../inspector-knowledge';
+import { openSaved } from '../inspector-knowledge';
 
 test('M19 a denied region admits no source; copied text can be inspected, saved and revisited @m19 @reader @inspector @material', async ({ page, nativeCore }, info) => {
   test.setTimeout(180_000);
@@ -53,7 +53,7 @@ test('M19 a denied region admits no source; copied text can be inspected, saved 
         locator: expect.objectContaining({ kind: 'document', selectionStart: 9, selectionEnd: 17 }),
       }),
     ]);
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await page.getByRole('dialog').getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${new URL(originalUrl).searchParams.get('id')}`));
     await expect(word).toBeVisible();

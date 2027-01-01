@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSaved, fromList } from './inspector-knowledge';
 import { openReaderControl } from './reader-controls';
 import { colouringAbility, mainLink, named } from './words';
 
@@ -247,7 +247,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Save ${target.summary.title}`, exact: true }).click();
-    await openSavedCard(inspector);
+    await openSaved(inspector);
 
     // Then: the original Material editor owns the saved entry; its actual
     // receipt has no invented source, and the native claim survives restart.
@@ -301,7 +301,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         return request.type === 'collection' && request.query.list === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
-        materialReentry, openSavedCard(inspector),
+        materialReentry, openSaved(inspector),
       ]);
       await materialReentryReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Material', exact: true, includeHidden: true })).toBeAttached();
@@ -436,7 +436,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const request = JSON.parse(payload.args.request);
         return request.type === 'collection' && request.query.list === 'material';
       });
-      const [sourceReceipt] = await Promise.all([entered, openSavedCard(inspector)]);
+      const [sourceReceipt] = await Promise.all([entered, openSaved(inspector)]);
       await sourceReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');

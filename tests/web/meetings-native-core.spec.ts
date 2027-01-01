@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
-import { closeInspector, openSavedCard } from './inspector-knowledge';
+import { closeInspector, openSaved } from './inspector-knowledge';
 import { openNativeConversation } from './messenger-native-fixture';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
@@ -177,7 +177,7 @@ test('a word that Watch opens again for a saved card was looked up again @watch 
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Save cat', exact: true }).click();
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect.poll(() => lookedUp(nativeCore.profile)).toEqual(['watch']);
     await page.getByRole('button', { name: 'Return to source', exact: true }).click();

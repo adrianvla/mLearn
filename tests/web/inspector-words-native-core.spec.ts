@@ -236,7 +236,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     const footer = page.getByTestId('inspector-footer');
     const card = footer.getByRole('button', { name: 'mLearn', exact: true });
     const stored = footer.getByRole('button', { name: 'Anki', exact: true });
-    const panel = inspector.getByTestId('inspector-card');
+    const panel = inspector.getByTestId('inspector-saved');
     const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
     await text.getByRole('button', { name: /^bridge: / }).click();
     await footer.getByRole('button', { name: 'Save bridge', exact: true }).click();

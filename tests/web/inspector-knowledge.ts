@@ -44,8 +44,8 @@ export async function openKnowledge(scope: Page | Locator): Promise<Locator> {
   return more;
 }
 
-/** Opens the Material of an inspected word that has a card: the pill shows the card, the card leads to the Material. */
-export async function openSavedCard(inspector: Locator) {
+/** Opens the Material of an inspected word that is saved: the pill shows what is saved, and that leads to the Material. */
+export async function openSaved(inspector: Locator) {
   await inspector.getByRole('button', { name: 'mLearn', exact: true }).click();
   await inspector.getByRole('button', { name: /^Open saved / }).click();
 }

@@ -12,7 +12,7 @@ import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { LanguageScope, LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
 import { around, reads, type Help } from '../meeting';
-import { sameCard, type SavedCard } from './CardPanel';
+import { samePlace, type SavedPlace } from './SavedPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { surface } from '@mlearn/ui/surface';
@@ -42,22 +42,22 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return ids.length > 1 && (!context || repeated) ? text('choice.numbered', { choice, number: index + 1 }) : choice;
 }
 
-const cardName = ({ storage }: SavedCard) => storage?.label ?? 'mLearn';
+const placeName = ({ storage }: SavedPlace) => storage?.label ?? 'mLearn';
 
-/** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
- * one, and otherwise as Material. */
-function CardPill({ card, size, disabled, shown, name, onPress }: {
-  readonly card: SavedCard;
+/** A place where the word is saved, under its own name. It shows what is saved there: beside it where the caller
+ * can, and otherwise as Material. */
+function SavedPill({ place, size, disabled, shown, name, onPress }: {
+  readonly place: SavedPlace;
   readonly size: 'default' | 'compact';
   readonly disabled: boolean;
   readonly shown?: boolean;
   readonly name?: Said;
-  readonly onPress: (card: SavedCard, opener: View | null) => void;
+  readonly onPress: (place: SavedPlace, opener: View | null) => void;
 }) {
   const pill = useRef<View>(null);
-  return <Button ref={pill} label={cardName(card)} accessibilityLabel={name}
-    icon={card.storage ? 'cards' : 'mlearn'} variant="pill" size={size} disabled={disabled}
-    accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(card, pill.current)} />;
+  return <Button ref={pill} label={placeName(place)} accessibilityLabel={name}
+    icon={place.storage ? 'cards' : 'mlearn'} variant="pill" size={size} disabled={disabled}
+    accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(place, pill.current)} />;
 }
 
 /** The footer's Save action while it cannot run: it keeps its place and says why on hover or touch. */
@@ -68,7 +68,7 @@ export function UnavailableSave({ reason }: { readonly reason: Said }) {
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
-export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, onInspect, onLocate, presentation = 'tiles', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = text('capture.saveAll') }: {
+export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, onInspect, onLocate, presentation = 'tiles', header, disabled = false, renderMenu, leading, shownPlace, onShowPlace, captureAllLabel = text('capture.saveAll') }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
   readonly onOpenMaterial?: (id: string) => void;
@@ -81,9 +81,9 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   readonly renderMenu?: (actions: ComponentProps<typeof Menu>['actions']) => ReactNode;
   /** Actions the caller owns, shown ahead of the capture action in the `actions` presentation. */
   readonly leading?: ReactNode;
-  /** The card the caller shows beside the actions, and how a pill asks for one. */
-  readonly shownCard?: SavedCard | null;
-  readonly onShowCard?: (card: SavedCard, opener: View | null) => void;
+  /** The place the caller shows beside the actions, and how a pill asks for one. */
+  readonly shownPlace?: SavedPlace | null;
+  readonly onShowPlace?: (place: SavedPlace, opener: View | null) => void;
   readonly captureAllLabel?: Said;
 }) {
   const { width } = useWindowDimensions();
@@ -236,22 +236,22 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       const status = available(candidate);
       const savedId = result?.state === 'saved' ? result.materialId : status?.state === 'existing' ? status.materialId : null;
       const known = eligibility(candidate);
-      const places: readonly SavedCard[] = savedId === null ? [] : [{ materialId: savedId, storage: null },
+      const places: readonly SavedPlace[] = savedId === null ? [] : [{ materialId: savedId, storage: null },
         ...(known?.externalStorage ?? []).map(storage => ({ materialId: savedId, storage }))];
-      // A narrow footer has one row: one card keeps its pill, and the others go into the menu.
+      // A narrow footer has one row: one place keeps its pill, and the others go into the menu.
       const inMenu = actions && width < 720 ? places.slice(0, -1) : [];
       const excluded = status?.state === 'excluded' || status?.state === 'existing' && status.excluded;
       const menuActions: ComponentProps<typeof Menu>['actions'] = [
         ...inMenu.map(place => ({
-          id: `card-${place.storage?.providerId ?? 'mlearn'}`, label: cardName(place), disabled,
-          current: sameCard(shownCard ?? null, place),
-          onPress: () => onShowCard ? onShowCard(place, null) : onOpenMaterial?.(place.materialId),
+          id: `card-${place.storage?.providerId ?? 'mlearn'}`, label: placeName(place), disabled,
+          current: samePlace(shownPlace ?? null, place),
+          onPress: () => onShowPlace ? onShowPlace(place, null) : onOpenMaterial?.(place.materialId),
         })),
         ...(status?.state === 'existing' && result?.state !== 'saved' ? [{
           id: 'open-saved-material', label: text('material.openSaved', { word: candidate.content.phrase }),
           disabled: disabled || pending, onPress: () => onOpenMaterial?.(status.materialId),
         }] : []),
-        // A further context for a saved word: its card already has a pill.
+        // A further context for a saved word: its place already has a pill.
         ...(actions && !item && status?.state === 'existing' && !excluded ? [{
           id: 'recapture', label: text('capture.again'), disabled: disabled || pending, onPress: () => void begin([candidate]),
         }] : []),
@@ -291,11 +291,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label={text('material.save')}
             accessibilityLabel={text('material.saveWord', { word: candidate.content.phrase })} variant="pill" tone="info" icon="plusCircle"
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
-          {/* A saved word shows where its cards are, in place of the action that would make one. */}
-          {places.slice(inMenu.length).map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} disabled={disabled}
-            shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
-            name={onShowCard || place.storage ? undefined : text('material.openSaved', { word: candidate.content.phrase })}
-            onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
+          {/* A saved word shows where it is saved, instead of the action that would save it. */}
+          {places.slice(inMenu.length).map(place => <SavedPill key={place.storage?.providerId ?? ''} place={place} size={actionSize} disabled={disabled}
+            shown={onShowPlace ? samePlace(shownPlace ?? null, place) : undefined}
+            name={onShowPlace || place.storage ? undefined : text('material.openSaved', { word: candidate.content.phrase })}
+            onPress={onShowPlace ?? (saved => onOpenMaterial?.(saved.materialId))} />)}
           {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={text('capture.again')}
             accessibilityLabel={text('capture.thisContext', { word: candidate.content.phrase })}
             icon="plusCircle" tone="info" size={actionSize} variant="pill" disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
