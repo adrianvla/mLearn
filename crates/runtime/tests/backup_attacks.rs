@@ -322,7 +322,7 @@ fn inspected(name: &str, media: &[(&str, Vec<u8>, CompressionMethod)]) -> Value 
         "the whole deck is refused: {answer}"
     );
     let source = &answer["result"]["preview"]["source"];
-    app.send(json!({"type": "exchange", "command": {"action": "anki_layouts", "source": source}}))
+    app.send(json!({"type": "exchange", "command": {"action": "imported_sets", "source": source}}))
 }
 
 /// Thirty seconds of silence compress far better than the archive limit allows.
@@ -333,7 +333,7 @@ fn r07_a_silent_recording_does_not_cost_the_deck() {
         &[("silence.wav", wav(3_000_000), CompressionMethod::Deflated)],
     );
     assert_eq!(
-        answer["result"]["layouts"]["layouts"][0]["notes"], 2,
+        answer["result"]["sets"]["sets"][0]["rows"], 2,
         "{answer}"
     );
 }
@@ -349,7 +349,7 @@ fn r08_one_recording_over_the_size_limit_does_not_cost_the_deck() {
         )],
     );
     assert_eq!(
-        answer["result"]["layouts"]["layouts"][0]["notes"], 2,
+        answer["result"]["sets"]["sets"][0]["rows"], 2,
         "{answer}"
     );
 }
