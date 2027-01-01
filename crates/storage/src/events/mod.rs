@@ -4,7 +4,7 @@ mod answers;
 mod evidence;
 mod kept;
 mod views;
-pub(crate) use answers::given;
+pub(crate) use answers::{given, is_easy};
 pub(crate) use views::{
     abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
 };

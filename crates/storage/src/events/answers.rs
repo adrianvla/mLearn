@@ -5,8 +5,8 @@ use crate::{ProfileStore, StorageError};
 use mlearn_core::{
     ChanceBasis, LastAnswer,
     history::{
-        Answer, Event, EventId, Finding, Got, Judge, KnowledgeState, LinkEnd, Origin, Record,
-        Settled, Statement, Way, settled,
+        Answer, Event, EventId, Finding, Got, Judge, KnowledgeState, LinkEnd, Origin, PartNow,
+        Record, Settled, Statement, Way, settled,
     },
 };
 use rusqlite::{Connection, params};
@@ -102,27 +102,29 @@ impl ProfileStore {
     }
 }
 
+/// Whether the learner called a right answer easy. Only the grade that was sent says so.
+pub(crate) fn is_easy(part: &PartNow) -> bool {
+    let easy = part.raw.as_ref().and_then(|raw| raw["easy"].as_bool());
+    part.got == Got::Right && easy == Some(true)
+}
+
 /// The weakest part decides: 0 missed, 1 nearly, 2 right, 3 right and easy.
 fn quality(settled: &Settled) -> Option<u8> {
-    let rank = |part: &mlearn_core::history::PartNow| match part.got {
+    let rank = |part: &PartNow| match part.got {
         Got::Wrong => Some(0),
         Got::Shaky | Got::Part => Some(1),
-        Got::Right => {
-            let easy = part.raw.as_ref().and_then(|raw| raw["easy"].as_bool());
-            Some(if easy == Some(true) { 3 } else { 2 })
-        }
+        Got::Right => Some(if is_easy(part) { 3 } else { 2 }),
         Got::Skip | Got::Unjudged => None,
     };
     settled.parts.iter().filter_map(rank).min()
 }
 
-/// What each part of an answer counts as now, and what was sent for it. Nothing for an answer
-/// that was taken back.
+/// The parts of an answer as they count now. None for an answer that was taken back.
 pub(crate) fn given(
     db: &Connection,
     names: &Names,
     id: &EventId,
-) -> Result<Vec<(Got, Option<serde_json::Value>)>, StorageError> {
+) -> Result<Vec<PartNow>, StorageError> {
     let Some(event) = read(db, id)? else {
         return Ok(Vec::new());
     };
@@ -131,8 +133,8 @@ pub(crate) fn given(
         id: id.clone(),
         event,
     });
-    let parts = settled(id, &names.links, &records).map_or_else(Vec::new, |settled| settled.parts);
-    Ok(parts.into_iter().map(|part| (part.got, part.raw)).collect())
+    let settled = settled(id, &names.links, &records);
+    Ok(settled.map_or_else(Vec::new, |settled| settled.parts))
 }
 
 fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageError> {

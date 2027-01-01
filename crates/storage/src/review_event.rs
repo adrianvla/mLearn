@@ -6,7 +6,7 @@ use crate::{
 };
 use mlearn_core::history::{
     Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
-    LinkUse, Meeting, Need, Origin, Part, Pick, Releases, Response, Said, Say, Scaffold,
+    LinkUse, Meeting, Need, Origin, Part, PartNow, Pick, Releases, Response, Said, Say, Scaffold,
     ScaffoldKind, Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
 };
 use mlearn_core::*;
@@ -48,19 +48,27 @@ pub(crate) fn shown(
     mut session: ReviewSession,
 ) -> Result<ReviewSession, StorageError> {
     if let Some(encounter) = session.encounter.as_mut().filter(|shown| shown.correction) {
-        let parts = events::given(db, names, &answer_id(db, &encounter.id)?)?;
-        let grade = |(got, raw): (Got, Option<serde_json::Value>)| {
-            let mut grade: ReviewGrade = serde_json::from_value(raw?).ok()?;
-            grade.quality = match got {
-                Got::Right => Some(AttemptQuality::Fluent),
-                Got::Shaky | Got::Part => Some(AttemptQuality::Struggled),
-                Got::Wrong => Some(AttemptQuality::Missed),
-                Got::Skip | Got::Unjudged => None,
+        // The event says itself what counts. The grade that was sent may be one of a newer version.
+        let given = events::given(db, names, &answer_id(db, &encounter.id)?)?;
+        let grade = |part: &PartNow| {
+            let Need::Link(tested) = &part.need else {
+                return None;
             };
-            grade.easy &= got == Got::Right;
-            Some(grade)
+            let mut asked = encounter.parts.iter();
+            let asked = asked.find(|asked| names.links.is_same(&asked.link, &tested.of))?;
+            Some(ReviewGrade {
+                part_id: asked.id.clone(),
+                quality: match part.got {
+                    Got::Right => Some(AttemptQuality::Fluent),
+                    Got::Shaky | Got::Part => Some(AttemptQuality::Struggled),
+                    Got::Wrong => Some(AttemptQuality::Missed),
+                    Got::Skip | Got::Unjudged => None,
+                },
+                way: part.way.unwrap_or(Way::Remembered),
+                easy: events::is_easy(part),
+            })
         };
-        encounter.kept = Some(parts.into_iter().filter_map(grade).collect());
+        encounter.kept = Some(given.iter().filter_map(grade).collect());
     }
     Ok(session)
 }
