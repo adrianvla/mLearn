@@ -8,7 +8,7 @@ use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
 
 pub(crate) fn candidates(
     db: &Connection,
-    query: &CalibrationQuery,
+    query: &WordSyncQuery,
 ) -> Result<Vec<TargetPracticeItem>, StorageError> {
     bounded(&query.package_id, 512)?;
     bounded(&query.capability, 512)?;
@@ -32,12 +32,12 @@ pub(crate) fn candidates(
     }
     let description: CollectionDescription = serde_json::from_str(&description)?;
     if !description
-        .calibration_capabilities
+        .word_sync_capabilities
         .as_ref()
         .is_some_and(|capabilities| capabilities.contains(&query.capability))
     {
         return Err(StorageError::Invalid(
-            "Calibration capability is unavailable".into(),
+            "Word Sync capability is unavailable".into(),
         ));
     }
     let mut compiled = compile_collection(
@@ -82,7 +82,7 @@ pub(crate) fn candidates(
 
 pub(crate) fn validate(
     db: &Connection,
-    query: &CalibrationQuery,
+    query: &WordSyncQuery,
     items: &[TargetPracticeItem],
 ) -> Result<(), StorageError> {
     if items.is_empty() || items != candidates(db, query)? {
@@ -95,7 +95,7 @@ pub(crate) fn validate(
 
 pub(crate) fn admit(
     db: &Connection,
-    query: &CalibrationQuery,
+    query: &WordSyncQuery,
     items: &[TargetPracticeItem],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
@@ -104,9 +104,9 @@ pub(crate) fn admit(
 }
 
 impl ProfileStore {
-    pub fn calibration_candidates(
+    pub fn word_sync_candidates(
         &self,
-        query: &CalibrationQuery,
+        query: &WordSyncQuery,
     ) -> Result<Vec<TargetPracticeItem>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let items = candidates(&tx, query)?;
@@ -114,9 +114,9 @@ impl ProfileStore {
         Ok(items)
     }
 
-    pub fn validate_calibration(
+    pub fn validate_word_sync(
         &self,
-        query: &CalibrationQuery,
+        query: &WordSyncQuery,
         items: &[TargetPracticeItem],
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;

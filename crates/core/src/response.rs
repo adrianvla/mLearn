@@ -239,7 +239,7 @@ pub enum Response {
     SourcePractice {
         items: Vec<crate::TargetPracticeItem>,
     },
-    Calibration {
+    WordSync {
         items: Vec<crate::TargetPracticeItem>,
     },
     Managed {

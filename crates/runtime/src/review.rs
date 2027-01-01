@@ -141,9 +141,9 @@ impl Runtime {
                         .review_collection_first(selection_id, capabilities)
                         .map_err(storage_failure)?;
                 }
-                ReviewMode::Calibration { query, items } => {
+                ReviewMode::WordSync { query, items } => {
                     self.store
-                        .validate_calibration(query, items)
+                        .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
                     self.validate_target_practice(items, &[])?;
                 }
@@ -200,7 +200,7 @@ impl Runtime {
                     }
                     ReviewMode::Practice { .. }
                     | ReviewMode::TargetPractice { .. }
-                    | ReviewMode::Calibration { .. }
+                    | ReviewMode::WordSync { .. }
                     | ReviewMode::Assessment { .. }
                     | ReviewMode::AuthoredPractice { .. } => {
                         let commit = self
@@ -318,9 +318,9 @@ impl Runtime {
                         .review_collection_first(selection_id, capabilities)
                         .map_err(storage_failure)?;
                 }
-                ReviewMode::Calibration { query, items } => {
+                ReviewMode::WordSync { query, items } => {
                     self.store
-                        .validate_calibration(query, items)
+                        .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
                     self.validate_target_practice(items, &[])?;
                 }
@@ -477,9 +477,9 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::Calibration { query, items } => {
+                ReviewMode::WordSync { query, items } => {
                     store
-                        .validate_calibration(query, items)
+                        .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
                     let mut questions = self.run_target_practice(&store, items, &[], &[])?;
                     // It measures what the learner knows, so nothing is asked again after its

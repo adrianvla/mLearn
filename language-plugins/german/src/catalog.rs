@@ -38,7 +38,7 @@ pub fn description(texts: &Texts) -> Result<CollectionDescription, String> {
         label(kind_id(kind), name, source)
     });
     Ok(CollectionDescription {
-        calibration_capabilities: Some(["meaning", "spelling"].map(links::ability_id).into()),
+        word_sync_capabilities: Some(["meaning", "spelling"].map(links::ability_id).into()),
         capabilities: links::abilities(texts)?
             .into_iter()
             .map(|ability| Capability {

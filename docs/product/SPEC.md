@@ -97,7 +97,7 @@ A new HMM or other learner predictor must define its measurement assumptions sep
 
 An environment is the current context and resources for learning: Reader, Watch, review, a conversation/Room/Thread, available audio/input, source material, current task and practical interruption constraints. It supplies opportunities and conditions; it is not another knowledge store.
 
-A probe is a measurement/task contract, not a flashcard template. It declares its targets, cue, required response, supplied information, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, calibration and assessment can reuse the same interaction components while producing different evidence.
+A probe is a measurement/task contract, not a flashcard template. It declares its targets, cue, required response, supplied information, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
 
 Generate useful candidate probes automatically from installed package capabilities, available material and learner state. Do not make users design Anki-style templates to obtain basic listening or reading coverage. Expert custom probes remain possible through supported authoring/extension contracts; they cannot bypass evidence conditions.
 
@@ -121,7 +121,7 @@ Evaluate requirements under their actual conditions and deadline. Where supporte
 
 Home offers useful continuation and relevant work with a clear destination. Plan organizes selected scope and progress; it does not contain a competing learning runtime. Users can inspect the entire scope and deliberately practise part of it. Avoid mandatory goal-name/status forms, generic readiness percentages and model-tuning controls in ordinary use.
 
-Calibration estimates unknown state; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
+Word Sync estimates unknown state; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
 
 ## P07. Encounters, Review, practice and correction
 

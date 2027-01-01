@@ -5,7 +5,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 ## Building a package
 
 - Write the package in Rust against `crates/language-sdk` and build for `wasm32-unknown-unknown`. `language-plugins/hello` is the minimal example; `language-plugins/english` and `language-plugins/japanese` are complete analyzers.
-- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `2`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value.
+- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `3`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value.
 - Messages are JSON and at most `MAX_MESSAGE_BYTES` (256 KiB). The guest has no filesystem, network, clock or database access; it reads only its declared data through `read_asset`, `read_resource`, `resource_get` and `resource_keys`.
 
 ## Manifest (`plugin.json` plus catalog artifacts)
@@ -17,7 +17,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 | `writing` | The writing of its texts and of `displayName`, as a language tag of at most 35 bytes in its usual capitals (`ja`, `zh-Hant`). The app draws them in the letter shapes of that writing and saves in which shapes a text was shown. `describe` must name the same one. A package without written texts names none in either place. |
 | `letters` | 1–64 sample letters of that writing, no spaces. Required with `writing`, refused without it. Desktop systems count as having a font only if it has all of them, so choose letters that fonts of related languages lack or draw differently. |
 | `version` | 1–128 chars. Learners see the part before `-`/`+`; build metadata after it is not shown. |
-| `abiVersion` | Must be `2`. |
+| `abiVersion` | Must be `3`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
 | `assets` | At most 32 artifacts, each `{path, sha256, byteLength}`; checked on download and on every load. |
 | `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) or `key-value-sqlite-v1` (read-only key/value index). |

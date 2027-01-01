@@ -179,7 +179,7 @@ pub fn begin(
     items: &[ReviewAdmission],
     now: i64,
 ) -> ReviewSession {
-    let commit = if start.mode.is_scheduled() {
+    let commit = if start.mode.is_chosen() {
         store.review_choose(&ReviewCommand::Start { start }, &chosen(items.first()), now)
     } else {
         store.review_start(&start, items, now)

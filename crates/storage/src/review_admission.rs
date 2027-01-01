@@ -145,7 +145,7 @@ pub(crate) fn next(
             "Finish the admitted encounter before advancing".into(),
         ));
     }
-    if session.mode.is_scheduled() {
+    if session.mode.is_chosen() {
         return Err(StorageError::Invalid(
             "Review asks what was chosen for it".into(),
         ));
@@ -210,7 +210,7 @@ pub(crate) fn admit(
                 ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
                 | ReviewMode::Practice { .. }
-                | ReviewMode::Calibration { .. }
+                | ReviewMode::WordSync { .. }
                 | ReviewMode::Assessment { .. } => vec![],
             },
             delivery: if value.probe.required_media.is_some() {
@@ -242,7 +242,7 @@ pub(crate) fn admit(
         if is_helped {
             conditions.scaffolds.push(ScaffoldKind::SolutionBefore);
         }
-        let is_own_card = session.mode.is_scheduled() && value.subject.material().is_some();
+        let is_own_card = session.mode.is_chosen() && value.subject.material().is_some();
         let shown_task = value.task.as_ref().filter(|task| {
             !is_own_card || !matches!(task.response_spec, mlearn_core::ResponseSpec::SelfReport)
         });
@@ -309,7 +309,7 @@ pub(crate) fn admit(
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
-            | ReviewMode::Calibration { .. }
+            | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => ReviewSessionState::Complete,
         };
@@ -321,7 +321,7 @@ pub(crate) fn admit(
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
-            | ReviewMode::Calibration { .. }
+            | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => None,
         };

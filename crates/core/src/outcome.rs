@@ -199,7 +199,7 @@ mod tests {
     fn catalog() -> CollectionDescription {
         CollectionDescription {
             capabilities: vec![Capability { id: "p:read".into(), label: "Reading".into() }],
-            calibration_capabilities: None,
+            word_sync_capabilities: None,
             kinds: vec![],
             scopes: vec![],
             levels: vec![],

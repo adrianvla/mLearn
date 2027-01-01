@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { CalibrationQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourcePracticeTarget, TargetPracticeItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourcePracticeTarget, TargetPracticeItem } from '@mlearn/contracts';
 import { createReviewClient, type ReviewAction } from '../src/reviewClient';
 import { createRuntimeClient } from '../src/client';
 import { RuntimeError } from '../src/errors';
@@ -50,11 +50,11 @@ const captureReceipt = JSON.stringify({ type: 'review', commit: {
   session: { ...typedSession, revision: 2, encounter: capturedEncounter },
 } });
 
-const calibrationQuery: CalibrationQuery = {
+const wordSyncQuery: WordSyncQuery = {
   packageId: 'package', capability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
-const calibrationItems: TargetPracticeItem[] = ['target', 'second'].map(targetId => ({
+const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(targetId => ({
   packageId: 'package', packageRevision: 'revision', targetId,
   capabilities: ['package:meaning'], source: null,
 }));
@@ -98,53 +98,53 @@ test('authored preview binds saved revisions and admits only assisted self-repor
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
 });
 
-test('calibration preparation freezes its query and rejects broadened native membership', { timeout: 5000 }, async () => {
+test('Word Sync preparation freezes its query and rejects broadened native membership', { timeout: 5000 }, async () => {
   // Given a requested scope held at its real client/transport boundary.
   const entered = gate<void>(), released = gate<void>();
   let requested: Request | null = null;
-  let response: unknown = { type: 'calibration', items: calibrationItems };
+  let response: unknown = { type: 'word_sync', items: wordSyncItems };
   const client = createReviewClient(async request => {
     requested = structuredClone(request); entered.release(); await released.promise;
     return response;
   }, () => { throw new Error('Preparation must not allocate a durable command.'); });
-  const query = structuredClone(calibrationQuery);
-  const pending = client.calibrationCandidates(query);
+  const query = structuredClone(wordSyncQuery);
+  const pending = client.wordSyncCandidates(query);
   // When caller input changes while the bounded read is in flight.
   await entered.promise;
   query.limit = 1; query.filter = { kind: 'all', filters: [] };
   released.release();
-  assert.deepEqual(await pending, calibrationItems);
+  assert.deepEqual(await pending, wordSyncItems);
   // Then the original scope is retained, and widened results cannot become a Start.
-  assert.deepEqual(requested, { type: 'prepare_calibration', query: calibrationQuery });
+  assert.deepEqual(requested, { type: 'prepare_word_sync', query: wordSyncQuery });
   for (const items of [
-    [{ ...calibrationItems[0], packageId: 'foreign' }],
-    [{ ...calibrationItems[0], capabilities: ['package:reading'] }],
-    [calibrationItems[0], { ...calibrationItems[1], packageRevision: 'changed' }],
-    [calibrationItems[0], calibrationItems[0]],
-    [...calibrationItems, { ...calibrationItems[0], targetId: 'third' }],
-    [{ ...calibrationItems[0], source: {
+    [{ ...wordSyncItems[0], packageId: 'foreign' }],
+    [{ ...wordSyncItems[0], capabilities: ['package:reading'] }],
+    [wordSyncItems[0], { ...wordSyncItems[1], packageRevision: 'changed' }],
+    [wordSyncItems[0], wordSyncItems[0]],
+    [...wordSyncItems, { ...wordSyncItems[0], targetId: 'third' }],
+    [{ ...wordSyncItems[0], source: {
       sourceId: 'source', contentRevision: 'media', packageId: 'package', packageVersion: '1',
       text: 'cue', locator: { kind: 'video', subtitleRevision: 'subtitles', cueIndex: 0,
         selectionStart: 0, selectionEnd: 3, positionMs: 0, subtitleOffsetMs: 0, playbackRate: 1 },
     } }],
   ]) {
-    response = { type: 'calibration', items };
-    await assert.rejects(client.calibrationCandidates(calibrationQuery), protocol);
+    response = { type: 'word_sync', items };
+    await assert.rejects(client.wordSyncCandidates(wordSyncQuery), protocol);
   }
-  response = { type: 'calibration', items: [] };
-  assert.deepEqual(await client.calibrationCandidates(calibrationQuery), []);
+  response = { type: 'word_sync', items: [] };
+  assert.deepEqual(await client.wordSyncCandidates(wordSyncQuery), []);
 });
 
-test('calibration keeps canonical session scope without discarding legitimate help', () => {
-  // Given one native canonical question in a frozen, finite calibration.
+test('Word Sync keeps canonical session scope without discarding legitimate help', () => {
+  // Given one native canonical question in a frozen, finite Word Sync.
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, targetId: 'target', task: typedEncounter.task };
   const projection = { ...session, total: 2, encounter: current,
-    mode: { kind: 'calibration', query: calibrationQuery, items: calibrationItems } };
+    mode: { kind: 'word_sync', query: wordSyncQuery, items: wordSyncItems } };
   // When the shared Review boundary admits the command and current projection.
   assert.equal(isReviewCommand({ kind: 'start', start: {
-    commandId: 'once', sessionId: 'calibrate', mode: projection.mode,
+    commandId: 'once', sessionId: 'sync', mode: projection.mode,
   } }), true);
   assert.equal(isReviewResponse({ type: 'review_session', session: projection }), true);
   assert.equal(isReviewResponse({ type: 'review_session', session: {
@@ -157,34 +157,34 @@ test('calibration keeps canonical session scope without discarding legitimate he
     { ...projection, total: null },
     { ...projection, state: 'complete' },
     { ...projection, encounter: { ...current, targetId: 'foreign' } },
-    { ...projection, mode: { ...projection.mode, query: { ...calibrationQuery, capability: 'package:reading' } } },
+    { ...projection, mode: { ...projection.mode, query: { ...wordSyncQuery, capability: 'package:reading' } } },
     { ...projection, mode: { ...projection.mode, items: [] } },
   ]) assert.equal(isReviewResponse({ type: 'review_session', session: invalid }), false);
 });
 
-test('calibration cancellation drains its own bounded slot and permits a fresh read', { timeout: 5000 }, async () => {
+test('Word Sync cancellation drains its own bounded slot and permits a fresh read', { timeout: 5000 }, async () => {
   // Given a native read held until its exact cancellation acknowledgement.
   const entered = gate<void>(), cancelled = gate<void>(), terminal = gate<string>();
   let sequence = 0;
   const client = createRuntimeClient({
     commandId: () => 'unused',
-    execute: async () => { throw new Error('Calibration must not use the ordinary request queue.'); },
-    cancelSourceOpen: async () => { assert.fail('A calibration read must not cancel the source owner.'); },
+    execute: async () => { throw new Error('Word Sync must not use the ordinary request queue.'); },
+    cancelSourceOpen: async () => { assert.fail('A Word Sync read must not cancel the source owner.'); },
     boundedReads: {
-      begin: async () => `calibration-${++sequence}`,
+      begin: async () => `word-sync-${++sequence}`,
       execute: async (id, raw) => {
-        assert.deepEqual(JSON.parse(raw), { type: 'prepare_calibration', query: calibrationQuery });
-        if (id === 'calibration-1') { entered.release(); return terminal.promise; }
-        assert.equal(id, 'calibration-2');
-        return JSON.stringify({ type: 'calibration', items: calibrationItems });
+        assert.deepEqual(JSON.parse(raw), { type: 'prepare_word_sync', query: wordSyncQuery });
+        if (id === 'word-sync-1') { entered.release(); return terminal.promise; }
+        assert.equal(id, 'word-sync-2');
+        return JSON.stringify({ type: 'word_sync', items: wordSyncItems });
       },
       cancel: async id => {
-        assert.equal(id, 'calibration-1'); cancelled.release(); await terminal.promise;
+        assert.equal(id, 'word-sync-1'); cancelled.release(); await terminal.promise;
       },
     },
   });
   const controller = new AbortController();
-  const pending = client.calibrationCandidates(calibrationQuery, controller.signal);
+  const pending = client.wordSyncCandidates(wordSyncQuery, controller.signal);
   // When cancellation reaches the owned operation before its terminal receipt.
   await entered.promise;
   controller.abort();
@@ -192,7 +192,7 @@ test('calibration cancellation drains its own bounded slot and permits a fresh r
   terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', message: 'Fixture terminal receipt' }));
   // Then the stale response is rejected and its acknowledged slot is reusable.
   await assert.rejects(pending, error => error instanceof RuntimeError && error.code === 'cancelled');
-  assert.deepEqual(await client.calibrationCandidates(calibrationQuery), calibrationItems);
+  assert.deepEqual(await client.wordSyncCandidates(wordSyncQuery), wordSyncItems);
 });
 
 test('source Practice preparation rejects widened targets, revisions and return anchors', async () => {

@@ -1,8 +1,8 @@
 //! Small, versioned core-Wasm ABI. No language-specific types or native OS imports.
-//! ABI v1 is experimental until representative real analyzers pass device benchmarks.
+//! The ABI is experimental until representative real analyzers pass device benchmarks.
 use serde::{Deserialize, Serialize};
 pub use serde_json;
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
 pub mod links;
 pub mod notes;

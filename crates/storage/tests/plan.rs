@@ -64,7 +64,7 @@ fn catalog(store: &mut ProfileStore) {
         attribution: "Fixture".into(),
     };
     let description = CollectionDescription {
-        calibration_capabilities: Some(vec![id("meaning")]),
+        word_sync_capabilities: Some(vec![id("meaning")]),
         capabilities: vec![Capability {
             id: id("meaning"),
             label: "Meaning".into(),

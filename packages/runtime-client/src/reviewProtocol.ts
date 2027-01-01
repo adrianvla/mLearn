@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, WordSyncQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, TargetPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -109,7 +109,7 @@ function targetPracticeItem(value: unknown): value is TargetPracticeItem {
     && new Set(value.capabilities).size === value.capabilities.length
     && nullable(value.source, isSourceAnchor);
 }
-export function isCalibrationQuery(value: unknown): value is CalibrationQuery {
+export function isWordSyncQuery(value: unknown): value is WordSyncQuery {
   return record(value, ['packageId', 'capability', 'filter', 'limit'])
     && text(value.packageId) && !value.packageId.includes('\0')
     && text(value.capability) && !value.capability.includes('\0')
@@ -191,8 +191,8 @@ function mode(value: unknown): value is ReviewMode {
       && value.capabilities.length > 0 && new Set(value.capabilities).size === value.capabilities.length;
     case 'assessment': return record(value, ['kind', 'query', 'sections']) && isAssessmentQuery(value.query)
       && isAssessmentDraws(value.sections, value.query.packageId);
-    case 'calibration': {
-      if (!record(value, ['kind', 'query', 'items']) || !isCalibrationQuery(value.query)
+    case 'word_sync': {
+      if (!record(value, ['kind', 'query', 'items']) || !isWordSyncQuery(value.query)
         || !list(value.items, 32, targetPracticeItem) || !value.items.length
         || value.items.length > value.query.limit) return false;
       const query = value.query;
@@ -313,7 +313,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
           && item.packageRevision === currentEncounter.packageRevision
           && currentEncounter.targets.every(row => row.ability !== null
             && item.capabilities.includes(row.ability))));
-    case 'calibration': {
+    case 'word_sync': {
       const items = value.mode.items;
       return uint(value.total) && value.total >= items.length && value.total <= items.length * 8
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
@@ -392,7 +392,7 @@ export function isReviewCommand(value: unknown): value is ReviewCommand {
     default: return false;
   }
 }
-export type ReviewWireResponse = Extract<Response, { type: 'review' | 'review_session' | 'review_sessions' | 'source_practice' | 'calibration' | 'authored_practice_preview' }>;
+export type ReviewWireResponse = Extract<Response, { type: 'review' | 'review_session' | 'review_sessions' | 'source_practice' | 'word_sync' | 'authored_practice_preview' }>;
 export function isReviewResponse(value: unknown): value is ReviewWireResponse {
   if (!object(value) || encodedBytes(value) > 524288) return false;
   switch (value.type) {
@@ -401,7 +401,7 @@ export function isReviewResponse(value: unknown): value is ReviewWireResponse {
       && list(value.items, 128, targetPracticeItem) && value.items.length > 0
       && value.items.every(item => item.source !== null)
       && new Set(value.items.map(item => JSON.stringify([item.packageId, item.targetId]))).size === value.items.length;
-    case 'calibration': {
+    case 'word_sync': {
       if (!record(value, ['type', 'items']) || !list(value.items, 32, targetPracticeItem)) return false;
       const items = value.items;
       return items.every(item => item.source === null && item.capabilities.length === 1

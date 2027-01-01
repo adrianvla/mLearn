@@ -160,7 +160,7 @@ fn main() {
         PracticeItem::decl(),
         TargetPracticeItem::decl(),
         SourcePracticeTarget::decl(),
-        CalibrationQuery::decl(),
+        WordSyncQuery::decl(),
         ReviewMode::decl(),
         ReviewSessionState::decl(),
         ReviewDelivery::decl(),

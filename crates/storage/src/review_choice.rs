@@ -122,7 +122,7 @@ impl ProfileStore {
         let Some(encounter) = &session.encounter else {
             return Ok(None);
         };
-        if !session.mode.is_scheduled() || encounter.correction {
+        if !session.mode.is_chosen() || encounter.correction {
             return Ok(None);
         }
         let just_asked: Option<bool> = self

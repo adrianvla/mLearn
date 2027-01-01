@@ -29,7 +29,7 @@ fn catalog(store: &mut ProfileStore, count: u32) {
 /// `unasked`: entries whose meaning cannot be asked.
 fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
     let description = CollectionDescription {
-        calibration_capabilities: Some(vec![capability("meaning"), capability("reading")]),
+        word_sync_capabilities: Some(vec![capability("meaning"), capability("reading")]),
         capabilities: ["meaning", "reading"]
             .map(|name| Capability {
                 id: capability(name),
@@ -648,7 +648,7 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
 }
 
 #[test]
-fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue() {
+fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue() {
     // Given unmeasured known/unknown claims, one exclusion and a package-defined scope.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile");
@@ -667,7 +667,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             excluded: true,
         })
         .unwrap();
-    let query = CalibrationQuery {
+    let query = WordSyncQuery {
         package_id: PACKAGE.into(),
         capability: capability("meaning"),
         filter: CollectionFilter::Scope {
@@ -675,7 +675,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
         },
         limit: 4,
     };
-    let items = store.calibration_candidates(&query).unwrap();
+    let items = store.word_sync_candidates(&query).unwrap();
     assert_eq!(
         items
             .iter()
@@ -684,9 +684,9 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
         ["entry-000", "entry-002"]
     );
     let start = ReviewStart {
-        command_id: "calibrate".into(),
-        session_id: ReviewSessionId("calibration".into()),
-        mode: ReviewMode::Calibration {
+        command_id: "sync".into(),
+        session_id: ReviewSessionId("word_sync".into()),
+        mode: ReviewMode::WordSync {
             query: query.clone(),
             items: items.clone(),
         },
@@ -694,7 +694,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let plan: Vec<_> = items.iter().flat_map(admissions).collect();
     // When the existing Review owner admits, rates, pauses and reopens that finite queue.
     let committed = store.review_start(&start, &plan, 100).unwrap();
-    assert!(!committed.session.mode.is_scheduled());
+    assert!(!committed.session.mode.is_chosen());
     assert_eq!(committed.session.total, Some(2));
     assert!(
         committed
@@ -706,15 +706,15 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             .scaffolds
             .is_empty()
     );
-    let done = finish(&mut store, &committed.session, "calibration-first");
+    let done = finish(&mut store, &committed.session, "word-sync-first");
     let next = store
-        .review_next(&mutation(&done, "calibration-next"), 103)
+        .review_next(&mutation(&done, "word-sync-next"), 103)
         .unwrap()
         .session;
     let paused = store
         .review_apply(
             &ReviewCommand::Pause {
-                mutation: mutation(&next, "calibration-pause"),
+                mutation: mutation(&next, "word-sync-pause"),
             },
             104,
         )
@@ -725,13 +725,13 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let resumed = store
         .review_apply(
             &ReviewCommand::Resume {
-                mutation: mutation(&paused, "calibration-resume"),
+                mutation: mutation(&paused, "word-sync-resume"),
             },
             105,
         )
         .unwrap()
         .session;
-    // Then native measurement, not a claim, removes a key from subsequent calibration.
+    // Then native measurement, not a claim, removes a key from a later Word Sync.
     assert_eq!(resumed.encounter, next.encounter);
     assert_eq!(
         store.review_start(&start, &plan, 999).unwrap(),
@@ -753,7 +753,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     );
     assert_eq!(
         store
-            .calibration_candidates(&query)
+            .word_sync_candidates(&query)
             .unwrap()
             .iter()
             .map(|item| item.target_id.as_str())
@@ -775,23 +775,23 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
 }
 
 #[test]
-fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_write() {
+fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_write() {
     // Given a bounded preparation from a larger real catalog.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog(&mut store, 40);
-    let query = CalibrationQuery {
+    let query = WordSyncQuery {
         package_id: PACKAGE.into(),
         capability: capability("meaning"),
         filter: CollectionFilter::All { filters: vec![] },
         limit: 32,
     };
-    let items = store.calibration_candidates(&query).unwrap();
+    let items = store.word_sync_candidates(&query).unwrap();
     assert_eq!(items.len(), 32);
     for limit in [0, 33] {
         assert!(
             store
-                .calibration_candidates(&CalibrationQuery {
+                .word_sync_candidates(&WordSyncQuery {
                     limit,
                     ..query.clone()
                 })
@@ -800,7 +800,7 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
     }
     assert!(
         store
-            .calibration_candidates(&CalibrationQuery {
+            .word_sync_candidates(&WordSyncQuery {
                 capability: capability("unavailable"),
                 ..query.clone()
             })
@@ -815,9 +815,9 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
     // When a caller changes membership, revision, capabilities or preparation order.
     for selected in [vec![], items[..31].to_vec(), stale, broadened, reordered] {
         let start = ReviewStart {
-            command_id: "uncharged-calibration".into(),
+            command_id: "uncharged-word-sync".into(),
             session_id: ReviewSessionId("uncharged".into()),
-            mode: ReviewMode::Calibration {
+            mode: ReviewMode::WordSync {
                 query: query.clone(),
                 items: selected,
             },
@@ -836,7 +836,7 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
 }
 
 #[test]
-fn calibration_help_and_undo_preserve_unmeasured_eligibility() {
+fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
     for assisted in [false, true] {
         // Given one unmeasured target and an unchanged explicit claim.
         let directory = tempfile::tempdir().unwrap();
@@ -848,20 +848,20 @@ fn calibration_help_and_undo_preserve_unmeasured_eligibility() {
             link("entry-000", "meaning"),
             Some(true),
         );
-        let query = CalibrationQuery {
+        let query = WordSyncQuery {
             package_id: PACKAGE.into(),
             capability: capability("meaning"),
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
-        let items = store.calibration_candidates(&query).unwrap();
+        let items = store.word_sync_candidates(&query).unwrap();
         let plan: Vec<_> = items.iter().flat_map(admissions).collect();
         let mut session = store
             .review_start(
                 &ReviewStart {
                     command_id: "start".into(),
-                    session_id: ReviewSessionId("calibration".into()),
-                    mode: ReviewMode::Calibration {
+                    session_id: ReviewSessionId("word_sync".into()),
+                    mode: ReviewMode::WordSync {
                         query: query.clone(),
                         items: items.clone(),
                     },
@@ -887,12 +887,12 @@ fn calibration_help_and_undo_preserve_unmeasured_eligibility() {
         // When recall is reported, only the independent attempt measures this key.
         let done = finish(&mut store, &session, "recall");
         assert_eq!(
-            store.calibration_candidates(&query).unwrap(),
+            store.word_sync_candidates(&query).unwrap(),
             if assisted { items.clone() } else { vec![] }
         );
         support::take_back(&mut store, &done, "undo");
         // Then Undo restores eligibility, not an independent second attempt.
-        assert_eq!(store.calibration_candidates(&query).unwrap(), items);
+        assert_eq!(store.word_sync_candidates(&query).unwrap(), items);
         // The answer is gone; what the learner said before it stays.
         let said = link("entry-000", "meaning");
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
@@ -912,7 +912,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog_with(&mut store, 5, &[0, 2, 4]);
-    let query = |name: &str, limit| CalibrationQuery {
+    let query = |name: &str, limit| WordSyncQuery {
         package_id: PACKAGE.into(),
         filter: CollectionFilter::All { filters: vec![] },
         capability: capability(name),
@@ -922,9 +922,9 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         items.into_iter().map(|item| item.target_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.
-    let meaning = store.calibration_candidates(&query("meaning", 2)).unwrap();
+    let meaning = store.word_sync_candidates(&query("meaning", 2)).unwrap();
     assert_eq!(ids(meaning), ["entry-001", "entry-003"]);
-    let reading = store.calibration_candidates(&query("reading", 8)).unwrap();
+    let reading = store.word_sync_candidates(&query("reading", 8)).unwrap();
     assert_eq!(reading.len(), 5);
     // Practising a list goes past them, and ends after the last one that can be asked.
     let selection = all(&mut store, "list");

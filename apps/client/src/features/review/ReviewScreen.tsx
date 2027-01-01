@@ -22,7 +22,7 @@ import { Menu } from '@mlearn/ui/menu';
 import { RatingMatrix } from './RatingMatrix';
 import { cardHeightShare, keyCapWidth, ratingLabel, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
-import { CalibrationSetup } from './CalibrationSetup';
+import { WordSyncSetup } from './WordSyncSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
 import { AssessmentStatus } from './AssessmentStatus';
 import { MixUp } from './MixUp';
@@ -44,7 +44,7 @@ function practiceScope(mode: ReviewMode): string | null {
     case 'authored_practice': return 'Your Material';
     case 'target_practice': return 'Selected words';
     case 'collection_practice': return 'Selected Knowledge items';
-    case 'calibration': return 'Unmeasured words';
+    case 'word_sync': return 'Unmeasured words';
     case 'assessment': return 'Assessment items';
     case 'continuous':
     case 'finite': return null;
@@ -85,7 +85,7 @@ function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string | null {
   switch (mode.kind) {
     case 'collection_practice': return 'chosen by you';
     case 'authored_practice': return 'your own Material';
-    case 'continuous': case 'finite': case 'practice': case 'target_practice': case 'calibration': case 'assessment':
+    case 'continuous': case 'finite': case 'practice': case 'target_practice': case 'word_sync': case 'assessment':
       return scaffoldLabel(kind);
   }
 }
@@ -368,7 +368,7 @@ function ReviewWorkspace({ client, media, speech }: {
     }
     return false;
   }
-  async function startCalibration(mode: Extract<ReviewMode, { kind: 'calibration' }>) {
+  async function startWordSync(mode: Extract<ReviewMode, { kind: 'word_sync' }>) {
     const active = scope.current;
     if (!active || flight.current || failedCommand.current || loading || returnLock.current) return;
     const value = await execute(client.prepareReviewStart(mode));
@@ -496,7 +496,7 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   const finiteValid = /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= 128;
   const selectedScope = session ? practiceScope(session.mode) : null;
-  const calibrationSetup = params.activity === 'calibration';
+  const wordSyncSetup = params.activity === 'word_sync';
   const authoringSetup = params.activity === 'authoring';
   const blockedBack = pending && !gettingReady || returning || failed !== null;
   const home = () => router.dismissTo('/');
@@ -504,7 +504,7 @@ function ReviewWorkspace({ client, media, speech }: {
     ? { label: 'Back to Review', onPress: () => router.canGoBack() ? router.back() : router.setParams({ activity: '', sessionId: '', origin: '' }) }
     : { label: 'Back to Home', onPress: home };
   const assessment = session?.mode.kind === 'assessment' ? session.mode : null;
-  const purpose = assessment ? 'Assessment' : session?.mode.kind === 'calibration' || !session && calibrationSetup
+  const purpose = assessment ? 'Assessment' : session?.mode.kind === 'word_sync' || !session && wordSyncSetup
     ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
   const packageId = typeof params.packageId === 'string' ? params.packageId : undefined;
@@ -516,7 +516,7 @@ function ReviewWorkspace({ client, media, speech }: {
     {[...(continuation ? [continuation] : []), ...listed.filter(value => value.id !== continuation?.id)].map((value, index) => {
       const selected = practiceScope(value.mode);
       const savedPurpose = value.mode.kind === 'assessment' ? 'Assessment'
-        : value.mode.kind === 'calibration' ? 'Word Sync' : selected ? 'Word Practice' : 'Review';
+        : value.mode.kind === 'word_sync' ? 'Word Sync' : selected ? 'Word Practice' : 'Review';
       const continuing = value.id === continuation?.id;
       const savedScopeLabel = savedScope(value);
       const source = value.encounter?.source ?? (value.mode.kind === 'practice' && value.mode.items.length === 1 ? value.mode.items[0]?.source : null);
@@ -537,9 +537,9 @@ function ReviewWorkspace({ client, media, speech }: {
       </View>;
     })}
   </Stack> : null;
-  const back = calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
+  const back = wordSyncSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
     onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home };
-  const setupBack = calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
+  const setupBack = wordSyncSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
     label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
   } } : {};
   const place = useActivityHeader({ active: 'review', ...(packageId ? { packageId } : {}), ...setupBack });
@@ -587,7 +587,7 @@ function ReviewWorkspace({ client, media, speech }: {
     <Text testID="review-answer" selectable align="center" variant={answer.length > longAnswer
       ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'} written={writing}>{answer}</Text>;
   // Before a session they stand where the button that starts it was pressed, however long the list above is.
-  const besideStart = !session && !requestedSession && !calibrationSetup && !authoringSetup;
+  const besideStart = !session && !requestedSession && !wordSyncSetup && !authoringSetup;
   // Touch: the way back and the session's own controls sit in the capsule; the screen keeps the item and its answer.
   const capsule = !touch ? undefined : session || requestedSession ? <ControlCapsule label="Session">
     <Button label={back.label} icon={back.label === 'Home' ? 'home' : 'arrowLeft'} iconOnly variant="capsule" size="compact"
@@ -608,11 +608,11 @@ function ReviewWorkspace({ client, media, speech }: {
     <View style={styles.workspace(tablet)}>
       {readError ? <Panel><FailureNotice message={readError.message} detail={readError.detail}><Button label="Retry Review sessions" busy={loading} onPress={() => void refresh()} /></FailureNotice></Panel> : null}
       {loading ? <Text accessibilityLiveRegion="polite">Loading Review sessions…</Text> : null}
-      {!calibrationSetup && !authoringSetup ? recentSessions : null}
+      {!wordSyncSetup && !authoringSetup ? recentSessions : null}
       {!session && !requestedSession ? <Panel>
-        {calibrationSetup ? <CalibrationSetup client={client}
+        {wordSyncSetup ? <WordSyncSetup client={client}
           initialPackageId={typeof params.packageId === 'string' ? params.packageId : ''}
-            disabled={blocked} saving={pending} onStart={startCalibration}
+            disabled={blocked} saving={pending} onStart={startWordSync}
           onOpenKnowledge={packageId => router.push({ pathname: '/knowledge', params: { packageId } })} />
           : authoringSetup ? <ExpertProbeSetup client={client}
             materialId={typeof params.materialId === 'string' ? params.materialId : ''}
@@ -637,7 +637,7 @@ function ReviewWorkspace({ client, media, speech }: {
         <View style={styles.optionGroup}>
           <Row><Button label="Word Practice" variant="secondary" disabled={blocked} onPress={practice} />
           <Button label="Word Sync" variant="secondary" disabled={blocked} onPress={() => router.push({
-            pathname: '/review', params: { activity: 'calibration', origin: 'review', ...(packageId ? { packageId } : {}) },
+            pathname: '/review', params: { activity: 'word_sync', origin: 'review', ...(packageId ? { packageId } : {}) },
           })} /></Row>
         </View>
         </>}
@@ -732,7 +732,7 @@ function ReviewWorkspace({ client, media, speech }: {
       </> : null}
       {besideItem || besideStart ? null : saving}
       {saveFailure && !besideItem && !besideStart ? <Panel>{saveFailure}</Panel> : null}
-      {calibrationSetup || authoringSetup ? recentSessions : null}
+      {wordSyncSetup || authoringSetup ? recentSessions : null}
     </View>
   </AppShell>;
 }

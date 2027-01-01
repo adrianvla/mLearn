@@ -22,7 +22,7 @@ test('collection filter wire bounds preserve Boolean scope rather than accepting
     { kind: 'not', filter: { kind: 'material', state: 'excluded' } },
   ] };
   const wideText = String.fromCodePoint(0x754c);
-  // When a selected scope crosses the same wire boundary as calibration.
+  // When a selected scope crosses the same wire boundary as Word Sync.
   assert.equal(isCollectionFilter(filter), true);
   assert.equal(isCollectionFilter({ kind: 'text', text: wideText.repeat(682) }), true);
   let deep: CollectionQuery['filter'] = { kind: 'text', text: '' };
@@ -36,7 +36,7 @@ test('collection filter wire bounds preserve Boolean scope rather than accepting
   ]) assert.equal(isCollectionFilter(invalid), false);
 });
 
-test('calibration declarations are optional bounded subsets of package capabilities', () => {
+test('Word Sync declarations are optional bounded subsets of package capabilities', () => {
   // Given a retained package description and one declared task capability.
   const capability = 'org.example:written';
   const description = { capabilities: [{ id: capability, label: 'Written' }],
@@ -44,11 +44,11 @@ test('calibration declarations are optional bounded subsets of package capabilit
     scopes: [], levels: [] };
   // When old or newly declared metadata crosses the same bounded wire owner.
   assert.equal(isCollectionDescription(description), true);
-  assert.equal(isCollectionDescription({ ...description, calibrationCapabilities: [capability] }), true);
+  assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities: [capability] }), true);
   // Then new declarations cannot invent capability authority or exceed their work bound.
-  for (const calibrationCapabilities of [[capability, capability], ['foreign:written'], 'written',
+  for (const wordSyncCapabilities of [[capability, capability], ['foreign:written'], 'written',
     Array.from({ length: 33 }, () => capability)])
-    assert.equal(isCollectionDescription({ ...description, calibrationCapabilities }), false);
+    assert.equal(isCollectionDescription({ ...description, wordSyncCapabilities }), false);
 });
 
 test('frozen selection lifetime pins are native booleans rather than renderer guesses', () => {

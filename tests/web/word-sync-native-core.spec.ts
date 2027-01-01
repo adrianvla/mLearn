@@ -7,9 +7,9 @@ import { builtInThemes } from '../../packages/theme/src/theme';
 import { englishCatalog } from './native-profiles';
 import { fromList } from './inspector-knowledge';
 
-test('Word Sync preserves actual calibrated responses through restart and Undo @knowledge @practice @review @settings', async ({ page }, info) => {
+test('Word Sync preserves actual responses through restart and Undo @knowledge @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(300_000);
-  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('calibration-profile'), template: englishCatalog() });
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('word-sync-profile'), template: englishCatalog() });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
   const targetId = `${packageId}:grammar/past-simple-negative`;
@@ -27,12 +27,12 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     const word = named(packageId, targetId);
     const link = mainLink(await client.lookUp(word), capability);
     expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
-    const items = await client.calibrationCandidates(query);
+    const items = await client.wordSyncCandidates(query);
     expect(items.map(item => item.targetId)).toEqual([targetId]);
     expect(items[0]?.capabilities).toEqual([capability]);
     expect(items[0]?.source).toBeNull();
     const started = (await client.review(client.prepareReviewStart({
-      kind: 'calibration', query, items,
+      kind: 'word_sync', query, items,
     }))).session;
     expect(started.encounter?.task?.responseSpec.kind).toBe('typed_text');
     expect(started.encounter?.conditions.scaffolds).toEqual([]);
@@ -44,7 +44,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       await expect(page.getByTestId('review-cue')).toBeVisible();
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.screenshot({ path: info.outputPath(`calibration-question-${theme.id}-${width}.png`) });
+        await page.screenshot({ path: info.outputPath(`word-sync-question-${theme.id}-${width}.png`) });
       }
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Sessions', exact: true }).click();
@@ -54,7 +54,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       await expect(reopen).toBeVisible();
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.screenshot({ path: info.outputPath(`calibration-sessions-${theme.id}-${width}.png`) });
+        await page.screenshot({ path: info.outputPath(`word-sync-sessions-${theme.id}-${width}.png`) });
       }
       await reopen.click();
       await expect(page.getByTestId('review-cue')).toBeVisible();
@@ -102,13 +102,13 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       const find = (id: string) => page.items.find(item => item.id === id);
       return { state: page.state, answer: find(answer.id), said: find(said.id) };
     };
-    expect(await client.calibrationCandidates(query)).toEqual([]);
+    expect(await client.wordSyncCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Keep / })).toBeVisible();
     expect(await client.reviewSession(started.id)).toMatchObject({ completed: 1, encounter: { correction: true } });
     // Going back shows the answer again and changes nothing about it.
-    expect(await client.calibrationCandidates(query)).toEqual([]);
+    expect(await client.wordSyncCandidates(query)).toEqual([]);
     expect(await after()).toEqual({ state: 'inferred_known', answer, said });
     const correctionCommitted = () => page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
@@ -123,7 +123,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     expect(corrected.state).toBe('unknown');
     expect(corrected.answer).toMatchObject({ undone: false, corrected: true, now: true,
       what: { kind: 'answered', got: 'wrong', judge: 'self', worked: false } });
-    expect(await client.calibrationCandidates(query)).toEqual([]);
+    expect(await client.wordSyncCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await page.getByRole('button', { name: 'Worked out', exact: true }).click();
@@ -138,7 +138,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       what: { got: 'right', judge: 'self', worked: true } });
     expect(workedOut.said?.now).toBe(true);
     // It was still answered without help, so Word Sync has measured the word and does not offer it again.
-    expect(await client.calibrationCandidates(query)).toEqual([]);
+    expect(await client.wordSyncCandidates(query)).toEqual([]);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
     await backend.close();

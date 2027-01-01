@@ -57,7 +57,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     expect(session.encounter.conditions.scaffolds).toContain('source');
     expect(session.encounter).not.toHaveProperty('materialId');
     const { link } = testedLink(session.encounter);
-    // Suspending source work and calibrating another scope must not replace its queue.
+    // Suspending source work and syncing another scope must not replace its queue.
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
     expect((await client.prepareCollectionCatalog(client.prepareCollection('org.mlearn.english'))).phase).toBe('succeeded');
@@ -65,10 +65,10 @@ test('visible unsaved source words use canonical Practice and retain their exact
       packageId: 'org.mlearn.english', capability: 'org.mlearn.english:grammar-form',
       filter: { kind: 'text' as const, text: 'Past simple negative' }, limit: 1,
     };
-    const calibration = (await client.review(client.prepareReviewStart({
-      kind: 'calibration', query, items: await client.calibrationCandidates(query),
+    const wordSync = (await client.review(client.prepareReviewStart({
+      kind: 'word_sync', query, items: await client.wordSyncCandidates(query),
     }))).session;
-    await page.goto(`/review?sessionId=${calibration.id}`);
+    await page.goto(`/review?sessionId=${wordSync.id}`);
     await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
@@ -79,7 +79,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
     expect((await client.reviewSession(session.id)).mode).toEqual(session.mode);
     expect((await client.reviewSession(session.id)).encounter).toEqual(session.encounter);
-    expect((await client.reviewSession(calibration.id)).state).toBe('paused');
+    expect((await client.reviewSession(wordSync.id)).state).toBe('paused');
     expect(await client.reviewSessions()).toHaveLength(2);
     // Then restart keeps that encounter and return restores its exact selected source word.
     await backend.crashRestart();

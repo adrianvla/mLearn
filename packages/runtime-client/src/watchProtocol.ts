@@ -31,10 +31,10 @@ export function isCollectionDescription(v: unknown): v is CollectionDescription 
   &&(value.color===null||string(value.color)&&value.color.length>0&&value.color.length<=64)
   &&string(value.attribution)&&value.attribution.length>0&&value.attribution.length<=2048;
  return list(capabilities,32,capability)&&Array.isArray(capabilities)&&capabilities.length>0
-  &&(v.calibrationCapabilities===undefined||v.calibrationCapabilities===null
-   ||Array.isArray(v.calibrationCapabilities)&&list(v.calibrationCapabilities,32,id=>string(id)&&id.length>0&&id.length<=512)
-    &&new Set(v.calibrationCapabilities).size===v.calibrationCapabilities.length
-    &&v.calibrationCapabilities.every(id=>capabilities.some(value=>object(value)&&value.id===id)))
+  &&(v.wordSyncCapabilities===undefined||v.wordSyncCapabilities===null
+   ||Array.isArray(v.wordSyncCapabilities)&&list(v.wordSyncCapabilities,32,id=>string(id)&&id.length>0&&id.length<=512)
+    &&new Set(v.wordSyncCapabilities).size===v.wordSyncCapabilities.length
+    &&v.wordSyncCapabilities.every(id=>capabilities.some(value=>object(value)&&value.id===id)))
   &&list(v.kinds,64,label)&&Array.isArray(v.kinds)&&v.kinds.length>0&&list(v.scopes,128,label)
   &&list(v.levels,256,level=>levelMetadata(level)&&object(level)&&string(level.label)&&level.label.length<=256)
   &&new TextEncoder().encode(JSON.stringify(v)).length<=65536;

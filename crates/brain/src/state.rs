@@ -143,7 +143,7 @@ impl State {
             self.pauses.answered(evidence.at);
         }
         for trial in &evidence.trials {
-            self.learn(index, trial, evidence.at, evidence.task.as_ref());
+            self.learn(index, trial, evidence);
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {
@@ -159,12 +159,26 @@ impl State {
         self.bad_tasks.extend(evidence.bad.clone());
     }
 
-    fn learn(&mut self, index: &Index, trial: &Trial, at: i64, task: Option<&String>) {
+    fn learn(&mut self, index: &Index, trial: &Trial, evidence: &Evidence) {
+        let at = evidence.at;
         let views = self.views(index, &trial.tree, at);
         // Not remembered, so nothing about memory may move.
         if trial.is_not_remembered() {
             if trial.way == Some(Way::WorkedOut) {
                 self.learn_inferences(&views);
+            }
+            return;
+        }
+        let proofs: Vec<(LinkId, Proof)> = views
+            .iter()
+            .map(|(link, view)| (*link, self.proof(trial, &views, *link, view)))
+            .collect();
+        // Minutes after the solution nearly every answer should be right. One that is not says that
+        // this word did not stick, and nothing about how this learner forgets.
+        if views.iter().any(|(link, _)| evidence.shown.contains(link)) {
+            let haste = self.haste(trial);
+            for (link, proof) in proofs {
+                self.move_own(link, trial, &proof, haste, at);
             }
             return;
         }
@@ -180,16 +194,15 @@ impl State {
                 *fit = *fit * MEMORY + ln(sane(hit));
             }
         }
-        let proofs: Vec<(LinkId, Proof)> = views
-            .iter()
-            .map(|(link, view)| (*link, self.proof(trial, &views, *link, view)))
-            .collect();
         self.learn_pause(trial, &views);
         self.learn_habits(trial, &views);
         let haste = self.haste(trial);
         for (link, proof) in proofs {
             self.move_own(link, trial, &proof, haste, at);
-            if let Some(task) = task {
+            if let Some(own) = &mut self.own[link] {
+                own.recent.add(proof.miss, proof.expected);
+            }
+            if let Some(task) = &evidence.task {
                 self.last_task.insert(link, task.clone());
                 let tally = self.tasks.entry(task.clone()).or_default();
                 tally.misses += proof.miss;
@@ -341,7 +354,6 @@ impl State {
         own.haste += share * (haste - own.haste);
         own.weight += share;
         own.misses += proof.miss;
-        own.recent.add(proof.miss, proof.expected);
         self.own[link] = Some(own);
     }
 }

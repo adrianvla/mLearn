@@ -44,7 +44,6 @@ mod progress;
 mod review;
 mod review_admission;
 mod review_attempt;
-mod review_calibration;
 mod review_capture;
 mod review_choice;
 mod review_collection_practice;
@@ -53,6 +52,7 @@ mod review_read;
 mod review_receipts;
 mod review_state;
 mod review_target_practice;
+mod review_word_sync;
 mod speech;
 mod storage_usage;
 mod view_preferences;
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 64;
+const SCHEMA: u32 = 65;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

@@ -404,8 +404,8 @@ pub enum Request {
         package_revision: String,
         targets: Vec<crate::SourcePracticeTarget>,
     },
-    PrepareCalibration {
-        query: crate::CalibrationQuery,
+    PrepareWordSync {
+        query: crate::WordSyncQuery,
     },
     Managed {
         action: crate::ManagedAction,

@@ -129,7 +129,7 @@ impl Language {
                         label: ability.label.clone(),
                     })
                     .collect(),
-                calibration_capabilities: None,
+                word_sync_capabilities: None,
                 kinds: vec![LinguisticLabel {
                     id: format!("{}:word", self.package),
                     label: "Word".into(),

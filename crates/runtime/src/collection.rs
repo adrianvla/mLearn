@@ -605,8 +605,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_calibration_checks_catalog_revision_before_returning_no_candidates() {
-        use mlearn_core::CalibrationQuery;
+    fn empty_word_sync_checks_catalog_revision_before_returning_no_candidates() {
+        use mlearn_core::WordSyncQuery;
         // Given an explicitly empty catalog under a real installed package.
         let directory = NativeTestProfile::new();
         let executor = open(&directory.path().join("profile"));
@@ -621,8 +621,8 @@ mod tests {
         };
         let mut metadata = description.catalog.unwrap();
         let capability = metadata.capabilities[0].id.clone();
-        metadata.calibration_capabilities = Some(vec![capability.clone()]);
-        let query = CalibrationQuery {
+        metadata.word_sync_capabilities = Some(vec![capability.clone()]);
+        let query = WordSyncQuery {
             package_id: package_id.into(),
             capability,
             filter: CollectionFilter::All { filters: vec![] },
@@ -639,7 +639,7 @@ mod tests {
             assert!(
                 runtime
                     .store
-                    .calibration_candidates(&query)
+                    .word_sync_candidates(&query)
                     .unwrap()
                     .is_empty()
             );
@@ -649,7 +649,7 @@ mod tests {
         assert!(matches!(
             call(
                 &executor,
-                Request::PrepareCalibration {
+                Request::PrepareWordSync {
                     query: query.clone()
                 }
             ),
@@ -664,8 +664,8 @@ mod tests {
             .unwrap();
         // Then a current empty catalog remains an honest empty result.
         assert!(matches!(
-            call(&executor, Request::PrepareCalibration { query }),
-            Response::Calibration { items } if items.is_empty()
+            call(&executor, Request::PrepareWordSync { query }),
+            Response::WordSync { items } if items.is_empty()
         ));
     }
 

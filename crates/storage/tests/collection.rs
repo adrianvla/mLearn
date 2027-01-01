@@ -770,7 +770,7 @@ fn description() -> CollectionDescription {
         attribution: "Collection test curriculum".into(),
     };
     CollectionDescription {
-        calibration_capabilities: None,
+        word_sync_capabilities: None,
         capabilities: vec![Capability {
             id: format!("{PACKAGE}:meaning"),
             label: "Meaning".into(),
