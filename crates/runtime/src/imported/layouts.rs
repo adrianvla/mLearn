@@ -747,22 +747,3 @@ pub(crate) fn renew(
     propose(readers, samples, &mut renewed);
     Ok(renewed)
 }
-
-impl Runtime {
-    pub(crate) fn anki_layouts(&self) -> Result<Layouts, Failure> {
-        let layouts = self.store.anki_layouts().map_err(stored)?;
-        let layouts = layouts.into_iter();
-        Ok(layouts.map(|(key, layout)| (key, Layout(layout))).collect())
-    }
-
-    /// `decided`: what the learner said about these just now holds on every device.
-    pub(crate) fn save_anki_layouts(
-        &mut self,
-        layouts: &Layouts,
-        decided: &BTreeSet<LayoutKey>,
-    ) -> Result<(), Failure> {
-        let kept = layouts.iter().map(|(key, layout)| (*key, layout.0.clone()));
-        let saved = self.store.save_anki_layouts(&kept.collect(), decided);
-        saved.map_err(stored)
-    }
-}

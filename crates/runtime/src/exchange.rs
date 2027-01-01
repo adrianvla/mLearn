@@ -2,6 +2,7 @@
 //! links Material with a running Anki. A missing peer never removes local Material or links.
 use crate::{
     Runtime,
+    anki_background::{Background, current, doubt},
     anki_connect::{Peer, PeerError, Pulling},
     anki_rows::{self, NoteRows},
     changes::Changes,
@@ -14,7 +15,7 @@ use crate::{
     guest_gate::GuestGate,
     imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
     imported::recognize::Readers,
-    imported::work::{Background, Worked, Worker, current},
+    imported::work::{Worked, Worker},
 };
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
@@ -644,7 +645,7 @@ impl ExchangeOwner {
                 Worked::Open => continue,
                 Worked::Unread => {
                     issues.add(ExchangeIssueReason::Invalid, &kind.name);
-                    let doubted = worker.doubt(key, layout)?;
+                    let doubted = doubt(runtime, key, layout)?;
                     anki.layouts.get_or_insert_default().insert(key, doubted);
                     continue;
                 }
