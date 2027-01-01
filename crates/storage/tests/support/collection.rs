@@ -118,7 +118,7 @@ pub fn start_command(selection: &CollectionSelection, abilities: &[String]) -> R
     }
 }
 
-// Each ability becomes one actual task; no Material, due queue or SQL mock.
+// Each ability becomes one actual task; no Material, chooser or SQL mock.
 pub fn admissions(item: &ItemPracticeItem) -> Vec<ReviewAdmission> {
     item.abilities
         .iter()
