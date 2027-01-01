@@ -147,6 +147,9 @@ export default StyleSheet.create(theme => ({
       },
     };
   },
+  // A word that is longer than its place breaks inside it. Over the label and not in it: a second `_web` there would take
+  // the substitute fonts of the text role away.
+  breaking: { minWidth: 0, _web: { overflowWrap: 'anywhere' as const, hyphens: 'auto' as const } },
   label: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, surface: ButtonSurface) => ({
     ...theme.typography[variant === 'mediaSync' ? 'subtitleOffset' : variant === 'dictionary' ? 'dictionaryMeaning'
       : variant === 'option' && surface === 'media' && size !== 'compact' ? 'inspectionBody'
@@ -155,8 +158,7 @@ export default StyleSheet.create(theme => ({
       : variant === 'pill' ? size === 'compact' || size === 'column' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],
     ...(variant === 'link' ? { textDecorationLine: 'underline' as const } : {}),
-    // A word that is longer than the column breaks inside it.
-    ...(size === 'column' ? { textAlign: 'center' as const, minWidth: 0, _web: { overflowWrap: 'anywhere' as const } } : {}),
+    ...(size === 'column' ? { textAlign: 'center' as const } : {}),
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),

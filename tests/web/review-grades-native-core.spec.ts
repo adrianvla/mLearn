@@ -49,6 +49,8 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
     expect(new Set(top.map(box => box.y)).size, 'one row').toBe(1);
     expect(Math.max(...top.map(box => box.width)) - Math.min(...top.map(box => box.width)), 'equal columns').toBeLessThanOrEqual(1);
     expect(top.every(box => box.inside), JSON.stringify(top)).toBe(true);
+    // Where a system lacks the font of the design, the grades are drawn in its substitute, like every other button.
+    expect(await grades.first().evaluate(node => getComputedStyle(document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!.parentElement!).fontFamily)).toContain('Arial');
     const targets = session.encounter?.targets ?? [];
     expect(targets.map(target => target.label)).toEqual(parts);
     const adjust = rating.getByRole('button', { name: 'Adjust', exact: true });
