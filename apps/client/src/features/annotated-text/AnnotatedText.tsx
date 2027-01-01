@@ -20,10 +20,9 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
     packageId?: string;
 }) {
     const paragraph = useRef<View>(null);
-    const tone = variant === 'body' ? 'content' : 'media';
     const align = variant === 'subtitle' ? 'center' : 'left';
     if (!analysis)
-        return <LanguageScope packageId={packageId}><Text variant={variant} tone={tone} align={align} writing>{rawText}</Text></LanguageScope>;
+        return <LanguageScope packageId={packageId}><Text variant={variant} align={align} writing>{rawText}</Text></LanguageScope>;
     const native = Platform.OS !== 'web';
     function inspect(token: AnalyzedToken, anchor: TextAnchor) {
         if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
@@ -56,7 +55,7 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
     if (!native)
         return <LanguageScope packageId={packageId}><View ref={paragraph} testID="annotated-text" style={styles.paragraph}><Text
       accessible={false}
-      variant={variant} tone={tone} align={align} writing>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View></LanguageScope>;
+      variant={variant} align={align} writing>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View></LanguageScope>;
     // Yoga takes a ruby view's baseline from its first text (the reading).
     // Source-box bottoms align words and punctuation, not reading baselines.
     // Explicit rows preserve authored newlines, including blank lines.

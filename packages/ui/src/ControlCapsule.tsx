@@ -7,6 +7,7 @@ import { useTexts } from '@mlearn/texts/react';
 import type { Said } from '@mlearn/texts';
 import { Text } from './primitives/Text';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { OnSurface } from './primitives/Ground';
 import { divider, surface } from './primitives/Surface';
 import { useSoftKeyboard } from './primitives/FormFactor';
 
@@ -46,13 +47,13 @@ export function ControlCapsule({ label, children, notice, onNoticeHeight, fill =
   }, [announce]);
   if (keyboard) return null;
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
-    paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
+    paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}><OnSurface role="overlay">
     {notice ? <View style={styles.notice} onLayout={event => onNoticeHeight?.(event.nativeEvent.layout.height)}><BackdropLayer style={styles.noticeBackdrop} />{notice}</View> : null}
     <View accessibilityRole="toolbar" accessibilityLabel={read(label)} testID={testID} style={styles.pill(fill)}>
       <BackdropLayer style={styles.backdrop} />
       {children}
     </View>
-  </View>;
+  </OnSurface></View>;
 }
 
 /** Separates the way back from the activity's own actions. */
@@ -60,7 +61,7 @@ export function CapsuleDivider() { return <View style={styles.divider} />; }
 
 /** A value the capsule reports between its actions, such as the reading position. */
 export function CapsuleLabel({ children, testID }: { readonly children: Said; readonly testID?: string }) {
-  return <View style={styles.label}><Text tone="media" variant="compactAction" numberOfLines={1} testID={testID}>{children}</Text></View>;
+  return <View style={styles.label}><Text variant="compactAction" numberOfLines={1} testID={testID}>{children}</Text></View>;
 }
 
 const styles = StyleSheet.create(theme => ({

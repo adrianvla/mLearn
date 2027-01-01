@@ -62,7 +62,7 @@ function bundlePlanScreen() {
               `; break;
             case '../navigation':
               contents = `${common}
-                export const ActivityNavigation = ({ children }) => <nav>{children}</nav>;
+                export const useActivityHeader = () => ({});
                 export const ActivityCapsule = () => null;`; break;
             case '../learner':
               contents = `export const NextStep = () => null;`; break;
@@ -74,7 +74,7 @@ function bundlePlanScreen() {
               contents = `export const ${args.path.slice(2)} = () => null;`; break;
             default:
               contents = `${common}
-                export const AppShell = ({ header, children }) => <main>{header}{children}</main>;
+                export const AppShell = ({ header, children }) => <main><h1>{header.title}</h1>{header.beside}{header.actions}{header.rows}{children}</main>;
                 export const Panel = ({ children }) => <section>{children}</section>;
                 export const Section = ({ title, children }) => <section aria-label={title}>{children}</section>;
                 export const Row = ({ children }) => <div>{children}</div>;

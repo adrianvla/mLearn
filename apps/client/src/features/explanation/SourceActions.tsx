@@ -18,12 +18,11 @@ import { contextParts } from './answer';
 import type { Explanation } from './useExplanation';
 
 /** What can be done with a source's own text. The caller shows the panel of the explanation it hands in. */
-export function SourceActions({ client, source, explanation, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, compact = false, menuActions = [], menuTrigger, copied, children, last, onProviderChanged }: {
+export function SourceActions({ client, source, explanation, explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, compact = false, menuActions = [], menuTrigger, copied, children, last, onProviderChanged }: {
   readonly client: RuntimeClient;
   readonly source: SourceAnchor;
   /** Null where this source cannot be explained, with the reason. */
   readonly explanation: Explanation | null;
-  readonly tone?: 'content' | 'media';
   readonly explanationDisabledReason?: Said;
   readonly disabled?: boolean;
   /** Explain and Copy are icon buttons; Copy context and Propose Material join `menuActions` in one More menu. */
@@ -74,11 +73,11 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   }
   const main = <Row tight={compact}>
       {compact ? null : children}
-      <Button ref={explainTrigger} label={say('explanation.explain')} variant={tone === 'media' ? 'pill' : 'secondary'} size={tone === 'media' && narrow ? 'compact' : 'default'}
-        tone={tone === 'media' ? 'info' : undefined} surface={tone} icon="lightbulb"
+      <Button ref={explainTrigger} label={say('explanation.explain')} variant={compact ? 'pill' : 'secondary'} size={compact && narrow ? 'compact' : 'default'}
+        tone={compact ? 'info' : undefined} icon="lightbulb"
         disabled={disabled || !selected || !explanation || !!explanationDisabledReason} onPress={() => void explanation?.show()} />
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
-      {compact ? <Menu ref={proposalTrigger} label={say('action.moreActions')} icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
+      {compact ? <Menu ref={proposalTrigger} label={say('action.moreActions')} icon="more" variant="quiet" disabled={disabled} actions={[...menuActions,
         ...copies.map(({ id, label, text }) => ({ id, label, disabled: !text, onPress: () => void copy(text) })),
         { id: 'propose-material', label: say('proposal.proposeNew'), disabled: !selected, onPress: () => setProposalsOpen(true) }]} /> : null}
     </Row>;
@@ -96,15 +95,15 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
       onOpenMaterial={onOpenMaterial ?? (id => router.navigate({ pathname: '/materials', params: { id } }))}
       onReturnToSource={onReturnToSource} />
     {feedback || explanationDisabledReason || explanation?.providerMissing || error ? <View style={compact ? styles.notices : undefined}>
-      {feedback ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
-      {explanationDisabledReason ? <Text tone={tone} variant="caption" muted>{explanationDisabledReason}</Text> : null}
+      {feedback ? <Text variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
+      {explanationDisabledReason ? <Text variant="caption" muted>{explanationDisabledReason}</Text> : null}
       {explanation?.providerMissing ? <Row>
-        <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{say('explanation.needsProvider')}</Text>
-        <Button label={say('provider.setUpOne')} variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+        <Text variant="caption" accessibilityLiveRegion="polite">{say('explanation.needsProvider')}</Text>
+        <Button label={say('provider.setUpOne')} variant="secondary" size="compact"
           onPress={() => setProviderOpen(true)} />
       </Row> : null}
-      {error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
-        {copyFailure ? <Button label={say('source.copyAgain')} variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+      {error ? <FailureNotice message={error.message} detail={error.detail}>
+        {copyFailure ? <Button label={say('source.copyAgain')} variant="secondary" size="compact"
           disabled={disabled} onPress={() => void copy(copyFailure.text)} /> : null}
       </FailureNotice> : null}
     </View> : null}

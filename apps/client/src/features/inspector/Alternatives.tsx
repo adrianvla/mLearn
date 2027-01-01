@@ -37,10 +37,10 @@ export function Alternatives({ client, packageId, packageRevision, words, curren
         return () => { active = false; };
     }, [client, packageId, packageRevision, words, current, reload]);
     return <View testID="inspector-alternatives">
-        {found.map(({ index, item }) => <Button key={index} variant="option" surface="media" disabled={disabled}
+        {found.map(({ index, item }) => <Button key={index} variant="option" disabled={disabled}
             label={[title(item), meaningLine(meaning(item))].filter(Boolean).join(' · ')} onPress={() => onChoose(index)} />)}
-        {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('inspector.retryAlternatives')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
-        </FailureNotice> : found.length < words.length - 1 ? <Text tone="media" muted variant="caption" accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
+        {error ? <FailureNotice message={error.message} detail={error.detail}>
+            <Button label={text('action.retry')} accessibilityLabel={text('inspector.retryAlternatives')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
+        </FailureNotice> : found.length < words.length - 1 ? <Text muted variant="caption" accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
     </View>;
 }

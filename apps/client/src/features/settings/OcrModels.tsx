@@ -105,7 +105,7 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
         {inventory && !inventory.items.length ? <Text>{text('ocr.none')}</Text> : null}
         {inventory?.items.map((model, index) => <SettingRow key={model.id} label={name(model, index)} description={<>
             {developerMode ? <Text variant="detail" muted selectable>{text('ocr.modelDetails', { target: model.target, size: model.bytes })}</Text> : null}
-            <Text variant="caption" tone={model.installed ? 'success' : 'content'}>
+            <Text variant="caption" tone={model.installed ? 'success' : undefined}>
                 {text(!model.installed ? 'ocr.notInstalled' : model.installedRevision !== model.revision ? 'ocr.updateAvailable' : 'package.installed')}
             </Text>
             {/* Before installation its resources are expectedly absent; only an installed model can be unusable. */}

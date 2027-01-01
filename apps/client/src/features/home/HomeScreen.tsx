@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Image, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import { AppShell, Row } from '@mlearn/ui/layout';
@@ -149,22 +149,14 @@ export function HomeScreen() {
       <CapsuleDivider />
     </>}
     <Button label={text('place.settings')} icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
-  </ControlCapsule> : undefined} header={<View style={styles.header}>
-    <View style={[styles.topRow, touch && styles.touchTopRow]}>
-      <View style={styles.brand}>
-        <Image source={logoSource} style={styles.logo} accessibilityLabel={read(text('app.logo'))} />
-        <Text variant="shellTitle" accessibilityRole="header" accessibilityLabel={text('place.home')}>{text('app.name')}</Text>
-      </View>
-      {touch ? <View style={styles.touchTools}>{sourceTools}</View> : <Row>{sourceTools}</Row>}
-    </View>
-    {touch ? null : <Row>
+  </ControlCapsule> : undefined} header={{ title: text('app.name'), titleLabel: text('place.home'), logo: { source: logoSource, label: text('app.logo') },
+    actions: sourceTools, rows: touch ? null : <Row>
       {/* Narrow windows keep the four destinations on one row. */}
       <Button label={text('place.settings')} icon="settings" iconOnly={width < 700} variant="quiet" size="compact" onPress={openSettings} />
       <Button label={text('place.plan')} variant="quiet" size="compact" onPress={openPlan} />
       <Button label={text('place.knowledge')} variant="quiet" size="compact" onPress={openKnowledge} />
       <Button label={text('place.material')} variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
-    </Row>}
-  </View>}>
+    </Row> }}>
     {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
     {missing ? <View style={styles.feedback}><FailureNotice testID="learning-language-missing"
       message={text('language.learnedGone')}>
@@ -256,15 +248,7 @@ export function HomeScreen() {
 }
 
 const styles = StyleSheet.create(theme => ({
-  header: { gap: theme.spacing.small },
-  topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
-    justifyContent: 'space-between', gap: theme.spacing.medium },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-  logo: { width: 24, height: 24 },
   languages: { width: 220, maxWidth: '100%', minWidth: 0, flexShrink: 1 },
-  // Touch: brand, language and packages share one row; the language gives way first.
-  touchTopRow: { flexWrap: 'nowrap' },
-  touchTools: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: theme.spacing.small },
   touchLanguages: { flexShrink: 1, flexGrow: 1, minWidth: 0, maxWidth: 220 },
   content: (touch: boolean) => ({ width: '100%', maxWidth: 1200, alignSelf: 'center', gap: touch ? theme.spacing.large : theme.spacing.section }),
   activities: (touch: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch',

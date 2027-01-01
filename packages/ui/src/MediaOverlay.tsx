@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { Said } from '@mlearn/texts';
 import { Button } from './Button';
 import { useInteractionState } from './primitives/InteractionState';
+import { OnSurface } from './primitives/Ground';
 import { divider, surface } from './primitives/Surface';
 
 /** Media controls share hover/focus disclosure; touch always retains a close target. */
@@ -32,7 +33,7 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     const close = <View pointerEvents={revealed ? 'auto' : 'none'}
         aria-hidden={!revealed} style={[styles.close(revealed, touchLayout),
             words ? styles.wordsClose(touchLayout) : styles.syncHeader(revealed, touchLayout)]}>
-        <Button label={closeLabel} icon="close" iconOnly variant="mediaClose" size="compact"
+        <Button label={closeLabel} icon="close" iconOnly variant="dismiss" size="compact"
             disabled={!revealed} onPress={() => {
                 onClose();
                 const target = focusTarget?.();
@@ -47,11 +48,11 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
         onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
         onPointerCancel={interaction.handlers.onPressOut}>
         {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.backdrop(band, backdrop, !words && revealed)} /> : null}
-        {close}
+        <OnSurface role="overlay">{close}
         <View pointerEvents={band ? 'auto' : 'box-none'} style={styles.content(words)}>
             {!words ? <View style={styles.controls}>{controls}</View> : null}
             {children}
-        </View>
+        </View></OnSurface>
     </View>;
 }
 

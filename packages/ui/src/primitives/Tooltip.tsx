@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { Said } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { surface } from './Surface';
+import { OnSurface } from './Ground';
 import { Text } from './Text';
 import { useWritingTag, type InWriting } from './Writing';
 
@@ -167,8 +168,8 @@ function Bubble({ title, detail, quotes, surroundings, spoken }: { readonly titl
       const { width, height } = event.nativeEvent.layout;
       setSize(current => current?.width === width && current.height === height ? current : { width, height });
     }}>
-    <Text variant="detail" tone="media" quotes={quotes}>{title}</Text>
-    {detail ? <Text variant="detail" tone="media" muted quotes={quotes}>{detail}</Text> : null}
+    <OnSurface role="popover"><Text variant="detail" quotes={quotes}>{title}</Text>
+    {detail ? <Text variant="detail" muted quotes={quotes}>{detail}</Text> : null}</OnSurface>
   </View>;
 }
 

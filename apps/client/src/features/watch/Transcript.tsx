@@ -236,7 +236,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {dictionaryFeedback}
   </>;
   return <View>
-    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label={text('action.more')} icon="transcript" variant="mediaSelect" selected={open} actions={[
+    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label={text('action.more')} icon="transcript" variant="quiet" selected={open} actions={[
       { id: 'transcript', label: text('transcript.title'), current: open && !vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(false); onOpenChange(true); } },
       { id: 'vocabulary', label: text('reader.vocabulary'), current: open && vocabulary, disabled: !source.subtitleRevision,

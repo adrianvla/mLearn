@@ -21,10 +21,8 @@ type State =
 
 const pronunciation = { play: say('pronunciation.play'), stop: say('pronunciation.stop'), preparing: say('pronunciation.preparing') };
 
-export function PronunciationPlayback({ client, speech, text, disabled = false, labels = pronunciation, tone = 'media', recessive = false, onOpenVoiceSettings }: {
+export function PronunciationPlayback({ client, speech, text, disabled = false, labels = pronunciation, recessive = false, onOpenVoiceSettings }: {
     readonly client: RuntimeClient;
-    /** The surface it sits on: the Inspector's media panel, or a content page such as Review or a message. */
-    readonly tone?: 'content' | 'media';
     readonly labels?: { readonly play: Said; readonly stop: Said; readonly preparing: Said };
     readonly speech: SpeechHost | undefined;
     readonly text: string;
@@ -55,20 +53,19 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
         setState({ kind: 'idle' });
     }
     const playing = state.kind === 'playing';
-    const action = tone === 'media' ? 'media' : 'secondary';
     return <>
         <Button label={playing ? labels.stop : labels.play} icon={playing ? 'volumeOff' : 'volume'}
-            iconOnly size="compact" variant={tone === 'media' ? 'mediaSelect' : 'quiet'} busy={state.kind === 'preparing'} recessive={recessive}
+            iconOnly size="compact" variant="quiet" busy={state.kind === 'preparing'} recessive={recessive}
             disabled={disabled || state.kind === 'preparing'}
             onPress={() => playing ? stop() : void play()} />
-        {state.kind === 'preparing' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{labels.preparing}</Text> : null}
+        {state.kind === 'preparing' ? <Text variant="caption" accessibilityLiveRegion="polite">{labels.preparing}</Text> : null}
         {state.kind === 'no_voice' ? <View style={styles.notice} testID="pronunciation-no-voice">
-            <Text tone={tone} variant="caption">{say('pronunciation.needsVoice')}</Text>
-            <Button label={say('settings.voice')} size="compact" variant={action} onPress={onOpenVoiceSettings} />
+            <Text variant="caption">{say('pronunciation.needsVoice')}</Text>
+            <Button label={say('settings.voice')} size="compact" variant="secondary" onPress={onOpenVoiceSettings} />
         </View> : null}
-        {state.kind === 'no_playback' ? <Text tone={tone} variant="caption" testID="pronunciation-no-playback">{say('pronunciation.noPlayback')}</Text> : null}
-        {state.kind === 'failed' ? <FailureNotice tone={tone} message={state.failure.message} detail={state.failure.detail}>
-            <Button label={say('pronunciation.retry')} size="compact" variant={action} onPress={() => void play()} />
+        {state.kind === 'no_playback' ? <Text variant="caption" testID="pronunciation-no-playback">{say('pronunciation.noPlayback')}</Text> : null}
+        {state.kind === 'failed' ? <FailureNotice message={state.failure.message} detail={state.failure.detail}>
+            <Button label={say('pronunciation.retry')} size="compact" variant="secondary" onPress={() => void play()} />
         </FailureNotice> : null}
     </>;
 }

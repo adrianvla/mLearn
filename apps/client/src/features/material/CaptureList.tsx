@@ -46,10 +46,9 @@ const cardName = ({ storage }: SavedCard) => storage?.label ?? 'mLearn';
 
 /** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
  * one, and otherwise as Material. */
-function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
+function CardPill({ card, size, disabled, shown, name, onPress }: {
   readonly card: SavedCard;
   readonly size: 'default' | 'compact';
-  readonly tone: 'content' | 'media';
   readonly disabled: boolean;
   readonly shown?: boolean;
   readonly name?: Said;
@@ -57,24 +56,23 @@ function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
 }) {
   const pill = useRef<View>(null);
   return <Button ref={pill} label={cardName(card)} accessibilityLabel={name}
-    icon={card.storage ? 'cards' : 'mlearn'} variant="pill" surface={tone} size={size} disabled={disabled}
+    icon={card.storage ? 'cards' : 'mlearn'} variant="pill" size={size} disabled={disabled}
     accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(card, pill.current)} />;
 }
 
 /** The footer's Save action while it cannot run: it keeps its place and says why on hover or touch. */
-export function UnavailableSave({ reason, tone }: { readonly reason: Said; readonly tone: 'content' | 'media' }) {
+export function UnavailableSave({ reason }: { readonly reason: Said }) {
   const { width } = useWindowDimensions();
-  return <Button label={text('material.save')} variant="pill" tone="info" surface={tone} icon="plusCircle"
+  return <Button label={text('material.save')} variant="pill" tone="info" icon="plusCircle"
     size={width >= 720 ? 'default' : 'compact'} disabled accessibilityHint={reason} />;
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
-export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'tiles', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = text('capture.saveAll') }: {
+export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, onInspect, onLocate, presentation = 'tiles', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = text('capture.saveAll') }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
   readonly onOpenMaterial?: (id: string) => void;
   readonly refreshKey?: number;
-  readonly tone?: 'content' | 'media';
   readonly onInspect?: (candidate: CaptureCandidate, anchor: TextAnchor) => void;
   readonly onLocate?: (candidate: CaptureCandidate) => void;
   readonly presentation?: 'tiles' | 'actions';
@@ -222,11 +220,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   }
   const eligible = candidates.filter(candidate => available(candidate)?.state === 'eligible' && !entries.some(item => item.candidate.key === candidate.key));
   const failed = entries.filter(item => !item.result || item.result.state === 'failed');
-  const primary = tone === 'media' ? 'media' : 'primary';
-  const secondary = tone === 'media' ? 'media' : 'secondary';
   const actions = presentation === 'actions';
+  // In a footer the recovery is as quiet as the actions beside it.
+  const primary = actions ? 'secondary' : 'primary', recovery = actions ? 'compact' : 'default';
   const batchActions = <Row>{candidates.length ? <Button label={captureAllLabel}
-      variant={secondary} size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} /> : null}
+      variant="secondary" size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} /> : null}
       {failed.length ? <Button label={text('capture.retryFailed', { failed: failed.length })} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
     {actions ? null : header ? <View style={styles.header(Platform.OS === 'web' && width >= dialogSidebarBreakpoint)}>
@@ -268,10 +266,10 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         }] : []),
       ];
       const actionSize = actions && width >= 720 ? 'default' : 'compact';
-      const checking = !status ? <Text tone={tone} muted variant="caption">{text('capture.checking')}</Text> : null;
+      const checking = !status ? <Text muted variant="caption">{text('capture.checking')}</Text> : null;
       const exclusion = status && candidate.content.targetId ? <Button label={excluded ? text('capture.include') : text('capture.exclude')}
         accessibilityLabel={text(excluded ? 'capture.allowWord' : 'capture.excludeWord', { word: candidate.content.phrase })}
-        variant="pill" surface={tone} size="compact"
+        variant="pill" size="compact"
         disabled={disabled || pending} onPress={() => {
           if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, targetId: candidate.content.targetId }, !excluded));
         }} /> : null;
@@ -280,45 +278,45 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         {onInspect ? <LinguisticWord text={candidate.headword?.text ?? candidate.surface ?? candidate.content.phrase}
           presentation={candidate.headword ? candidate.headword.presentation : candidate.presentation} variant="listTitle" labelled
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
-          : <Text tone={tone} selectable writing>{candidate.content.phrase}</Text>}
+          : <Text selectable writing>{candidate.content.phrase}</Text>}
         <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{meaningLine(candidate.content.meaning)}</Text></View></View>
         {candidate.headword ? <Text variant="caption" muted>{text('capture.metAs', { word: candidate.content.phrase })}</Text> : null}
         {checking}
-        <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" tone={tone} labelsOnly /></> : null}
+        <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" labelsOnly /></> : null}
         <Row tight={actions}>
           {actions ? leading : exclusion}
-          {actions && !item && (!status || status.state === 'excluded') ? <UnavailableSave tone={tone}
+          {actions && !item && (!status || status.state === 'excluded') ? <UnavailableSave
             reason={status ? text('capture.isExcluded') : availabilityError?.message ?? text('capture.checking')} /> : null}
           {/* In the footer an unsaved capture keeps its Save action in place; pressing it retries the same command. */}
           {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label={text('material.save')}
-            accessibilityLabel={text('material.saveWord', { word: candidate.content.phrase })} variant="pill" tone="info" surface={tone} icon="plusCircle"
+            accessibilityLabel={text('material.saveWord', { word: candidate.content.phrase })} variant="pill" tone="info" icon="plusCircle"
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
           {/* A saved word shows where its cards are, in place of the action that would make one. */}
-          {places.slice(inMenu.length).map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} tone={tone} disabled={disabled}
+          {places.slice(inMenu.length).map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} disabled={disabled}
             shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
             name={onShowCard || place.storage ? undefined : text('material.openSaved', { word: candidate.content.phrase })}
             onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
           {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={text('capture.again')}
             accessibilityLabel={text('capture.thisContext', { word: candidate.content.phrase })}
-            icon="plusCircle" tone="info" surface={tone} size={actionSize} variant="pill" disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
+            icon="plusCircle" tone="info" size={actionSize} variant="pill" disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
           {actions ? renderMenu ? renderMenu(menuActions.filter(action => action.id !== 'open-saved-material'))
             : status ? <Menu label={text('capture.options')} icon="more" disabled={disabled || pending} actions={menuActions} /> : null : null}
         </Row>
-        {!actions && result?.state === 'saved' ? <Text tone={tone} accessibilityLiveRegion="polite" testID="capture-receipt">
+        {!actions && result?.state === 'saved' ? <Text accessibilityLiveRegion="polite" testID="capture-receipt">
           {result.reused ? text('capture.savedEarlier') : text('capture.saved')}</Text> : null}
         {item && (!result || result.state === 'failed') ? actions ? result?.state === 'failed' || error
-          ? <FailureNotice tone={tone} message={text('capture.wordNotSaved')} detail={result?.state === 'failed' ? result.message : error?.detail ?? null}>
+          ? <FailureNotice message={text('capture.wordNotSaved')} detail={result?.state === 'failed' ? result.message : error?.detail ?? null}>
             <Button label={text('action.retry')} accessibilityLabel={text('capture.retryWord', { word: candidate.content.phrase })} variant={primary} size="compact"
               disabled={disabled || pending} onPress={() => void capture([item])} /></FailureNotice> : null
-          : <>{result?.state === 'failed' ? <FailureNotice tone={tone} message={text('capture.wordNotSaved')} detail={result.message} /> : null}
+          : <>{result?.state === 'failed' ? <FailureNotice message={text('capture.wordNotSaved')} detail={result.message} /> : null}
           <Button label={text('capture.retryWord', { word: candidate.content.phrase })} variant={primary} disabled={disabled || pending} onPress={() => void capture([item])} /></> : null}
         {result?.state === 'duplicate' ? <View style={styles.choice}>
-          <Text tone={tone}>{text('capture.chooseExisting')}</Text>
+          <Text>{text('capture.chooseExisting')}</Text>
           <View style={styles.choices}>
-            {result.materialIds.map((id, index) => <Button key={id} size="compact" surface={tone}
+            {result.materialIds.map((id, index) => <Button key={id} size="compact"
               label={existingChoice(candidate.content.phrase, result.materialIds, index, existingContexts)}
-              variant={secondary} disabled={disabled || pending} onPress={() => void reuse(candidate, id)} />)}
-            <Button label={text('material.keepDistinct')} accessibilityLabel={text('material.keepDistinctWord', { word: candidate.content.phrase })} size="compact" surface={tone}
+              variant="secondary" disabled={disabled || pending} onPress={() => void reuse(candidate, id)} />)}
+            <Button label={text('material.keepDistinct')} accessibilityLabel={text('material.keepDistinctWord', { word: candidate.content.phrase })} size="compact"
               variant={primary} disabled={disabled || pending} onPress={() => begin([candidate], true)} />
           </View>
         </View> : null}
@@ -327,10 +325,10 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={text('source.locateWord', { word: candidate.content.phrase })}>{content}</Panel>}</LanguageScope>;
     })}
     {/* A footer capture reports its failure beside the word's action above. */}
-    {error && !(actions && failed.length) ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
-      {exclusionRetry ? <Button label={text('capture.retryExclusion')} variant={primary} disabled={disabled || pending} onPress={() => void exclude(exclusionRetry)} /> : null}</FailureNotice> : null}
-    {availabilityError ? <FailureNotice tone={tone} message={availabilityError.message} detail={availabilityError.detail}>
-      <Button label={text('capture.retryAvailability')} variant={primary} disabled={disabled || pending} onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
+    {error && !(actions && failed.length) ? <FailureNotice message={error.message} detail={error.detail}>
+      {exclusionRetry ? <Button label={text('capture.retryExclusion')} variant={primary} size={recovery} disabled={disabled || pending} onPress={() => void exclude(exclusionRetry)} /> : null}</FailureNotice> : null}
+    {availabilityError ? <FailureNotice message={availabilityError.message} detail={availabilityError.detail}>
+      <Button label={text('capture.retryAvailability')} variant={primary} size={recovery} disabled={disabled || pending} onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
   </View>;
 }
 const styles = StyleSheet.create(theme => ({

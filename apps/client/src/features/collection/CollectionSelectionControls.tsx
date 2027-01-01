@@ -29,12 +29,12 @@ export function CollectionSelectionToggle({ state }: { readonly state: Selection
  * actions (children). It lives in the screen header, so it stays in view while the
  * list scrolls: a pending update and a failed change with its Retry take the count's place.
  */
-export function CollectionSelectionBar({ state, bulk, count, ready, surface, scope, packages, children }: {
+export function CollectionSelectionBar({ state, bulk, count, ready, list, scope, packages, children }: {
   readonly state: SelectionState;
   readonly bulk: CollectionBulkActions;
   readonly count: number;
   readonly ready: boolean;
-  readonly surface: 'knowledge' | 'material';
+  readonly list: 'knowledge' | 'material';
   /** The language the screen's own picker shows (null: all languages). */
   readonly scope: string | null;
   readonly packages: readonly PluginSummary[];
@@ -42,7 +42,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
 }) {
   const [savedOpen, setSavedOpen] = useState(false);
   const actions = useRef<View>(null);
-  const retained = state.retained.filter(value => surface === 'knowledge'
+  const retained = state.retained.filter(value => list === 'knowledge'
     ? value.materialCount === 0 : value.targetCount === 0);
   const language = (id: string | null): LanguageName<Said> => id === null ? { label: text('language.all'), quotes: null }
     : languageName(packages.find(value => value.id === id), id);
@@ -62,7 +62,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
     </>}
     {/* The selection's language is named only when it differs from the language picker beside the list. */}
     {elsewhere ? <Text variant="caption" muted quotes={elsewhere.quotes}>{elsewhere.label}</Text> : null}
-    <CollectionBulkBar bulk={bulk} surface={surface} retrying={retry !== null} menuRef={actions} additionalActions={[
+    <CollectionBulkBar bulk={bulk} list={list} retrying={retry !== null} menuRef={actions} additionalActions={[
       { id: 'matching', label: text('selection.allMatching', { count }), disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
       { id: 'clear', label: text('selection.clear'), disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
       { id: 'saved', label: text('selection.saved'), disabled: state.pending || !retained.length, onPress: () => setSavedOpen(true) },

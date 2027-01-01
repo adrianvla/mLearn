@@ -1,7 +1,13 @@
 /// <reference types="node" />
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { toneWav } from './fixture';
+
+const PICTURE = path.join(process.cwd(), 'tests/fixtures/exchange/river.png');
 
 /** A local AnkiConnect stand-in: one deck with a mapped note, a note type mLearn can't be sure about, and review history. */
 export async function fakeAnki() {
@@ -107,4 +113,24 @@ export async function pickThrough(page: Page, url: string, picks: { source: stri
     else if (body?.command === 'pick_exchange_destination') await route.fulfill({ json: { value: picks.destination } });
     else await route.fallback();
   });
+}
+
+/** Two notes as Anki exports them: one with a picture, a sound, a lost picture, an extra field and two reviews. */
+export async function ankiPackage(work: string, file: string) {
+  const collection = path.join(work, 'collection.anki2');
+  const db = new DatabaseSync(collection);
+  db.exec(`CREATE TABLE col(models TEXT, decks TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
+    CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER, did INTEGER, odid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
+  db.prepare('INSERT INTO col VALUES(?,?)').run(JSON.stringify({ 1: { name: 'Basic',
+    flds: ['Front', 'Back', 'Hint'].map((name, ord) => ({ name, ord })),
+    tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{Front}}', afmt: '{{FrontSide}}<hr id=answer>{{Back}}' }] } }), JSON.stringify({ 1: { name: 'Default' } }));
+  const note = db.prepare('INSERT INTO notes VALUES(?,?,1,1700000500,?,?)');
+  note.run(1700000000001, 'Gx1&river', ' nature ', ['river<img src="river.png"><img src="missing.png">[sound:walk.wav]',
+    'a large natural stream of water', 'water'].join('\u001f'));
+  note.run(1700000000002, 'Gx2&walk', '', ['walk home', 'go home on foot', ''].join('\u001f'));
+  db.exec(`INSERT INTO cards VALUES(11,1700000000001,0,1,0),(12,1700000000002,0,1,0);
+    INSERT INTO revlog VALUES(1700000100000,11,3,3,4000),(1700000200000,11,1,1,4000)`);
+  db.close();
+  await writeFile(file, zip({ 'collection.anki2': await readFile(collection),
+    media: Buffer.from(JSON.stringify({ 0: 'river.png', 1: 'walk.wav' })), 0: await readFile(PICTURE), 1: toneWav(0.2, 0) }));
 }

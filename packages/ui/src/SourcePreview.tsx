@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
 import { text as sayable } from '@mlearn/texts';
 import { Text } from './primitives/Text';
+import { OnSurface } from './primitives/Ground';
 import { useInteractionState } from './primitives/InteractionState';
 import { compose, interactionFeedback, pressMotion } from './primitives/StylePart';
 import { indicator, surface, surfaceInteraction } from './primitives/Surface';
@@ -30,15 +31,15 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
   return <Pressable accessibilityRole="button" accessibilityLabel={read(label)}
     {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
     accessibilityState={{ selected, disabled: blocked }} disabled={blocked} onPress={onPress} {...interaction.handlers}
-    style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}>
+    style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}><OnSurface role="tile">
     {thumbnail ? <View style={styles.frame}><Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
       : <View style={styles.copy}><Text variant="detail" writing numberOfLines={9}>{text}</Text></View>}
     {counter !== null ? <View style={styles.counter}>
       {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterBackdrop} /> : null}
-      <Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
+      <OnSurface role="popover"><Text variant="detail">{counter + 1}</Text></OnSurface></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
-  </Pressable>;
+  </OnSurface></Pressable>;
 }
 
 const styles = StyleSheet.create(theme => ({

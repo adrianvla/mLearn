@@ -4,6 +4,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentRecord, ImageReaderSettings, OcrRect, SourceAnchor } from '@mlearn/contracts';
 import { text } from '@mlearn/texts';
 import type { InspectionMode, TextAnchor } from '@mlearn/ui/inline-word';
+import { Surface } from '@mlearn/ui/ground';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useDocumentWriting } from '@mlearn/ui/writing';
 import { Text } from '@mlearn/ui/text';
@@ -140,35 +141,33 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             ? { bottom, left: Math.max(0, frame?.x ?? 0) + theme.spacing.medium, alignItems: 'flex-start' as const }
             : { bottom, right: Math.max(0, frame ? size.width - frame.x - frame.width : 0) + theme.spacing.medium, alignItems: 'flex-end' as const };
     };
-    return <View ref={container} collapsable={false} style={styles.viewport}
+    return <Surface role="stage" ref={container} collapsable={false} style={styles.viewport}
         onLayout={event => { anchors.notify(); setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height }); }}
         testID={pages.length === 0 ? 'reader-image-empty' : rendered === identity ? 'reader-image-ready' : 'reader-image-loading'}
         accessibilityState={{ busy: loading }}>
         {content}
-        {loading ? <View pointerEvents="none" style={styles.opening} testID="reader-page-opening">
+        {loading ? <Surface role="popover" look={{ capsule: true, web: { userSelect: 'none' } }} pointerEvents="none" style={styles.opening} testID="reader-page-opening">
             <ActivityIndicator size="small" color={theme.media.muted} />
-            <Text tone="media" variant="caption" muted accessibilityLiveRegion="polite">{text('reader.openingPage')}</Text>
-        </View> : null}
+            <Text variant="caption" muted accessibilityLiveRegion="polite">{text('reader.openingPage')}</Text>
+        </Surface> : null}
         {recognizing ? <View style={[styles.status, corner(recognizing)]} testID="reader-recognizing">
-            <View style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></View>
-            <Button label={text('reader.recognizing')} accessibilityHint={text('reader.stopsRecognition')} variant="media" size="compact"
+            <Surface role="popover" style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></Surface>
+            <Button label={text('reader.recognizing')} accessibilityHint={text('reader.stopsRecognition')} variant="secondary" size="compact"
                 onPress={onCancelRecognition} />
         </View> : null}
         {waiting.map(resourceId => <View key={resourceId} style={[styles.status, corner(resourceId)]} testID="reader-recognition-pending">
-            <View style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></View>
-            <View style={styles.pending(touched)}><Text tone="media" variant="caption">{text('state.pending')}</Text></View>
+            <Surface role="popover" style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></Surface>
+            <Surface role="popover" look={{ fill: 'dense' }} style={styles.pending(touched)}><Text variant="caption">{text('state.pending')}</Text></Surface>
         </View>)}
-    </View>;
+    </Surface>;
 }
 const styles = StyleSheet.create(theme => ({
-    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', ...surface(theme, 'stage') },
+    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' },
     // Translucent over the page that stays visible underneath.
     opening: { position: 'absolute', top: theme.spacing.medium, alignSelf: 'center', flexDirection: 'row', alignItems: 'center',
-        gap: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small,
-        ...surface(theme, 'popover', { capsule: true, web: { userSelect: 'none' } }) },
+        gap: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small },
     status: { position: 'absolute', gap: theme.spacing.small },
-    spinner: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'popover'), ...shape(theme, 'control') },
+    spinner: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', ...shape(theme, 'control') },
     // As tall as the button beside it, which is taller where it is touched.
-    pending: (touched: boolean) => ({ minHeight: touched ? theme.controls.height.touch : theme.controls.height.compact, justifyContent: 'center', paddingHorizontal: theme.spacing.compact,
-        ...surface(theme, 'popover', { fill: 'dense' }), ...shape(theme, 'control') }),
+    pending: (touched: boolean) => ({ minHeight: touched ? theme.controls.height.touch : theme.controls.height.compact, justifyContent: 'center', paddingHorizontal: theme.spacing.compact, ...shape(theme, 'control') }),
 }));

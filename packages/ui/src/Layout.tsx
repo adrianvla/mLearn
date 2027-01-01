@@ -11,11 +11,16 @@ import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
+import { OnSurface, useGround } from './primitives/Ground';
+import { RowHeight } from './primitives/RowHeight';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
+import { PageHeader, type PageHeaderProps } from './PageHeader';
+
+export type { PageHeaderProps };
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, headerActions, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
-  readonly header: ReactNode;
+  readonly header: PageHeaderProps;
   /** What acts on the content while it is there, such as on the selected items. The rows of the header give way to it. */
   readonly headerActions?: ReactNode;
   readonly navigation?: ReactNode;
@@ -46,7 +51,7 @@ export function AppShell({ header, headerActions, navigation, capsule, contentIn
       <View style={styles.headerViewport(compact)}>
         <ScrollView testID="app-shell-header" scrollEnabled={compact}
           style={styles.headerRows(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch, !!headerActions)}
-          keyboardShouldPersistTaps="handled">{header}</ScrollView>
+          keyboardShouldPersistTaps="handled"><PageHeader {...header} /></ScrollView>
         {headerActions ? <ScrollView scrollEnabled={compact} style={styles.headerActions(compact)}
           contentContainerStyle={styles.shellHeaderActions(!!navigation && !compact, touch)} keyboardShouldPersistTaps="handled">{headerActions}</ScrollView> : null}
       </View>
@@ -82,9 +87,7 @@ export function Panel({ children, inset = 'standard', look = 'glass', onPress, a
 }>) {
   const read = useTexts();
   const interaction = useInteractionState();
-  const content = <>
-    {children}
-  </>;
+  const content = <OnSurface role="tile">{children}</OnSurface>;
   if (!onPress) return <View testID={testID} style={styles.panel(inset, look)}>{content}</View>;
   return <Pressable testID={testID} accessibilityLabel={read(accessibilityLabel)}
     {...interaction.handlers}
@@ -104,14 +107,16 @@ export function Row({ children, wrap = true, tight = false }: PropsWithChildren<
 }
 /** Keep related setting information and actions together as the row wraps. A result or failure is the
  * `notice`: it takes its own line below, so the control it belongs to stays where it was. */
-export function SettingRow({ label, description, notice, children }: PropsWithChildren<{
+export function SettingRow({ label, description, notice, size = 'regular', children }: PropsWithChildren<{
   readonly label: Said;
   readonly description?: ReactNode;
   readonly notice?: ReactNode;
+  /** How tall its controls are. A narrow panel has compact rows. */
+  readonly size?: 'regular' | 'compact';
 }>) {
   return <View style={styles.setting}>
     <View style={styles.settingLabel}><Text variant="caption">{label}</Text>{description}</View>
-    {children}
+    <RowHeight.Provider value={size}>{children}</RowHeight.Provider>
     {notice ? <View style={styles.settingNotice}>{notice}</View> : null}
   </View>;
 }
@@ -128,13 +133,13 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
 export interface Fact extends Learned { readonly label: Said; readonly value: ReactNode | Phrase; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
  * media, which is a surface of its own, they are bare rows. */
-export function Facts({ facts, testID, tone = 'content' }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
-  const bare = tone === 'media';
+export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
+  const bare = useGround() === 'media';
   return <View style={bare ? styles.bareFacts : styles.facts} testID={testID}>
     {facts.map((fact, index) => <View key={index} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
-      <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text tone={tone} variant="caption" muted>{fact.label}</Text></View>
+      <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text variant="caption" muted>{fact.label}</Text></View>
       <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string' || isPhrase(fact.value)
-        ? <Text writing={fact.writing} quotes={fact.quotes} tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+        ? <Text writing={fact.writing} quotes={fact.quotes} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
     </View>)}
   </View>;
 }

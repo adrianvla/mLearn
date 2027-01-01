@@ -9,7 +9,7 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { ControlGround } from './primitives/ControlGround';
+import { OnSurface } from './primitives/Ground';
 import { divider, fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { HintLayer, type Kept } from './primitives/Tooltip';
@@ -270,7 +270,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <WritingScope.Provider value={writing}><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
+                        <WritingScope.Provider value={writing}><OnSurface role="overlay"><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
                             // The source beside the panel stays in use; only its own controls and Escape close it.
                             onInteractOutside: (event: { preventDefault: () => void }) => event.preventDefault() } : {})} onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
@@ -312,17 +312,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {isFolded ? <Primitive.Title asChild><View>
                                                 <Button label={title} variant="disclosure" size="compact" singleLine accessibilityState={{ expanded: false }} onPress={bringBack} />
                                             </View></Primitive.Title> : <Primitive.Title asChild>
-                                                <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={floating ? 1 : 2} variant={floating ? 'listTitle' : 'inspectionTitle'} tone="media">{title}</Text>
+                                                <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={floating ? 1 : 2} variant={floating ? 'listTitle' : 'inspectionTitle'}>{title}</Text>
                                             </Primitive.Title>}
                                         </View>
                                         <View style={[styles.headerActions, floating && styles.floatingActions]}>
                                             {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
                                             {isFolded ? null : (floating || Platform.OS !== 'web') && headerAction ? headerAction :
                                                 <Primitive.Description asChild>
-                                                    {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
+                                                    {headerAction ?? <Text muted variant="caption">Inspect</Text>}
                                                 </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
-                                            {!desktop || floating ? <Button label={text('panel.close', { panel: names[name] })} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
+                                            {!desktop || floating ? <Button label={text('panel.close', { panel: names[name] })} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
                                 <ScrollView ref={body} testID={`${id}-body`} onFocus={event => { asks.current = true; revealScrollFocus(event); }} onBlur={() => { asks.current = false; }}
@@ -335,7 +335,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         setBodyExtent({ viewport: layoutMeasurement.height, content: contentSize.height, offset: contentOffset.y });
                                     }}>
                                     {/* Beside the word, or under the raised screens, the source is in view and is not said again. */}
-                                    {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable writing>{sourceContext}</Text> : null}
+                                    {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} variant="caption" selectable writing>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {moreBelow && !isFolded ? <BackdropLayer testID={`${id}-more-below`} style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
@@ -355,17 +355,17 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {popover}
                                 </ScrollView> : null}
                             </View>
-                        </Primitive.Content></HintLayer></WritingScope.Provider>
+                        </Primitive.Content></HintLayer></OnSurface></WritingScope.Provider>
                     </View>;
     return (
-        <DialogPortalContext.Provider value={portal}><ControlGround.Provider value={floating ? 'media' : 'content'}>
+        <DialogPortalContext.Provider value={portal}>
             <Primitive.Root open modal={!floating} onOpenChange={open => { if (!open) onClose(); }}>
                 <Primitive.Portal>
                     {/* Radix draws no overlay beside a panel that is not modal, and it clones its direct portal child. */}
                     {floating ? <View pointerEvents="box-none">{stage}</View> : <Primitive.Overlay asChild>{stage}</Primitive.Overlay>}
                 </Primitive.Portal>
             </Primitive.Root>
-        </ControlGround.Provider></DialogPortalContext.Provider>
+        </DialogPortalContext.Provider>
     );
 }
 const styles = StyleSheet.create(theme => ({

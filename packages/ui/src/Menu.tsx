@@ -8,7 +8,7 @@ import { text, type Said } from '@mlearn/texts';
 import { Button } from './Button';
 import type { IconName } from './Icon';
 import { DialogPortalContext } from './Dialog';
-import { ControlGround } from './primitives/ControlGround';
+import { GroundContext, useGround } from './primitives/Ground';
 import { inlineSurface, surface } from './primitives/Surface';
 import { WritingScope } from './primitives/Writing';
 
@@ -26,13 +26,12 @@ export const Menu = forwardRef<View, {
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
-  /** `mediaSelect`: a quiet trigger on a media panel, with no fill until hovered or pressed. */
-  readonly variant?: 'media' | 'mediaSelect' | 'quiet' | 'capsule';
-  /** Muted until hovered; a menu that holds the only route to common actions turns this off. */
+  readonly variant?: 'quiet' | 'capsule';
+  /** Muted until hovered. */
   readonly recessive?: boolean;
   /** Something the menu opened is showing. */
   readonly selected?: boolean;
-}>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media', selected }, ref) {
+}>(function Menu({ label, icon, actions, disabled = false, variant = 'quiet', recessive = false, selected }, ref) {
   const read = useTexts();
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
@@ -47,8 +46,9 @@ export const Menu = forwardRef<View, {
   // The popper keeps content inside these insets; the content may use all the height between them.
   const insets = { top: safeArea.top + 12, right: safeArea.right + 12, bottom: safeArea.bottom + 12, left: safeArea.left + 12 };
   const web = Platform.OS === 'web';
-  // A menu of a control over media opens over the same media, so it is dark in both themes.
-  const ground = variant === 'media' || variant === 'mediaSelect' ? 'media' : 'content';
+  // A menu opens over what its control stands on, so over media it is dark in both themes. That of the capsule opens over the page.
+  const around = useGround();
+  const ground = variant === 'capsule' ? 'content' : around;
   const triggerRef = useCallback((node: Primitive.TriggerRef | null) => {
     trigger.current = node;
     if (typeof ref === 'function') ref(node);
@@ -88,7 +88,7 @@ export const Menu = forwardRef<View, {
           insets={insets}>
           <View testID="menu-surface" style={[styles.content(ground), inlineSurface(theme, 'raised', { media: ground === 'media' }), {
             maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
-            <WritingScope.Provider value={writing}><ControlGround.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
+            <WritingScope.Provider value={writing}><GroundContext.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
               {actions.map(action => <Primitive.Item key={action.id} asChild textValue={read(action.label)}
                 disabled={action.disabled} onPress={() => {
                   if (chosen.current) return;
@@ -100,7 +100,7 @@ export const Menu = forwardRef<View, {
                   accessibilityRole="menuitem" icon={action.current ? 'check' : undefined}
                   variant="option" size="compact" disabled={action.disabled} />
               </Primitive.Item>)}
-            </ScrollView></ControlGround.Provider></WritingScope.Provider>
+            </ScrollView></GroundContext.Provider></WritingScope.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>

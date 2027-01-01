@@ -22,7 +22,11 @@ const bundleButtons = () => build({
       import { createRoot } from 'react-dom/client';
       import { flushSync } from 'react-dom';
       import { Button } from './packages/ui/src/Button';
+      import { Badge } from './packages/ui/src/Badge';
+      import { FailureNotice } from './packages/ui/src/FailureNotice';
       import { SegmentedControl } from './packages/ui/src/SegmentedControl';
+      import { OnSurface, Surface } from './packages/ui/src/primitives/Ground';
+      import { Text } from './packages/ui/src/primitives/Text';
       import { InteractionStateOverride } from './packages/ui/src/primitives/InteractionState';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
       const root = createRoot(document.getElementById('root'));
@@ -37,8 +41,8 @@ const bundleButtons = () => build({
       window.renderPadded = id => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<InteractionStateOverride state={{ hovered: true }}>
-          <Button label="Refresh" icon="sync" iconOnly variant="mediaSelect" size="compact" onPress={() => {}} />
-          <Button label="Details" variant="disclosure" surface="media" size="compact" onPress={() => {}} />
+          <OnSurface role="overlay"><Button label="Refresh" icon="sync" iconOnly variant="quiet" size="compact" onPress={() => {}} />
+          <Button label="Details" variant="disclosure" size="compact" onPress={() => {}} /></OnSurface>
           <Button label="More" icon="more" iconOnly variant="secondary" size="compact" onPress={() => {}} />
         </InteractionStateOverride>));
       };
@@ -46,7 +50,7 @@ const bundleButtons = () => build({
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<div style={{ background: window.__theme.media.panel, padding: 16 }}>
           <InteractionStateOverride state={hovered ? { hovered: true } : null}>
-            <Button label="Retry" variant="media" size="compact" onPress={() => {}} />
+            <OnSurface role="overlay"><Button label="Retry" variant="secondary" size="compact" onPress={() => {}} /></OnSurface>
           </InteractionStateOverride>
         </div>));
       };
@@ -56,13 +60,26 @@ const bundleButtons = () => build({
         const media = ground === 'media';
         const background = media ? window.__theme.media.panel : ground === 'dialog' ? window.__theme.surfaceRoles.raised.background : window.__theme.colors.background;
         flushSync(() => root.render(<div id="pane" style={{ background, width: 700, padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-          <InteractionStateOverride state={hovered ? { hovered: true } : null}>
+          <OnSurface role={media ? 'overlay' : 'page'}><InteractionStateOverride state={hovered ? { hovered: true } : null}>
             {kind === 'detail' ? (media ? ['dictionary'] : ['navigation', 'secondary']).map(variant =>
               <Button key={variant} label={variant} detail="Your patient tutor" variant={variant} size="compact" onPress={() => {}} />)
-              : ['primary', ...(media ? ['media'] : ['secondary', 'quiet'])].flatMap(variant => ['neutral', 'negative'].map(tone =>
-                <Button key={variant + tone} label={variant + ' ' + tone} variant={variant} tone={tone} surface={media ? 'media' : 'content'} size="compact" onPress={() => {}} />))}
-          </InteractionStateOverride>
+              : ['primary', 'secondary', 'quiet'].flatMap(variant => ['neutral', 'negative'].map(tone =>
+                <Button key={variant + tone} label={variant + ' ' + tone} variant={variant} tone={tone} size="compact" onPress={() => {}} />))}
+          </InteractionStateOverride></OnSurface>
         </div>));
+      };
+      // The same things on each surface, and none is told where it stands. The roles lie in each other, the last holds them.
+      window.renderStanding = (id, roles) => {
+        window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
+        const things = <>
+          <Text>Text</Text>
+          {['secondary', 'quiet', 'disclosure', 'option'].map(variant => <Button key={variant} label={variant} variant={variant} size="compact" onPress={() => {}} />)}
+          <Badge label="Badge" variant="label" />
+          <FailureNotice message="Notice"><Button label="Retry" variant="secondary" size="compact" onPress={() => {}} /></FailureNotice>
+          <SegmentedControl value="one" onValueChange={() => {}} options={[{ value: 'one', label: 'One' }]} />
+        </>;
+        flushSync(() => root.render(roles.reduceRight((inner, role) => <Surface role={role}>{inner}</Surface>, things)));
+        return { light: [window.__theme.colors.text, window.__theme.colors.muted], dark: [window.__theme.media.text, window.__theme.media.muted] };
       };
       window.renderChoices = (id, hovered) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
@@ -249,7 +266,7 @@ test('a destructive action is red in its words, and filled only as the primary a
   withButtons(760, async page => {
     for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) for (const ground of ['page', 'dialog', 'media']) for (const hovered of [false, true]) {
       const painted = new Map((await paints(page, id, hovered, ground, 'tone')).map(paint => [paint.name, paint]));
-      for (const variant of ground === 'media' ? ['primary', 'media'] : ['primary', 'secondary', 'quiet']) {
+      for (const variant of ['primary', 'secondary', 'quiet']) {
         const [plain, negative] = [painted.get(`${variant} neutral`)!, painted.get(`${variant} negative`)!];
         const at = `${id} ${ground} ${variant}${hovered ? ' hovered' : ''}`;
         assert.notEqual(negative.ink, plain.ink, `${at}: red words`);
@@ -260,4 +277,36 @@ test('a destructive action is red in its words, and filled only as the primary a
         assert.ok(read >= legibleContrast, `${at}: ${read.toFixed(2)}`);
       }
     }
+  }));
+
+/** The ink of every text that is drawn, without doubles. */
+const inks = (page: Page, id: string, roles: readonly string[]) => page.evaluate(({ id, roles }) => {
+  const { light, dark } = (window as unknown as { renderStanding: (id: string, roles: readonly string[]) => { light: string[]; dark: string[] } }).renderStanding(id, roles);
+  const drawn = [...document.querySelectorAll('#root div, #root span')].filter(node => !node.childElementCount && node.textContent);
+  const [onLight, onDark] = [light, dark].map(inks => inks.map(color => {
+    const probe = Object.assign(document.createElement('i'), { style: `color: ${color}` });
+    document.body.append(probe);
+    const computed = getComputedStyle(probe).color;
+    probe.remove();
+    return computed;
+  }));
+  return { light: onLight!, dark: onDark!, drawn: drawn.map(node => ({ text: node.textContent, ink: getComputedStyle(node).color })) };
+}, { id, roles });
+
+test('a control takes its ink from the surface it stands on, and nothing tells it', { timeout: 60_000 }, () =>
+  withButtons(760, async page => {
+    const standing: readonly (readonly [readonly string[], 'light' | 'dark'])[] = [
+      ...['page', 'pane', 'bar', 'tile', 'raised', 'message'].map(role => [[role], 'light'] as const),
+      ...['stage', 'overlay', 'overlayBar', 'popover', 'translation'].map(role => [[role], 'dark'] as const),
+      // A panel of the page inside a dark screen, glass over the page, and a well, which is part of what it lies in.
+      [['stage', 'pane'], 'light'], [['stage', 'raised'], 'light'], [['page', 'overlay'], 'dark'],
+      [['page', 'inset'], 'light'], [['overlay', 'inset'], 'dark'], [['stage', 'tile', 'inset'], 'light'],
+    ];
+    const wrong: string[] = [];
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) for (const [roles, expected] of standing) {
+      const found = await inks(page, id, roles);
+      assert.equal(found.drawn.length, 9, 'everything is drawn');
+      for (const { text, ink } of found.drawn) if (!found[expected].includes(ink)) wrong.push(`${id} ${roles.join(' > ')} ${text}: ${ink}`);
+    }
+    assert.deepEqual(wrong, []);
   }));

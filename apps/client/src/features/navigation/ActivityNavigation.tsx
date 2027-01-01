@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -6,6 +5,7 @@ import { Button } from '@mlearn/ui/button';
 import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
+import type { PageHeaderProps } from '@mlearn/ui/layout';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { text, type Said } from '@mlearn/texts';
 import { nativeTabBar } from '../../bootstrap/tabBar';
@@ -13,11 +13,6 @@ import { nativeTabBar } from '../../bootstrap/tabBar';
 type Destination = 'plan' | 'knowledge' | 'material' | 'review';
 type Back = { readonly label: Said; readonly onPress: () => void; readonly disabled?: boolean };
 type Place = { readonly active: Destination; readonly packageId?: string; readonly back?: Back };
-
-export function ActivityBackButton({ label, onPress, disabled }: Back) {
-  return <Button label={label} icon="arrowLeft" iconOnly variant="quiet" size="compact"
-    disabled={disabled} onPress={onPress} />;
-}
 
 /** Where each destination leads from here. Review is a pushed activity, so leaving it dismisses back. */
 function useDestinations(active: Destination, packageId?: string) {
@@ -43,17 +38,16 @@ function useDestinations(active: Destination, packageId?: string) {
  * On a touch device the header keeps only the screen's own title: the way back and the peers
  * are in the screen's `ActivityCapsule`.
  */
-export function ActivityNavigation({ active, packageId, back, children }: Place & { readonly children: ReactNode }) {
+export function useActivityHeader({ active, packageId, back }: Place): Pick<PageHeaderProps, 'back' | 'beside'> {
   const go = useDestinations(active, packageId);
   const compact = useWindowDimensions().width < 700;
   const touch = useFormFactor() !== 'desktop';
-  if (touch) return <View style={styles.navigation}>{children}</View>;
+  if (touch) return {};
   // Review sits above the tabs, so only the tabbed management views hand peers to the native bar.
   const tabbed = nativeTabBar && active !== 'review';
-  return <View style={styles.navigation}>
-    {back ? <ActivityBackButton {...back} />
-      : tabbed ? null : <ActivityBackButton label={text('place.home')} onPress={go.home} />}
-    {children}
+  const home = tabbed ? undefined : { label: text('place.home'), onPress: go.home };
+  const way = back ?? home;
+  return { ...(way ? { back: way } : {}), beside: <>
     {!tabbed && !compact && active !== 'review' ? <View style={styles.collections}>
       <SegmentedControl value={active} options={[
         { value: 'plan', label: text('place.plan') }, { value: 'knowledge', label: text('place.knowledge') }, { value: 'material', label: text('place.material') },
@@ -74,7 +68,7 @@ export function ActivityNavigation({ active, packageId, back, children }: Place 
       { id: 'conversation', label: text('place.conversation'), onPress: go.conversation },
       { id: 'settings', label: text('place.settings'), onPress: go.settings },
     ]} />
-  </View>;
+  </> };
 }
 
 /** Touch layouts: the way back and the collection peers at the thumb, as the screen's capsule. */
@@ -99,8 +93,6 @@ export function ActivityCapsule({ active, packageId, back }: Place) {
 }
 
 const styles = StyleSheet.create(theme => ({
-  navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
-    gap: theme.spacing.small, minWidth: 0, maxWidth: '100%' },
   // Wider only where the words of a language need it.
   collections: { minWidth: 280, flexShrink: 1 },
 }));

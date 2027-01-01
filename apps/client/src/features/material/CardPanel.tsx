@@ -44,20 +44,20 @@ export function CardPanel({ client, card, disabled, onOpen }: {
     return () => { active = false; };
   }, [client, card, reload]);
   return <View style={styles.panel} testID="inspector-card">
-    {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-      <Button label={text('action.retry')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+    {error ? <FailureNotice message={error.message} detail={error.detail}>
+      <Button label={text('action.retry')} size="compact" variant="secondary" onPress={() => setReload(value => value + 1)} />
     </FailureNotice> : null}
     {shown ? <>
-      <View style={styles.word}><View style={styles.facts}><Facts tone="media" facts={[
+      <View style={styles.word}><View style={styles.facts}><Facts facts={[
         { label: text('card.word'), value: shown.content.phrase, writing: true, testID: 'card-word' },
         ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: text('card.reading'), value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
         ...shown.content.meaning ? [{ label: text('knowledge.meaning'), value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
       ]} /></View>
-      {card.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="media"
+      {card.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="secondary"
         disabled={disabled} onPress={() => onOpen(card.materialId)} />}</View>
       {card.storage && shown.facts.length ? <View style={styles.scheduling}>
-        <Text tone="media" muted variant="detail">{text('card.scheduleOf', { place: card.storage.label })}</Text>
-        <Facts tone="media" facts={shown.facts} />
+        <Text muted variant="detail">{text('card.scheduleOf', { place: card.storage.label })}</Text>
+        <Facts facts={shown.facts} />
       </View> : null}
     </> : null}
   </View>;

@@ -51,10 +51,7 @@ export function MessengerScreen() {
   const windowControlsWidth = useWindowControlsWidth();
   const params = useLocalSearchParams<{ id?: string; messageId?: string; messageSequence?: string;
     materialId?: string; proposalId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
-  if (!host.available) return <AppShell header={<Row>
-    <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-    <Text variant="heading" accessibilityRole="header">{text('place.conversation')}</Text>
-  </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
+  if (!host.available) return <AppShell header={{ title: text('place.conversation'), back: { label: text('place.home'), onPress: () => router.dismissTo('/') } }}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
   return <MessengerWorkspace client={host.client} initialId={typeof params.id === 'string' ? params.id : ''}
     focusMessageId={typeof params.messageId === 'string' ? params.messageId : undefined}
     focusSequence={typeof params.messageSequence === 'string' && /^\d+$/.test(params.messageSequence)
@@ -575,7 +572,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     if (next.has(message.id)) next.delete(message.id); else next.add(message.id);
                     return next;
                   })} /> : null}
-                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} tone="content" recessive
+                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} recessive
                   speech={runtime.available ? runtime.speech : undefined} text={message.text}
                   labels={{ play: text('conversation.replay'), stop: text('conversation.stopReplay'), preparing: text('conversation.preparingReplay') }}
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}

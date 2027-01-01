@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Badge } from '@mlearn/ui/badge';
+import { OnSurface } from '@mlearn/ui/ground';
 import { Text } from '@mlearn/ui/text';
 import { InteractionStateOverride } from '@mlearn/ui/interaction-state';
 import type { CatalogEntry } from './catalog';
@@ -21,7 +22,7 @@ class RenderBoundary extends Component<{ readonly fallback: (error: Error) => Re
 
 function NeedsFixture({ entry, variant, message }: { readonly entry: CatalogEntry; readonly variant?: string; readonly message: string }) {
   return <View style={styles.failure} testID={`gallery-failed:${entry.id}`}>
-    <Text variant="compactAction" tone="content">Needs fixture</Text>
+    <Text variant="compactAction">Needs fixture</Text>
     {variant ? <Text variant="detail" muted>{variant}</Text> : null}
     <Text variant="detail" selectable>{message}</Text>
     <Text variant="detail" muted selectable>{`Add apps/ui-gallery/fixtures/${entry.name}.gallery.tsx`}</Text>
@@ -39,9 +40,9 @@ function VariantTile({ entry, variant, fixture }: { readonly entry: CatalogEntry
       <Text variant="detail" muted numberOfLines={2}>{variant.label}</Text>
       <View testID={fixture?.empty ? 'gallery-stage-empty' : 'gallery-stage'}
         style={[media ? styles.mediaStage : styles.stage(settings.surface), fixture?.height ? { height: fixture.height } : null]}>
-        <InteractionStateOverride state={forcedInteraction(settings.state)}>
+        <OnSurface role={media ? 'stage' : stageRoles[settings.surface]}><InteractionStateOverride state={forcedInteraction(settings.state)}>
           {fixture?.render ? fixture.render(Rendered, props) : <Rendered {...props} />}
-        </InteractionStateOverride>
+        </InteractionStateOverride></OnSurface>
       </View>
     </View>
   </RenderBoundary>;

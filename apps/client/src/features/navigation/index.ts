@@ -1,1 +1,1 @@
-export { ActivityBackButton, ActivityCapsule, ActivityNavigation } from './ActivityNavigation';
+export { ActivityCapsule, useActivityHeader } from './ActivityNavigation';

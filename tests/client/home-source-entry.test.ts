@@ -83,7 +83,7 @@ function bundleHomeScreen() {
               contents = `export const logoSource = { uri: 'fixture-logo' };`; break;
             default:
               contents = `${common}
-                export const AppShell = ({ header, children }) => <main>{header}{children}</main>;
+                export const AppShell = ({ header, children }) => <main><h1>{header.title}</h1>{header.beside}{header.actions}{header.rows}{children}</main>;
                 export const useFormFactor = () => 'desktop';
                 export const ControlCapsule = ({ children }) => <div>{children}</div>;
                 export const CapsuleDivider = () => null;

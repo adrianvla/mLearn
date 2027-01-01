@@ -7,6 +7,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { Snapshot } from '@mlearn/contracts';
 import { text } from '@mlearn/texts';
 import { Button } from '@mlearn/ui/button';
+import { Surface } from '@mlearn/ui/ground';
 import { ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Panel, Row } from '@mlearn/ui/layout';
@@ -18,7 +19,6 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { languageOption } from '../linguistic';
 import { JoinWatchTogether, useWatchTogether } from '../watch-together';
-import { surface } from '@mlearn/ui/surface';
 
 /** Empty Reader/Watch entry; imports retain the same shared native source owner. */
 export function SourceEntryScreen({ kind, preferredPackage }: {
@@ -60,10 +60,10 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const cancelLabel = sourceImport.opening === 'images' || sourceImport.opening === 'folder'
     ? text('source.cancelImages') : sourceImport.opening === 'document' ? text('source.cancelDocument') : text('source.cancelOpening');
   const external = kind === 'document' && host.available ? host.externalCapture : undefined;
-  return <View style={styles.root(insets.bottom)}>
-    {touch ? <View style={{ height: insets.top }} /> : <View style={styles.header(insets.top, windowControls)}>
+  return <Surface role="stage" style={styles.root(insets.bottom)}>
+    {touch ? <View style={{ height: insets.top }} /> : <Surface role="bar" look={{ edges: ['bottom'] }} style={styles.header(insets.top, windowControls)}>
       <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-    </View>}
+    </Surface>}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
       <View style={styles.tile}><Panel inset="spacious" look="solid">
@@ -115,17 +115,17 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     {touch ? <ControlCapsule label={text('place.all')}>
       <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" onPress={() => router.dismissTo('/')} />
     </ControlCapsule> : null}
-  </View>;
+  </Surface>;
 }
 
 const styles = StyleSheet.create(theme => ({
-  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom, ...surface(theme, 'stage') }),
+  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom }),
   header: (top: number, controls: number) => ({
     flexDirection: 'row', alignItems: 'center',
     paddingTop: top + theme.spacing.small, paddingBottom: theme.spacing.small,
     // Beside the traffic lights exactly as the Reader and Watch toolbars sit, and flush without them.
     paddingLeft: Math.max(controls, theme.spacing.compact),
-    paddingRight: theme.spacing.compact, ...surface(theme, 'bar', { edges: ['bottom'] }),
+    paddingRight: theme.spacing.compact,
   }),
   scroll: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.large },

@@ -368,7 +368,7 @@ The synchronization header follows actual PanelHeader.css: a 1px transparent
 divider while hidden, then a 50px header with a 40px close and 5px leading
 inset. Native touch uses a 54px header around its unchanged 44px target.
 Padding belongs to the body, so both disclosure states keep cue controls fixed.
-Synchronization dismissal uses the shared mediaClose role, not the value/cue
+Synchronization dismissal uses the shared `dismiss` button, not the value/cue
 role's fixed secondary ink. SubtitleSync.css specifies a 70% white close glyph
 and Dark Quartz's 15% white intense hover surface. These belong to the shared
 media palette; cue controls reuse that hover while retaining secondary ink.
@@ -785,7 +785,7 @@ remain pending; these role definitions alone do not establish visual acceptance.
 
 Review capability labels use the shared Badge `label` variant with content tone:
 the existing control surface and content foreground follow the active theme.
-Linguistic labels over source media explicitly retain media tone. This keeps
+Linguistic labels over source media take the media tone from the surface they stand on. This keeps
 light Review labels legible without changing Inspector/Watch metadata materials
 or introducing a feature-local pill. Material's explicit listening selection is
 a shared selected Button beside each actual audio attachment; editing the phrase

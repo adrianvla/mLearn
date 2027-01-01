@@ -9,6 +9,7 @@ import { Button } from './Button';
 import { Text, type Learned } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
+import { GroundContext, useGround } from './primitives/Ground';
 import { useInteractionState } from './primitives/InteractionState';
 import { WritingScope } from './primitives/Writing';
 import { useFormFactor } from './primitives/FormFactor';
@@ -29,7 +30,7 @@ function SelectItem({ option, chosen, media }: { readonly option: Option; readon
   return <Primitive.Item value={option.value} label={read(option.label)} aria-label={read(option.label)}
     onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
     <View testID={option.testID} style={[styles.item(dense), chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
-      <Text writing={option.writing} quotes={option.quotes} variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
+      <Text writing={option.writing} quotes={option.quotes} variant="caption">{option.label}</Text>
       <Primitive.ItemIndicator><View style={styles.indicator}>
         <Icon name="check" size={16} color={media ? theme.media.text : theme.colors.text} />
       </View></Primitive.ItemIndicator>
@@ -46,7 +47,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   readonly onValueChange: (value: string) => void;
   readonly disabled?: boolean;
   readonly placeholder?: Said;
-  readonly variant?: 'default' | 'media' | 'status';
+  readonly variant?: 'default' | 'status';
   readonly size?: 'default' | 'compact';
   readonly testID?: string;
 }) {
@@ -58,7 +59,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
   // The list of a control over media opens over the same media, so it is dark in both themes.
-  const media = variant === 'media';
+  const ground = useGround(), media = ground === 'media';
   const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} media={media} />);
   return <Primitive.Root value={selected && { value: selected.value, label: read(selected.label) }} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
@@ -67,7 +68,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
       <Button testID={testID} writing={selected?.writing} quotes={selected?.quotes} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
         accessibilityValue={{ text: selected?.label ?? placeholder }} accessibilityState={{ expanded: open }}
-        variant={media ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={media ? 'compact' : size}
+        variant={variant === 'status' ? 'status' : 'select'} size={media ? 'compact' : size}
         icon="chevronDown" iconPosition="trailing"
         disabled={disabled || !options.length} />
     </Primitive.Trigger>
@@ -79,9 +80,9 @@ export function Select({ label, value, options, onValueChange, disabled = false,
           <View testID="select-surface" style={[styles.content(media), inlineSurface(theme, 'raised', { media }), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
-          <WritingScope.Provider value={writing}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
+          <WritingScope.Provider value={writing}><GroundContext.Provider value={ground}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
             : <ScrollView style={{ maxHeight: Math.min(310, height - 50) }}
-                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</WritingScope.Provider>
+                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</GroundContext.Provider></WritingScope.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>

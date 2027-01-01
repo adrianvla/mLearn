@@ -52,29 +52,29 @@ export function KnowledgeEvidence({ client, link, label, onBack }: {
     const state = knowledgeState(page?.state);
     return <View style={styles.stack} testID="knowledge-evidence">
         <Row>
-            <Button ref={back} label={text('inspector.backToEntry')} icon="arrowLeft" variant="media" size="compact" onPress={onBack} />
-            <Text variant="inspectionBody" tone="media" accessibilityRole="header">{text('evidence.title', { skill: label })}</Text>
+            <Button ref={back} label={text('inspector.backToEntry')} icon="arrowLeft" variant="secondary" size="compact" onPress={onBack} />
+            <Text variant="inspectionBody" accessibilityRole="header">{text('evidence.title', { skill: label })}</Text>
         </Row>
         {page ? <>
-            {state ? <View testID="knowledge-now"><Row><Text tone="media">{text('time.now')}</Text>
-                <Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row></View> : null}
-            {!page.items.length ? <Text tone="media">{text('evidence.none')}</Text> : null}
+            {state ? <View testID="knowledge-now"><Row><Text>{text('time.now')}</Text>
+                <Badge label={state.label} state={state.tone} variant="label" size="compact" /></Row></View> : null}
+            {!page.items.length ? <Text>{text('evidence.none')}</Text> : null}
             {page.items.map(item => <Entry key={item.id} item={item} />)}
         </> : null}
-        {pending ? <Text tone="media" accessibilityLiveRegion="polite">{text('evidence.loading')}</Text> : null}
-        {stopped ? <Text tone="media" accessibilityLiveRegion="polite">{text('evidence.stopped')}</Text> : null}
-        {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('evidence.retry')} variant="media" size="compact" disabled={pending}
+        {pending ? <Text accessibilityLiveRegion="polite">{text('evidence.loading')}</Text> : null}
+        {stopped ? <Text accessibilityLiveRegion="polite">{text('evidence.stopped')}</Text> : null}
+        {error ? <FailureNotice message={error.message} detail={error.detail}>
+            <Button label={text('action.retry')} accessibilityLabel={text('evidence.retry')} variant="secondary" size="compact" disabled={pending}
                 onPress={() => void load(retry.current)} />
         </FailureNotice> : null}
         <Row>
-            {pending ? <Button label={text('evidence.stop')} variant="media" size="compact" onPress={() => {
+            {pending ? <Button label={text('evidence.stop')} variant="secondary" size="compact" onPress={() => {
                 operation.current?.abort();
                 operation.current = null; setPending(false); setStopped(true);
             }} /> : null}
-            <Button label={text('evidence.refresh')} variant="media" size="compact" disabled={pending}
+            <Button label={text('evidence.refresh')} variant="secondary" size="compact" disabled={pending}
                 onPress={() => void load(null)} />
-            {page?.next ? <Button label={text('evidence.older')} variant="media" size="compact" disabled={pending}
+            {page?.next ? <Button label={text('evidence.older')} variant="secondary" size="compact" disabled={pending}
                 onPress={() => void load(page.next)} /> : null}
         </Row>
     </View>;
@@ -89,14 +89,14 @@ function Entry({ item: { id, t, environment, imported, what, undone, corrected, 
         undone ? text('evidence.undone') : now ? text('evidence.decides') : null,
     ].filter(note => note !== null);
     return <View style={styles.entry} testID={`evidence-${id}`}>
-        <Text tone="media" muted variant="caption">{text('evidence.when', { at: t, place: imported ? text('evidence.imported') : environmentLabel(environment) })}</Text>
-        {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
-        {what.kind === 'given' ? <Text tone="media">{text('evidence.shownBefore')}</Text> : null}
+        <Text muted variant="caption">{text('evidence.when', { at: t, place: imported ? text('evidence.imported') : environmentLabel(environment) })}</Text>
+        {what.kind === 'said' ? <Text>{said[what.said]}</Text> : null}
+        {what.kind === 'given' ? <Text>{text('evidence.shownBefore')}</Text> : null}
         {what.kind === 'answered' ? <Row>
-            {what.response ? <Text tone="media" selectable>{text('evidence.response', { answer: what.response })}</Text> : null}
-            <Badge variant="label" tone="media" size="compact" {...verdict[what.got]} />
+            {what.response ? <Text selectable>{text('evidence.response', { answer: what.response })}</Text> : null}
+            <Badge variant="label" size="compact" {...verdict[what.got]} />
         </Row> : null}
-        {notes.length ? <Text tone="media" muted variant="caption">{notes.flatMap((note, at) => at ? [' · ', note] : [note])}</Text> : null}
+        {notes.length ? <Text muted variant="caption">{notes.flatMap((note, at) => at ? [' · ', note] : [note])}</Text> : null}
     </View>;
 }
 

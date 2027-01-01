@@ -1,5 +1,7 @@
 import { useLanguageLook } from '../linguistic';
 import { useDocumentWriting } from '@mlearn/ui/writing';
+import { Surface } from '@mlearn/ui/ground';
+import { wordLook } from '@mlearn/ui/surface';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -15,7 +17,6 @@ import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView, type Te
 import type { VisiblePassage } from './documentFlow';
 import type { PagesReport } from './usePages';
 import { useSourceAnchor } from './useSourceAnchor';
-import { surface, wordLook } from '@mlearn/ui/surface';
 import { useInterfaceLanguage } from '@mlearn/texts/react';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
@@ -154,7 +155,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
         [identity, window, batch, pages, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
             theme.colors.muted, theme.controls.selected, writing.lang, writing.theme, language, theme.textScale]);
-    return <View ref={container} style={styles.viewport}
+    return <Surface role="page" ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}
         accessibilityState={{ busy: renderedIdentity !== identity }}
         onLayout={anchors.notify}>
@@ -162,15 +163,15 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         {renderedIdentity !== identity ? <View pointerEvents="none" style={styles.loading}>
             <Text variant="caption" accessibilityLiveRegion="polite">{text('reader.loadingDocument')}</Text>
         </View> : null}
-        {!pages && images.some(image => image.error) ? <View style={styles.imageFeedback}>
+        {!pages && images.some(image => image.error) ? <Surface role="raised" style={styles.imageFeedback}>
             <Text accessibilityRole="alert" variant="caption">{text('reader.imageInPassageLost')}</Text>
             <Button label={text('action.retry')} accessibilityLabel={text('reader.retryImages')} variant="secondary" size="compact" onPress={() => setImageReload(value => value + 1)} />
-        </View> : null}
-    </View>;
+        </Surface> : null}
+    </Surface>;
 }
 const styles = StyleSheet.create(theme => ({
-    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', ...surface(theme, 'page') },
+    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' },
     loading: { position: 'absolute', top: theme.spacing.small, left: theme.spacing.small },
     imageFeedback: { position: 'absolute', bottom: 8, left: 8, right: 8, padding: theme.spacing.small,
-        gap: theme.spacing.small, ...surface(theme, 'raised') },
+        gap: theme.spacing.small },
 }));

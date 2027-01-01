@@ -1,5 +1,6 @@
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
+import { Surface } from '@mlearn/ui/ground';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -34,7 +35,6 @@ import { ImageLayoutControls } from './ImageReaderControls';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
 import { PageRail, type RailEntry } from './PageRail';
-import { surface } from '@mlearn/ui/surface';
 import { text } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 
@@ -44,10 +44,7 @@ export function ReaderScreen() {
     const router = useRouter();
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="document" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
-    if (!host.available) return <AppShell header={<Row>
-        <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-        <Text variant="heading" accessibilityRole="header">{text('place.reader')}</Text>
-    </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
+    if (!host.available) return <AppShell header={{ title: text('place.reader'), back: { label: text('place.home'), onPress: () => router.dismissTo('/') } }}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <ReaderWorkspace client={host.client} id={typeof params.id === 'string' ? params.id : ''}
         materialId={typeof params.materialId === 'string' ? params.materialId : undefined}
         proposalId={typeof params.proposalId === 'string' ? params.proposalId : undefined}
@@ -452,11 +449,12 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         controlsDisabled, notice: strip,
     };
     return <LanguageScope packageId={source?.packageId}>
-        <View style={[styles.screen(insets.top, touch ? 0 : insets.bottom), touch && styles.page(imageMode)]}>
-        {touch ? <View style={styles.touchTitle}><Text variant="detail" tone={imageMode ? 'media' : 'content'} muted numberOfLines={1}
+        {/* Touched, the page's own ground continues under the title and the capsule, so the controls float on the page. */}
+        <Surface role={!touch ? 'pane' : imageMode ? 'stage' : 'page'} style={styles.screen(insets.top, touch ? 0 : insets.bottom)}>
+        {touch ? <View style={styles.touchTitle}><Text variant="detail" muted numberOfLines={1}
             accessibilityRole="header" testID="reader-title">{title}</Text></View> : <ReaderToolbar {...toolbar} />}
         {/* A page image shows its own print; only what the app draws over it or beside it can have other shapes. */}
-        {!imageMode || readingAnnotations.on || panel ? <WritingNotice tone={touch && imageMode ? 'media' : 'content'} /> : null}
+        {!imageMode || readingAnnotations.on || panel ? <WritingNotice /> : null}
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
             {showRail && sourceWindow ? <PageRail entries={railEntries} partial={paged} docked={wide} clearance={touch ? clearance : 0}
                 disabled={reader.pending || imageMode && imageReader.pending} /> : null}
@@ -515,10 +513,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     </> : null}
                 </View>}
             </View>
-            {source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}
+            {source ? <Surface role="pane" look={{ edges: ['left'] }} style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}><ScrollView
                 contentContainerStyle={[styles.panelContent, touch && { paddingBottom: clearance }]}>
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
-            </ScrollView> : null}
+            </ScrollView></Surface> : null}
         </View>
         {touch ? <ReaderCapsule toolbar={toolbar} strip={statusStrip} onNoticeHeight={setNoticeHeight} /> : <ReaderStatusStrip {...statusStrip} />}
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}
@@ -527,21 +525,17 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 if (imageMode) await imageReader.refreshKnowledge();
                 else await reader.refreshKnowledge();
             }} onClose={() => setInspection(null)} /> : null}
-    </View></LanguageScope>;
+    </Surface></LanguageScope>;
 }
 const styles = StyleSheet.create(theme => ({
-    screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
-        ...surface(theme, 'pane') }),
+    screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom }),
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
     // The side panel sits on the window's base look, below its tiles.
-    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, ...surface(theme, 'pane', { edges: ['left'] }) },
-    overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
-        ...surface(theme, 'pane', { edges: ['left'] }) },
+    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0 },
+    overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360 },
     hidden: { display: 'none' },
-    // The page's own ground continues under the title and the capsule, so the controls float on the page.
-    page: (image: boolean) => surface(theme, image ? 'stage' : 'page'),
     touchTitle: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', minHeight: 28,
         paddingHorizontal: theme.spacing.large, _web: { userSelect: 'none' } },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },

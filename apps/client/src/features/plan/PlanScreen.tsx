@@ -13,7 +13,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
@@ -137,14 +137,13 @@ export function PlanScreen() {
     const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items }));
     router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
   }
+  const place = useActivityHeader({ active: 'plan', ...(packageId ? { packageId } : {}) });
   const changed = goal !== null && (!saved || JSON.stringify([saved.groups, saved.deadline, saved.dailyMinutes])
     !== JSON.stringify([goal.groups, goal.deadline, goal.dailyMinutes]));
   const toggle = (id: string) => setDraft(value => ({ ...value,
     groups: value.groups.includes(id) ? value.groups.filter(item => item !== id) : [...value.groups, id] }));
   return <LanguageScope packageId={packageId}><AppShell capsule={touch ? <ActivityCapsule active="plan" {...(packageId ? { packageId } : {})} /> : undefined}
-    header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
-    <Text variant="heading" accessibilityRole="header">{text('place.plan')}</Text>
-  </ActivityNavigation>}>
+    header={{ title: text('place.plan'), ...place }}>
     <View style={styles.workspace}>
       {error ? <FailureNotice message={error.message} detail={error.detail}>
         <Button label={text('action.retry')} variant="secondary" onPress={() => { setError(null); setReload(value => value + 1); }} />

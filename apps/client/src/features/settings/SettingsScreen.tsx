@@ -17,7 +17,7 @@ import { text, type Phrase, type Said } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { builtInThemes, initialTheme, parseThemePreview } from '@mlearn/theme';
 import { Select } from '@mlearn/ui/select';
-import { Icon, type IconName } from '@mlearn/ui/icon';
+import type { IconName } from '@mlearn/ui/icon';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { LanguagePackageInstall, releaseVersion } from './LanguagePackageInstall';
@@ -180,18 +180,9 @@ export function SettingsScreen() {
   const leave = () => router.canGoBack() ? router.back() : router.replace('/');
   return <AppShell capsule={touch ? <ControlCapsule label={text('place.settings')}>
     <Button label={text('place.home')} icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
-  </ControlCapsule> : undefined} header={<>
-    <View style={styles.header}>
-      <View style={styles.heading}>
-        <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
-          <Text variant="heading" accessibilityRole="header" selectable={false}>
-            {section === 'general' ? text('place.settings') : current.label}</Text></View>
-        {section === 'general' ? <View style={styles.subtitle}><Text variant="caption" muted selectable={false}>{text('settings.subtitle')}</Text></View> : null}
-      </View>
-      {touch ? null : <View style={styles.home}><Button label={text('place.home')} icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary"
-        onPress={leave} /></View>}
-    </View>
-  </>} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
+  </ControlCapsule> : undefined} header={{ title: section === 'general' ? text('place.settings') : current.label, icon: current.icon,
+    ...(section === 'general' ? { note: text('settings.subtitle') } : {}),
+    ...(touch ? {} : { actions: <Button label={text('place.home')} icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary" onPress={leave} /> }) }} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
     <View style={styles.compactRow}>
       <View style={styles.compactItem}>{searchField}</View>
       <View style={styles.compactItem}><Select label={text('settings.section')} value={section}
@@ -352,10 +343,6 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create(theme => ({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.medium },
-  heading: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
-  home: { flexShrink: 0 },
-  title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   chrome: { _web: { userSelect: 'none' } },
   sidebar: { gap: theme.spacing.tiny },
   search: { width: '100%', marginBottom: theme.spacing.small },
@@ -367,6 +354,5 @@ const styles = StyleSheet.create(theme => ({
   learningPlace: (compact: boolean) => ({ width: 220 * theme.textScale, maxWidth: '100%', alignItems: compact ? 'flex-start' : 'flex-end' }),
   learning: { maxWidth: '100%', gap: theme.spacing.small },
   installed: { minHeight: theme.typography.detail.lineHeight },
-  subtitle: { paddingLeft: 20 + theme.spacing.compact },
   runtimeExample: { gap: theme.spacing.medium },
 }));
