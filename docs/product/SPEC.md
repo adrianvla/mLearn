@@ -28,7 +28,7 @@ The product must support these end-to-end uses:
 |---|---|
 | Read an EPUB or inspect an OCR page | Understand an item, inspect relevant structure, optionally capture it, then continue at the same location |
 | Watch with subtitles | Look up or capture language with source time/context without losing playback state |
-| Review due material | Retrieve, reveal, rate, advance, correct a mistake and resume later without duplicate observations or a growing renderer heap |
+| Review | Retrieve, reveal, rate, advance, correct a mistake and resume later without duplicate observations or a growing renderer heap |
 | Prepare a defined curriculum/exam scope | Inspect what is supported, practise relevant gaps and resume exact work; unavailable requirements remain explicit |
 | Converse by text or voice | Sustain a coherent interaction, use language from other activities, receive appropriate feedback and preserve actual conversational continuity |
 | Move between devices | Continue supported activities from durable state without making a phone a reduced flashcard-only product |
@@ -62,7 +62,7 @@ A package may introduce structured features on senses, forms, morphemes, tokens,
 
 Keep orthographic tokenization, morphological decomposition, normalization, lemma resolution, pronunciation and contextual disambiguation distinct where their semantics differ. Analyses can be ambiguous, nested or context-dependent. Retain original source spans separately from normalized forms, including a defined coordinate convention at boundaries. Unicode, IME, combining marks, mixed scripts, bidirectional and vertical text must not be reduced to ASCII indexing assumptions.
 
-The linguistic graph describes a language; it is not the learner's history or the conversational world. Stable semantic identities survive package rebuilds. Dictionary source grouping, identical pronunciation, shared components and similar spellings do not automatically merge learner identities. Distinguish explicit identity, target-bearing relationships and predictive support. A relationship may suggest transfer without demonstrating possession of another capability. Parallel relationships, qualifiers and provenance must not be lost through a storage optimization.
+The linguistic graph describes a language; it is not the learner's history or the conversational world. Stable semantic identities survive package rebuilds. Dictionary source grouping, identical pronunciation, shared components and similar spellings do not automatically merge learner identities. Distinguish explicit identity, target-bearing relationships and predictive support. A relationship may suggest transfer without demonstrating another ability. Parallel relationships, qualifiers and provenance must not be lost through a storage optimization.
 
 Use an indexed graph representation with bounded native queries initially. No dedicated graph database or custom canonical binary format is required merely because data is a graph. Optional derived indexes remain rebuildable and must preserve semantics.
 
@@ -91,7 +91,7 @@ The newest clear evidence decides the status that is shown: what the learner sai
 
 The model must not require saved Material for every known or encountered item. Material, items, events and what is worked out from them are related but separate. Predictions can change what mLearn offers next without being written back as successful observations.
 
-A new HMM or other learner predictor must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, scaffolds and uncertainty remain available for model comparison. Reuse numerical and scheduling machinery where it fits; neither a library choice nor a more elaborate model proves pedagogical validity.
+A new learner model must define its measurement assumptions separately from the effects of teaching/practice. An observation can reduce uncertainty without itself establishing an instructional benefit. Parameter/state versions, scaffolds and uncertainty remain available for model comparison. Neither a library choice nor a more elaborate model proves pedagogical validity.
 
 ## P05. Environments, probes and intervention selection
 
@@ -121,7 +121,7 @@ Evaluate requirements under their actual conditions and deadline. Where supporte
 
 Home offers useful continuation and relevant work with a clear destination. Plan organizes selected scope and progress; it does not contain a competing learning runtime. Users can inspect the entire scope and deliberately practise part of it. Avoid mandatory goal-name/status forms, generic readiness percentages and model-tuning controls in ordinary use.
 
-Word Sync estimates unknown state; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
+In Word Sync the learner says what they know, many words quickly; practice aims to improve it; assessment estimates performance under stated conditions. Preserve those purposes even when their presentation looks similar. A timed mock needs an actual blueprint, questions, scoring and feedback policy. Schemas, generated examples or a recall task are not a delivered validated assessment.
 
 ## P07. Encounters, Review, practice and correction
 
@@ -179,7 +179,7 @@ Desktop overlays, browser extensions and external-definition flows remain in the
 
 ## P09. Authored material, knowledge and integrations
 
-Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish saved Material, language entities and observed learner capabilities.
+Retain meaningful Browse/search/filter, inspect, edit, import/export, generated/suggested material review and bulk operations. Large collections must remain navigable without loading the entire library into React. Search, selection and counts distinguish saved Material, language entities and the learner's abilities.
 
 Character/writing-system study and grammar inspection are capability-driven. Not every language has kanji, a fixed inflection table or a universal POS structure. Grammar recall, contrast exercises, typed answers and production tasks declare what they actually test and how they are validated. Missing authored material remains unavailable rather than replaced with unvalidated generated content labelled as equivalent.
 
@@ -270,13 +270,13 @@ Compression and encoding are implementation choices behind versioned formats. Do
 
 Import and migrations are restart-safe and transactional at their activation boundary. Deletions and retries cannot inflate independent accounting or resurrect observations. Consistent, bounded recovery snapshots must not repeatedly duplicate regenerable multi-gigabyte assets. Detect meaningful loss independently of the same counter/write path that could be wrong; do not disable integrity checks to make a broken profile open.
 
-Import reads an isolated v2 source, preserves the source and reports unsupported mappings. It must not open the production v2 directory for writes, reuse its storage format as the canonical v3 model, fabricate missing history, or activate retired flags. Preserve the meaning of available data; subsequent approved compaction is a separate operation.
+Import reads an isolated v2 source, preserves the source and reports unsupported mappings. It must not open the production v2 directory for writes, reuse its storage format as the canonical v3 model, fabricate missing history, or activate retired flags. Preserve the meaning of available data. The history is kept and never shortened.
 
 ## P15. Performance and lifecycle
 
 The core application, SQLite and plugin host compile natively on mobile. Wasmi interprets guest plugins; it is not an excuse to move learner logic or dictionaries into the renderer. Morphological analyzers are plugin algorithms, not mandatory neural-network exports. Supported mobile OCR uses the native platform's on-device recognition service through a typed adapter; do not require conversion to ONNX or installation of Python, PaddleOCR, MangaOCR or Qwen3-TTS just to fulfill the first mobile release. Portable neural models where actually selected use an appropriate native inference runtime such as ONNX Runtime, with compatible assets, preprocessing, operators and decoding. Platform native providers preserve the same source-result, availability, privacy and resource contracts. A model download is usable only if its operators, preprocessing, decoding and resource requirements are supported.
 
-Readers, ratings, conversations and large libraries must stay responsive over sustained use. React receives bounded projections and owns transient interaction state, not complete histories or repeated copies of graph/model data. Background model fitting, asset decoding, OCR and inference cannot block UI/event loops or ordinary due-item advance.
+Readers, ratings, conversations and large libraries must stay responsive over sustained use. React receives bounded projections and owns transient interaction state, not complete histories or repeated copies of graph/model data. Background model fitting, asset decoding, OCR and inference cannot block UI/event loops or the next question.
 
 Each loaded package/model, plugin instance, cache, query and subscription has a lifetime and resource budget. Batching and scoped invalidation precede exotic execution engines. Do not load every installed language's full assets at startup, refit all retained history per rating, scan language metadata per word, or refresh inactive collections on every change. Warm reuse must remain correctly invalidated and cancellable.
 

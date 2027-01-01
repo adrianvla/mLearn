@@ -141,7 +141,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | LRN-03 | Rate compatible abilities together | One encounter supports visible granular outcomes and eligible bulk grades, not one repetitive question for each ability | M04 |
 | LRN-04 | Adjust the grades of individual abilities | Partial knowledge and unresolved targets survive bulk/Adjust changes; submitted outcome matches displayed choices | M04 |
 | LRN-05 | Use rating shortcuts and single/double key sequences | Existing supported `1/2/3/4` and `11/22/33/44` semantics, Reveal and Undo are reachable without firing in inputs, IME or unrelated modals | M04 |
-| LRN-06 | Correct a recent response | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
+| LRN-06 | Correct any response of the session | Coherent retract/replace with original conditions, no extra fresh-retrieval claim, no immediate duplicate re-admission caused by correction | M04 |
 | LRN-07 | Recover from a failed/pending write | Retry keeps identity; UI distinguishes pending from committed; no partial evidence or duplicate after restart | M04 |
 | LRN-08 | Pause, resume and switch unfinished tasks | The exact question, what was already shown, the scope and the place in it are kept; Start does not overwrite suspended work, and navigation does not replay admissions | M04 |
 | LRN-09 | Continue normal work or complete an explicit finite set | No arbitrary inferred short-session cap; user-bounded membership and progress stay intelligible while background data changes | M04 |
@@ -165,7 +165,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | POL-03 | Inspect coverage and unsupported requirements | Distinguish unmeasured, weak, supported and unavailable; practice percentages do not become official exam scores/readiness | M12 |
 | POL-04 | Receive a worthwhile next action or continue current activity | Native policy compares teaching, maintenance, diagnosis and deferral against the same realistic alternative and respects admitted work | M13 |
 | POL-05 | Account for effort, interruption, uncertainty and information value | Do not turn usage time into a calendar, double-count actions or learning/information, or present engineering priors as observed causal effects | M13 |
-| POL-06 | Update learner predictions over time | Versioned HMM/predictor inputs and state distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
+| POL-06 | Update learner predictions over time | The inputs and state of the learner model have a version and distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |
 | POL-07 | Inspect a policy/prediction decision | Explain actual inputs, constraints, assumptions and alternatives in Runtime Inspector, not generic motivational copy in the main flow | M13 |
 | PRG-01 | View activity and the progress of abilities | Use appropriate evidence and physical-attempt counts; filtering/aggregation agree with Knowledge and material scope | M14 |
 | PRG-02 | Inspect recent and long-term history | Every answer and meeting can be seen with its conditions, however old it is | M14 |
@@ -198,7 +198,7 @@ The same controls must remain responsive and keyboard-accessible.
 
 ## Conversations, people and lasting history
 
-Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenario/journal consumers. The later conversation behavior is a strong reference; it is not permission to import its storage/layout wholesale.
+The late v2 application is no reference, here neither. What Rooms, Threads, witnesses and canon are is in `AGENTS.md`.
 
 | ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|

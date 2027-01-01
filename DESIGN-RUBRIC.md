@@ -176,7 +176,7 @@ is out of quota, wait for the reset instead of switching models.
 
 - B: Explain, Copy and More are bare glyphs with no surface. (fixed 51242175, 02d05817)
 - B: the footer lost its labels; the approved Inspector keeps labelled
-  Known / Flashcard / Explain. (The prompt that removed them was wrong.) (fixed 02d05817)
+  Known / Save / Explain. (The prompt that removed them was wrong.) (fixed 02d05817)
 - B: Explain uses the Messenger robot icon. (fixed fabec2b1)
 - B: the focus ring stays on "Inspect" after a click. (fixed 893b4277)
 - B: part of speech shown as "n." (fixed f565b6f3)

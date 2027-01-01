@@ -1,8 +1,8 @@
 # Ownership
 
 One owner per concern. Consumers import from the owner; they never keep a
-private copy. Layers and the rules that enforce them are in `AGENTS.md`
-("Code ownership"). When a concern is missing here, add it with its owner
+private copy. Where code lives is in `AGENTS.md`
+("Where code lives"), and the layers are in the last row. When a concern is missing here, add it with its owner
 before building a second implementation.
 
 | Concern | Owner | Consumers use | Enforced by |
