@@ -836,6 +836,8 @@ is read in, unless the picture names its own.
 - What recognition only guesses is one question at a time, under one real card: the one that raised the doubt.
   Yes settles it, No offers the next best. The page says nothing of decks, note types, fields or states.
 - Advanced is one press away and shows every set with every column. There the words of the other app are allowed.
+  The cards that are here have a section of their own in Settings, Data, with the same Advanced: what was proven
+  can be changed there too, and what the cards say about the learner follows without their file.
 - Cards that wait or were left out are counted, with what brings them in.
 
 ## How notes from Anki are read, 2026-12-27

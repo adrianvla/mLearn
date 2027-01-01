@@ -60,10 +60,8 @@ export interface Texts {
   readonly 'anki.notes': { readonly count: Values['numeral'] };
   readonly 'anki.ownAddress': Record<never, never>;
   readonly 'anki.readingStopped': Record<never, never>;
-  readonly 'anki.readingTypes': Record<never, never>;
   readonly 'anki.refused': Record<never, never>;
   readonly 'anki.retry': Record<never, never>;
-  readonly 'anki.retryTypes': Record<never, never>;
   readonly 'anki.save': Record<never, never>;
   readonly 'anki.saveFirst': Record<never, never>;
   readonly 'anki.send': Record<never, never>;
@@ -73,7 +71,6 @@ export interface Texts {
   readonly 'anki.split': Record<never, never>;
   readonly 'anki.splitType': { readonly type: Values['text'] };
   readonly 'anki.typeUnknown': Record<never, never>;
-  readonly 'anki.typesLost': Record<never, never>;
   readonly 'anki.unconfigured': Record<never, never>;
   readonly 'app.logo': Record<never, never>;
   readonly 'app.name': Record<never, never>;
@@ -256,6 +253,7 @@ export interface Texts {
   readonly 'cards.chooseOther': Record<never, never>;
   readonly 'cards.fromElsewhere': Record<never, never>;
   readonly 'cards.help': Record<never, never>;
+  readonly 'cards.here': { readonly count: Values['numeral'] };
   readonly 'cards.holdsMore': Record<never, never>;
   readonly 'cards.isLanguage': { readonly language: Values['text'] };
   readonly 'cards.isMeaning': { readonly value: Values['quote']; readonly word: Values['quote'] };
@@ -263,10 +261,12 @@ export interface Texts {
   readonly 'cards.isSentence': { readonly value: Values['quote']; readonly word: Values['quote'] };
   readonly 'cards.isText': { readonly value: Values['quote'] };
   readonly 'cards.isWord': { readonly value: Values['quote'] };
+  readonly 'cards.languageCannotRead': { readonly count: Values['numeral'] };
   readonly 'cards.leaveOut': Record<never, never>;
   readonly 'cards.leftOut': { readonly count: Values['numeral'] };
   readonly 'cards.needsLanguage': Record<never, never>;
   readonly 'cards.none': Record<never, never>;
+  readonly 'cards.noneHere': Record<never, never>;
   readonly 'cards.notRead': Record<never, never>;
   readonly 'cards.orDrop': Record<never, never>;
   readonly 'cards.reading': Record<never, never>;

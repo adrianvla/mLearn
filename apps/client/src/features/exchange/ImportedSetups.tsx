@@ -20,7 +20,6 @@ import {
 
 const OTHER = 'other';
 const chooseFirst = text('language.chooseFirst');
-const unread = text('anki.typesLost');
 /** With more note types to check than this, each is opened by hand, and how much waits is said above the list. */
 const OPEN_AT_ONCE = 3;
 
@@ -150,22 +149,33 @@ export function Unread({ cards, retryLabel }: { readonly cards: ImportedCards; r
   </FailureNotice> : null;
 }
 
-/** How the cards that are already here are read. A change works them out anew. */
+/** The cards that are already here, whatever app they came from. Advanced changes how they are read, and works them out
+ * anew without their file. */
 export function ImportedSetups({ client, packages: loaded }: {
   readonly client: RuntimeClient;
   /** The installed languages. Missing while they are loading. */
   readonly packages: readonly LanguageOption<Said>[] | null;
 }) {
   const packages = loaded ?? [];
-  const cards = useImportedSets({ client, source: null, packages, unread });
+  const cards = useImportedSets({ client, source: null, packages, unread: text('cards.notRead') });
   const { value, error } = cards;
-  const notice = error?.at === 'load' ? <Unread cards={cards} retryLabel={text('anki.retryTypes')} /> : null;
-  if (!value) return notice ?? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('anki.readingTypes')}</Text>;
-  if (!value.sets.length) return null;
-  return <View style={styles.root}>
+  const [isAdvanced, setAdvanced] = useState(false);
+  const notice = error?.at === 'load' ? <Unread cards={cards} retryLabel={text('cards.retryReading')} /> : null;
+  if (!value) return notice ?? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('cards.reading')}</Text>;
+  if (!value.sets.length) return <Text variant="detail" muted>{text('cards.noneHere')}</Text>;
+  const count = (which: (set: ImportedSet) => boolean) => value.sets.filter(which).reduce((sum, set) => sum + set.rows, 0);
+  const unclear = count(set => set.state === 'unsure' && !set.importable), leftOut = count(set => set.state === 'left_out');
+  return <View style={styles.root} testID="kept-cards">
     {notice}
-    <SetupList cards={cards} packages={packages} />
+    <SettingRow label={text('cards.here', { count: count(() => true) })} description={unclear || leftOut ? <>
+      {unclear ? <Text variant="detail" muted>{text('cards.cannotTell', { count: unclear })}</Text> : null}
+      {leftOut ? <Text variant="detail" muted>{text('cards.leftOut', { count: leftOut })}</Text> : null}
+    </> : undefined}>
+      <Button label={text('cards.advanced')} variant="disclosure" size="compact" icon={isAdvanced ? 'chevronDown' : 'chevronRight'} iconPosition="leading"
+        accessibilityState={{ expanded: isAdvanced }} onPress={() => setAdvanced(open => !open)} />
+    </SettingRow>
     {value.left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{text('imported.updating', { count: value.left })}</Text> : null}
+    {isAdvanced ? <SetupList cards={cards} packages={packages} /> : null}
   </View>;
 }
 

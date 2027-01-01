@@ -11,7 +11,6 @@ import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { Failure } from '../failure';
-import { ImportedSetups } from './ImportedSetups';
 import { StagedCards } from './StagedCards';
 import { IssueList } from './IssueList';
 import { exchangeFailure, peerMessage } from './copy';
@@ -24,10 +23,9 @@ const fields: readonly { key: keyof Form; label: Phrase }[] = [
   { key: 'endpoint', label: text('anki.address') }, { key: 'deck', label: text('anki.deck') }, { key: 'noteType', label: text('anki.noteType') },
 ];
 
-export function AnkiConnection({ client, packages, taken = 0 }: {
+export function AnkiConnection({ client, packages, onImported }: {
   readonly client: RuntimeClient; readonly packages: readonly LanguageOption<Said>[] | null;
-  /** How many times notes were taken in from a file. */
-  readonly taken?: number;
+  readonly onImported?: () => void;
 }) {
   const [settings, setSettings] = useState<AnkiSettings | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -35,8 +33,6 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
   const [busy, setBusy] = useState<Busy>('load');
   const [error, setError] = useState<{ target: Busy; failure: Failure } | null>(null);
   const [pulled, setPulled] = useState<{ processed: number; total: number; source: string | null } | null>(null);
-  // Counts the imports, so that the note types that are here are read again after one.
-  const [imported, setImported] = useState(0);
   const [sent, setSent] = useState<{ sent: number; issues: ExchangeIssue[] } | null>(null);
   const alive = useRef(true);
   const staged = useRef<string | null>(null);
@@ -152,8 +148,7 @@ export function AnkiConnection({ client, packages, taken = 0 }: {
         accessibilityHint={canRead ? undefined : unready} />
     </SettingRow>
     {pulled?.source ? <StagedCards key={pulled.source} client={client} source={pulled.source} packages={packages}
-      onImported={() => { setImported(value => value + 1); void check(); }} />
-      : <ImportedSetups key={`${imported} ${taken}`} client={client} packages={packages} />}
+      onImported={() => { onImported?.(); void check(); }} /> : null}
     <SettingRow label={text('anki.sendTitle')} description={sent || error?.target === 'send' || sendReason ? <>
       {sendReason ? <Text variant="detail" muted>{sendReason}</Text> : null}
       {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{text('exchange.sent', { count: sent.sent })}</Text> : null}

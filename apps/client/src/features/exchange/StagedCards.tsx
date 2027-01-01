@@ -40,7 +40,9 @@ function CardQuestion({ cards, question, packages }: {
   const answer = (right: boolean) => { if (source !== null) void save(QUESTION, () => client.answerImported(source, question, right)); };
 
   function asks(): Phrase {
-    const vars = { value: learned(question.value), word: learned(question.word ?? '') };
+    // A meaning is in the language that the learner already speaks.
+    const value = question.part === 'meaning' ? quote(onOneLine(question.value), null) : learned(question.value);
+    const vars = { value, word: learned(question.word ?? '') };
     switch (question.part) {
       case 'language': return question.language && !isOther ? text('cards.isLanguage', { language: question.language.name }) : text('cards.whichLanguage');
       case 'word': return text('cards.isWord', { value: vars.value });
@@ -97,7 +99,9 @@ export function StagedCards({ client, source, packages: loaded, isMain = false, 
   const count = (which: (set: ImportedSet) => boolean) => value.sets.filter(which).reduce((sum, set) => sum + set.rows, 0);
   const ready = count(set => set.importable);
   const unclear = count(set => set.state === 'unsure' && !set.importable);
-  const waiting = count(set => set.state === 'waiting');
+  const isHere = (set: ImportedSet) => packages.some(option => option.value === set.setup.language?.packageId);
+  const waiting = count(set => set.state === 'waiting' && !isHere(set));
+  const unreadable = count(set => set.state === 'waiting' && isHere(set));
   const leftOut = count(set => set.state === 'left_out');
   const { question } = value;
   const done = !!progress && progress.next === null;
@@ -107,6 +111,7 @@ export function StagedCards({ client, source, packages: loaded, isMain = false, 
     <View style={styles.actions}>
       {unclear ? <Text variant="detail" muted>{question ? text('cards.waitForAnswer', { count: unclear }) : text('cards.cannotTell', { count: unclear })}</Text> : null}
       {leftOut ? <Text variant="detail" muted>{text('cards.leftOut', { count: leftOut })}</Text> : null}
+      {unreadable ? <Text variant="detail" muted>{text('cards.languageCannotRead', { count: unreadable })}</Text> : null}
       {waiting ? <Text variant="detail" muted>{text('cards.waitForLanguage', { count: waiting })}</Text> : null}
       <Row>
         {ready || done ? <Button label={stopped?.canRetry ? text('exchange.retryImport') : done ? text('exchange.importAgain') : text('cards.add', { count: ready })}

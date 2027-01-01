@@ -316,7 +316,7 @@ test('what goes on by itself is followed past a read that failed, and nobody has
       };
       const client = { nextChange, devices: async () => now[window.now]() };
       createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
-    { name: 'Anki', going: 'Updating 2 notes…', failed: 'The note types couldn’t be read.', done: 'Updating 1 note…', source: `
+    { name: 'Anki', going: 'Updating 2 notes…', failed: 'The cards couldn’t be read.', done: 'Updating 1 note…', source: `
       import { ImportedSetups } from './apps/client/src/features/exchange/ImportedSetups';
       const kind = { from: 'anki', kind: '1', name: 'Basic', groups: [{ id: '1', name: 'Words' }], columnNames: ['Front'], rows: 2, findings: [],
         setup: { leftOut: true, language: null, columns: {} }, state: 'left_out', importable: false, examples: [] };

@@ -49,6 +49,73 @@ for (const width of [390, 1280]) test(`a deck dropped on Home asks one plain que
   } finally { await rm(work, { recursive: true, force: true }); }
 });
 
+for (const width of [390, 1280]) test(`a proven column is changed in Settings later, without the file, at ${width}px @settings`, async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const work = await mkdtemp(path.join(tmpdir(), 'mlearn-cards-'));
+  try {
+    const file = await decksOf(work, { Words: words });
+    await page.setViewportSize({ width, height: 844 });
+    await installPackage(page);
+    const drop = await dropper(page, nativeCore.url);
+    await page.goto('/');
+    await drop(file);
+    await page.getByRole('button', { name: 'Add 10 cards', exact: true }).click({ timeout: 60_000 });
+    await expect(page.getByText(/^10 added/)).toBeVisible({ timeout: 60_000 });
+    await rm(work, { recursive: true, force: true });
+
+    await page.goto('/settings?section=data');
+    const kept = page.getByTestId('kept-cards');
+    await expect(kept).toContainText('10 cards are here', { timeout: 60_000 });
+    await expect(kept.getByTestId('imported-set')).toHaveCount(0);
+    await kept.getByRole('button', { name: 'Advanced', exact: true }).click();
+    const set = kept.getByTestId('imported-set');
+    await set.getByRole('button', { name: /^Show / }).click();
+    const meaning = set.getByRole('combobox', { name: /^Meaning is/ });
+    await expect(meaning).toHaveText('Meaning');
+    await meaning.click();
+    await page.getByRole('option', { name: 'Not used', exact: true }).click();
+    await expect(meaning).toHaveText('Not used');
+    await page.reload();
+    await kept.getByRole('button', { name: 'Advanced', exact: true }).click({ timeout: 60_000 });
+    await set.getByRole('button', { name: /^Show / }).click();
+    await expect(meaning).toHaveText('Not used');
+  } finally { await rm(work, { recursive: true, force: true }); }
+});
+
+for (const [language, rows] of Object.entries({
+  Japanese: [['食べる', 'to eat'], ['飲む', 'to drink'], ['学校', 'school'], ['先生', 'teacher'], ['水', 'water'], ['本', 'book'], ['友達', 'friend'], ['今日', 'today']],
+  German: [['Haus', 'house'], ['Baum', 'tree'], ['Schule', 'school'], ['Wasser', 'water'], ['Buch', 'book'], ['Hund', 'dog'], ['Vogel', 'bird'], ['Brücke', 'bridge']],
+})) test(`a question names the language of the word and not of its meaning, in ${language} @settings`, async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const work = await mkdtemp(path.join(tmpdir(), 'mlearn-cards-'));
+  try {
+    const file = await decksOf(work, { Words: rows.map(([word, meaning], at) => [word!, at ? meaning! : `<span style="color:red">${meaning}</span>`] as const) });
+    if (language === 'German') await nativeCore.offerStandIn({ package: 'example.german', name: 'german', label: 'German', writing: 'de', words: rows });
+    await installPackage(page, new RegExp(language));
+    const drop = await dropper(page, nativeCore.url);
+    await page.goto('/');
+    await drop(file);
+    const question = page.getByTestId('card-question');
+    const [word, meaning] = rows[0]!;
+    await expect(question).toBeVisible({ timeout: 60_000 });
+    for (let asked = 0; asked < 3 && !(await question.innerText()).includes('the meaning of'); asked++) {
+      const before = await question.innerText();
+      await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await expect.poll(() => question.innerText()).not.toBe(before);
+    }
+    await expect(question).toContainText(`Is “${meaning}” the meaning of “${word}”?`);
+    const tags = await question.evaluate((node, [word, meaning]) => {
+      const sentence = [...node.querySelectorAll('*')].filter(one => one.textContent?.includes('the meaning of')).at(-1)!;
+      const walk = document.createTreeWalker(sentence, NodeFilter.SHOW_TEXT), found: Record<string, string | null> = {};
+      for (let text = walk.nextNode(); text; text = walk.nextNode()) for (const sought of [word!, meaning!])
+        if (text.textContent?.includes(sought)) found[sought] = text.parentElement!.closest('[lang]')?.getAttribute('lang') ?? null;
+      return found;
+    }, [word, meaning] as const);
+    expect(tags[word!]).toMatch(language === 'Japanese' ? /^ja/ : /^de/);
+    expect(tags[meaning!]).not.toBe(tags[word!]);
+  } finally { await rm(work, { recursive: true, force: true }); }
+});
+
 test('no asks for the next best, leaving out is taken back in Advanced, and a file that is no source says what it is @home', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   const work = await mkdtemp(path.join(tmpdir(), 'mlearn-cards-'));

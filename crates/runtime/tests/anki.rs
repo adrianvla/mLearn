@@ -2463,6 +2463,38 @@ fn without_its_word_a_card_teaches_nothing_until_the_learner_says_what() {
     assert_eq!(said["importable"], true, "{said}");
 }
 
+/// Also what was proven can be wrong. The notes that were kept are enough to take it back, and what the
+/// old answers say goes with it.
+#[test]
+fn a_proven_column_is_changed_later_and_the_states_follow_without_the_file() {
+    let profile = tempfile::tempdir().unwrap();
+    let made = few("numbered");
+    {
+        let runtime = open(profile.path(), &BOTH);
+        let source = stage(&runtime, &made);
+        import(&runtime, &source);
+        settled(&runtime);
+    }
+    // Another start: nothing of the file is left.
+    let runtime = open(profile.path(), &BOTH);
+    let kept = settled(&runtime).remove(0);
+    let word = finding(&kept, "word");
+    assert_eq!((&word["sure"], &word["reason"]), (&json!(true), &json!("read")), "{kept}");
+    let first = states(profile.path());
+    assert!(!first.is_empty());
+
+    let mut other = kept["setup"].clone();
+    other["columns"]["word"] = other["columns"]["reading"].take();
+    set_up(&runtime, &Value::Null, &kept, &other);
+    let changed = settled(&runtime).remove(0);
+    assert_eq!(changed["setup"]["columns"]["word"], "Kana", "{changed}");
+    assert_ne!(states(profile.path()), first, "the answers still speak of the old word");
+
+    set_up(&runtime, &Value::Null, &changed, &kept["setup"]);
+    settled(&runtime);
+    assert_eq!(states(profile.path()), first);
+}
+
 /// The dictionary agreed about the old word, and the sentence holds the old one. Neither says anything about
 /// another word. What the learner said themselves stays.
 #[test]
