@@ -94,7 +94,7 @@ fn describe() -> Result<Description, String> {
                     label: ability.label,
                 })
                 .collect(),
-            calibration_capabilities: Some(vec!["example.tide:understand".into()]),
+            word_sync_capabilities: Some(vec!["example.tide:understand".into()]),
             kinds: vec![LinguisticLabel {
                 id: "example.tide:gesture".into(),
                 label: "Sign".into(),

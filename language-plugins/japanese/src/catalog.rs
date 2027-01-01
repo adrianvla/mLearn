@@ -3,7 +3,7 @@ use mlearn_core::{Capability, CollectionDescription, LinguisticLabel};
 
 pub(super) fn description() -> Result<CollectionDescription, String> {
     Ok(CollectionDescription {
-        calibration_capabilities: Some(vec![
+        word_sync_capabilities: Some(vec![
             format!("{PACKAGE}:reading"),
             format!("{PACKAGE}:spelling"),
         ]),

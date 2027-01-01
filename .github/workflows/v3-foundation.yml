@@ -111,14 +111,14 @@ jobs:
         # in run 49737924137 two count-based shards took 16.5 and 23.4 minutes of tests
         # while the other six took under 5. Measured there: the Inspector graph characters
         # case 11.5 min, the M12 journey 9.6, M11 4.0, Knowledge browsing 4.0, M10 3.9,
-        # calibration 3.5; everything else together about 13. Each of those files gets a
+        # word-sync 3.5; everything else together about 13. Each of those files gets a
         # named shard (see the case in the test step), and "rest-N" splits everything
         # else four ways by count. A new expensive file belongs in a named shard and in
         # HEAVY_WEB_FILES below. One leg runs @nonblocking checks (measurements, captures,
         # known-flaky tests) and reports without failing the run. @corpus journeys need the
         # maintainer's local media corpus and run only where it exists. The focused
         # Messenger reproduction is one file; it runs on one leg.
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '["messenger"]' || '["graph", "m12", "m11-knowledge", "m10-calibration", "rest-1", "rest-2", "rest-3", "rest-4", "nonblocking"]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '["messenger"]' || '["graph", "m12", "m11-knowledge", "m10-word-sync", "rest-1", "rest-2", "rest-3", "rest-4", "nonblocking"]') }}
     continue-on-error: ${{ matrix.shard == 'nonblocking' }}
     runs-on: ubuntu-latest
     # About 1.5 minutes of setup plus at most about 12 of tests per shard; a shard
@@ -163,7 +163,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           # Every file selected by a named shard; rest-N excludes them. Grep matches the
           # file path as well as the title.
-          HEAVY_WEB_FILES: 'inspector-graph-native-core\.spec|journeys/m1[012]\.spec|knowledge-native-core\.spec|calibration-native-core\.spec'
+          HEAVY_WEB_FILES: 'inspector-graph-native-core\.spec|journeys/m1[012]\.spec|knowledge-native-core\.spec|word-sync-native-core\.spec'
         run: |
           set -euo pipefail
           skip='@nonblocking|@corpus'
@@ -171,7 +171,7 @@ jobs:
             graph) args=(--grep 'inspector-graph-native-core\.spec' --grep-invert "$skip") ;;
             m12) args=(--grep 'journeys/m12\.spec' --grep-invert "$skip") ;;
             m11-knowledge) args=(--grep 'journeys/m11\.spec|knowledge-native-core\.spec' --grep-invert "$skip") ;;
-            m10-calibration) args=(--grep 'journeys/m10\.spec|calibration-native-core\.spec' --grep-invert "$skip") ;;
+            m10-word-sync) args=(--grep 'journeys/m10\.spec|word-sync-native-core\.spec' --grep-invert "$skip") ;;
             rest-[1-4]) args=(--shard="${SHARD#rest-}/4" --grep-invert "$skip|$HEAVY_WEB_FILES") ;;
             nonblocking) args=(--grep @nonblocking --pass-with-no-tests) ;;
             *) echo "unknown web shard $SHARD" >&2; exit 1 ;;

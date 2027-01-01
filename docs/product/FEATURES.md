@@ -132,7 +132,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | MAT-09 | Find the source of retained material | Open the originating page/cue/message or a clear missing-source state; moving into practice preserves a Return destination | M03 |
 | MAT-10 | Import/export selected or full supported material | Preserve IDs, content, media and interpretation; validate before activation and report unsupported fields rather than manufacture replacements | M16 |
 
-## Review, Practice, calibration and assessment
+## Review, Practice, Word Sync and assessment
 
 | ID | Feature | Acceptance condition | Unit |
 |---|---|---|---|

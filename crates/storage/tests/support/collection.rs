@@ -12,7 +12,7 @@ pub fn capability(name: &str) -> String {
 
 pub fn catalog(store: &mut ProfileStore, count: u32) {
     let description = CollectionDescription {
-        calibration_capabilities: Some(vec![capability("meaning"), capability("reading")]),
+        word_sync_capabilities: Some(vec![capability("meaning"), capability("reading")]),
         capabilities: ["meaning", "reading"]
             .map(|name| Capability {
                 id: capability(name),

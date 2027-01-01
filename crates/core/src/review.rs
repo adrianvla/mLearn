@@ -259,7 +259,7 @@ record!(SourcePracticeTarget {
     source: SourceAnchor
 });
 
-record!(CalibrationQuery {
+record!(WordSyncQuery {
     package_id: String,
     capability: String,
     filter: crate::CollectionFilter,
@@ -296,8 +296,8 @@ pub enum ReviewMode {
         selection_id: CollectionSelectionId,
         capabilities: Vec<String>,
     },
-    Calibration {
-        query: CalibrationQuery,
+    WordSync {
+        query: WordSyncQuery,
         items: Vec<TargetPracticeItem>,
     },
     /// A fixed, closed-book draw from a package blueprint; the queue never changes.
@@ -324,7 +324,7 @@ impl ReviewMode {
             Self::Practice { .. }
             | Self::TargetPractice { .. }
             | Self::CollectionPractice { .. }
-            | Self::Calibration { .. }
+            | Self::WordSync { .. }
             | Self::Assessment { .. }
             | Self::AuthoredPractice { .. } => false,
         }
@@ -340,7 +340,7 @@ impl ReviewMode {
             Self::Practice { .. }
             | Self::TargetPractice { .. }
             | Self::CollectionPractice { .. }
-            | Self::Calibration { .. }
+            | Self::WordSync { .. }
             | Self::Assessment { .. }
             | Self::AuthoredPractice { .. } => None,
         }

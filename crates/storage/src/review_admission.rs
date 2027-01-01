@@ -210,7 +210,7 @@ pub(crate) fn admit(
                 ReviewMode::Continuous { .. }
                 | ReviewMode::Finite { .. }
                 | ReviewMode::Practice { .. }
-                | ReviewMode::Calibration { .. }
+                | ReviewMode::WordSync { .. }
                 | ReviewMode::Assessment { .. } => vec![],
             },
             delivery: if value.probe.required_media.is_some() {
@@ -309,7 +309,7 @@ pub(crate) fn admit(
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
-            | ReviewMode::Calibration { .. }
+            | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => ReviewSessionState::Complete,
         };
@@ -321,7 +321,7 @@ pub(crate) fn admit(
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
-            | ReviewMode::Calibration { .. }
+            | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => None,
         };

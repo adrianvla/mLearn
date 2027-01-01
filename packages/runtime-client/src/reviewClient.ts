@@ -1,8 +1,8 @@
-import type { CalibrationQuery, Request, ReviewCommand, ReviewMode, ReviewSession, SourcePracticeTarget } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewMode, ReviewSession, SourcePracticeTarget } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
-import { isCalibrationQuery, isReviewCommand, isReviewResponse } from './reviewProtocol';
+import { isWordSyncQuery, isReviewCommand, isReviewResponse } from './reviewProtocol';
 
 type Mutation = Exclude<ReviewCommand, { kind: 'start' }>;
 export type ReviewAction = Mutation extends infer Command
@@ -39,12 +39,12 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
         throw new RuntimeError('protocol', 'Malformed authored probe preview.');
       return value.preview;
     },
-    async calibrationCandidates(query: CalibrationQuery, signal?: AbortSignal) {
+    async wordSyncCandidates(query: WordSyncQuery, signal?: AbortSignal) {
       const scope = structuredClone(query);
-      if (!isCalibrationQuery(scope))
+      if (!isWordSyncQuery(scope))
         throw new RuntimeError('invalid_request', 'Invalid Word Sync scope.');
-      const value = await request({ type: 'prepare_calibration', query: scope }, signal);
-      if (!isReviewResponse(value) || value.type !== 'calibration' || value.items.length > scope.limit
+      const value = await request({ type: 'prepare_word_sync', query: scope }, signal);
+      if (!isReviewResponse(value) || value.type !== 'word_sync' || value.items.length > scope.limit
         || value.items.some(item => item.packageId !== scope.packageId || item.capabilities[0] !== scope.capability))
         throw malformed();
       return value.items;

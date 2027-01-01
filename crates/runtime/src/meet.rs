@@ -349,7 +349,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 2,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 3,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});

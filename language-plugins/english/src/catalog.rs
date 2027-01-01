@@ -7,7 +7,7 @@ pub(super) fn scope_id(pos: &str) -> String {
 
 pub(super) fn description() -> Result<CollectionDescription, String> {
     Ok(CollectionDescription {
-        calibration_capabilities: Some(
+        word_sync_capabilities: Some(
             ["spelling", "grammar-form", "grammar-meaning"]
                 .map(|id| format!("{PACKAGE}:{id}"))
                 .into(),

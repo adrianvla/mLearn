@@ -95,7 +95,7 @@ fn environment(mode: &ReviewMode) -> Environment {
         | ReviewMode::TargetPractice { .. }
         | ReviewMode::CollectionPractice { .. }
         | ReviewMode::AuthoredPractice { .. } => Environment::Practice,
-        ReviewMode::Calibration { .. } => Environment::WordSync,
+        ReviewMode::WordSync { .. } => Environment::WordSync,
     }
 }
 

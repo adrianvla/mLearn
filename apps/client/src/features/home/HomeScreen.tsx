@@ -103,7 +103,7 @@ export function HomeScreen() {
   const pickDocument = () => void sourceImport.openDocument();
   const pickVideo = () => void sourceImport.openVideo();
   const openReview = () => router.push({ pathname: '/review', params: selected ? { packageId: selected } : {} });
-  const openSync = () => router.push({ pathname: '/review', params: { packageId: selected, activity: 'calibration' } });
+  const openSync = () => router.push({ pathname: '/review', params: { packageId: selected, activity: 'word_sync' } });
   const openPlan = () => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} });
   const openKnowledge = () => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} });
   const openSettings = () => router.push('/settings');

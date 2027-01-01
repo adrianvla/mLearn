@@ -14,7 +14,7 @@ pub struct CollectionDescription {
     pub capabilities: Vec<Capability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    pub calibration_capabilities: Option<Vec<String>>,
+    pub word_sync_capabilities: Option<Vec<String>>,
     pub kinds: Vec<LinguisticLabel>,
     pub scopes: Vec<LinguisticLabel>,
     pub levels: Vec<InlineLevel>,
@@ -47,14 +47,14 @@ impl CollectionDescription {
                 return Err("Invalid or duplicate catalog capability".into());
             }
         }
-        if let Some(selected) = &self.calibration_capabilities {
+        if let Some(selected) = &self.word_sync_capabilities {
             let mut seen = BTreeSet::new();
             if selected.len() > 32
                 || selected
                     .iter()
                     .any(|id| !capabilities.contains(id) || !seen.insert(id))
             {
-                return Err("Invalid catalog calibration capabilities".into());
+                return Err("Invalid catalog Word Sync capabilities".into());
             }
         }
         for choices in [&self.kinds, &self.scopes] {

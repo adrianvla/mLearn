@@ -16,7 +16,7 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
     await attachRuntimeBrowserQa(page, backend.url);
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
-      await page.goto('/review?activity=calibration&packageId=org.mlearn.english');
+      await page.goto('/review?activity=word_sync&packageId=org.mlearn.english');
       const start = page.getByRole('button', { name: 'Start Word Sync', exact: true });
       const options = page.getByRole('button', { name: 'Unmeasured items', exact: true });
       await expect(start).toBeEnabled();
@@ -67,8 +67,8 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
 test('Word Sync setup preserves exact scope through empty cancellation and uncertain admission @home @knowledge @practice @review', async ({ page }, info) => {
   test.setTimeout(300_000);
   const backend = await startRuntimeBrowserQa({
-    profile: process.env.MLEARN_CALIBRATION_QA_PROFILE ?? info.outputPath('setup-profile'),
-    ...(process.env.MLEARN_CALIBRATION_QA_PROFILE ? {} : { template: englishCatalog() }),
+    profile: process.env.MLEARN_WORD_SYNC_QA_PROFILE ?? info.outputPath('setup-profile'),
+    ...(process.env.MLEARN_WORD_SYNC_QA_PROFILE ? {} : { template: englishCatalog() }),
   });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
@@ -98,13 +98,13 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto('/');
       await expect(page.getByTestId('home-open-read')).toBeEnabled();
-      await capture(`calibration-home-${theme.id}`, page.getByTestId('home-open-review'));
+      await capture(`word-sync-home-${theme.id}`, page.getByTestId('home-open-review'));
       await page.getByTestId('home-open-review').click();
       await expect(page.getByRole('button', { name: 'Word Sync', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Word Sync', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
       await expect(page.getByRole('combobox', { name: /^Word Sync capability:/ })).toBeEnabled();
-      await capture(`calibration-setup-${theme.id}`);
+      await capture(`word-sync-setup-${theme.id}`);
     }
     const catalog = await client.collection({ packageId, surface: 'knowledge',
       filter: { kind: 'all', filters: [] }, sort: 'default', after: null });
@@ -119,10 +119,10 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await bound.fill('0');
     await expect(start).toBeDisabled();
     await bound.fill('2');
-    await scope.fill('no-match-for-this-original-calibration-fixture');
+    await scope.fill('no-match-for-this-original-word-sync-fixture');
     await start.click();
-    await expect(page.getByTestId('calibration-empty')).toBeVisible();
-    await capture('calibration-empty');
+    await expect(page.getByTestId('word-sync-empty')).toBeVisible();
+    await capture('word-sync-empty');
     expect((await client.reviewSessions()).map(session => session.id)).toEqual([...previousIds]);
     await scope.fill('Past simple negative');
 
@@ -130,14 +130,14 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
       if (route.request().method() !== 'POST') { await route.continue(); return; }
       const invocation = route.request().postDataJSON();
       const request = typeof invocation.args?.request === 'string' ? JSON.parse(invocation.args.request) : null;
-      if (invocation.command === 'execute_bounded_read' && request?.type === 'prepare_calibration') {
+      if (invocation.command === 'execute_bounded_read' && request?.type === 'prepare_word_sync') {
         const behavior = readBehavior;
         readBehavior = 'normal';
         if (behavior === 'hold') { readEntered(); await held; }
         if (behavior === 'fail') { await route.abort('failed'); return; }
       }
       if (invocation.command === 'runtime_execute' && request?.type === 'review'
-        && request.command.kind === 'start' && request.command.start.mode.kind === 'calibration') {
+        && request.command.kind === 'start' && request.command.start.mode.kind === 'word_sync') {
         starts.push(invocation.args.request);
         if (starts.length === 1) {
           await route.fetch();
@@ -151,14 +151,14 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     readBehavior = 'hold';
     await start.click();
     await entered;
-    await capture('calibration-selection-pending');
+    await capture('word-sync-selection-pending');
     const cancelled = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'cancel_bounded_read');
     await page.getByRole('button', { name: 'Cancel selection', exact: true }).click();
     await cancelled;
     releaseRead();
-    await expect(page.getByTestId('calibration-cancelled')).toBeVisible();
+    await expect(page.getByTestId('word-sync-cancelled')).toBeVisible();
     await expect(start).toBeEnabled();
     expect((await client.reviewSessions()).map(session => session.id)).toEqual([...previousIds]);
 
@@ -167,7 +167,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await start.click();
     const retrySelection = page.getByRole('button', { name: 'Retry selection', exact: true });
     await expect(retrySelection).toBeVisible();
-    await capture('calibration-selection-error');
+    await capture('word-sync-selection-error');
     expect((await client.reviewSessions()).map(session => session.id)).toEqual([...previousIds]);
     await retrySelection.click();
     const retryStart = page.getByRole('button', { name: 'Retry', exact: true });
@@ -176,11 +176,11 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await expect(page.getByText('Saving Word Sync...', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Past simple negative', { exact: true })).toBeVisible();
     await expect(page.getByText('Up to 2', { exact: true })).toBeVisible();
-    await capture('calibration-start-retry');
+    await capture('word-sync-start-retry');
     const admitted = (await client.reviewSessions()).filter(session => !previousIds.has(session.id));
     expect(admitted).toHaveLength(1);
     const original = admitted[0];
-    if (!original || original.mode.kind !== 'calibration') throw new Error('Expected the exact native calibration admission');
+    if (!original || original.mode.kind !== 'word_sync') throw new Error('Expected the exact native Word Sync admission');
     expect(original.mode.items.map(item => item.targetId)).toEqual([targetId]);
     expect(original.mode.query.capability).toBe(capability);
     expect(original.mode.query.limit).toBe(2);
@@ -228,7 +228,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await expect(listed).toContainText('did not fold');
     await expect(listed.getByText('Correct', { exact: true })).toBeVisible();
     await expect(listed).toContainText('The state comes from this');
-    await capture('calibration-evidence', listed);
+    await capture('word-sync-evidence', listed);
   } finally {
     releaseRead();
     await backend.close();

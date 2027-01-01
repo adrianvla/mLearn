@@ -10,17 +10,17 @@ import { TextField } from '@mlearn/ui/text-field';
 import { CollectionFilters } from '../collection';
 import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 
-type CalibrationMode = Extract<ReviewMode, { kind: 'calibration' }>;
+type WordSyncMode = Extract<ReviewMode, { kind: 'word_sync' }>;
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 
 /** Unsubmitted scope only; native Knowledge and Review own selection and evidence. */
-export function CalibrationSetup({ client, initialPackageId, disabled, saving = false, onStart, onOpenKnowledge }: {
+export function WordSyncSetup({ client, initialPackageId, disabled, saving = false, onStart, onOpenKnowledge }: {
   readonly client: RuntimeClient;
   readonly initialPackageId: string;
   readonly disabled: boolean;
   readonly saving?: boolean;
-  readonly onStart: (mode: CalibrationMode) => Promise<void>;
+  readonly onStart: (mode: WordSyncMode) => Promise<void>;
   readonly onOpenKnowledge: (packageId: string) => void;
 }) {
   const [packages, setPackages] = useState<PluginSummary[]>([]);
@@ -55,7 +55,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       const language = await client.describeLanguage(packageId);
       if (owner.current !== scope) return;
       setDescription(language);
-      const allowed = language.catalog?.calibrationCapabilities ?? [];
+      const allowed = language.catalog?.wordSyncCapabilities ?? [];
       setCapability(previous => allowed.includes(previous) ? previous : allowed[0] ?? '');
     })().catch((cause: unknown) => {
       if (owner.current === scope) setMetadataError(failure(cause, 'Word Sync options couldn’t be loaded.'));
@@ -67,7 +67,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
   }, [client, packageId, reload]));
   function changed() { setNotice(null); setError(null); }
   const capabilities = description?.catalog?.capabilities.filter(item =>
-    description.catalog?.calibrationCapabilities?.includes(item.id)) ?? [];
+    description.catalog?.wordSyncCapabilities?.includes(item.id)) ?? [];
   const valid = /^[1-9]\d?$/.test(limit) && Number(limit) <= 32
     && capabilities.some(item => item.id === capability);
   async function select() {
@@ -79,11 +79,11 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
     const query = { packageId, capability, limit: Number(limit),
       filter: { kind: 'all' as const, filters: [{ kind: 'text' as const, text }, filter] } };
     try {
-      const items = await client.calibrationCandidates(query, controller.signal);
+      const items = await client.wordSyncCandidates(query, controller.signal);
       if (owner.current !== scope) return;
       if (!items.length) { setNotice('empty'); return; }
       operation.current = null; setSelecting(false);
-      await onStart({ kind: 'calibration', query, items });
+      await onStart({ kind: 'word_sync', query, items });
     } catch (cause) {
       if (owner.current !== scope) return;
       if (controller.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled')
@@ -152,10 +152,10 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
     </Stack> : null}
     {scopeSummary}
     <Button label="Start Word Sync" disabled={loading || !valid || !!metadataError} onPress={() => void select()} />
-    {notice === 'empty' ? <Text testID="calibration-empty" accessibilityLiveRegion="polite">No unmeasured targets match this scope.</Text> : null}
-    {notice === 'cancelled' ? <Text testID="calibration-cancelled" accessibilityLiveRegion="polite">Selection cancelled.</Text> : null}
+    {notice === 'empty' ? <Text testID="word-sync-empty" accessibilityLiveRegion="polite">No unmeasured targets match this scope.</Text> : null}
+    {notice === 'cancelled' ? <Text testID="word-sync-cancelled" accessibilityLiveRegion="polite">Selection cancelled.</Text> : null}
     {notice === 'unprepared' ? <Stack>
-      <Text testID="calibration-unprepared" accessibilityLiveRegion="polite">Words in this language need to be prepared before Word Sync can choose from them.</Text>
+      <Text testID="word-sync-unprepared" accessibilityLiveRegion="polite">Words in this language need to be prepared before Word Sync can choose from them.</Text>
       <Button label="Prepare words" variant="secondary" onPress={() => onOpenKnowledge(packageId)} />
     </Stack> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail}>

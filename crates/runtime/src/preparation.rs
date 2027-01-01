@@ -244,7 +244,7 @@ impl Runtime {
                     cancellation,
                 )
             }
-            Request::PrepareCalibration { query } => {
+            Request::PrepareWordSync { query } => {
                 cancellation.check()?;
                 let package = self
                     .installed
@@ -269,10 +269,10 @@ impl Runtime {
                 }
                 let items = self
                     .store
-                    .calibration_candidates(&query)
+                    .word_sync_candidates(&query)
                     .map_err(crate::review::storage_failure)?;
                 cancellation.check()?;
-                Ok(Prepared::Immediate(Box::new(Response::Calibration {
+                Ok(Prepared::Immediate(Box::new(Response::WordSync {
                     items,
                 })))
             }

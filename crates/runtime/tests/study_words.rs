@@ -42,7 +42,7 @@ fn tide() -> BundledPlugin {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
-        "id": TIDE, "version": "1", "abiVersion": 2, "assets": {},
+        "id": TIDE, "version": "1", "abiVersion": 3, "assets": {},
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
@@ -144,7 +144,7 @@ fn a_sign_that_is_no_word_to_study_is_in_no_list_and_no_count() {
     let one = json!({"kind": "items", "query": app.everything(),
         "items": [{"kind": "target", "targetId": "tide:sign/still"}]});
     assert_eq!(app.select("one", &one)["type"], "error");
-    let sync = json!({"type": "prepare_calibration", "query": {"packageId": TIDE,
+    let sync = json!({"type": "prepare_word_sync", "query": {"packageId": TIDE,
         "capability": "example.tide:understand", "limit": 8,
         "filter": {"kind": "all", "filters": []}}});
     let drawn = app.call(&sync)["items"].as_array().unwrap().len();

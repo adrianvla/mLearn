@@ -558,7 +558,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let original = saved(store.create_material(&capture("already-saved")).unwrap());
     let metadata = CollectionDescription {
-        calibration_capabilities: None,
+        word_sync_capabilities: None,
         capabilities: vec![Capability {
             id: "example.language:meaning".into(),
             label: "Meaning".into(),

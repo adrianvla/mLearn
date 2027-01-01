@@ -334,7 +334,7 @@ impl RuntimeExecutor {
                     Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
-                        | Request::PrepareCalibration { .. }
+                        | Request::PrepareWordSync { .. }
                         | Request::Evidence { .. }
                         | Request::Progress { .. }
                         | Request::StorageUsage
@@ -652,7 +652,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::TargetSummaries { .. }
         | Request::InvokePlugin { .. } => true,
         Request::Collection { .. }
-        | Request::PrepareCalibration { .. }
+        | Request::PrepareWordSync { .. }
         | Request::PlanGoals
         | Request::StorageUsage
         | Request::Progress { .. }
