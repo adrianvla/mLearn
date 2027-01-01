@@ -59,7 +59,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       const allowed = language.catalog?.wordSyncAbilities ?? [];
       setAbility(previous => allowed.includes(previous) ? previous : allowed[0] ?? '');
     })().catch((cause: unknown) => {
-      if (owner.current === scope) setMetadataError(failure(cause, 'Word Sync options couldn’t be loaded.'));
+      if (owner.current === scope) setMetadataError(failure(cause, phrase('wordSync.lost')));
     }).finally(() => { if (owner.current === scope) setLoading(false); });
     return () => {
       if (owner.current === scope) owner.current = null;
@@ -95,7 +95,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
           .catch(() => null);
         if (owner.current !== scope) return;
         if (catalog && catalog.state !== 'ready') setNotice('unprepared');
-        else setError(failure(cause, 'Words for Word Sync couldn’t be selected.'));
+        else setError(failure(cause, phrase('wordSync.notChosen')));
       }
     } finally {
       if (operation.current === controller) operation.current = null;
@@ -103,12 +103,12 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       if (owner.current) { setSelecting(false); setCancelling(false); }
     }
   }
-  const scopeSummary = <SettingRow label={text.trim() || 'All'}>
-    <Text variant="caption" muted>Up to {limit}</Text>
-    {filter.kind !== 'all' || filter.filters.length ? <Text variant="caption" muted>Filtered</Text> : null}
+  const scopeSummary = <SettingRow label={text.trim() || phrase('wordSync.allWords')}>
+    <Text variant="caption" muted>{phrase('wordSync.upTo', { count: limit })}</Text>
+    {filter.kind !== 'all' || filter.filters.length ? <Text variant="caption" muted>{phrase('wordSync.filtered')}</Text> : null}
   </SettingRow>;
   const selection = <>
-    <Text variant="section" accessibilityRole="header">Selected scope</Text>
+    <Text variant="section" accessibilityRole="header">{phrase('wordSync.scope')}</Text>
     <Row><Text>{packages.find(item => item.id === packageId)?.displayName ?? packageId}</Text>
       {ability ? <Text muted>{abilities.find(item => item.id === ability)?.label ?? ability}</Text> : null}</Row>
     {scopeSummary}
@@ -116,26 +116,26 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
   if (selecting) return <LanguageScope packageId={packageId}><Stack>
     {selection}
     <Text accessibilityLiveRegion="polite">{phrase('wordSync.choosing')}</Text>
-    <Button label={cancelling ? 'Stopping selection' : 'Cancel selection'} variant="secondary"
+    <Button label={cancelling ? phrase('wordSync.stoppingChoice') : phrase('wordSync.stopChoice')} variant="secondary"
       disabled={cancelling} onPress={() => { setCancelling(true); operation.current?.abort(); }} />
   </Stack></LanguageScope>;
   if (disabled) return <LanguageScope packageId={packageId}><Stack>
     {selection}
-    {saving ? <Text accessibilityLiveRegion="polite">Starting Word Sync...</Text> : null}
+    {saving ? <Text accessibilityLiveRegion="polite">{phrase('wordSync.starting')}</Text> : null}
   </Stack></LanguageScope>;
   return <LanguageScope packageId={packageId}><Stack>
-    <SettingRow size="compact" label="Language">
-    <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
+    <SettingRow size="compact" label={phrase('language.title')}>
+    <Select label={phrase('wordSync.languageOf')} value={packageId} disabled={loading} size="compact"
       options={packages.map(item => languageOption(item))}
       onValueChange={value => {
         changed(); setPackageId(value); setAbility(''); setText('');
         setFilter({ kind: 'all', filters: [] });
       }} /></SettingRow>
-    {loading ? <Text accessibilityLiveRegion="polite">Loading Word Sync options...</Text> : null}
+    {loading ? <Text accessibilityLiveRegion="polite">{phrase('wordSync.loading')}</Text> : null}
     {metadataError ? <FailureNotice message={metadataError.message} detail={metadataError.detail}>
-      <Button label="Retry Word Sync options" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
+      <Button label={phrase('wordSync.retry')} variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
     {!loading && !metadataError && !abilities.length
-      ? <Text>Word Sync isn’t available for this language.</Text> : null}
+      ? <Text>{phrase('wordSync.unavailable')}</Text> : null}
     <SettingRow size="compact" label={phrase('wordSync.what')}>
     <Select label={phrase('wordSync.what')} value={ability} disabled={loading} size="compact"
       options={abilities.map(item => ({ value: item.id, label: item.label }))}
@@ -144,7 +144,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       iconPosition="trailing" accessibilityState={{ expanded: scopeOptions }}
       onPress={() => setScopeOptions(value => !value)} />
     {scopeOptions ? <Stack>
-    <TextField label="Scope text" placeholder="Words or their meanings" value={text} maxLength={2048}
+    <TextField label={phrase('wordSync.find')} placeholder={phrase('wordSync.findHint')} value={text} maxLength={2048}
       onChangeText={value => { changed(); setText(value); }} />
     <CollectionFilters key={packageId} client={client} packageId={packageId || null} value={filter}
       onApply={value => { changed(); setFilter(value); }} />
@@ -152,21 +152,20 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       onChangeText={value => { changed(); setLimit(value); }} />
     </Stack> : null}
     {scopeSummary}
-    <Button label="Start Word Sync" disabled={loading || !valid || !!metadataError} onPress={() => void select()} />
+    <Button label={phrase('wordSync.start')} disabled={loading || !valid || !!metadataError} onPress={() => void select()} />
     {notice === 'empty' ? <Text testID="word-sync-empty" accessibilityLiveRegion="polite">{phrase('wordSync.noneLeft')}</Text> : null}
-    {notice === 'cancelled' ? <Text testID="word-sync-cancelled" accessibilityLiveRegion="polite">Selection cancelled.</Text> : null}
+    {notice === 'cancelled' ? <Text testID="word-sync-cancelled" accessibilityLiveRegion="polite">{phrase('wordSync.choiceStopped')}</Text> : null}
     {notice === 'unprepared' ? <Stack>
-      <Text testID="word-sync-unprepared" accessibilityLiveRegion="polite">Words in this language need to be prepared before Word Sync can choose from them.</Text>
-      <Button label="Prepare words" variant="secondary" onPress={() => onOpenKnowledge(packageId)} />
+      <Text testID="word-sync-unprepared" accessibilityLiveRegion="polite">{phrase('wordSync.unprepared')}</Text>
+      <Button label={phrase('knowledge.prepareWords')} variant="secondary" onPress={() => onOpenKnowledge(packageId)} />
     </Stack> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      <Button label="Retry selection" variant="secondary" disabled={loading || !valid} onPress={() => void select()} /></FailureNotice> : null}
-    <Button label="How Word Sync is assessed" variant="disclosure" size="compact"
+      <Button label={phrase('wordSync.retryChoice')} variant="secondary" disabled={loading || !valid} onPress={() => void select()} /></FailureNotice> : null}
+    <Button label={phrase('wordSync.how')} variant="disclosure" size="compact"
       icon={assessmentDetails ? 'chevronDown' : 'chevronRight'} iconPosition="trailing"
       accessibilityState={{ expanded: assessmentDetails }} onPress={() => setAssessmentDetails(value => !value)} />
-    {assessmentDetails ? <Text variant="caption" muted>Claims remain separate from measured responses.
-      Recall is self-reported; typed and choice tasks use their declared validators.</Text> : null}
-    <Button label="Open Knowledge catalog" variant="quiet" disabled={!packageId}
+    {assessmentDetails ? <Text variant="caption" muted>{phrase('wordSync.howAnswer')}</Text> : null}
+    <Button label={phrase('wordSync.openKnowledge')} variant="quiet" disabled={!packageId}
       onPress={() => onOpenKnowledge(packageId)} />
   </Stack></LanguageScope>;
 }

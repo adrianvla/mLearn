@@ -1,4 +1,5 @@
 import type { ReviewGrade, AskedPart, Way } from '@mlearn/contracts';
+import { text, type Phrase } from '@mlearn/texts';
 
 /** Width from which the card and its controls scale up. */
 export const tabletWidth = 768;
@@ -9,10 +10,10 @@ export const cardHeightShare = 0.4;
 
 /** Grades share one tonal family from the theme's pill tones; Easy is the info tone, never an inverted block. */
 export const ratingActions = [
-  { key: '1', label: 'Missed', quality: 'missed', easy: false, tone: 'negative' },
-  { key: '2', label: 'Struggled', quality: 'struggled', easy: false, tone: 'warning' },
-  { key: '3', label: 'Fluent', quality: 'fluent', easy: false, tone: 'positive' },
-  { key: '4', label: 'Easy', quality: 'fluent', easy: true, tone: 'info' },
+  { key: '1', label: text('review.grade.missed'), quality: 'missed', easy: false, tone: 'negative' },
+  { key: '2', label: text('review.grade.struggled'), quality: 'struggled', easy: false, tone: 'warning' },
+  { key: '3', label: text('review.grade.fluent'), quality: 'fluent', easy: false, tone: 'positive' },
+  { key: '4', label: text('review.grade.easy'), quality: 'fluent', easy: true, tone: 'info' },
 ] as const;
 export type RatingAction = typeof ratingActions[number];
 export type RatingState = {
@@ -26,9 +27,9 @@ export type RatingResult = {
   readonly handled: boolean;
 };
 /** What an answer counts as, in the words of the buttons that give it. */
-export function ratingLabel(grades: readonly ReviewGrade[]): string {
+export function ratingLabels(grades: readonly ReviewGrade[]): readonly Phrase[] {
   const given = ratingActions.filter(action => grades.some(grade => grade.quality === action.quality && grade.easy === action.easy));
-  return given.length ? given.map(action => action.label).join(' · ') : 'Untested';
+  return given.length ? given.map(action => action.label) : [text('review.untested')];
 }
 export function initialRating(expanded = false): RatingState {
   return { expanded, pending: null, drafts: {} };

@@ -8,6 +8,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { initialRating, rateAll, ratePart, ratingActions, ratingGrade, ratingKey, tabletWidth, type RatingState } from './rating';
 import { useReviewKeys } from './useReviewKeys';
+import { text } from '@mlearn/texts';
 import { divider } from '@mlearn/ui/surface';
 
 /** One compatible physical attempt, with explicit exceptions and untested rows. */
@@ -37,21 +38,21 @@ export function RatingMatrix({ parts, disabled, onSubmit }: {
   useReviewKeys(!disabled, (key, at, alt) => apply(ratingKey(parts, current.current, key, at, alt || workedOut)));
   const way = workedOut ? 'worked_out' : 'remembered';
   return <View style={styles.matrix} testID="review-rating">
-    <Text variant="groupTitle">How did you recall it?</Text>
+    <Text variant="groupTitle">{text('review.rate')}</Text>
     <View style={styles.columns(wide)}>
       {ratingActions.map(action => <View key={action.key} style={styles.column}>
-        <Button label={action.label} accessibilityLabel={state.expanded ? `All ${action.label}` : undefined} tone={action.tone} variant="pill" size={wide ? 'large' : 'column'} disabled={disabled}
+        <Button label={action.label} accessibilityLabel={state.expanded ? text('review.gradeAll', { grade: action.label }) : undefined} tone={action.tone} variant="pill" size={wide ? 'large' : 'column'} disabled={disabled}
           onPress={() => submit(rateAll(parts, current.current, action, way))} />
       </View>)}
     </View>
     {state.expanded ? <>
-      {state.pending ? <Text variant="caption" accessibilityLiveRegion="polite">{`Rating ${state.pending.key}: choose a row or repeat for All`}</Text> : null}
+      {state.pending ? <Text variant="caption" accessibilityLiveRegion="polite">{text('review.chord', { key: state.pending.key })}</Text> : null}
       {parts.map(part => <View key={part.id} style={styles.part}>
         <View style={styles.targetHeader}>
           <View style={styles.partLabel}><Text variant="caption">{part.label}</Text>
             {part.mnemonic ? <Key label={part.mnemonic.toUpperCase()} /> : null}</View>
-          <Button label="Untested" variant="quiet" size="compact" disabled={disabled}
-            accessibilityLabel={`${part.label}: Untested`} accessibilityState={{ selected: state.drafts[part.id]?.quality === null }}
+          <Button label={text('review.untested')} variant="quiet" size="compact" disabled={disabled}
+            accessibilityLabel={text('review.gradePart', { part: part.label, grade: text('review.untested') })} accessibilityState={{ selected: state.drafts[part.id]?.quality === null }}
             onPress={() => apply(ratePart(parts, current.current, { partId: part.id, quality: null, way, easy: false }))} />
         </View>
         <View style={styles.columns(wide)}>
@@ -59,17 +60,17 @@ export function RatingMatrix({ parts, disabled, onSubmit }: {
             const grade = state.drafts[part.id];
             const selected = grade?.quality === action.quality && grade.easy === action.easy;
             return <View key={action.key} style={styles.column}><Button label={action.label} tone={action.tone} variant="pill" size="column"
-              accessibilityLabel={`${part.label}: ${action.label}`} disabled={disabled}
+              accessibilityLabel={text('review.gradePart', { part: part.label, grade: action.label })} disabled={disabled}
               accessibilityState={{ selected }}
               onPress={() => apply(ratePart(parts, current.current, ratingGrade(part.id, action, way)))} /></View>;
           })}
         </View>
       </View>)}
     </> : null}
-    <Row>{adjustable ? <Button label={state.expanded ? 'Close Adjust' : 'Adjust'} variant="quiet"
+    <Row>{adjustable ? <Button label={state.expanded ? text('review.closeAdjust') : text('review.adjust')} variant="quiet"
       accessibilityState={{ expanded: state.expanded }} disabled={disabled}
       onPress={() => update({ ...current.current, expanded: !current.current.expanded, pending: null })} /> : null}
-      <Button label="Worked out" variant="quiet" disabled={disabled}
+      <Button label={text('review.workedOut')} variant="quiet" disabled={disabled}
         accessibilityState={{ selected: workedOut }} onPress={() => setWorkedOut(value => !value)} />
     </Row>
   </View>;
