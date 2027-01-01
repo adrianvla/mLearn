@@ -65,11 +65,15 @@ impl State {
     /// sat, unless that was shown a moment ago. As long as this is less than what the question is
     /// worth by the curve, waiting makes it worth more, so it is not asked yet. How long that takes
     /// follows from how fast this learner forgets this link.
+    ///
+    /// `is_last`: it was just shown and comes last. What was missed in this sitting is tried again
+    /// then, without waiting until it has faded.
     pub fn worth(
         &self,
         index: &Index,
         tree: &Tree,
         now: i64,
+        is_last: bool,
         want: &dyn Fn(LinkId) -> Option<Want>,
     ) -> Vec<(LinkId, Worth)> {
         let views = self.views(index, tree, now);
@@ -124,7 +128,12 @@ impl State {
             } else {
                 0.0
             };
-            let saves = if plan <= missing { plan } else { 0.0 };
+            let is_again = is_last && self.sitting.is_missed(*link, now);
+            let saves = if is_again || plan <= missing {
+                plan
+            } else {
+                0.0
+            };
             let worth = Worth {
                 saves: needed * saves,
                 waiting: needed / span * better(0, 0.5, unasked(0.5)),

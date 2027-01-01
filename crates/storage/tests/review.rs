@@ -275,6 +275,44 @@ fn an_answer_keeps_how_long_it_took_and_begins_when_its_question_appeared() {
     assert_eq!(kept, (2_500, 4_000, 98_000));
 }
 
+/// Review's clock knows whole seconds, and how long an answer took is taken off. What was asked later
+/// must not count as answered before.
+#[test]
+fn two_answers_within_a_second_keep_their_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let items = ["first", "second"].map(|name| admission(&mut store, name));
+    let mut session = start(&mut store, "quick", &items, practice(&items));
+    for (at, submitted) in [100, 900].into_iter().enumerate() {
+        let shown = reveal(&mut store, &session, &format!("reveal-{at}"));
+        let submit = ReviewCommand::Submit {
+            mutation: mutation(&shown, &format!("submit-{at}")),
+            response: ReviewResponse {
+                ms: Some(history::Timing {
+                    answered: submitted,
+                    submitted: Some(submitted),
+                }),
+                ..response(&shown, Some(AttemptQuality::Fluent))
+            },
+        };
+        let answered = store.review_apply(&submit, 102).unwrap().session;
+        let next = mutation(&answered, &format!("next-{at}"));
+        session = store.review_next(&next, 102).unwrap().session;
+    }
+    drop(store);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let mut kept = db
+        .prepare("SELECT body->>'$.origin.t' FROM event WHERE body->>'$.k'='answer/1' ORDER BY n")
+        .unwrap();
+    let times: Vec<i64> = kept
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(times, [101_900, 101_901]);
+}
+
 /// Starts a session with one card at a moment, and says whether it was marked as seen before.
 fn one_card(
     store: &mut ProfileStore,
@@ -319,7 +357,11 @@ fn an_open_review_is_unfinished_in_the_language_it_is_about() {
     let open = start(&mut store, "answered", &[item], review(Some("package")));
     let shown = reveal(&mut store, &open, "reveal");
     submit(&mut store, &shown, "submit");
-    assert_eq!(found(&store, "package"), None, "nothing is left to answer in it");
+    assert_eq!(
+        found(&store, "package"),
+        None,
+        "nothing is left to answer in it"
+    );
 }
 
 #[test]

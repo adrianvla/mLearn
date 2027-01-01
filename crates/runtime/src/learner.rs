@@ -18,8 +18,10 @@ use mlearn_core::{
     LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
-use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, OwnHistory, ProfileStore};
-use questions::{Askable, Packages};
+use mlearn_storage::{
+    BrainCache, Chosen, HistoryMark, OwnHistory, ProfileStore, SOLUTION_HELPS,
+};
+use questions::{Askable, JustShown, Packages};
 use reading::{Reading, Source};
 use std::{
     cmp::Reverse,
@@ -35,7 +37,7 @@ use std::{
 };
 
 /// How long what was shown still gives an answer away.
-const FRESH_MS: i64 = FRESH * 1_000;
+const SOLUTION_HELPS_MS: i64 = SOLUTION_HELPS * 1_000;
 /// A shortlist older than this is made again, because everything fades meanwhile.
 const STALE_MS: i64 = 600_000;
 /// How long a request waits for the brain before it says that it is getting ready.
@@ -133,6 +135,8 @@ struct Mind {
     /// What texts, the Inspector and the solutions of answers showed, with the moment and the
     /// event that is erased with it.
     shown: Vec<(i64, LinkEnd, String)>,
+    /// The answers among those events. A solution is named after its answer, which may never come.
+    answers: HashSet<String>,
     /// Something was answered that is no candidate yet.
     has_new: bool,
 }
@@ -250,7 +254,7 @@ fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
 
 /// On either side, because the clock of another device can be a little ahead.
 fn is_fresh(at: i64, now: i64) -> bool {
-    (now - at).abs() < FRESH_MS
+    (now - at).abs() < SOLUTION_HELPS_MS
 }
 
 impl Mind {
@@ -276,6 +280,7 @@ impl Mind {
             size: 0,
             pace: Pace { seconds: [0; 121] },
             shown: Vec::new(),
+            answers: HashSet::new(),
             has_new: false,
         };
         drop(map);
@@ -347,6 +352,7 @@ impl Mind {
                         Origin::Import(import) => import.t,
                     };
                     let of = record.id.as_str();
+                    self.answers.insert(of.into());
                     let shown = links.into_iter().map(|link| (at, link.clone(), of.into()));
                     self.shown.extend(shown);
                 }
@@ -380,14 +386,20 @@ impl Mind {
         // By the time it is here: the clock of another device can be far ahead.
         let now = now_ms();
         self.shown.retain(|(at, _, _)| is_fresh(*at, now));
+        let left: HashSet<&String> = self.shown.iter().map(|(_, _, of)| of).collect();
+        self.answers.retain(|of| left.contains(of));
     }
 
-    fn just_shown(&self, now: i64) -> impl Iterator<Item = &LinkEnd> {
-        let fresh = self
-            .shown
-            .iter()
-            .filter(move |(at, _, _)| is_fresh(*at, now));
-        fresh.map(|(_, link, _)| link)
+    fn just_shown(&self, now: i64) -> JustShown {
+        let mut all = JustShown::default();
+        for (_, link, of) in self.shown.iter().filter(|(at, _, _)| is_fresh(*at, now)) {
+            let found = match self.answers.contains(of) {
+                true => &mut all.answered,
+                false => &mut all.beside,
+            };
+            found.insert(link.clone());
+        }
+        all
     }
 }
 
@@ -760,7 +772,7 @@ impl Learner {
         &self,
         askable: &Arc<Askable>,
         questions: Vec<usize>,
-        shown: &BTreeSet<LinkEnd>,
+        shown: &JustShown,
         minutes: f64,
         now: i64,
     ) -> Option<Arc<Askable>> {
@@ -794,42 +806,35 @@ impl Learner {
         Some(shorter)
     }
 
-    /// Nothing helps now. Whether something would, if the learner had not just seen it.
-    fn end(
-        &self,
-        askable: &Askable,
-        language: Option<&str>,
-        shown: &BTreeSet<LinkEnd>,
-        minutes: f64,
-        now: i64,
-    ) -> Option<ReviewEnd> {
-        // Nothing else helps now, so only what was shown can help later.
-        let is_shown = |at: &usize| {
-            let mut parts = askable.question(*at).parts.iter();
-            parts.any(|part| shown.contains(&part.link))
-        };
-        let later = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
-        let later = later.filter(is_shown);
-        let (probes, _) = askable.probes(later, &BTreeSet::new(), minutes);
-        let choice = self.next(askable, &probes, &review(), now, 0)?;
-        Some(if choice.ask.is_empty() {
-            ReviewEnd::NothingHelps
-        } else {
+    /// Nothing helps now. Whether a word is left that was missed and comes another day.
+    fn end(&self, askable: &Askable, language: Option<&str>, now: i64) -> Option<ReviewEnd> {
+        let mind = self.mind();
+        let brain = &mind.as_ref()?.brain;
+        let asked = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
+        let mut parts = asked.flat_map(|at| &askable.question(at).parts);
+        Some(if parts.any(|part| brain.is_left(&part.link, now)) {
             ReviewEnd::JustSeen
+        } else {
+            ReviewEnd::NothingHelps
         })
     }
 
     /// What was shown a moment ago, and how long one part of a question takes.
-    fn around(&self, store: &ProfileStore, now: i64) -> Result<(BTreeSet<LinkEnd>, f64), Failure> {
-        let shown = store
+    fn around(&self, store: &ProfileStore, now: i64) -> Result<(JustShown, f64), Failure> {
+        let cues = store
             .review_open_cues(now / 1000)
             .map_err(storage_failure)?;
-        let mut shown: BTreeSet<_> = shown.into_iter().collect();
         let mind = self.mind();
         let Some(mind) = mind.as_ref() else {
+            let beside = cues.into_iter().collect();
+            let shown = JustShown {
+                beside,
+                ..JustShown::default()
+            };
             return Ok((shown, Pace::START / 60.0));
         };
-        shown.extend(mind.just_shown(now).cloned());
+        let mut shown = mind.just_shown(now);
+        shown.beside.extend(cues);
         Ok((shown, mind.pace.minutes()))
     }
 
@@ -928,7 +933,7 @@ impl Learner {
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
                 // Only Review says why it ends.
                 let end = if may_look {
-                    self.end(&askable, language, &shown, minutes, now)
+                    self.end(&askable, language, now)
                 } else {
                     Some(ReviewEnd::NothingHelps)
                 };

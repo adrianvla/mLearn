@@ -436,6 +436,13 @@ impl Writing<'_> {
         let since = response.ms.as_ref().and_then(|ms| ms.submitted);
         let mut clock = self.clock()?;
         clock.t -= i64::from(since.unwrap_or(0));
+        // The clock of Review only knows whole seconds. Two quick answers keep their order all the same.
+        let before: Option<i64> = self.db.query_row(
+            "SELECT max(a.at) FROM review_encounters e JOIN answered a ON a.id=e.answer WHERE e.session_id=?1",
+            [&session.id.0],
+            |row| row.get(0),
+        )?;
+        clock.t = clock.t.max(before.map_or(i64::MIN, |at| at + 1));
         if record(self.db, self.names, &id, clock, make)? {
             explain(self.db, self.names, &admission.meant)?;
         }

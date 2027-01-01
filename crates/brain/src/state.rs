@@ -7,6 +7,7 @@ use crate::math::{chance, days, ln, logit, sane};
 use crate::mix_up::weight;
 use crate::pause::Pauses;
 use crate::proof::Proof;
+use crate::sitting::Sitting;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share, Way};
 use std::{
@@ -92,6 +93,7 @@ pub(crate) struct State {
     pub earlier: Vec<(i64, Arc<Habits>)>,
     /// Pairs the learner says they mix up.
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
+    pub sitting: Sitting,
 }
 
 impl State {
@@ -105,6 +107,7 @@ impl State {
             pace: (0.0, 0.0),
             swaps: BTreeMap::new(),
             told_mixed: BTreeSet::new(),
+            sitting: Sitting::default(),
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -145,6 +148,7 @@ impl State {
         for trial in &evidence.trials {
             self.learn(index, trial, evidence);
         }
+        self.sitting.answered(&evidence.tried, evidence.at);
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {
                 if of == asked && matches!(slip, Slip::Made(..)) {

@@ -259,8 +259,73 @@ fn a_card_is_asked_in_one_direction_and_review_ends_when_nothing_helps() {
     assert_eq!((took[0] == "nothing", took[1]), (false, "nothing"));
 }
 
+/// Two words are left and both were missed: each comes again with the other one between, and ends
+/// the Review when it is answered well. A minute after the solution that makes no word known.
 #[test]
-fn what_the_inspector_just_showed_is_not_asked() {
+fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    let mut review = Review::start(&app, "one");
+    let (mut asked, mut helped) = (Vec::new(), Vec::new());
+    for quality in ["missed", "missed", "fluent", "fluent"] {
+        assert!(!review.is_over(), "{asked:?}: {}", review.session);
+        asked.extend(review.links());
+        helped.push(review.session["encounter"]["conditions"]["scaffolds"] == json!(["solution_before"]));
+        review.answer(quality);
+        review.send("next", json!({}));
+    }
+    assert!(review.is_over(), "{asked:?}: {}", review.session);
+    assert_ne!(asked[0], asked[1]);
+    assert_eq!(asked[2..], asked[..2]);
+    // The card says itself that its answer was just seen.
+    assert_eq!(helped, [false, false, true, true]);
+    drop(app);
+    let store = ProfileStore::open(&profile.path().join("profile.sqlite3")).unwrap();
+    let states = store.link_states(&asked[..2]).unwrap();
+    assert_eq!(states, [mlearn_core::history::KnowledgeState::Unknown; 2]);
+}
+
+/// Chance decides between equal questions, and the list of the best ones may be older than the last
+/// answer. Neither lets a missed card come back before every other one was asked.
+#[test]
+fn a_missed_card_waits_for_every_other_one_whatever_chance_decides() {
+    for seed in 0..12 {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        let signs = ["boat", "wave"];
+        signs.iter().for_each(|sign| drop(save(&app, sign)));
+        let mut review = Review::start(&app, &format!("seed-{seed}"));
+        let mut asked: Vec<String> = Vec::new();
+        while !review.is_over() {
+            let card = review.session["encounter"]["materialId"].as_str().unwrap().to_owned();
+            assert_ne!(asked.last(), Some(&card), "{seed}: {asked:?}");
+            review.answer(if asked.contains(&card) { "fluent" } else { "missed" });
+            asked.push(card);
+            review.send("next", json!({}));
+        }
+        let first: std::collections::BTreeSet<_> = asked.iter().take(2).collect();
+        assert_eq!((first.len(), asked.len()), (2, 4), "{seed}: {asked:?}");
+    }
+}
+
+/// With nothing to put between, the same card is not asked back to back.
+#[test]
+fn a_missed_card_alone_ends_the_review_and_comes_later() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let mut review = Review::start(&app, "one");
+    review.answer("missed");
+    review.send("next", json!({}));
+    assert!(review.is_over(), "{}", review.session);
+    assert_eq!(review.session["end"], "just_seen");
+}
+
+
+#[test]
+fn what_was_just_read_is_asked_after_what_was_not() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     save(&app, "boat");
@@ -455,28 +520,39 @@ fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
     );
 }
 
+/// A first lesson: look up, save, review. Nobody waits an hour for the words they just saved.
 #[test]
-fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
+fn words_that_were_just_looked_up_and_saved_are_asked_until_they_are_answered_well() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
-    save(&app, "boat");
-    let ended_after = |began: i64| {
-        let found = json!({"item": "tide:sign/boat", "seen": [], "link": null});
-        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "environment": "reader",
-            "source": {"id": "page", "revision": "1"}, "began": began, "minutesEast": 0, "shownMs": 900,
-            "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
+    for (at, sign) in ["boat", "wave"].into_iter().enumerate() {
+        save(&app, sign);
+        let found = json!({"item": format!("tide:sign/{sign}"), "seen": [], "link": null});
+        let meeting = json!({"commandId": format!("met-{sign}"), "packageId": TIDE, "environment": "reader",
+            "source": {"id": "page", "revision": "1"}, "began": now_ms() - 60_000 + at as i64, "minutesEast": 0,
+            "shownMs": 900, "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
             "things": [{"place": [0, 1], "candidates": [found], "scaffolds": []}]});
         call(&app, json!({"type": "meet", "meeting": meeting}));
-        learner(&app);
-        let review = Review::start(&app, &format!("after-{began}"));
-        (review.is_over(), review.session["end"].clone())
-    };
-    assert_eq!(
-        ended_after(now_ms() - 2 * FRESH_MS),
-        (false, Value::Null),
-        "long ago"
-    );
-    assert_eq!(ended_after(now_ms() - 1_000), (true, json!("just_seen")));
+    }
+    learner(&app);
+    let mut review = Review::start(&app, "first");
+    let (mut asked, mut links) = (Vec::new(), Vec::new());
+    for quality in ["missed", "fluent", "fluent"] {
+        assert!(!review.is_over(), "{asked:?}: {}", review.session);
+        asked.push(review.session["encounter"]["materialId"].clone());
+        links.extend(review.links());
+        review.answer(quality);
+        review.send("next", json!({}));
+    }
+    assert!(review.is_over(), "{asked:?}: {}", review.session);
+    assert_eq!(asked[2], asked[0], "the missed one comes back after the other");
+    assert_ne!(asked[1], asked[0]);
+    assert_eq!(review.session["end"], "nothing_helps");
+    drop(app);
+    let store = ProfileStore::open(&profile.path().join("profile.sqlite3")).unwrap();
+    for state in store.link_states(&links).unwrap() {
+        assert!(["unknown", "untracked"].contains(&state.name()), "{}", state.name());
+    }
 }
 
 #[test]
@@ -607,7 +683,7 @@ fn a_right_answer_soon_after_the_solution_is_not_the_last_one_that_proves_someth
     answered(profile.path(), "soon", &boat, missed + 600_000, "right");
     let miss = json!({"at": missed, "got": "wrong", "said": false});
     assert_eq!(grounds(&app, &boat).1, miss);
-    let later = missed + 600_000 + FRESH_MS;
+    let later = missed + 600_000 + SOLUTION_HELPS_MS;
     answered(profile.path(), "later", &boat, later, "right");
     assert_eq!(
         grounds(&app, &boat).1,
@@ -787,9 +863,9 @@ fn a_miss_counts_although_its_answer_was_just_shown() {
     }
 }
 
-/// Also what was passed over, and what was only looked at.
+/// What was passed over rests. A solution that was only looked at is no answer, so the word comes.
 #[test]
-fn a_solution_was_shown_whether_or_not_an_answer_followed() {
+fn a_solution_without_an_answer_does_not_end_the_word() {
     for is_passed_over in [true, false] {
         let profile = NativeTestProfile::new();
         let app = open(profile.path());
@@ -806,7 +882,7 @@ fn a_solution_was_shown_whether_or_not_an_answer_followed() {
             );
         }
         let again = Review::start(&app, "two");
-        assert_eq!(again.session["end"], "just_seen", "{}", again.session);
+        assert_eq!(again.is_over(), is_passed_over, "{}", again.session);
     }
 }
 
@@ -974,7 +1050,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
     let profile = NativeTestProfile::new();
     let app = open_with_grammar(profile.path());
     let askable = learner(&app).askable();
-    let (probes, places) = askable.probes(0..askable.all.len(), &BTreeSet::new(), 1.0);
+    let (probes, places) = askable.probes(0..askable.all.len(), &JustShown::default(), 1.0);
     let told = |cue: &str| {
         let is_it = |(at, _): &(usize, usize)| askable.question(*at).cue.starts_with(cue);
         &probes[places.iter().position(is_it).expect(cue)]
@@ -995,7 +1071,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
         all: Arc::new(vec![(Arc::new(one), 0)]),
         ..Askable::default()
     };
-    let (probes, _) = askable.probes([0], &BTreeSet::new(), 1.0);
+    let (probes, _) = askable.probes([0], &JustShown::default(), 1.0);
     assert_eq!(probes[0].ask.lures, [other]);
 }
 
@@ -1474,10 +1550,10 @@ fn half_a_year_away_leaves_no_pile() {
     assert_eq!(saved(profile.path(), "pick/1").len(), 2);
 }
 
-/// So often missed that it seems to fade within seconds: asked again at once, it would only take
-/// turns with the other one.
+/// So often missed that it seems to fade within seconds: without an end, it would take turns with
+/// the other one for ever.
 #[test]
-fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
+fn what_is_missed_again_and_again_is_let_go_after_a_few_tries() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     let links = ["boat", "wave"].map(|sign| ["sign", "idea"].map(|end| link(sign, end)));
@@ -1494,16 +1570,29 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     assert!(!Review::start(&app, "today").is_over());
     missed(20_000);
     learner(&app);
-    let review = Review::start(&app, "again");
-    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+    let mut asked = Vec::new();
+    let mut miss_everything = |id: &str| {
+        let mut review = Review::start(&app, id);
+        while !review.is_over() {
+            asked.extend(review.links());
+            let tries = |link: &LinkEnd| asked.iter().filter(|one| *one == link).count();
+            // One miss was there before.
+            assert!(links.as_flattened().iter().all(|link| tries(link) <= 2), "{asked:?}");
+            assert!(asked.windows(2).all(|two| two[0] != two[1]), "{asked:?}");
+            review.answer("missed");
+            review.send("next", json!({}));
+        }
+        assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+        asked.len()
+    };
+    assert!(miss_everything("again") > 0);
 
     // A device whose clock runs a day ahead changes nothing about that.
     let ahead = now_ms() + DAY;
     let still = link("still", "idea");
     answered(profile.path(), "ahead", &still, ahead, "right");
     let settled = learner(&app);
-    let review = Review::start(&app, "ahead");
-    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+    miss_everything("ahead");
     // Nor does it hold back anything when that day comes.
     missed(-DAY);
     learner(&app);
@@ -1667,7 +1756,7 @@ fn a_word_without_a_number_is_not_put_behind_rare_words() {
     };
     let askable = askable.complete(&[], &Askable::default());
     let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
-    let (probes, _) = askable.probes(0..4, &BTreeSet::new(), 0.1);
+    let (probes, _) = askable.probes(0..4, &JustShown::default(), 0.1);
     let choice = brain.next(&probes, &[], &review(), 0, 0);
     let value = |name: &str| {
         let mut options = choice.options.iter();
@@ -1695,7 +1784,7 @@ fn very_many_new_questions_wait_until_they_are_compared() {
     let possible = |askable: &Askable| {
         let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
         let first = askable.short.first.iter().copied();
-        let (probes, _) = askable.probes(first, &BTreeSet::new(), 0.1);
+        let (probes, _) = askable.probes(first, &JustShown::default(), 0.1);
         // "Nothing" is always possible too.
         brain.next(&probes, &[], &review(), 0, 0).options.len() - 1
     };

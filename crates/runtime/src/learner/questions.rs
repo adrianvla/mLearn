@@ -121,6 +121,15 @@ pub(super) struct Askable {
     pub missing: Option<String>,
 }
 
+/// What was in front of the learner a moment ago.
+#[derive(Default)]
+pub(super) struct JustShown {
+    /// By the solution of a question that was answered.
+    pub answered: BTreeSet<LinkEnd>,
+    /// In a text, in the Inspector, or by a solution that was only looked at.
+    pub beside: BTreeSet<LinkEnd>,
+}
+
 pub(super) fn key(candidate: &Candidate) -> String {
     match candidate {
         Candidate::Material { material_id, .. } => format!("material {}", material_id.0),
@@ -402,12 +411,11 @@ impl Askable {
         &subject.told.questions[*place]
     }
 
-    /// The probes of some questions, each with the question it is a part of. `shown` was in
-    /// front of the learner a moment ago.
+    /// The probes of some questions, each with the question it is a part of.
     pub fn probes(
         &self,
         questions: impl IntoIterator<Item = usize>,
-        shown: &BTreeSet<LinkEnd>,
+        shown: &JustShown,
         minutes: f64,
     ) -> (Vec<Probe>, Vec<(usize, usize)>) {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
@@ -418,14 +426,18 @@ impl Askable {
                 kind: ScaffoldKind::Cue,
                 gives: given.map(|link| (link.clone(), Share::All)).collect(),
             }];
-            let parts = question.parts.iter().map(|part| &part.link);
-            let before: BTreeMap<_, _> = parts
-                .filter(|link| shown.contains(*link))
-                .map(|link| (link.clone(), Share::All))
-                .collect();
+            let parts = || question.parts.iter().map(|part| &part.link);
+            // Its cue and its answer were on the screen with that part, so no other part is fresh.
+            let is_answered = parts().any(|link| shown.answered.contains(link));
+            let before = parts().filter(|link| is_answered || shown.beside.contains(*link));
+            let before: BTreeMap<_, _> = before.map(|link| (link.clone(), Share::All)).collect();
             if !before.is_empty() {
+                let kind = match is_answered {
+                    true => ScaffoldKind::SolutionBefore,
+                    false => ScaffoldKind::Inspector,
+                };
                 scaffolds.push(Scaffold {
-                    kind: ScaffoldKind::SolutionBefore,
+                    kind,
                     gives: before,
                 });
             }

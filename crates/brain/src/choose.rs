@@ -7,11 +7,11 @@ use crate::brain::Brain;
 use crate::given::{Goal, Moment, Probe};
 use crate::math::days;
 use crate::worth::{Want, Worth};
-use mlearn_core::history::{LinkEnd, Need, PickOption};
+use mlearn_core::history::{LinkEnd, Need, PickOption, ScaffoldKind};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
-pub const RULE: &str = "study-minutes/3";
+pub const RULE: &str = "study-minutes/4";
 /// Values this close are the same for all that can be known, so chance may decide.
 const SAME: f64 = 0.01;
 
@@ -33,10 +33,24 @@ pub struct Choice {
 
 pub const NOTHING: &str = "nothing";
 
+/// When something that was just shown is asked: fewer tries first, and then longest ago.
+type Turn = (u32, u64);
+
+/// What having just been shown does to a question.
+enum Standing {
+    /// Nothing, or only a part was given away: the rest is a fair question.
+    Open,
+    /// It comes after everything that was not shown.
+    Last(Turn),
+    /// It had its tries, or its answer came with that of another question.
+    Over,
+}
+
 /// Probes asked together, with the minutes they save and take.
 #[derive(Clone, Debug)]
 struct Encounter {
     ask: Vec<usize>,
+    last: Option<Turn>,
     saves: f64,
     interruption: f64,
     minutes: f64,
@@ -80,19 +94,65 @@ impl Brain {
             .filter_map(|group| self.together(probes, &group, &wanted, moment, now))
             .filter(|encounter| !moment.interrupts() || encounter.gain() > 0.0)
             .collect();
+        // What was just shown comes last, when nothing else helps.
+        if found.iter().any(|encounter| encounter.last.is_none()) {
+            found.retain(|encounter| encounter.last.is_none());
+        }
         found.sort_by(|a, b| {
-            b.rate()
-                .total_cmp(&a.rate())
+            a.last
+                .cmp(&b.last)
+                .then_with(|| b.rate().total_cmp(&a.rate()))
                 .then_with(|| a.ask.cmp(&b.ask))
         });
         let best = found.first().map_or(0.0, Encounter::rate);
+        let turn = found.first().and_then(|first| first.last);
         let even = found
             .iter()
-            .take_while(|one| one.rate() >= best - SAME)
+            .take_while(|one| one.rate() >= best - SAME && one.last == turn)
             .count();
-        let turn = usize::try_from(mixed(seed) % (even.max(1) as u64)).unwrap_or(0);
-        let taken = found.get(turn);
+        let drawn = usize::try_from(mixed(seed) % (even.max(1) as u64)).unwrap_or(0);
+        let taken = found.get(drawn);
         self.choice(probes, goals, &found, taken, even, now)
+    }
+
+    fn standing(&self, probes: &[Probe], group: &[usize], now: i64) -> Standing {
+        let each = group.iter().map(|&at| &probes[at]);
+        let shown: Vec<_> = each
+            .filter_map(|probe| Some((probe, shown_by(probe)?)))
+            .collect();
+        if shown.is_empty() {
+            return Standing::Open;
+        }
+        let sitting = &self.state.sitting;
+        let links = shown.iter().flat_map(|(probe, _)| uses(&probe.ask.need));
+        let links = links.filter_map(|link| self.index.find(link));
+        let tried: Vec<_> = links.filter(|link| sitting.is_tried(*link, now)).collect();
+        if !tried.is_empty() {
+            // A part that was answered well does not end the question for the others.
+            let left = tried.iter().filter(|link| sitting.is_missed(**link, now));
+            let turns = left.map(|link| sitting.next_try(*link, now));
+            let turns: Option<Vec<Turn>> = turns.collect();
+            let turn = turns.and_then(|turns| turns.into_iter().max());
+            return turn.map_or(Standing::Over, Standing::Last);
+        }
+        if shown
+            .iter()
+            .any(|(_, by)| **by == ScaffoldKind::SolutionBefore)
+        {
+            return Standing::Over;
+        }
+        if shown.len() == group.len() {
+            Standing::Last((0, 0))
+        } else {
+            Standing::Open
+        }
+    }
+
+    /// Missed in this sitting and not answered well since, so it comes another day.
+    #[must_use]
+    pub fn is_left(&self, link: &LinkEnd, now: i64) -> bool {
+        let link = self.index.find(link);
+        link.is_some_and(|link| self.state.sitting.is_missed(link, now))
     }
 
     fn choice(
@@ -154,9 +214,15 @@ impl Brain {
         moment: &Moment,
         now: i64,
     ) -> Option<Encounter> {
+        let last = match self.standing(probes, group, now) {
+            Standing::Open => None,
+            // Only where the learner has given the time is it asked so soon.
+            Standing::Last(turn) if !moment.interrupts() => Some(turn),
+            Standing::Last(_) | Standing::Over => return None,
+        };
         let mut each: Vec<(usize, Saved)> = group
             .iter()
-            .map(|&at| (at, self.saved(&probes[at], wanted, now)))
+            .map(|&at| (at, self.saved(&probes[at], wanted, last.is_some(), now)))
             .collect();
         let total = |saved: &Saved| saved.values().map(|worth| worth.saves).sum::<f64>();
         let rate = |(at, saved): &(usize, Saved)| total(saved) / probes[*at].minutes.max(1e-9);
@@ -179,7 +245,10 @@ impl Brain {
             } else {
                 0.0
             };
-            if adds > least {
+            // Once the learner has given the time, a missed word with tries left comes back before
+            // Review ends. Seconds after the solution the curve may see nothing in it.
+            let is_again = last.is_some_and(|(missed, _)| missed > 0) && ask.is_empty();
+            if adds > least || is_again {
                 ask.push(at);
                 minutes += probes[at].minutes;
                 for (link, worth) in more {
@@ -208,16 +277,21 @@ impl Brain {
         let is_urgent = !moment.interrupts() || waiting > moment.interruption;
         (is_urgent && !ask.is_empty()).then(|| Encounter {
             ask,
+            last,
             saves: total(&saved),
             interruption: moment.interruption,
             minutes,
         })
     }
 
-    /// The minutes one probe saves for each of its links.
-    fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
-        let tree = self.index.tree(&probe.ask);
-        let unheard = self.index.unheard(&probe.ask);
+    /// The minutes one probe saves for each of its links. What comes last is judged as if it had
+    /// not been shown: that says whether it is to be learned at all.
+    fn saved(&self, probe: &Probe, wanted: &Wanted, is_last: bool, now: i64) -> Saved {
+        let mut ask = probe.ask.clone();
+        ask.scaffolds
+            .retain(|one| !is_last || !is_before(&one.kind));
+        let tree = self.index.tree(&ask);
+        let unheard = self.index.unheard(&ask);
         let name = |link| self.index.name(link, &unheard);
         let want = |link| {
             let days = wanted.days(name(link)?)?;
@@ -228,7 +302,7 @@ impl Brain {
             let needed = wanted.needed(days, expected);
             Some(Want { days, needed })
         };
-        let worth = self.state.worth(&self.index, &tree, now, &want);
+        let worth = self.state.worth(&self.index, &tree, now, is_last, &want);
         let minutes = |worth: Worth| Worth {
             saves: worth.saves * probe.minutes,
             waiting: worth.waiting * probe.minutes,
@@ -265,6 +339,23 @@ impl Brain {
 
 /// The minutes saved for each link.
 type Saved = BTreeMap<LinkEnd, Worth>;
+
+/// Shown before the question and not with it.
+fn is_before(kind: &ScaffoldKind) -> bool {
+    matches!(kind, ScaffoldKind::SolutionBefore | ScaffoldKind::Inspector)
+}
+
+/// What gave this probe away a moment before it.
+fn shown_by(probe: &Probe) -> Option<&ScaffoldKind> {
+    let links = uses(&probe.ask.need);
+    let mut before = probe
+        .ask
+        .scaffolds
+        .iter()
+        .filter(|one| is_before(&one.kind));
+    let found = before.find(|one| links.iter().any(|link| one.gives.contains_key(*link)));
+    found.map(|one| &one.kind)
+}
 
 fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()

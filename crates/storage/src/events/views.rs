@@ -1,6 +1,6 @@
 //! What is worked out from the events. Nothing here is a fact that could be lost.
 use super::{Names, read};
-use crate::{StorageError, candidates::marked, review_admission::FRESH};
+use crate::{StorageError, candidates::marked, review_admission::SOLUTION_HELPS};
 use mlearn_core::history::{
     Answer, Change, Dot, Edit, Event, EventId, Finding, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
     Said, ScaffoldKind, Standing, Statement, statements,
@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// A link with more events than this is worked out right after the save, not during it.
 const AT_ONCE: usize = 2_000;
 
-/// `FRESH` in the unit of events.
-const FRESH_MS: i64 = FRESH * 1_000;
+/// `SOLUTION_HELPS` in the unit of events.
+const SOLUTION_HELPS_MS: i64 = SOLUTION_HELPS * 1_000;
 
 fn link_key(link: &LinkEnd) -> String {
     format!("link:{link}")
@@ -28,7 +28,7 @@ pub(super) fn erased_key(of: impl std::fmt::Display) -> String {
 
 /// Only what was shown in the last hour matters, so a solution is found by its hour.
 fn shown_key(at: i64) -> String {
-    format!("shown:{}", at.div_euclid(FRESH_MS))
+    format!("shown:{}", at.div_euclid(SOLUTION_HELPS_MS))
 }
 
 fn dot_key(dot: &Dot) -> String {
@@ -107,12 +107,12 @@ pub(crate) fn was_just_shown(
         "SELECT result.got FROM result JOIN answered ON answered.id=result.id
          WHERE result.id=?1 AND result.link=?2 AND answered.session IS NOT ?3",
     )?;
-    for hour in [now - FRESH_MS, now, now + FRESH_MS] {
+    for hour in [now - SOLUTION_HELPS_MS, now, now + SOLUTION_HELPS_MS] {
         for record in about(db, &shown_key(hour))? {
             let Event::Meeting(met) = &record.event else {
                 continue;
             };
-            let is_fresh = (met.stamp.t - now).abs() < FRESH_MS;
+            let is_fresh = (met.stamp.t - now).abs() < SOLUTION_HELPS_MS;
             let Some(solution) = met.solution().filter(|_| is_fresh) else {
                 continue;
             };
@@ -376,7 +376,7 @@ pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement
     for statement in told {
         let at = times.get(&statement.id).copied();
         let is_soon = at.is_some_and(|at| {
-            let near = at - FRESH_MS + 1..at + FRESH_MS;
+            let near = at - SOLUTION_HELPS_MS + 1..at + SOLUTION_HELPS_MS;
             shown.range(near).next().is_some()
         });
         if !matches!(statement.finding, Finding::Said(_)) {
@@ -407,7 +407,7 @@ pub(super) fn add_newest(
             Some(row) if row.stale => continue,
             Some(row)
                 if last_at <= row.last_at
-                    || answered.is_some_and(|at| at - row.last_at < FRESH_MS) =>
+                    || answered.is_some_and(|at| at - row.last_at < SOLUTION_HELPS_MS) =>
             {
                 refresh(db, names, link)?;
                 continue;
