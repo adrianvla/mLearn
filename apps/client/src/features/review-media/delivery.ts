@@ -1,4 +1,5 @@
 import type { AuthoredMediaId, ReviewDelivery, ReviewEncounterId } from '@mlearn/contracts';
+import type { Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 export type PlaybackEvent =
@@ -48,7 +49,7 @@ export function createReviewAudioDelivery({
     });
     return writes;
   };
-  async function finish(delivery: 'completed' | 'interrupted' | 'failed', detail: string | null = null) {
+  async function finish(delivery: 'completed' | 'interrupted' | 'failed', detail: Said | null = null) {
     if (terminal || writeFailed) { await writes; return; }
     terminal = true;
     show({ kind: 'settling' });

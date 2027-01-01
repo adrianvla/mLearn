@@ -3,7 +3,6 @@
 use crate::{
     anki_connect::Peer,
     anki_rows,
-    exchange::peer_failure,
     exchange_source::{Issues, Source, StagedMedia, io, media_kind, rejected},
     execution::Failure,
     imported::layouts::{Layouts, Samples},
@@ -213,7 +212,7 @@ impl StagedAnki {
                 Some(entry) => source.media(entry, &path, MEDIA_BYTES, *is_packed)?,
                 None => false,
             },
-            Files::Peer(peer) => match peer.media(name).map_err(peer_failure)? {
+            Files::Peer(peer) => match peer.media(name)? {
                 Some(bytes) => {
                     std::fs::write(&path, bytes).map_err(io)?;
                     true

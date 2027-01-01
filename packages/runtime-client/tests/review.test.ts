@@ -189,7 +189,7 @@ test('Word Sync cancellation drains its own bounded slot and permits a fresh rea
   await entered.promise;
   controller.abort();
   await cancelled.promise;
-  terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', message: 'Fixture terminal receipt' }));
+  terminal.release(JSON.stringify({ type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } }));
   // Then the stale response is rejected and its acknowledged slot is reusable.
   await assert.rejects(pending, error => error instanceof RuntimeError && error.code === 'cancelled');
   assert.deepEqual(await client.wordSyncCandidates(wordSyncQuery), wordSyncItems);

@@ -99,7 +99,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
           if (command !== 'runtime_execute') throw new Error(`Unexpected host call: ${command}`);
           const request: { type: string; id?: string; command?: MaterialEdit; query?: Pick<CollectionQuery, 'list'> } = JSON.parse(args.request ?? '');
           state.requests.push(request);
-          const failure = (message: string) => JSON.stringify({ type: 'error', code: 'unavailable', message });
+          const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
           switch (request.type) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
               protocolVersion: 1, revision: 1, theme, installedPlugins: [
@@ -109,7 +109,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
             case 'collection':
             case 'refresh_material_collection':
               if (state.failList && request.query?.list === 'material') {
-                state.failList = false; return failure('List unavailable');
+                state.failList = false; return failure();
               }
               return JSON.stringify({ type: 'collection', result: { state: 'ready', page: {
                 items: materials.map(material => ({ kind: 'material', material, item: null, knowledge: [] })),
@@ -117,7 +117,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
               } } });
             case 'material':
               if (state.holdOpen) await new Promise<void>(resolve => { state.releaseOpen = resolve; });
-              if (state.failOpen) { state.failOpen = false; return failure('Open unavailable'); }
+              if (state.failOpen) { state.failOpen = false; return failure(); }
               return JSON.stringify({ type: 'material', material: materials.find(item => item.id === request.id) });
             case 'update_material': {
               const command = request.command;
@@ -133,9 +133,9 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
               } });
             }
             case 'return_material_source':
-              if (state.failReturn) { state.failReturn = false; return failure('Source unavailable'); }
+              if (state.failReturn) { state.failReturn = false; return failure(); }
               return JSON.stringify({ type: 'material_source', window: sourceWindow, anchor });
-            default: return failure(`Unimplemented fixture action: ${request.type}`);
+            default: throw new Error(`Unimplemented fixture action: ${request.type}`);
           }
         },
       },

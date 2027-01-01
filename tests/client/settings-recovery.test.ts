@@ -5,17 +5,20 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect, type Page } from '@playwright/test';
 import { RuntimeError } from '../../packages/runtime-client/src/errors';
-import { text, worded } from '../../packages/texts/src/texts';
-import { exchangeFailure } from '../../apps/client/src/features/exchange/copy';
+import { text, worded, type Said } from '../../packages/texts/src/texts';
+import type { Failure } from '@mlearn/contracts';
+import { failure } from '../../apps/client/src/features/failure/failure';
 import { failureNoticeStub } from './failure-notice-stub';
 
-test('a refused file says so plainly, with the runtime reason only under Details', () => {
-  const cause = new RuntimeError('exchange_rejected', 'The file can\'t be opened');
-  const refused = exchangeFailure(cause, text('exchange.notChecked'));
-  const message = worded('en', refused.message).text;
-  assert.match(message, /^This file can’t be imported\./);
-  assert.doesNotMatch(message, /can't be opened/);
-  assert.match(refused.detail ?? '', /The file can't be opened/);
+test('a refused file says so plainly, and of our own mistake only its number is shown', () => {
+  const of = (why: Failure) => failure(new RuntimeError('any', 'The file can\'t be opened', why), text('exchange.notChecked'));
+  const said = (value: Said | null) => value === null ? null : worded('en', value).text;
+  const refused = of({ kind: 'refused', why: 'not_importable' });
+  assert.match(said(refused.message)!, /^This file can’t be imported\./);
+  assert.equal(refused.detail, null);
+  const bug = of({ kind: 'bug', number: 12 });
+  assert.equal(said(bug.message), worded('en', text('exchange.notChecked')).text);
+  assert.equal(said(bug.detail), 'Failure 12. The log has more under this number.');
 });
 
 /** Real Settings feature components over a fake runtime client, with presentation-only stand-ins for @mlearn/ui. */
@@ -205,7 +208,7 @@ test('anki: why the connection failed and what stays usable is visible without h
     const client = {
       ankiSettings: async () => settings,
       importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
-      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
+      checkAnki: async () => ({ peer: { state: 'unavailable', why: 'silent' }, linked: 3 }),
     };
     createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
   `);
@@ -220,14 +223,14 @@ test('anki: why the connection failed and what stays usable is visible without h
 });
 
 test('cards that could not be read offer Retry only where it can help', { timeout: 30000 }, async () => {
-  for (const [code, message, retries] of [
-    ['operation_failed', 'The cards couldn’t be read.', 1],
-    ['exchange_stale', 'The file changed since it was checked. Choose it again.', 0],
+  for (const [why, message, retries] of [
+    [{ kind: 'bug', number: 7 }, 'The cards couldn’t be read.', 1],
+    [{ kind: 'changed', what: 'file' }, 'The file changed since it was checked. Choose it again.', 0],
   ] as const) {
     const { page, errors, close } = await mount(`
       import { RuntimeError } from '@mlearn/runtime-client';
       import { StagedCards } from './apps/client/src/features/exchange/StagedCards';
-      const client = { importedSets: async () => { throw new RuntimeError('${code}', 'refused'); }, availablePackages: async () => [] };
+      const client = { importedSets: async () => { throw new RuntimeError('any', 'refused', ${JSON.stringify(why)}); }, availablePackages: async () => [] };
       createRoot(document.getElementById('root')).render(<StagedCards client={client} source="file" packages={[]} />);
     `);
     try {
@@ -356,7 +359,7 @@ test('a Settings page that could not be read says so with Retry, and Retry reads
       const client = {
         ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
         importedSets: async () => ({ source: null, question: null, questions: 0, sets: [], read: 0, total: 0, left: 0 }), availablePackages: async () => [],
-      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
+      checkAnki: async () => ({ peer: { state: 'unavailable', why: 'silent' }, linked: 0 }),
       };
       createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },
   ];

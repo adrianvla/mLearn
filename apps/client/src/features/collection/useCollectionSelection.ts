@@ -3,14 +3,14 @@ import { useFocusEffect } from 'expo-router';
 import type {
   CollectionItemId, CollectionQuery, CollectionSelection, CollectionSelectionCreate,
 } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
-// The runtime rejects a new selection once the retained ones reach its bound, and says so;
-// only then is releasing one the learner's recovery. Every other failure keeps plain Retry.
+/** Only as many selections are kept, so one of them has to go first. Every other failure keeps plain Retry. */
 function full(cause: unknown): boolean {
-  return cause instanceof Error && /release an existing selection/i.test(cause.message);
+  const why = failureOf(cause);
+  return why?.kind === 'too_much' && why.what === 'selections';
 }
 
 function key(item: CollectionItemId): string {

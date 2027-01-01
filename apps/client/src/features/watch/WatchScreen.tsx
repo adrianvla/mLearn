@@ -17,7 +17,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -58,21 +58,21 @@ function placeIn(source: SourceWindow['source'], cue: Cue, positionMs: number) {
     const clock = positionMs + source.subtitleOffsetMs;
     return clock < cue.startMs || clock >= cue.endMs ? Math.max(0, cue.startMs - source.subtitleOffsetMs) : positionMs;
 }
-// A resume checks the video first (a missing one fails as "File unavailable"), then the subtitle copy:
-// gone ("Source unavailable") or edited ("Subtitle file changed"). Only the message tells them apart.
+/** Whether the subtitles are gone or are others now, while the film itself is there. */
 function subtitleFileFailure(error: unknown) {
-  return error instanceof RuntimeError && error.code === 'operation_failed'
-    && /^(Source unavailable|Subtitle file changed)/.test(error.message);
+  const why = failureOf(error);
+  return why?.kind === 'source_missing' && why.part === 'subtitles';
 }
 
 type SourceChange = (client: RuntimeClient) => Promise<SourceWindow>;
 /** A change of speed, offset or source setting that was not saved, with what its Retry repeats: nothing, where no
  * subtitle line lies in the direction asked for. */
 type SettingFailure = Failure & { readonly change: SourceChange | null; readonly reanalyze: boolean; readonly from: 'capsule' | 'settings' };
-/** Nothing was lost and a repeat finds no line either; only the message tells this refusal apart. */
+/** Nothing was lost, and a repeat finds no line either. */
 function missingLine(error: unknown): Phrase | null {
-  const direction = error instanceof RuntimeError ? /^No (previous|next) subtitle/.exec(error.message)?.[1] : undefined;
-  return direction ? text(direction === 'previous' ? 'watch.noPreviousLine' : 'watch.noNextLine') : null;
+  const why = failureOf(error);
+  if (why?.kind !== 'missing') return null;
+  return why.what === 'line_before' ? text('watch.noPreviousLine') : why.what === 'line_after' ? text('watch.noNextLine') : null;
 }
 /** The player bar has room for a sentence with its Retry from this width on. */
 const roomInBar = 920;

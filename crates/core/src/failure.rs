@@ -1,0 +1,143 @@
+//! Why something did not work, as somebody can act on it. The words for it are in the catalogue of the
+//! interface; nothing in here is shown as it is.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Failure {
+    /// Something else has to finish first. The same request works in a moment.
+    Busy,
+    /// Somebody stopped it, and nothing was changed.
+    Cancelled,
+    /// It is not what it was when the learner saw it.
+    Changed {
+        what: Thing,
+    },
+    Missing {
+        what: Thing,
+    },
+    /// The file of a source is gone, or is another one now. The learner chooses it again.
+    SourceMissing {
+        part: SourcePart,
+    },
+    /// mLearn is still working it out.
+    NotReady,
+    NeedsSetup {
+        what: Setup,
+    },
+    Unreachable {
+        service: Service,
+        why: Reach,
+    },
+    TooMuch {
+        what: Limit,
+    },
+    /// A file that cannot be used.
+    Refused {
+        why: FileProblem,
+    },
+    /// Our own mistake. Nobody can act on it, so its sentence is only in the log, under this number.
+    Bug {
+        number: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Thing {
+    /// Anything that is saved and was saved again elsewhere.
+    Saved,
+    /// The task that was shown before it was taken.
+    Preview,
+    /// The file that is just being taken in.
+    File,
+    Package,
+    Room,
+    /// The learner is not in a room.
+    Session,
+    /// A line of the subtitles before this moment.
+    LineBefore,
+    /// A line of the subtitles after this moment.
+    LineAfter,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum SourcePart {
+    /// The video, the document or the pictures.
+    Original,
+    Subtitles,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Setup {
+    Voice,
+    /// Where new notes go in Anki.
+    AnkiTarget,
+    /// Notes of this type were never read, so nobody knows its fields.
+    AnkiNotes,
+    /// The language of this has no installed package.
+    Language,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Service {
+    Provider,
+    Anki,
+    WatchTogether,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Reach {
+    /// It has no address yet.
+    NoAddress,
+    /// Its address names this device, where it cannot run.
+    ThisDevice,
+    /// Nobody answers.
+    Silent,
+    /// It answers, and does not want to.
+    Refuses,
+    /// It was asked too often.
+    TooFast,
+    /// This build has none.
+    NotHere,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Limit {
+    Room,
+    /// What was sent, or what came back.
+    Message,
+    /// Selections that are kept. One of them has to go first.
+    Selections,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum FileProblem {
+    /// It holds nothing that can be taken in.
+    NotImportable,
+    NewerAnki,
+    /// A backup of a newer mLearn.
+    Newer,
+    /// A backup of an older mLearn.
+    Older,
+    Damaged,
+    NoBackup,
+}

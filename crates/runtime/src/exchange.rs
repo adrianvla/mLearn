@@ -13,7 +13,7 @@ use crate::{
     exchange_write::{import_items, now_ms, record},
     execution::Failure,
     guest_gate::GuestGate,
-    imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
+    imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock},
     imported::questions,
     imported::recognize::{Readers, Refused},
     imported::work::{Worked, Worker},
@@ -77,13 +77,11 @@ fn held<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, Failure> {
 
 fn storage(error: mlearn_storage::StorageError) -> Failure {
     match error {
-        mlearn_storage::StorageError::Conflict => Failure::Protocol("conflict", error.to_string()),
-        error => Failure::Protocol("invalid_exchange", error.to_string()),
+        mlearn_storage::StorageError::Invalid(found) => {
+            Failure::Protocol("invalid_exchange", found)
+        }
+        error => error.into(),
     }
-}
-
-pub(crate) fn peer_failure(error: PeerError) -> Failure {
-    Failure::Protocol("anki_unavailable", error.reason().into())
 }
 
 /// What is said about a source before anything in it was counted.
@@ -259,7 +257,7 @@ impl StagedAnki {
         let package = lock(runtime)?
             .store
             .anki_package(mine.map(|note| (note.id, written.item(note))));
-        package.map_err(stored)
+        package.map_err(Failure::from)
     }
 
     /// Nothing has to be asked about notes that mLearn wrote or sent and that are all here.
@@ -522,11 +520,11 @@ impl ExchangeOwner {
     ) -> Result<ExchangeProgress, Failure> {
         let mut pulling = held(&self.pulling)?;
         if offset == 0 {
-            let (peer, _) = peer(runtime).map_err(peer_failure)?;
-            *pulling = Some(peer.pull().map_err(peer_failure)?);
+            let (peer, _) = peer(runtime)?;
+            *pulling = Some(peer.pull()?);
         }
         let now = pulling.as_mut().ok_or_else(stale)?;
-        let end = now.next(offset as usize).map_err(peer_failure)? as u32;
+        let end = now.next(offset as usize)? as u32;
         let total = now.total() as u32;
         let mut progress = progress(end, total, ExchangeTally::default());
         if progress.next.is_none()
@@ -574,7 +572,7 @@ impl ExchangeOwner {
                 left: 0,
             });
         }
-        let names = lock(runtime)?.store.anki_names().map_err(stored)?;
+        let names = lock(runtime)?.store.anki_names().map_err(Failure::from)?;
         let layouts = current(runtime, &readers)?;
         let samples = anki_rows::kept(runtime, &names, false)?;
         let (_, total) = samples.read(&layouts);
@@ -631,7 +629,7 @@ impl ExchangeOwner {
             return Ok(());
         }
         let _alone = self.background.alone();
-        let names = lock(runtime)?.store.anki_names().map_err(stored)?;
+        let names = lock(runtime)?.store.anki_names().map_err(Failure::from)?;
         let mut layouts = current(runtime, &readers)?;
         let (kinds, samples) = (
             anki_rows::kinds(&names),
@@ -674,7 +672,7 @@ impl ExchangeOwner {
         let end = (start + EXCHANGE_CHUNK as usize).min(total);
         let notes = anki.source.notes[start..end].to_vec();
         let kept = lock(runtime)?.store.keep_anki(&anki.source, &notes);
-        let kept = kept.map_err(stored)?;
+        let kept = kept.map_err(Failure::from)?;
         let mut tally = ExchangeTally {
             reused: (notes.len() - kept.len()) as u32,
             ..ExchangeTally::default()
@@ -691,7 +689,7 @@ impl ExchangeOwner {
             }
         }
         let (worker, rows) = (Worker::new(runtime, &readers), NoteRows::new(runtime));
-        let kinds = lock(runtime)?.store.anki_names().map_err(stored)?.kinds;
+        let kinds = lock(runtime)?.store.anki_names().map_err(Failure::from)?.kinds;
         for (key, notes) in parts {
             let layout: &Layout = &layouts[&key];
             let kind = kinds.get(&key.kind).cloned().unwrap_or_default();
@@ -709,7 +707,7 @@ impl ExchangeOwner {
             tally.reused += done.len() as u32;
             // What is here has more: a review that Anki deleted stays, and so does its history.
             let new: Vec<_> = new.iter().map(|note| note.id).collect();
-            let new = lock(runtime)?.store.anki_notes(&new).map_err(stored)?;
+            let new = lock(runtime)?.store.anki_notes(&new).map_err(Failure::from)?;
             let mut files = |name: &str| anki.file(name);
             let worked =
                 rows.work_out(&worker, layout, &kind, &new, Some(&mut files), &mut issues)?;
@@ -782,9 +780,7 @@ fn check(runtime: &Arc<Mutex<Runtime>>) -> Result<AnkiStatus, Failure> {
     let peer = match peer(runtime).and_then(|(peer, _)| peer.status()) {
         Ok(peer) => peer,
         Err(PeerError::NotConfigured) => AnkiPeer::NotConfigured,
-        Err(error) => AnkiPeer::Unavailable {
-            reason: error.reason().into(),
-        },
+        Err(error) => AnkiPeer::Unavailable { why: error.why() },
     };
     Ok(AnkiStatus { peer, linked })
 }
@@ -798,7 +794,7 @@ fn written(
 ) -> Result<(ImportColumns, Option<String>), Failure> {
     let (names, layouts) = {
         let runtime = lock(runtime)?;
-        let names = runtime.store.anki_names().map_err(stored)?;
+        let names = runtime.store.anki_names().map_err(Failure::from)?;
         (names, runtime.anki_layouts()?)
     };
     let kind = names.kinds.iter();
@@ -818,9 +814,7 @@ fn written(
         let package = language.and_then(|language| language.package_id);
         return Ok((layout.setup.columns.clone(), package));
     }
-    let names = peer
-        .field_names(&settings.note_type)
-        .map_err(peer_failure)?;
+    let names = peer.field_names(&settings.note_type)?;
     match <[String; 2]>::try_from(names) {
         Ok([word, meaning]) => {
             let fields = ImportColumns {
@@ -841,7 +835,7 @@ fn send(
     runtime: &Arc<Mutex<Runtime>>,
     after: Option<MaterialId>,
 ) -> Result<(AnkiSent, Option<MaterialId>), Failure> {
-    let (peer, settings) = peer(runtime).map_err(peer_failure)?;
+    let (peer, settings) = peer(runtime)?;
     if settings.deck.is_empty() || settings.note_type.is_empty() {
         return Err(Failure::Protocol(
             "anki_unconfigured",
@@ -894,7 +888,7 @@ fn send(
                     &content.phrase.chars().take(60).collect::<String>(),
                 );
             }
-            Err(error) => return Err(peer_failure(error)),
+            Err(error) => return Err(error.into()),
         }
     }
     let next = (page.len() as u32 == EXCHANGE_CHUNK)

@@ -5,7 +5,7 @@ use crate::{
     exchange_source::{Issues, StagedMedia},
     exchange_write::{card_of, now_ms},
     execution::Failure,
-    imported::layouts::{self, Kind, Layout, lock, stored},
+    imported::layouts::{self, Kind, Layout, lock},
     imported::recognize::{Reader, Readers, cut},
 };
 use mlearn_core::{
@@ -242,14 +242,14 @@ impl<'a> Worker<'a> {
     /// gets none.
     fn leave_out(&self, row: &ImportedRow, said: Said, mark: &str) -> Result<(), Failure> {
         let mut runtime = lock(self.runtime)?;
-        let Some(link) = runtime.store.exchange_link(&row.origin).map_err(stored)? else {
+        let Some(link) = runtime.store.exchange_link(&row.origin).map_err(Failure::from)? else {
             return Ok(());
         };
         let Ok(material) = runtime.store.material(&link.material_id) else {
             return Ok(());
         };
         let read = reading(
-            runtime.store.copied_reading(&material.id).map_err(stored)?,
+            runtime.store.copied_reading(&material.id).map_err(Failure::from)?,
             mark,
         );
         let silent = Reading {
@@ -261,7 +261,7 @@ impl<'a> Worker<'a> {
         runtime
             .store
             .import_readings(vec![silent])
-            .map_err(stored)?;
+            .map_err(Failure::from)?;
         // What the learner captured from a text is theirs, whatever becomes of the deck.
         if material.content.source.is_some() {
             return Ok(());
@@ -427,7 +427,7 @@ impl Made<'_> {
             let Ok(material) = runtime.store.material(&id) else {
                 return Ok(None);
             };
-            (material, runtime.store.copied_reading(&id).map_err(stored)?)
+            (material, runtime.store.copied_reading(&id).map_err(Failure::from)?)
         };
         if row.history.is_empty() && latest.is_none() {
             return Ok(None);

@@ -415,9 +415,9 @@ impl ProfileStore {
             |row| row.get(0),
         )?;
         if retained >= MAX_SELECTIONS || entries > MAX_ENTRIES {
-            return Err(StorageError::Invalid(
-                "Release an existing selection before selecting more items".into(),
-            ));
+            return Err(StorageError::Told(Failure::TooMuch {
+                what: Limit::Selections,
+            }));
         }
         let (query, explicit) = match &command.source {
             CollectionSelectionSource::Matching { query } => (query, None),

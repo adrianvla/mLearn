@@ -55,13 +55,17 @@ fn lock(runtime: &Arc<Mutex<Runtime>>) -> Result<MutexGuard<'_, Runtime>, Failur
         .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
 }
 fn disk(error: io::Error) -> Failure {
-    Failure::Protocol("backup_failed", error.to_string())
+    match error.into() {
+        Failure::Operation(found) => Failure::Protocol("backup_failed", found),
+        told => told,
+    }
 }
 fn stored(error: StorageError) -> Failure {
     match error {
         StorageError::Newer => newer(),
         StorageError::Older => older(),
-        error => Failure::Protocol("backup_failed", error.to_string()),
+        StorageError::Invalid(found) => Failure::Protocol("backup_failed", found),
+        error => error.into(),
     }
 }
 fn newer() -> Failure {

@@ -116,7 +116,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
       <Button label={text('call.end')} icon="phone" variant="secondary" size="compact" onPress={onEnd} />
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {error.detail?.includes('speech_unavailable')
+      {error.why?.kind === 'needs_setup' && error.why.what === 'voice'
         ? <Button label={text('call.setUpVoice')} variant="secondary" size="compact" onPress={() => router.push('/settings?section=voice')} />
         : <Button label={text('action.retry')} accessibilityLabel={text('call.retry')} variant="secondary" size="compact"
           onPress={() => { setError(null); setAttempt(value => value + 1); }} />}

@@ -251,7 +251,7 @@ impl Source {
 }
 
 pub(crate) fn io(error: std::io::Error) -> Failure {
-    Failure::Operation(format!("Exchange staging failed: {error}"))
+    error.into()
 }
 
 /// Stable identity of a source by its canonical location, size and change time.

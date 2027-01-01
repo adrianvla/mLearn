@@ -1,5 +1,5 @@
 use crate::NativeState;
-use mlearn_core::{Request, Response};
+use mlearn_core::{Failure, Request, Response};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::atomic::Ordering};
 use tauri::WebviewWindow;
@@ -106,10 +106,14 @@ pub(crate) async fn capture_external(
             Ok(Response::Document { window }) => Ok(CaptureOutcome::Captured {
                 source_id: window.source.id,
             }),
-            Ok(Response::Error { code, .. }) if code == "cancelled" => {
-                Err(CaptureOutcome::Cancelled)
-            }
-            Ok(Response::Error { code, .. }) if code == "busy" => Err(CaptureOutcome::Busy),
+            Ok(Response::Error {
+                failure: Failure::Cancelled,
+                ..
+            }) => Err(CaptureOutcome::Cancelled),
+            Ok(Response::Error {
+                failure: Failure::Busy,
+                ..
+            }) => Err(CaptureOutcome::Busy),
             _ => Err(CaptureOutcome::Failed),
         }
     })

@@ -1,7 +1,10 @@
 //! A running Anki, reached through the AnkiConnect add-on's local HTTP API (version 6). It gives the
 //! same notes, cards and card layouts as a file, so both are read by the same code.
+use crate::execution::Failure;
 use base64::Engine;
-use mlearn_core::{AnkiPeer, AnkiSettings, EXCHANGE_CHUNK, EXCHANGE_ITEMS};
+use mlearn_core::{
+    AnkiPeer, AnkiSettings, EXCHANGE_CHUNK, EXCHANGE_ITEMS, Failure as Told, Reach, Service,
+};
 use mlearn_storage::anki_source::{
     AnkiCard, AnkiKind, AnkiLook, AnkiReview, AnkiSource, FIELD_BYTES, SourceNote, anki_name,
 };
@@ -31,13 +34,22 @@ pub(crate) enum PeerError {
     Rejected,
 }
 
+impl From<PeerError> for Failure {
+    fn from(error: PeerError) -> Self {
+        Self::Told(Told::Unreachable {
+            service: Service::Anki,
+            why: error.why(),
+        })
+    }
+}
+
 impl PeerError {
-    pub fn reason(&self) -> &'static str {
+    pub const fn why(&self) -> Reach {
         match self {
-            Self::NotConfigured => "not_configured",
-            Self::UnavailableHere => "unavailable_here",
-            Self::NotRunning => "not_running",
-            Self::Rejected => "rejected",
+            Self::NotConfigured => Reach::NoAddress,
+            Self::UnavailableHere => Reach::ThisDevice,
+            Self::NotRunning => Reach::Silent,
+            Self::Rejected => Reach::Refuses,
         }
     }
 }

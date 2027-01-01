@@ -1,6 +1,7 @@
 use super::*;
 use crate::guest::GuestOutput;
 use crate::native_test_profile::NativeTestProfile;
+use crate::execution::Failure;
 use mlearn_core::*;
 use serde_json::json;
 

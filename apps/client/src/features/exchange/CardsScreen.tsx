@@ -15,7 +15,6 @@ import { failure, type Failure } from '../failure';
 import { OneWritingNotice } from '../linguistic';
 import { useSourceImport } from '../source-entry';
 import { ImportPreview } from './ImportPreview';
-import { exchangeFailure } from './copy';
 import { packageOptions } from './packageOptions';
 
 /** Bringing cards in from another app: from a file that was dropped or chosen anywhere, or chosen here. */
@@ -42,7 +41,7 @@ export function CardsScreen() {
     const left = new AbortController();
     const { client } = host;
     client.stagedExchange(source, left.signal).then(found => { if (!left.signal.aborted) { setPreview(found); setError(null); } },
-      (cause: unknown) => { if (!left.signal.aborted) setError(exchangeFailure(cause, text('exchange.notChecked'))); });
+      (cause: unknown) => { if (!left.signal.aborted) setError(failure(cause, text('exchange.notChecked'))); });
     return () => { left.abort(); void client.releaseExchange(source).catch(() => undefined); };
   }, [host, source]);
 

@@ -42,7 +42,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   await page.route(`${nativeCore.url}/invoke`, async route => {
     const text = route.request().postDataJSON()?.args?.request;
     if (fails && typeof text === 'string' && ['mix_up', 'next'].includes(JSON.parse(text).command?.kind))
-      await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation', message: 'disk I/O error' }) } });
+      await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } }) } });
     else await route.fallback();
   });
   const skip = question.getByRole('button', { name: 'Skip', exact: true });

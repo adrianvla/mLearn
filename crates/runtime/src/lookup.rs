@@ -12,12 +12,8 @@ use mlearn_core::{
     history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say},
     package::{Item, LinksRequest},
 };
-use mlearn_storage::{Clock, StorageError};
+use mlearn_storage::Clock;
 use std::sync::Arc;
-
-fn stored(error: StorageError) -> Failure {
-    Failure::Operation(error.to_string())
-}
 
 /// An item with the ones near it, before anything is known about the learner.
 pub(super) struct Near {
@@ -132,7 +128,7 @@ impl Runtime {
                 })
             })
             .collect();
-        let states = self.store.link_states(&links).map_err(stored)?;
+        let states = self.store.link_states(&links).map_err(Failure::from)?;
         let states = links.into_iter().zip(states);
         Ok(KnownItem {
             package_id: package.manifest.id.clone(),
@@ -186,7 +182,7 @@ impl Runtime {
         };
         self.store
             .record_event(&id, at, &[meant], make)
-            .map_err(stored)?;
+            .map_err(Failure::from)?;
         self.known_item(package, item)
     }
 }

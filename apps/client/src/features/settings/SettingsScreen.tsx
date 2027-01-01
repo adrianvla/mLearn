@@ -43,7 +43,7 @@ const failedAction: Record<FeedbackTarget, Phrase> = {
   plugin: text('developer.exampleFailed'),
   theme: text('theme.notSaved'),
 };
-type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: string | null };
+type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?: Said | null };
 
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
 const sections: readonly { value: SectionId; label: Phrase; icon: IconName; terms: Phrase; developer?: true }[] = [

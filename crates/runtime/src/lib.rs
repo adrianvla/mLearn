@@ -39,6 +39,7 @@ mod language;
 mod learner;
 mod learning_decision;
 mod linguistic;
+mod log;
 mod lookup;
 mod managed;
 mod material;
@@ -81,6 +82,7 @@ use mlearn_core::PROTOCOL_VERSION;
 use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot, Topic};
 use mlearn_language_host::{CodeOrigin, CodePolicy, CompiledPlugin};
 use mlearn_storage::{ProfileStore, StorageError};
+pub use log::logged;
 pub use operation_leases::BoundedReadError;
 use std::{
     collections::BTreeMap,
@@ -152,6 +154,7 @@ impl Runtime {
             policy.authorize(CodeOrigin::Bundle)?;
         }
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        log::open(root);
         let mut store =
             ProfileStore::open(&root.join("profile.sqlite3")).map_err(|e| e.to_string())?;
         backup::settle(&mut store).map_err(|error| error.to_string())?;
@@ -313,9 +316,12 @@ impl Runtime {
         if let (guest::GuestWork::Install { transfer, .. }, Err(error)) = (work, &result) {
             let command = transfer.command()?;
             if !command.command_id.starts_with("native:") {
-                self.store
-                    .record_install_failure(&command, &execution::error_response(error))
-                    .map_err(|e| execution::Failure::Operation(e.to_string()))?;
+                let response = execution::error_response(error);
+                self.store.record_install_failure(&command, &response)?;
+                // What is kept and what is shown are one failure, with one number in the log.
+                if let Response::Error { failure, .. } = response {
+                    return Err(failure.into());
+                }
             }
         }
         result
@@ -568,12 +574,10 @@ impl Runtime {
                 request,
                 self.cancellation.load(std::sync::atomic::Ordering::Relaxed),
             ),
-            request => self
-                .watch(
-                    request,
-                    self.cancellation.load(std::sync::atomic::Ordering::Relaxed),
-                )
-                .map_err(Failure::Operation),
+            request => self.watch(
+                request,
+                self.cancellation.load(std::sync::atomic::Ordering::Relaxed),
+            ),
         }
     }
 }

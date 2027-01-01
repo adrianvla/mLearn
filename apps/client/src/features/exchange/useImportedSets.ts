@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExchangeTally, ImportedSets } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase, type Said } from '@mlearn/texts';
-import type { Failure } from '../failure';
+import { failure, type Failure } from '../failure';
 import { languageOption, type LanguageOption } from '../linguistic';
-import { canRetry, exchangeFailure } from './copy';
+import { canRetry } from './copy';
 import { unnamedLanguage } from './packageOptions';
 
 type Unsaved = { readonly at: 'save'; readonly failure: Failure; readonly place: string; readonly retry: (() => void) | null };
@@ -37,7 +37,7 @@ export function useImportedSets({ client, source, packages, unread, onImported }
       const found = await client.importedSets(source, signal, (read, total) => { if (alive.current && !signal?.aborted) setReading({ read, total }); });
       if (alive.current && !signal?.aborted) setValue(found);
     } catch (cause) {
-      if (alive.current && !signal?.aborted) setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) });
+      if (alive.current && !signal?.aborted) setError({ at: 'load', failure: failure(cause, unread), canRetry: canRetry(cause) });
     } finally { if (alive.current && !signal?.aborted) setBusy(null); }
   }
   // What the installed languages can read decides what is recognized, so another set of them is asked again.
@@ -63,7 +63,7 @@ export function useImportedSets({ client, source, packages, unread, onImported }
     void follow(client, 'anki_notes', () => client.importedSets(source, gone.signal), {
       signal: gone.signal,
       told: found => { setValue(found); return found.left ? undefined : 'done'; },
-      failed: cause => setError({ at: 'load', failure: exchangeFailure(cause, unread), canRetry: canRetry(cause) }),
+      failed: cause => setError({ at: 'load', failure: failure(cause, unread), canRetry: canRetry(cause) }),
       recovered: () => setError(null),
     });
     return () => gone.abort();
@@ -76,7 +76,7 @@ export function useImportedSets({ client, source, packages, unread, onImported }
       const found = await change();
       if (alive.current) { setValue(found); setProgress(null); }
     } catch (cause) {
-      if (alive.current) setError({ at: 'save', place, failure: exchangeFailure(cause, text('settings.changeNotSaved')),
+      if (alive.current) setError({ at: 'save', place, failure: failure(cause, text('settings.changeNotSaved')),
         retry: canRetry(cause) ? () => void save(place, change) : null });
     } finally { if (alive.current) setBusy(null); }
   }
@@ -99,7 +99,7 @@ export function useImportedSets({ client, source, packages, unread, onImported }
       }
       onImported?.();
     } catch (cause) {
-      if (alive.current) setError({ at: 'import', failure: exchangeFailure(cause, text('cards.stopped')), canRetry: canRetry(cause) });
+      if (alive.current) setError({ at: 'import', failure: failure(cause, text('cards.stopped')), canRetry: canRetry(cause) });
     } finally { if (alive.current) setBusy(null); }
   }
 

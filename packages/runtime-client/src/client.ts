@@ -19,8 +19,8 @@ import { createCollectionClient } from './collectionClient';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
-import { RuntimeError } from './errors';
-export { RuntimeError } from './errors';
+import { RuntimeError, isFailure } from './errors';
+export { failureOf, isFailure, RuntimeError } from './errors';
 export { follow } from './follow';
 export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';
@@ -224,7 +224,10 @@ export function createRuntimeClient(transport: Transport) {
     }
     if (!value || typeof value !== 'object' || !('type' in value) || typeof value.type !== 'string') throw new RuntimeError('protocol', 'Malformed native response.');
     const response = value as Response;
-    if (response.type === 'error') throw new RuntimeError(response.code, response.message);
+    if (response.type === 'error') {
+      if (!isFailure(response.failure)) throw new RuntimeError('protocol', 'Malformed failure.');
+      throw new RuntimeError(response.code, response.failure.kind, response.failure);
+    }
     return response;
   }
   async function watch(command:Request,signal?:AbortSignal) {

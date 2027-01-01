@@ -1,5 +1,6 @@
 //! Staged package validation; only its checked result reaches the Review transaction.
 use super::*;
+use crate::execution::Failure;
 use mlearn_core::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 

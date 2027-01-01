@@ -631,6 +631,7 @@ export interface Texts {
   readonly 'facts.line': { readonly facts: Values['facts'] };
   readonly 'failure.busy': Record<never, never>;
   readonly 'failure.details': Record<never, never>;
+  readonly 'failure.number': { readonly number: Values['number'] };
   readonly 'file.choose': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;
   readonly 'filter.addCondition': Record<never, never>;

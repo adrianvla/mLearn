@@ -56,7 +56,7 @@ fn mobile_does_not_attempt_executable_downloads() {
     )
     .unwrap();
     assert_eq!(reply["type"], "error");
-    assert!(reply["message"].as_str().unwrap().contains("prohibited"));
+    assert_eq!(reply["failure"]["kind"], "bug");
 }
 
 #[test]

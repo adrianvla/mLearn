@@ -25,7 +25,7 @@ async function holdAnswers(page: Page, native: Pick<NativeCore, 'url'>, kinds: K
     if (!kinds.includes(kind)) { await route.fallback(); return; }
     asked();
     await gate;
-    if (lost.includes(kind)) await route.fulfill({ status: 500, json: { error: { code: 'storage', message: 'Invented failure' } } });
+    if (lost.includes(kind)) await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'storage', failure: { kind: 'bug', number: 7 } } } });
     else await route.fallback();
   };
   await page.route(`${native.url}/invoke`, hold);

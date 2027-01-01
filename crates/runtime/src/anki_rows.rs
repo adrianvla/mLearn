@@ -5,7 +5,7 @@ use crate::{
     exchange_source::Issues,
     execution::Failure,
     imported::layouts::{
-        Kind, Kinds, Layout, Marked, Sample, Samples, column_names, lock, spread, stored,
+        Kind, Kinds, Layout, Marked, Sample, Samples, column_names, lock, spread,
     },
     imported::recognize::SAMPLE,
     imported::work::{Files, ImportedRow, PastReview, Worked, Worker},
@@ -101,15 +101,15 @@ pub(crate) fn kept(
     is_read: bool,
 ) -> Result<Samples, Failure> {
     let runtime = lock(runtime)?;
-    let counts = runtime.store.anki_counts().map_err(stored)?;
+    let counts = runtime.store.anki_counts().map_err(Failure::from)?;
     let samples = counts.into_iter().map(|((id, deck), count)| {
         let kind = source.kinds.get(&id).cloned().unwrap_or_default();
         let some = runtime.store.anki_sample(id, deck, SAMPLE as u32);
-        let some = some.map_err(stored)?;
+        let some = some.map_err(Failure::from)?;
         let mut found = BTreeMap::new();
         if is_read {
             let look = |fields: &[String]| note_markup(&mut found, &kind, fields);
-            runtime.store.anki_fields(id, deck, look).map_err(stored)?;
+            runtime.store.anki_fields(id, deck, look).map_err(Failure::from)?;
         }
         let one = Sample {
             count,
@@ -172,7 +172,7 @@ impl<'a> NoteRows<'a> {
             return Ok(None);
         }
         let link = lock(self.runtime)?.store.exchange_link(origin);
-        if link.map_err(stored)?.is_some() {
+        if link.map_err(Failure::from)?.is_some() {
             return Ok(None);
         }
         let written = match self.written.get() {
@@ -231,7 +231,7 @@ impl<'a> NoteRows<'a> {
             let mark = layout.mark(&known, worker.readers)?;
             let ids: Vec<_> = notes.iter().map(|note| note.id).collect();
             let store = &mut lock(self.runtime)?.store;
-            store.anki_worked(&ids, &mark).map_err(stored)?;
+            store.anki_worked(&ids, &mark).map_err(Failure::from)?;
         }
         Ok(worked)
     }

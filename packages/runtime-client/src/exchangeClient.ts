@@ -1,6 +1,6 @@
 import type {
   ColumnPart, ColumnFinding, ImportedSet, ImportedSets, AnkiPeer, ColumnReason, AnkiSettings, ImportSetup, ExchangeCommand, ExchangeExportFormat, ExchangeIssue, ExchangeProgress, ExchangeResult,
-  ExchangeTally, ImportedReview, ImportQuestion, MaterialId, MaterialOrigin, Request, Response,
+  ExchangeTally, ImportedReview, ImportQuestion, Reach, MaterialId, MaterialOrigin, Request, Response,
 } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 
@@ -58,11 +58,14 @@ const isQuestion = (v: unknown): v is ImportQuestion =>
 const isSets = (v: unknown): v is ImportedSets =>
   object(v) && optional(v.question, isQuestion) && uint(v.questions) && optional(v.source, s => text(s, 64)) && list(v.sets, 1000, isSet) && uint(v.left)
   && uint(v.read) && uint(v.total) && v.read <= v.total;
+const reaches = Object.keys({
+  no_address: true, this_device: true, silent: true, refuses: true, too_fast: true, not_here: true,
+} satisfies Record<Reach, true>);
 const isPeer = (v: unknown): v is AnkiPeer => {
   if (!object(v)) return false;
   switch (v.state) {
     case 'not_configured': return true;
-    case 'unavailable': return text(v.reason, 64);
+    case 'unavailable': return reaches.includes(v.why as string);
     case 'connected': return list(v.decks, 1000, d => text(d, 512)) && list(v.noteTypes, 1000, d => text(d, 512));
     default: return false;
   }

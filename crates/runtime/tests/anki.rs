@@ -364,8 +364,10 @@ fn a_broken_newer_package_is_refused_and_its_placeholder_never_read() {
         pack(&path, broken.into_iter().collect());
         let reply = inspect(&path);
         assert_eq!(reply["type"], "error", "{name}: {reply}");
-        let message = reply["message"].as_str().unwrap_or_default();
-        assert!(message.contains(reason), "{name}: {reply}");
+        let is_newer = reason.contains("newer");
+        let why = if is_newer { "newer_anki" } else { "not_importable" };
+        let refused = json!({"kind": "refused", "why": why});
+        assert_eq!(reply["failure"], refused, "{name}, {reason}: {reply}");
     }
 }
 

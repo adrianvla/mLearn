@@ -317,8 +317,9 @@ pub enum Response {
         output: serde_json::Value,
     },
     Error {
+        failure: crate::Failure,
+        /// Until every place reads the kind.
         code: String,
-        message: String,
     },
 }
 

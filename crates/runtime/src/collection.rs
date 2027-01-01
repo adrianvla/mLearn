@@ -379,12 +379,7 @@ impl Runtime {
         let selection = self
             .store
             .create_collection_selection(&command)
-            .map_err(|error| match error {
-                mlearn_storage::StorageError::Conflict => {
-                    Failure::Protocol("conflict", error.to_string())
-                }
-                error => Failure::Operation(error.to_string()),
-            })?;
+            .map_err(Failure::from)?;
         Ok(Response::CollectionSelection { selection })
     }
 
@@ -417,12 +412,7 @@ impl Runtime {
         } else {
             self.store.collection(&query)
         }
-        .map_err(|error| match error {
-            mlearn_storage::StorageError::Conflict => {
-                Failure::Protocol("conflict", error.to_string())
-            }
-            error => Failure::Operation(error.to_string()),
-        })?;
+        .map_err(Failure::from)?;
         Ok(Response::Collection { result })
     }
 
@@ -570,6 +560,38 @@ mod tests {
             Response::CollectionPreparation { status } => status,
             other => panic!("Expected native preparation status, got {other:?}"),
         }
+    }
+
+    /// Only this tells the screen to offer that a kept selection goes first.
+    #[test]
+    fn one_selection_too_many_is_told_as_that() {
+        let directory = NativeTestProfile::new();
+        let profile = directory.path().join("profile");
+        let runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![]);
+        let executor = RuntimeExecutor::new(runtime.unwrap());
+        let query = CollectionQuery {
+            package_id: None,
+            list: CollectionList::Material,
+            filter: CollectionFilter::All { filters: vec![] },
+            sort: CollectionSort::Default,
+            after: None,
+        };
+        let choose = |at: usize| {
+            let command = mlearn_core::CollectionSelectionCreate {
+                command_id: format!("selection-{at}"),
+                source: mlearn_core::CollectionSelectionSource::Matching {
+                    query: query.clone(),
+                },
+            };
+            call(&executor, Request::CreateCollectionSelection { command })
+        };
+        for at in 0..8 {
+            assert!(matches!(choose(at), Response::CollectionSelection { .. }));
+        }
+        let full = mlearn_core::Failure::TooMuch {
+            what: mlearn_core::Limit::Selections,
+        };
+        assert!(matches!(choose(8), Response::Error { failure, .. } if failure == full));
     }
 
     #[test]

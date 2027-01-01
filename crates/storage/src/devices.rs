@@ -325,7 +325,9 @@ fn label(value: impl Serialize) -> Result<String, StorageError> {
 fn reason(error: &StorageError) -> Option<DeviceConflictReason> {
     match error {
         StorageError::Conflict => Some(DeviceConflictReason::Diverged),
-        StorageError::Invalid(_) | StorageError::Json(_) => Some(DeviceConflictReason::Unavailable),
+        StorageError::Told(_) | StorageError::Invalid(_) | StorageError::Json(_) => {
+            Some(DeviceConflictReason::Unavailable)
+        }
         StorageError::Sql(rusqlite::Error::SqliteFailure(failure, _))
             if failure.code == rusqlite::ErrorCode::ConstraintViolation =>
         {

@@ -203,7 +203,7 @@ async function refuseDescription(page: Page, native: NativeCore) {
     const wanted = typeof request === 'string' ? JSON.parse(request) : null;
     if (wanted?.type !== 'describe_language' || wanted.packageId !== south) { await route.fallback(); return; }
     asked.times += 1;
-    if (asked.refusing) await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
+    if (asked.refusing) await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'busy', failure: { kind: 'busy' } } } });
     else await route.fallback();
   });
   return asked;

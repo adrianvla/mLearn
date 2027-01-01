@@ -9,7 +9,7 @@ use mlearn_core::{
     CardSource, Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage,
     ImportSetup, ImportedGroup, ImportedSet, ImportedSetState, Markup,
 };
-use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS, StorageError};
+use mlearn_storage::{KeptLayout, LayoutKey, SETUP_CHARS};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -65,10 +65,6 @@ impl std::ops::Deref for Layout {
 }
 
 pub(crate) type Layouts = BTreeMap<LayoutKey, Layout>;
-
-pub(crate) fn stored(error: StorageError) -> Failure {
-    Failure::Operation(error.to_string())
-}
 
 pub(super) fn refused(message: &str) -> Failure {
     Failure::Protocol("invalid_exchange", message.into())

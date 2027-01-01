@@ -3,9 +3,13 @@ use crate::{
     changes::Changes,
     guest::{GuestOutput, GuestWork, Prepared},
     guest_gate::{GuestGate, GuestGuard},
+    log::logged,
     operation_leases::{BoundedReadError, OperationLeases},
 };
-use mlearn_core::{Request, Response, SPEECH_MESSAGE_BYTES};
+use mlearn_core::{
+    Failure as Told, FileProblem, Limit, Reach, Request, Response, SPEECH_MESSAGE_BYTES, Service,
+    Setup, SourcePart, Thing,
+};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
@@ -16,6 +20,10 @@ const CALLS_AT_ONCE: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Failure {
+    /// What somebody can act on. It goes to the screen as it is.
+    #[error("{0:?}")]
+    Told(mlearn_core::Failure),
+    /// A sentence for the log. Nobody can act on it.
     #[error("{0}")]
     Operation(String),
     #[error("Work cancelled; saved progress is unchanged")]
@@ -28,9 +36,30 @@ pub(super) enum Failure {
     #[error("{1}")]
     Protocol(&'static str, String),
 }
+impl From<mlearn_core::Failure> for Failure {
+    fn from(told: mlearn_core::Failure) -> Self {
+        Self::Told(told)
+    }
+}
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self::Operation(message)
+    }
+}
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::Operation(message.into())
+    }
+}
+impl From<mlearn_storage::StorageError> for Failure {
+    fn from(error: mlearn_storage::StorageError) -> Self {
+        match error {
+            mlearn_storage::StorageError::Told(told) => Self::Told(told),
+            mlearn_storage::StorageError::Conflict => Self::Told(mlearn_core::Failure::Changed {
+                what: mlearn_core::Thing::Saved,
+            }),
+            error => Self::Operation(error.to_string()),
+        }
     }
 }
 #[derive(Clone)]
@@ -775,20 +804,108 @@ pub(super) fn encode(result: Result<Response, Failure>) -> String {
     let encoded =
         serde_json::to_string(&response).expect("Runtime response types are JSON serializable");
     if encoded.len() > response.byte_limit() {
-        return r#"{"type":"error","code":"response_too_large","message":"Native response exceeds 512 KiB; select a smaller source range."}"#.into();
+        let too_large = Failure::Protocol("response_too_large", "The answer is too large".into());
+        return serde_json::to_string(&error_response(&too_large))
+            .expect("Runtime response types are JSON serializable");
     }
     encoded
 }
+/// Every failure leaves through here. Only what somebody can act on goes to the screen with its values;
+/// the sentence of anything else stays in the log.
 pub(super) fn error_response(error: &Failure) -> Response {
-    let code = match &error {
-        Failure::Operation(_) | Failure::Exhausted => "operation_failed",
-        Failure::Cancelled => "cancelled",
-        Failure::Busy => "busy",
+    let failure = match error {
+        Failure::Told(told) => told.clone(),
+        Failure::Cancelled => Told::Cancelled,
+        Failure::Busy => Told::Busy,
+        Failure::Protocol(code, message) => {
+            // Also of what the learner can act on, the log knows more than the screen says.
+            let bug = logged(code, message);
+            coded(code).unwrap_or(bug)
+        }
+        Failure::Operation(sentence) => logged("operation", sentence),
+        Failure::Exhausted => logged("exhausted", &error.to_string()),
+    };
+    let code = match error {
         Failure::Protocol(code, _) => code,
+        _ => named(&failure),
     };
     Response::Error {
         code: code.into(),
-        message: error.to_string().chars().take(2048).collect(),
+        failure,
+    }
+}
+
+/// The codes that are not kinds yet. Each family takes its own out of here.
+fn coded(code: &str) -> Option<Told> {
+    Some(match code {
+        "conflict" => Told::Changed { what: Thing::Saved },
+        "stale_authored_preview" => Told::Changed {
+            what: Thing::Preview,
+        },
+        "exchange_stale" => Told::Changed { what: Thing::File },
+        "not_found" => Told::Missing {
+            what: Thing::Package,
+        },
+        "room_not_found" => Told::Missing { what: Thing::Room },
+        "not_in_session" => Told::Missing {
+            what: Thing::Session,
+        },
+        "source_missing" => Told::SourceMissing {
+            part: SourcePart::Original,
+        },
+        "getting_ready" => Told::NotReady,
+        "speech_unavailable" => Told::NeedsSetup { what: Setup::Voice },
+        "anki_unconfigured" => Told::NeedsSetup {
+            what: Setup::AnkiTarget,
+        },
+        "anki_no_setup" => Told::NeedsSetup {
+            what: Setup::AnkiNotes,
+        },
+        "exchange_package" => Told::NeedsSetup {
+            what: Setup::Language,
+        },
+        "provider_unavailable" => unreachable(Service::Provider, Reach::Silent),
+        "watch_together_unavailable" => unreachable(Service::WatchTogether, Reach::NotHere),
+        "watch_together_unreachable" => unreachable(Service::WatchTogether, Reach::Silent),
+        "rate_limited" => unreachable(Service::WatchTogether, Reach::TooFast),
+        "room_full" => Told::TooMuch { what: Limit::Room },
+        "request_too_large" | "response_too_large" => Told::TooMuch {
+            what: Limit::Message,
+        },
+        "exchange_rejected" => refused(FileProblem::NotImportable),
+        "exchange_newer_anki" => refused(FileProblem::NewerAnki),
+        "backup_newer" => refused(FileProblem::Newer),
+        "backup_older" => refused(FileProblem::Older),
+        "backup_damaged" => refused(FileProblem::Damaged),
+        "backup_unsupported" => refused(FileProblem::NoBackup),
+        "cancelled" => Told::Cancelled,
+        "busy" => Told::Busy,
+        _ => return None,
+    })
+}
+
+const fn unreachable(service: Service, why: Reach) -> Told {
+    Told::Unreachable { service, why }
+}
+
+const fn refused(why: FileProblem) -> Told {
+    Told::Refused { why }
+}
+
+/// What the screens that still ask for a code call a kind.
+const fn named(failure: &Told) -> &'static str {
+    match failure {
+        Told::Busy => "busy",
+        Told::Cancelled => "cancelled",
+        Told::Changed { .. } => "conflict",
+        Told::Missing { .. } => "not_found",
+        Told::SourceMissing { .. } => "source_missing",
+        Told::NotReady => "getting_ready",
+        Told::NeedsSetup { .. } => "needs_setup",
+        Told::Unreachable { .. } => "unreachable",
+        Told::TooMuch { .. } => "too_much",
+        Told::Refused { .. } => "refused",
+        Told::Bug { .. } => "operation_failed",
     }
 }
 

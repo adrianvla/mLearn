@@ -8,9 +8,8 @@ import { Row } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Said } from '@mlearn/texts';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
-import type { Failure } from '../failure';
+import { failure, type Failure } from '../failure';
 import { ImportPreview } from './ImportPreview';
-import { exchangeFailure } from './copy';
 import type { LanguageOption } from '../linguistic';
 
 export function ExchangeImport({ client, host, packages, onImported }: {
@@ -47,7 +46,7 @@ export function ExchangeImport({ client, host, packages, onImported }: {
       if (!alive.current) return;
       setPreview(value);
     } catch (cause) {
-      if (alive.current) { setPreview(null); setError(exchangeFailure(cause, text('exchange.notChecked'))); }
+      if (alive.current) { setPreview(null); setError(failure(cause, text('exchange.notChecked'))); }
     } finally { if (alive.current) setBusy(false); }
   }
 

@@ -6,13 +6,6 @@ use crate::{
 use mlearn_core::*;
 use std::{fs, path::Path};
 
-fn storage(error: mlearn_storage::StorageError) -> Failure {
-    match error {
-        mlearn_storage::StorageError::Conflict => Failure::Protocol("conflict", error.to_string()),
-        error => Failure::Operation(error.to_string()),
-    }
-}
-
 impl Runtime {
     pub(super) fn required_ocr_page(
         &self,
@@ -22,7 +15,7 @@ impl Runtime {
     ) -> Result<OcrPage, Failure> {
         self.store
             .ocr_page(source, resource, Some(revision))
-            .map_err(storage)?
+            .map_err(Failure::from)?
             .ok_or_else(|| Failure::Operation("The requested OCR revision is unavailable".into()))
     }
 
@@ -34,12 +27,12 @@ impl Runtime {
         let mut page = self
             .store
             .ocr_page(source_id, resource_id, None)
-            .map_err(storage)?;
+            .map_err(Failure::from)?;
         if let Some(current) = &page {
             let evidence = self
                 .store
                 .ocr_evidence(source_id, resource_id, current.ocr_revision)
-                .map_err(storage)?;
+                .map_err(Failure::from)?;
             if let Some(projection) = evidence.package {
                 let source = self.document_record(source_id)?;
                 let valid = self
@@ -58,7 +51,7 @@ impl Runtime {
                     page = self
                         .store
                         .ocr_base_page(source_id, resource_id)
-                        .map_err(storage)?;
+                        .map_err(Failure::from)?;
                 }
             }
         }
@@ -74,12 +67,12 @@ impl Runtime {
         let descriptor = self
             .store
             .image_page_for_resource(source_id, resource_id)
-            .map_err(storage)?;
+            .map_err(Failure::from)?;
         let source = self.document_record(source_id)?;
         let registered = self
             .store
             .document_resource(source_id, resource_id)
-            .map_err(storage)?
+            .map_err(Failure::from)?
             .ok_or_else(|| Failure::Operation("Image page resource is unavailable".into()))?;
         if registered.byte_length == 0
             || registered.byte_length > mlearn_core::DOCUMENT_PICTURE_BYTES
@@ -190,7 +183,7 @@ impl Runtime {
         if let Some((id, epoch)) = &self.ocr_admission
             && *epoch != cancellation.epoch
         {
-            self.store.cancel_ocr(id).map_err(storage)?;
+            self.store.cancel_ocr(id).map_err(Failure::from)?;
             self.ocr_admission = None;
         }
         match request {
@@ -201,13 +194,13 @@ impl Runtime {
                 page: self
                     .store
                     .image_page(&source_id, page_index)
-                    .map_err(storage)?,
+                    .map_err(Failure::from)?,
             }),
             Request::ImageReaderSettings { source_id } => Ok(Response::ImageReaderSettings {
                 settings: self
                     .store
                     .image_reader_settings(&source_id)
-                    .map_err(storage)?,
+                    .map_err(Failure::from)?,
                 source_id,
             }),
             Request::SaveImageReaderSettings {
@@ -216,7 +209,7 @@ impl Runtime {
             } => {
                 self.store
                     .save_image_reader_settings(&source_id, &settings)
-                    .map_err(storage)?;
+                    .map_err(Failure::from)?;
                 Ok(Response::ImageReaderSettings {
                     source_id,
                     settings,
@@ -238,7 +231,7 @@ impl Runtime {
                     Some(revision) => self
                         .store
                         .ocr_page(&source_id, &resource_id, Some(revision))
-                        .map_err(storage)?,
+                        .map_err(Failure::from)?,
                     None => self.current_ocr_page(&source_id, &resource_id)?,
                 };
                 Ok(Response::OcrCached { page })
@@ -251,10 +244,10 @@ impl Runtime {
                 evidence: self
                     .store
                     .ocr_evidence(&source_id, &resource_id, ocr_revision)
-                    .map_err(storage)?,
+                    .map_err(Failure::from)?,
             }),
             Request::OcrRecovery { request } => Ok(Response::OcrRecovery {
-                recovery: self.store.ocr_recovery(&request).map_err(storage)?,
+                recovery: self.store.ocr_recovery(&request).map_err(Failure::from)?,
             }),
             Request::PlanOcr { request } => {
                 let location = self.image_page_location(
@@ -277,21 +270,21 @@ impl Runtime {
                     provider_id: request.provider_id.clone(),
                     recognition_languages: request.recognition_languages.clone(),
                 };
-                let plan = self.store.plan_ocr(&request, &plan).map_err(storage)?;
+                let plan = self.store.plan_ocr(&request, &plan).map_err(Failure::from)?;
                 self.ocr_admission = Some((request.request_id, cancellation.epoch));
                 Ok(Response::OcrPlan { plan })
             }
             Request::CompleteOcr { result } => {
                 let outcome = (|| {
-                    let plan = self.store.ocr_plan(&result.request_id).map_err(storage)?;
+                    let plan = self.store.ocr_plan(&result.request_id).map_err(Failure::from)?;
                     self.image_page_location(&plan.source_id, &plan.resource_id, cancellation)?;
                     cancellation.check()?;
-                    self.store.complete_ocr(&result).map_err(storage)
+                    self.store.complete_ocr(&result).map_err(Failure::from)
                 })();
                 // Validation/provider failures release admission too. A retry is
                 // a fresh action, never an unbounded pending job.
                 if outcome.is_err() {
-                    self.store.cancel_ocr(&result.request_id).map_err(storage)?;
+                    self.store.cancel_ocr(&result.request_id).map_err(Failure::from)?;
                 }
                 if self
                     .ocr_admission
@@ -303,7 +296,7 @@ impl Runtime {
                 Ok(Response::OcrPage { page: outcome? })
             }
             Request::CancelOcr { request_id } => {
-                self.store.cancel_ocr(&request_id).map_err(storage)?;
+                self.store.cancel_ocr(&request_id).map_err(Failure::from)?;
                 if self
                     .ocr_admission
                     .as_ref()
@@ -319,7 +312,7 @@ impl Runtime {
                     &correction.resource_id,
                     cancellation,
                 )?;
-                let page = self.store.correct_ocr(&correction).map_err(storage)?;
+                let page = self.store.correct_ocr(&correction).map_err(Failure::from)?;
                 Ok(Response::OcrPage { page })
             }
             _ => Err(Failure::Protocol(

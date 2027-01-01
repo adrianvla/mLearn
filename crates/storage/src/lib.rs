@@ -86,6 +86,9 @@ pub enum StorageError {
     Sql(#[from] rusqlite::Error),
     #[error("Stored data is invalid: {0}")]
     Json(#[from] serde_json::Error),
+    /// What somebody can act on.
+    #[error("{0:?}")]
+    Told(mlearn_core::Failure),
     #[error("{0}")]
     Invalid(String),
     #[error("Settings changed elsewhere; reload before saving")]

@@ -218,7 +218,7 @@ test('after an outage one Retry brings the words back, although the line on the 
       await route.fulfill({ response });
     } else if (body.includes('inspect_items') && !lineDone) {
       await lineStarted;
-      await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
+      await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'busy', failure: { kind: 'busy' } } } });
     } else await route.fallback();
   });
   await retries(page).click();
@@ -233,7 +233,7 @@ test('words that are on the film stay when the same line is analysed again and r
   const bird = line(page).getByRole('button', { name: /^bird: / });
   await expect(bird).toBeVisible();
   await page.route('**/invoke', route => route.request().postData()?.includes('analyze_source')
-    ? route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } })
+    ? route.fulfill({ status: 500, json: { error: { type: 'error', code: 'busy', failure: { kind: 'busy' } } } })
     : route.fallback());
   await page.evaluate(() => { document.querySelector('video')!.currentTime += 0.2; });
   await expect(alerts(page)).toHaveCount(1);

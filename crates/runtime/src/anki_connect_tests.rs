@@ -6,6 +6,7 @@ use anki_collections::serve;
 use base64::Engine;
 use mlearn_core::{
     AnkiPeer, AnkiSettings, AuthoredMedia, AuthoredMediaId, MaterialCreate, MaterialMediaKind,
+    Reach,
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::PreparedAuthoredMedia;
@@ -86,18 +87,18 @@ fn a_missing_peer_or_a_phone_loopback_address_is_unavailable_not_an_error_state(
     let address = format!("http://{}", closed.local_addr().unwrap());
     drop(closed);
     let peer = Peer::new(&settings(address.clone()), false).unwrap();
-    assert_eq!(peer.status().unwrap_err().reason(), "not_running");
+    assert_eq!(peer.status().unwrap_err().why(), Reach::Silent);
     assert_eq!(
         Peer::new(&settings(address), true)
             .err()
-            .map(|e| e.reason()),
-        Some("unavailable_here")
+            .map(|e| e.why()),
+        Some(Reach::ThisDevice)
     );
     assert_eq!(
         Peer::new(&settings(String::new()), false)
             .err()
-            .map(|e| e.reason()),
-        Some("not_configured")
+            .map(|e| e.why()),
+        Some(Reach::NoAddress)
     );
 }
 

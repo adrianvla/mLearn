@@ -90,7 +90,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       value.encounter = suspended; value.canUndo = true;
       value.state = value.total === value.completed && !suspended ? 'complete' : 'active';
     };
-    const failure = (message: string) => JSON.stringify({ type: 'error', code: 'unavailable', message });
+    const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
     Object.assign(window, {
       isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __reviewTest: state,
       // Home installs host drag listeners; this fixture supplies no drag events.
@@ -118,13 +118,13 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           if (request.type === 'material') {
             if (window.__holdLookup && state.commands.some(command => command.kind === 'reveal'))
               await new Promise<void>(resolve => { state.settleLookup = resolve; });
-            return failure('Material unavailable');
+            return failure();
           }
-          if (request.type !== 'review') return failure(`Unexpected Review request: ${request.type}`);
+          if (request.type !== 'review') throw new Error(`Unexpected Review request: ${request.type}`);
           const command: ReviewCommand = request.command;
           state.commands.push(command);
           if (state.hold) await new Promise<void>(resolve => { state.release = resolve; });
-          if (state.fail) { state.fail = false; return failure('Review write unavailable'); }
+          if (state.fail) { state.fail = false; return failure(); }
           const identity = command.kind === 'start' ? command.start : command.mutation;
           const receipt = receipts.get(identity.commandId);
           if (!receipt) {
@@ -136,9 +136,9 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
             };
             else {
               const value = state.session;
-              if (!value || value.revision !== command.mutation.expectedRevision) return failure('Stale Review revision');
+              if (!value || value.revision !== command.mutation.expectedRevision) return failure();
               if (value.state === 'paused' && command.kind !== 'pause' && command.kind !== 'resume')
-                return failure('Resume Review before changing it');
+                return failure();
               value.revision++;
               if (command.kind === 'reveal' && value.encounter) {
                 value.encounter.answer = state.answer; value.encounter.conditions.revealed = true;
@@ -164,7 +164,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 const shown = value.encounter;
                 const index = (shown?.correction ? answered.findIndex(item => item.id === shown.id) : answered.length) - 1;
                 const earlier = answered[index];
-                if (!earlier) return failure('No earlier Review response');
+                if (!earlier) return failure();
                 if (!shown?.correction) suspended = shown;
                 value.encounter = { ...earlier, correction: true }; value.state = 'active'; value.canUndo = index > 0;
               }
@@ -174,7 +174,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 resume(value);
               }
             }
-            if (!state.session) return failure('Missing fixture session');
+            if (!state.session) return failure();
             receipts.set(identity.commandId, { revision: state.session.revision });
             sessionStorage.setItem('review-fixture', JSON.stringify(state.session));
           }

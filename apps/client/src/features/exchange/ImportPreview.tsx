@@ -9,10 +9,10 @@ import { Select } from '@mlearn/ui/select';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Said } from '@mlearn/texts';
-import type { Failure } from '../failure';
+import { failure, type Failure } from '../failure';
 import { StagedCards } from './StagedCards';
 import { IssueList } from './IssueList';
-import { defaultPackage, exchangeFailure, formatLabel, groupLabel, tallyText } from './copy';
+import { defaultPackage, formatLabel, groupLabel, tallyText } from './copy';
 import type { LanguageOption } from '../linguistic';
 
 type GroupState = { chosen: string | null; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
@@ -59,7 +59,7 @@ export function ImportPreview({ client, preview, packages: loaded, onImported }:
         update(group, value => ({ ...value, processed: progress.processed, total: progress.total, tally: snapshot }));
       }
     } catch (cause) {
-      if (alive.current) update(group, value => ({ ...value, error: exchangeFailure(cause, text('exchange.importStopped')) }));
+      if (alive.current) update(group, value => ({ ...value, error: failure(cause, text('exchange.importStopped')) }));
     } finally {
       if (alive.current) { update(group, value => ({ ...value, running: false })); setBusy(false); }
     }

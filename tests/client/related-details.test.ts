@@ -49,7 +49,7 @@ test('related items show why they are there, their own state, and recover', { ti
                     if ((mode === 'held' || mode === 'stopped' || mode === 'revision') && attempt === 1)
                         await new Promise(resolve => { release = resolve; });
                     if ((mode === 'retry' && attempt === 1) || (mode === 'continuation' && attempt === 2))
-                        return JSON.stringify({ type: 'error', code: 'operation', message: 'Temporary failure' });
+                        return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
                     const template = query.after || mode === 'stopped' && attempt > 1 ? last : first;
                     const { packageId, item, expectedRevision } = query.met;
                     const page = item === 'replacement' || expectedRevision !== first.center.packageRevision
@@ -135,7 +135,7 @@ test('related items show why they are there, their own state, and recover', { ti
                         await expect(page.getByTestId('related-item')).toHaveCount(0);
                     } else {
                         if (mode === 'retry') {
-                            await expectFailure(page, 'Related words couldn’t be loaded.', 'Temporary failure');
+                            await expectFailure(page, 'Related words couldn’t be loaded.', 'Failure 7.');
                             await page.getByRole('button', { name: 'Retry related words', exact: true }).click();
                         }
                         await expect(page.getByTestId('related-item')).toHaveCount(3);
@@ -163,7 +163,7 @@ test('related items show why they are there, their own state, and recover', { ti
                         // When continuing, the next native page replaces this page.
                         await page.getByRole('button', { name: 'More', exact: true }).click();
                         if (mode === 'continuation') {
-                            await expectFailure(page, 'Related words couldn’t be loaded.', 'Temporary failure');
+                            await expectFailure(page, 'Related words couldn’t be loaded.', 'Failure 7.');
                             await expect(page.getByTestId('related-item')).toHaveCount(3);
                             await page.getByRole('button', { name: 'Retry related words', exact: true }).click();
                         }

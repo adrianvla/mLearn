@@ -124,7 +124,6 @@ fn copy_reviews(
             .lock()
             .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
     };
-    let stored = |error: mlearn_storage::StorageError| Failure::Operation(error.to_string());
     if reviews.is_empty() {
         return Ok((0, 0));
     }
@@ -150,7 +149,7 @@ fn copy_reviews(
         lock()?
             .store
             .import_answers(answers, &meant)
-            .map_err(stored)?,
+            .map_err(Failure::from)?,
         left,
     ))
 }

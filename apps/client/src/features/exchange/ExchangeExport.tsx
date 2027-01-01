@@ -10,8 +10,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
-import type { Failure } from '../failure';
-import { exchangeFailure } from './copy';
+import { failure, type Failure } from '../failure';
 
 const formats: readonly { value: ExchangeExportFormat; label: Phrase; file: Said }[] = [
   { value: 'mlearn_archive', label: text('exchange.archive'), file: text('exchange.archiveFile') },
@@ -37,7 +36,7 @@ export function ExchangeExport({ client, host }: { readonly client: RuntimeClien
       const exported = await client.exportExchange(path, format);
       if (alive.current) setResult(exported);
     } catch (cause) {
-      if (alive.current) setError(exchangeFailure(cause, text('exchange.notExported')));
+      if (alive.current) setError(failure(cause, text('exchange.notExported')));
     } finally { if (alive.current) setBusy(false); }
   }
 

@@ -190,7 +190,7 @@ test('wire and uncertain execution failures release slots without weakening type
     raw = packet;
     await assert.rejects(client.evidence(query), { code: 'protocol' });
   }
-  raw = JSON.stringify({ type: 'error', code: 'conflict', message: 'Changed revision' });
+  raw = JSON.stringify({ type: 'error', code: 'conflict', failure: { kind: 'changed', what: 'saved' } });
   await assert.rejects(client.evidence(query), { code: 'conflict' });
   fail = true;
   await assert.rejects(client.evidence(query), { code: 'transport' });

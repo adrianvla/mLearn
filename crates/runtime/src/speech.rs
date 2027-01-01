@@ -289,12 +289,10 @@ impl SpeechOwner {
 }
 
 fn storage_failure(error: mlearn_storage::StorageError) -> Failure {
-    let code = if matches!(error, mlearn_storage::StorageError::Conflict) {
-        "conflict"
-    } else {
-        "invalid_speech"
-    };
-    Failure::Protocol(code, error.to_string())
+    match error {
+        mlearn_storage::StorageError::Invalid(found) => Failure::Protocol("invalid_speech", found),
+        error => error.into(),
+    }
 }
 
 fn uuid_like(bytes: &[u8]) -> String {

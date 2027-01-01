@@ -898,7 +898,7 @@ mod readiness {
             assert_eq!(result["type"], "error", "{}: {result}", candidate.version);
             eprintln!(
                 "READINESS_REJECT {}: {}",
-                candidate.version, result["message"]
+                candidate.version, result["failure"]
             );
             drop(runtime);
             runtime = Runtime::open(

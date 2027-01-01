@@ -445,7 +445,7 @@ pub enum AnkiPeer {
     NotConfigured,
     /// The peer did not answer; local Material and memberships are kept.
     Unavailable {
-        reason: String,
+        why: crate::Reach,
     },
     Connected {
         decks: Vec<String>,

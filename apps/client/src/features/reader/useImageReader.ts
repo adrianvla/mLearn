@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Said } from '@mlearn/texts';
 import { AppState } from 'react-native';
 import type { DocumentPosition, DocumentRecord, ImagePageDescriptor, ImageReaderSettings, OcrAnalysisBatch,
     OcrPage, OcrProvider, OcrRect, OcrRequest } from '@mlearn/contracts';
@@ -8,7 +9,7 @@ import { imageAnalysisWindow, pageSpread, recognitionProvider } from './imageFlo
 import { notices, type ReaderNotice } from './readerNotice';
 import { failure } from '../failure';
 
-export type ImageReaderNotice = ReaderNotice & { readonly detail: string | null };
+export type ImageReaderNotice = ReaderNotice & { readonly detail: Said | null };
 const noticeOf = (notice: ReaderNotice, cause?: unknown): ImageReaderNotice => {
     const mapped = cause === undefined ? null : failure(cause, notice.message);
     return { ...notice, message: mapped?.message ?? notice.message, detail: mapped?.detail ?? null };

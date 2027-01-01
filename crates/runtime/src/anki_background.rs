@@ -7,7 +7,7 @@ use crate::{
     exchange_source::Issues,
     execution::Failure,
     imported::{
-        layouts::{self, Layout, Layouts, lock, stored},
+        layouts::{self, Layout, Layouts, lock},
         recognize::Readers,
         work::{Worked, Worker},
     },
@@ -28,7 +28,7 @@ const TRIES: u32 = 3;
 
 impl Runtime {
     pub(crate) fn anki_layouts(&self) -> Result<Layouts, Failure> {
-        let layouts = self.store.anki_layouts().map_err(stored)?;
+        let layouts = self.store.anki_layouts().map_err(Failure::from)?;
         let layouts = layouts.into_iter();
         Ok(layouts.map(|(key, layout)| (key, Layout(layout))).collect())
     }
@@ -41,7 +41,7 @@ impl Runtime {
     ) -> Result<(), Failure> {
         let kept = layouts.iter().map(|(key, layout)| (*key, layout.0.clone()));
         let saved = self.store.save_anki_layouts(&kept.collect(), decided);
-        saved.map_err(stored)
+        saved.map_err(Failure::from)
     }
 }
 
@@ -107,7 +107,7 @@ pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Lay
     if layouts.is_empty() || layouts::is_current(readers, &layouts)? {
         return Ok(layouts);
     }
-    let source = lock(runtime)?.store.anki_names().map_err(stored)?;
+    let source = lock(runtime)?.store.anki_names().map_err(Failure::from)?;
     let (kinds, samples) = (
         anki_rows::kinds(&source),
         anki_rows::kept(runtime, &source, true)?,
@@ -148,7 +148,7 @@ impl Background {
             all += lock(worker.runtime)?
                 .store
                 .anki_left(key, &mark)
-                .map_err(stored)?;
+                .map_err(Failure::from)?;
         }
         Ok(all)
     }
@@ -217,7 +217,7 @@ impl Shared {
         };
         let readers = Readers::new(&installed, &gate)?;
         let layouts = current(runtime, &readers)?;
-        let source = lock(runtime)?.store.anki_names().map_err(stored)?;
+        let source = lock(runtime)?.store.anki_names().map_err(Failure::from)?;
         let worker = Worker::new(runtime, &readers);
         for task in self.tasks(&worker, &layouts, &source.kinds)? {
             let (key, mark) = &task;
@@ -263,8 +263,8 @@ fn work_some(
     let notes = {
         let runtime = lock(worker.runtime)?;
         let ids = runtime.store.anki_pending(key, mark, STEP);
-        let notes = runtime.store.anki_notes(&ids.map_err(stored)?);
-        notes.map_err(stored)?
+        let notes = runtime.store.anki_notes(&ids.map_err(Failure::from)?);
+        notes.map_err(Failure::from)?
     };
     if notes.is_empty() {
         return Ok(false);

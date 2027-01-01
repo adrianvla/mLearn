@@ -22,7 +22,7 @@ struct Invocation {
 }
 
 fn read_error(error: BoundedReadError) -> serde_json::Value {
-    serde_json::json!({"code": error.code(), "message": error.to_string()})
+    serde_json::json!(error.response())
 }
 
 type MediaReader = Box<dyn Fn(&str) -> Result<std::path::PathBuf, String> + Send>;

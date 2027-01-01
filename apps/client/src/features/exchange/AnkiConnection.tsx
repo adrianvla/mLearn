@@ -10,10 +10,9 @@ import { Select } from '@mlearn/ui/select';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase, type Said } from '@mlearn/texts';
-import type { Failure } from '../failure';
+import { failure, unreachable as unreachableText, type Failure } from '../failure';
 import { StagedCards } from './StagedCards';
 import { IssueList } from './IssueList';
-import { exchangeFailure, peerMessage } from './copy';
 import type { LanguageOption } from '../linguistic';
 
 type Form = Omit<AnkiSettings, 'revision'>;
@@ -46,7 +45,7 @@ export function AnkiConnection({ client, packages, onImported }: {
   async function act(target: Busy, action: () => Promise<void>, message: Phrase) {
     setBusy(target); setError(null);
     try { await action(); }
-    catch (cause) { if (alive.current) setError({ target, failure: exchangeFailure(cause, message) }); }
+    catch (cause) { if (alive.current) setError({ target, failure: failure(cause, message) }); }
     finally { if (alive.current) setBusy(null); }
   }
   const check = () => act('check', async () => { const value = await client.checkAnki(); if (alive.current) setStatus(value); },
@@ -103,10 +102,10 @@ export function AnkiConnection({ client, packages, onImported }: {
   const choices = (key: keyof Form) => !connected || key === 'endpoint' ? [] : key === 'deck' ? peer.decks : peer.noteTypes;
   const notice = (target: Busy) => error?.target === target ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
   // Why Anki is unreachable, and what stays usable, is said in place with the check beside it.
-  const reason = peer?.state === 'unavailable' ? peer.reason : null;
-  const unreachable = reason !== null && reason !== 'not_configured';
-  const why = unreachable ? peerMessage[reason] ?? peerMessage.not_running! : null;
-  const unreachableText = why && status?.linked
+  const reach = peer?.state === 'unavailable' && peer.why !== 'no_address' ? peer.why : null;
+  const why = reach ? unreachableText({ service: 'anki', why: reach }) : null;
+  const unreachable = reach !== null;
+  const said = why && status?.linked
     ? text('exchange.unreachableLinked', { reason: why, linked: text('exchange.linkedStay', { count: status.linked }) }) : why;
   const checkHint = changed ? text('anki.saveFirst') : undefined;
   const unready = changed ? text('anki.saveFirst') : !connected ? text('anki.connectFirst') : undefined;
@@ -133,7 +132,7 @@ export function AnkiConnection({ client, packages, onImported }: {
           disabled={busy !== null || changed} tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />}
         {connected ? <Text testID="anki-status" variant="detail" tone="success">{text('provider.connected')}</Text> : null}
       </Row>
-      {unreachableText ? <FailureNotice testID="anki-status" message={unreachableText}>
+      {said ? <FailureNotice testID="anki-status" message={said}>
         <Button label={text('anki.checkAgain')} variant="secondary" busy={busy === 'check'} disabled={busy !== null || changed}
           tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />
       </FailureNotice> : null}
