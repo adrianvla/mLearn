@@ -365,9 +365,6 @@ What is known fades while nothing happens.
   smoothly, and what is shown fades with it.
 - **Asking again comes from the chooser.** The less sure mLearn is, the more a check is worth, until
   it is worth more than anything else that minute could be used for. There is no "ask after X days".
-- **A missed word waits for another day.** Letting it come back in the same sitting was measured with
-  the made-up learners: it helps only with time nobody would have spent otherwise, makes the way to a
-  goal longer for some of them, and is not done for that reason.
 - **Time never overrides what the learner called Known. A clear failure does.** The tap stays in the
   history. Only the ability that failed loses it: missing the reading says nothing about the meaning.
   A slip, a near miss or an answer with help only makes mLearn less sure. After that, checked right

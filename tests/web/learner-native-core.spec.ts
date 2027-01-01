@@ -90,7 +90,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   expect(mixed(nativeCore.profile)).toHaveLength(3);
 });
 
-test('Review says whether the learner ended it or the words were just seen @review', async ({ page, nativeCore }) => {
+test('Review says whether the learner ended it or a missed word comes later @review', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
@@ -106,7 +106,10 @@ test('Review says whether the learner ended it or the words were just seen @revi
     things: [{ place: [0, 7], candidates: [{ item: 'wordnet:harbour', seen: [], link: null }], scaffolds: [] }] }, randomUUID()));
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Start Review', exact: true }).click();
-  await expect(page.getByText('These words were just seen and come later.', { exact: true })).toBeVisible();
+  // It was just looked up and is asked all the same. Missed and alone, it is not asked twice in a row.
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
+  await expect(page.getByText('The other words were just seen and come later.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

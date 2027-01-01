@@ -41,6 +41,8 @@ impl Trial {
 pub(crate) struct Evidence {
     pub at: i64,
     pub trials: Vec<Trial>,
+    /// Each link that was asked, and whether it was answered well. It proves nothing by itself.
+    pub tried: Vec<(LinkId, bool)>,
     /// Their solution was shown a moment before.
     pub shown: BTreeSet<LinkId>,
     /// The learner took this back later, so it counts no more.
@@ -259,6 +261,11 @@ fn taken_as_it_is(
         let Some((grade, right)) = graded(part.got) else {
             continue;
         };
+        // With its corrected grade, also where help took all its worth.
+        let is_well = part.got == Got::Right && matches!(part.way, None | Some(Way::Remembered));
+        for link in part.need.uses() {
+            evidence.tried.push((index.id(&link.of), is_well));
+        }
         let alone = is_mixed.then(|| told_alone(record, edits, number, part, index));
         let tree = grow(part.need, alone.as_ref().unwrap_or(&told), index);
         let open = tree.open();

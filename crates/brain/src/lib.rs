@@ -18,6 +18,7 @@ mod meeting;
 mod mix_up;
 mod pause;
 mod proof;
+mod sitting;
 mod state;
 mod view;
 mod worth;

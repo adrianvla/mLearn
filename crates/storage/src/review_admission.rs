@@ -99,7 +99,7 @@ pub(crate) fn practice_material(
 }
 
 /// How long, in seconds, an answer that was shown still helps with the same thing.
-pub const FRESH: i64 = 3_600;
+pub const SOLUTION_HELPS: i64 = 3_600;
 
 /// Puts a question at a place in the work of its session. `false`: it is in there already.
 pub(crate) fn insert(
@@ -171,7 +171,7 @@ pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, Stora
         "SELECT projection FROM review_encounters WHERE revealed_at IS NULL AND asked_at>?1",
     )?;
     let mut given = BTreeSet::new();
-    for open in statement.query_map([now - FRESH], |row| row.get::<_, String>(0))? {
+    for open in statement.query_map([now - SOLUTION_HELPS], |row| row.get::<_, String>(0))? {
         let encounter: ReviewEncounter = serde_json::from_str(&open?)?;
         given.extend(encounter.given_away);
     }
@@ -221,7 +221,7 @@ pub(crate) fn admit(
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND w.material_id=?2 AND e.revealed_at>?3)",
-                params![session.id.0, material_id.0, now - FRESH], |r| r.get(0),
+                params![session.id.0, material_id.0, now - SOLUTION_HELPS], |r| r.get(0),
             )?,
             None => false,
         };

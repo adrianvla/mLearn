@@ -7,8 +7,8 @@ use mlearn_brain::{
 use mlearn_core::{
     Environment,
     history::{
-        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Scaffold, ScaffoldKind, Share,
-        Standing, statements,
+        Dot, Event, EventId, KnowledgeState, Lineage, LinkEnd, Need, Record, Scaffold,
+        ScaffoldKind, Share, Standing, statements,
     },
 };
 use serde_json::{Value, json};
@@ -174,6 +174,371 @@ fn studied(days: i64) -> Device {
         }
     }
     device
+}
+
+/// Every answer shows the solution, and for an hour the app says so.
+fn is_just_asked(device: &Device, need: &str, now: i64) -> bool {
+    device.records.iter().any(|record| match &record.event {
+        Event::Answer(answer) => {
+            let uses = answer.parts.iter().flat_map(|part| part.need.uses());
+            let mut links = uses.map(|link| link.of.to_string());
+            now - record.event.moment(|_| true) < 60 * MINUTE && links.any(|link| link == need)
+        }
+        _ => false,
+    })
+}
+
+/// What Review asks: the words of a class, each shown a moment ago if it was asked in this sitting.
+fn sitting(device: &Device, words: &[&str], now: i64) -> Option<String> {
+    let brain = device.brain();
+    let probes: Vec<Probe> = words
+        .iter()
+        .map(|word| {
+            let need = format!("{word}/read>m");
+            let mut probe = probe(&need, word);
+            if is_just_asked(device, &need, now) {
+                let mut shown = giving(&need, Share::All);
+                shown.kind = ScaffoldKind::SolutionBefore;
+                probe.ask.scaffolds.push(shown);
+            }
+            probe
+        })
+        .collect();
+    let choice = brain.next(&probes, &[], &review(), now, 0);
+    choice.ask.first().map(|&at| words[at].to_owned())
+}
+
+/// An answer in this sitting, with the solution that was shown before a second try.
+fn tried(device: &mut Device, at: i64, word: &str, got: &str) {
+    let need = format!("{word}/read>m");
+    let before = is_just_asked(device, &need, at);
+    let shown =
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {&need: "all"}}}]);
+    let shown = if before { shown } else { json!([]) };
+    device.full(
+        at,
+        json!([{"need": need, "got": got, "judge": "check"}]),
+        shown,
+        None,
+    );
+}
+
+#[test]
+fn a_missed_word_comes_back_last_with_others_between_until_it_is_answered_well() {
+    let words = ["w1", "w2", "w3", "w4"];
+    let mut device = Device::default();
+    let mut asked = Vec::new();
+    for turn in 0..12 {
+        let now = START + turn * MINUTE;
+        let Some(word) = sitting(&device, &words, now) else {
+            break;
+        };
+        // One word comes with the second try, one with the third.
+        let tries = asked.iter().filter(|one| **one == word).count();
+        let got = match (word.as_str(), tries) {
+            ("w1" | "w2", 0) | ("w1", 1) => "wrong",
+            _ => "right",
+        };
+        tried(&mut device, now, &word, got);
+        asked.push(word);
+    }
+    let first: std::collections::BTreeSet<_> = asked[..4].iter().collect();
+    assert_eq!(
+        first.len(),
+        4,
+        "every word comes before any comes twice: {asked:?}"
+    );
+    let count = |word: &str| asked.iter().filter(|one| *one == word).count();
+    assert_eq!(words.map(count), [3, 2, 1, 1], "{asked:?}");
+    assert!(asked.windows(2).all(|two| two[0] != two[1]), "{asked:?}");
+}
+
+#[test]
+fn a_word_alone_is_not_asked_again_at_once_and_one_that_never_comes_is_let_go() {
+    let mut device = Device::default();
+    tried(&mut device, START, "w1", "wrong");
+    assert_eq!(sitting(&device, &["w1"], START + MINUTE), None);
+    for turn in 1..8 {
+        let word = if turn % 2 == 0 { "w1" } else { "w2" };
+        tried(&mut device, START + turn * MINUTE, word, "wrong");
+    }
+    assert_eq!(sitting(&device, &["w1", "w2"], START + 9 * MINUTE), None);
+    // The next day it is a word like any other.
+    assert!(sitting(&device, &["w1", "w2"], START + 2 * DAY).is_some());
+}
+
+/// Seconds after the solution the curve sees nothing to gain. Whether the word comes back must not
+/// hang on how fast the others were answered.
+#[test]
+fn a_missed_word_comes_back_however_soon_the_others_were_answered() {
+    for known in [false, true] {
+        for gap in [1, 3, 8, 20, 45, 90, 240, 900] {
+            let mut device = Device::default();
+            if known {
+                device.answer(START - 9 * DAY, &json!("w1/read>m"), "right");
+            }
+            tried(&mut device, START, "w1", "wrong");
+            tried(&mut device, START + gap * 1_000, "w2", "right");
+            tried(&mut device, START + 2 * gap * 1_000, "w3", "right");
+            let again = sitting(&device, &["w1", "w2", "w3"], START + 3 * gap * 1_000);
+            assert_eq!(
+                again.as_deref(),
+                Some("w1"),
+                "{gap} s, known before: {known}"
+            );
+        }
+    }
+}
+
+/// The same for every ability, alone or with others, whatever the learner knew before, how fast they
+/// answer and how chance decides.
+#[test]
+fn whatever_was_missed_is_asked_again_before_review_ends() {
+    let mut state = 7_u64;
+    let mut pick = |below: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) % below
+    };
+    for seed in 0..400 {
+        let mut device = Device::default();
+        let words = ["w1", "w2", "w3"].map(|word| {
+            let asked = pick(7) + 1;
+            let kinds = ["heard", "read", "found"].into_iter().enumerate();
+            let kinds = kinds.filter(|(at, _)| asked >> at & 1 == 1);
+            (
+                word,
+                kinds
+                    .map(|(_, kind)| format!("{word}/{kind}>m"))
+                    .collect::<Vec<_>>(),
+            )
+        });
+        for (_, needs) in &words {
+            for need in needs {
+                for _ in 0..pick(4) {
+                    let days = 1 + i64::try_from(pick(40)).unwrap();
+                    let got = if pick(3) == 0 { "wrong" } else { "right" };
+                    device.answer(START - days * DAY, &json!(need), got);
+                }
+            }
+        }
+        let mut now = START;
+        for (word, needs) in &words {
+            // Of the first question one part or more is missed.
+            let wrong = usize::try_from(pick(needs.len() as u64)).unwrap();
+            let parts = needs.iter().enumerate().map(|(at, need)| {
+                let is_missed = *word == "w1" && (at == wrong || pick(2) == 0);
+                json!({"need": need, "got": if is_missed { "wrong" } else { "right" }, "judge": "self"})
+            });
+            let parts: Vec<_> = parts.collect();
+            device.full(now, json!(parts), json!([]), None);
+            now += 1_000 + i64::try_from(pick(600_000)).unwrap();
+        }
+        let probes = words
+            .iter()
+            .flat_map(|(word, needs)| needs.iter().map(|need| just_shown(need, word)));
+        let probes: Vec<_> = probes.collect();
+        let choice = device.brain().next(&probes, &[], &review(), now, seed);
+        let asked = choice.ask.first().map(|&at| probes[at].about.to_string());
+        assert_eq!(asked.as_deref(), Some("w1"), "{seed}: {words:?}");
+    }
+}
+
+/// One part right and one missed: the question is not over.
+#[test]
+fn a_question_that_was_missed_in_part_comes_back_as_a_whole() {
+    let mut device = Device::default();
+    device.full(
+        START,
+        json!([{"need": "w1/read>m", "got": "right", "judge": "self"},
+            {"need": "w1/say>m", "got": "wrong", "judge": "self"}]),
+        json!([]),
+        None,
+    );
+    tried(&mut device, START + 20_000, "w9", "right");
+    let parts = [just_shown("w1/read>m", "w1"), just_shown("w1/say>m", "w1")];
+    let choice = device
+        .brain()
+        .next(&parts, &[], &review(), START + 40_000, 0);
+    assert_eq!(choice.ask.len(), 2);
+}
+
+/// Hard words are missed on many days. What was missed yesterday is no try of today.
+#[test]
+fn a_word_that_was_missed_every_day_still_gets_its_tries_today() {
+    let mut device = Device::default();
+    for days in (0..5).rev() {
+        // A little earlier each day.
+        let at = START - days * (DAY - 10 * MINUTE);
+        tried(&mut device, at, "w1", "wrong");
+    }
+    tried(&mut device, START + MINUTE, "w2", "right");
+    let again = sitting(&device, &["w1", "w2"], START + 2 * MINUTE);
+    assert_eq!(again.as_deref(), Some("w1"));
+}
+
+/// A minute after the solution, a right answer says little about next week.
+#[test]
+fn a_right_answer_just_after_the_solution_moves_the_chance_little() {
+    let word = link("w1/read>m");
+    let later = START + 7 * DAY;
+    let week = |device: &Device| device.brain().chance(&word, later).manages;
+    let mut missed = Device::default();
+    tried(&mut missed, START, "w1", "wrong");
+    let mut again = Device::default();
+    tried(&mut again, START, "w1", "wrong");
+    tried(&mut again, START + MINUTE, "w1", "right");
+    let mut cold = Device::default();
+    tried(&mut cold, START, "w1", "right");
+    let (missed, again, cold) = (week(&missed), week(&again), week(&cold));
+    assert!(again >= missed, "{missed} {again}");
+    assert!(
+        again - missed < (cold - missed) / 3.0,
+        "{missed} {again} {cold}"
+    );
+
+    // Nobody missed the other direction, so what was just seen of it proves nothing at all.
+    let mut shown = Device::default();
+    let gives =
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {"w1/read>m": "all"}}}]);
+    shown.full(
+        START,
+        json!([{"need": "w1/read>m", "got": "right", "judge": "check"}]),
+        gives,
+        None,
+    );
+    let nothing = Device::default();
+    assert!((week(&shown) - week(&nothing)).abs() < 1e-12);
+
+    let told = statements(&word, &Lineage::default(), &shown.records);
+    assert_eq!(Standing::of(&told).state(), KnowledgeState::Untracked);
+}
+
+/// However well it was known before, minutes after its solution a right answer never makes it
+/// "Known?". The miss stays the newest thing that says anything.
+#[test]
+fn right_answers_within_minutes_of_the_solution_never_make_a_word_known() {
+    let state = |minutes: &[(i64, &str)]| {
+        let mut device = Device::default();
+        for days in [60, 30, 12, 4] {
+            device.answer(START - days * DAY, &json!("w1/read>m"), "right");
+        }
+        for (at, got) in minutes {
+            tried(&mut device, START + at * MINUTE, "w1", got);
+        }
+        let told = statements(&link("w1/read>m"), &Lineage::default(), &device.records);
+        Standing::of(&told).state()
+    };
+    assert_eq!(state(&[]), KnowledgeState::InferredKnown);
+    for minutes in [
+        &[(0, "wrong"), (1, "right")][..],
+        &[(0, "wrong"), (1, "right"), (9, "right")],
+    ] {
+        assert_eq!(
+            state(minutes),
+            KnowledgeState::InferredUnknown,
+            "{minutes:?}"
+        );
+    }
+}
+
+/// The same with a restart in the middle, and where another device sends its part later.
+#[test]
+fn a_second_try_is_the_same_in_whatever_order_the_answers_arrive() {
+    let words = ["w1", "w2", "w3", "w4"];
+    let mut device = Device::default();
+    let sitting = [
+        ("w1", "wrong"),
+        ("w2", "wrong"),
+        ("w3", "right"),
+        ("w4", "wrong"),
+        ("w1", "right"),
+        ("w2", "wrong"),
+    ];
+    for (turn, (word, got)) in sitting.into_iter().enumerate() {
+        tried(&mut device, START + turn as i64 * MINUTE, word, got);
+    }
+    let now = START + 7 * MINUTE;
+    let seen = |order: &[usize], at_once: usize| {
+        let mut brain = Brain::new(&map());
+        let records: Vec<Record> = order.iter().map(|&at| device.records[at].clone()).collect();
+        records
+            .chunks(at_once)
+            .for_each(|some| brain.take_all(some));
+        let probes = words.map(|word| just_shown(&format!("{word}/read>m"), word));
+        let chances = words.map(|word| brain.chance(&link(&format!("{word}/read>m")), now));
+        (brain.next(&probes, &[], &review(), now, 0), chances)
+    };
+    let whole = seen(&[0, 1, 2, 3, 4, 5], 6);
+    // w4 was missed longest ago and nothing else is left that helps more.
+    assert_eq!(whole.0.ask.first().map(|&at| words[at]), Some("w4"));
+    for (order, at_once) in [
+        (&[0, 1, 2, 3, 4, 5], 1),
+        (&[5, 4, 3, 2, 1, 0], 1),
+        (&[3, 4, 5, 0, 1, 2], 3),
+        (&[1, 3, 5, 0, 2, 4], 2),
+    ] {
+        assert!(seen(order, at_once) == whole, "{order:?} by {at_once}");
+    }
+}
+
+fn just_shown(need: &str, word: &str) -> Probe {
+    let mut probe = probe(need, word);
+    let mut shown = giving(need, Share::All);
+    shown.kind = ScaffoldKind::SolutionBefore;
+    probe.ask.scaffolds.push(shown);
+    probe
+}
+
+/// Word Sync asked how it is written. Review asks that and how it is said, with the same cue and the
+/// same answer, so the second part is no new question.
+#[test]
+fn one_part_more_makes_no_new_question_of_what_was_just_answered() {
+    let now = START + MINUTE;
+    let asks = |got: &str| {
+        let mut device = Device::default();
+        tried(&mut device, START, "w1", got);
+        tried(&mut device, START + 1_000, "w9", "right");
+        let parts = [just_shown("w1/read>m", "w1"), just_shown("w1/say>m", "w1")];
+        device
+            .brain()
+            .next(&parts, &[], &review(), now, 0)
+            .ask
+            .len()
+    };
+    assert_eq!(asks("right"), 0);
+    assert_eq!(asks("wrong"), 2, "missed, it comes again as a whole");
+}
+
+/// What was looked up and never asked comes last, and before any second try.
+#[test]
+fn a_new_word_that_was_just_looked_up_is_asked_after_the_others_and_before_second_tries() {
+    let mut device = Device::default();
+    tried(&mut device, START, "w1", "wrong");
+    tried(&mut device, START + 1_000, "w9", "right");
+    let now = START + MINUTE;
+    let mut saved = probe("w2/read>m", "w2");
+    let mut shown = giving("w2/read>m", Share::All);
+    shown.kind = ScaffoldKind::Inspector;
+    saved.ask.scaffolds.push(shown);
+    let missed = just_shown("w1/read>m", "w1");
+    let other = probe("w3/read>m", "w3");
+    let first = |probes: &[Probe]| {
+        let choice = device.brain().next(probes, &[], &review(), now, 0);
+        choice.ask.first().map(|&at| probes[at].about.to_string())
+    };
+    let all = [missed.clone(), saved.clone(), other];
+    assert_eq!(first(&all).as_deref(), Some("w3"));
+    assert_eq!(first(&all[..2]).as_deref(), Some("w2"));
+    assert_eq!(first(&all[..1]).as_deref(), Some("w1"));
+    // Nobody is interrupted for something they have just seen.
+    let moment = Moment {
+        interruption: 0.1,
+        ..review()
+    };
+    let interrupted = device.brain().next(&all[..2], &[], &moment, now, 0);
+    assert!(interrupted.ask.is_empty());
 }
 
 #[test]
