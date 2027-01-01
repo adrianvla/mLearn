@@ -32,6 +32,16 @@ impl NativeTestProfile {
     }
 }
 
+/// What a failed test left is often the only way to see why it failed.
+impl Drop for NativeTestProfile {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.directory.disable_cleanup(true);
+            eprintln!("The profile is kept in {}", self.directory.path().display());
+        }
+    }
+}
+
 impl Deref for NativeTestProfile {
     type Target = tempfile::TempDir;
 
