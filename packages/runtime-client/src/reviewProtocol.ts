@@ -275,15 +275,14 @@ function mixUp(value: unknown): value is MixUpQuestion {
     && value.guesses.length > 0;
 }
 export function isReviewSession(value: unknown): value is ReviewSession {
-  const fields = ['id', 'revision', 'mode', 'state', 'completed', 'total', 'encounter', 'canUndo', 'message'];
+  const fields = ['id', 'revision', 'mode', 'state', 'completed', 'total', 'encounter', 'canUndo'];
   if (object(value) && Object.hasOwn(value, 'mixUp')) fields.push('mixUp');
   if (object(value) && Object.hasOwn(value, 'end')) fields.push('end');
   if (!record(value, fields) || value.mixUp !== undefined && !mixUp(value.mixUp)
     || value.end !== undefined && (value.state !== 'complete' || !member(value.end, ['nothing_helps', 'just_seen']))
     || !text(value.id) || !positive(value.revision) || !mode(value.mode)
     || !member(value.state, ['active', 'paused', 'complete', 'unavailable', 'stopped']) || !uint(value.completed)
-    || !nullable(value.total, uint) || typeof value.canUndo !== 'boolean'
-    || !nullable(value.message, item => text(item, 32768))) return false;
+    || !nullable(value.total, uint) || typeof value.canUndo !== 'boolean') return false;
   if (typeof value.total === 'number' && value.completed > value.total) return false;
   const currentEncounter = value.encounter;
   if (currentEncounter !== null && !encounter(currentEncounter)) return false;

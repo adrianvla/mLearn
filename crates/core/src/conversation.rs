@@ -208,7 +208,7 @@ record!(ConversationGeneration {
     status: GenerationStatus,
     started_at_ms: Option<f64>,
     finished_at_ms: Option<f64>,
-    error: Option<String>,
+    failure: Option<crate::Failure>,
 });
 record!(GenerationContext {
     generation: ConversationGeneration,
@@ -301,7 +301,7 @@ record!(GenerationDelta {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum GenerationOutcome {
     Complete { response: String },
-    Failed { error: String },
+    Failed { failure: crate::Failure },
     Cancelled,
 }
 record!(GenerationFinish {

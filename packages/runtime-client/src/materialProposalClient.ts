@@ -66,9 +66,8 @@ function generationReport(value: unknown): value is MaterialGenerationReport {
     && value.maximum >= 1 && value.maximum <= 8 && typeof value.collected === 'boolean'
     && Array.isArray(value.proposalIds) && value.proposalIds.length <= value.maximum
     && value.proposalIds.every(id => text(id, 128)) && new Set(value.proposalIds).size === value.proposalIds.length
-    && Array.isArray(value.errors) && value.errors.length <= value.maximum + 1
-    && value.errors.every(error => text(error, 1200))
-    && (value.collected || value.proposalIds.length === 0 && value.errors.length === 0);
+    && typeof value.unusable === 'number' && Number.isInteger(value.unusable) && value.unusable >= 0 && value.unusable <= value.maximum + 1
+    && (value.collected || value.proposalIds.length === 0 && value.unusable === 0);
 }
 type ProposalResponse = Extract<Response, { type: 'material_proposals' | 'material_proposal' | 'material_proposal_reviewed'
   | 'material_generation' | 'material_generations' }>;

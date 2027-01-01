@@ -203,6 +203,7 @@ export interface Texts {
   readonly 'bulk.running': Record<never, never>;
   readonly 'bulk.savedAt': { readonly revision: Values['numeral'] };
   readonly 'bulk.status': { readonly phase: Values['text']; readonly done: Values['numeral']; readonly all: Values['numeral']; readonly succeeded: Values['numeral']; readonly duplicates: Values['numeral']; readonly failed: Values['numeral'] };
+  readonly 'bulk.stoppedEarly': Record<never, never>;
   readonly 'bulk.submitting': { readonly action: Values['text'] };
   readonly 'bulk.title': Record<never, never>;
   readonly 'bulk.undoRemoval': Record<never, never>;

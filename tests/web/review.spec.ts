@@ -79,7 +79,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       session: stored ? JSON.parse(stored) : practice ? {
         id: 'selected-practice', revision: 1,
         mode: { kind: 'practice', items: [{ materialId: encounter.materialId, source: null }] },
-        state: 'active', completed: 0, total: 1, encounter, canUndo: false, message: null,
+        state: 'active', completed: 0, total: 1, encounter, canUndo: false,
       } : null, commands: [], fail: false, hold: false, due: true, answer: 'Courage',
     };
     const receipts = new Map<string, { revision: number }>();
@@ -132,7 +132,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
             if (command.kind === 'start') state.session = {
               id: command.start.sessionId, revision: 1, mode: command.start.mode, state: state.due ? 'active' : 'complete',
               completed: 0, total: command.start.mode.kind === 'finite' ? 3 : null, encounter: state.due ? structuredClone(encounter) : null,
-              canUndo: false, message: null, ...(state.due ? {} : { end: 'nothing_helps' }),
+              canUndo: false, ...(state.due ? {} : { end: 'nothing_helps' }),
             };
             else {
               const value = state.session;
@@ -488,7 +488,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   const item = { ...encounter, materialId: undefined, materialRevision: undefined };
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', abilities: ['package:meaning'] },
-    state: 'active', completed: 0, total: null, canUndo: false, message: null,
+    state: 'active', completed: 0, total: null, canUndo: false,
     encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
       task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limit: 'dictionary_facts' },
       conditions: { ...item.conditions, scaffolds: ['source'] } },

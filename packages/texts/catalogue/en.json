@@ -242,6 +242,7 @@
   "bulk.running": "running",
   "bulk.savedAt": "Saved · revision {revision:numeral}",
   "bulk.status": "{phase:text} · {done:numeral} of {all:numeral} processed · {succeeded:numeral} succeeded · {duplicates:numeral} duplicates · {failed:numeral} failed",
+  "bulk.stoppedEarly": "This bulk change stopped early.",
   "bulk.submitting": "Submitting {action:text}…",
   "bulk.title": "Bulk change",
   "bulk.undoRemoval": "Undo removal",

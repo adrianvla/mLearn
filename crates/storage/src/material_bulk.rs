@@ -20,7 +20,7 @@ struct ReleasedSummary {
     duplicates: u32,
     failed: u32,
     restored: u32,
-    message: Option<String>,
+    failure: Option<Failure>,
 }
 
 impl From<MaterialBulkStatus> for ReleasedSummary {
@@ -33,7 +33,7 @@ impl From<MaterialBulkStatus> for ReleasedSummary {
             duplicates: status.duplicates,
             failed: status.failed,
             restored: status.restored,
-            message: status.message,
+            failure: status.failure,
         }
     }
 }
@@ -49,7 +49,7 @@ impl ReleasedSummary {
             duplicates: self.duplicates,
             failed: self.failed,
             restored: self.restored,
-            message: self.message,
+            failure: self.failure,
             results_available: false,
         }
     }
@@ -317,7 +317,7 @@ impl ProfileStore {
             failed: 0,
             restored: 0,
             results_available: true,
-            message: None,
+            failure: None,
         };
         let document = serde_json::to_string(&current)?;
         let retained_bytes: u64 = tx.query_row(
@@ -530,10 +530,9 @@ impl ProfileStore {
         &mut self,
         command_id: &str,
         entry_id: &str,
-        message: &str,
+        failure: &Failure,
     ) -> Result<MaterialBulkOutcome, StorageError> {
         bounded(entry_id, 512)?;
-        bounded(message, 2048)?;
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -553,7 +552,7 @@ impl ProfileStore {
             ));
         }
         let outcome = MaterialBulkOutcome::Failed {
-            message: message.into(),
+            failure: failure.clone(),
         };
         let label = result_label(&tx, &current.command.selection_id, entry_id)?;
         commit_result(&tx, &mut current, entry_id, &label, &outcome)?;
@@ -688,7 +687,7 @@ impl ProfileStore {
         current.processed -= current.failed;
         current.failed = 0;
         current.phase = MaterialBulkPhase::Running;
-        current.message = None;
+        current.failure = None;
         write_status(&tx, &current)?;
         tx.commit()?;
         Ok(current)
@@ -750,25 +749,22 @@ impl ProfileStore {
     pub fn finish_material_bulk(
         &mut self,
         command_id: &str,
-        error: Option<&str>,
+        failure: Option<&Failure>,
     ) -> Result<MaterialBulkStatus, StorageError> {
-        if let Some(error) = error {
-            bounded(error, 2048)?;
-        }
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut current = status(&tx, command_id)?;
         retained(&current)?;
         if current.phase == MaterialBulkPhase::Running {
-            current.phase = if error.is_some() || current.failed != 0 {
+            current.phase = if failure.is_some() || current.failed != 0 {
                 MaterialBulkPhase::Failed
             } else if current.processed == current.total {
                 MaterialBulkPhase::Completed
             } else {
                 MaterialBulkPhase::Interrupted
             };
-            current.message = error.map(String::from);
+            current.failure = failure.cloned();
             write_status(&tx, &current)?;
         }
         tx.commit()?;

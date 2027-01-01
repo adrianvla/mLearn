@@ -585,7 +585,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}
               <ActionFeedback actions={actions} origin={`message:${message.id}`} />
               {retryable(message) ? <ReplyRecovery actions={actions} message={message} conversation={chat}
-                detail={messenger.generation?.assistantMessageId === message.id ? messenger.generation.error : null} /> : null}
+                why={messenger.generation?.assistantMessageId === message.id ? messenger.generation.failure : null} /> : null}
             </View>;
           }} />
         {messenger.analysisError ? <View style={styles.notice}><FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>

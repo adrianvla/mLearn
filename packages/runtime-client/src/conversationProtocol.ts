@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import type { Character, Conversation, ConversationDraft, RoomScene, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
 import { isSourceAnchor } from './sourceProtocol';
 import { isAnalyzedToken } from './watchProtocol';
@@ -58,7 +59,7 @@ export function isConversationGeneration(v: unknown): v is ConversationGeneratio
     && id(v.userMessageId) && id(v.assistantMessageId) && v.userMessageId !== v.assistantMessageId
     && nullable(v.retryOf, id) && member(v.status, ['pending', 'streaming', 'complete', 'failed', 'cancelled', 'interrupted', 'invalidated'])
     && nullable(v.startedAtMs, time) && nullable(v.finishedAtMs, time)
-    && nullable(v.error, value => text(value, 4096))
+    && nullable(v.failure, isFailure)
     && !(typeof v.startedAtMs === 'number' && typeof v.finishedAtMs === 'number' && v.finishedAtMs < v.startedAtMs);
 }
 

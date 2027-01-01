@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Character, Conversation, ConversationGeneration } from '@mlearn/contracts';
-import { follow, type RuntimeClient } from '@mlearn/runtime-client';
+import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -71,7 +71,7 @@ export function CallPanel({ client, speech, conversation, participants, nextSpea
         });
         if (signal.aborted) return;
         if (isWriting(generation)) throw problem;
-        if (generation.status !== 'complete') throw new Error(generation.error ?? `Reply ${generation.status}`);
+        if (generation.status !== 'complete') throw generation.failure ? new RuntimeError(generation.failure) : new RuntimeError('bug', `Reply ${generation.status}`);
         const page = await client.conversationMessages(conversation.id);
         const reply = page.items.find(message => message.id === generation.assistantMessageId);
         if (!reply || signal.aborted) return;

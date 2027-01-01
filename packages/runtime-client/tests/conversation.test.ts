@@ -118,7 +118,7 @@ test('prepared turns snapshot original source context and verify generation publ
     const generation: ConversationGeneration = {
       id: turn.generationId, conversationId: turn.conversationId, conversationRevision: turn.expectedRevision + 1,
       userMessageId: returnedUser === 'wrong' ? 'wrong' : turn.userMessageId, assistantMessageId: turn.assistantMessageId,
-      retryOf: null, status: 'pending', startedAtMs: null, finishedAtMs: null, error: null,
+      retryOf: null, status: 'pending', startedAtMs: null, finishedAtMs: null, failure: null,
     };
     return { type: 'conversation', result: { kind: 'generation', generation } };
   }, () => `id-${++sequence}`);
@@ -164,7 +164,7 @@ test('saved history remains readable while explanation admission is in flight', 
   const admitted: ConversationGeneration = {
     id: 'explanation-generation', conversationId: 'explanation-chat', conversationRevision: 2,
     userMessageId: 'explanation-user', assistantMessageId: 'explanation-response', retryOf: null,
-    status: 'pending', startedAtMs: null, finishedAtMs: null, error: null,
+    status: 'pending', startedAtMs: null, finishedAtMs: null, failure: null,
   };
   const explanationMessages: ConversationMessage[] = [
     { ...message, id: admitted.assistantMessageId, conversationId: admitted.conversationId, sequence: 2,
@@ -208,7 +208,7 @@ test('retrying a failed response rejects publication under a different user mess
   const previous: ConversationGeneration = {
     id: 'previous', conversationId: conversation.id, conversationRevision: conversation.revision,
     userMessageId: message.id, assistantMessageId: 'previous-response', retryOf: null, status: 'failed',
-    startedAtMs: 1, finishedAtMs: 2, error: 'failure',
+    startedAtMs: 1, finishedAtMs: 2, failure: { kind: 'busy' },
   };
   let sequence = 0;
   const client = createConversationClient(async request => {
@@ -217,7 +217,7 @@ test('retrying a failed response rejects publication under a different user mess
     return { type: 'conversation', result: { kind: 'generation', generation: {
       ...previous, id: retry.generationId, conversationRevision: retry.expectedRevision + 1,
       assistantMessageId: retry.assistantMessageId, userMessageId: 'duplicate-user', retryOf: previous.id, status: 'pending',
-      startedAtMs: null, finishedAtMs: null, error: null,
+      startedAtMs: null, finishedAtMs: null, failure: null,
     } } };
   }, () => `retry-${++sequence}`);
   const retry = client.prepareConversationRetry(previous, conversation);
@@ -244,7 +244,7 @@ test('explanation generation must retain the requested frozen source origin', as
   };
   const g: ConversationGeneration = { id: 'generation', conversationId: 'explanation', conversationRevision: 2,
     userMessageId: 'user', assistantMessageId: 'response', retryOf: null, status: 'pending',
-    startedAtMs: null, finishedAtMs: null, error: null };
+    startedAtMs: null, finishedAtMs: null, failure: null };
   const client = createConversationClient(async request => {
     if (request.type !== 'conversation') throw new Error('unexpected test request');
     switch (request.command.action) {

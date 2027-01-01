@@ -276,7 +276,7 @@ test('shared source practice retries the original admission after an uncertain r
             if (!receipts.has(command.start.commandId)) receipts.set(command.start.commandId, {
               commandId: command.start.commandId, committedRevision: 1, session: {
                 id: command.start.sessionId, revision: 1, mode: command.start.mode,
-                state: 'active', completed: 0, total: 1, encounter: null, canUndo: false, message: null
+                state: 'active', completed: 0, total: 1, encounter: null, canUndo: false
               }
             });
             if (first && mode !== 'before') throw new Error('Committed but reply rejected');

@@ -71,7 +71,7 @@ fn finish(
             finished_at_ms: 12.0,
             outcome: if failed {
                 GenerationOutcome::Failed {
-                    error: "Provider disconnected".into(),
+                    failure: Failure::Busy,
                 }
             } else {
                 GenerationOutcome::Complete {
@@ -106,7 +106,7 @@ fn partial_generation_collects_only_literal_utf8_occurrences_and_retry_keeps_ori
     assert!(report.collected);
     assert_eq!(report.generation.status, GenerationStatus::Failed);
     assert_eq!(report.proposal_ids.len(), 2);
-    assert_eq!(report.errors.len(), 2);
+    assert_eq!(report.unusable, 2);
     for (index, key) in report.proposal_ids.iter().enumerate() {
         let proposal = store.material_proposal(key).unwrap();
         assert_eq!(proposal.generation_id, Some(generation.id.clone()));

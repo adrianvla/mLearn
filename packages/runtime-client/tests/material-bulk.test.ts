@@ -8,7 +8,7 @@ const command: MaterialBulkStart = {
 };
 const progress: MaterialBulkStatus = {
   command, phase: 'running', total: 2, processed: 1, succeeded: 1, duplicates: 0, failed: 0, restored: 0,
-  resultsAvailable: true, message: null,
+  resultsAvailable: true, failure: null,
 };
 const entry = {
   item: { kind: 'material', id: 'material-one' }, packageId: 'example.language',
@@ -91,7 +91,7 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
     { ...progress, total: 1000001 },
     { ...progress, command: { ...command, commandId: 'foreign' } },
     { ...progress, command: { ...command, action: { kind: 'edit', patch: {} } } },
-    { ...progress, message: 'é'.repeat(1025) },
+    { ...progress, failure: 'a sentence' },
   ]) {
     response = { type: 'material_bulk_status', status: invalid };
     await assert.rejects(client.materialBulkStatus(command.commandId), { failure: { kind: 'bug', number: null } });

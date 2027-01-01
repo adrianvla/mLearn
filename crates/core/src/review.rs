@@ -445,7 +445,6 @@ record!(ReviewSession {
     total: Option<u32>,
     encounter: Option<ReviewEncounter>,
     can_undo: bool,
-    message: Option<String>,
     /// Asked beside the next card, and gone once it is answered or passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]

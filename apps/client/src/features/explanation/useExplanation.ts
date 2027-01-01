@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ConversationGeneration, ConversationRetry, SourceAnchor } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { explanationRequest } from './answer';
 
 type Flight = {
@@ -150,7 +150,7 @@ export function useExplanation({ client, source, onOpen }: {
         setAnswer(message.text);
         if (running(current)) return;
         if (current.status !== 'complete' && current.status !== 'cancelled')
-          fail({ message: text('explanation.notFinished'), detail: current.error ?? null });
+          fail(current.failure ? explained(current.failure, text('explanation.notFinished')) : { message: text('explanation.notFinished'), detail: null });
         return 'done';
       },
       failed: report,

@@ -20,7 +20,7 @@ struct Batch {
     maximum: u8,
     collected: bool,
     proposal_ids: Vec<MaterialProposalId>,
-    errors: Vec<String>,
+    unusable: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -168,7 +168,7 @@ pub(super) fn admit(
         maximum: command.maximum,
         collected: false,
         proposal_ids: Vec::new(),
-        errors: Vec::new(),
+        unusable: 0,
     };
     db.execute(
         "INSERT INTO material_generations VALUES(?1,?2)",
@@ -201,7 +201,7 @@ fn report(db: &Connection, key: &GenerationId) -> Result<MaterialGenerationRepor
         maximum: batch.maximum,
         collected: batch.collected,
         proposal_ids: batch.proposal_ids,
-        errors: batch.errors,
+        unusable: batch.unusable,
     })
 }
 
@@ -219,7 +219,7 @@ pub(super) fn copy_retry(
         let mut batch = batch(db, previous)?;
         batch.collected = false;
         batch.proposal_ids.clear();
-        batch.errors.clear();
+        batch.unusable = 0;
         db.execute(
             "INSERT INTO material_generations VALUES(?1,?2)",
             params![next.0, serde_json::to_string(&batch)?],
@@ -391,19 +391,12 @@ impl ProfileStore {
             .enumerate()
         {
             if index >= usize::from(batch.maximum) {
-                batch
-                    .errors
-                    .push("The provider returned more candidates than requested".into());
+                batch.unusable += 1;
                 break;
             }
-            let parsed = match serde_json::from_str::<Candidate>(line) {
-                Ok(value) => value,
-                Err(_) => {
-                    batch
-                        .errors
-                        .push(format!("Candidate {}: invalid generated JSON", index + 1));
-                    continue;
-                }
+            let Ok(parsed) = serde_json::from_str::<Candidate>(line) else {
+                batch.unusable += 1;
+                continue;
             };
             let proposed = candidate(&seed, batch.replaces.is_some(), parsed).and_then(|content| {
                 crate::material_proposal::suggest(
@@ -421,18 +414,12 @@ impl ProfileStore {
             });
             match proposed {
                 Ok(receipt) => batch.proposal_ids.push(receipt.proposal.id),
-                Err(StorageError::Invalid(error)) => batch.errors.push(format!(
-                    "Candidate {}: {}",
-                    index + 1,
-                    error.chars().take(256).collect::<String>()
-                )),
+                Err(StorageError::Invalid(_)) => batch.unusable += 1,
                 Err(error) => return Err(error),
             }
         }
-        if batch.proposal_ids.is_empty() && batch.errors.is_empty() {
-            batch
-                .errors
-                .push("The provider returned no complete proposals".into());
+        if batch.proposal_ids.is_empty() && batch.unusable == 0 {
+            batch.unusable = 1;
         }
         batch.collected = true;
         tx.execute(

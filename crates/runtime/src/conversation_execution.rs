@@ -230,7 +230,7 @@ impl ConversationOwner {
                             command_id: receipt(&generation.id, "prepare-failed"),
                             generation_id: generation.id,
                             outcome: GenerationOutcome::Failed {
-                                error: error.to_string(),
+                                failure: provider_told(&error),
                             },
                             finished_at_ms: now_ms()?,
                         })
@@ -289,7 +289,10 @@ impl ConversationOwner {
                         command_id: receipt(&generation_id, "spawn-failed"),
                         generation_id,
                         outcome: GenerationOutcome::Failed {
-                            error: "Could not start the native generation worker".into(),
+                            failure: crate::log::logged(
+                                "operation",
+                                "Could not start the native generation worker",
+                            ),
                         },
                         finished_at_ms: now_ms()?,
                     })
@@ -318,7 +321,7 @@ impl ConversationOwner {
                             command_id: receipt(&active.generation_id, "origin-changed"),
                             generation_id: active.generation_id.clone(),
                             outcome: GenerationOutcome::Failed {
-                                error: error.to_string(),
+                                failure: crate::execution::told(&error),
                             },
                             finished_at_ms: active.clock.now(),
                         })
@@ -654,7 +657,7 @@ fn run_request(
         Ok(response) => GenerationOutcome::Complete { response },
         Err(ProviderError::Cancelled) => GenerationOutcome::Cancelled,
         Err(error) => GenerationOutcome::Failed {
-            error: error.to_string(),
+            failure: provider_told(&error),
         },
     };
     owner
@@ -701,19 +704,29 @@ fn poisoned() -> Failure {
 }
 
 fn provider_failure(error: ProviderError) -> Failure {
-    let why = match error {
-        ProviderError::Configuration => mlearn_core::Reach::NoAddress,
-        ProviderError::Rejected(_) | ProviderError::Refused => mlearn_core::Reach::Refuses,
-        ProviderError::Network
-        | ProviderError::Protocol
-        | ProviderError::Limit
-        | ProviderError::Cancelled
-        | ProviderError::Incomplete
-        | ProviderError::Truncated
-        | ProviderError::Tool
-        | ProviderError::Publication(_) => mlearn_core::Reach::Silent,
+    provider_told(&error).into()
+}
+
+/// Only what has to do with reaching it is told as that. A reply that broke off says nothing about the address.
+fn provider_told(error: &ProviderError) -> mlearn_core::Failure {
+    let sentence = error.to_string();
+    let told = |why| mlearn_core::Failure::Unreachable {
+        service: mlearn_core::Service::Provider,
+        why,
     };
-    let service = mlearn_core::Service::Provider;
-    let told = mlearn_core::Failure::Unreachable { service, why };
-    crate::log::because(told, &error.to_string())
+    let told = match error {
+        ProviderError::Configuration => told(mlearn_core::Reach::NoAddress),
+        ProviderError::Rejected(_) | ProviderError::Refused => told(mlearn_core::Reach::Refuses),
+        ProviderError::Network => told(mlearn_core::Reach::Silent),
+        ProviderError::Limit | ProviderError::Truncated => mlearn_core::Failure::TooMuch {
+            what: mlearn_core::Limit::Message,
+        },
+        ProviderError::Cancelled => return mlearn_core::Failure::Cancelled,
+        ProviderError::Protocol
+        | ProviderError::Incomplete
+        | ProviderError::Tool
+        | ProviderError::Publication(_) => return crate::log::logged("provider", &sentence),
+    };
+    crate::log::numbered("told", &sentence);
+    told
 }

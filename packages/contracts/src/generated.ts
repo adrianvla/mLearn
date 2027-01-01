@@ -66,7 +66,7 @@ delivery: SpeechDelivery | null, };
 
 export type ConversationMessagePage = { items: Array<ConversationMessage>, next: number | null, };
 
-export type ConversationGeneration = { id: GenerationId, conversationId: ConversationId, conversationRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, retryOf: GenerationId | null, status: GenerationStatus, startedAtMs: number | null, finishedAtMs: number | null, error: string | null, };
+export type ConversationGeneration = { id: GenerationId, conversationId: ConversationId, conversationRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, retryOf: GenerationId | null, status: GenerationStatus, startedAtMs: number | null, finishedAtMs: number | null, failure: Failure | null, };
 
 export type GenerationContext = { generation: ConversationGeneration, conversation: Conversation, participants: Array<Character>, messages: Array<ConversationMessage>, truncated: boolean, };
 
@@ -392,7 +392,7 @@ export type GenerationRequestRecord = { commandId: string, generationId: Generat
 
 export type GenerationDelta = { commandId: string, generationId: GenerationId, sequence: number, text: string, atMs: number, };
 
-export type GenerationOutcome = { "kind": "complete", response: string, } | { "kind": "failed", error: string, } | { "kind": "cancelled" };
+export type GenerationOutcome = { "kind": "complete", response: string, } | { "kind": "failed", failure: Failure, } | { "kind": "cancelled" };
 
 export type GenerationFinish = { commandId: string, generationId: GenerationId, outcome: GenerationOutcome, finishedAtMs: number, };
 
@@ -605,7 +605,7 @@ export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, pac
  */
 kept?: Array<ReviewGrade>, } & ({ materialId: MaterialId, materialRevision: number, } | { itemId: string, });
 
-export type ReviewSession = { id: ReviewSessionId, revision: number, mode: ReviewMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean, message: string | null,
+export type ReviewSession = { id: ReviewSessionId, revision: number, mode: ReviewMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean,
 /**
  * Asked beside the next card, and gone once it is answered or passed over.
  */
@@ -746,7 +746,11 @@ export type MaterialGenerationReport = { commandId: string, generation: Conversa
 /**
  * Collection is an explicit, atomic review admission, never learner evidence.
  */
-collected: boolean, proposalIds: Array<MaterialProposalId>, errors: Array<string>, };
+collected: boolean, proposalIds: Array<MaterialProposalId>,
+/**
+ * How many of what came back could not be used. The trace of the reply has all of it.
+ */
+unusable: number, };
 
 export type MaterialGenerationPage = { items: Array<MaterialGenerationReport>, next: GenerationId | null, };
 
@@ -762,9 +766,13 @@ export type MaterialBulkStatus = { command: MaterialBulkStart, phase: MaterialBu
 /**
  * Of a removal: how many items were brought back.
  */
-restored: number, resultsAvailable: boolean, message: string | null, };
+restored: number, resultsAvailable: boolean,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
-export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "restored", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", message: string, };
+export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "restored", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", failure: Failure, };
 
 export type MaterialBulkItem = { entry: CollectionSelectionEntry, label: string, outcome: MaterialBulkOutcome | null, };
 

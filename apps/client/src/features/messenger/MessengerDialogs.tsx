@@ -260,7 +260,7 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
       <Text variant="caption" selectable>{text('trace.times', {
         started: page.generation.startedAtMs === null ? text('trace.notStarted') : text('trace.startedAt', { at: page.generation.startedAtMs }),
         finished: page.generation.finishedAtMs === null ? text('trace.notFinished') : text('trace.finishedAt', { at: page.generation.finishedAtMs }) })}</Text>
-      {page.generation.error ? <Text accessibilityRole="alert">{page.generation.error}</Text> : null}
+      {page.generation.failure ? <Text accessibilityRole="alert">{JSON.stringify(page.generation.failure)}</Text> : null}
       <Text variant="caption" selectable>{page.inputs.length
         ? text('trace.inputs', { inputs: page.inputs.map(input => `${input.id}@${input.revision}`) }) : text('trace.noInputs')}</Text>
       {page.items.map(row => <View key={row.sequence} style={styles.trace}>

@@ -660,7 +660,6 @@ function ReviewWorkspace({ client, media, speech }: {
         {selectedScope ? <Text variant="caption" muted>{selectedScope}</Text> : null}
         {assessment ? <AssessmentStatus client={client} session={session} onResults={() => router.dismissTo({
           pathname: '/plan', params: { result: session.id, packageId: assessment.query.packageId } })} /> : null}
-        {session.message && session.state === 'active' ? <Text accessibilityLiveRegion="polite">{session.message}</Text> : null}
         {session.state === 'paused' ? <Panel><Text>{text('review.pausedNamed', { activity: purpose })}</Text>
           <Button label={text('action.resume')} disabled={blocked} onPress={() => void mutate({ kind: 'resume' })} /></Panel>
           : session.state === 'stopped' || session.state === 'complete' ? <SessionEnd client={client} session={session}

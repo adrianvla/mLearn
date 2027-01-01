@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import type { MaterialBulkStart, MaterialBulkStatus, Response } from '@mlearn/contracts';
 import { isCollectionSelectionEntry } from './collectionProtocol';
 import { encodedBytes } from './materialProtocol';
@@ -47,7 +48,7 @@ export function isMaterialBulkStatus(value: unknown): value is MaterialBulkStatu
     || !uint(value.restored) || value.restored > value.succeeded
     || value.processed > value.total || value.succeeded + value.duplicates + value.failed !== value.processed
     || typeof value.resultsAvailable !== 'boolean'
-    || !(value.message === null || text(value.message, 2048))) return false;
+    || !(value.failure === null || isFailure(value.failure))) return false;
   switch (value.phase) {
     case 'running': return value.resultsAvailable;
     case 'failed':
@@ -81,7 +82,7 @@ function item(value: unknown): boolean {
     case 'duplicate':
       return entry.item.kind === 'item' && list(outcome.materialIds, 3, id => text(id, 512))
         && outcome.materialIds.length > 0 && new Set(outcome.materialIds).size === outcome.materialIds.length;
-    case 'failed': return text(outcome.message, 2048);
+    case 'failed': return isFailure(outcome.failure);
     default: return false;
   }
 }

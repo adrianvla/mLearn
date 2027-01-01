@@ -5,7 +5,7 @@ import { createRuntimeClient, RuntimeError } from '../src/client';
 
 const session: ReviewSession = {
   id: 'session', revision: 1, mode: { kind: 'continuous' }, state: 'active',
-  completed: 0, total: null, encounter: null, canUndo: false, message: null,
+  completed: 0, total: null, encounter: null, canUndo: false,
 };
 
 function gate() {

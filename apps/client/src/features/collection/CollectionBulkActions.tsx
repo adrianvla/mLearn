@@ -11,6 +11,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { TextField } from '@mlearn/ui/text-field';
 import type { MaterialBulkPhase } from '@mlearn/contracts';
 import { text, type Phrase } from '@mlearn/texts';
+import { explained } from '../failure';
 import { bulkFields, bulkLabel, type CollectionBulkActions } from './useCollectionBulkActions';
 
 const phases: Record<MaterialBulkPhase, Phrase> = {
@@ -106,7 +107,7 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
     {current ? <Stack>
       <Text testID={`bulk-status-${current.command.commandId}`} accessibilityLiveRegion="polite">{text('bulk.status', { phase: phases[current.phase],
         done: current.processed, all: current.total, succeeded: current.succeeded, duplicates: current.duplicates, failed: current.failed })}</Text>
-      {current.message ? <Text accessibilityRole="alert">{current.message}</Text> : null}
+      {current.failure ? <FailureNotice {...explained(current.failure, text('bulk.stoppedEarly'))} /> : null}
       <Row>{current.phase === 'running' ? submission?.pending && submission.command.commandId === current.command.commandId
         ? null : <Button label={text('bulk.cancel')} variant="secondary" size="compact"
           disabled={controlling} onPress={() => void bulk.control(current.command.commandId, 'cancel')} /> : <>
@@ -120,7 +121,7 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
       {page?.items.map(item => <Stack key={item.entry.item.kind === 'material' ? item.entry.item.id : item.entry.item.itemId}>
         <Text>{item.label}</Text>
         {item.outcome === null ? <Text variant="caption" muted>{text('bulk.notProcessed')}</Text>
-          : item.outcome.state === 'failed' ? <FailureNotice message={text('bulk.itemNotChanged')} detail={item.outcome.message} />
+          : item.outcome.state === 'failed' ? <FailureNotice {...explained(item.outcome.failure, text('bulk.itemNotChanged'))} />
           : item.outcome.state === 'duplicate' ? <Text variant="caption">{text('bulk.existing', { materials: item.outcome.materialIds })}</Text>
           : item.outcome.state === 'removed' ? <Text variant="caption">{text('bulk.removedAt', { revision: item.outcome.committedRevision })}</Text>
           : <Row><Text variant="caption">{text(item.outcome.state === 'restored' ? 'bulk.restoredAt' : item.outcome.reused ? 'bulk.reusedAt' : 'bulk.savedAt', { revision: item.outcome.committedRevision })}</Text>

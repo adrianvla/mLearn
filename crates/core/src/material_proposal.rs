@@ -154,7 +154,8 @@ pub struct MaterialGenerationReport {
     /// Collection is an explicit, atomic review admission, never learner evidence.
     pub collected: bool,
     pub proposal_ids: Vec<MaterialProposalId>,
-    pub errors: Vec<String>,
+    /// How many of what came back could not be used. The trace of the reply has all of it.
+    pub unusable: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

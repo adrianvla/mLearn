@@ -340,9 +340,6 @@ pub(super) fn generation(
     id(&value.conversation_id.0)?;
     id(&value.user_message_id.0)?;
     id(&value.assistant_message_id.0)?;
-    if let Some(error) = &value.error {
-        text(error, 2048)?;
-    }
     if let Some(at) = value.started_at_ms {
         timestamp(at)?;
     }

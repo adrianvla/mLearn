@@ -89,7 +89,7 @@ fn generated_output_uses_the_shared_provider_and_requires_explicit_collection_an
         },
     );
     assert_eq!(collected.proposal_ids.len(), 1);
-    assert_eq!(collected.errors.len(), 1);
+    assert_eq!(collected.unusable, 1);
     let proposal = match execute(
         &runtime,
         Request::MaterialProposal {
