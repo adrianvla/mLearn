@@ -99,9 +99,9 @@ fn live_conversation_any(
     Ok(value)
 }
 
-/// Scenario Director: a present participant the learner addressed by name, else
-/// the present participant who spoke least recently.
-pub(super) fn speaker(
+/// A present participant the learner addressed by name, else the present participant who spoke
+/// least recently.
+pub(super) fn next_speaker(
     owner: &Conversation,
     people: &[Character],
     recent: &[ConversationMessage],

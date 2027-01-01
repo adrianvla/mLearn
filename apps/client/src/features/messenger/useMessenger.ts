@@ -292,7 +292,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     void act({ origin: 'composer', run: async () => {
       if (!draftPersisted) { await persistDraft(); draftPersisted = true; }
       if (!prepared) {
-        // The scene director picks who answers; the chosen turn identity is then fixed for retries.
+        // Who speaks next is chosen first; the chosen turn identity is then fixed for retries.
         const speaker = typeof participant === 'string' ? participant : await participant();
         if (!speaker) throw new Error('Nobody in this conversation is present to answer.');
         prepared = client.prepareConversationTurn(owner, speaker, submittedText, submittedReply);

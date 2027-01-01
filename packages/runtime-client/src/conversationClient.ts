@@ -173,7 +173,7 @@ export function createConversationClient(request: (request: Request, signal?: Ab
       if (r.kind !== 'prepared' || r.conversation.id !== conversation.id || r.conversation.revision !== conversation.revision
         || r.messages.some(item => item.conversationId !== conversation.id)
         || JSON.stringify(r.participants.map(item => item.id).sort()) !== JSON.stringify([...conversation.participants].sort())
-        || r.speaker !== null && (!conversation.participants.includes(r.speaker) || conversation.absent.includes(r.speaker))) throw malformed();
+        || r.nextSpeaker !== null && (!conversation.participants.includes(r.nextSpeaker) || conversation.absent.includes(r.nextSpeaker))) throw malformed();
       return r;
     },
     prepareConversationTurn(conversation: Conversation, participantId: string, text: string,

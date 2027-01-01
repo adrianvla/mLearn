@@ -502,13 +502,13 @@ fn execute(
             let owner = live_conversation(db, conversation_id, *expected_revision)?;
             let (messages, truncated) = context(db, &owner, None)?;
             let people = participants(db, &owner)?;
-            let speaker = crate::room_scene::speaker(&owner, &people, &messages);
+            let next_speaker = crate::room_scene::next_speaker(&owner, &people, &messages);
             R::Prepared {
                 conversation: owner,
                 participants: people,
                 messages,
                 truncated,
-                speaker,
+                next_speaker,
             }
         }
         C::SendTurn { turn } => R::Generation {

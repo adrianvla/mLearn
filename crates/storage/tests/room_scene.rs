@@ -206,7 +206,7 @@ fn an_absent_member_neither_answers_nor_remembers_what_happened_meanwhile() {
 }
 
 #[test]
-fn director_picks_the_addressed_present_member_then_the_least_recent_speaker() {
+fn next_speaks_who_was_addressed_or_else_who_spoke_least_recently() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     let owner = room(&mut store, &["ana", "ben"]);
@@ -225,14 +225,14 @@ fn director_picks_the_addressed_present_member_then_the_least_recent_speaker() {
             expected_revision: owner.revision,
         },
     ) {
-        ConversationResult::Prepared { speaker, .. } => speaker,
+        ConversationResult::Prepared { next_speaker, .. } => next_speaker,
         other => panic!("{other:?}"),
     };
     // Ana just answered, so Ben is next unless someone is addressed by name.
     assert_eq!(prepared(&mut store, &owner), Some(CharacterId("ben".into())));
     let mut away = owner.clone();
     away.absent = vec![CharacterId("ben".into())];
-    let away = update(&mut store, &away, "director-away");
+    let away = update(&mut store, &away, "nobody-away");
     assert_eq!(prepared(&mut store, &away), Some(CharacterId("ana".into())));
 }
 

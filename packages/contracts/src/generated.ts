@@ -388,9 +388,9 @@ picture?: MaterialMediaImport | null, } | { "action": "list_conversations", afte
 
 export type ConversationResult = { "kind": "characters", page: CharacterPage, } | { "kind": "character", character: Character, } | { "kind": "conversations", page: ConversationPage, } | { "kind": "conversation", conversation: Conversation, } | { "kind": "messages", page: ConversationMessagePage, } | { "kind": "message", message: ConversationMessage, } | { "kind": "draft", draft: ConversationDraft, } | { "kind": "prepared", conversation: Conversation, participants: Array<Character>, messages: Array<ConversationMessage>, truncated: boolean,
 /**
- * Scenario Director's choice of who answers next; None when nobody is present.
+ * Who answers next; None when nobody is present.
  */
-speaker: CharacterId | null, } | { "kind": "scene", scene: RoomScene, } | { "kind": "generation", generation: ConversationGeneration, } | { "kind": "trace", page: ConversationTracePage, } | { "kind": "provider_settings", settings: ConversationProviderSettings, } | { "kind": "credential_ready", ready: boolean, } | { "kind": "analysis", batch: ConversationAnalysisBatch, };
+nextSpeaker: CharacterId | null, } | { "kind": "scene", scene: RoomScene, } | { "kind": "generation", generation: ConversationGeneration, } | { "kind": "trace", page: ConversationTracePage, } | { "kind": "provider_settings", settings: ConversationProviderSettings, } | { "kind": "credential_ready", ready: boolean, } | { "kind": "analysis", batch: ConversationAnalysisBatch, };
 
 export type ImageFit = "contain" | "width" | "height";
 

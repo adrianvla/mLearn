@@ -291,7 +291,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   async function respondent() {
     if (!chat) return null;
     if (chat.kind !== 'room' || participantId !== 'scene') return participantId || null;
-    return (await client.prepareConversationContext(chat)).speaker;
+    return (await client.prepareConversationContext(chat)).nextSpeaker;
   }
   const unsearched = Boolean(messenger.lost.lists && messenger.listQuery.trim());
   const chats = unsearched ? [] : messenger.chats.filter(value => filter === 'all' || value.kind === filter);
@@ -590,7 +590,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {messenger.analysisError ? <View style={styles.notice}><FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
           <Button label={text('conversation.retryAnalysis')} variant="secondary" size="compact" onPress={messenger.retryAnalysis} /></FailureNotice></View> : null}
         {calling ? <CallPanel client={client} speech={speech} conversation={chat} participants={messenger.participants}
-          speaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View ref={composer} style={styles.composer}>
+          nextSpeaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View ref={composer} style={styles.composer}>
           {!following || messenger.historyQuery ? <Button label={text('conversation.latest')} variant="secondary" size="compact"
             onPress={() => { setFollowing(true); messenger.latest(); toTail(); }} /> : null}
           {messenger.draft?.replyTo ? <Row><View style={styles.grow}><Text variant="caption" numberOfLines={1}>

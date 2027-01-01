@@ -90,7 +90,7 @@ export function isConversationResult(v: unknown): v is ConversationResult {
     case 'draft': return isConversationDraft(v.draft);
     case 'prepared': return isConversation(v.conversation) && list(v.participants, 8, isCharacter)
       && unique(v.participants, 'id') && list(v.messages, 40, isConversationMessage)
-      && unique(v.messages, 'id') && typeof v.truncated === 'boolean' && nullable(v.speaker, id);
+      && unique(v.messages, 'id') && typeof v.truncated === 'boolean' && nullable(v.nextSpeaker, id);
     case 'scene': return isRoomScene(v.scene);
     case 'generation': return isConversationGeneration(v.generation);
     case 'trace': {

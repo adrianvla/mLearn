@@ -24,19 +24,19 @@ const isWriting = ({ status }: ConversationGeneration) => status === 'pending' |
 
 /** A spoken conversation in place of the composer. Each heard utterance becomes a normal
  * message; each reply is spoken and its actually heard portion is recorded. */
-export function CallPanel({ client, speech, conversation, participants, speaker, say, refresh, onEnd }: {
+export function CallPanel({ client, speech, conversation, participants, nextSpeaker, say, refresh, onEnd }: {
   readonly client: RuntimeClient;
   readonly speech: SpeechHost | undefined;
   readonly conversation: Conversation;
   readonly participants: readonly Character[];
-  readonly speaker: () => Promise<string | null>;
+  readonly nextSpeaker: () => Promise<string | null>;
   readonly say: (participantId: string, text: string) => Promise<ConversationGeneration>;
   readonly refresh: () => Promise<void>;
   readonly onEnd: () => void;
 }) {
   // The call loop outlives renders; it always uses the latest callbacks.
-  const latest = useRef({ speaker, say, refresh, participants });
-  latest.current = { speaker, say, refresh, participants };
+  const latest = useRef({ nextSpeaker, say, refresh, participants });
+  latest.current = { nextSpeaker, say, refresh, participants };
   const read = useTexts();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>('listening');
@@ -59,7 +59,7 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
         if (signal.aborted) return;
         if (!transcript.text) continue;
         setHeard(transcript.text);
-        const participantId = await latest.current.speaker();
+        const participantId = await latest.current.nextSpeaker();
         if (!participantId) throw new Error('Nobody in this conversation is present to answer.');
         setPhase('waiting');
         let generation = await latest.current.say(participantId, transcript.text);

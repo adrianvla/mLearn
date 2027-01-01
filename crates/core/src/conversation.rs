@@ -43,7 +43,7 @@ pub enum ConversationKind {
     Direct,
     #[default]
     Thread,
-    /// Persistent shared history (Sea continuity). Threads remain disposable.
+    /// Lasting history, for everyone who is in it. Threads remain disposable.
     Room,
 }
 
@@ -485,8 +485,8 @@ pub enum ConversationResult {
         participants: Vec<Character>,
         messages: Vec<ConversationMessage>,
         truncated: bool,
-        /// Scenario Director's choice of who answers next; None when nobody is present.
-        speaker: Option<CharacterId>,
+        /// Who answers next; None when nobody is present.
+        next_speaker: Option<CharacterId>,
     },
     Scene {
         scene: RoomScene,
