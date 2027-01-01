@@ -69,6 +69,9 @@ test('older history prepends a bounded native page without jumping back to the l
   }
   await page.reload();
   await page.getByRole('button', { name: 'Coach', exact: true }).click();
+  // The chat opens at its newest message. Before that is there, it would scroll down again under us.
+  await expect(page.getByText('History question 20', { exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Show analysis', exact: true }).last()).toBeInViewport();
   const firstRetained = page.getByText('History question 1', { exact: true });
   await firstRetained.scrollIntoViewIfNeeded();
   await expect(firstRetained).toBeInViewport();
