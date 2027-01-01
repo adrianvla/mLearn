@@ -584,7 +584,11 @@ fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {
 
 /// An item made here, with more than a note of Anki has room for.
 fn create(runtime: &RuntimeExecutor, phrase: &str, meaning: &str) {
-    let content = json!({"packageId": ENGLISH, "itemId": null, "packageRevision": null, "sense": null,
+    create_in(runtime, ENGLISH, phrase, meaning);
+}
+
+fn create_in(runtime: &RuntimeExecutor, package: &str, phrase: &str, meaning: &str) {
+    let content = json!({"packageId": package, "itemId": null, "packageRevision": null, "sense": null,
         "phrase": phrase, "sound": "", "meaning": meaning, "context": "Seen on a walk.", "notes": "Mine.",
         "examples": [], "source": null, "attachments": []});
     let command = json!({"commandId": phrase, "distinct": true, "content": content});
@@ -2379,13 +2383,13 @@ fn notes_that_mlearn_did_not_make_stay_as_they_are_to_the_last_byte() {
         set_up(&runtime, &Value::Null, &layout, &other);
     }
     settled(&runtime);
-    create(&runtime, "川岸", "the land along a river");
+    create_in(&runtime, JAPANESE, "川岸", "the land along a river");
     let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
     let source = pull(&runtime);
     import(&runtime, &source);
     assert_eq!(foreign(), before);
     let added = live.lock().unwrap()["added"].as_array().map_or(0, Vec::len);
-    assert_eq!(sent["sent"]["sent"], added, "{sent}");
+    assert_eq!((&sent["sent"]["sent"], added), (&json!(1), 1), "{sent}");
 }
 
 /// Somebody who pressed "easy" a hundred times said nothing to mLearn. It can only guess from that.
