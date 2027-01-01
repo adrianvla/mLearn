@@ -748,6 +748,7 @@
   },
   "failure.busy": "mLearn is finishing another task. Try again in a moment.",
   "failure.details": "Details",
+  "failure.noLanguage": "The package for this language isn’t installed. Install it in Settings under Languages, then try again.",
   "failure.noPermission": "The system doesn’t let mLearn do this. Allow it in the system settings, then try again.",
   "failure.noSpace": "This device has no free space left. Make some, then try again.",
   "failure.number": "Failure {number:number}. The log has more under this number.",

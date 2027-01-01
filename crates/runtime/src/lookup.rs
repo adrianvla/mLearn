@@ -8,7 +8,8 @@ use crate::{
     meet::{around, inspector, written_around},
 };
 use mlearn_core::{
-    KnownItem, LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, MetItem,
+    Failure as Told, KnownItem, LinkState, MetItem, RelatedBridge, RelatedPage, RelatedQuery, Tap,
+    TapKind,
     history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say},
     package::{Item, LinksRequest},
 };
@@ -55,13 +56,11 @@ impl Runtime {
         let package = self
             .installed
             .get(&met.package_id)
-            .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
+            .ok_or(Told::NO_PACKAGE)?;
         if let Some(expected) = &met.expected_revision
             && package.revision()? != *expected
         {
-            return Err(Failure::Operation(
-                "Language package changed; inspect the current source again".into(),
-            ));
+            return Err(Told::PACKAGE_CHANGED.into());
         }
         Met::from_outside(met.item.clone(), met.seen.clone(), met.hints.clone())
     }
@@ -108,7 +107,10 @@ impl Runtime {
         package: &Installed,
         near: &Near,
     ) -> Result<RelatedPage, Failure> {
-        let related = near.others.iter().map(|item| self.known_item(package, item));
+        let related = near
+            .others
+            .iter()
+            .map(|item| self.known_item(package, item));
         Ok(RelatedPage {
             center: self.known_item(package, &near.item)?,
             related: related.collect::<Result<_, _>>()?,
@@ -117,7 +119,11 @@ impl Runtime {
         })
     }
 
-    pub(super) fn known_item(&self, package: &Installed, item: &Item) -> Result<KnownItem, Failure> {
+    pub(super) fn known_item(
+        &self,
+        package: &Installed,
+        item: &Item,
+    ) -> Result<KnownItem, Failure> {
         let links: Vec<_> = item
             .links
             .iter()

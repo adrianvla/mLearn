@@ -59,7 +59,9 @@ export function ImportPreview({ client, preview, packages: loaded, onImported }:
         update(group, value => ({ ...value, processed: progress.processed, total: progress.total, tally: snapshot }));
       }
     } catch (cause) {
-      if (alive.current) update(group, value => ({ ...value, error: failure(cause, text('exchange.importStopped')) }));
+      const stopped = failure(cause, text('exchange.importStopped'));
+      const isMissing = stopped.why?.kind === 'needs_setup' && stopped.why.what === 'language';
+      if (alive.current) update(group, value => ({ ...value, error: isMissing ? { ...stopped, message: text('exchange.languageMissing') } : stopped }));
     } finally {
       if (alive.current) { update(group, value => ({ ...value, running: false })); setBusy(false); }
     }

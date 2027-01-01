@@ -8,9 +8,8 @@ use crate::{
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    ItemListPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, ListedItem, ItemSummary, Response, Topic,
-    package::LinksRequest,
+    CollectionPreparationCommand, CollectionPreparationPhase, CollectionPreparationStatus,
+    Failure as Told, ItemListPage, ItemSummary, ListedItem, Response, Topic, package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -180,11 +179,9 @@ impl Transfer {
         let current = runtime
             .installed
             .get(&package.manifest.id)
-            .ok_or_else(|| Failure::Operation("Language package is no longer installed".into()))?;
+            .ok_or(Told::NO_PACKAGE)?;
         if current.revision()? != revision {
-            return Err(Failure::Operation(
-                "Language package changed during collection preparation".into(),
-            ));
+            return Err(Told::PACKAGE_CHANGED.into());
         }
         runtime.learn_names()?;
         commit(&mut runtime, &mut status)
@@ -209,18 +206,14 @@ impl Transfer {
     }
 
     fn run(&self, runtime: &Mutex<Runtime>, guest: &GuestGate) -> Result<(), Failure> {
-        let command = self
-            .entry
-            .status.lock()
-            .command
-            .clone();
+        let command = self.entry.status.lock().command.clone();
         let package = runtime
             .lock()
             .map_err(|_| poisoned())?
             .installed
             .get(&command.package_id)
             .cloned()
-            .ok_or_else(|| Failure::Operation("Install the selected language package".into()))?;
+            .ok_or(Told::NO_PACKAGE)?;
         let description = {
             let _admission = guest.lock().map_err(|_| poisoned())?;
             self.work(&package).language()?
@@ -237,12 +230,13 @@ impl Transfer {
             self.publish(runtime, &package, &revision, |runtime, status| {
                 runtime
                     .store
-                    .keep_abilities(&command.package_id, &description.abilities)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
-                let progress = runtime
-                    .store
-                    .begin_item_list(&command.package_id, &revision, &metadata, total)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                    .keep_abilities(&command.package_id, &description.abilities)?;
+                let progress = runtime.store.begin_item_list(
+                    &command.package_id,
+                    &revision,
+                    &metadata,
+                    total,
+                )?;
                 status.processed = progress.0;
                 status.total = Some(total);
                 if progress.0 == total {
@@ -256,23 +250,19 @@ impl Transfer {
                 Some(page) => page,
                 None => self.page(&package, guest, cursor.clone())?,
             };
-            let count = u32::try_from(page.items.len())
-                .map_err(|error| Failure::Operation(error.to_string()))?;
+            let count = u32::try_from(page.items.len())?;
             let next = offset
                 .checked_add(count)
                 .and_then(|next| next.checked_add(page.left_out))
                 .ok_or_else(|| Failure::Operation("Catalog progress overflow".into()))?;
             self.publish(runtime, &package, &revision, |runtime, status| {
-                runtime
-                    .store
-                    .put_item_list_page(
-                        &command.package_id,
-                        &revision,
-                        offset,
-                        cursor.as_deref(),
-                        &page,
-                    )
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                runtime.store.put_item_list_page(
+                    &command.package_id,
+                    &revision,
+                    offset,
+                    cursor.as_deref(),
+                    &page,
+                )?;
                 if is_step(offset, next, total) {
                     status.processed = next;
                 } else {
@@ -342,11 +332,7 @@ impl Runtime {
         &mut self,
         command: mlearn_core::CollectionSelectionCreate,
     ) -> Result<Response, Failure> {
-        if let Some(selection) = self
-            .store
-            .collection_selection_receipt(&command)
-            .map_err(|error| Failure::Operation(error.to_string()))?
-        {
+        if let Some(selection) = self.store.collection_selection_receipt(&command)? {
             return Ok(Response::CollectionSelection { selection });
         }
         let query = match &command.source {
@@ -371,7 +357,7 @@ impl Runtime {
                 Response::Collection {
                     result: mlearn_core::CollectionResult::Preparing { .. },
                 } => {
-                    return Err(Failure::Operation("Collection is still preparing".into()));
+                    return Err(Told::NotReady.into());
                 }
                 _ => return Err(Failure::Operation("Unexpected collection response".into())),
             }
@@ -431,15 +417,12 @@ impl Runtime {
             let current_revision = package.revision()?;
             if self
                 .store
-                .item_list_revision(id)
-                .map_err(|error| Failure::Operation(error.to_string()))?
+                .item_list_revision(id)?
                 .is_some_and(|revision| revision != current_revision)
             {
                 // All-language Material also projects cached target metadata.
                 // Evict only rebuildable data; authored content and claims survive.
-                self.store
-                    .evict_item_list(id)
-                    .map_err(|error| Failure::Operation(error.to_string()))?;
+                self.store.evict_item_list(id)?;
             }
         }
         Ok(())
@@ -447,10 +430,7 @@ impl Runtime {
 }
 
 /// One page of the package's list, as storage keeps it.
-fn catalog_page(
-    work: &LanguageWork,
-    after: Option<String>,
-) -> Result<ItemListPage, Failure> {
+fn catalog_page(work: &LanguageWork, after: Option<String>) -> Result<ItemListPage, Failure> {
     let request = LinksRequest::Page { after, limit: 64 };
     let language = work.language()?;
     let page = work.links(&language, &request)?;
@@ -477,8 +457,7 @@ fn catalog_page(
         })
     });
     let items = listed.collect::<Result<Vec<_>, Failure>>()?;
-    let left_out = u32::try_from(page.items.len() - items.len())
-        .map_err(|error| Failure::Operation(error.to_string()))?;
+    let left_out = u32::try_from(page.items.len() - items.len())?;
     Ok(ItemListPage {
         items,
         left_out,
@@ -494,7 +473,7 @@ mod tests {
     use crate::native_test_profile::NativeTestProfile;
     use crate::{BundledPlugin, RuntimeExecutor};
     use mlearn_core::{
-        CollectionFilter, CollectionQuery, CollectionResult, CollectionSort, CollectionList,
+        CollectionFilter, CollectionList, CollectionQuery, CollectionResult, CollectionSort,
         Request,
     };
     use mlearn_language_host::CodePolicy;

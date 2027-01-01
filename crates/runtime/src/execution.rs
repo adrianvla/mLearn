@@ -51,6 +51,16 @@ impl From<&str> for Failure {
         Self::Operation(message.into())
     }
 }
+impl From<serde_json::Error> for Failure {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
+impl From<std::num::TryFromIntError> for Failure {
+    fn from(error: std::num::TryFromIntError) -> Self {
+        Self::Operation(error.to_string())
+    }
+}
 impl From<mlearn_storage::StorageError> for Failure {
     fn from(error: mlearn_storage::StorageError) -> Self {
         match error {

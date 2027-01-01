@@ -91,10 +91,7 @@ impl Runtime {
         let source = self.source_record(id)?;
         let path = self.video_path(id)?;
         if hash(&path, &self.cancellation, epoch)? != source.media_revision {
-            return Err(
-                "Video content changed; open it as a new source. Saved progress is preserved."
-                    .into(),
-            );
+            return Err(Told::NO_SOURCE.into());
         }
         if let Some(path) = &source.subtitle_path
             && source.subtitle_revision.as_deref()
@@ -136,10 +133,7 @@ impl Runtime {
         // Cue timestamps remain authored coordinates. Only the lookup clock moves.
         let subtitle_time = (i64::from(time) + i64::from(source.subtitle_offset_ms))
             .clamp(0, i64::from(u32::MAX)) as u32;
-        let (cues, total_cues) = self
-            .store
-            .cue_window(&source.id, subtitle_time)
-            .map_err(|e| e.to_string())?;
+        let (cues, total_cues) = self.store.cue_window(&source.id, subtitle_time)?;
         Ok(SourceWindow {
             source,
             cues,
@@ -223,9 +217,7 @@ impl Runtime {
             .subtitle_offset_revision
             .checked_add(1)
             .ok_or("Subtitle synchronization revision exhausted")?;
-        self.store
-            .attach_cues(&source, &parsed.cues)
-            .map_err(|e| e.to_string())?;
+        self.store.attach_cues(&source, &parsed.cues)?;
         self.forget_analyses(source_id);
         Ok(Response::Source {
             window: self.window(source.clone(), source.position_ms)?,
@@ -236,8 +228,7 @@ impl Runtime {
             Request::RecentSources => Ok(Response::Sources {
                 sources: self
                     .store
-                    .recents()
-                    .map_err(|e| e.to_string())?
+                    .recents()?
                     .into_iter()
                     .map(|s| self.resolve_source_paths(s))
                     .collect(),
@@ -248,8 +239,7 @@ impl Runtime {
                 let id = format!("video-{media_revision}");
                 let old = self
                     .store
-                    .find_source(&id)
-                    .map_err(|e| e.to_string())?
+                    .find_source(&id)?
                     .map(|s| self.resolve_source_paths(s));
                 // A file's own name, without its technical extension, titles the source.
                 let title = path
@@ -287,14 +277,14 @@ impl Runtime {
                         .map_or_else(Vec::new, |s| s.subtitle_limitations.clone()),
                     audio_track,
                 };
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source {
                     window: self.window(source.clone(), source.position_ms)?,
                 })
             }
             Request::ResumeSource { source_id } => {
                 let source = self.resumable_source(&source_id, epoch)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source {
                     window: self.window(source.clone(), source.position_ms)?,
                 })
@@ -335,7 +325,7 @@ impl Runtime {
                 }
                 source.audio_track = ordinal;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SourceWindow {
@@ -351,16 +341,15 @@ impl Runtime {
             } => {
                 let source = self.source_record(&source_id)?;
                 if source.subtitle_revision.as_deref() != Some(subtitle_revision.as_str()) {
-                    return Err("Subtitle association changed; reopen the transcript".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if source.duration_ms == 0 {
-                    return Err("Video duration unavailable; wait for media or reselect it".into());
+                    return Err(Told::NotReady.into());
                 }
                 let cue = self
                     .store
-                    .cue(&source_id, cue_index)
-                    .map_err(|e| e.to_string())?
-                    .ok_or("Cue unavailable; reopen the transcript")?;
+                    .cue(&source_id, cue_index)?
+                    .ok_or(Told::SAVED_ELSEWHERE)?;
                 let start = i64::from(cue.start_ms) - i64::from(source.subtitle_offset_ms);
                 let end = i64::from(cue.end_ms) - i64::from(source.subtitle_offset_ms);
                 if end <= 0 {
@@ -378,7 +367,7 @@ impl Runtime {
                         source_id,
                         subtitle_revision,
                         cue_index,
-                        position_ms: u32::try_from(start.max(0)).map_err(|e| e.to_string())?,
+                        position_ms: u32::try_from(start.max(0))?,
                     },
                 })
             }
@@ -394,10 +383,9 @@ impl Runtime {
                 let subtitle_revision = source
                     .subtitle_revision
                     .ok_or("Select subtitles before opening the transcript")?;
-                let (cues, next_index) = self
-                    .store
-                    .transcript_page(&source_id, after_index, &query)
-                    .map_err(|e| e.to_string())?;
+                let (cues, next_index) =
+                    self.store
+                        .transcript_page(&source_id, after_index, &query)?;
                 Ok(Response::Transcript {
                     page: TranscriptPage {
                         source_id,
@@ -416,10 +404,10 @@ impl Runtime {
             } => {
                 let mut source = self.source_record(&source_id)?;
                 if source.subtitle_revision.as_deref() != Some(subtitle_revision.as_str()) {
-                    return Err("Subtitle source changed; reopen synchronization controls".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if source.subtitle_offset_revision != expected_offset_revision {
-                    return Err("Subtitle synchronization changed; refresh before choosing another alignment".into());
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 if position_ms > 7 * 24 * 60 * 60 * 1000
                     || source.duration_ms > 0 && position_ms > source.duration_ms
@@ -429,8 +417,7 @@ impl Runtime {
                 let time = i64::from(position_ms) + i64::from(source.subtitle_offset_ms);
                 let cue = self
                     .store
-                    .neighboring_cue(&source_id, time, direction)
-                    .map_err(|e| e.to_string())?
+                    .neighboring_cue(&source_id, time, direction)?
                     .ok_or(Told::Missing {
                         what: match direction {
                             SubtitleDirection::Previous => Thing::LineBefore,
@@ -441,7 +428,7 @@ impl Runtime {
                 if !(-86_400_000..=86_400_000).contains(&offset) {
                     return Err("Subtitle offset must be within 24 hours".into());
                 }
-                source.subtitle_offset_ms = i32::try_from(offset).map_err(|e| e.to_string())?;
+                source.subtitle_offset_ms = i32::try_from(offset)?;
                 // Consume an intent once, including after restart or an offset
                 // changing away and back. No growing command-receipt cache.
                 source.subtitle_offset_revision = source
@@ -451,7 +438,7 @@ impl Runtime {
                 source.position_ms = position_ms;
                 // Validate the resulting bounded window before the single durable write.
                 let window = self.window(source.clone(), position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetSubtitleOffset {
@@ -471,7 +458,7 @@ impl Runtime {
                     .checked_add(1)
                     .ok_or("Subtitle synchronization revision exhausted")?;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetPlaybackRate { source_id, rate } => {
@@ -481,14 +468,14 @@ impl Runtime {
                 let mut source = self.source_record(&source_id)?;
                 source.playback_rate = rate;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SetInspectionTrigger { source_id, trigger } => {
                 let mut source = self.source_record(&source_id)?;
                 source.inspection_trigger = trigger;
                 let window = self.window(source.clone(), source.position_ms)?;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::Source { window })
             }
             Request::SavePosition {
@@ -504,25 +491,23 @@ impl Runtime {
                 let mut source = self.source_record(&source_id)?;
                 source.position_ms = position_ms;
                 source.duration_ms = duration_ms;
-                self.store.save_source(&source).map_err(|e| e.to_string())?;
+                self.store.save_source(&source)?;
                 Ok(Response::PositionSaved)
             }
             Request::Meet { meeting } => {
-                self.meet(&meeting).map_err(|error| error.to_string())?;
+                self.meet(&meeting)?;
                 Ok(Response::Met)
             }
             Request::KeepMeeting { meeting } => {
-                self.keep_meeting(&meeting)
-                    .map_err(|error| error.to_string())?;
+                self.keep_meeting(&meeting)?;
                 Ok(Response::Met)
             }
             Request::SaveKeptMeetings => {
-                self.save_kept_meetings()
-                    .map_err(|error| error.to_string())?;
+                self.save_kept_meetings()?;
                 Ok(Response::Met)
             }
             Request::Evidence { query } => Ok(Response::Evidence {
-                page: self.store.evidence(&query).map_err(|e| e.to_string())?,
+                page: self.store.evidence(&query)?,
             }),
             _ => Err("Not a Watch action".into()),
         }

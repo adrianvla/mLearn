@@ -3,7 +3,7 @@ use crate::{
     Runtime,
     execution::{Cancellation, Failure},
 };
-use mlearn_core::*;
+use mlearn_core::{Failure as Told, *};
 use std::{fs, path::Path};
 
 impl Runtime {
@@ -16,7 +16,7 @@ impl Runtime {
         self.store
             .ocr_page(source, resource, Some(revision))
             .map_err(Failure::from)?
-            .ok_or_else(|| Failure::Operation("The requested OCR revision is unavailable".into()))
+            .ok_or(Failure::Told(Told::SAVED_ELSEWHERE))
     }
 
     pub(super) fn current_ocr_page(
@@ -137,30 +137,21 @@ impl Runtime {
                 ));
             }
         };
-        let parent = path
-            .parent()
-            .ok_or_else(|| Failure::Operation("Image source parent is unavailable".into()))?;
+        let parent = path.parent().ok_or(Told::NO_SOURCE)?;
         for item in [parent, path.as_path()] {
-            if fs::symlink_metadata(item)
-                .map_err(|error| Failure::Operation(error.to_string()))?
-                .file_type()
-                .is_symlink()
-            {
+            if fs::symlink_metadata(item)?.file_type().is_symlink() {
                 return Err(Failure::Operation(
                     "Registered image/PDF cannot be a symbolic link".into(),
                 ));
             }
         }
-        let metadata =
-            fs::metadata(&path).map_err(|error| Failure::Operation(error.to_string()))?;
+        let metadata = fs::metadata(&path)?;
         if !metadata.is_file()
             || metadata.len() != u64::from(registered.byte_length)
             || crate::source_file::revision(&path, &cancellation.value, cancellation.epoch)?
                 != revision
         {
-            return Err(Failure::Operation(
-                "Original image/PDF bytes changed; saved OCR is preserved".into(),
-            ));
+            return Err(Told::NO_SOURCE.into());
         }
         Ok(ImagePageLocation {
             source_id: source_id.into(),
@@ -256,7 +247,7 @@ impl Runtime {
                     cancellation,
                 )?;
                 if location.content_revision != request.content_revision {
-                    return Err(Failure::Operation("Image source revision changed".into()));
+                    return Err(Told::SAVED_ELSEWHERE.into());
                 }
                 let plan = OcrPlan {
                     request_id: request.request_id.clone(),

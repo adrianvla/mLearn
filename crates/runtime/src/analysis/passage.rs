@@ -53,7 +53,7 @@ impl AnalysisInput {
             // initialize the tokenizer at an arbitrary byte in the middle of a word.
             let mut start = edge_before(edges, *offset)?;
             loop {
-                let from = usize::try_from(start).map_err(|e| Failure::Operation(e.to_string()))?;
+                let from = usize::try_from(start)?;
                 let mut tokens = work.passage(&block.text[from..])?;
                 for token in &mut tokens {
                     // Both offsets are bounded by the validated 64 KiB source block.
@@ -93,7 +93,7 @@ impl LanguageWork {
         let mut bytes = 0;
         let limit = boundary(remaining, PASSAGE);
         'spans: while bytes < limit {
-            let base = u32::try_from(bytes).map_err(|e| Failure::Operation(e.to_string()))?;
+            let base = u32::try_from(bytes)?;
             for mut token in self.verified_span(&remaining[bytes..])? {
                 let end = bytes + token.text.len();
                 if end > PASSAGE && !passage.is_empty() {
@@ -143,12 +143,11 @@ impl LanguageWork {
             // the package supplies an end. Neither fragment's words describe
             // the whole run, so keep the source intact and non-interactive.
             for token in tokens {
-                let edge = from
-                    + usize::try_from(token.end).map_err(|e| Failure::Operation(e.to_string()))?;
+                let edge = from + usize::try_from(token.end)?;
                 if edge >= covered {
                     return Ok(vec![AnalyzedToken {
                         start: 0,
-                        end: u32::try_from(edge).map_err(|e| Failure::Operation(e.to_string()))?,
+                        end: u32::try_from(edge)?,
                         text: remaining[..edge].into(),
                         candidates: Vec::new(),
                         display_text: None,

@@ -59,6 +59,23 @@ pub enum Failure {
     },
 }
 
+impl Failure {
+    /// The language of this has no installed package.
+    pub const NO_PACKAGE: Self = Self::NeedsSetup {
+        what: Setup::Language,
+    };
+    /// The package was replaced since the learner saw this.
+    pub const PACKAGE_CHANGED: Self = Self::Changed {
+        what: Thing::Package,
+    };
+    /// It was saved again elsewhere.
+    pub const SAVED_ELSEWHERE: Self = Self::Changed { what: Thing::Saved };
+    /// The file of a source is gone, or has other contents now.
+    pub const NO_SOURCE: Self = Self::SourceMissing {
+        part: SourcePart::Original,
+    };
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]

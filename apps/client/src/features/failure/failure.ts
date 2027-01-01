@@ -28,7 +28,7 @@ function needed(what: Setup): Phrase | null {
   switch (what) {
     case 'anki_target': return text('anki.unconfigured');
     case 'anki_notes': return text('anki.typeUnknown');
-    case 'language': return text('exchange.languageMissing');
+    case 'language': return text('failure.noLanguage');
     case 'voice': return null;
   }
 }

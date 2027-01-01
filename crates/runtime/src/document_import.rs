@@ -59,10 +59,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
 
 fn write_journal(staging: &Path, journal: &DocumentJournal) -> Result<(), Failure> {
     let pending = staging.join("journal.pending");
-    write(
-        &pending,
-        &serde_json::to_vec(journal).map_err(|error| Failure::Operation(error.to_string()))?,
-    )?;
+    write(&pending, &serde_json::to_vec(journal)?)?;
     // Windows cannot open a directory like a regular file for the Unix fsync
     // sequence. Use the library's write-through rename there, retaining parent
     // directory fsync on Unix rather than weakening journal publication.
@@ -140,20 +137,13 @@ pub(super) fn prepare_images(
     for path in paths {
         cancellation.check()?;
         let metadata = fs::metadata(&path).map_err(io_error)?;
-        if !metadata.is_file()
-            || metadata.len()
-                > u64::try_from(INPUT_BYTES)
-                    .map_err(|error| Failure::Operation(error.to_string()))?
-        {
+        if !metadata.is_file() || metadata.len() > u64::try_from(INPUT_BYTES)? {
             return Err(too_large(INPUT_BYTES));
         }
         let mut bytes = Vec::new();
         fs::File::open(&path)
             .map_err(io_error)?
-            .take(
-                u64::try_from(INPUT_BYTES + 1)
-                    .map_err(|error| Failure::Operation(error.to_string()))?,
-            )
+            .take(u64::try_from(INPUT_BYTES + 1)?)
             .read_to_end(&mut bytes)
             .map_err(io_error)?;
         total = total.saturating_add(bytes.len());
@@ -179,8 +169,7 @@ pub(super) fn prepare_images(
         manifest.push((digest, mime.to_owned(), number(bytes.len())?));
     }
     cancellation.check()?;
-    let bytes =
-        serde_json::to_vec(&manifest).map_err(|error| Failure::Operation(error.to_string()))?;
+    let bytes = serde_json::to_vec(&manifest)?;
     let revision = format!("{:x}", Sha256::digest(&bytes));
     let id = format!(
         "document-{:x}",
@@ -302,10 +291,7 @@ pub(super) fn prepare(
         parser::Format::Text | parser::Format::Epub => REFLOWABLE_BYTES,
     };
     let metadata = fs::metadata(&path).map_err(io_error)?;
-    if !metadata.is_file()
-        || metadata.len()
-            > u64::try_from(limit).map_err(|error| Failure::Operation(error.to_string()))?
-    {
+    if !metadata.is_file() || metadata.len() > u64::try_from(limit)? {
         return Err(too_large(limit));
     }
     let mut file = fs::File::open(&path).map_err(io_error)?;
