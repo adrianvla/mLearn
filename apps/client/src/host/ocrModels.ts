@@ -16,7 +16,7 @@ const archiveBytes = (value: unknown): value is number =>
  * resources and owns installation/leases. No executable paths reach callers.
  */
 export function createOcrModelsHost(invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>) {
-    const malformed = () => new RuntimeError('protocol', 'Malformed native OCR model response.');
+    const malformed = () => new RuntimeError('bug', 'Malformed native OCR model response.');
     function status(value: unknown): PackageInstallStatus | null {
         if (!object(value) || value.type !== 'package_install_status'
             || value.status !== null && !isPackageInstallStatus(value.status, 4 * 1024 ** 3)) throw malformed();

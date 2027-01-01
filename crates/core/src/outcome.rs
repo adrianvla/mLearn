@@ -39,9 +39,7 @@ pub enum OutcomeMember {
     Scope {
         id: String,
     },
-    Unsupplied {
-        reason: String,
-    },
+    Unsupplied,
 }
 
 record!(OutcomeGroup {
@@ -113,9 +111,7 @@ record!(OutcomeDefinition {
     attribution: String,
     groups: Vec<OutcomeGroup>,
     requirements: Vec<OutcomeRequirement>,
-    assessments: Vec<AssessmentBlueprint>,
-    /// The package's own statement of what its definition cannot establish.
-    limitations: String
+    assessments: Vec<AssessmentBlueprint>
 });
 
 impl OutcomeDefinition {
@@ -126,7 +122,6 @@ impl OutcomeDefinition {
         if !qualified(&self.id)
             || !text(&self.label, 256)
             || !text(&self.attribution, 2048)
-            || !text(&self.limitations, 2048)
             || self.groups.is_empty()
             || self.groups.len() > 64
             || self.requirements.len() > 64
@@ -140,7 +135,7 @@ impl OutcomeDefinition {
             let member = match &group.member {
                 OutcomeMember::Level { scale_id, level } => qualified(scale_id) && text(level, 128),
                 OutcomeMember::Scope { id } => qualified(id),
-                OutcomeMember::Unsupplied { reason } => text(reason, 512),
+                OutcomeMember::Unsupplied => true,
             };
             if !qualified(&group.id) || !text(&group.label, 256) || !member || !groups.insert(&group.id) {
                 return invalid("group");
@@ -220,7 +215,7 @@ mod tests {
             attribution: "Source".into(),
             groups: vec![
                 OutcomeGroup { id: "p:a".into(), label: "A".into(), member: OutcomeMember::Level { scale_id: "p:scale".into(), level: "1".into() } },
-                OutcomeGroup { id: "p:b".into(), label: "B".into(), member: OutcomeMember::Unsupplied { reason: "No items".into() } },
+                OutcomeGroup { id: "p:b".into(), label: "B".into(), member: OutcomeMember::Unsupplied },
             ],
             requirements: vec![OutcomeRequirement { id: "p:r".into(), label: "R".into(), groups: vec!["p:a".into()], ability: "p:read".into() }],
             assessments: vec![AssessmentBlueprint {
@@ -230,7 +225,6 @@ mod tests {
                 attribution: "Derived".into(),
                 sections: vec![AssessmentSection { id: "p:s".into(), label: "S".into(), group: "p:a".into(), ability: "p:read".into(), items: 10, minimum_correct: None }],
             }],
-            limitations: "Not official".into(),
         }
     }
 

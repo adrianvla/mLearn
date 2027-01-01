@@ -22,7 +22,7 @@ export function limitRow(limit: EvidenceLimit): { readonly label: Said; readonly
     case 'no_pass_mark': return { label: limit.section, value: text('assessment.noPassMark') };
     case 'late_not_scored': return { label: text('assessment.late'), value: text('plan.answersNotScored', { count: limit.count }) };
     case 'unanswered': return { label: text('assessment.unanswered'), value: text('plan.itemsNotScored', { count: limit.count }) };
-    case 'package': return { label: text('plan.packageNote'), value: limit.text };
+    case 'practice_only': return { label: text('plan.practice'), value: text('plan.practiceOnly') };
   }
 }
 

@@ -88,6 +88,15 @@ impl Brain {
         let mut found: Vec<Encounter> = groups
             .into_values()
             .filter_map(|group| self.together(probes, &group, &wanted, moment, now))
+            .filter(|encounter| !self.is_echo(probes, encounter, now))
+            // Nobody is interrupted for something they have just seen.
+            .filter(|encounter| {
+                let mut asked = encounter
+                    .ask
+                    .iter()
+                    .flat_map(|&at| &probes[at].ask.scaffolds);
+                !moment.interrupts() || !asked.any(|shown| is_before(&shown.kind))
+            })
             .filter(|encounter| !moment.interrupts() || encounter.gain() > 0.0)
             .collect();
         found.sort_by(|a, b| {
@@ -100,9 +109,31 @@ impl Brain {
             .iter()
             .take_while(|one| one.rate() >= best - SAME)
             .count();
+        // Of questions that bring the same, what was not just seen says more.
+        let is_seen = |one: &Encounter| one.ask.iter().any(|&at| was_seen(&probes[at]));
+        found[..even].sort_by_key(is_seen);
+        let unseen = found[..even].iter().filter(|one| !is_seen(one)).count();
+        let even = if unseen > 0 { unseen } else { even };
         let turn = usize::try_from(mixed(seed) % (even.max(1) as u64)).unwrap_or(0);
         let taken = found.get(turn);
         self.choice(probes, goals, &found, taken, even, now)
+    }
+
+    /// Whether nothing came between this and its own answer, which the learner still has before them.
+    /// Another question does, however quickly it was answered, and so does the time that one takes.
+    fn is_echo(&self, probes: &[Probe], encounter: &Encounter, now: i64) -> bool {
+        let (at, latest) = &self.state.latest;
+        let is_recent = |at: i64, probe: &Probe| days(at, now) * 24.0 * 60.0 < probe.minutes;
+        encounter.ask.iter().map(|&at| &probes[at]).any(|probe| {
+            let links = uses(&probe.ask.need).into_iter();
+            let mut links = links.filter_map(|link| self.index.find(link));
+            if *at > now {
+                // A device whose clock runs ahead has the last word, so what came between is not known.
+                let last = |link| self.state.record(link).map(|own| own.last);
+                return links.any(|link| last(link).is_some_and(|last| is_recent(last, probe)));
+            }
+            is_recent(*at, probe) && links.any(|link| latest.contains(&link))
+        })
     }
 
     fn choice(
@@ -170,7 +201,12 @@ impl Brain {
             .collect();
         let total = |saved: &Saved| saved.values().map(|worth| worth.saves).sum::<f64>();
         let rate = |(at, saved): &(usize, Saved)| total(saved) / probes[*at].minutes.max(1e-9);
-        each.sort_by(|a, b| rate(b).total_cmp(&rate(a)).then(a.0.cmp(&b.0)));
+        each.sort_by(|a, b| {
+            rate(b)
+                .total_cmp(&rate(a))
+                .then_with(|| was_seen(&probes[a.0]).cmp(&was_seen(&probes[b.0])))
+                .then(a.0.cmp(&b.0))
+        });
         let mut ask: Vec<usize> = Vec::new();
         let mut saved = Saved::new();
         let mut minutes = 0.0;
@@ -228,8 +264,7 @@ impl Brain {
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         // That it was just shown is no help on the screen. What it means is weighed with the rest.
         let mut ask = probe.ask.clone();
-        ask.scaffolds
-            .retain(|one| one.kind != ScaffoldKind::SolutionBefore);
+        ask.scaffolds.retain(|one| !is_before(&one.kind));
         let tree = self.index.tree(&ask);
         let unheard = self.index.unheard(&probe.ask);
         let name = |link: LinkId| self.index.name(link, &unheard);
@@ -283,6 +318,22 @@ impl Brain {
 
 /// The minutes saved for each link.
 type Saved = BTreeMap<LinkEnd, Worth>;
+
+/// Shown before the question and not with it.
+fn is_before(kind: &ScaffoldKind) -> bool {
+    matches!(kind, ScaffoldKind::SolutionBefore | ScaffoldKind::Inspector)
+}
+
+/// Whether something that is asked here was in front of the learner a moment ago.
+fn was_seen(probe: &Probe) -> bool {
+    let links = uses(&probe.ask.need);
+    let mut before = probe
+        .ask
+        .scaffolds
+        .iter()
+        .filter(|one| is_before(&one.kind));
+    before.any(|one| links.iter().any(|link| one.gives.contains_key(*link)))
+}
 
 fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()

@@ -31,10 +31,10 @@ test('related items keep what the package tells, and a wrong page is refused', a
     { ...page, next: 7 },
   ]) {
     packet = invalid;
-    await assert.rejects(client.related(query), { code: 'protocol' }, JSON.stringify(invalid).slice(0, 200));
+    await assert.rejects(client.related(query), { failure: { kind: 'bug', number: null } }, JSON.stringify(invalid).slice(0, 200));
   }
   packet = page;
-  await assert.rejects(client.related({ ...query, after: page.next }), { code: 'protocol' }, 'a page that does not move on');
+  await assert.rejects(client.related({ ...query, after: page.next }), { failure: { kind: 'bug', number: null } }, 'a page that does not move on');
 });
 
 test('a held read answers the question that was asked, and stopping it gives nothing back', { timeout: 5000 }, async () => {
@@ -48,7 +48,7 @@ test('a held read answers the question that was asked, and stopping it gives not
   const pending = client.related(asked);
   asked.met.packageId = 'changed';
   const stop = new AbortController();
-  const stopped = assert.rejects(client.related(query, stop.signal), { code: 'cancelled' });
+  const stopped = assert.rejects(client.related(query, stop.signal), { failure: { kind: 'cancelled' } });
   stop.abort();
   release();
   await stopped;

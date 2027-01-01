@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { MaterialPracticePreview, Material } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -51,13 +51,13 @@ export function OwnQuestionsSetup({ client, materialId, disabled, onStart, onEdi
     try {
       const current = await client.material(materialId);
       if (owner.current !== scope) return;
-      if (!current) throw new RuntimeError('invalid_material', 'Saved Material is unavailable.');
+      if (!current) throw new RuntimeError('declined', 'Saved Material is unavailable.');
       setMaterial(current);
       const value = await client.materialPracticePreview(current.id, current.revision, controller.signal);
       if (owner.current === scope) setPreview(value);
     } catch (cause) {
       if (owner.current !== scope) return;
-      if (controller.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled')
+      if (controller.signal.aborted && failedAs(cause, 'cancelled'))
         setCancelled(true);
       else setError(failure(cause, text('ownQuestions.lost')));
     } finally {

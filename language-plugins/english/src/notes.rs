@@ -208,7 +208,8 @@ pub(super) fn senses(
 ) -> Result<(Vec<Dot>, bool), String> {
     // Where nothing can fit, only a word with a single meaning needs one to be read.
     let most = if is_comparable(meaning) { most } else { 1 };
-    let (all, is_more) = links::meanings(item, &[], &[], most, lookup)?;
+    let all = links::meanings(item, &[], &[], most, lookup);
+    let (all, is_more) = all.map_err(|error| error.to_string())?;
     let form = item.as_str().split_once(':').map_or("", |(_, form)| form);
     let form = &form.replace('_', " ");
     let note = pieces(meaning, &IDLE);

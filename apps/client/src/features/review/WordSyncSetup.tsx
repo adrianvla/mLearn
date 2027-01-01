@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { CollectionFilter, Description, PluginSummary, ReviewMode } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import type { CollectionFilter, Description, PackageSummary, ReviewMode } from '@mlearn/contracts';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, SettingRow, Stack } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -24,7 +24,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
   readonly onStart: (mode: WordSyncMode) => Promise<void>;
   readonly onOpenKnowledge: (packageId: string) => void;
 }) {
-  const [packages, setPackages] = useState<PluginSummary[]>([]);
+  const [packages, setPackages] = useState<PackageSummary[]>([]);
   const [packageId, setPackageId] = useState(initialPackageId);
   const [description, setDescription] = useState<Description | null>(null);
   const [ability, setAbility] = useState('');
@@ -50,7 +50,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
     void (async () => {
       const snapshot = await client.snapshot();
       if (owner.current !== scope) return;
-      const available = snapshot.installedPlugins.filter(item => item.capabilities.includes('ask'));
+      const available = snapshot.installedPackages.filter(item => item.capabilities.includes('ask'));
       setPackages(available);
       if (!packageId) { setPackageId(openingLanguage(snapshot, available)); return; }
       const language = await client.describeLanguage(packageId);
@@ -87,7 +87,7 @@ export function WordSyncSetup({ client, initialPackageId, disabled, saving = fal
       await onStart({ kind: 'word_sync', query, items });
     } catch (cause) {
       if (owner.current !== scope) return;
-      if (controller.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled')
+      if (controller.signal.aborted && failedAs(cause, 'cancelled'))
         setNotice('cancelled');
       else {
         // Selection reads the prepared Knowledge catalog; retrying cannot help until it is prepared.

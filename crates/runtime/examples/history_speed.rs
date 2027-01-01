@@ -3,7 +3,7 @@
 pub mod review;
 use mlearn_core::{history::*, *};
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
 use mlearn_storage::{Clock, ProfileStore};
 use review::{mutation, response};
 use serde_json::{Value, json};
@@ -12,12 +12,12 @@ use std::{fs, path::Path, time::Instant};
 const ENGLISH: &str = "org.mlearn.english";
 const CARDS: usize = 1_024;
 
-fn english() -> BundledPlugin {
+fn english() -> BundledPackage {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let manifest = manifests.into_iter().find(|m| m.id == ENGLISH).unwrap();
-    BundledPlugin {
+    BundledPackage {
         code: read(&manifest.code.path),
         assets: manifest
             .assets

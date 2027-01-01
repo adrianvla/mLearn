@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Candidate, DictionaryResult } from '@mlearn/contracts';
-import { RuntimeError } from '@mlearn/runtime-client';
+import { failedAs } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import type { CaptureCandidate } from './CaptureList';
@@ -16,7 +16,7 @@ const waits = [200, 400, 800, 1600, 2000];
 async function whenFree<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {
   for (const wait of waits) {
     try { return await read(); } catch (cause) {
-      if (!(cause instanceof RuntimeError && cause.code === 'busy')) throw cause;
+      if (!(failedAs(cause, 'busy'))) throw cause;
       await new Promise<void>(resolve => {
         const timer = setTimeout(resolve, wait);
         signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });

@@ -1,6 +1,6 @@
 use crate::{
     AnalysisBatch, CuePosition, DictionaryBatch, DictionaryResult, PackageInstallStatus,
-    PluginSummary, Snapshot, SourceRecord, SourceWindow, TranscriptPage,
+    PackageSummary, Snapshot, SourceRecord, SourceWindow, TranscriptPage,
 };
 use crate::{
     Material, MaterialCaptureResult, MaterialEligibility, MaterialPage, MaterialWriteResult,
@@ -208,7 +208,7 @@ pub enum Response {
         sources: Vec<SourceRecord>,
     },
     Packages {
-        plugins: Vec<PluginSummary>,
+        packages: Vec<PackageSummary>,
     },
     Source {
         window: SourceWindow,
@@ -298,7 +298,7 @@ pub enum Response {
         revision: u32,
     },
     Installed {
-        plugin: PluginSummary,
+        package: PackageSummary,
     },
     MediaTracks {
         #[serde(rename = "sourceId")]
@@ -306,8 +306,8 @@ pub enum Response {
         tracks: Vec<crate::MediaTrack>,
     },
     PackageRemoved {
-        #[serde(rename = "pluginId")]
-        plugin_id: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
     },
     PackageInstallStatus {
         status: Option<PackageInstallStatus>,
@@ -318,8 +318,6 @@ pub enum Response {
     },
     Error {
         failure: crate::Failure,
-        /// Until every place reads the kind.
-        code: String,
     },
 }
 

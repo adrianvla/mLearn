@@ -1,6 +1,6 @@
 //! Attacks on backup, restore and import by reviewers who wrote none of it.
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{catalog::Manifest, BundledPackage, Runtime, RuntimeExecutor};
 use mlearn_storage::anki_collection::{write_anki_collection, AnkiDeckExport, AnkiNote};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -355,12 +355,12 @@ fn r08_one_recording_over_the_size_limit_does_not_cost_the_deck() {
 }
 
 const ENGLISH: &str = "org.mlearn.english";
-fn english() -> BundledPlugin {
+fn english() -> BundledPackage {
     let cdn = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&fs::read(cdn.join("bundle.json")).unwrap()).unwrap();
     let manifest = manifests.into_iter().find(|m| m.id == ENGLISH).unwrap();
-    BundledPlugin {
+    BundledPackage {
         code: fs::read(cdn.join(&manifest.code.path)).unwrap(),
         assets: manifest
             .assets
@@ -508,12 +508,14 @@ fn b01_a_restore_in_the_middle_of_an_import_loses_nothing_of_either_profile() {
     archive(&deck, "deck", 400);
     let (started, wait) = std::sync::mpsc::channel();
     let restored = std::thread::scope(|scope| {
-        let importing = scope.spawn(|| {
-            app.import(&deck, |_| {
+        let (app, deck) = (&app, &deck);
+        // The sender goes with the import: one that ends before its first step fails here, and nobody waits.
+        let importing = scope.spawn(move || {
+            app.import(deck, |_| {
                 started.send(()).ok();
             })
         });
-        wait.recv().unwrap();
+        wait.recv().expect("the import ended before its first step");
         let before = app.items();
         let reply = app.restore(Some(&file));
         let at_once = app.items();

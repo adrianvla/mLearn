@@ -43,10 +43,10 @@ function levelScale(v: unknown): boolean {
   &&string(v.label)&&v.label.length>0&&v.label.length<=128
   &&string(v.attribution)&&v.attribution.length>0&&v.attribution.length<=2048;
 }
-function plugin(v: unknown): boolean { return object(v) && string(v.id) && string(v.version) && list(v.capabilities,64,string); }
+function packageSummary(v: unknown): boolean { return object(v) && string(v.id) && string(v.version) && list(v.capabilities,64,string); }
 export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v is PackageInstallStatus {
  const bytes = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximumBytes;
- if(!object(v)||!object(v.command)||!string(v.command.commandId)||v.command.commandId.length<1||v.command.commandId.length>128||!string(v.command.pluginId)||v.command.pluginId.length<1||v.command.pluginId.length>128)return false;
+ if(!object(v)||!object(v.command)||!string(v.command.commandId)||v.command.commandId.length<1||v.command.commandId.length>128||!string(v.command.packageId)||v.command.packageId.length<1||v.command.packageId.length>128)return false;
  if(!bytes(v.downloadedBytes)||!optionalString(v.message)||(typeof v.message==='string'&&v.message.length>2048))return false;
  if(v.totalBytes===null){if(v.downloadedBytes!==0)return false;}
  else if(!bytes(v.totalBytes)||v.downloadedBytes>v.totalBytes)return false;
@@ -116,10 +116,10 @@ export function isWatchResponse(v: unknown): v is Response {
  if(!object(v))return false;
  switch(v.type){
  case 'sources':return list(v.sources,20,source);
- case 'packages':return list(v.plugins,64,plugin);
- case 'installed':return plugin(v.plugin);
+ case 'packages':return list(v.packages,64,packageSummary);
+ case 'installed':return packageSummary(v.package);
  case 'met':return true;
- case 'package_removed':return typeof v.pluginId==='string';
+ case 'package_removed':return typeof v.packageId==='string';
  case 'package_install_status':return v.status===null||isPackageInstallStatus(v.status);
  case 'media_tracks':return string(v.sourceId)&&list(v.tracks,64,mediaTrack);
  case 'source':return object(v.window) && source(v.window.source) && integer(v.window.totalCues) && list(v.window.cues,16,cue);

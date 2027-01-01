@@ -234,14 +234,14 @@ fn unknown_party_unconfigured_relay_and_leave_are_explicit() {
     relay.prepare(RelayMessage::Error { code: "party_not_found".into() });
     let owner = owner(&relay);
     let missing = owner.execute(WatchTogetherCommand::Join { invite_code: "NOPE1".into() }, &library("video-abc"));
-    assert!(matches!(missing, Err(Failure::Protocol("party_not_found", _))));
+    assert!(matches!(missing, Err(Failure::Told(_))));
     assert_eq!(session(owner.execute(WatchTogetherCommand::State, &library("video-abc"))), None);
     let invalid = owner.execute(WatchTogetherCommand::Join { invite_code: "a!".into() }, &library("video-abc"));
-    assert!(matches!(invalid, Err(Failure::Protocol("invalid_request", _))));
+    assert!(matches!(invalid, Err(Failure::Declined(_))));
 
     let unconfigured = WatchTogetherOwner::new(None, vec![], &Changes::default());
     let refused = unconfigured.execute(WatchTogetherCommand::Join { invite_code: "HARB0UR".into() }, &library("video-abc"));
-    assert!(matches!(refused, Err(Failure::Protocol("watch_together_unavailable", _))));
+    assert!(matches!(refused, Err(Failure::Told(_))));
 
     let (sent, _deliver) = relay.prepare(joined(None));
     session(owner.execute(WatchTogetherCommand::Join { invite_code: "HARB0UR".into() }, &library("video-abc")));
@@ -251,5 +251,5 @@ fn unknown_party_unconfigured_relay_and_leave_are_explicit() {
         WatchTogetherCommand::Publish { playing: true, position_ms: 0, playback_rate: 1.0 },
         &library("video-abc"),
     );
-    assert!(matches!(outside, Err(Failure::Protocol("not_in_session", _))));
+    assert!(matches!(outside, Err(Failure::Told(_))));
 }

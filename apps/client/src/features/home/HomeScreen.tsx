@@ -48,7 +48,7 @@ export function HomeScreen() {
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const viewPreferences = useViewPreferences();
-  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPlugins);
+  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPackages);
   const selected = learning?.id ?? '';
   const [error, setError] = useState<Failure | null>(null);
   const [conversation, setConversation] = useState<Awaited<ReturnType<RuntimeClient['latestConversation']>>>(null);
@@ -119,7 +119,7 @@ export function HomeScreen() {
   }
   function videoRow(source: SourceRecord) {
     const seconds = Math.floor(source.positionMs / 1000);
-    const language = languages.find(plugin => plugin.id === source.packageId);
+    const language = languages.find(item => item.id === source.packageId);
     return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="video" disabled={busy}
       detail={text('source.videoFacts', { at: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
         language: language?.displayName ?? text('language.packageUnavailable') })}
@@ -134,7 +134,7 @@ export function HomeScreen() {
   const languageReason = snapshot && !selected ? <Text variant="caption" muted>{languages.length ? text('language.needed') : text('language.packageNeeded')}</Text> : null;
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label={text('language.ofSource')} testID="source-language-select" value={selected}
-      options={languages.map(plugin => ({ ...languageOption(plugin), testID: `language-${plugin.id}` }))}
+      options={languages.map(item => ({ ...languageOption(item), testID: `language-${item.id}` }))}
       onValueChange={choose} disabled={busy} placeholder={text('language.ofSource')} /></View> : null}
     <Button key="packages" label={text('language.getPackages')} icon="package" iconOnly={!needsPackages} size={needsPackages && columns > 1 ? 'default' : 'compact'} variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />

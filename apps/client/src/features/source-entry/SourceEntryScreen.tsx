@@ -45,17 +45,17 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     setError(null);
     host.client.snapshot().then(value => {
       if (!active) return;
-      const available = value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
+      const available = value.installedPackages.filter(item => item.capabilities.includes('read'));
       setSnapshot(value);
-      setSelected(current => available.find(plugin => plugin.id === current)?.id
+      setSelected(current => available.find(item => item.id === current)?.id
         ?? (preferredPackage ? '' : available[0]?.id ?? ''));
     }).catch((cause: unknown) => {
       if (active) setError(failure(cause, text('source.languagesLost')));
     }).finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, [host, preferredPackage, reload]));
-  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')) ?? [];
-  const chooseLanguage = !preferredPackage || !languages.some(plugin => plugin.id === preferredPackage);
+  const languages = snapshot?.installedPackages.filter(item => item.capabilities.includes('read')) ?? [];
+  const chooseLanguage = !preferredPackage || !languages.some(item => item.id === preferredPackage);
   const disabled = !host.available || !snapshot || pending || !selected || sourceImport.busy;
   const cancelLabel = sourceImport.opening === 'images' || sourceImport.opening === 'folder'
     ? text('source.cancelImages') : sourceImport.opening === 'document' ? text('source.cancelDocument') : text('source.cancelOpening');
@@ -76,7 +76,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
         {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
         {pending && host.available ? <Text accessibilityLiveRegion="polite" muted>{text('source.loadingLanguages')}</Text> : null}
         {chooseLanguage && languages.length ? <Select label={text('language.ofSource')} value={selected}
-          options={languages.map(plugin => languageOption(plugin))}
+          options={languages.map(item => languageOption(item))}
           onValueChange={setSelected} disabled={pending || sourceImport.busy} /> : null}
         {!pending && snapshot && preferredPackage && !selected && languages.length
           ? <Text accessibilityRole="alert">{text('source.languageGone')}</Text> : null}

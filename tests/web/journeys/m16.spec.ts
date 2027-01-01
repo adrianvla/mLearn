@@ -203,7 +203,7 @@ test('M16 a change of a note type that is not saved says so where it was made, a
     await page.route(`${nativeCore.url}/invoke`, async route => {
       const text = route.request().postDataJSON()?.args?.request;
       if (failing && typeof text === 'string' && JSON.parse(text).command?.action === failing)
-        await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } }) } });
+        await route.fulfill({ json: { value: JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } }) } });
       else await route.fallback();
     });
     await page.goto('/settings?section=import');
@@ -260,7 +260,7 @@ test('M16 a chosen file follows languages that arrive late @settings @m16', asyn
       const body = route.request().postDataJSON();
       const request = typeof body?.args?.request === 'string' ? JSON.parse(body.args.request) : body?.args?.request;
       if (request?.type === 'snapshot' && !answers)
-        await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } } } });
+        await route.fulfill({ status: 500, json: { error: { type: 'error', failure: { kind: 'bug', number: 7 } } } });
       else await route.fallback();
     });
     await page.goto('/settings?section=import');

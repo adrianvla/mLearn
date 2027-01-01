@@ -11,7 +11,7 @@ use crate::{
     exchange_export::Written,
     exchange_source::{Issues, Source, StagedItem, io, rejected, source_id},
     exchange_write::{import_items, now_ms, record},
-    execution::Failure,
+    execution::{Failure, declined},
     guest_gate::GuestGate,
     imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock},
     imported::questions,
@@ -76,15 +76,6 @@ fn held<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, Failure> {
         .map_err(|_| Failure::Operation("Exchange lock poisoned".into()))
 }
 
-fn storage(error: mlearn_storage::StorageError) -> Failure {
-    match error {
-        mlearn_storage::StorageError::Invalid(found) => {
-            Failure::Protocol("invalid_exchange", found)
-        }
-        error => error.into(),
-    }
-}
-
 /// What is said about a source before anything in it was counted.
 fn empty_preview(source: &str, format: ExchangeFormat, title: String) -> ExchangePreview {
     ExchangePreview {
@@ -120,7 +111,7 @@ fn readers(runtime: &Arc<Mutex<Runtime>>, gate: &Arc<GuestGate>) -> Result<Reade
 }
 
 fn unknown() -> Failure {
-    Failure::Protocol("invalid_exchange", "There is no such set of rows".into())
+    Failure::Declined("There is no such set of rows".into())
 }
 
 fn keys(kind: &str, groups: &[String]) -> Result<Vec<LayoutKey>, Failure> {
@@ -355,7 +346,7 @@ impl ExchangeOwner {
                 origins: lock(runtime)?
                     .store
                     .material_origins(&material_id)
-                    .map_err(storage)?
+                    .map_err(declined)?
                     .into_iter()
                     .map(|origin| MaterialOrigin {
                         kept: kept(&origin.unmapped),
@@ -364,13 +355,13 @@ impl ExchangeOwner {
                     .collect(),
             },
             ExchangeCommand::ReadAnki => ExchangeResult::AnkiSettings {
-                settings: lock(runtime)?.store.anki_settings().map_err(storage)?,
+                settings: lock(runtime)?.store.anki_settings().map_err(declined)?,
             },
             command @ ExchangeCommand::SaveAnki { .. } => ExchangeResult::AnkiSettings {
                 settings: lock(runtime)?
                     .store
                     .save_anki_settings(&command)
-                    .map_err(storage)?,
+                    .map_err(declined)?,
             },
             ExchangeCommand::CheckAnki => ExchangeResult::AnkiStatus {
                 status: check(runtime)?,
@@ -767,7 +758,7 @@ fn groups(
         Ok(ExchangeGroup {
             package_id,
             items: origins.len() as u32,
-            imported: guard.store.exchange_imported(&origins).map_err(storage)?,
+            imported: guard.store.exchange_imported(&origins).map_err(declined)?,
         })
     });
     groups.collect()
@@ -777,7 +768,7 @@ fn check(runtime: &Arc<Mutex<Runtime>>) -> Result<AnkiStatus, Failure> {
     let linked = lock(runtime)?
         .store
         .linked_count(&anki_storage().provider_id)
-        .map_err(storage)?;
+        .map_err(declined)?;
     let peer = match peer(runtime).and_then(|(peer, _)| peer.status()) {
         Ok(peer) => peer,
         Err(PeerError::NotConfigured) => AnkiPeer::NotConfigured,
@@ -851,7 +842,7 @@ fn send(
             after.as_ref().map(|id| id.0.as_str()),
             EXCHANGE_CHUNK,
         )
-        .map_err(storage)?;
+        .map_err(declined)?;
     let mut issues = Issues::default();
     let mut sent = 0;
     for material in &page {
@@ -880,7 +871,7 @@ fn send(
                 lock(runtime)?
                     .store
                     .record_membership(&material.id, &anki_storage(), &note.to_string())
-                    .map_err(storage)?;
+                    .map_err(declined)?;
                 sent += 1;
             }
             Err(PeerError::Rejected) => {

@@ -2,7 +2,7 @@
 use crate::{
     Installed, Runtime,
     exchange_write::now_ms,
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
     guest_gate::GuestGate,
     learner::Learner,
@@ -62,13 +62,6 @@ pub(super) enum ReviewReady {
     Typed(Option<MixUpQuestion>),
 }
 
-pub(super) fn storage_failure(error: StorageError) -> Failure {
-    match error {
-        StorageError::Invalid(_) => Failure::Protocol("invalid_review", error.to_string()),
-        error => error.into(),
-    }
-}
-
 pub(crate) fn now() -> Result<i64, Failure> {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -84,11 +77,7 @@ impl Runtime {
         cancellation: Cancellation,
     ) -> Result<Prepared, Failure> {
         // A committed retry does not depend on today's package, choice or revision.
-        if let Some(commit) = self
-            .store
-            .review_receipt(&command)
-            .map_err(storage_failure)?
-        {
+        if let Some(commit) = self.store.review_receipt(&command).map_err(declined)? {
             return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
         }
         let now = now()?;
@@ -105,8 +94,7 @@ impl Runtime {
                     language.clone_from(package_id);
                 }
                 ReviewMode::Finite { .. } => {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Finite Review requires one to 128 encounters".into(),
                     ));
                 }
@@ -135,12 +123,12 @@ impl Runtime {
                 } => {
                     self.store
                         .review_collection_first(selection_id, abilities)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                 }
                 ReviewMode::WordSync { query, items } => {
                     self.store
                         .validate_word_sync(query, items)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                     self.validate_item_practice(items, &[])?;
                 }
                 ReviewMode::Assessment { query, sections } => {
@@ -151,19 +139,16 @@ impl Runtime {
                 let session = self
                     .store
                     .review_session(&mutation.session_id)
-                    .map_err(storage_failure)?;
+                    .map_err(declined)?;
                 if session.revision != mutation.expected_revision {
-                    return Err(storage_failure(StorageError::Conflict));
+                    return Err(declined(StorageError::Conflict));
                 }
                 if session
                     .encounter
                     .as_ref()
                     .is_some_and(|shown| shown.correction)
                 {
-                    let commit = self
-                        .store
-                        .review_next(mutation, now)
-                        .map_err(storage_failure)?;
+                    let commit = self.store.review_next(mutation, now).map_err(declined)?;
                     return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                 }
                 if session.encounter.is_some()
@@ -172,8 +157,7 @@ impl Runtime {
                         ReviewSessionState::Active | ReviewSessionState::Unavailable
                     )
                 {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Finish the active encounter and resume Review before advancing".into(),
                     ));
                 }
@@ -184,12 +168,9 @@ impl Runtime {
                         if self
                             .store
                             .review_collection_pending(&session.id)
-                            .map_err(storage_failure)?
+                            .map_err(declined)?
                         {
-                            let commit = self
-                                .store
-                                .review_next(mutation, now)
-                                .map_err(storage_failure)?;
+                            let commit = self.store.review_next(mutation, now).map_err(declined)?;
                             self.cancel_review_validation(&commit.session.id);
                             return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                         }
@@ -199,10 +180,7 @@ impl Runtime {
                     | ReviewMode::WordSync { .. }
                     | ReviewMode::Assessment { .. }
                     | ReviewMode::MaterialPractice { .. } => {
-                        let commit = self
-                            .store
-                            .review_next(mutation, now)
-                            .map_err(storage_failure)?;
+                        let commit = self.store.review_next(mutation, now).map_err(declined)?;
                         self.cancel_review_validation(&commit.session.id);
                         return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                     }
@@ -229,10 +207,7 @@ impl Runtime {
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
             | ReviewCommand::Resume { .. } => {
-                let commit = self
-                    .store
-                    .review_apply(&command, now)
-                    .map_err(storage_failure)?;
+                let commit = self.store.review_apply(&command, now).map_err(declined)?;
                 self.cancel_review_validation(&commit.session.id);
                 return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
             }
@@ -255,9 +230,9 @@ impl Runtime {
         response: &mlearn_core::ReviewResponse,
     ) -> Result<Option<typed::Missed>, Failure> {
         let session = self.store.review_session(&mutation.session_id);
-        let session = session.map_err(storage_failure)?;
+        let session = session.map_err(declined)?;
         let link = self.store.review_missed_again(&session, response);
-        let link = link.map_err(storage_failure)?;
+        let link = link.map_err(declined)?;
         let missed = link.zip(session.encounter);
         Ok(missed.map(|(link, encounter)| typed::Missed {
             package_id: encounter.package_id,
@@ -280,11 +255,7 @@ impl Runtime {
         work: &ReviewWork,
         ready: &ReviewReady,
     ) -> Result<Response, Failure> {
-        if let Some(commit) = self
-            .store
-            .review_receipt(&work.command)
-            .map_err(storage_failure)?
-        {
+        if let Some(commit) = self.store.review_receipt(&work.command).map_err(declined)? {
             return Ok(Response::Review { commit });
         }
         if let ReviewCommand::Start { start } = &work.command {
@@ -312,12 +283,12 @@ impl Runtime {
                 } => {
                     self.store
                         .review_collection_first(selection_id, abilities)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                 }
                 ReviewMode::WordSync { query, items } => {
                     self.store
                         .validate_word_sync(query, items)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                     self.validate_item_practice(items, &[])?;
                 }
                 ReviewMode::Assessment { query, sections } => {
@@ -341,7 +312,7 @@ impl Runtime {
                 .ok_or_else(|| Failure::Operation("Missing admitted Review package".into()))?;
             let changed = match admission.subject.material() {
                 Some((material_id, material_revision)) => {
-                    let current = self.store.material(material_id).map_err(storage_failure)?;
+                    let current = self.store.material(material_id).map_err(declined)?;
                     current.revision != material_revision || current.excluded
                 }
                 None => false,
@@ -350,10 +321,7 @@ impl Runtime {
                 || package.revision()? != admission.package_revision
                 || changed
             {
-                return Err(Failure::Protocol(
-                    "conflict",
-                    "Review content changed while preparing; retry the action".into(),
-                ));
+                return Err(Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE));
             }
         }
         let commit = match (ready, &work.command) {
@@ -378,7 +346,7 @@ impl Runtime {
                 .review_collection_next(mutation, admissions, now()?),
             _ => return Err(Failure::Operation("Invalid Review admission action".into())),
         }
-        .map_err(storage_failure)?;
+        .map_err(declined)?;
         Ok(Response::Review { commit })
     }
 }
@@ -425,7 +393,7 @@ impl ReviewWork {
 
     /// The fixed work of a mode the learner filled. Nothing: Review chooses.
     fn queue(&self) -> Result<Option<Vec<ReviewAdmission>>, Failure> {
-        let store = ProfileStore::open(&self.profile).map_err(storage_failure)?;
+        let store = ProfileStore::open(&self.profile).map_err(declined)?;
         if let ReviewCommand::Start { start } = &self.command {
             match &start.mode {
                 ReviewMode::Practice { items } => {
@@ -463,7 +431,7 @@ impl ReviewWork {
                 } => {
                     let item = store
                         .review_collection_first(selection_id, abilities)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                     return self
                         .run_item_practice(
                             &store,
@@ -474,9 +442,7 @@ impl ReviewWork {
                         .map(Some);
                 }
                 ReviewMode::WordSync { query, items } => {
-                    store
-                        .validate_word_sync(query, items)
-                        .map_err(storage_failure)?;
+                    store.validate_word_sync(query, items).map_err(declined)?;
                     let mut questions = self.run_item_practice(&store, items, &[], &[])?;
                     // It measures what the learner knows, so nothing is asked again after its
                     // answer was shown.
@@ -492,7 +458,7 @@ impl ReviewWork {
                 ReviewMode::Assessment { query, sections } => {
                     store
                         .validate_assessment(query, sections)
-                        .map_err(storage_failure)?;
+                        .map_err(declined)?;
                     let choices: Vec<_> = sections
                         .iter()
                         .flat_map(|draw| draw.choices.iter().cloned())
@@ -513,13 +479,13 @@ impl ReviewWork {
             return Ok(None);
         };
         let session = &mutation.session_id;
-        let mode = store.review_session(session).map_err(storage_failure)?.mode;
+        let mode = store.review_session(session).map_err(declined)?.mode;
         if !matches!(mode, ReviewMode::CollectionPractice { .. }) {
             return Ok(None);
         }
         let item = store
             .review_collection_candidate(session)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         let source = [mlearn_core::history::ScaffoldKind::Source];
         let items = item.as_slice();
         if items.is_empty() {
@@ -544,7 +510,7 @@ impl Runtime {
                 material_id: material_id.clone(),
                 source: None,
             }])
-            .map_err(storage_failure)?
+            .map_err(declined)?
             .pop()
             .ok_or_else(|| Failure::Operation("Material is unavailable".into()))?;
         let package = self
@@ -627,7 +593,7 @@ mod tests {
             .into_iter()
             .find(|m| m.id == "org.mlearn.english")
             .unwrap();
-        let package = crate::BundledPlugin {
+        let package = crate::BundledPackage {
             code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
                 .assets
@@ -763,7 +729,7 @@ mod tests {
         // When the old guest result attempts to publish.
         let result = runtime.complete(&work, &mut output);
         // Then the stale question does not commit a session or consume retry identity.
-        assert!(matches!(result, Err(Failure::Protocol("conflict", _))));
+        assert!(matches!(result, Err(Failure::Told(_))));
         assert!(runtime.store.review_receipt(&command).unwrap().is_none());
     }
 

@@ -10,9 +10,7 @@ pub(super) fn parse_epub(
 ) -> Result<(), Error> {
     let archive = read_archive(bytes, limits, control)?;
     if archive.contains("META-INF/encryption.xml") {
-        return Err(Error::Unsupported(
-            "EPUB resource encryption or font obfuscation",
-        ));
+        return Err(Error::Locked);
     }
     if archive.text("mimetype")? != "application/epub+zip" {
         return Err(invalid("EPUB mimetype"));

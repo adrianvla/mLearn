@@ -17,10 +17,10 @@ export type ImageOcrTransport = {
 function decode(value: unknown): unknown {
     if (typeof value !== 'string') return value;
     if (new TextEncoder().encode(value).length > 524288)
-        throw new RuntimeError('protocol', 'Recognition response exceeds its message limit.');
+        throw new RuntimeError('bug', 'Recognition response exceeds its message limit.');
     try { return JSON.parse(value); }
     catch (cause) {
-        if (cause instanceof SyntaxError) throw new RuntimeError('protocol', 'Malformed recognition response.');
+        if (cause instanceof SyntaxError) throw new RuntimeError('bug', 'Malformed recognition response.');
         throw cause;
     }
 }
@@ -32,18 +32,18 @@ export function createImageOcrHost(transport: ImageOcrTransport): ImageOcrHost {
     return {
         async uri(sourceId, resourceId, crop = null) {
             if (crop !== null && !isOcrRect(crop))
-                throw new RuntimeError('invalid_request', 'Invalid source image crop.');
+                throw new RuntimeError('declined', 'Invalid source image crop.');
             const value = await transport.uri(sourceId, resourceId, crop);
             if (typeof value !== 'string' || value.length > 8 * 1024 * 1024
                 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))
-                throw new RuntimeError('protocol', 'Malformed or unbounded source image.');
+                throw new RuntimeError('bug', 'Malformed or unbounded source image.');
             return value;
         },
         async providers() {
             const value = decode(await transport.providers());
             if (!Array.isArray(value) || value.length > 32 || !value.every(isOcrProvider)
                 || new Set(value.map(provider => provider.id)).size !== value.length)
-                throw new RuntimeError('protocol', 'Malformed recognition provider capabilities.');
+                throw new RuntimeError('bug', 'Malformed recognition provider capabilities.');
             return value;
         },
         async recognize(request, signal) {
@@ -65,7 +65,7 @@ export function createImageOcrHost(transport: ImageOcrTransport): ImageOcrHost {
                 if (!isOcrResponse(value) || value.page.sourceId !== request.sourceId
                     || value.page.contentRevision !== request.contentRevision || value.page.resourceId !== request.resourceId
                     || value.page.provider.id !== request.providerId)
-                    throw new RuntimeError('protocol', 'Recognition completed for a different source or provider.');
+                    throw new RuntimeError('bug', 'Recognition completed for a different source or provider.');
                 return value.page;
             } catch (cause) {
                 if (signal?.aborted) throw cancelled();

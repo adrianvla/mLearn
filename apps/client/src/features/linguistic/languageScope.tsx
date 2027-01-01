@@ -38,7 +38,7 @@ function publish(next: Known) {
 /** The installed packages. What is asked for at the same time shares one answer. */
 function installedPackages(client: RuntimeClient) {
     if (lookingForInstalled) return lookingForInstalled;
-    const looking: Promise<ReadonlySet<string>> = client.snapshot().then(({ installedPlugins }) => new Set(installedPlugins.map(({ id }) => id)))
+    const looking: Promise<ReadonlySet<string>> = client.snapshot().then(({ installedPackages }) => new Set(installedPackages.map(({ id }) => id)))
         .finally(() => { if (lookingForInstalled === looking) lookingForInstalled = undefined; });
     lookingForInstalled = looking;
     return looking;

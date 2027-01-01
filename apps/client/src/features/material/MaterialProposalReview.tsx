@@ -6,7 +6,7 @@ import type {
   Material, MaterialContent, MaterialProposal, MaterialProposalDecision, MaterialProposalPage,
   MaterialProposalReceipt, MaterialProposalReview, MaterialSuggestion, SourceAnchor,
 } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Row } from '@mlearn/ui/layout';
@@ -120,7 +120,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
     } catch (cause) {
       if (mounted.current) {
         setRetry(command);
-        const conflicted = cause instanceof RuntimeError && cause.code === 'conflict';
+        const conflicted = failedAs(cause, 'changed');
         setConflict(conflicted);
         setError(failure(cause, conflicted ? text('proposal.changedElsewhere') : text('proposal.decisionNotSaved')));
       }

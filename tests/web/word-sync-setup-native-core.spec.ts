@@ -90,7 +90,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
   try {
     // Given the actual Home entry and package-owned setup, not a renderer task fixture.
     await client.availablePackages();
-    if (!(await client.snapshot()).installedPlugins.some(item => item.id === packageId))
+    if (!(await client.snapshot()).installedPackages.some(item => item.id === packageId))
       await client.installPackage(client.prepareInstall(packageId));
     const previousIds = new Set((await client.reviewSessions()).map(session => session.id));
     await attachRuntimeBrowserQa(page, backend.url);

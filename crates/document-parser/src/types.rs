@@ -63,6 +63,9 @@ pub enum Error {
     Xml(#[from] quick_xml::Error),
     #[error("PDF sandbox failed: {0}")]
     Sandbox(String),
+    /// It opens only with a password, or a copy protection keeps it closed.
+    #[error("the document is locked")]
+    Locked,
     #[error("document parsing cancelled")]
     Cancelled,
     #[error(transparent)]

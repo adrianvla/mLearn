@@ -4,7 +4,7 @@ mod anki_collections;
 
 use anki_collections::{all, expected, one, pack, serve, Collection};
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{catalog::Manifest, BundledPackage, Runtime, RuntimeExecutor};
 use mlearn_storage::{anki_source::read_anki_source, ProfileStore};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -44,14 +44,14 @@ fn artifact(path: &str) -> &'static [u8] {
     all.entry(path.to_owned()).or_insert_with(read)
 }
 
-fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPlugin> + 'a {
+fn bundled<'a>(packages: &'a [&str]) -> impl Iterator<Item = BundledPackage> + 'a {
     let manifests: Vec<Manifest> = serde_json::from_slice(artifact("bundle.json")).unwrap();
     let wanted = manifests
         .into_iter()
         .filter(|manifest| packages.contains(&manifest.id.as_str()));
     wanted.map(|manifest| {
         let assets = manifest.assets.iter();
-        BundledPlugin {
+        BundledPackage {
             code: artifact(&manifest.code.path).to_vec(),
             assets: assets
                 .map(|(key, asset)| (key.clone(), artifact(&asset.path).into()))
@@ -77,7 +77,7 @@ fn take_turn() {
     });
 }
 
-fn open_with(root: &Path, plugins: Vec<BundledPlugin>) -> RuntimeExecutor {
+fn open_with(root: &Path, plugins: Vec<BundledPackage>) -> RuntimeExecutor {
     take_turn();
     let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
     RuntimeExecutor::new(runtime.unwrap())
@@ -1673,7 +1673,7 @@ fn common_words_are_read_like_all_others() {
         (JAPANESE, "typed", json!({"text": "しょうかぬ"})),
         (JAPANESE, "typed", json!({"text": "こうしょうかいく"})),
     ] {
-        let request = json!({"type": "invoke_plugin", "pluginId": package, "capability": call, "input": input});
+        let request = json!({"type": "invoke_plugin", "packageId": package, "capability": call, "input": input});
         let found = reply(&runtime, &request);
         assert_eq!(found["type"], "plugin_result", "{package} {call}: {found}");
     }
@@ -1688,7 +1688,7 @@ fn words_of(profile: &Path, prefix: &str) -> usize {
 const STUB: &str = "example.stub";
 
 /// A package that reads nothing, refuses every sample with a "#" in it, and every match.
-fn stub(described: &Value) -> BundledPlugin {
+fn stub(described: &Value) -> BundledPackage {
     let writing = &described["writing"];
     let mut described = described.clone();
     described["label"] = json!("Stub");
@@ -1712,7 +1712,7 @@ fn stub(described: &Value) -> BundledPlugin {
     // The name of the call begins at byte 15 of what it is given.
     let code = wat::parse_str(format!(
         r#"(module (memory (export "memory") 32) {data}
-        (func (export "mlearn_abi_version") (result i32) i32.const 4)
+        (func (export "mlearn_abi_version") (result i32) i32.const 5)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1048576)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param $at i32) (param $length i32) (result i64) (local $call i32)
@@ -1732,11 +1732,11 @@ fn stub(described: &Value) -> BundledPlugin {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(&code))
     };
-    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 4,
+    let manifest = json!({"id": STUB, "displayName": "Stub", "version": "1", "abiVersion": 5,
         "writing": writing, "letters": "AZaz",
         "capabilities": ["describe", "links", "read", "ask", "check", "sample", "match"], "assets": {},
         "code": {"path": format!("modules/{hash}.wasm"), "sha256": hash, "byteLength": code.len()}});
-    BundledPlugin {
+    BundledPackage {
         manifest: serde_json::from_value(manifest).unwrap(),
         assets: BTreeMap::new(),
         code,
@@ -1750,7 +1750,7 @@ fn a_deck_that_a_package_fails_on_stops_no_other_deck() {
     let profile = tempfile::tempdir().unwrap();
     let described = {
         let runtime = open(profile.path(), &[ENGLISH]);
-        let request = json!({"type": "invoke_plugin", "pluginId": ENGLISH, "capability": "describe", "input": null});
+        let request = json!({"type": "invoke_plugin", "packageId": ENGLISH, "capability": "describe", "input": null});
         reply(&runtime, &request)["output"].clone()
     };
     let profile = tempfile::tempdir().unwrap();

@@ -54,7 +54,8 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
     const targets = session.encounter?.parts ?? [];
     expect(targets.map(target => target.label)).toEqual(parts);
     const adjust = rating.getByRole('button', { name: 'Adjust', exact: true });
-    // A single part has nothing to adjust.
+    // A single part has nothing to adjust. However many there are, only Adjust opens their rows.
+    await expect(rating.getByRole('button', { name: /: (Missed|Struggled|Fluent|Easy|Untested)$/ })).toHaveCount(0);
     if (parts.length === 1) await expect(adjust).toHaveCount(0); else await adjust.click();
     const rows = parts.length === 1 ? [] : targets.map(target => rating.getByRole('button', { name: new RegExp(`^${target.label}: (${names.join('|')})$`) }));
     for (const row of rows) {

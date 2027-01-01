@@ -223,6 +223,11 @@ for (const [width, language, packageId, line, word] of [[390, 'English', english
     const state = page.getByTestId('knowledge-state');
     await expect(state).toHaveText('Known');
     expect(await shapeOf(state)).toEqual([]);
+    // Once it is said, the word is there once, and one press takes it back.
+    await expect(known).toHaveCount(0);
+    await page.getByTestId('inspector-footer').getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(state).toHaveCount(0);
+    await expect(known).toBeEnabled();
   });
 
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {
@@ -349,13 +354,21 @@ test('what Inspect opens is in view at once, also from the end of the senses, an
   }
 });
 
+for (const width of [390, 1280])
+  test(`a text in another language is told as that, at ${width}px @inspector @reader`, async ({ page, nativeCore }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await installPackage(page, 'English');
+    await read(page, nativeCore, info, english, '日本語の字幕です。\n');
+    await expect(page.getByRole('alert')).toHaveText('This text isn’t in the language you chose (English). Choose another text, or the language it is in.');
+  });
+
 test('a word whose language could not be read says so, and Retry brings Known back @inspector @reader', async ({ page, nativeCore }, info) => {
   await installPackage(page, 'English');
   const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
   const word = text.getByRole('button', { name: /^bridge: / });
   await expect(word).toBeVisible();
   const failing = (route: Route) => route.request().postData()?.includes('describe_language')
-    ? route.fulfill({ status: 500, json: { error: { type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } } } }) : route.fallback();
+    ? route.fulfill({ status: 500, json: { error: { type: 'error', failure: { kind: 'bug', number: 7 } } } }) : route.fallback();
   await page.route('**/invoke', failing);
   await word.click();
   const inspector = page.getByTestId('inspector-panel');

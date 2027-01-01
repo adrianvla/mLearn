@@ -42,12 +42,12 @@ impl Runtime {
         text: &str,
     ) -> Result<Option<Typed>, Failure> {
         let session = self.store.review_session(&mutation.session_id);
-        let asked = session.map_err(storage_failure)?.mix_up;
+        let asked = session.map_err(declined)?.mix_up;
         let Some(asked) = asked.filter(|asked| asked.typed.is_none()) else {
             return Ok(None);
         };
         let admission = self.store.review_admitted(&asked.encounter_id);
-        let admission = admission.map_err(storage_failure)?;
+        let admission = admission.map_err(declined)?;
         let package = self.installed.get(&admission.package_id);
         Ok(package.is_some_and(|package| package.offers("typed")).then(|| Typed {
             asked,

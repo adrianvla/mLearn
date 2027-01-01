@@ -15,22 +15,35 @@ name: Letter shapes of each language
     visible:
       id: source-language-select
     timeout: 60000
-- openLink: mlearn-v3-dev:///letter-shapes?fonts=${FONTS}
-# iOS asks before a link opens an app.
-- runFlow:
-    when:
-      platform: iOS
-      visible: "Open"
+# The simulator can lose a link after its question was answered, and the app never hears of it. A page that does
+# not come at all still fails below.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: letter-shapes-ready
     commands:
-      # A slow simulator can lose the tap, and the question would stand over every later flow.
-      - repeat:
-          times: 5
-          while:
+      - openLink: mlearn-v3-dev:///letter-shapes?fonts=${FONTS}
+      # iOS asks before a link opens an app.
+      - runFlow:
+          when:
+            platform: iOS
             visible: "Open"
           commands:
-            - tapOn:
-                text: "Open"
-                optional: true
+            # A slow simulator can lose the tap, and the question would stand over every later flow.
+            - repeat:
+                times: 5
+                while:
+                  visible: "Open"
+                commands:
+                  - tapOn:
+                      text: "Open"
+                      optional: true
+      - extendedWaitUntil:
+          visible:
+            id: letter-shapes-ready
+          timeout: 30000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: letter-shapes-ready

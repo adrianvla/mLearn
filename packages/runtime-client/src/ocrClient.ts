@@ -4,7 +4,7 @@ import { isDocumentResponse } from './documentProtocol';
 import { isImageResponse, isImageReaderSettings, isOcrRect } from './ocrProtocol';
 
 export function createOcrClient(request: (command: Request) => Promise<unknown>, commandId: () => string) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched image-source response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched image-source response.');
   async function read(command: Request) {
     const value = await request(command);
     if (!isImageResponse(value)) throw malformed();
@@ -28,7 +28,7 @@ export function createOcrClient(request: (command: Request) => Promise<unknown>,
       return value.settings;
     },
     async saveImageReaderSettings(sourceId: string, settings: ImageReaderSettings) {
-      if (!isImageReaderSettings(settings)) throw new RuntimeError('invalid_request', 'Invalid image view settings.');
+      if (!isImageReaderSettings(settings)) throw new RuntimeError('declined', 'Invalid image view settings.');
       const value = await read({ type: 'save_image_reader_settings', sourceId, settings: { ...settings } });
       if (value.type !== 'image_reader_settings' || value.sourceId !== sourceId) throw malformed();
       return value.settings;
@@ -37,7 +37,7 @@ export function createOcrClient(request: (command: Request) => Promise<unknown>,
       recognitionLanguages: string[], crop: OcrRect | null): OcrRequest {
       if (provider.availability !== 'ready' || recognitionLanguages.some(language => !provider.languages.includes(language))
         || crop !== null && !isOcrRect(crop))
-        throw new RuntimeError('invalid_request', 'Select an available recognition provider and supported language.');
+        throw new RuntimeError('declined', 'Select an available recognition provider and supported language.');
       return { requestId: commandId(), sourceId: source.id, contentRevision: source.contentRevision,
         resourceId, providerId: provider.id, recognitionLanguages: [...recognitionLanguages], crop: crop ? { ...crop } : null };
     },

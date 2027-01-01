@@ -11,7 +11,7 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    Call, ResourceKeyPage,
+    Call, CallError, NoAnswer, ResourceKeyPage,
     links::{self, Subject, TEXT},
     notes::{fits, pieces},
     serde_json::{self, Value},
@@ -142,7 +142,7 @@ impl Language {
         links::dot(&self.name, &["word", word])
     }
 
-    fn item(&self, dot: &Dot) -> Result<Item, String> {
+    fn item(&self, dot: &Dot) -> Result<Item, CallError> {
         for (word, meaning) in &self.words {
             if self.dot(word)? == *dot {
                 let sense = links::dot(&self.name, &["sense", word])?;
@@ -183,10 +183,10 @@ impl Language {
                 });
             }
         }
-        Err("No such word".into())
+        Err(NoAnswer::NoEntry.into())
     }
 
-    fn find(&self, request: LinksRequest) -> Result<LinksPage, String> {
+    fn find(&self, request: LinksRequest) -> Result<LinksPage, CallError> {
         let (items, total) = match request {
             LinksRequest::Items { items, .. } => (items, None),
             LinksRequest::Page { .. } => {
@@ -237,7 +237,7 @@ impl Language {
         })
     }
 
-    fn ask(&self, request: &AskRequest) -> Result<AskPage, String> {
+    fn ask(&self, request: &AskRequest) -> Result<AskPage, CallError> {
         let abilities = self.abilities()?;
         let kinds = [("written", ["form", "sense"])];
         let (links, meant): (Vec<ItemLink>, Vec<ItemLink>) = match (&request.item, &request.own) {
@@ -327,7 +327,7 @@ impl Language {
     }
 }
 
-fn handle(call: Call) -> Result<Value, String> {
+fn handle(call: Call) -> Result<Value, CallError> {
     fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
         serde_json::from_value(value).map_err(|error| error.to_string())
     }
@@ -343,7 +343,7 @@ fn handle(call: Call) -> Result<Value, String> {
         "typed" => serde_json::to_value(language.typed(&input(call.input)?)?),
         _ => return Err("Not a call of a language package".into()),
     };
-    answer.map_err(|error| error.to_string())
+    answer.map_err(|error| error.to_string().into())
 }
 
 mlearn_language_sdk::export_plugin!(handle);

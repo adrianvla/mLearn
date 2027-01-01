@@ -40,7 +40,7 @@ function report(value: unknown): value is LearningReport {
 
 /** What mLearn believes about the learner. `null`: it is still getting ready; ask again after `learnerReady`. */
 export function createLearnerClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed learner response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed learner response.');
   return {
     /** Waits a moment. `false`: still working out what to ask. */
     async learnerReady(signal?: AbortSignal) {

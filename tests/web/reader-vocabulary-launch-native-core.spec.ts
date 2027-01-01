@@ -70,7 +70,7 @@ test('Vocabulary waits while the runtime is busy, says so only when that lasts, 
       if (typeof request !== 'string' || JSON.parse(request).type !== 'item_summaries') { await route.fallback(); return; }
       asked += 1;
       if (refusals-- > 0) {
-        await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'busy', failure: { kind: 'busy' } }) } });
+        await route.fulfill({ json: { value: JSON.stringify({ type: 'error', failure: { kind: 'busy' } }) } });
         refused += 1;
       } else await route.fallback();
     });

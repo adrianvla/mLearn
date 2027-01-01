@@ -1,4 +1,7 @@
-use crate::{Runtime, execution::Failure, material_proposal::storage};
+use crate::{
+    Runtime,
+    execution::{Failure, declined},
+};
 use mlearn_core::*;
 
 impl Runtime {
@@ -9,10 +12,9 @@ impl Runtime {
         match basis {
             MaterialGenerationBasis::Source { source } => self.validate_capture_source(source),
             MaterialGenerationBasis::Material { material } => {
-                let original = self.store.material(&material.id).map_err(storage)?;
+                let original = self.store.material(&material.id).map_err(declined)?;
                 if original.revision != material.revision {
-                    return Err(Failure::Protocol("conflict",
-                        "The authored Material changed; choose its current revision before generating or collecting proposals".into()));
+                    return Err(Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE));
                 }
                 Ok(())
             }
@@ -20,7 +22,7 @@ impl Runtime {
     }
 
     pub(super) fn validate_material_generation(&self, id: &GenerationId) -> Result<(), Failure> {
-        if let Some(basis) = self.store.material_generation_basis(id).map_err(storage)? {
+        if let Some(basis) = self.store.material_generation_basis(id).map_err(declined)? {
             self.validate_material_generation_basis(&basis)?;
         }
         Ok(())
@@ -30,11 +32,11 @@ impl Runtime {
         &mut self,
         id: &GenerationId,
     ) -> Result<MaterialGenerationReport, Failure> {
-        let current = self.store.material_generation(id).map_err(storage)?;
+        let current = self.store.material_generation(id).map_err(declined)?;
         if current.collected {
             return Ok(current);
         }
         self.validate_material_generation(id)?;
-        self.store.collect_material_generation(id).map_err(storage)
+        self.store.collect_material_generation(id).map_err(declined)
     }
 }

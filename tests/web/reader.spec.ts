@@ -109,7 +109,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
           requests.push({ type: request.type, position: point(request.position) ? request.position : null });
           switch (request.type) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
-              protocolVersion: 1, revision: 1, theme, installedPlugins: [
+              protocolVersion: 1, revision: 1, theme, installedPackages: [
                 { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
               ], codePolicy: 'desktop', catalogConfigured: true,
             } });
@@ -127,7 +127,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               })), nextOffset: null,
             } });
             case 'analyze_document': return analysisFails
-              ? JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } })
+              ? JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } })
               : JSON.stringify({ type: 'document_analysis', batch });
             case 'document_resource': return JSON.stringify({ type: 'document_resource', location: {
               sourceId: state.source.id, resourceId: 'bridge-image', path: '/profile/document-assets/bridge.svg',
@@ -180,7 +180,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position),
                 anchor: review.encounter.source });
             case 'return_material_source':
-              if (!material.content.source) return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+              if (!material.content.source) return JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
               state.source.position = { parserRevision: 'parser-1', resource: 'chapter', blockId: 'seed', offset: 5 };
               return JSON.stringify({ type: 'document_material_source', window: windowAt(state.source.position), anchor });
             default: throw new Error(`Unimplemented fixture request: ${request.type}`);

@@ -11,7 +11,7 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    Call,
+    Call, CallError, NoAnswer,
     links::{self, Subject},
     serde_json::{self, Value},
 };
@@ -127,7 +127,7 @@ fn link(sign: &str, idea: &str) -> Result<ItemLink, String> {
     })
 }
 
-fn item(dot: &Dot) -> Result<Item, String> {
+fn item(dot: &Dot) -> Result<Item, CallError> {
     for (sign, idea, per_million) in SIGNS {
         if sign_dot(sign)? == *dot {
             let links = vec![link(sign, idea)?];
@@ -155,12 +155,12 @@ fn item(dot: &Dot) -> Result<Item, String> {
             });
         }
     }
-    Err("No such sign".into())
+    Err(NoAnswer::NoEntry.into())
 }
 
 /// A wave is made in the middle of a boat. Who sees a boat easily takes it for a wave; the other
 /// way round Tide claims nothing.
-fn around(center: &Dot) -> Result<LinksPage, String> {
+fn around(center: &Dot) -> Result<LinksPage, CallError> {
     let (boat, wave) = (sign_dot("boat")?, sign_dot("wave")?);
     let is_boat = *center == boat;
     let other = match center {
@@ -185,7 +185,7 @@ fn around(center: &Dot) -> Result<LinksPage, String> {
     })
 }
 
-fn find(request: LinksRequest) -> Result<LinksPage, String> {
+fn find(request: LinksRequest) -> Result<LinksPage, CallError> {
     let (items, total) = match request {
         LinksRequest::Items { items, .. } => (items, None),
         LinksRequest::Page { .. } => {
@@ -257,7 +257,7 @@ fn read(request: &ReadRequest) -> Result<ReadPage, String> {
     Ok(ReadPage { found })
 }
 
-fn ask(request: &AskRequest) -> Result<mlearn_core::package::AskPage, String> {
+fn ask(request: &AskRequest) -> Result<mlearn_core::package::AskPage, CallError> {
     let dot = request.item.as_ref().ok_or("Which sign?")?;
     let abilities = abilities()?;
     let links = item(dot)?.links;
@@ -275,7 +275,7 @@ fn ask(request: &AskRequest) -> Result<mlearn_core::package::AskPage, String> {
     links::ask(request, &subject, &|other| Ok(item(other)?.links))
 }
 
-fn handle(call: Call) -> Result<Value, String> {
+fn handle(call: Call) -> Result<Value, CallError> {
     fn input<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
         serde_json::from_value(value).map_err(|error| error.to_string())
     }
@@ -287,7 +287,7 @@ fn handle(call: Call) -> Result<Value, String> {
         "check" => serde_json::to_value(links::check(&input(call.input)?)?),
         _ => return Err("Not a call of a language package".into()),
     };
-    answer.map_err(|error| error.to_string())
+    answer.map_err(|error| error.to_string().into())
 }
 
 mlearn_language_sdk::export_plugin!(handle);

@@ -389,8 +389,9 @@ What is known fades while nothing happens.
   others, and can harm. After a miss chance now and then decides to try it, less often the surer mLearn
   is, and never when a goal is about to end. Repeating what was just right is taken to bring little
   until the learner's own answers say otherwise.
-- **What was only shown,** in a text, a film or the answer to another question, is worth asking about
-  more with every hour since. Nothing waits for a fixed time.
+- **What came with the solution of another question** is worth asking about more with every hour since.
+  A new word that was only looked up is asked at once: who never answered it has all of it to gain.
+  Nothing waits for a fixed time.
 - **Time never overrides what the learner called Known. A clear failure does.** The tap stays in the
   history. Only the ability that failed loses it: missing the reading says nothing about the meaning.
   A slip, a near miss or an answer with help only makes mLearn less sure. After that, checked right

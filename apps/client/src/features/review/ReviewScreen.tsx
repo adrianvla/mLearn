@@ -3,9 +3,9 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
-import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { text } from '@mlearn/texts';
+import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import { failedAs, failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Phrase } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -192,7 +192,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const send = async (): Promise<ReviewCommit | null> => {
       for (;;) {
         try { return await client.review(command, controller?.signal); } catch (cause) {
-          if (!(cause instanceof RuntimeError && cause.code === 'getting_ready')) throw cause;
+          if (!(failedAs(cause, 'not_ready'))) throw cause;
           if (scope.current !== active) return null;
           setGettingReady(true);
           await client.learnerReady();
@@ -212,7 +212,7 @@ function ReviewWorkspace({ client, media, speech }: {
       return commit.session;
     }).catch(async (cause: unknown) => {
       let rejection = cause;
-      if (controller?.signal.aborted && cause instanceof RuntimeError && cause.code === 'cancelled'
+      if (controller?.signal.aborted && failedAs(cause, 'cancelled')
         && command.kind === 'capture_response') {
         // Only confirmed native termination permits retiring this intent.
         // A commit can win the Stop race, so reload the authoritative capture.
@@ -292,7 +292,7 @@ function ReviewWorkspace({ client, media, speech }: {
     if (failedCommand.current)
       throw new RuntimeError('busy', 'Retry the pending Review save first.');
     const saved = await execute(client.prepareReviewMutation(latest, { kind: 'delivery', encounterId, delivery: value }));
-    if (!saved) throw new RuntimeError('unavailable', 'Audio delivery could not be saved. Retry the Review save.');
+    if (!saved) throw new RuntimeError('declined', 'Audio delivery could not be saved. Retry the Review save.');
   }, [client]);
 
   async function depart(complete: () => void) {
@@ -704,14 +704,14 @@ function ReviewWorkspace({ client, media, speech }: {
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
               : answered && cardSettled ?
               <RatingMatrix key={`${encounter.id}:${encounter.correction}`} parts={encounter.parts}
-                focused={encounter.direction === 'focused'} disabled={!canRate} onSubmit={grades => void submit(grades)} />
+                disabled={!canRate} onSubmit={grades => void submit(grades)} />
               : <Button label="Reveal" shortcut={viewport.width < keyCapWidth ? undefined : 'Space'} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
               <Button label="Task details" variant="quiet" accessibilityState={{ expanded: taskDetails }}
                 onPress={() => setTaskDetails(value => !value)} />
               {taskDetails ? <>
                 <Text variant="caption" muted>{encounter.task.attribution}</Text>
-                {encounter.task.limitations ? <Text variant="caption" muted>{encounter.task.limitations}</Text> : null}
+                <Text variant="caption" muted>{questionLimit[encounter.task.limit]}</Text>
               </> : null}
             </Stack> : null}
             {encounter.source ? <Button label="Return to source" variant="quiet" disabled={blocked || !!audioPlaying}
@@ -738,6 +738,10 @@ function ReviewWorkspace({ client, media, speech }: {
     </View>
   </AppShell>;
 }
+/** What an answer to this kind of question does not show. */
+const questionLimit: Readonly<Record<QuestionLimit, Phrase>> = {
+  dictionary_facts: text('question.dictionaryFacts'), few_options: text('question.fewOptions'), one_example: text('question.oneExample'),
+};
 // A checked pick is graded by the package validator, never by the learner.
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
   return encounter.parts.map(({ id }) => {

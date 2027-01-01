@@ -24,10 +24,7 @@ impl Runtime {
             .material(&command.id)
             .map_err(|e| Failure::Operation(e.to_string()))?;
         if current.revision != command.expected_revision {
-            return Err(Failure::Protocol(
-                "conflict",
-                "Material changed elsewhere; reload before saving".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE));
         }
         if current.content.source != command.content.source
             && let Some(anchor) = &command.content.source
@@ -80,7 +77,7 @@ impl Runtime {
                     .remove_material(&command)
                     .map_err(|error| match error {
                         mlearn_storage::StorageError::Conflict => {
-                            Failure::Protocol("conflict", error.to_string())
+                            Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE)
                         }
                         error => Failure::Operation(error.to_string()),
                     })?,

@@ -306,10 +306,7 @@ impl Runtime {
                 let page = self.store.correct_ocr(&correction).map_err(Failure::from)?;
                 Ok(Response::OcrPage { page })
             }
-            _ => Err(Failure::Protocol(
-                "invalid_ocr",
-                "Not an OCR source action".into(),
-            )),
+            _ => Err(Failure::Declined("Not an OCR source action".into())),
         }
     }
 }

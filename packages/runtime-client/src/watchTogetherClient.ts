@@ -22,7 +22,7 @@ export function isWatchTogetherSession(v: unknown): v is WatchTogetherSession {
 /** Session reads and playback changes bypass the ordinary queue: they must not wait behind source work. */
 export function createWatchTogetherClient(request: (request: Request) => Promise<Response>,
   direct: (request: Request) => Promise<Response>) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed Watch Together response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed Watch Together response.');
   async function run(command: WatchTogetherCommand, send: (request: Request) => Promise<Response>) {
     const response = await send({ type: 'watch_together', command });
     if (response.type !== 'watch_together' || response.session !== null && !isWatchTogetherSession(response.session))

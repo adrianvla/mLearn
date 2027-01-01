@@ -80,7 +80,7 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
   let response: unknown = { type: 'material_bulk_status', status: progress };
   const client = createRuntimeClient({ commandId: () => 'unused', execute: async () => JSON.stringify(response) });
   assert.deepEqual(await client.materialBulkStatus(command.commandId), progress);
-  await assert.rejects(client.cancelMaterialBulk(command.commandId), { code: 'protocol' });
+  await assert.rejects(client.cancelMaterialBulk(command.commandId), { failure: { kind: 'bug', number: null } });
 
   // When a structurally plausible packet violates a native progress or identity contract.
   for (const invalid of [
@@ -94,7 +94,7 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
     { ...progress, message: 'é'.repeat(1025) },
   ]) {
     response = { type: 'material_bulk_status', status: invalid };
-    await assert.rejects(client.materialBulkStatus(command.commandId), { code: 'protocol' });
+    await assert.rejects(client.materialBulkStatus(command.commandId), { failure: { kind: 'bug', number: null } });
   }
 
   // Then recovery lists and per-item receipts are bounded and tied to their frozen keys.
@@ -107,7 +107,7 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
     })),
   ]) {
     response = { type: 'material_bulk_jobs', jobs };
-    await assert.rejects(client.materialBulkJobs(), { code: 'protocol' });
+    await assert.rejects(client.materialBulkJobs(), { failure: { kind: 'bug', number: null } });
   }
   for (const page of [
     { items: Array.from({ length: 25 }, () => result), next: null },
@@ -123,10 +123,10 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
     { items: [{ ...result, outcome: { state: 'invented-success' } }], next: null },
   ]) {
     response = { type: 'material_bulk_page', commandId: command.commandId, page };
-    await assert.rejects(client.materialBulkResults(command.commandId), { code: 'protocol' });
+    await assert.rejects(client.materialBulkResults(command.commandId), { failure: { kind: 'bug', number: null } });
   }
   response = { type: 'material_bulk_page', commandId: 'foreign', page: { items: [result], next: null } };
-  await assert.rejects(client.materialBulkResults(command.commandId), { code: 'protocol' });
+  await assert.rejects(client.materialBulkResults(command.commandId), { failure: { kind: 'bug', number: null } });
 });
 
 test('prepared bulk edits freeze input and compare receipt semantics rather than property order', async () => {
@@ -153,14 +153,14 @@ test('prepared bulk edits freeze input and compare receipt semantics rather than
 
   // Then key order is irrelevant but action, revision scope and release identity are not.
   response = { type: 'material_bulk_status', status: { ...completed, command: { ...prepared, action: { kind: 'remove' } } } };
-  await assert.rejects(client.startMaterialBulk(prepared), { code: 'protocol' });
+  await assert.rejects(client.startMaterialBulk(prepared), { failure: { kind: 'bug', number: null } });
   response = { type: 'material_bulk_status', status: completed };
-  await assert.rejects(client.releaseMaterialBulk(command.commandId), { code: 'protocol' });
+  await assert.rejects(client.releaseMaterialBulk(command.commandId), { failure: { kind: 'bug', number: null } });
   response = { type: 'material_bulk_released', commandId: 'foreign' };
-  await assert.rejects(client.releaseMaterialBulk(command.commandId), { code: 'protocol' });
+  await assert.rejects(client.releaseMaterialBulk(command.commandId), { failure: { kind: 'bug', number: null } });
   response = { type: 'material_bulk_released', commandId: command.commandId };
   await client.releaseMaterialBulk(command.commandId);
   assert.throws(() => client.prepareMaterialBulk(command.selectionId, { kind: 'edit', patch: {
     phrase: null, sound: null, meaning: null, context: null, notes: null, examples: null,
-  } }), { code: 'invalid_request' });
+  } }), { failure: { kind: 'declined', number: null } });
 });

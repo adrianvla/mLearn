@@ -68,8 +68,7 @@ function group(value: unknown): value is GroupCoverage {
     case 'unavailable': {
       if (!record(availability, ['state', 'reason']) || !object(availability.reason) || value.items !== 0) return false;
       const reason = availability.reason;
-      return reason.kind === 'not_in_catalog' ? record(reason, ['kind'])
-        : reason.kind === 'unsupplied' && record(reason, ['kind', 'reason']) && text(reason.reason);
+      return (reason.kind === 'not_in_catalog' || reason.kind === 'unsupplied') && record(reason, ['kind']);
     }
     default: return false;
   }
@@ -79,14 +78,13 @@ function limit(value: unknown): value is EvidenceLimit {
   if (!object(value)) return false;
   switch (value.kind) {
     case 'not_official': return record(value, ['kind', 'provenance']) && member(value.provenance, provenance);
-    case 'no_success_condition': case 'self_graded': return record(value, ['kind']);
+    case 'no_success_condition': case 'self_graded': case 'practice_only': return record(value, ['kind']);
     case 'unavailable_group': return record(value, ['kind', 'group', 'label']) && text(value.group) && text(value.label, 256);
     case 'claims_are_not_measurements': case 'unmeasured': case 'late_not_scored': case 'unanswered':
       return record(value, ['kind', 'count']) && uint(value.count);
     case 'sample': return record(value, ['kind', 'drawn', 'pool', 'section'])
       && uint(value.drawn) && uint(value.pool) && value.drawn <= value.pool && text(value.section, 256);
     case 'no_pass_mark': return record(value, ['kind', 'section']) && text(value.section, 256);
-    case 'package': return record(value, ['kind', 'text']) && text(value.text, 2048);
     default: return false;
   }
 }

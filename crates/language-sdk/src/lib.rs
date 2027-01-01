@@ -1,8 +1,9 @@
 //! Small, versioned core-Wasm ABI. No language-specific types or native OS imports.
 //! The ABI is experimental until representative real analyzers pass device benchmarks.
 use serde::{Deserialize, Serialize};
+pub use mlearn_core::package::NoAnswer;
 pub use serde_json;
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
 pub mod links;
 pub mod notes;
@@ -127,23 +128,63 @@ pub fn output(value: &impl serde::Serialize) -> Result<Output, String> {
     serde_json::value::to_raw_value(value).map_err(|error| error.to_string())
 }
 
+/// Why a call gives nothing back. A sentence is for the log: nobody but us can do anything about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallError {
+    NoAnswer(NoAnswer),
+    Broken(String),
+}
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoAnswer(why) => write!(f, "No answer: {why:?}"),
+            Self::Broken(sentence) => f.write_str(sentence),
+        }
+    }
+}
+impl From<NoAnswer> for CallError {
+    fn from(why: NoAnswer) -> Self {
+        Self::NoAnswer(why)
+    }
+}
+impl From<String> for CallError {
+    fn from(sentence: String) -> Self {
+        Self::Broken(sentence)
+    }
+}
+impl From<&str> for CallError {
+    fn from(sentence: &str) -> Self {
+        Self::Broken(sentence.into())
+    }
+}
+
 /// The answer of a call in its ABI envelope.
 #[doc(hidden)]
-pub fn reply<T: serde::Serialize>(result: Result<T, String>) -> Option<Vec<u8>> {
+pub fn reply<T: serde::Serialize>(result: Result<T, CallError>) -> Option<Vec<u8>> {
     #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
     struct Reply<T> {
         ok: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         value: Option<T>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        no_answer: Option<NoAnswer>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     }
-    let (value, error) = match result {
-        Ok(value) => (Some(value), None),
-        Err(error) => (None, Some(error)),
+    let ok = result.is_ok();
+    let (value, no_answer, error) = match result {
+        Ok(value) => (Some(value), None, None),
+        Err(CallError::NoAnswer(why)) => (None, Some(why), None),
+        Err(CallError::Broken(sentence)) => (None, None, Some(sentence)),
     };
-    let ok = error.is_none();
-    serde_json::to_vec(&Reply { ok, value, error }).ok()
+    let reply = Reply {
+        ok,
+        value,
+        no_answer,
+        error,
+    };
+    serde_json::to_vec(&reply).ok()
 }
 
 /// Exports one batch entry point. The host owns calls to alloc/dealloc; plugin logic owns no host state.
@@ -197,8 +238,8 @@ macro_rules! export_plugin {
             let input =
                 unsafe { std::slice::from_raw_parts(pointer as *const u8, length as usize) };
             let result = $crate::serde_json::from_slice::<$crate::Call>(input)
-                .map_err(|e| e.to_string())
-                .and_then($handler);
+                .map_err(|e| $crate::CallError::from(e.to_string()))
+                .and_then(|call| $handler(call).map_err($crate::CallError::from));
             let Some(bytes) = $crate::reply(result) else {
                 return 0;
             };

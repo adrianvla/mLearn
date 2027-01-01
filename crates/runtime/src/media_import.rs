@@ -84,10 +84,7 @@ impl Runtime {
             .material(&command.id)
             .map_err(|e| Failure::Operation(e.to_string()))?;
         if current.revision != command.expected_revision {
-            return Err(Failure::Protocol(
-                "conflict",
-                "Material changed elsewhere; reload before saving".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE));
         }
         self.validate_attachment_origins(
             &command.content.attachments,
@@ -98,10 +95,9 @@ impl Runtime {
             .store
             .update_material_prepared(command, &prepared.media)
             .map_err(|error| match error {
-                mlearn_storage::StorageError::Conflict => Failure::Protocol(
-                    "conflict",
-                    "Material changed elsewhere; reload before saving".into(),
-                ),
+                mlearn_storage::StorageError::Conflict => {
+                    Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE)
+                }
                 error => Failure::Operation(error.to_string()),
             });
         self.finish_media_write(prepared, result)

@@ -215,7 +215,8 @@ struct Meant {
 }
 
 fn meant(item: &Dot, meaning: &str, lexicon: &Lexicon<'_>) -> Result<Meant, String> {
-    let item = links::inspect(item, Met::default(), lexicon)?;
+    let item = links::inspect(item, Met::default(), lexicon);
+    let item = item.map_err(|error| error.to_string())?;
     let idle = idle(lexicon);
     let sense = End::parse("sense").map_err(|error| error.to_string())?;
     let written = item.links.iter().filter(|link| link.kind == "written");

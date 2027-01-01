@@ -24,7 +24,7 @@ export function createManagedClient(request: (command: Request) => Promise<unkno
     const result = await request({ type: 'managed', action });
     if (!record(result) || result.type !== 'managed' || !Array.isArray(result.accounts)
       || result.accounts.length > 8 || !result.accounts.every(account))
-      throw new RuntimeError('protocol', 'Malformed managed account response.');
+      throw new RuntimeError('bug', 'Malformed managed account response.');
     return result.accounts;
   }
   return {

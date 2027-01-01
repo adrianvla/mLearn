@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { AppState } from 'react-native';
 import type { PackageInstallCommand, PackageInstallStatus } from '@mlearn/contracts';
-import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { forgetLanguages } from '../linguistic';
@@ -119,7 +119,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
       await client.installPackage(prepared);
       forgetLanguages();
     } catch (cause: unknown) {
-      if (mounted.current && !(cause instanceof RuntimeError && cause.code === 'cancelled'))
+      if (mounted.current && !(failedAs(cause, 'cancelled')))
         setInstallError(failure(cause, text('package.notInstalled')));
     } finally {
       pending.current = false;
@@ -163,9 +163,9 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
     command, status, submitting, cancelRequested, installError, readError, cancelError, refreshError,
     canStart: ready && !readError && !submitting && (!command || terminal),
     canReplay: !!command && !!installError && !submitting && !terminal,
-    start(pluginId: string) {
+    start(packageId: string) {
       if (client && ready && !readError && !pending.current && (!current.current || terminal)) {
-        void submit(client.prepareInstall(pluginId));
+        void submit(client.prepareInstall(packageId));
       }
     },
     replay() { if (command && !pending.current && !terminal) void submit(command); },

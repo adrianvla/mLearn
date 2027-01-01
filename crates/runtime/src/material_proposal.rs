@@ -1,14 +1,8 @@
-use crate::{Runtime, execution::Failure};
+use crate::{
+    Runtime,
+    execution::{Failure, declined},
+};
 use mlearn_core::*;
-
-pub(super) fn storage(error: mlearn_storage::StorageError) -> Failure {
-    let code = if matches!(error, mlearn_storage::StorageError::Conflict) {
-        "conflict"
-    } else {
-        "invalid_material_proposal"
-    };
-    Failure::Protocol(code, error.to_string())
-}
 
 impl Runtime {
     pub(super) fn material_proposal_metadata(
@@ -18,28 +12,28 @@ impl Runtime {
     ) -> Result<Response, Failure> {
         match request {
             Request::MaterialGeneration { id } => Ok(Response::MaterialGeneration {
-                report: self.store.material_generation(&id).map_err(storage)?,
+                report: self.store.material_generation(&id).map_err(declined)?,
             }),
             Request::MaterialGenerations { after } => Ok(Response::MaterialGenerations {
                 page: self
                     .store
                     .material_generations(after.as_ref())
-                    .map_err(storage)?,
+                    .map_err(declined)?,
             }),
             Request::CollectMaterialGeneration { id } => Ok(Response::MaterialGeneration {
                 report: self.collect_material_generation(&id)?,
             }),
             Request::MaterialProposals { query } => Ok(Response::MaterialProposals {
-                page: self.store.material_proposals(&query).map_err(storage)?,
+                page: self.store.material_proposals(&query).map_err(declined)?,
             }),
             Request::MaterialProposal { id } => Ok(Response::MaterialProposal {
-                proposal: self.store.material_proposal(&id).map_err(storage)?,
+                proposal: self.store.material_proposal(&id).map_err(declined)?,
             }),
             Request::SuggestMaterial { command } => {
                 if let Some(receipt) = self
                     .store
                     .material_proposal_suggestion_receipt(&command)
-                    .map_err(storage)?
+                    .map_err(declined)?
                 {
                     return Ok(Response::MaterialProposalReviewed { receipt });
                 }
@@ -57,18 +51,21 @@ impl Runtime {
                     self.validate_capture_source(source)?;
                 }
                 Ok(Response::MaterialProposalReviewed {
-                    receipt: self.store.suggest_material(&command).map_err(storage)?,
+                    receipt: self.store.suggest_material(&command).map_err(declined)?,
                 })
             }
             Request::ReviewMaterialProposal { command } => {
                 if let Some(receipt) = self
                     .store
                     .material_proposal_review_receipt(&command)
-                    .map_err(storage)?
+                    .map_err(declined)?
                 {
                     return Ok(Response::MaterialProposalReviewed { receipt });
                 }
-                let proposal = self.store.material_proposal(&command.id).map_err(storage)?;
+                let proposal = self
+                    .store
+                    .material_proposal(&command.id)
+                    .map_err(declined)?;
                 if matches!(command.decision, MaterialProposalDecision::Accept { .. })
                     && proposal.replaces.is_none()
                 {
@@ -81,11 +78,11 @@ impl Runtime {
                     receipt: self
                         .store
                         .review_material_proposal(&command)
-                        .map_err(storage)?,
+                        .map_err(declined)?,
                 })
             }
             Request::ReturnMaterialProposalSource { id } => {
-                let proposal = self.store.material_proposal(&id).map_err(storage)?;
+                let proposal = self.store.material_proposal(&id).map_err(declined)?;
                 let source = proposal.content.source.ok_or_else(|| {
                     Failure::Operation("This authored Material has no source association".into())
                 })?;

@@ -1,5 +1,5 @@
 use crate::{
-    BundledPlugin, Runtime, RuntimeExecutor, anki_connect::Peer, catalog::Manifest,
+    BundledPackage, Runtime, RuntimeExecutor, anki_connect::Peer, catalog::Manifest,
     native_test_profile::NativeTestProfile,
 };
 use anki_collections::serve;
@@ -175,7 +175,7 @@ fn linked_item(
         .into_iter()
         .find(|manifest| manifest.id == ENGLISH)
         .unwrap();
-    let plugin = BundledPlugin {
+    let plugin = BundledPackage {
         code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
         assets: manifest
             .assets

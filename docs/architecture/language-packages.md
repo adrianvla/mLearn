@@ -5,7 +5,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 ## Building a package
 
 - Write the package in Rust against `crates/language-sdk` and build for `wasm32-unknown-unknown`. `language-plugins/hello` is the minimal example; `language-plugins/english` and `language-plugins/japanese` are complete analyzers.
-- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `4`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value.
+- Export the entry points with `mlearn_language_sdk::export_plugin!(handler)` or `export_plugin!(handler, initialize)`. The macro exports `mlearn_abi_version` (ABI `5`), `mlearn_alloc`/`mlearn_dealloc` and the batch entry point. The handler receives `Call { capability, input }` and returns a JSON value or an error. `NoAnswer` is for what a learner can act on: the text is in another language (`OtherLanguage`), or the dictionary in use has no such word (`NoEntry`). The app words both. Any other error is a sentence for the log and is never shown; it must not quote what the learner read or wrote.
 - Messages are JSON and at most `MAX_MESSAGE_BYTES` (256 KiB). The guest has no filesystem, network, clock or database access; it reads only its declared data through `read_asset`, `read_resource`, `resource_get` and `resource_keys`.
 
 ## Manifest (`plugin.json` plus catalog artifacts)
@@ -17,7 +17,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 | `writing` | The writing of its texts and of `displayName`, as a language tag of at most 35 bytes in its usual capitals (`ja`, `zh-Hant`). The app draws them in the letter shapes of that writing and saves in which shapes a text was shown. `describe` must name the same one. A package without written texts names none in either place. |
 | `letters` | 1–64 sample letters of that writing, no spaces. Required with `writing`, refused without it. Desktop systems count as having a font only if it has all of them, so choose letters that fonts of related languages lack or draw differently. |
 | `version` | 1–128 chars. Learners see the part before `-`/`+`; build metadata after it is not shown. |
-| `abiVersion` | Must be `4`. |
+| `abiVersion` | Must be `5`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
 | `assets` | At most 32 artifacts, each `{path, sha256, byteLength}`; checked on download and on every load. |
 | `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) or `key-value-sqlite-v1` (read-only key/value index). |
@@ -68,7 +68,7 @@ Every dictionary or corpus a package ships must have its licence file beside the
 
 **Desktop** downloads packages from an authenticated catalog and never embeds executable language modules. The catalog is an Ed25519-signed envelope `{payload, signature}` whose payload lists manifests and carries `expiresAt`. The desktop trusts exactly one catalog, fixed at build time by `MLEARN_CATALOG_TRUST` (`{"url": …, "publicKey": …}`). `tools/prepare-plugins.mjs` builds the first-party packages and signs a local development catalog with the development key in `.mlearn/dev-publisher.pem`; that catalog expires after two days. Production publishers sign with their own key. Learners cannot yet add institutional or private catalogs: that needs a decision on trust and privacy (FEATURES OPS-07, logged as open).
 
-**Mobile** (iOS and Android) bundles executable packages into the app build (`BundledPlugin`) and downloads only language data, never replacement code. Adding a package to a mobile release means adding it to the bundle at build time.
+**Mobile** (iOS and Android) bundles executable packages into the app build (`BundledPackage`) and downloads only language data, never replacement code. Adding a package to a mobile release means adding it to the bundle at build time.
 
 ## Checking a package
 

@@ -16,8 +16,9 @@ pub enum BridgeError {
 impl From<BoundedReadError> for BridgeError {
     fn from(error: BoundedReadError) -> Self {
         Self::BoundedRead {
-            code: error.code().into(),
-            reason: error.to_string(),
+            // The modules of the phones hand both on as they are. The client reads the kind.
+            code: "failure".into(),
+            reason: mlearn_runtime::told(error),
         }
     }
 }

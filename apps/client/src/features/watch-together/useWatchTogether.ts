@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WatchTogetherSession } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { enterSession, followSessionState, leaveSession } from './sessionReads';
@@ -17,16 +17,20 @@ export type SharedPlayer = {
 const DRIFT_MS = 1500;
 const PUBLISH_SPACING_MS = 100;
 
-const messages: Readonly<Record<string, Phrase>> = {
-  watch_together_unavailable: text('together.unavailable'),
-  watch_together_unreachable: text('together.unreachable'),
-  party_not_found: text('together.noParty'),
-  party_full: text('together.full'),
-  invalid_request: text('together.needsCode'),
-};
+/** What these failures mean while somebody starts or joins a watch party. */
+function partyMessage(cause: unknown): Phrase | null {
+  const why = failureOf(cause);
+  switch (why?.kind) {
+    case 'unreachable': return why.why === 'not_here' ? text('together.unavailable') : why.why === 'silent' ? text('together.unreachable') : null;
+    case 'missing': return why.what === 'watch_party' ? text('together.noParty') : null;
+    case 'too_much': return why.what === 'watch_party' ? text('together.full') : null;
+    case 'declined': return text('together.needsCode');
+    default: return null;
+  }
+}
 function together(cause: unknown, fallback: Phrase): Failure {
-  const mapped = cause instanceof RuntimeError ? messages[cause.code] : undefined;
-  return { ...failure(cause, fallback), ...(mapped ? { message: mapped } : {}) };
+  const message = partyMessage(cause);
+  return { ...failure(cause, fallback), ...(message ? { message } : {}) };
 }
 /** Everything the screen presents; the advancing position alone does not re-render it. */
 const presented = (session: WatchTogetherSession | null) =>

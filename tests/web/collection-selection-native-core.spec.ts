@@ -144,7 +144,7 @@ test('a failed selection change with room for more selections offers Retry, not 
     const isCreate = (body: string | null) => JSON.parse(JSON.parse(body ?? '{}').args?.request ?? '{}').type === 'create_collection_selection';
     await page.route(`${backend.url}/invoke`, async route => {
       if (!isCreate(route.request().postData())) { await route.continue(); return; }
-      await route.fulfill({ status: 500, json: { error: { type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } } } });
+      await route.fulfill({ status: 500, json: { error: { type: 'error', failure: { kind: 'bug', number: 7 } } } });
     });
     await page.getByRole('button', { name: 'Select failure-1', exact: true }).click();
     // Then: the learner is told the change failed and offered Retry, never sent to release a selection.

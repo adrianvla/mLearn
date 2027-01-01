@@ -15,6 +15,7 @@ use mlearn_core::{
 use mlearn_language_sdk::{
     links::{self as shared, end, shown, written, SOUND, TEXT},
     serde_json::Value,
+    CallError, NoAnswer,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -562,7 +563,7 @@ fn item(
 pub(super) fn brief(
     target: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     let mut item = build(target, &[], &[], true, lookup)?;
     item.more |= !item.links.is_empty();
     item.links.clear();
@@ -616,7 +617,7 @@ pub(super) fn inspect(
     seen: &[Dot],
     hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     build(target, seen, hints, false, lookup)
 }
 
@@ -626,7 +627,7 @@ fn build(
     hints: &[String],
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
     if target.as_str().starts_with("kanjidic:") {
         let (character, facts) = characters::links(target.as_str(), &plain)?;
@@ -657,7 +658,7 @@ fn build(
         .filter(|seq| !seq.is_empty() && seq.len() <= 10 && seq.bytes().all(|b| b.is_ascii_digit()))
         .ok_or("Unknown Japanese item")?;
     let record = lookup(&format!("entry/{sequence}"))?;
-    let record = record.ok_or("This dictionary has no such entry")?;
+    let record = record.ok_or(NoAnswer::NoEntry)?;
     let mut entry = validate_entry(target.as_str(), &record)?;
     let about_the_file = target.as_str() == super::SOURCE_METADATA_TARGET;
     // Before the meanings are ordered for this text: an entry is a word, or none, everywhere.

@@ -8,6 +8,7 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
+    CallError, NoAnswer,
     links::{self as shared, SOUND, TEXT, end},
     serde_json::Value,
 };
@@ -184,10 +185,10 @@ pub(super) fn meanings(
     hints: &[String],
     limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<(Vec<Meaning>, bool), String> {
+) -> Result<(Vec<Meaning>, bool), CallError> {
     let word = item.as_str().strip_prefix(WORD);
     let word = word.ok_or("Unknown English item")?;
-    let senses = lookup(&format!("lemma/{word}"))?.ok_or("This dictionary has no such word")?;
+    let senses = lookup(&format!("lemma/{word}"))?.ok_or(NoAnswer::NoEntry)?;
     let senses = senses.as_array().ok_or("Not a list of senses")?;
     let mut classes = Vec::new();
     if !hints.is_empty() {
@@ -308,7 +309,7 @@ pub(super) fn inspect(
     hints: &[String],
     limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     build(item, seen, hints, limit, false, lookup)
 }
 
@@ -317,7 +318,7 @@ pub(super) fn inspect(
 pub(super) fn brief(
     item: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     let mut item = build(item, &[], &[], MEANINGS, true, lookup)?;
     item.more |= !item.links.is_empty();
     item.links.clear();
@@ -331,9 +332,9 @@ fn build(
     limit: usize,
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Item, String> {
+) -> Result<Item, CallError> {
     if item.as_str() == grammar::TARGET {
-        return grammar::item();
+        return Ok(grammar::item()?);
     }
     let (meanings, more) = meanings(item, seen, hints, limit, lookup)?;
     let first = meanings.first().ok_or("A word has no sense")?;

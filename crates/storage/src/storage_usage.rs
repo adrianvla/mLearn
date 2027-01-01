@@ -13,7 +13,7 @@ fn category(table: &str) -> StorageCategory {
         "conversation_traces" => Traces,
         "ability" | "item_lists" | "listed_items" | "collection_levels" | "collection_scopes"
         | "listed_abilities" => Catalogs,
-        "plugins" => Packages,
+        "packages" => Packages,
         "authored_media" => Material,
         "characters" | "room_scenes" => Conversations,
         name if name.starts_with("material") => Material,

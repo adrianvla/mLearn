@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
-    DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+    DocumentWindow, OcrPage, PackageSummary, SourceAnchor } from '@mlearn/contracts';
+import { failedAs, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
+import { failure } from '../failure';
 import { blockKey, blockPosition, byteLength, joinWindow, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 import type { PagesReport, Visit } from './usePages';
 
@@ -20,7 +21,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [batch, setBatch] = useState<DocumentAnalysisBatch | null>(null);
     const [inView, setInView] = useState<readonly VisiblePassage[]>([]);
     const [contents, setContents] = useState<DocumentContentsPage | null>(null);
-    const [languages, setLanguages] = useState<PluginSummary[]>([]);
+    const [languages, setLanguages] = useState<PackageSummary[]>([]);
     const [position, setPosition] = useState<DocumentPosition | null>(null);
     const [returned, setReturned] = useState<SourceAnchor | null>(null);
     const [returnedPage, setReturnedPage] = useState<OcrPage | null>(null);
@@ -119,7 +120,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (result) {
                 if (result.type === 'material_source' || result.type === 'conversation_material_source'
                     || result.window.source.id !== id)
-                    throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+                    throw new RuntimeError('declined', 'This source return does not match the selected document.');
                 returning = result.anchor;
                 if (result.type === 'image_material_source') image = result.page;
                 return result.window;
@@ -138,7 +139,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         }).finally(() => { if (scope.current === active) setPending(false); });
         void client.snapshot().then(snapshot => {
             if (scope.current === active)
-                setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
+                setLanguages(snapshot.installedPackages.filter(item => item.capabilities.includes('read')));
         }).catch((cause: unknown) => { if (scope.current === active) setError(message(cause)); });
         return () => {
             background.remove();
@@ -214,14 +215,14 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                             && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
                             || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion) {
-                            failed.set(blockKey(point.resource, point.blockId), text('reader.notAnalyzed'));
+                            failed.set(blockKey(point.resource, point.blockId), text('reader.lookUpFailed'));
                             continue;
                         }
                         entries.set(positionKey({ ...point, offset: slice.start }), result);
                         publishAnalysis(loaded, entries);
                     } catch (cause) {
-                        if (!valid() || cause instanceof RuntimeError && cause.code === 'cancelled') return;
-                        failed.set(blockKey(point.resource, point.blockId), message(cause));
+                        if (!valid() || failedAs(cause, 'cancelled')) return;
+                        failed.set(blockKey(point.resource, point.blockId), failure(cause, text('reader.lookUpFailed')).message);
                     }
                 }
             } finally {
@@ -273,7 +274,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             const result = await client.returnSourceAnchor(anchor);
             if (result.type === 'material_source' || result.type === 'conversation_material_source'
                 || result.window.source.id !== id)
-                throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+                throw new RuntimeError('declined', 'This source return does not match the selected document.');
             return result;
         });
     }

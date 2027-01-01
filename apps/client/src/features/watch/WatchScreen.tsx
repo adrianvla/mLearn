@@ -16,8 +16,8 @@ import { Select } from '@mlearn/ui/select';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
-import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PackageSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
+import { failedAs, failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -189,9 +189,9 @@ function WatchWorkspace() {
     const [sidebarFailing, setSidebarFailing] = useState(false);
     const [subtitleError, setSubtitleError] = useState<Failure | null>(null);
     // Null until read: an unread list must not be mistaken for a missing package.
-    const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
-    const languageUpdated = !!window && !!languages?.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion);
-    const packageMissing = !!window && !!languages && !languages.some(plugin => plugin.id === window.source.packageId);
+    const [languages, setLanguages] = useState<PackageSummary[] | null>(null);
+    const languageUpdated = !!window && !!languages?.some(item => item.id === window.source.packageId && item.version !== window.source.packageVersion);
+    const packageMissing = !!window && !!languages && !languages.some(item => item.id === window.source.packageId);
     // A video that could not be opened keeps its name and language from the library.
     const [recorded, setRecorded] = useState<{ readonly title: string; readonly packageId: string } | null>(null);
     const [sourceReload, setSourceReload] = useState(0);
@@ -262,7 +262,7 @@ function WatchWorkspace() {
         if (!host.available || !playbackOpen && !analysisError) return;
         let active = true;
         void host.client.snapshot().then(snapshot => {
-            if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
+            if (active) setLanguages(snapshot.installedPackages.filter(item => item.capabilities.includes('read')));
         }).catch((cause: unknown) => {
             // Read only to explain a failed analysis, whose own notice already offers Retry.
             if (active && playbackOpen) setSettingFailure({ ...failure(cause, text('watch.settingsLost')),
@@ -397,7 +397,7 @@ function WatchWorkspace() {
                 setMomentError(null);
             }
         }).catch(e => {
-            if (active && current?.isCurrent() && e.code !== 'cancelled')
+            if (active && current?.isCurrent() && !failedAs(e, 'cancelled'))
                 setMomentError(failure(e, text('watch.momentLost')));
         });
         return () => { active = false; };
@@ -416,7 +416,7 @@ function WatchWorkspace() {
                 setAnalysisError(null);
             }
         }).catch(e => {
-            if (active && current?.isCurrent() && e.code !== 'cancelled') {
+            if (active && current?.isCurrent() && !failedAs(e, 'cancelled')) {
                 // Words that were found in these subtitles are still right.
                 setBatch(kept => kept && isAnalysisOf(kept, source) ? kept : null);
                 setAnalysisError(failure(e, text('watch.analysisLost')));
@@ -872,13 +872,13 @@ function WatchWorkspace() {
                             onPress={() => void changeSource(client => client.setPlaybackRate(id, rate))} />)}</Row></> : null}
                         <Text>{text('language.ofSource')}</Text>
                         <Select label={text('language.ofSource')} value={window.source.packageId} disabled={busy}
-                          options={(languages ?? []).map(plugin => ({ ...languageOption(plugin), testID: plugin.id }))}
+                          options={(languages ?? []).map(item => ({ ...languageOption(item), testID: item.id }))}
                           onValueChange={id => {
-                            const plugin = languages?.find(value => value.id === id);
-                            if (plugin && (window.source.packageId !== plugin.id || window.source.packageVersion !== plugin.version)) {
+                            const item = languages?.find(value => value.id === id);
+                            if (item && (window.source.packageId !== item.id || window.source.packageVersion !== item.version)) {
                               if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
                                 console.info(`annotation-ui phase=source_language_action timestamp_ms=${Date.now()}`);
-                              void changeSource(client => client.setSourceLanguage(window.source.id, plugin.id), true);
+                              void changeSource(client => client.setSourceLanguage(window.source.id, item.id), true);
                             }
                           }} />
                         {languageUpdated ? <>

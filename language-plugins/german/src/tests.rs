@@ -86,7 +86,8 @@ impl Source for Fixture {
 fn call(fixture: &Fixture, name: &str, input: Value) -> Result<Value, String> {
     let packs = Packs::open(fixture);
     fixture.reads.set(0);
-    answer(name, input, fixture, &packs).map(|raw| serde_json::from_str(raw.get()).unwrap())
+    let answer = answer(name, input, fixture, &packs).map_err(|error| error.to_string());
+    answer.map(|raw| serde_json::from_str(raw.get()).unwrap())
 }
 
 fn language() -> Description {
@@ -1166,7 +1167,7 @@ fn an_expression_is_found_by_its_name_alone_in_every_call() {
     }
     let unknown = json!({"of": "around", "item": "de:expression/es nimmt", "after": null});
     let refused = call(&fixture, "links", unknown).unwrap_err();
-    assert_eq!(refused, "This dictionary has no such expression");
+    assert_eq!(refused, "No answer: NoEntry");
 }
 
 #[test]
@@ -1469,7 +1470,7 @@ fn bad_input_is_refused_cleanly() {
             "links",
             json!({"of": "items", "items": ["de:word/Nichts/noun/das"], "seen": []})
         ),
-        "This dictionary has no such word"
+        "No answer: NoEntry"
     );
     assert!(
         refused(

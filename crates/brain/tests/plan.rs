@@ -7,8 +7,8 @@ use mlearn_brain::{
 use mlearn_core::{
     Environment,
     history::{
-        Dot, Event, EventId, KnowledgeState, LinkEnd, Need, Record, Scaffold, ScaffoldKind, Share,
-        Standing, statements,
+        Dot, Event, EventId, KnowledgeState, Lineage, LinkEnd, Need, Record, Scaffold,
+        ScaffoldKind, Share, Standing, statements,
     },
 };
 use serde_json::{Value, json};
@@ -175,6 +175,232 @@ fn studied(days: i64) -> Device {
         }
     }
     device
+}
+
+/// Every answer shows the solution, and for an hour the app says so.
+fn is_just_asked(device: &Device, need: &str, now: i64) -> bool {
+    device.records.iter().any(|record| match &record.event {
+        Event::Answer(answer) => {
+            let uses = answer.parts.iter().flat_map(|part| part.need.uses());
+            let mut links = uses.map(|link| link.of.to_string());
+            now - record.event.moment(|_| true) < 60 * MINUTE && links.any(|link| link == need)
+        }
+        _ => false,
+    })
+}
+
+/// An answer in this sitting, with the solution that was shown before a second try.
+fn tried(device: &mut Device, at: i64, word: &str, got: &str) {
+    let need = format!("{word}/read>m");
+    let before = is_just_asked(device, &need, at);
+    let shown =
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {&need: "all"}}}]);
+    let shown = if before { shown } else { json!([]) };
+    device.full(
+        at,
+        json!([{"need": need, "got": got, "judge": "check"}]),
+        shown,
+        None,
+    );
+}
+
+/// One part right and one missed: the question is not over.
+#[test]
+fn a_question_that_was_missed_in_part_comes_back_as_a_whole() {
+    let mut device = Device::default();
+    device.full(
+        START,
+        json!([{"need": "w1/read>m", "got": "right", "judge": "self"},
+            {"need": "w1/say>m", "got": "wrong", "judge": "self"}]),
+        json!([]),
+        None,
+    );
+    tried(&mut device, START + 20_000, "w9", "right");
+    let parts = [just_shown("w1/read>m", "w1"), just_shown("w1/say>m", "w1")];
+    let choice = device
+        .brain()
+        .next(&parts, &[], &review(), START + 40_000, 0);
+    assert_eq!(choice.ask.len(), 2);
+}
+
+/// A minute after the solution, a right answer says little about next week.
+#[test]
+fn a_right_answer_just_after_the_solution_moves_the_chance_little() {
+    let word = link("w1/read>m");
+    let later = START + 7 * DAY;
+    let week = |device: &Device| device.brain().chance(&word, later).manages;
+    let mut missed = Device::default();
+    tried(&mut missed, START, "w1", "wrong");
+    let mut again = Device::default();
+    tried(&mut again, START, "w1", "wrong");
+    tried(&mut again, START + MINUTE, "w1", "right");
+    let mut cold = Device::default();
+    tried(&mut cold, START, "w1", "right");
+    let (missed, again, cold) = (week(&missed), week(&again), week(&cold));
+    assert!(again >= missed, "{missed} {again}");
+    assert!(
+        again - missed < (cold - missed) / 3.0,
+        "{missed} {again} {cold}"
+    );
+
+    // Nobody missed the other direction, so what was just seen of it proves nothing at all.
+    let mut shown = Device::default();
+    let gives =
+        json!([{"ms": 0, "scaffold": {"kind": "solution_before", "gives": {"w1/read>m": "all"}}}]);
+    shown.full(
+        START,
+        json!([{"need": "w1/read>m", "got": "right", "judge": "check"}]),
+        gives,
+        None,
+    );
+    let nothing = Device::default();
+    assert!((week(&shown) - week(&nothing)).abs() < 1e-12);
+
+    let told = statements(&word, &Lineage::default(), &shown.records);
+    assert_eq!(Standing::of(&told).state(), KnowledgeState::Untracked);
+}
+
+/// However well it was known before, minutes after its solution a right answer never makes it
+/// "Known?". The miss stays the newest thing that says anything.
+#[test]
+fn right_answers_within_minutes_of_the_solution_never_make_a_word_known() {
+    let state = |minutes: &[(i64, &str)]| {
+        let mut device = Device::default();
+        for days in [60, 30, 12, 4] {
+            device.answer(START - days * DAY, &json!("w1/read>m"), "right");
+        }
+        for (at, got) in minutes {
+            tried(&mut device, START + at * MINUTE, "w1", got);
+        }
+        let told = statements(&link("w1/read>m"), &Lineage::default(), &device.records);
+        Standing::of(&told).state()
+    };
+    assert_eq!(state(&[]), KnowledgeState::InferredKnown);
+    for minutes in [
+        &[(0, "wrong"), (1, "right")][..],
+        &[(0, "wrong"), (1, "right"), (9, "right")],
+    ] {
+        assert_eq!(
+            state(minutes),
+            KnowledgeState::InferredUnknown,
+            "{minutes:?}"
+        );
+    }
+}
+
+/// The same with a restart in the middle, and where another device sends its part later.
+#[test]
+fn a_second_try_is_the_same_in_whatever_order_the_answers_arrive() {
+    let words = ["w1", "w2", "w3", "w4"];
+    let mut device = Device::default();
+    let sitting = [
+        ("w1", "wrong"),
+        ("w2", "wrong"),
+        ("w3", "right"),
+        ("w4", "wrong"),
+        ("w1", "right"),
+        ("w2", "wrong"),
+    ];
+    for (turn, (word, got)) in sitting.into_iter().enumerate() {
+        tried(&mut device, START + turn as i64 * MINUTE, word, got);
+    }
+    let now = START + 7 * MINUTE;
+    let seen = |order: &[usize], at_once: usize| {
+        let mut brain = Brain::new(&map());
+        let records: Vec<Record> = order.iter().map(|&at| device.records[at].clone()).collect();
+        records
+            .chunks(at_once)
+            .for_each(|some| brain.take_all(some));
+        let probes = words.map(|word| just_shown(&format!("{word}/read>m"), word));
+        let chances = words.map(|word| brain.chance(&link(&format!("{word}/read>m")), now));
+        (brain.next(&probes, &[], &review(), now, 0), chances)
+    };
+    let whole = seen(&[0, 1, 2, 3, 4, 5], 6);
+    assert!(!whole.0.ask.is_empty());
+    for (order, at_once) in [
+        (&[0, 1, 2, 3, 4, 5], 1),
+        (&[5, 4, 3, 2, 1, 0], 1),
+        (&[3, 4, 5, 0, 1, 2], 3),
+        (&[1, 3, 5, 0, 2, 4], 2),
+    ] {
+        assert!(seen(order, at_once) == whole, "{order:?} by {at_once}");
+    }
+}
+
+/// As the app asks about something whose solution was on the screen a moment ago.
+fn just_shown(need: &str, word: &str) -> Probe {
+    let mut probe = probe(need, word);
+    probe.seen = [(link(need), START)].into();
+    let mut shown = giving(need, Share::All);
+    shown.kind = ScaffoldKind::SolutionBefore;
+    probe.ask.scaffolds.push(shown);
+    probe
+}
+
+/// Word Sync asked how it is written. Review asks that and how it is said, with the same cue and the
+/// same answer, so the second part is no new question.
+#[test]
+fn one_part_more_makes_no_new_question_of_what_was_just_answered() {
+    let now = START + MINUTE;
+    let asks = |got: &str| {
+        let mut device = Device::default();
+        tried(&mut device, START, "w1", got);
+        tried(&mut device, START + 1_000, "w9", "right");
+        let parts = [just_shown("w1/read>m", "w1"), just_shown("w1/say>m", "w1")];
+        device
+            .brain()
+            .next(&parts, &[], &review(), now, 0)
+            .ask
+            .len()
+    };
+    assert_eq!(asks("right"), 0);
+    assert_eq!(asks("wrong"), 2, "missed, it comes again as a whole");
+}
+
+/// Who never answered a word has all of it to gain, so a first lesson goes straight on to its Review.
+#[test]
+fn a_new_word_that_was_just_looked_up_is_asked_and_interrupts_nobody() {
+    let mut saved = probe("w2/read>m", "w2");
+    let mut shown = giving("w2/read>m", Share::All);
+    shown.kind = ScaffoldKind::Inspector;
+    saved.ask.scaffolds.push(shown);
+    let brain = Device::default().brain();
+    let asked = |moment: &Moment| {
+        let choice = brain.next(std::slice::from_ref(&saved), &[], moment, START, 0);
+        choice.ask.len()
+    };
+    assert_eq!(asked(&review()), 1);
+    let film = Moment {
+        interruption: 0.1,
+        ..review()
+    };
+    assert_eq!(asked(&film), 0);
+}
+
+/// Its answer would still be before the learner. Any other question between is enough.
+#[test]
+fn nothing_is_asked_twice_in_a_row() {
+    let mut sitting = Sitting::new(2, &[]);
+    let first = sitting.next().expect("a new word");
+    sitting.save(first, "read", false);
+    sitting.now += 1_000;
+    let second = sitting.next().expect("the other one");
+    assert_ne!(first, second);
+    sitting.save(second, "read", false);
+    sitting.now += 1_000;
+    assert_eq!(sitting.next(), Some(first));
+    // Nor where the clock of another device runs a day ahead.
+    for is_ahead in [false, true] {
+        let mut alone = Sitting::new(1, &[]);
+        if is_ahead {
+            alone.now += DAY;
+            alone.save(5, "read", true);
+            alone.now -= DAY;
+        }
+        alone.save(0, "read", false);
+        alone.now += 1_000;
+        assert_eq!(alone.next(), None, "ahead: {is_ahead}");
+    }
 }
 
 #[test]

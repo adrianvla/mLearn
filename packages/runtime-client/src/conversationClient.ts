@@ -7,10 +7,10 @@ import { isConversationResponse } from './conversationProtocol';
 type Command<A extends ConversationCommand['action']> = Extract<ConversationCommand, { action: A }>;
 export function createConversationClient(request: (request: Request, signal?: AbortSignal) => Promise<unknown>, identity: () => string,
   control: (request: Request) => Promise<unknown> = request) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched conversation response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched conversation response.');
   async function read(command: ConversationCommand, signal?: AbortSignal): Promise<ConversationResult> {
     const snapshot = structuredClone(command);
-    if (encodedBytes(snapshot) > 65536) throw new RuntimeError('invalid_request', 'Conversation command exceeds its byte budget.');
+    if (encodedBytes(snapshot) > 65536) throw new RuntimeError('declined', 'Conversation command exceeds its byte budget.');
     // Explanation may await a provider; neither cancellation nor saved-history
     // reads should queue behind that network lifetime.
     // Exact retry admission recovery must also bypass its original lost/held
@@ -190,7 +190,7 @@ export function createConversationClient(request: (request: Request, signal?: Ab
     },
     prepareConversationRetry(previous: ConversationGeneration, conversation: Conversation): ConversationRetry {
       if (previous.conversationId !== conversation.id)
-        throw new RuntimeError('invalid_request', 'Generation does not belong to this conversation.');
+        throw new RuntimeError('declined', 'Generation does not belong to this conversation.');
       return { commandId: identity(), generationId: identity(), previousGenerationId: previous.id,
         assistantMessageId: identity(), expectedRevision: conversation.revision };
     },
@@ -233,7 +233,7 @@ export function createConversationClient(request: (request: Request, signal?: Ab
     },
     async analyzeVisibleMessages(conversationId: string, messages: MessageReference[]) {
       if (messages.length > 8 || new Set(messages.map(item => item.id)).size !== messages.length)
-        throw new RuntimeError('invalid_request', 'Select at most eight distinct visible messages.');
+        throw new RuntimeError('declined', 'Select at most eight distinct visible messages.');
       const r = await read({ action: 'analyze_visible_messages', conversationId, messages: messages.map(ref) });
       if (r.kind !== 'analysis' || r.batch.conversationId !== conversationId
         || r.batch.messages.some(item => !messages.some(message => message.id === item.messageId
@@ -245,7 +245,7 @@ export function createConversationClient(request: (request: Request, signal?: Ab
     },
     async analyzeConversationSource(source: SourceAnchor) {
       if (source.locator.kind !== 'message')
-        throw new RuntimeError('invalid_request', 'Select a saved message source.');
+        throw new RuntimeError('declined', 'Select a saved message source.');
       const locator = source.locator;
       const r = await read({ action: 'analyze_message_source', source: structuredClone(source) });
       if (r.kind !== 'analysis' || r.batch.conversationId !== locator.conversationId

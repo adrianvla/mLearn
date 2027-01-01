@@ -19,8 +19,8 @@ import { createCollectionClient } from './collectionClient';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
-import { RuntimeError, isFailure } from './errors';
-export { failureOf, isFailure, RuntimeError } from './errors';
+import { failedAs, isFailure, RuntimeError } from './errors';
+export { failedAs, failureOf, isFailure, RuntimeError, type Why } from './errors';
 export { follow } from './follow';
 export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';
@@ -115,7 +115,7 @@ export function createRuntimeClient(transport: Transport) {
   ):Promise<Response>{
     const stopped=()=>new RuntimeError('cancelled',sourceBound?'Source work cancelled.':'Response validation cancelled.');
     if(signal?.aborted)throw stopped();
-    if(uncertainOperations===2)throw new RuntimeError('transport','Native operation completion is unknown; restart the app before retrying.');
+    if(uncertainOperations===2)throw new RuntimeError('bug','Native operation completion is unknown; restart the app before retrying.');
     if(scopedOperations>=2)throw new RuntimeError('busy','Scoped native operations are still pending; retry the action.');
     const rawRequest=JSON.stringify(command);
     const epoch=sourceEpoch;scopedOperations++;
@@ -128,7 +128,7 @@ export function createRuntimeClient(transport: Transport) {
       const id=ticket;
       cancellation=(async()=>{
         try{await capability.cancel(id);terminal=true;}
-        catch(error){cancelFailure=new RuntimeError('transport',error instanceof Error?error.message:String(error));}
+        catch(error){cancelFailure=new RuntimeError('bug',error instanceof Error?error.message:String(error));}
       })();
     };
     // Registration is itself asynchronous: remember aborts before its ticket arrives.
@@ -140,12 +140,12 @@ export function createRuntimeClient(transport: Transport) {
       terminal=false;
       try{id=await register(rawRequest);}
       catch(error){
-        if(error instanceof RuntimeError&&error.code==='busy'){terminal=true;throw error;}
-        throw new RuntimeError('transport',error instanceof Error?error.message:String(error));
+        if(failedAs(error,'busy')){terminal=true;throw error;}
+        throw new RuntimeError('bug',error instanceof Error?error.message:String(error));
       }
       // Handles are opaque, bounded printable tokens, not request or source identities.
       if(typeof id!=='string'||id.length===0||id.length>256||!/^[\x21-\x7e]+$/.test(id))
-        throw new RuntimeError('protocol','Malformed bounded read handle.');
+        throw new RuntimeError('bug','Malformed bounded read handle.');
       const handle=id;
       ticket=handle;
       if(signal?.aborted){abort();throw stopped();}
@@ -154,7 +154,7 @@ export function createRuntimeClient(transport: Transport) {
         try{const result=await capability.execute(handle,raw);terminal=true;return result;}
         catch(error){
           if(error instanceof RuntimeError)throw error;
-          throw new RuntimeError('transport',error instanceof Error?error.message:String(error));
+          throw new RuntimeError('bug',error instanceof Error?error.message:String(error));
         }
       },rawRequest);
       if(signal?.aborted||sourceBound&&epoch!==sourceEpoch)throw stopped();
@@ -175,7 +175,7 @@ export function createRuntimeClient(transport: Transport) {
   }
   async function boundedRead(command:Request,signal?:AbortSignal):Promise<Response>{
     const capability=transport.boundedReads;
-    if(!capability)throw new RuntimeError('transport','This host does not support cancellable bounded reads.');
+    if(!capability)throw new RuntimeError('bug','This host does not support cancellable bounded reads.');
     return scopedRequest(command,capability,()=>capability.begin(),true,signal);
   }
   let readiness:Promise<Response>|null=null;
@@ -186,7 +186,7 @@ export function createRuntimeClient(transport: Transport) {
     if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_word_sync'||command.type==='preview_material_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
-      if(!capability)throw new RuntimeError('transport','This host does not support cancellable response validation.');
+      if(!capability)throw new RuntimeError('bug','This host does not support cancellable response validation.');
       return scopedRequest(command,capability,raw=>capability.begin(raw),false,signal);
     }
     if(command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'||command.type==='source_window'||command.type==='document_window'
@@ -215,46 +215,46 @@ export function createRuntimeClient(transport: Transport) {
     if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
       console.info(`runtime-transport operation=${command.type} elapsed_ms=${(performance.now() - started).toFixed(3)}`);
     const limit = command.type === 'speech' && command.command.action === 'synthesize' ? SPEECH_MESSAGE_BYTES : RESPONSE_BYTES;
-    if (raw.length > limit) throw new RuntimeError('protocol', 'Native response exceeds the message limit.');
+    if (raw.length > limit) throw new RuntimeError('bug', 'Native response exceeds the message limit.');
     let value:unknown;
     try{value=JSON.parse(raw);}
     catch(error){
-      if(error instanceof SyntaxError)throw new RuntimeError('protocol','Malformed native response JSON.');
+      if(error instanceof SyntaxError)throw new RuntimeError('bug','Malformed native response JSON.');
       throw error;
     }
-    if (!value || typeof value !== 'object' || !('type' in value) || typeof value.type !== 'string') throw new RuntimeError('protocol', 'Malformed native response.');
+    if (!value || typeof value !== 'object' || !('type' in value) || typeof value.type !== 'string') throw new RuntimeError('bug', 'Malformed native response.');
     const response = value as Response;
     if (response.type === 'error') {
-      if (!isFailure(response.failure)) throw new RuntimeError('protocol', 'Malformed failure.');
-      throw new RuntimeError(response.code, response.failure.kind, response.failure);
+      if (!isFailure(response.failure)) throw new RuntimeError('bug', 'Malformed failure.');
+      throw new RuntimeError(response.failure);
     }
     return response;
   }
   async function watch(command:Request,signal?:AbortSignal) {
     const response=await request(command,signal);
-    if(!isWatchResponse(response))throw new RuntimeError('protocol','Malformed bounded native response.');
+    if(!isWatchResponse(response))throw new RuntimeError('bug','Malformed bounded native response.');
     return response;
   }
   /** Waits a moment for a change of this topic. It only waits, so nothing waits behind it. */
   async function nextChange(topic: Topic, after: number | null): Promise<number> {
     const response = await execute({ type: 'next_change', topic, after });
     if (response.type !== 'change' || response.topic !== topic || !Number.isInteger(response.count) || response.count < 0)
-      throw new RuntimeError('protocol', 'Malformed answer about a change.');
+      throw new RuntimeError('bug', 'Malformed answer about a change.');
     return response.count;
   }
-  function prepareInstall(pluginId:string):PackageInstallCommand {
-    return {pluginId,commandId:transport.commandId()};
+  function prepareInstall(packageId:string):PackageInstallCommand {
+    return {packageId,commandId:transport.commandId()};
   }
   async function installPackage(command:PackageInstallCommand) {
     const response=await execute({type:'install_package',command});
-    if(!isWatchResponse(response)||response.type!=='installed')throw new RuntimeError('protocol','Missing plugin installation receipt.');
-    return response.plugin;
+    if(!isWatchResponse(response)||response.type!=='installed')throw new RuntimeError('bug','Missing package installation receipt.');
+    return response.package;
   }
   async function packageInstallControl(type:'package_install_status'|'cancel_package_install',commandId:string) {
     // Control reads must not queue behind the transfer whose body is pending.
     const response=await execute({type,commandId});
-    if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('protocol','Malformed package install status.');
-    if(response.status!==null&&response.status.command.commandId!==commandId)throw new RuntimeError('protocol','Mismatched package install identity.');
+    if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('bug','Malformed package install status.');
+    if(response.status!==null&&response.status.command.commandId!==commandId)throw new RuntimeError('bug','Mismatched package install identity.');
     return response.status;
   }
   return {
@@ -279,7 +279,7 @@ export function createRuntimeClient(transport: Transport) {
             && ['superseded', 'diverged', 'unavailable', 'newer'].includes(c.reason)
             && typeof c.at === 'string' && c.at.length === 19) ||
           typeof s.failed !== 'boolean' || typeof s.warnLimit !== 'boolean')
-        throw new RuntimeError('protocol', 'Malformed device status.');
+        throw new RuntimeError('bug', 'Malformed device status.');
       return s;
     },
     ...createExchangeClient(request, () => transport.commandId()),
@@ -295,32 +295,32 @@ export function createRuntimeClient(transport: Transport) {
     ...createOcrClient(request, () => transport.commandId()),
     async returnSourceAnchor(anchor: SourceAnchor) {
       const original = structuredClone(anchor);
-      if (!isSourceAnchor(original)) throw new RuntimeError('invalid_request', 'Choose a valid original source span.');
+      if (!isSourceAnchor(original)) throw new RuntimeError('declined', 'Choose a valid original source span.');
       const response = await request({ type: 'return_source_anchor', anchor: original });
       if (!isMaterialResponse(response) || response.type !== 'material_source' && response.type !== 'document_material_source'
         && response.type !== 'image_material_source' && response.type !== 'conversation_material_source')
-        throw new RuntimeError('protocol', 'Malformed source return response.');
+        throw new RuntimeError('bug', 'Malformed source return response.');
       const returned = response.anchor;
       if (returned.sourceId !== original.sourceId || returned.contentRevision !== original.contentRevision
         || returned.packageId !== original.packageId || returned.packageVersion !== original.packageVersion
         || returned.text !== original.text
         || JSON.stringify(Object.entries(returned.locator).sort(([a], [b]) => a.localeCompare(b)))
           !== JSON.stringify(Object.entries(original.locator).sort(([a], [b]) => a.localeCompare(b))))
-        throw new RuntimeError('protocol', 'Source return changed the requested original span.');
+        throw new RuntimeError('bug', 'Source return changed the requested original span.');
       return response;
     },
     prepareInstall,
     installPackage,
     packageInstallStatus:(commandId:string)=>packageInstallControl('package_install_status',commandId),
     cancelPackageInstall:(commandId:string)=>packageInstallControl('cancel_package_install',commandId),
-    async removePackage(pluginId:string){
-      const response=await execute({type:'remove_package',pluginId});
-      if(!isWatchResponse(response)||response.type!=='package_removed'||response.pluginId!==pluginId)
-        throw new RuntimeError('protocol','Missing package removal receipt.');
+    async removePackage(packageId:string){
+      const response=await execute({type:'remove_package',packageId});
+      if(!isWatchResponse(response)||response.type!=='package_removed'||response.packageId!==packageId)
+        throw new RuntimeError('bug','Missing package removal receipt.');
     },
     async currentPackageInstall(){
       const response=await execute({type:'current_package_install'});
-      if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('protocol','Malformed current package install status.');
+      if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('bug','Malformed current package install status.');
       return response.status;
     },
     cancelSourceOpen,
@@ -328,23 +328,23 @@ export function createRuntimeClient(transport: Transport) {
       const ready=cancelSourceOpen();const epoch=sourceEpoch;
       return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
     },
-    async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
-    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('bug','Missing sources'); return r.sources; },
+    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('bug','Missing catalog');return r.packages;},
     /** What the learner chose or dropped. Every way in asks this and nothing else decides it. */
-    async whatIs(paths:readonly string[]):Promise<FileKind>{const r=await request({type:'what_is',paths:[...paths]});if(r===null||typeof r!=='object'||!('type' in r)||r.type!=='file_kind'||!('kind' in r)||!fileKinds.includes(r.kind as FileKind))throw new RuntimeError('protocol','Malformed file kind.');return r.kind as FileKind;},
-    async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async sourceWindow(sourceId:string,positionMs:number){const r=await watch({type:'source_window',sourceId,positionMs});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async transcript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'transcript',sourceId,afterIndex,query});if(r.type!=='transcript')throw new RuntimeError('protocol','Missing transcript');return r.page;},
+    async whatIs(paths:readonly string[]):Promise<FileKind>{const r=await request({type:'what_is',paths:[...paths]});if(r===null||typeof r!=='object'||!('type' in r)||r.type!=='file_kind'||!('kind' in r)||!fileKinds.includes(r.kind as FileKind))throw new RuntimeError('bug','Malformed file kind.');return r.kind as FileKind;},
+    async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async sourceWindow(sourceId:string,positionMs:number){const r=await watch({type:'source_window',sourceId,positionMs});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async transcript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'transcript',sourceId,afterIndex,query});if(r.type!=='transcript')throw new RuntimeError('bug','Missing transcript');return r.page;},
     async cuePosition(sourceId:string,subtitleRevision:string,cueIndex:number){
       const r=await watch({type:'cue_position',sourceId,subtitleRevision,cueIndex});
-      if(r.type!=='cue_position'||r.position.sourceId!==sourceId||r.position.subtitleRevision!==subtitleRevision||r.position.cueIndex!==cueIndex)throw new RuntimeError('protocol','Mismatched subtitle cue position.');
+      if(r.type!=='cue_position'||r.position.sourceId!==sourceId||r.position.subtitleRevision!==subtitleRevision||r.position.cueIndex!==cueIndex)throw new RuntimeError('bug','Mismatched subtitle cue position.');
       return r.position.positionMs;
     },
-    async setSubtitleOffset(sourceId:string,offsetMs:number){const r=await watch({type:'set_subtitle_offset',sourceId,offsetMs});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async setSubtitleOffset(sourceId:string,offsetMs:number){const r=await watch({type:'set_subtitle_offset',sourceId,offsetMs});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
     prepareSubtitleAlignment(source:SourceRecord,positionMs:number,direction:SubtitleDirection):Extract<Request,{type:'align_subtitle_offset'}>{
-      if(source.subtitleRevision===null)throw new RuntimeError('invalid_request','Select subtitles before adjusting synchronization.');
+      if(source.subtitleRevision===null)throw new RuntimeError('declined','Select subtitles before adjusting synchronization.');
       return {type:'align_subtitle_offset',sourceId:source.id,subtitleRevision:source.subtitleRevision,
         expectedOffsetRevision:source.subtitleOffsetRevision,positionMs:Math.round(positionMs),direction};
     },
@@ -352,32 +352,32 @@ export function createRuntimeClient(transport: Transport) {
       const r=await watch(command);
       if(r.type!=='source'||r.window.source.id!==command.sourceId||r.window.source.subtitleRevision!==command.subtitleRevision
         ||r.window.source.subtitleOffsetRevision!==command.expectedOffsetRevision+1)
-        throw new RuntimeError('protocol','Mismatched subtitle alignment');
+        throw new RuntimeError('bug','Mismatched subtitle alignment');
       return r.window;
     },
-    async sourceTracks(sourceId:string){const r=await watch({type:'source_tracks',sourceId});if(r.type!=='media_tracks'||r.sourceId!==sourceId)throw new RuntimeError('protocol','Missing media tracks');return r.tracks;},
-    async attachEmbeddedSubtitles(sourceId:string,number:number){const r=await watch({type:'attach_embedded_subtitles',sourceId,number});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async setAudioTrack(sourceId:string,ordinal:number|null){const r=await watch({type:'set_audio_track',sourceId,ordinal});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async setPlaybackRate(sourceId:string,rate:number){const r=await watch({type:'set_playback_rate',sourceId,rate});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async setInspectionTrigger(sourceId:string,trigger:InspectionTrigger){const r=await watch({type:'set_inspection_trigger',sourceId,trigger});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async setSourceLanguage(sourceId:string,packageId:string){const r=await watch({type:'set_source_language',sourceId,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
-    async savePosition(sourceId:string,positionMs:number,durationMs:number){const r=await watch({type:'save_position',sourceId,positionMs:Math.round(positionMs),durationMs:Math.round(durationMs)});if(r.type!=='position_saved')throw new RuntimeError('protocol','Missing position receipt');},
-    async analyzeSource(sourceId:string,positionMs:number){const r=await watch({type:'analyze_source',sourceId,positionMs});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing analysis');return r.batch;},
-    async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing transcript analysis');return r.batch;},
-    async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('protocol','Missing language description');return r.description;},
-    async lookUp(met:MetItem){const r=await watch({type:'look_up',met});if(r.type!=='item'||r.item.packageId!==met.packageId||met.expectedRevision!==null&&r.item.packageRevision!==met.expectedRevision)throw new RuntimeError('protocol','Mismatched looked-up word');return r.item;},
+    async sourceTracks(sourceId:string){const r=await watch({type:'source_tracks',sourceId});if(r.type!=='media_tracks'||r.sourceId!==sourceId)throw new RuntimeError('bug','Missing media tracks');return r.tracks;},
+    async attachEmbeddedSubtitles(sourceId:string,number:number){const r=await watch({type:'attach_embedded_subtitles',sourceId,number});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async setAudioTrack(sourceId:string,ordinal:number|null){const r=await watch({type:'set_audio_track',sourceId,ordinal});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async setPlaybackRate(sourceId:string,rate:number){const r=await watch({type:'set_playback_rate',sourceId,rate});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async setInspectionTrigger(sourceId:string,trigger:InspectionTrigger){const r=await watch({type:'set_inspection_trigger',sourceId,trigger});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async setSourceLanguage(sourceId:string,packageId:string){const r=await watch({type:'set_source_language',sourceId,packageId});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
+    async savePosition(sourceId:string,positionMs:number,durationMs:number){const r=await watch({type:'save_position',sourceId,positionMs:Math.round(positionMs),durationMs:Math.round(durationMs)});if(r.type!=='position_saved')throw new RuntimeError('bug','Missing position receipt');},
+    async analyzeSource(sourceId:string,positionMs:number){const r=await watch({type:'analyze_source',sourceId,positionMs});if(r.type!=='analysis')throw new RuntimeError('bug','Missing analysis');return r.batch;},
+    async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('bug','Missing transcript analysis');return r.batch;},
+    async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('bug','Missing language description');return r.description;},
+    async lookUp(met:MetItem){const r=await watch({type:'look_up',met});if(r.type!=='item'||r.item.packageId!==met.packageId||met.expectedRevision!==null&&r.item.packageRevision!==met.expectedRevision)throw new RuntimeError('bug','Mismatched looked-up word');return r.item;},
     async inspectItems(sourceId:string,subtitleRevision:string,packageRevision:string,words:Candidate[]){
       const r=await watch({type:'inspect_items',sourceId,subtitleRevision,packageRevision,words});
       if(r.type!=='dictionary'||r.batch.sourceId!==sourceId||r.batch.subtitleRevision!==subtitleRevision||r.batch.packageRevision!==packageRevision
         ||r.batch.items.length!==words.length||r.batch.items.some((item,index)=>(item.state==='available'?item.summary.itemId:item.itemId)!==words[index]?.item))
-        throw new RuntimeError('protocol','Mismatched dictionary batch');
+        throw new RuntimeError('bug','Mismatched dictionary batch');
       return r.batch;
     },
     async itemSummaries(packageId:string,packageRevision:string,words:Candidate[]){
       const r=await watch({type:'item_summaries',packageId,packageRevision,words});
       if(r.type!=='item_summaries'||r.packageId!==packageId||r.packageRevision!==packageRevision
         ||r.items.length!==words.length||r.items.some((item,index)=>(item.state==='available'?item.summary.itemId:item.itemId)!==words[index]?.item))
-        throw new RuntimeError('protocol','Mismatched dictionary batch');
+        throw new RuntimeError('bug','Mismatched dictionary batch');
       return r.items;
     },
     async related(query:RelatedQuery,signal?:AbortSignal) {
@@ -387,7 +387,7 @@ export function createRuntimeClient(transport: Transport) {
       if(response.type!=='related'||!isRelatedPage(response.page)||response.page.center.packageId!==original.met.packageId
         ||original.met.expectedRevision!==null&&response.page.center.packageRevision!==original.met.expectedRevision
         ||original.after!==null&&response.page.next===original.after)
-        throw new RuntimeError('protocol','Malformed or mismatched related items.');
+        throw new RuntimeError('bug','Malformed or mismatched related items.');
       return response.page;
     },
     async evidence(query:EvidenceQuery,signal?:AbortSignal) {
@@ -396,33 +396,33 @@ export function createRuntimeClient(transport: Transport) {
       if(signal?.aborted)throw cancelled();
       if(response.type!=='evidence'||!isEvidencePage(response.page)||response.page.link!==original.link
         ||original.after!==null&&response.page.items.some(item=>item.id===original.after))
-        throw new RuntimeError('protocol','Malformed or mismatched evidence.');
+        throw new RuntimeError('bug','Malformed or mismatched evidence.');
       return response.page;
     },
     prepareTap(met:MetItem,link:string,said:TapKind,{environment,thing,cue}:Pick<Tap,'environment'|'thing'|'cue'>):Tap{return {commandId:transport.commandId(),met,link,said,environment,cue,thing,minutesEast:0-new Date().getTimezoneOffset()};},
     /** The same command again is the same meeting. */
     prepareMeeting(meeting:Omit<MeetingReport,'commandId'|'minutesEast'>,commandId=transport.commandId()):MeetingReport{return {...meeting,commandId,minutesEast:0-new Date().getTimezoneOffset()};},
-    async meet(meeting:MeetingReport){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
+    async meet(meeting:MeetingReport){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('bug','Missing meeting receipt');},
     /** A meeting that goes on. It is saved by `meet`, or by `saveKeptMeetings` when the app was ended before that. */
-    async keepMeeting(meeting:MeetingReport){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
-    async saveKeptMeetings(){const r=await watch({type:'save_kept_meetings'});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
-    async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('protocol','Missing saved word');return r.item;},
+    async keepMeeting(meeting:MeetingReport){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('bug','Missing meeting receipt');},
+    async saveKeptMeetings(){const r=await watch({type:'save_kept_meetings'});if(r.type!=='met')throw new RuntimeError('bug','Missing meeting receipt');},
+    async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('bug','Missing saved word');return r.item;},
     async snapshot(signal?: AbortSignal): Promise<Snapshot> {
       const response = await request({ type: 'snapshot' }, signal);
-      if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('protocol', 'Unsupported native protocol.');
+      if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('bug', 'Unsupported native protocol.');
       const view=response.snapshot.viewPreferences;
       if(view!==undefined&&view!==null&&!isViewPreferences(view))
-        throw new RuntimeError('protocol','Malformed native view preferences.');
+        throw new RuntimeError('bug','Malformed native view preferences.');
       return response.snapshot;
     },
     prepareInlineLevelScale(scaleId:string|null,expectedRevision:number,languageDefault=false):Extract<Request,{type:'save_inline_level_scale'}> {
-      if(languageDefault&&scaleId!==null) throw new RuntimeError('protocol','A language default carries no scale.');
+      if(languageDefault&&scaleId!==null) throw new RuntimeError('bug','A language default carries no scale.');
       return {type:'save_inline_level_scale',scaleId,languageDefault,expectedRevision,commandId:transport.commandId()};
     },
     async saveInlineLevelScale(command:Extract<Request,{type:'save_inline_level_scale'}>):Promise<number> {
       const response=await request(command);
       if(response.type!=='saved'||!Number.isInteger(response.revision)||response.revision!==command.expectedRevision+1)
-        throw new RuntimeError('protocol','Missing view preference commit receipt.');
+        throw new RuntimeError('bug','Missing view preference commit receipt.');
       return response.revision;
     },
     prepareStarCollapse(collapse:StarCollapse,expectedRevision:number):Extract<Request,{type:'save_star_collapse'}> {
@@ -431,37 +431,37 @@ export function createRuntimeClient(transport: Transport) {
     async saveStarCollapse(command:Extract<Request,{type:'save_star_collapse'}>):Promise<number> {
       const response=await request(command);
       if(response.type!=='saved'||!Number.isInteger(response.revision)||response.revision!==command.expectedRevision+1)
-        throw new RuntimeError('protocol','Missing view preference commit receipt.');
+        throw new RuntimeError('bug','Missing view preference commit receipt.');
       return response.revision;
     },
     /** Refused for a language that is not installed. */
     async chooseLearningLanguage(packageId:string):Promise<ViewPreferences> {
       const response=await request({type:'choose_learning_language',packageId});
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.learningLanguage!==packageId)
-        throw new RuntimeError('protocol','Missing learning language receipt.');
+        throw new RuntimeError('bug','Missing learning language receipt.');
       return response.preferences;
     },
     /** `null` follows the system. */
     async chooseInterfaceLanguage(language:string|null):Promise<ViewPreferences> {
       const response=await request({type:'choose_interface_language',language});
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.interfaceLanguage!==language)
-        throw new RuntimeError('protocol','Missing interface language receipt.');
+        throw new RuntimeError('bug','Missing interface language receipt.');
       return response.preferences;
     },
     async showPageRail(shown:boolean):Promise<ViewPreferences> {
       const response=await request({type:'show_page_rail',shown});
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.pageRail!==shown)
-        throw new RuntimeError('protocol','Missing page rail receipt.');
+        throw new RuntimeError('bug','Missing page rail receipt.');
       return response.preferences;
     },
     async saveTheme(document: ThemeDocument, expectedRevision: number): Promise<number> {
       const response = await request({ type: 'save_theme', document, expectedRevision, commandId: transport.commandId() });
-      if (response.type !== 'saved') throw new RuntimeError('protocol', 'Missing settings commit receipt.');
+      if (response.type !== 'saved') throw new RuntimeError('bug', 'Missing settings commit receipt.');
       return response.revision;
     },
-    async invokePlugin(pluginId: string, capability: string, input: unknown): Promise<unknown> {
-      const response = await request({ type: 'invoke_plugin', pluginId, capability, input });
-      if (response.type !== 'plugin_result') throw new RuntimeError('protocol', 'Missing plugin result.');
+    async invokePlugin(packageId: string, capability: string, input: unknown): Promise<unknown> {
+      const response = await request({ type: 'invoke_plugin', packageId, capability, input });
+      if (response.type !== 'plugin_result') throw new RuntimeError('bug', 'Missing plugin result.');
       return response.output;
     },
   };

@@ -1,10 +1,10 @@
-use mlearn_language_host::{ABI_VERSION, AssetMap, CompiledPlugin};
+use mlearn_language_host::{ABI_VERSION, AssetMap, CompiledPlugin, InvocationError};
 use serde_json::Value;
 
 fn fixture(body: &str) -> Vec<u8> {
     wat::parse_str(format!(r#"(module
         (memory (export "memory") 1)
-        (func (export "mlearn_abi_version") (result i32) i32.const 4)
+        (func (export "mlearn_abi_version") (result i32) i32.const 5)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 64)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param i32 i32) (result i64) {body})
@@ -25,7 +25,7 @@ fn a_call_that_used_up_its_allowance_is_no_other_failure() {
     let is_exhausted = |body: &str| {
         let plugin = CompiledPlugin::new(&fixture(body), AssetMap::new()).unwrap();
         let failed = plugin.invoke_cancellable_with_operation("test::call", Value::Null, Default::default(), 0, None);
-        failed.unwrap_err().is_exhausted()
+        matches!(failed, Err(InvocationError::Exhausted))
     };
     assert!(is_exhausted("(loop $forever br $forever) i64.const 0"));
     assert!(!is_exhausted("unreachable"));
@@ -56,7 +56,7 @@ fn admission_rejects_compilable_but_unusable_abi_and_initialization() {
     // Given compilable modules with distinct linking, start, ABI and export failures.
     let module = r#"(module
         (memory (export "memory") 1)
-        (func (export "mlearn_abi_version") (result i32) i32.const 4)
+        (func (export "mlearn_abi_version") (result i32) i32.const 5)
         (func (export "mlearn_alloc") (param i32) (result i32) i32.const 64)
         (func (export "mlearn_dealloc") (param i32 i32))
         (func (export "mlearn_call") (param i32 i32) (result i64) unreachable)
@@ -177,7 +177,7 @@ fn indexed_resource_sizes_are_bounded_and_guest_capacity_is_negotiated(){
  (memory (export "memory") 1)
  (data(i32.const 0) "dictionary") (data(i32.const 16) "key")
  (data(i32.const 32) "{\22ok\22:true,\22value\22:true}")
- (func(export "mlearn_abi_version")(result i32) i32.const 4)
+ (func(export "mlearn_abi_version")(result i32) i32.const 5)
  (func(export "mlearn_alloc")(param i32)(result i32)i32.const 20000)
  (func(export "mlearn_dealloc")(param i32 i32))
  (func(export "mlearn_call")(param i32 i32)(result i64)

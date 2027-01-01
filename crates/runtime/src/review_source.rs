@@ -33,10 +33,7 @@ fn selection(anchor: &SourceAnchor) -> Result<(u32, u32, &str), Failure> {
         .get(start_byte..end_byte)
         .filter(|text| !text.is_empty())
         .ok_or_else(|| {
-            Failure::Protocol(
-                "invalid_review",
-                "Word Practice requires a valid source selection".into(),
-            )
+            Failure::Declined("Word Practice requires a valid source selection".into())
         })?;
     Ok((start, end, selected))
 }
@@ -51,8 +48,7 @@ impl LanguageWork {
             Some(item) => self.validate_canonical_practice_source(item, anchor),
             None => {
                 if selection(anchor)?.2 != material.content.phrase {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Word Practice source selection does not match the saved Material phrase"
                             .into(),
                     ));
@@ -75,8 +71,7 @@ impl LanguageWork {
                 && token.text == selected
                 && token.candidates.iter().any(|word| word.item.as_str() == item)
         }) {
-            return Err(Failure::Protocol(
-                "invalid_review",
+            return Err(Failure::Declined(
                 "Word Practice source selection does not match the canonical item".into(),
             ));
         }

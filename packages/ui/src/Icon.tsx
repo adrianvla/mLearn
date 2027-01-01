@@ -6,6 +6,7 @@ const paths = {
   arrowLeft: 'M19 12H5m6-6-6 6 6 6',
   // In front of a state it says "make it so".
   arrowRight: 'M5 12h14m-6-6 6 6-6 6',
+  undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   home: 'm3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z',
   chevronDown: 'm6 9 6 6 6-6',
   chevronRight: 'm9 6 6 6-6 6',

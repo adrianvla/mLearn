@@ -69,8 +69,8 @@ pub use exchange::{
 };
 pub use imported::{Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
-use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument, Topic};
-pub use review_admission::IN_MIND;
+use mlearn_core::{PackageInstallCommand, PackageSummary, Response, ThemeDocument, Topic};
+pub use review_admission::SOLUTION_HELPS;
 pub use review_choice::Chosen;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 74;
+const SCHEMA: u32 = 79;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -245,28 +245,28 @@ impl ProfileStore {
         Ok(next)
     }
 
-    pub fn plugin_manifests(&self) -> Result<Vec<(String, String)>, StorageError> {
+    pub fn package_manifests(&self) -> Result<Vec<(String, String)>, StorageError> {
         let mut statement = self
             .connection
-            .prepare("SELECT id,manifest FROM plugins ORDER BY id")?;
+            .prepare("SELECT id,manifest FROM packages ORDER BY id")?;
         Ok(statement
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<Vec<_>, _>>()?)
     }
     /// Deactivates an installed package. Learner records keyed by the package are kept.
-    pub fn remove_plugin(&mut self, id: &str) -> Result<bool, StorageError> {
+    pub fn remove_package(&mut self, id: &str) -> Result<bool, StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let removed = tx.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0;
+        let removed = tx.execute("DELETE FROM packages WHERE id=?1", [id])? > 0;
         if removed {
             tx.execute("DELETE FROM item_lists WHERE package_id=?1", [id])?;
         }
         tx.commit()?;
         Ok(removed)
     }
-    pub fn activate_plugin(&mut self, id: &str, manifest: &str) -> Result<(), StorageError> {
-        self.connection.execute("INSERT INTO plugins(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![id, manifest])?;
+    pub fn activate_package(&mut self, id: &str, manifest: &str) -> Result<(), StorageError> {
+        self.connection.execute("INSERT INTO packages(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![id, manifest])?;
         Ok(())
     }
     pub fn install_receipt(
@@ -298,17 +298,17 @@ impl ProfileStore {
             })
             .transpose()
     }
-    pub fn activate_plugin_command(
+    pub fn activate_package_command(
         &mut self,
         command: &PackageInstallCommand,
         manifest: &str,
-        plugin: PluginSummary,
+        package: PackageSummary,
     ) -> Result<(), StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        tx.execute("INSERT INTO plugins(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![command.plugin_id, manifest])?;
-        write_install_receipt(&tx, command, &Response::Installed { plugin })?;
+        tx.execute("INSERT INTO packages(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![command.package_id, manifest])?;
+        write_install_receipt(&tx, command, &Response::Installed { package })?;
         tx.commit()?;
         Ok(())
     }

@@ -1,5 +1,5 @@
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
@@ -21,7 +21,7 @@ fn open(root: &Path, packages: bool) -> Runtime {
                     manifest.capabilities.iter().any(|c| c == "ask"),
                     "Rebuild the actual Review package fixture before running this owner suite"
                 );
-                BundledPlugin {
+                BundledPackage {
                     code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
                     assets: manifest
                         .assets
@@ -298,7 +298,7 @@ fn unavailable_package_failure_keeps_start_identity_retryable_after_recovery() {
         "commandId":"start","sessionId":"recovery","mode":{"kind":"continuous"}
     }});
     let failed = execute(&mut runtime, json!({"type":"review","command":command}));
-    assert_eq!(failed["code"], "operation_failed");
+    assert_eq!(failed["failure"]["kind"], "bug");
     drop(runtime);
     let mut runtime = open(directory.path(), true);
 
@@ -415,7 +415,7 @@ fn review_source_return_uses_admitted_anchor_after_material_source_edit() {
             "type":"return_review_source","sessionId":"source-review","encounterId":encounter_id
         }),
     );
-    assert_eq!(unmarked["code"], "invalid_review");
+    assert_eq!(unmarked["failure"]["kind"], "declined");
     mutate(
         &mut runtime,
         &started["commit"]["session"],

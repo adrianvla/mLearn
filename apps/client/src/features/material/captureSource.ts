@@ -28,7 +28,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   if (!batch.cues.length) return { saved: 0, failed: [], results: [], next: null, done: true };
   const next = batch.cues.at(-1)?.cue.index;
   if (next === undefined || after !== null && next <= after)
-    throw new RuntimeError('protocol', 'Source capture page did not advance.');
+    throw new RuntimeError('bug', 'Source capture page did not advance.');
   type Line = typeof batch.cues[number];
   const candidates = new Map<string, { cue: Line['cue']; tokens: Line['tokens']; token: Line['tokens'][number] }>();
   for (const { cue, tokens } of batch.cues) for (const token of tokens) {
@@ -51,10 +51,10 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
     check();
     const commands = eligible.map(id => {
       const candidate = candidates.get(id);
-      if (!candidate) throw new RuntimeError('protocol', 'Missing source capture candidate.');
+      if (!candidate) throw new RuntimeError('bug', 'Missing source capture candidate.');
       const entry = dictionary.items.find(item => item.state === 'available' && item.summary.itemId === id);
       if (!entry || entry.state !== 'available')
-        throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
+        throw new RuntimeError('bug', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
         ...emptyMaterial(source.packageId), itemId: id, packageRevision: batch.packageRevision,
         phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.reading ?? '',

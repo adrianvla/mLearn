@@ -161,7 +161,7 @@ pub struct TaskContract {
     #[cfg_attr(feature = "typescript", ts(skip))]
     pub stands_for: BTreeMap<String, LinkEnd>,
     pub attribution: String,
-    pub limitations: String,
+    pub limit: crate::package::QuestionLimit,
 }
 
 impl TaskContract {
@@ -177,8 +177,7 @@ impl TaskContract {
         (bounded(&self.question, 16_384)
             && disclosure_valid
             && self.stands_for.keys().all(|id| self.response_spec.has_option(id))
-            && bounded(&self.attribution, 4096)
-            && bounded(&self.limitations, 4096))
+            && bounded(&self.attribution, 4096))
         .then_some(())
         .ok_or(TaskError::Contract)
     }
@@ -280,7 +279,7 @@ mod tests {
         let valid = json!({
             "responseSpec":{"kind":"self_report"},"question":"one",
             "solutionGivesAway":[key.clone()],
-            "attribution":"Original package content","limitations":"Self-report only"
+            "attribution":"Original package content","limit":"dictionary_facts"
         });
         let mut missing = valid.clone();
         missing.as_object_mut().unwrap().remove("solutionGivesAway");

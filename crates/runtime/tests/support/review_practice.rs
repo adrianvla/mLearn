@@ -68,7 +68,7 @@ fn unavailable_selected_question_fails_whole_scope_and_recovers_under_the_same_i
     ]}}}});
     // When any selected member is unavailable, no partial or substituted session commits.
     let failed = execute(&mut runtime, request.clone());
-    assert_eq!(failed["code"], "invalid_review");
+    assert_eq!(failed["failure"]["kind"], "declined");
     assert!(
         call(&mut runtime, json!({"type":"review_sessions"}))["sessions"]
             .as_array()

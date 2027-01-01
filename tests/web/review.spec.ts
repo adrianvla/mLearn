@@ -90,7 +90,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       value.encounter = suspended; value.canUndo = true;
       value.state = value.total === value.completed && !suspended ? 'complete' : 'active';
     };
-    const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+    const failure = () => JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
     Object.assign(window, {
       isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __reviewTest: state,
       // Home installs host drag listeners; this fixture supplies no drag events.
@@ -108,7 +108,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           if (request.type === 'snapshot') return JSON.stringify({ type: 'snapshot', snapshot: {
             protocolVersion: 1, revision: 1,
             theme,
-            installedPlugins: [], codePolicy: 'desktop', catalogConfigured: true,
+            installedPackages: [], codePolicy: 'desktop', catalogConfigured: true,
           } });
           if (request.type === 'review_sessions') return JSON.stringify({ type: 'review_sessions', sessions: state.session ? [state.session] : [] });
           if (request.type === 'recent_sources') return JSON.stringify({ type: 'sources', sources: [] });
@@ -490,7 +490,7 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', abilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
     encounter: { ...item, itemId: 'courage', parts: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
-      task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
+      task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limit: 'dictionary_facts' },
       conditions: { ...item.conditions, scaffolds: ['source'] } },
   });
   await start(page, info.project.name.endsWith('dark'), false, false, true);

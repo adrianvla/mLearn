@@ -3,7 +3,7 @@ import { RuntimeError } from './errors';
 import { isDocumentAppearance, isDocumentPosition, isDocumentResponse } from './documentProtocol';
 
 export function createDocumentClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>) {
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched document response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched document response.');
   async function read(command: Request, signal?: AbortSignal) {
     const response = await request(command, signal);
     if (!isDocumentResponse(response)) throw malformed();
@@ -63,7 +63,7 @@ export function createDocumentClient(request: (command: Request, signal?: AbortS
     },
     async checkpointDocument(checkpoint: DocumentCheckpoint) {
       if (!isDocumentPosition(checkpoint.position) || !isDocumentAppearance(checkpoint.appearance))
-        throw new RuntimeError('invalid_request', 'Invalid Reader position or appearance.');
+        throw new RuntimeError('declined', 'Invalid Reader position or appearance.');
       const snapshot = structuredClone(checkpoint);
       const result = await window({ type: 'checkpoint_document', checkpoint: snapshot }, snapshot.sourceId);
       const position = result.source.position;

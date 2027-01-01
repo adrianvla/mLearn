@@ -43,7 +43,7 @@ test('a school and a package catalog that take long hold up nothing', async () =
   assert.deepEqual(types(), ['managed', 'available_packages', 'learning']);
   calls[2].answer({ type: 'learning', report: null });
   assert.equal(await learning, null);
-  calls[1].answer({ type: 'packages', plugins: [] });
+  calls[1].answer({ type: 'packages', packages: [] });
   assert.deepEqual(await packages, []);
   calls[0].answer({ type: 'managed', accounts: [] });
   assert.deepEqual(await synced, []);
@@ -55,7 +55,7 @@ test('a read that nobody waits for any more leaves the queue and is never sent',
   const closed = new AbortController();
   const left = Array.from({ length: 7 }, () => client.learning(closed.signal));
   const refused = Promise.allSettled(left);
-  await assert.rejects(client.learning(), { code: 'busy' });
+  await assert.rejects(client.learning(), { failure: { kind: 'busy' } });
   closed.abort();
   const next = client.learning();
   await settled();

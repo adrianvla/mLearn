@@ -47,9 +47,7 @@ pub(crate) fn members(
     values: &mut Vec<Value>,
 ) -> Result<String, GroupUnavailable> {
     match &group.member {
-        OutcomeMember::Unsupplied { reason } => Err(GroupUnavailable::Unsupplied {
-            reason: reason.clone(),
-        }),
+        OutcomeMember::Unsupplied => Err(GroupUnavailable::Unsupplied),
         OutcomeMember::Level { scale_id, level } => {
             if !description
                 .levels
@@ -285,9 +283,7 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
     if unmeasured > 0 {
         limits.push(EvidenceLimit::Unmeasured { count: unmeasured });
     }
-    limits.push(EvidenceLimit::Package {
-        text: outcome.limitations.clone(),
-    });
+    limits.push(EvidenceLimit::PracticeOnly);
     Ok(ScopeCoverage {
         package_id: goal.package_id.clone(),
         package_revision: revision,

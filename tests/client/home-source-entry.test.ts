@@ -52,7 +52,7 @@ function bundleHomeScreen() {
               contents = `
                 const english = { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['read'] };
                 const client = {
-                  snapshot: async () => ({ installedPlugins: window.installed ? [english] : [], packageIssues: [] }),
+                  snapshot: async () => ({ installedPackages: window.installed ? [english] : [], packageIssues: [] }),
                   recentSources: async () => [], recentDocuments: async () => [],
                   latestConversation: async () => null,
                 };

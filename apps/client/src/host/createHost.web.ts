@@ -52,7 +52,7 @@ export function createHost(): Host {
         if(!value||typeof value!=='object'||!('paths'in value)||!Array.isArray(value.paths)||value.paths.length>128
           ||!value.paths.every((path:unknown)=>typeof path==='string'&&path.length>0&&path.length<=4096)
           ||!('title'in value)||typeof value.title!=='string')
-          throw new RuntimeError('protocol','Malformed selected image collection.');
+          throw new RuntimeError('bug','Malformed selected image collection.');
         return {paths:value.paths,title:value.title,release:()=>Promise.resolve()};
       },
       pick:()=>invoke<string|null>('pick_document'),

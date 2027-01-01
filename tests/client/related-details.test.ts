@@ -49,7 +49,7 @@ test('related items show why they are there, their own state, and recover', { ti
                     if ((mode === 'held' || mode === 'stopped' || mode === 'revision') && attempt === 1)
                         await new Promise(resolve => { release = resolve; });
                     if ((mode === 'retry' && attempt === 1) || (mode === 'continuation' && attempt === 2))
-                        return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+                        return JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
                     const template = query.after || mode === 'stopped' && attempt > 1 ? last : first;
                     const { packageId, item, expectedRevision } = query.met;
                     const page = item === 'replacement' || expectedRevision !== first.center.packageRevision

@@ -99,10 +99,10 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
           if (command !== 'runtime_execute') throw new Error(`Unexpected host call: ${command}`);
           const request: { type: string; id?: string; command?: MaterialEdit; query?: Pick<CollectionQuery, 'list'> } = JSON.parse(args.request ?? '');
           state.requests.push(request);
-          const failure = () => JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+          const failure = () => JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
           switch (request.type) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
-              protocolVersion: 1, revision: 1, theme, installedPlugins: [
+              protocolVersion: 1, revision: 1, theme, installedPackages: [
                 { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
               ], codePolicy: 'desktop', catalogConfigured: true,
             } });

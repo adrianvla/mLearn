@@ -32,7 +32,7 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
     )
     .map_err(|error| error.to_string())?;
     if pdf.was_encrypted() {
-        return Err("encrypted PDF unsupported".into());
+        return serde_json::to_value(Answer::Locked).map_err(|error| error.to_string());
     }
     if pdf.objects.len() > request.objects {
         return Err("PDF object limit".into());
@@ -67,7 +67,7 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
         page_count: pages.len(),
         pages: read,
     };
-    serde_json::to_value(reply).map_err(|error| error.to_string())
+    serde_json::to_value(Answer::Read(reply)).map_err(|error| error.to_string())
 }
 fn page(pdf: &Document, index: usize, id: ObjectId, request: &Request) -> Result<Page, String> {
     let decoded = pdf

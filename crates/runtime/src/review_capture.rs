@@ -1,6 +1,6 @@
 //! Staged package validation; only its checked result reaches the Review transaction.
 use super::*;
-use crate::execution::Failure;
+use crate::execution::{Failure, declined};
 use mlearn_core::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -13,7 +13,7 @@ impl Runtime {
         let admission = self
             .store
             .review_capture_admission(&command)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         let package = self
             .installed
             .get(&admission.package_id)
@@ -86,16 +86,13 @@ impl Runtime {
         output: &package::CheckResult,
     ) -> Result<Response, Failure> {
         if work.package.revision()? != admission.package_revision {
-            return Err(Failure::Protocol(
-                "conflict",
-                "The admitted validation package changed".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::SAVED_ELSEWHERE));
         }
         work.cancellation.check()?;
         let commit = self
             .store
             .review_capture(command, output)
-            .map_err(storage_failure)?;
+            .map_err(declined)?;
         self.cancel_review_validation(&commit.session.id);
         Ok(Response::Review { commit })
     }

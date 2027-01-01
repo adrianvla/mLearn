@@ -22,7 +22,7 @@ impl Asked {
 }
 
 fn unsupported(message: &str) -> Failure {
-    Failure::Protocol("invalid_review", message.into())
+    Failure::Declined(message.into())
 }
 
 fn text(shown: &[Shown]) -> String {
@@ -109,7 +109,7 @@ fn asked(
         question: question.task,
         solution_gives_away,
         attribution: question.attribution,
-        limitations: question.limitations,
+        limit: question.limit,
     };
     if !made.is_fair() || task.validate().is_err() {
         return Err(Failure::Operation(

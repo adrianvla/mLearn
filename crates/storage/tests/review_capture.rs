@@ -21,7 +21,7 @@ fn typed(store: &mut ProfileStore) -> (ReviewAdmission, ReviewSession) {
             .map(|row| row.link.clone())
             .collect(),
         attribution: "Original test content".into(),
-        limitations: "Finite validation fixture".into(),
+        limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
     });
     let session = start(
         store,
@@ -48,12 +48,10 @@ fn output() -> package::CheckResult {
             package::CheckedPart {
                 id: "meaning".into(),
                 got: history::Got::Right,
-                reason: "finite_match".into(),
             },
             package::CheckedPart {
                 id: "reading".into(),
                 got: history::Got::Wrong,
-                reason: "listed_contrast".into(),
             },
         ],
     }

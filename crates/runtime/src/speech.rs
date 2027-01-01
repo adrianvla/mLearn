@@ -1,7 +1,11 @@
 //! Native speech transport: one OpenAI-compatible provider for synthesis and
 //! transcription, shared by Inspector, Review and conversation calls. The provider
 //! that actually ran is reported with every result; nothing falls back silently.
-use crate::{Runtime, execution::Failure, log::because};
+use crate::{
+    Runtime,
+    execution::{Failure, declined},
+    log::because,
+};
 use base64::Engine;
 use mlearn_core::{
     CONVERSATION_TEXT_BYTES, Failure as Told, FileProblem, Limit, Reach, Response,
@@ -134,7 +138,7 @@ impl SpeechOwner {
             .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
             .store
             .speech_settings(ready)
-            .map_err(|error| Failure::Protocol("invalid_speech", error.to_string()))
+            .map_err(|error| Failure::Declined(error.to_string()))
     }
 
     pub(crate) fn execute(
@@ -153,17 +157,14 @@ impl SpeechOwner {
                     .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
                     .store
                     .save_speech_settings(&command, ready)
-                    .map_err(storage_failure)?;
+                    .map_err(declined)?;
                 SpeechResult::Settings { settings }
             }
             SpeechCommand::SetSessionCredential { credential } => {
                 if credential.as_ref().is_some_and(|key| {
                     key.is_empty() || key.len() > 4096 || key.chars().any(char::is_control)
                 }) {
-                    return Err(Failure::Protocol(
-                        "invalid_speech",
-                        "Enter a valid session key".into(),
-                    ));
+                    return Err(Failure::Declined("Enter a valid session key".into()));
                 }
                 *self
                     .secret
@@ -272,18 +273,11 @@ impl SpeechOwner {
                     .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
                     .store
                     .record_speech_delivery(&command_id, &message, delivery)
-                    .map_err(storage_failure)?;
+                    .map_err(declined)?;
                 SpeechResult::Delivery { message }
             }
         };
         Ok(Response::Speech { result })
-    }
-}
-
-fn storage_failure(error: mlearn_storage::StorageError) -> Failure {
-    match error {
-        mlearn_storage::StorageError::Invalid(found) => Failure::Protocol("invalid_speech", found),
-        error => error.into(),
     }
 }
 

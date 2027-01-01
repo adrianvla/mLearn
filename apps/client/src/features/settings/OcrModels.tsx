@@ -142,7 +142,7 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
         </SettingRow>)}
         {/* A finished install is shown by its model row; this row reports work in progress or a failure. */}
         {status && status.phase !== 'succeeded' ? <SettingRow label={(() => {
-            const index = inventory?.items.findIndex(model => model.id === status.command.pluginId) ?? -1;
+            const index = inventory?.items.findIndex(model => model.id === status.command.packageId) ?? -1;
             return inventory && index >= 0 ? name(inventory.items[index], index) : text('ocr.model');
         })()}
             description={<>

@@ -1,6 +1,6 @@
 use crate::{
     Runtime,
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
     items::Met,
     learning_decision::Question,
@@ -36,8 +36,7 @@ impl Runtime {
             Request::PrepareCollection { .. }
             | Request::CollectionPreparationStatus { .. }
             | Request::CancelCollectionPreparation { .. }
-            | Request::MaterialBulk { .. } => Err(Failure::Protocol(
-                "requires_executor",
+            | Request::MaterialBulk { .. } => Err(Failure::Operation(
                 "Task control requires the shared native executor".into(),
             )),
             Request::Conversation { command } => self.prepare_conversation(command, cancellation),
@@ -53,8 +52,7 @@ impl Runtime {
             Request::Devices { .. } => Err(Failure::Operation(
                 "Devices require the shared native executor".into(),
             )),
-            Request::WatchTogether { .. } => Err(Failure::Protocol(
-                "requires_executor",
+            Request::WatchTogether { .. } => Err(Failure::Operation(
                 "Watch Together requires the shared native executor".into(),
             )),
             Request::Backup { .. } => Err(Failure::Operation(
@@ -225,7 +223,7 @@ impl Runtime {
                         material_id,
                         source: None,
                     }])
-                    .map_err(crate::review::storage_failure)?
+                    .map_err(declined)?
                     .pop()
                     .ok_or_else(|| Failure::Operation("Saved Material is unavailable".into()))?;
                 if material.revision != material_revision {
@@ -262,7 +260,7 @@ impl Runtime {
                 if self
                     .store
                     .item_list_revision(&query.package_id)
-                    .map_err(crate::review::storage_failure)?
+                    .map_err(declined)?
                     .as_deref()
                     != Some(revision.as_str())
                 {
@@ -270,10 +268,7 @@ impl Runtime {
                         "Language package changed; prepare its current Knowledge catalog".into(),
                     ));
                 }
-                let items = self
-                    .store
-                    .word_sync_candidates(&query)
-                    .map_err(crate::review::storage_failure)?;
+                let items = self.store.word_sync_candidates(&query).map_err(declined)?;
                 cancellation.check()?;
                 Ok(Prepared::Immediate(Box::new(Response::WordSync {
                     items,
@@ -281,18 +276,12 @@ impl Runtime {
             }
             Request::ReviewSession { session_id } => {
                 Ok(Prepared::Immediate(Box::new(Response::ReviewSession {
-                    session: self
-                        .store
-                        .review_session(&session_id)
-                        .map_err(crate::review::storage_failure)?,
+                    session: self.store.review_session(&session_id).map_err(declined)?,
                 })))
             }
             Request::ReviewSessions => {
                 Ok(Prepared::Immediate(Box::new(Response::ReviewSessions {
-                    sessions: self
-                        .store
-                        .review_sessions()
-                        .map_err(crate::review::storage_failure)?,
+                    sessions: self.store.review_sessions().map_err(declined)?,
                 })))
             }
             Request::ReturnReviewSource {
@@ -300,10 +289,7 @@ impl Runtime {
                 encounter_id,
             } => {
                 cancellation.check()?;
-                let session = self
-                    .store
-                    .review_session(&session_id)
-                    .map_err(crate::review::storage_failure)?;
+                let session = self.store.review_session(&session_id).map_err(declined)?;
                 if !session.encounter.as_ref().is_some_and(|encounter| {
                     encounter.id == encounter_id
                         && encounter
@@ -311,15 +297,14 @@ impl Runtime {
                             .scaffolds
                             .contains(&mlearn_core::history::ScaffoldKind::Source)
                 }) {
-                    return Err(Failure::Protocol(
-                        "invalid_review",
+                    return Err(Failure::Declined(
                         "Say that the source was opened before going back to it".into(),
                     ));
                 }
                 let anchor = self
                     .store
                     .review_source(&session_id, &encounter_id)
-                    .map_err(crate::review::storage_failure)?
+                    .map_err(declined)?
                     .ok_or_else(|| {
                         Failure::Operation("This Review encounter has no source association".into())
                     })?;
@@ -484,11 +469,11 @@ impl Runtime {
                 )
             }
             Request::InvokePlugin {
-                plugin_id,
+                package_id,
                 capability,
                 input,
             } => self.language_work(
-                &plugin_id,
+                &package_id,
                 LanguageAction::Invoke { capability, input },
                 cancellation,
             ),
@@ -503,8 +488,8 @@ impl Runtime {
             Request::PackageInstallStatus { command_id } => Ok(Prepared::Immediate(Box::new(
                 self.installs.status(&command_id, false)?,
             ))),
-            Request::RemovePackage { plugin_id } => Ok(Prepared::Immediate(Box::new(
-                self.remove_package(&plugin_id)?,
+            Request::RemovePackage { package_id } => Ok(Prepared::Immediate(Box::new(
+                self.remove_package(&package_id)?,
             ))),
             Request::CurrentPackageInstall => {
                 Ok(Prepared::Immediate(Box::new(self.installs.current_status())))
@@ -588,13 +573,13 @@ impl Runtime {
     }
     /// Uninstalls a downloaded package and deletes the stored files no remaining package uses.
     /// In-flight work keeps its own reference to the package; new work reports it not installed.
-    fn remove_package(&mut self, plugin_id: &str) -> Result<Response, Failure> {
+    fn remove_package(&mut self, package_id: &str) -> Result<Response, Failure> {
         if self
             .store
             .managed_accounts()
-            .map_err(crate::review::storage_failure)?
+            .map_err(declined)?
             .iter()
-            .any(|account| account.required.iter().any(|p| p == plugin_id))
+            .any(|account| account.required.iter().any(|p| p == package_id))
         {
             return Err(Failure::Operation("Required by a managed account".into()));
         }
@@ -605,18 +590,17 @@ impl Runtime {
         }
         if !self
             .store
-            .remove_plugin(plugin_id)
+            .remove_package(package_id)
             .map_err(|e| Failure::Operation(e.to_string()))?
-            && !self.installed.contains_key(plugin_id)
+            && !self.installed.contains_key(package_id)
         {
-            return Err(Failure::Protocol(
-                "not_found",
-                "This language package is not installed".into(),
-            ));
+            return Err(Failure::Told(mlearn_core::Failure::Missing {
+                what: mlearn_core::Thing::Package,
+            }));
         }
-        let retired = self.installed.remove(plugin_id);
+        let retired = self.installed.remove(package_id);
         self.learner.learner.wake(Some(&self.installed));
-        self.package_issues.remove(plugin_id);
+        self.package_issues.remove(package_id);
         self.clear_analyses();
         if let Some(retired) = retired {
             let kept: std::collections::BTreeSet<&str> = self
@@ -641,7 +625,7 @@ impl Runtime {
             }
         }
         Ok(Response::PackageRemoved {
-            plugin_id: plugin_id.into(),
+            package_id: package_id.into(),
         })
     }
     pub(crate) fn prepare_install(
@@ -665,14 +649,14 @@ impl Runtime {
                 Failure::Operation("No trusted desktop plugin catalog configured".into())
             })?
             .clone();
-        let plugin_id = command.plugin_id.clone();
+        let package_id = command.package_id.clone();
         match self.installs.begin(command)? {
             crate::packages::InstallStart::Started(transfer) => {
                 Ok(Prepared::Work(GuestWork::Install {
                     root: self.root.clone(),
                     catalog,
                     guest: std::sync::Arc::clone(&self.guest),
-                    plugin_id,
+                    package_id,
                     transfer,
                 }))
             }

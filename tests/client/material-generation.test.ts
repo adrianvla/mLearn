@@ -20,7 +20,7 @@ function bundleGenerationControls() {
         prepareMaterialGeneration: (basis, instruction, maximum) => ({ commandId: 'generation-1', basis, instruction, maximum }),
         generateMaterial: async () => {
           window.admissions += 1;
-          throw new RuntimeError('provider_unavailable', 'No provider endpoint is configured');
+          throw new RuntimeError({ kind: 'unreachable', service: 'provider', why: 'silent' }, 'No provider endpoint is configured');
         },
       };
       const basis = { kind: 'material', material: { id: 'material-1', revision: 1 } };

@@ -42,7 +42,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   await page.route(`${nativeCore.url}/invoke`, async route => {
     const text = route.request().postDataJSON()?.args?.request;
     if (fails && typeof text === 'string' && ['mix_up', 'next'].includes(JSON.parse(text).command?.kind))
-      await route.fulfill({ json: { value: JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } }) } });
+      await route.fulfill({ json: { value: JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } }) } });
     else await route.fallback();
   });
   const skip = question.getByRole('button', { name: 'Skip', exact: true });
@@ -90,7 +90,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   expect(mixed(nativeCore.profile)).toHaveLength(3);
 });
 
-test('Review says whether the learner ended it or nothing helps, as for a word that was only just seen @review', async ({ page, nativeCore }) => {
+test('Review says whether the learner ended it or nothing helps, and asks what was just looked up @review', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
@@ -106,7 +106,10 @@ test('Review says whether the learner ended it or nothing helps, as for a word t
     things: [{ place: [0, 7], candidates: [{ item: 'wordnet:harbour', seen: [], link: null }], scaffolds: [] }] }, randomUUID()));
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Start Review', exact: true }).click();
-  await expect(page.getByText('There is nothing to review right now.', { exact: true })).toBeVisible();
+  // It was just looked up and is asked all the same. Missed and alone, it is not asked twice in a row.
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
+  await expect(page.getByText('There is nothing more to review right now.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -186,7 +189,7 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
         await expect(reason).not.toHaveText(/%/);
         // The line lies over the entry: the state, what can be done and the entry stay where they are.
         await expect(state).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
         if (how === 'tap') { const box = await state.boundingBox(); expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44); await state.tap(); }
         else await screen.mouse.move(0, 0);
         await expect(reason).toHaveCount(0);

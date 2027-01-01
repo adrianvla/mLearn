@@ -101,7 +101,7 @@ pub(crate) fn practice_material(
 /// For so many seconds after a solution was shown, a right answer is no proof: it may only have been kept
 /// in mind. It says what an answer is worth, and never when something is asked. Fixed, because an answer
 /// that was held in mind looks like any other, so nothing could teach it.
-pub const IN_MIND: i64 = 3_600;
+pub const SOLUTION_HELPS: i64 = 3_600;
 /// What was shown longer ago than this is as good as not shown just now.
 const DAY: i64 = 86_400;
 
@@ -228,7 +228,7 @@ pub(crate) fn admit(
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND w.material_id=?2 AND e.revealed_at>?3)",
-                params![session.id.0, material_id.0, now - IN_MIND], |r| r.get(0),
+                params![session.id.0, material_id.0, now - SOLUTION_HELPS], |r| r.get(0),
             )?,
             None => false,
         };
@@ -243,7 +243,7 @@ pub(crate) fn admit(
                 disclosed
                     || tested
                         .iter()
-                        .any(|link| open.get(*link).is_some_and(|at| *at > now - IN_MIND))
+                        .any(|link| open.get(*link).is_some_and(|at| *at > now - SOLUTION_HELPS))
                     || was_just_shown(db, names, &tested, &session.id.0, now)?
             }
         };
@@ -278,7 +278,7 @@ pub(crate) fn admit(
             task: shown_task.map(|task| ReviewTask {
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
-                limitations: task.limitations.clone(),
+                limit: task.limit,
             }),
             capture: None,
             kept: None,

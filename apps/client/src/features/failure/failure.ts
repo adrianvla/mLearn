@@ -1,5 +1,5 @@
-import { failureOf, RuntimeError } from '@mlearn/runtime-client';
-import type { Failure as Why, FileProblem, Reach, Setup } from '@mlearn/contracts';
+import { failedAs, failureOf, type Why } from '@mlearn/runtime-client';
+import type { FileProblem, Reach, Setup } from '@mlearn/contracts';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 
 export interface Failure {
@@ -37,6 +37,8 @@ function refusedFile(why: FileProblem): Phrase | null {
     case 'unknown_kind': return text('source.unknownFile');
     case 'unreadable': return text('file.unreadable');
     case 'not_text': return text('file.notText');
+    case 'locked': return text('file.locked');
+    case 'too_long': return text('file.tooLong');
     case 'no_lines': return text('file.noLines');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
@@ -62,9 +64,11 @@ function describe(why: Why): Phrase | null {
     case 'refused': return refusedFile(why.why);
     case 'too_large': return text('file.tooLarge', { megabytes: why.megabytes });
     case 'too_many': return text('file.tooMany', { most: why.most });
+    case 'other_language': return text('failure.otherLanguage', { language: why.language });
     case 'no_space': return text('failure.noSpace');
     case 'no_permission': return text('failure.noPermission');
-    case 'cancelled': case 'missing': case 'source_missing': case 'not_ready': case 'too_much': case 'bug': return null;
+    case 'missing': return why.what === 'word' ? text('failure.noEntry') : null;
+    case 'cancelled': case 'source_missing': case 'not_ready': case 'too_much': case 'declined': case 'bug': return null;
   }
 }
 
@@ -75,8 +79,8 @@ function advice(why: Why): Phrase | null {
     case 'not_ready': return text('failure.stillPreparing');
     case 'too_much': return why.what === 'message' ? text('failure.chooseLess') : null;
     // The screens that look for a line, a package or others to watch with say themselves what to do.
-    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'no_space':
-    case 'no_permission': case 'refused': case 'bug': return null;
+    case 'missing': case 'changed': case 'busy': case 'cancelled': case 'needs_setup': case 'unreachable': case 'too_large': case 'too_many': case 'other_language': case 'no_space':
+    case 'no_permission': case 'refused': case 'declined': case 'bug': return null;
   }
 }
 const explained = (why: Why, tried: Said): Said => {
@@ -90,13 +94,10 @@ const explained = (why: Why, tried: Said): Said => {
  */
 export function failure(error: unknown, message: Said): Failure {
   const why = failureOf(error);
-  if (why) return { message: explained(why, message), detail: why.kind === 'bug' ? text('failure.number', { number: why.number }) : null, why };
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : null;
-  const code = error instanceof RuntimeError ? error.code : null;
-  return { message: code === 'busy' ? text('failure.busy') : message, detail: raw ? (code ? `${code}: ${raw}` : raw) : null };
+  if (why) return { message: explained(why, message), why,
+    detail: (why.kind === 'bug' || why.kind === 'declined') && why.number !== null ? text('failure.number', { number: why.number }) : null };
+  return { message, detail: error instanceof Error ? error.message : typeof error === 'string' ? error : null };
 }
 
-export function cancelled(error: unknown): boolean {
-  return error instanceof RuntimeError && error.code === 'cancelled'
-    || typeof error === 'object' && error !== null && 'code' in error && error.code === 'cancelled';
-}
+export const cancelled = (error: unknown): boolean => failedAs(error, 'cancelled')
+  || typeof error === 'object' && error !== null && 'code' in error && error.code === 'cancelled';

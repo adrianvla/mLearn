@@ -79,7 +79,7 @@ test('source replacement fences queued Review Return but preserves durable Revie
   const checkpoint = client.savePosition('source', 1000, 30000);
   await entered.promise;
   const obsolete = assert.rejects(client.returnReviewSource(session.id, 'encounter'),
-    (error: unknown) => error instanceof RuntimeError && error.code === 'cancelled');
+    (error: unknown) => error instanceof RuntimeError && error.failure.kind === 'cancelled');
   const pause = client.review(client.prepareReviewMutation(session, { kind: 'pause' }));
   // When a new source session supersedes the old source-bound action.
   try { await client.beginSourceSession().ready; } finally { release.release(); }

@@ -54,7 +54,7 @@ fn native_removal_requires_the_selected_revision_and_replays_without_resurrectio
         &mut runtime,
         json!({"type":"remove_material","command":stale}),
     );
-    assert_eq!(refused["code"], "conflict", "{refused}");
+    assert_eq!(refused["failure"]["kind"], "changed", "{refused}");
 
     // When removed, then retried after reopening the persisted profile.
     let removed = call(
@@ -116,7 +116,7 @@ fn model_free_authoring_and_old_receipts_survive_restart_without_reapplying() {
         &mut runtime,
         json!({"type":"update_material","command":stale}),
     );
-    assert_eq!(conflict["code"], "conflict", "{conflict}");
+    assert_eq!(conflict["failure"]["kind"], "changed", "{conflict}");
     drop(runtime);
     let mut runtime = open(dir.path());
     let replay = call(

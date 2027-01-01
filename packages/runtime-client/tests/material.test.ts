@@ -18,7 +18,7 @@ function gate() {
   const promise = new Promise<void>(resolve => { release = resolve; });
   return { promise, release };
 }
-function isProtocol(error: unknown) { return error instanceof RuntimeError && error.code === 'protocol'; }
+function isProtocol(error: unknown) { return error instanceof RuntimeError && error.failure.kind === 'bug'; }
 
 test('Material removal retains its retry command and rejects unrelated receipts', async () => {
   // Given a lost removal receipt for a selected Material revision.
@@ -171,7 +171,7 @@ test('obsolete queued Return is fenced while queued create edit and exclusion re
     }
   } });
   const checkpoint = client.savePosition('source', 1000, 30000); await entered.promise;
-  const obsolete = assert.rejects(client.returnMaterialSource('material'), { code: 'cancelled' });
+  const obsolete = assert.rejects(client.returnMaterialSource('material'), { failure: { kind: 'cancelled' } });
   const create = client.createMaterial(client.prepareMaterial(content));
   const edit = client.updateMaterial(client.prepareMaterialEdit(material, content, false));
   const exclusion = client.setCaptureExclusion(client.prepareCaptureExclusion({ packageId: 'package', itemId: 'target' }, true));

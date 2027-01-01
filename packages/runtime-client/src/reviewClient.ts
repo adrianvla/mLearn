@@ -11,10 +11,10 @@ export type ReviewAction = Mutation extends infer Command
 export function createReviewClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
   // Only revision fences are retained, never encounter content or learner history.
   const revisions = new Map<string, number>();
-  const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched Review response.');
+  const malformed = () => new RuntimeError('bug', 'Malformed or mismatched Review response.');
   function current(sessions: readonly ReviewSession[]) {
     if (sessions.some(session => session.revision < (revisions.get(session.id) ?? 0)))
-      throw new RuntimeError('stale_result', 'Review changed while this request was pending; reload the session.');
+      throw new RuntimeError({ kind: 'changed', what: 'saved' }, 'Review changed while this request was pending; reload the session.');
     for (const session of sessions) {
       revisions.delete(session.id);
       revisions.set(session.id, session.revision);
@@ -25,24 +25,24 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
     }
   }
   function prepared(command: ReviewCommand): ReviewCommand {
-    if (!isReviewCommand(command)) throw new RuntimeError('invalid_request', 'Invalid Review command.');
+    if (!isReviewCommand(command)) throw new RuntimeError('declined', 'Invalid Review command.');
     // Identity and grades belong to this intent, not to a subsequently edited form.
     return structuredClone(command);
   }
   return {
     async materialPracticePreview(materialId: string, materialRevision: number, signal?: AbortSignal) {
       if (!materialId || materialId.length > 512 || !Number.isInteger(materialRevision) || materialRevision < 1)
-        throw new RuntimeError('invalid_review', 'A saved Material revision is required.');
+        throw new RuntimeError('declined', 'A saved Material revision is required.');
       const value = await request({ type: 'preview_material_practice', materialId, materialRevision }, signal);
       if (!isReviewResponse(value) || value.type !== 'material_practice_preview'
         || value.preview.materialId !== materialId || value.preview.materialRevision !== materialRevision)
-        throw new RuntimeError('protocol', 'Malformed preview of authored questions.');
+        throw new RuntimeError('bug', 'Malformed preview of authored questions.');
       return value.preview;
     },
     async wordSyncCandidates(query: WordSyncQuery, signal?: AbortSignal) {
       const scope = structuredClone(query);
       if (!isWordSyncQuery(scope))
-        throw new RuntimeError('invalid_request', 'Invalid Word Sync scope.');
+        throw new RuntimeError('declined', 'Invalid Word Sync scope.');
       const value = await request({ type: 'prepare_word_sync', query: scope }, signal);
       if (!isReviewResponse(value) || value.type !== 'word_sync' || value.items.length > scope.limit
         || value.items.some(item => item.packageId !== scope.packageId || item.abilities[0] !== scope.ability))
@@ -55,7 +55,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
         || selected.some(item => !item.itemId || item.itemId.length > 512 || !isSourceAnchor(item.source)
           || item.source.packageId !== packageId)
         || new Set(selected.map(item => item.itemId)).size !== selected.length)
-        throw new RuntimeError('invalid_request', 'Invalid visible Practice target scope.');
+        throw new RuntimeError('declined', 'Invalid visible Practice target scope.');
       const value = await request({ type: 'prepare_source_practice', packageId, packageRevision, items: [...selected] }, signal);
       if (!isReviewResponse(value) || value.type !== 'source_practice' || value.items.length !== selected.length
         || value.items.some((item, index) => {
@@ -81,7 +81,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
     async review(command: ReviewCommand, signal?: AbortSignal) {
       const snapshot = prepared(command);
       if(signal&&snapshot.kind!=='capture_response')
-        throw new RuntimeError('invalid_request','Only response validation supports operation cancellation.');
+        throw new RuntimeError('declined','Only response validation supports operation cancellation.');
       const identity = snapshot.kind === 'start' ? snapshot.start : snapshot.mutation;
       const value = await request({ type: 'review', command: snapshot },signal);
       if (!isReviewResponse(value) || value.type !== 'review' || value.commit.commandId !== identity.commandId

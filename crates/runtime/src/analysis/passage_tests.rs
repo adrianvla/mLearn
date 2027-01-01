@@ -154,7 +154,7 @@ fn a_cancelled_walk_keeps_the_edges_it_verified() {
     CANCEL_AT.set(Some(calls(verified) + 1));
     let (reply, _) = reader.read(0, reader.last_character());
     CANCEL_AT.set(None);
-    assert_eq!(reply["code"], "cancelled", "{reply}");
+    assert_eq!(reply["failure"]["kind"], "cancelled", "{reply}");
 
     // When: the same jump is made again.
     let (reply, cost) = reader.read(0, reader.last_character());

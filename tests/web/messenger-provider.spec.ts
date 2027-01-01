@@ -18,7 +18,7 @@ test('an explicitly rejected provider endpoint can be corrected in the same dial
   });
   await dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
   expect(JSON.parse((await (await rejected).json()).value)).toMatchObject({
-    type: 'error', code: 'provider_unavailable',
+    type: 'error', failure: { kind: 'unreachable', service: 'provider', why: 'no_address' },
   });
   await expect(dialog.getByRole('alert')).toBeVisible();
   // The rejection sits with the endpoint and model it names, above the session key section.

@@ -12,7 +12,7 @@ declare global { interface Window {
 async function start(page: Page, offline = false) {
   await page.addInitScript(({ theme, offline, modelTest }) => {
     const state: Window['__ocrModelNative'] = { installed: offline, calls: [] };
-    let status: null | { command: { commandId: string; pluginId: string }; phase: string;
+    let status: null | { command: { commandId: string; packageId: string }; phase: string;
       downloadedBytes: number; totalBytes: number; message: string | null } = null;
     let rejectInstall: ((cause: Error) => void) | undefined;
     let identity = 0;
@@ -38,7 +38,7 @@ async function start(page: Page, offline = false) {
           }], catalogReason: offline ? 'Catalog unavailable while offline; installed resources retained.' : null, installation: response() };
           if (command === 'ocr_model_install_status') return response();
           if (command === 'install_ocr_model') {
-            status = { command: { commandId: `install-${++identity}`, pluginId: 'profile' }, phase: 'downloading',
+            status = { command: { commandId: `install-${++identity}`, packageId: 'profile' }, phase: 'downloading',
               downloadedBytes: 800000000, totalBytes: 1328861776, message: null };
             tell();
             return new Promise<null>((resolve, reject) => {
@@ -64,7 +64,7 @@ async function start(page: Page, offline = false) {
           if (command !== 'runtime_execute') throw new Error(`Unexpected native action ${command}`);
           const request = JSON.parse(String(args.request));
           if (request.type === 'snapshot') return JSON.stringify({ type: 'snapshot', snapshot: {
-            protocolVersion: 1, revision: 1, theme, installedPlugins: [], 
+            protocolVersion: 1, revision: 1, theme, installedPackages: [], 
             codePolicy: 'desktop-downloaded', catalogConfigured: true, packageIssues: [],
           } });
           if (request.type === 'next_change') {

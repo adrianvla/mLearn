@@ -1,10 +1,10 @@
 //! What can be asked, as the packages say it, in the words of the brain.
-use super::{IN_MIND_MS, shortlist::{MOST, Short}};
+use super::{SOLUTION_HELPS_MS, shortlist::{MOST, Short}};
 use crate::{
     Installed,
-    execution::{Cancellation, Failure},
+    execution::{Cancellation, Failure, declined},
     guest::{LanguageAction, LanguageWork},
-    review::{Asked, storage_failure},
+    review::Asked,
 };
 use mlearn_brain::{AbilityFacts, Ask, Confusion, Counts, Goal, Inference, Map, Probe, RULE};
 use mlearn_core::{
@@ -93,24 +93,37 @@ pub(super) struct Wish {
     counts: Counts,
 }
 
-/// When something was last in front of the learner, as far as that still matters now.
+/// How something came in front of the learner. The later one says more about it.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum How {
+    /// In a text, in the Inspector, or by a solution that was only looked at.
+    Beside,
+    /// By the cue of a question that is still open.
+    OpenCue,
+    /// By the solution of a question that was answered.
+    Answered,
+}
+
+/// When and how something was last in front of the learner, as far as that still matters now.
 #[derive(Default)]
 pub(super) struct Seen {
-    at: BTreeMap<LinkEnd, i64>,
+    all: BTreeMap<LinkEnd, (i64, How)>,
     now: i64,
 }
 
 impl Seen {
     pub fn new(now: i64) -> Self {
-        Self {
-            at: BTreeMap::new(),
-            now,
-        }
+        Self { all: BTreeMap::new(), now }
     }
 
-    pub fn add(&mut self, link: &LinkEnd, at: i64) {
-        let last = self.at.entry(link.clone()).or_insert(at);
-        *last = at.max(*last);
+    /// A look at the word after its solution does not make it a word that was only looked up.
+    pub fn add(&mut self, link: &LinkEnd, at: i64, how: How) {
+        let (last, most) = self.all.entry(link.clone()).or_insert((at, how));
+        (*last, *most) = (at.max(*last), how.max(*most));
+    }
+
+    fn of(&self, link: &LinkEnd) -> Option<(i64, How)> {
+        self.all.get(link).copied()
     }
 }
 
@@ -213,7 +226,7 @@ pub(super) fn asked(
 ) -> Result<Vec<Asked>, Failure> {
     match candidate {
         Candidate::Material { material_id, .. } => {
-            let material = store.material(material_id).map_err(storage_failure)?;
+            let material = store.material(material_id).map_err(declined)?;
             work(package).material_questions(&material)
         }
         Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
@@ -439,16 +452,26 @@ impl Askable {
                 kind: ScaffoldKind::Cue,
                 gives: given.map(|link| (link.clone(), Share::All)).collect(),
             }];
-            let parts = question.parts.iter().map(|part| &part.link);
-            let parts = parts.filter_map(|link| Some((link.clone(), *seen.at.get(link)?)));
-            let parts: BTreeMap<_, _> = parts.collect();
-            let in_mind = parts.iter().filter(|(_, at)| seen.now - **at < IN_MIND_MS);
-            let before: BTreeMap<_, _> = in_mind
-                .map(|(link, _)| (link.clone(), Share::All))
-                .collect();
+            let parts = || question.parts.iter().map(|part| &part.link);
+            let just = |link: &LinkEnd| seen.of(link).filter(|(at, _)| seen.now - at < SOLUTION_HELPS_MS);
+            // Its cue and its answer were on the screen with that part, so no other part is fresh.
+            let answered = parts().filter_map(|link| just(link).filter(|(_, how)| *how == How::Answered));
+            let answered = answered.map(|(at, _)| at).max();
+            let before = parts().filter(|link| answered.is_some() || just(link).is_some());
+            let before: BTreeMap<_, _> = before.map(|link| (link.clone(), Share::All)).collect();
+            let solutions = parts().filter_map(|link| {
+                let own = seen.of(link).filter(|(_, how)| *how != How::Beside);
+                let at = own.map(|(at, _)| at).max(answered)?;
+                Some((link.clone(), at))
+            });
+            let solutions: BTreeMap<_, _> = solutions.collect();
             if !before.is_empty() {
+                let kind = match solutions.is_empty() {
+                    true => ScaffoldKind::Inspector,
+                    false => ScaffoldKind::SolutionBefore,
+                };
                 scaffolds.push(Scaffold {
-                    kind: ScaffoldKind::SolutionBefore,
+                    kind,
                     gives: before,
                 });
             }
@@ -471,7 +494,7 @@ impl Askable {
                         lures: lures.filter(|link| **link != part.link).cloned().collect(),
                     },
                     shows: question.shows.clone(),
-                    seen: parts.clone(),
+                    seen: solutions.clone(),
                     minutes,
                 });
                 places.push((at, place));
@@ -622,7 +645,7 @@ pub(super) fn admission(
 ) -> Result<Option<ReviewAdmission>, Failure> {
     let id = package_of(&subject.candidate);
     if let Some(item) = item_of(&subject.candidate)
-        && store.is_excluded(id, item).map_err(storage_failure)?
+        && store.is_excluded(id, item).map_err(declined)?
     {
         return Ok(None);
     }
@@ -649,7 +672,7 @@ pub(super) fn admission(
             revision,
             ..
         } => {
-            let material = store.material(material_id).map_err(storage_failure)?;
+            let material = store.material(material_id).map_err(declined)?;
             if material.revision != *revision || material.excluded {
                 return Ok(None);
             }

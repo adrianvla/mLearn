@@ -183,6 +183,8 @@ pub(crate) struct State {
     pub earlier: Vec<(i64, Arc<Habits>)>,
     /// Pairs the learner says they mix up.
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
+    /// What the last answer was about, and when that was.
+    pub latest: (i64, BTreeSet<LinkId>),
 }
 
 impl State {
@@ -197,6 +199,7 @@ impl State {
             pace: (0.0, 0.0),
             swaps: BTreeMap::new(),
             told_mixed: BTreeSet::new(),
+            latest: (i64::MIN, BTreeSet::new()),
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -239,6 +242,11 @@ impl State {
         }
         for &link in &evidence.tried {
             self.try_again(link, evidence.at);
+        }
+        let asked = evidence.trials.iter().flat_map(|trial| trial.tree.open());
+        let asked: BTreeSet<_> = asked.chain(evidence.tried.iter().copied()).collect();
+        if !asked.is_empty() {
+            self.latest = (evidence.at, asked);
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {

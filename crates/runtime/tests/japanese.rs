@@ -1,11 +1,11 @@
 #[path = "support/words.rs"]
 mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf};
 
-fn bundle() -> Vec<BundledPlugin> {
+fn bundle() -> Vec<BundledPackage> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> = serde_json::from_slice(
         &std::fs::read(root.join("bundle.json"))
@@ -27,7 +27,7 @@ fn bundle() -> Vec<BundledPlugin> {
             )
         })
         .collect::<BTreeMap<_, _>>();
-    vec![BundledPlugin {
+    vec![BundledPackage {
         manifest,
         code,
         assets,
@@ -132,11 +132,11 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
     let mut runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, bundle()).unwrap();
     let snapshot = call(&mut runtime, json!({"type":"snapshot"}));
     assert_eq!(
-        snapshot["snapshot"]["installedPlugins"][0]["id"], "org.mlearn.japanese",
+        snapshot["snapshot"]["installedPackages"][0]["id"], "org.mlearn.japanese",
         "{snapshot}"
     );
     assert_eq!(
-        snapshot["snapshot"]["installedPlugins"]
+        snapshot["snapshot"]["installedPackages"]
             .as_array()
             .unwrap()
             .len(),

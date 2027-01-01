@@ -575,7 +575,7 @@ fn an_unknown_item_does_not_take_the_good_ones_before_it_along() {
     assert_eq!(page.next.as_deref(), Some(unknown));
     let request = json!({"of": "items", "items": [unknown], "seen": []});
     let refused = call(&fixture, "links", request).unwrap_err();
-    assert_eq!(refused, "This dictionary has no such word");
+    assert_eq!(refused, "No answer: NoEntry");
 }
 
 #[test]

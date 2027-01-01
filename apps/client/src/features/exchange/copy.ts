@@ -1,5 +1,5 @@
 import type { ExchangeFormat, ExchangeGroup, ExchangeIssue, ExchangeTally } from '@mlearn/contracts';
-import { failureOf, RuntimeError } from '@mlearn/runtime-client';
+import { failedAs, failureOf } from '@mlearn/runtime-client';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 import type { LanguageOption } from '../linguistic';
 
@@ -10,7 +10,7 @@ export const formatLabel: Record<ExchangeFormat, Phrase> = {
 
 /** Whether the same request can end better another time. It never does once the file has to be chosen again or is refused as it is. */
 export const canRetry = (cause: unknown) =>
-  failureOf(cause)?.kind !== 'changed' && !(cause instanceof RuntimeError && cause.code === 'invalid_exchange');
+  failureOf(cause)?.kind !== 'changed' && !(failedAs(cause, 'declined'));
 
 function reasonLabel(reason: ExchangeIssue['reason']): Phrase {
   switch (reason) {

@@ -1,7 +1,7 @@
 #[path = "support/words.rs"]
 mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
@@ -12,7 +12,7 @@ fn open(root: &Path) -> Runtime {
     let bundled = manifests
         .into_iter()
         .filter(|manifest| manifest.id == "org.mlearn.english")
-        .map(|manifest| BundledPlugin {
+        .map(|manifest| BundledPackage {
             code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
                 .assets

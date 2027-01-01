@@ -55,7 +55,7 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await page.getByRole('button', { name: /^Update .*English/ }).click();
     await expect(page.getByText('Version 0.1.12', { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole('button', { name: /^Update .*English/ })).toHaveCount(0);
-    expect((await client.snapshot()).installedPlugins.find(plugin => plugin.id === 'org.mlearn.english')?.version).toBe('0.1.12-update');
+    expect((await client.snapshot()).installedPackages.find(plugin => plugin.id === 'org.mlearn.english')?.version).toBe('0.1.12-update');
     await installPackage(page, /Japanese/);
 
     // Remove a package after confirming what stays, then install it again.
@@ -65,7 +65,7 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await confirm.getByRole('button', { name: 'Remove package', exact: true }).click();
     await expect(page.getByLabel(/^Japanese.* installed$/)).toHaveCount(0);
     await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
-    expect((await client.snapshot()).installedPlugins.map(plugin => plugin.id)).not.toContain('org.mlearn.japanese');
+    expect((await client.snapshot()).installedPackages.map(plugin => plugin.id)).not.toContain('org.mlearn.japanese');
     await installPackage(page, /Japanese/);
 
     // Two videos with documented subtitle formats.

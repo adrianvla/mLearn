@@ -9,7 +9,7 @@ function field(value: unknown, type: string, key: string): unknown {
 }
 
 export function createPlanClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
-  const malformed = (what: string) => new RuntimeError('protocol', `Malformed ${what} response.`);
+  const malformed = (what: string) => new RuntimeError('bug', `Malformed ${what} response.`);
   const goals = (value: unknown) => {
     const list = field(value, 'plan_goals', 'goals');
     if (!Array.isArray(list) || list.length > 64 || !list.every(isPlanGoal)) throw malformed('Plan');
@@ -17,7 +17,7 @@ export function createPlanClient(request: (command: Request, signal?: AbortSigna
   };
   const scope = (value: PlanGoal) => {
     const copy = structuredClone(value);
-    if (!isPlanGoal(copy)) throw new RuntimeError('invalid_request', 'Invalid Plan scope.');
+    if (!isPlanGoal(copy)) throw new RuntimeError('declined', 'Invalid Plan scope.');
     return copy;
   };
   return {
@@ -50,7 +50,7 @@ export function createPlanClient(request: (command: Request, signal?: AbortSigna
     },
     async prepareAssessment(query: AssessmentQuery, signal?: AbortSignal) {
       const copy = structuredClone(query);
-      if (!isAssessmentQuery(copy)) throw new RuntimeError('invalid_request', 'Invalid assessment.');
+      if (!isAssessmentQuery(copy)) throw new RuntimeError('declined', 'Invalid assessment.');
       const sections = field(await request({ type: 'prepare_assessment', query: copy }, signal), 'assessment', 'sections');
       if (!isAssessmentDraws(sections, copy.packageId)) throw malformed('assessment');
       return sections;

@@ -195,13 +195,13 @@ impl Runtime {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BundledPlugin, Runtime, RuntimeExecutor, items::tests::tide_plugin};
+    use crate::{BundledPackage, Runtime, RuntimeExecutor, items::tests::tide_plugin};
     use mlearn_language_host::CodePolicy;
     use serde_json::{Value, json};
     use std::path::Path;
 
     fn open(root: &Path) -> RuntimeExecutor {
-        let plugins: Vec<BundledPlugin> = vec![tide_plugin()];
+        let plugins: Vec<BundledPackage> = vec![tide_plugin()];
         let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
         RuntimeExecutor::new(runtime.expect("a profile"))
     }

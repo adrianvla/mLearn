@@ -157,7 +157,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (command === 'window_material_active') return false;
           if (command === 'cancel_source_open') return;
           if (command === 'begin_bounded_read') {
-            if (boundedReads.size >= 2) throw { type: 'error', code: 'busy', failure: { kind: 'busy' } };
+            if (boundedReads.size >= 2) throw { type: 'error', failure: { kind: 'busy' } };
             const id = `fixture-read-${++nextRead}`;
             boundedReads.set(id, { completion: null, cancelled: false });
             return id;
@@ -172,7 +172,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           }
           if (command === 'execute_bounded_read') {
             const id = String(args.id), ticket = boundedReads.get(id);
-            if (!ticket || ticket.completion) throw { type: 'error', code: 'invalid_bounded_read', failure: { kind: 'bug', number: 7 } };
+            if (!ticket || ticket.completion) throw { type: 'error', failure: { kind: 'bug', number: 7 } };
             if (!['search_document', 'prepare_source_practice'].includes(JSON.parse(String(args.request)).type)) {
               boundedReads.delete(id);
               throw new Error('This image fixture supports search and source Practice preparation');
@@ -181,7 +181,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             ticket.completion = execution.then(() => {}, () => {});
             try {
               const value = await execution;
-              if (ticket.cancelled) throw { type: 'error', code: 'cancelled', failure: { kind: 'cancelled' } };
+              if (ticket.cancelled) throw { type: 'error', failure: { kind: 'cancelled' } };
               return value;
             } finally { boundedReads.delete(id); }
           }
@@ -277,7 +277,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'conversation', result: { kind: 'provider_settings',
                 settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
-              installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
+              installedPackages: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
               codePolicy: 'desktop', catalogConfigured: true, viewPreferences: viewPreferences() } });
             case 'show_page_rail':
               sessionStorage.setItem('fixture.pageRail', String(request.shown));
@@ -378,7 +378,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               }
               if (loseCorrectionReceipt) {
                 loseCorrectionReceipt = false;
-                return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+                return JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
               }
               return JSON.stringify({ type: 'ocr_page', page: saved });
             }
@@ -463,12 +463,12 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],
                   task: { responseSpec: { kind: 'self_report' },
-                    attribution: 'Fixture package', limitations: 'Recall only' },
+                    attribution: 'Fixture package', limit: 'dictionary_facts' },
                   conditions: { revealed: false, timesShown: 1, scaffolds: ['source'], delivery: 'not_required' },
                 } };
               if (losePracticeReceipt) {
                 losePracticeReceipt = false;
-                return JSON.stringify({ type: 'error', code: 'operation_failed', failure: { kind: 'bug', number: 7 } });
+                return JSON.stringify({ type: 'error', failure: { kind: 'bug', number: 7 } });
               }
               return JSON.stringify({ type: 'review', commit: { commandId: start.commandId, committedRevision: 1, session: practiceSession } });
             }

@@ -86,8 +86,7 @@ pub(super) fn around(thing: &MetThing) -> Result<Around, Failure> {
             | ScaffoldKind::CardFront
             | ScaffoldKind::Package(_)
             | ScaffoldKind::Newer(_) => {
-                return Err(Failure::Protocol(
-                    "invalid_meeting",
+                return Err(Failure::Declined(
                     "This does not stand around a word".into(),
                 ));
             }
@@ -161,7 +160,7 @@ fn event_of(meeting: &MeetingReport) -> EventId {
 
 impl Runtime {
     fn package_met(&self, meeting: &MeetingReport) -> Result<&Installed, Failure> {
-        let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
+        let refused = |why: &str| Failure::Declined(why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
         if !named(&meeting.command_id, 128) {
             return Err(refused("A meeting has a command"));
@@ -254,7 +253,7 @@ impl Runtime {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BundledPlugin, Runtime, RuntimeExecutor, items::tests::tide_plugin};
+    use crate::{BundledPackage, Runtime, RuntimeExecutor, items::tests::tide_plugin};
     use mlearn_core::history::Dot;
     use mlearn_language_host::CodePolicy;
     use mlearn_storage::ProfileStore;
@@ -263,7 +262,7 @@ mod tests {
     use std::path::Path;
 
     fn open(root: &Path) -> RuntimeExecutor {
-        let plugins: Vec<BundledPlugin> = vec![tide_plugin()];
+        let plugins: Vec<BundledPackage> = vec![tide_plugin()];
         let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
         RuntimeExecutor::new(runtime.expect("a profile"))
     }
@@ -338,7 +337,7 @@ mod tests {
     }
 
     /// An invented written language that calls the channel of its readings a ring.
-    fn ringing_plugin() -> BundledPlugin {
+    fn ringing_plugin() -> BundledPackage {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm");
         let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
@@ -349,11 +348,11 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 4,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 5,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
-        BundledPlugin {
+        BundledPackage {
             manifest: serde_json::from_value(manifest).expect("a manifest"),
             code,
             assets: [("language.json".to_owned(), language.into())].into(),

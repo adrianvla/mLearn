@@ -22,6 +22,15 @@ fn archive_rejects_traversal_absolute_windows_and_encoded_paths() {
     }
 }
 
+/// Both are whole files. Calling them damaged would send the learner for the same one again.
+#[test]
+fn a_locked_book_is_told_apart_from_a_damaged_one() {
+    let lock = ("META-INF/encryption.xml", b"<encryption/>".as_slice());
+    let bytes = archive(&[(lock.0, lock.1, CompressionMethod::Stored)]);
+    let result = parse(&bytes, Format::Epub, Limits::default());
+    assert!(matches!(result, Err(Error::Locked)), "{result:?}");
+}
+
 #[test]
 fn archive_rejects_bombs_before_inflating_declared_expansion() {
     // Given a real deflated entry within the byte limit but over the ratio limit.

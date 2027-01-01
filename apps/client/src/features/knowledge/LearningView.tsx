@@ -22,8 +22,8 @@ export function LearningView({ client, packageId }: {
   readonly packageId: string | null;
 }) {
   const read = useCallback(async (signal: AbortSignal) => {
-    const [report, { installedPlugins }] = await Promise.all([client.learning(signal), client.snapshot()]);
-    return { value: report && { report, languages: installedPlugins }, ready: report !== null };
+    const [report, { installedPackages }] = await Promise.all([client.learning(signal), client.snapshot()]);
+    return { value: report && { report, languages: installedPackages }, ready: report !== null };
   }, [client]);
   const { value, gettingReady, problem, retry } = useLearnerRead(client, read, text('learning.lost'));
   const [chosen, setChosen] = useState('');
@@ -33,7 +33,7 @@ export function LearningView({ client, packageId }: {
   const several = new Set(lines.flatMap(item => item.packageId ?? [])).size > 1;
   // The kind of question is in the words of its package, so the whole name is about that language.
   const named = (item: LearningLine): LanguageName<Said> => {
-    const language = languageName(value?.languages.find(plugin => plugin.id === item.packageId), '');
+    const language = languageName(value?.languages.find(one => one.id === item.packageId), '');
     const kind = item.label ?? text('learning.allQuestions');
     return { label: several && language.label ? text('learning.kindIn', { kind, language: language.label }) : kind, quotes: language.quotes };
   };

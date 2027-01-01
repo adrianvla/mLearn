@@ -7,7 +7,7 @@ use mlearn_core::{
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Scaffold, ScaffoldKind, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
-        ItemLink, Listed, Question,
+        ItemLink, Listed, Question, QuestionLimit,
     },
 };
 use mlearn_language_sdk::links::{self as shared, TEXT, end, written};
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 pub(super) const TARGET: &str = "org.mlearn.english:grammar/past-simple-negative";
 pub(super) const ATTRIBUTION: &str = "Original mLearn instructional content (OmO, 2026-10-31); repository LICENSE. Not an external curriculum.";
-pub(super) const LIMITATIONS: &str = "One finite cloze and one visible sentence contrast, not general grammaticality or competence. Excludes be, modals and negative questions. No official level or efficacy claim.";
+const LIMITATIONS: &str = "One finite cloze and one visible sentence contrast, not general grammaticality or competence. Excludes be, modals and negative questions. No official level or efficacy claim.";
 const DETAIL: &str = "For an ordinary past event, use did not or didn't followed by the base verb. This unit excludes be, modals and negative questions.";
 const FORMATION: &str = "subject + did not / didn't + base verb";
 const REFERENCE: &str = "British Council LearnEnglish Teens, Past simple - irregular verbs; formation fact only, not source of the original examples or tasks. https://learnenglishteens.britishcouncil.org/grammar/a1-a2-grammar/past-simple-irregular-verbs";
@@ -181,7 +181,7 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
                 },
                 response,
                 attribution: ATTRIBUTION.into(),
-                limitations: LIMITATIONS.into(),
+                limit: QuestionLimit::OneExample,
             })
             .collect(),
         left_out: request
@@ -196,24 +196,22 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
 /// `None`: not a question of this unit.
 pub(super) fn check(request: &CheckRequest) -> Option<Result<CheckResult, String>> {
     let name = request.task.strip_prefix(TARGET)?.strip_prefix('/')?;
-    let (asked, got, reason) = match (name, &request.response) {
+    let (asked, got) = match (name, &request.response) {
         ("typed", Response::Made(made)) => {
             let text = made.iter().map(|part| part.v.as_str()).collect::<String>();
             let text = text.trim().to_ascii_lowercase();
-            let (got, reason) = match text.as_str() {
-                "did not fold" | "didn't fold" => (Got::Right, "right form"),
-                "" => (Got::Wrong, "blank"),
-                "did not folded" | "does not fold" => (Got::Wrong, "another form"),
+            let got = match text.as_str() {
+                "did not fold" | "didn't fold" => Got::Right,
+                "" | "did not folded" | "does not fold" => Got::Wrong,
                 // Many other sentences are fine English. This unit cannot tell.
-                _ => (Got::Unjudged, "not one of the known forms"),
+                _ => Got::Unjudged,
             };
-            ("form", got, reason)
+            ("form", got)
         }
         ("contrast", Response::Chose { chosen, .. }) => match chosen.map(std::num::NonZeroU32::get)
         {
-            Some(1) => ("sense", Got::Right, "right option"),
-            Some(_) => ("sense", Got::Wrong, "another option"),
-            None => ("sense", Got::Wrong, "no option"),
+            Some(1) => ("sense", Got::Right),
+            _ => ("sense", Got::Wrong),
         },
         ("recall", _) => return Some(Err("The learner judges this question".into())),
         _ => return Some(Err("Not an answer to this question".into())),
@@ -222,7 +220,6 @@ pub(super) fn check(request: &CheckRequest) -> Option<Result<CheckResult, String
         parts: vec![CheckedPart {
             id: format!("{}>{asked}", unit.link),
             got,
-            reason: reason.into(),
         }],
     }))
 }

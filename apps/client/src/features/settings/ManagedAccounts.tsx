@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ManagedAccount, ManagedAction } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Facts, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Switch } from '@mlearn/ui/switch';
 import { Button } from '@mlearn/ui/button';
@@ -45,7 +45,7 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
       setAccounts(await client.managed(action));
       if (action.kind === 'connect') { setToken(''); setIssuer(''); }
     } catch (cause) {
-      setError({ at, message: cause instanceof RuntimeError && cause.code === 'invalid_request'
+      setError({ at, message: failedAs(cause, 'declined')
         ? text('managed.denied')
         : text('managed.unreachable') });
     } finally { setBusy(null); }

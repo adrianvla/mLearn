@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { View } from 'react-native';
 import type { ConversationProviderSettings } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -51,7 +51,7 @@ export function ProviderDialog({ client, open, onOpenChange, onChanged, focusTar
       if (owned === epoch.current) {
         // These native validation failures precede admission. Unknown transport
         // or receipt outcomes must retain their original command instead.
-        if (cause instanceof RuntimeError && ['provider_unavailable', 'invalid_conversation'].includes(cause.code)) {
+        if (failedAs(cause, 'unreachable', 'declined')) {
           pending.current = null; setError(failure(cause, text('provider.refused')));
         } else setError(failure(cause, text('provider.notSaved')));
       }

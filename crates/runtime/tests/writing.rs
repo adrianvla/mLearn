@@ -2,7 +2,7 @@
 //! nothing else: one language in two writings, as two packages.
 use mlearn_core::history::WritingTag;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor};
 use serde_json::{Value, json};
 use sha2::Digest;
 use std::path::Path;
@@ -13,7 +13,7 @@ const SOUTH: &str = "example.south";
 const WORD: &str = "直";
 
 /// `described` is the writing its texts are in, `named` the one its manifest gives.
-fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlugin {
+fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPackage {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
@@ -23,7 +23,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
     let language = language.to_string().into_bytes();
     let sha256 = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
     let mut manifest = json!({
-        "id": id, "version": "1", "abiVersion": 4,
+        "id": id, "version": "1", "abiVersion": 5,
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "standin.wasm", "byteLength": code.len(), "sha256": sha256(&code)},
         "assets": {"language.json": {"path": "language.json", "byteLength": language.len(),
@@ -33,7 +33,7 @@ fn package(id: &str, described: Option<&str>, named: Option<&str>) -> BundledPlu
         manifest["writing"] = json!(named);
         manifest["letters"] = json!("直骨");
     }
-    BundledPlugin {
+    BundledPackage {
         manifest: serde_json::from_value(manifest).unwrap(),
         code,
         assets: [("language.json".to_owned(), language.into())].into(),
@@ -198,7 +198,7 @@ fn a_writing_that_is_not_well_formed_goes_nowhere() {
     drop(app);
     assert!(events(folder.path(), "meeting/1").is_empty());
 
-    let describe = |package: BundledPlugin| {
+    let describe = |package: BundledPackage| {
         let folder = tempfile::tempdir().unwrap();
         let runtime = Runtime::open(folder.path(), CodePolicy::MobileBundled, None, vec![package]);
         let app = RuntimeExecutor::new(runtime.unwrap());

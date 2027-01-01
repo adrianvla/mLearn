@@ -8,7 +8,7 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    Output, ResourceKeyPage,
+    CallError, NoAnswer, Output, ResourceKeyPage,
     links::{self as shared, Subject, TEXT},
     output,
     serde_json::{self, Value},
@@ -89,25 +89,23 @@ pub(super) fn handle(
     value: Value,
     records: &impl Fn(&str) -> Result<Option<Record>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<Output, String> {
+) -> Result<Output, CallError> {
     let lookup = &parsed(records);
-    match call {
-        "describe" => describe().and_then(|answer| output(&answer)),
-        "links" => find(input(value)?, lookup, keys).and_then(|answer| output(&answer)),
-        "read" => read(&input(value)?, lookup).and_then(|answer| output(&answer)),
-        "ask" => ask(&input(value)?, lookup).and_then(|answer| output(&answer)),
-        "sample" => notes::sample(&input(value)?, records).and_then(|answer| output(&answer)),
-        "match" => notes::matched(&input(value)?, records).and_then(|answer| output(&answer)),
-        "typed" => typed::typed(&input(value)?, lookup, keys).and_then(|answer| output(&answer)),
+    let answer = match call {
+        "describe" => output(&describe()?),
+        "links" => output(&find(input(value)?, lookup, keys)?),
+        "read" => output(&read(&input(value)?, lookup)?),
+        "ask" => output(&ask(&input(value)?, lookup)?),
+        "sample" => output(&notes::sample(&input(value)?, records)?),
+        "match" => output(&notes::matched(&input(value)?, records)?),
+        "typed" => output(&typed::typed(&input(value)?, lookup, keys)?),
         "check" => {
             let request = input(value)?;
-            let grammar = grammar::check(&request);
-            grammar
-                .unwrap_or_else(|| shared::check(&request))
-                .and_then(|answer| output(&answer))
+            output(&grammar::check(&request).unwrap_or_else(|| shared::check(&request))?)
         }
-        _ => Err("Not a call of this package".into()),
-    }
+        _ => return Err("Not a call of this package".into()),
+    };
+    Ok(answer?)
 }
 
 /// As many of the words as fit in one call, in order, and at least one.
@@ -116,7 +114,7 @@ fn inspect_some(
     seen: &[Dot],
     hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Vec<Item>, String> {
+) -> Result<Vec<Item>, CallError> {
     let (mut items, mut links) = (Vec::new(), 0);
     for word in words.iter().take(PAGE) {
         if !items.is_empty() && links + links::count(word, lookup)? > PAGE_LINKS {
@@ -133,7 +131,7 @@ fn find(
     request: LinksRequest,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<LinksPage, String> {
+) -> Result<LinksPage, CallError> {
     let page = |items, next, total| LinksPage {
         items,
         bridges: Vec::new(),
@@ -200,7 +198,7 @@ fn around(
     item: &Dot,
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<LinksPage, String> {
+) -> Result<LinksPage, CallError> {
     if item.as_str() == grammar::TARGET {
         return Ok(LinksPage {
             items: Vec::new(),
@@ -268,7 +266,7 @@ fn around(
 fn read(
     request: &ReadRequest,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<ReadPage, String> {
+) -> Result<ReadPage, CallError> {
     let bytes: usize = request.content.iter().map(|piece| piece.v.len()).sum();
     let too_long = |piece: &&mlearn_core::history::Shown| piece.v.len() > MAX_PIECE_BYTES;
     if request.content.len() > MAX_PIECES
@@ -286,7 +284,7 @@ fn read(
         }
         let letters = |letter: char| letter.is_alphabetic();
         if piece.v.chars().any(letters) && !piece.v.chars().any(|c| c.is_ascii_alphabetic()) {
-            return Err("This text is not English".into());
+            return Err(NoAnswer::OtherLanguage.into());
         }
         let mut entries = Vec::new();
         for (start, word) in piece.v.unicode_word_indices() {
@@ -383,11 +381,11 @@ fn is_form_of(
 fn ask(
     request: &AskRequest,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<AskPage, String> {
+) -> Result<AskPage, CallError> {
     let abilities = links::abilities()?;
     let own = request.own.as_ref();
     let dictionary = match &request.item {
-        Some(item) if item.as_str() == grammar::TARGET => return grammar::ask(request),
+        Some(item) if item.as_str() == grammar::TARGET => return Ok(grammar::ask(request)?),
         // The dictionary may have dropped the word since it was saved.
         Some(item) if own.is_some() && !links::exists(item, lookup)? => None,
         Some(item) => {

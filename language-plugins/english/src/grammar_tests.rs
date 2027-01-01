@@ -99,7 +99,8 @@ fn dispatch(capability: &str, input: Value) -> Result<Value, String> {
     let answer = crate::handle(mlearn_language_sdk::Call {
         capability: capability.into(),
         input,
-    })?;
+    })
+    .map_err(|error| error.to_string())?;
     serde_json::from_str(answer.get()).map_err(|error| error.to_string())
 }
 

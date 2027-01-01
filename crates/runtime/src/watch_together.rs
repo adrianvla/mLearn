@@ -57,19 +57,19 @@ pub(crate) struct WatchTogetherOwner {
 }
 
 fn unavailable() -> Failure {
-    Failure::Protocol(
-        "watch_together_unavailable",
-        "Watch Together isn't available here".into(),
-    )
+    Failure::Told(mlearn_core::Failure::Unreachable {
+        service: mlearn_core::Service::WatchTogether,
+        why: mlearn_core::Reach::NotHere,
+    })
 }
 fn unreachable() -> Failure {
-    Failure::Protocol(
-        "watch_together_unreachable",
-        "Couldn't reach Watch Together. Try again.".into(),
-    )
+    Failure::Told(mlearn_core::Failure::Unreachable {
+        service: mlearn_core::Service::WatchTogether,
+        why: mlearn_core::Reach::Silent,
+    })
 }
 fn invalid(message: &str) -> Failure {
-    Failure::Protocol("invalid_request", message.into())
+    Failure::Declined(message.into())
 }
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -310,10 +310,14 @@ impl WatchTogetherOwner {
         let (code, source) = match &joined {
             RelayMessage::Joined { party, source, .. } => (party.clone(), source.clone()),
             RelayMessage::Error { code } if code == "party_not_found" => {
-                return Err(Failure::Protocol("party_not_found", "No watch party has this code".into()));
+                return Err(Failure::Told(mlearn_core::Failure::Missing {
+                    what: mlearn_core::Thing::WatchParty,
+                }));
             }
             RelayMessage::Error { code } if code == "party_full" => {
-                return Err(Failure::Protocol("party_full", "This watch party is full".into()));
+                return Err(Failure::Told(mlearn_core::Failure::TooMuch {
+                    what: mlearn_core::Limit::WatchParty,
+                }));
             }
             _ => return Err(unreachable()),
         };
@@ -362,13 +366,18 @@ impl WatchTogetherOwner {
         let mut guard = self.session.lock();
         let session = guard
             .as_mut()
-            .ok_or_else(|| Failure::Protocol("not_in_session", "You're not watching together".into()))?;
+            .ok_or_else(|| Failure::Told(mlearn_core::Failure::Missing {
+                what: mlearn_core::Thing::Session,
+            }))?;
         let now = Instant::now();
         while session.published.front().is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(1)) {
             session.published.pop_front();
         }
         if session.published.len() >= PUBLISH_PER_SECOND {
-            return Err(Failure::Protocol("rate_limited", "Too many playback changes; try again".into()));
+            return Err(Failure::Told(mlearn_core::Failure::Unreachable {
+                service: mlearn_core::Service::WatchTogether,
+                why: mlearn_core::Reach::TooFast,
+            }));
         }
         session.published.push_back(now);
         let message = PeerMessage::Playback { playing, position_ms, playback_rate: rate };

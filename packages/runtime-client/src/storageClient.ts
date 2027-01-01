@@ -55,7 +55,7 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
   async function backup<K extends BackupResult['kind']>(command: BackupCommand, kind: K): Promise<Extract<BackupResult, { kind: K }>> {
     const reply = await request({ type: 'backup', command });
     if (!object(reply) || reply.type !== 'backup' || !backupResult(reply.result) || reply.result.kind !== kind)
-      throw new RuntimeError('protocol', 'Malformed backup receipt.');
+      throw new RuntimeError('bug', 'Malformed backup receipt.');
     return reply.result as Extract<BackupResult, { kind: K }>;
   }
   return {
@@ -64,11 +64,11 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
       if ((query.scope !== null && (query.scope.after !== null || !isCollectionFilter(query.scope.filter)))
         || (query.after !== null && !text(query.after, 256))
         || (query.ability !== null && !text(query.ability))) {
-        throw new RuntimeError('invalid_request', 'Invalid history scope.');
+        throw new RuntimeError('declined', 'Invalid history scope.');
       }
       const reply = await request({ type: 'progress', query }, signal);
       if (!object(reply) || reply.type !== 'progress' || !progressPage(reply.page, query))
-        throw new RuntimeError('protocol', 'Malformed progress page.');
+        throw new RuntimeError('bug', 'Malformed progress page.');
       return reply.page;
     },
     backupStatus: async () => (await backup({ kind: 'status' }, 'status')).previousAtMs,
@@ -88,7 +88,7 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
       if (!object(reply) || reply.type !== 'storage_usage' || !Array.isArray(reply.categories)
         || reply.categories.length !== categories.size || !reply.categories.every(usage)
         || new Set(reply.categories.map(row => row.category)).size !== categories.size) {
-        throw new RuntimeError('protocol', 'Malformed storage usage.');
+        throw new RuntimeError('bug', 'Malformed storage usage.');
       }
       return reply.categories;
     },

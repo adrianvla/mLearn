@@ -98,13 +98,13 @@ test('generation reports reject foreign start receipts, fabricated collection st
     { ...report, collected: true, errors: ['x'.repeat(1201)] },
   ]) {
     packet = { type: 'material_generation', report: invalid };
-    await assert.rejects(client.generateMaterial(command), { code: 'protocol' });
+    await assert.rejects(client.generateMaterial(command), { failure: { kind: 'bug', number: null } });
   }
   packet = { type: 'material_generation', report };
-  await assert.rejects(client.collectMaterialGeneration(generation.id), { code: 'protocol' });
+  await assert.rejects(client.collectMaterialGeneration(generation.id), { failure: { kind: 'bug', number: null } });
   for (const items of [[report, report], Array.from({ length: 13 }, () => report)]) {
     packet = { type: 'material_generations', page: { items, next: null } };
-    await assert.rejects(client.materialGenerations(), { code: 'protocol' });
+    await assert.rejects(client.materialGenerations(), { failure: { kind: 'bug', number: null } });
   }
   // Then only a bounded, explicitly collected report can expose proposal identities.
   const collected = { ...report, collected: true, proposalIds: ['proposal-one'] };

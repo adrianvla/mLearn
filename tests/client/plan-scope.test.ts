@@ -46,14 +46,14 @@ function bundlePlanScreen() {
                   deadline: '2027-07-04', dailyMinutes: 20, revision: 1 };
                 const client = {
                   snapshot: async () => { window.loads += 1;
-                    return { installedPlugins: [{ id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['links'] }] }; },
+                    return { installedPackages: [{ id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['links'] }] }; },
                   planGoals: async () => [goal],
                   describeLanguage: async () => ({ catalog: { outcomes: [{ id: 'outcome-1', label: 'Outcome', attribution: null,
                     groups: [{ id: 'group-1', label: 'Group one' }] }] } }),
                   collection: async () => ({ state: 'unavailable', message: 'Not prepared' }),
                   savePlanGoal: async value => {
                     window.saves.push(value);
-                    if (window.failNextSave) { window.failNextSave = false; throw new RuntimeError('invalid_plan', 'Plan goal deadline is invalid'); }
+                    if (window.failNextSave) { window.failNextSave = false; throw new RuntimeError('declined', 'Plan goal deadline is invalid'); }
                     return { ...value, revision: value.revision + 1 };
                   },
                 };

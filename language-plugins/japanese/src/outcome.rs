@@ -51,12 +51,10 @@ fn check(level: u32, timed: bool) -> AssessmentBlueprint {
 
 pub(super) fn reference_vocabulary() -> OutcomeDefinition {
     let levels = (1..=5).rev();
-    let unsupplied = |name: &str, label: &str, reason: &str| OutcomeGroup {
+    let unsupplied = |name: &str, label: &str| OutcomeGroup {
         id: id(name),
         label: label.into(),
-        member: OutcomeMember::Unsupplied {
-            reason: reason.into(),
-        },
+        member: OutcomeMember::Unsupplied,
     };
     let mut groups: Vec<_> = levels
         .clone()
@@ -76,17 +74,14 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
         unsupplied(
             "kanji",
             "Kanji by level",
-            "This package has no level list for characters",
         ),
         unsupplied(
             "grammar",
             "Grammar",
-            "This package supplies no grammar items",
         ),
         unsupplied(
             "listening",
             "Listening",
-            "This package has no listening tasks",
         ),
     ]);
     OutcomeDefinition {
@@ -110,9 +105,6 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
             .flat_map(|level| [check(level, false), check(level, true)])
             .collect(),
         groups,
-        limitations:
-            "Results are practice evidence; they are not JLPT scores and do not predict a pass."
-                .into(),
     }
 }
 

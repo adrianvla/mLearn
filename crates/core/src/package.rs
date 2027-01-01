@@ -46,6 +46,29 @@ macro_rules! record {
     };
 }
 
+/// Why a package has no answer although nothing is broken. Somebody can act on each of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoAnswer {
+    /// The text is not in the language of this package.
+    OtherLanguage,
+    /// The dictionary that is in use has no such word.
+    NoEntry,
+}
+
+/// What an answer to a question does not show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum QuestionLimit {
+    /// The dictionary says it so, one sentence may mean it otherwise, and the learner is the judge.
+    DictionaryFacts,
+    /// Recognizing one of a few is easier than recalling it.
+    FewOptions,
+    /// A rule is asked with one example of it.
+    OneExample,
+}
+
 fn rule(holds: bool, broken: &'static str) -> Result<(), Refused> {
     holds.then_some(()).ok_or(Refused::Rule(broken))
 }
@@ -604,7 +627,7 @@ record!(
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         stands_for: BTreeMap<String, LinkEnd>,
         attribution: String,
-        limitations: String,
+        limit: QuestionLimit,
     }
 );
 record!(AskPage {
@@ -715,7 +738,6 @@ record!(
     CheckedPart {
         id: String,
         got: Got,
-        reason: String,
     }
 );
 record!(
@@ -730,10 +752,6 @@ impl CheckResult {
         rule(
             checked == asked && self.parts.len() == asked.len(),
             "every asked part is judged once",
-        )?;
-        rule(
-            self.parts.iter().all(|part| part.reason.len() <= 256),
-            "a reason is short",
         )
     }
 }

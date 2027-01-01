@@ -1,6 +1,9 @@
 //! A learner supplies an institution-issued access token. UserInfo and both
 //! management resources are pinned to that issuer; no policy-supplied redirects.
-use crate::{Runtime, execution::Failure, review::storage_failure};
+use crate::{
+    Runtime,
+    execution::{Failure, declined},
+};
 use mlearn_core::{ManagedAction, Response};
 use mlearn_storage::managed::{Credentials, Policy};
 use reqwest::{Client, Url};
@@ -10,7 +13,7 @@ use std::{
 };
 
 fn denied() -> Failure {
-    Failure::Protocol("invalid_request", "Managed access denied".into())
+    Failure::Declined("Managed access denied".into())
 }
 
 fn offline(_: impl std::fmt::Display) -> Failure {
@@ -135,11 +138,11 @@ impl Schools {
             ManagedAction::Disconnect { id } => held(runtime)?
                 .store
                 .disconnect_managed(&id)
-                .map_err(storage_failure)?,
+                .map_err(declined)?,
             ManagedAction::Consent { id, detail } => held(runtime)?
                 .store
                 .managed_consent(&id, detail)
-                .map_err(storage_failure)?,
+                .map_err(declined)?,
             ManagedAction::Connect { issuer, token } => {
                 let service = Service::new(&issuer, token)?;
                 self.ask().refresh(runtime, install, &service, None)?;
@@ -149,14 +152,14 @@ impl Schools {
                 let auth = held(runtime)?
                     .store
                     .managed_credentials(&id)
-                    .map_err(storage_failure)?;
+                    .map_err(declined)?;
                 let service = Service::new(&auth.issuer, auth.token)?;
                 asking.refresh(runtime, install, &service, Some(&id))?;
             }
         }
         let accounts = held(runtime)?.store.managed_accounts();
         Ok(Response::Managed {
-            accounts: accounts.map_err(storage_failure)?,
+            accounts: accounts.map_err(declined)?,
         })
     }
 }
@@ -200,9 +203,9 @@ impl Asking<'_> {
         policy.validate().map_err(|_| denied())?;
         // The existing trusted catalog, platform origin policy, installer and
         // Wasm limits are authoritative. Never accept code or keys from policy.
-        for plugin_id in &policy.required {
-            if !held(runtime)?.installed.contains_key(plugin_id) {
-                install(plugin_id)?;
+        for package_id in &policy.required {
+            if !held(runtime)?.installed.contains_key(package_id) {
+                install(package_id)?;
             }
         }
         let events = {
@@ -211,7 +214,7 @@ impl Asking<'_> {
             if !policy.required.iter().all(|id| installed.contains_key(id)) {
                 return Err(Failure::Operation("Required package unavailable".into()));
             }
-            let accounts = runtime.store.managed_accounts().map_err(storage_failure)?;
+            let accounts = runtime.store.managed_accounts().map_err(declined)?;
             // The learner may have left this school while it answered.
             if connected.is_some() && !accounts.iter().any(|account| account.id == id) {
                 return Ok(());
@@ -219,8 +222,8 @@ impl Asking<'_> {
             runtime
                 .store
                 .apply_managed(&auth, &policy)
-                .map_err(storage_failure)?;
-            runtime.store.managed_queue(&id).map_err(storage_failure)?
+                .map_err(declined)?;
+            runtime.store.managed_queue(&id).map_err(declined)?
         };
         if !events.is_empty() {
             let body = serde_json::to_string(&events).map_err(|_| denied())?;
@@ -236,7 +239,7 @@ impl Asking<'_> {
             held(runtime)?
                 .store
                 .acknowledge_managed(&id, &events)
-                .map_err(storage_failure)?;
+                .map_err(declined)?;
         }
         Ok(())
     }
