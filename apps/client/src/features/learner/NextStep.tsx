@@ -8,15 +8,16 @@ import { Button } from '@mlearn/ui/button';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Panel } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
+import { text, type Phrase } from '@mlearn/texts';
 import { useLearnerRead } from './useLearnerRead';
 
-const labels: Record<LearningAction['kind'], string> = {
-  resume: 'Resume learning session',
-  review: 'Review',
-  read: 'Continue reading',
-  watch: 'Continue watching',
-  conversation: 'Reopen conversation',
-  defer: 'Nothing to do right now',
+const labels: Record<LearningAction['kind'], Phrase> = {
+  resume: text('next.resume'),
+  review: text('place.review'),
+  read: text('next.read'),
+  watch: text('next.watch'),
+  conversation: text('next.conversation'),
+  defer: text('next.nothing'),
 };
 
 /** The one thing worth doing next, as the chooser of Review sees it, on Home and in Plan. */
@@ -29,7 +30,7 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
   const router = useRouter();
   const read = useCallback((signal: AbortSignal) => client.learningDecision(packageId, outcomeId, signal)
     .then(value => ({ value: value.action, ready: !value.gettingReady })), [client, packageId, outcomeId, goalRevision]);
-  const next = useLearnerRead(client, read, 'A next action couldn’t be found.');
+  const next = useLearnerRead(client, read, text('next.notFound'));
   function open(action: LearningAction) {
     switch (action.kind) {
       case 'resume': router.push({ pathname: '/review', params: { sessionId: action.sessionId, origin } }); break;
@@ -43,17 +44,17 @@ export function NextStep({ client, packageId, outcomeId, goalRevision = 0, origi
   // Until everything is worked out, having nothing to do is no answer yet.
   const action = next.gettingReady && next.value?.kind === 'defer' ? null : next.value;
   return <Panel testID="learning-next-action">
-    <Text variant="section" accessibilityRole="header">Next</Text>
+    <Text variant="section" accessibilityRole="header">{text('next.title')}</Text>
     {next.problem ? <View style={styles.step}><FailureNotice size="bar" message={next.problem.message}>
-      <Button label="Retry" accessibilityLabel="Retry the next action" variant="secondary" size="compact" onPress={next.retry} />
+      <Button label={text('action.retry')} accessibilityLabel={text('next.retry')} variant="secondary" size="compact" onPress={next.retry} />
     </FailureNotice></View> : <View style={styles.step}>
       <View style={styles.what} accessibilityLiveRegion="polite">
         {/* Deferring is a state, not an action: it reads as a sentence, never as an activity title. */}
         {action ? <Text variant={action.kind === 'defer' ? 'body' : 'listTitle'} muted={action.kind === 'defer'}>{labels[action.kind]}</Text>
-          : <Text muted>Getting ready…</Text>}
+          : <Text muted>{text('state.gettingReady')}</Text>}
         {action && 'title' in action ? <Text variant="caption" muted numberOfLines={1}>{action.title}</Text> : null}
       </View>
-      {action && action.kind !== 'defer' ? <Button label="Open activity" size="compact" onPress={() => open(action)} /> : null}
+      {action && action.kind !== 'defer' ? <Button label={text('next.open')} size="compact" onPress={() => open(action)} /> : null}
     </View>}
   </Panel>;
 }

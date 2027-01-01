@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { LearningLine, LinkChance } from '@mlearn/contracts';
+import { worded } from '@mlearn/texts';
 import { chanceLine } from '../../apps/client/src/features/learner/chance';
 import { learningChange, learningLines } from '../../apps/client/src/features/learner/learning';
 
 const DAY = 86_400_000;
-const now = Date.UTC(2026, 11, 26);
+// Noon where the test runs: what is told in days of the calendar stays on its day.
+const now = new Date(2026, 11, 26, 12).getTime();
 const chance = (change: Partial<LinkChance>): LinkChance => ({ link: 'x:word/sense>end', manages: 0.9, between: [0.8, 0.95], basis: 'answers',
     answers: 60, misses: 25, last: { at: now - 3 * DAY, got: 'right', said: false }, through: [], ...change });
-const said = (change: Partial<LinkChance>) => chanceLine(chance(change), now);
+const said = (change: Partial<LinkChance>) => worded('en', chanceLine(chance(change), now), now).text;
 
 test('the reason is what carries the chance: the last answer, and the misses only where they explain a low one', () => {
     assert.equal(said({}), 'You’d know it about 9 in 10 times: you had it right 3 days ago');
@@ -53,7 +55,7 @@ test('while a miss is so fresh that its answer carries the chance, that is said 
     assert.match(said({ ...missed, manages: 0.9, last: { ...missed.last, said: true } }), /: you said you don’t know it today$/);
 });
 test('what a word could be worked out from stands apart from the chance', () => {
-    const helped = chanceLine(chance({}), now, ['walk']);
+    const helped = worded('en', chanceLine(chance({}), now, ['walk']), now).text;
     assert.ok(helped.startsWith(said({})) && helped.endsWith('worked out from walk'));
 });
 
@@ -64,8 +66,8 @@ test('a change is only named when it is larger than the doubt', () => {
     // What is older than a year says nothing about how it is going.
     const before = [{ at: now - 900 * DAY, value: 3, error: 0.1 }, { at: now - 200 * DAY, value: 0, error: 0.2 }];
     const [sure, unsure] = [learningChange(line(1, 0.2, before), now), learningChange(line(0.3, 0.2, before), now)];
-    assert.match(sure.line, /7 in 10.*more than in June 2026/);
-    assert.match(unsure.line, /No clear change/);
+    assert.match(worded('en', sure.line).text, /7 in 10.*more than in June 2026/);
+    assert.match(worded('en', unsure.line).text, /No clear change/);
     assert.deepEqual(sure.points.map(point => [point.at, Math.round(point.value * 100)]), [[now - 200 * DAY, 50], [now, 73]]);
     assert.ok(sure.points.every(point => point.low < point.value && point.value < point.high));
 });

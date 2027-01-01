@@ -1,4 +1,5 @@
 import type { LearningLine, LearningReport } from '@mlearn/contracts';
+import { text, type Phrase } from '@mlearn/texts';
 
 const DAY = 86_400_000;
 const YEAR = 365 * DAY;
@@ -7,7 +8,7 @@ const chance = (value: number) => 1 / (1 + Math.exp(-value));
 export interface LearningChange {
   /** Shares from 0 to 1, oldest first, each with where it lies two times out of three. */
   readonly points: readonly { readonly at: number; readonly value: number; readonly low: number; readonly high: number }[];
-  readonly line: string;
+  readonly line: Phrase;
 }
 
 /** The kinds of question whose answers say enough about how words stay, the surest first. Before them stands the average
@@ -27,8 +28,8 @@ export function learningChange(line: LearningLine, now: number): LearningChange 
   // Less than twice the doubt of both ends can be chance.
   const isSure = Math.abs(difference) > 2 * Math.hypot(line.now.error, first.error);
   const often = Math.round(chance(line.now.value) * 10);
-  const stays = `A week after a right answer you still know ${often >= 10 ? 'nearly all' : often <= 0 ? 'hardly any' : `about ${often} in 10`}.`;
-  const since = new Date(first.at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const change = rows.length < 2 ? '' : isSure ? ` That is ${difference > 0 ? 'more' : 'less'} than in ${since}.` : ` No clear change since ${since}.`;
-  return { points, line: stays + change };
+  const stays = often >= 10 ? text('learning.nearlyAll') : often <= 0 ? text('learning.hardlyAny') : text('learning.about', { times: often });
+  const since = first.at;
+  const said = rows.length < 2 ? stays : text(!isSure ? 'learning.same' : difference > 0 ? 'learning.more' : 'learning.less', { stays, since });
+  return { points, line: said };
 }
