@@ -1,0 +1,137 @@
+//! Asking again on the same day: what each rule holds over half a year, world by world.
+//!
+//! `cargo run --release -p mlearn-brain --example again -- [first seed] [last seed] [world]`
+#[path = "../tests/bench/mod.rs"]
+mod bench;
+#[path = "../tests/judge/mod.rs"]
+mod judge;
+#[path = "../tests/learners/mod.rs"]
+mod learners;
+
+use bench::models::Study;
+use bench::rules::{Back, Loop, Ruled};
+use judge::{Aim, Desk, Held, Planner, held, helps, mean, mean_and_error};
+use learners::{Again, World};
+use mlearn_core::history::LinkEnd;
+
+fn ruled(name: &str, again: Again, rule: fn(f64) -> Back) -> Planner {
+    Planner::new(name, move |map| {
+        let (study, map) = (Study::new(map), map.clone());
+        let rule = move |link: &LinkEnd, now| rule(helps(&map, again, link, now));
+        Desk {
+            chooser: Box::new(Ruled::new(Box::new(study), Box::new(rule))),
+            right: None,
+        }
+    })
+}
+
+/// The fixed rules, two that know where it helps, and the loop, which is for a list only.
+fn planners(again: Again) -> Vec<Planner> {
+    vec![
+        ruled("never", again, |_| Back::Never),
+        ruled("once", again, |_| Back::Once),
+        ruled("until right", again, |_| Back::UntilRight),
+        ruled("everything", again, |_| Back::Everything),
+        ruled("knows: missed", again, |helps| {
+            if helps > 0.0 {
+                Back::UntilRight
+            } else {
+                Back::Never
+            }
+        }),
+        ruled("knows: all", again, |helps| {
+            if helps > 0.0 {
+                Back::Everything
+            } else {
+                Back::Never
+            }
+        }),
+        Planner::new("loop", |_| Desk {
+            chooser: Box::new(Loop::default()),
+            right: None,
+        }),
+    ]
+}
+
+/// So many of them, from the first on, can be the best policy of a world.
+const RULES: usize = 6;
+
+fn show(runs: &[Held], names: &[String]) {
+    let share = |name: &String| -> Vec<f64> {
+        let own = runs.iter().filter(|held| held.planner == *name);
+        own.map(|held| 100.0 * held.share).collect()
+    };
+    let shares: Vec<Vec<f64>> = names.iter().map(share).collect();
+    let best = (0..RULES)
+        .max_by(|one, other| mean(&shares[*one]).total_cmp(&mean(&shares[*other])))
+        .expect("there are rules");
+    println!(
+        "\n{}, {}: best {}",
+        runs[0].world,
+        runs[0].aim.name(),
+        names[best]
+    );
+    for (name, own) in names.iter().zip(&shares) {
+        let gaps: Vec<f64> = shares[best]
+            .iter()
+            .zip(own)
+            .map(|(best, own)| best - own)
+            .collect();
+        let (regret, error) = mean_and_error(&gaps);
+        let mine: Vec<&Held> = runs.iter().filter(|held| held.planner == *name).collect();
+        let over = |of: &dyn Fn(&Held) -> &Vec<f64>, scale: f64| -> String {
+            let stretches = 0..of(mine[0]).len();
+            let each = stretches.map(|at| {
+                let values: Vec<f64> = mine.iter().map(|held| of(held)[at]).collect();
+                format!("{:3.0}", scale * mean(&values))
+            });
+            each.collect::<Vec<_>>().join(" ")
+        };
+        let minutes: Vec<f64> = mine.iter().map(|held| held.minutes).collect();
+        println!(
+            "  {name:<13} holds {:5.1}  regret {regret:5.1} ± {error:3.1}  {:4.0} min  by month {}  asked again {}",
+            mean(own),
+            mean(&minutes),
+            over(&|held| &held.stretches, 100.0),
+            over(&|held| &held.back, 100.0),
+        );
+    }
+}
+
+fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let number = |at: usize, usual: u64| {
+        words
+            .get(at)
+            .map_or(usual, |word| word.parse().expect("a seed"))
+    };
+    let seeds: Vec<u64> = (number(0, 1)..=number(1, 4)).collect();
+    let is_wanted = |again: &Again| {
+        words
+            .get(2)
+            .is_none_or(|world| World::Spaced(*again).name() == world)
+    };
+    let worlds: Vec<Again> = Again::ALL.into_iter().filter(is_wanted).collect();
+    let names: Vec<String> = planners(Again::Flint)
+        .into_iter()
+        .map(|planner| planner.name)
+        .collect();
+    let groups: Vec<(Again, Aim)> = worlds
+        .iter()
+        .flat_map(|&again| Aim::ALL.map(|aim| (again, aim)))
+        .collect();
+    let each = names.len() * seeds.len();
+    let runs = bench::spread(
+        groups.len() * each,
+        || (),
+        |at, ()| {
+            let (again, aim) = groups[at / each];
+            let (planner, seed) = (at % names.len(), at % each / names.len());
+            held(&planners(again)[planner], again, aim, seeds[seed])
+        },
+    );
+    println!("seeds {seeds:?}");
+    for runs in runs.chunks(each) {
+        show(runs, &names);
+    }
+}

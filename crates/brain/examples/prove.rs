@@ -14,10 +14,8 @@ use bench::models::{Average, LastAnswer, Model, Overdue, Part, Study};
 use judge::*;
 use mlearn_brain::Brain;
 use mlearn_core::Environment;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-const THREADS: usize = 4;
 const MODELS: [&str; 7] = [
     "average",
     "last answer",
@@ -59,27 +57,9 @@ fn planners() -> Vec<Planner> {
     vec![library, overdue, random_chooser(1)]
 }
 
-/// Runs one job for every number below `count`, on a few threads, in a fixed order.
+/// Runs one job for every number below `count`, each thread with its own copy of all cases.
 fn spread<T: Send>(count: usize, job: impl Fn(usize, &[Case]) -> T + Sync) -> Vec<T> {
-    let next = AtomicUsize::new(0);
-    let mut found: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let work = || {
-            let cases = cases(learners::USUAL);
-            let mut own = Vec::new();
-            loop {
-                let at = next.fetch_add(1, Ordering::Relaxed);
-                if at >= count {
-                    return own;
-                }
-                own.push((at, job(at, &cases)));
-            }
-        };
-        let threads: Vec<_> = (0..THREADS).map(|_| scope.spawn(work)).collect();
-        let done = threads.into_iter().map(|thread| thread.join());
-        done.flat_map(|own| own.expect("a job failed")).collect()
-    });
-    found.sort_by_key(|(at, _)| *at);
-    found.into_iter().map(|(_, result)| result).collect()
+    bench::spread(count, || cases(learners::USUAL), |at, all| job(at, all))
 }
 
 /// The positions of the cases that are wanted.

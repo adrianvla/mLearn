@@ -23,8 +23,8 @@ mod world;
 
 pub use dice::Dice;
 pub use nature::{Kind, Nature};
-pub use past::Size;
-pub use world::{Bent, Contact, DAY, Trace, World};
+pub use past::{ORIGIN, Size};
+pub use world::{Again, Bent, Contact, DAY, Trace, World};
 
 use crate::bench::Learner;
 use land::Land;
@@ -33,13 +33,15 @@ use mlearn_core::{
     Environment,
     history::{Event, Judge, LinkEnd, Origin, Record},
 };
-use past::{ORIGIN, Story};
+use past::Story;
 use pen::{PHONE, Pen, RELEASE};
 use person::Person;
 use std::{cell::RefCell, rc::Rc};
 
 /// How long `Stopped` and `Abroad` are away, in days.
 pub const BREAK: i64 = 182;
+/// So many days after the past the people of a world that turns change.
+pub const LATER: i64 = 90;
 /// Answers given in this environment are always checked.
 pub const CHECKED: Environment = Environment::Assessment;
 pub const USUAL: Size = Size {
@@ -76,6 +78,8 @@ impl Player {
         let nature = kind.nature(&land, &mut Dice::new(seed, &who));
         let turn = if kind == Kind::Changing {
             ORIGIN + size.days as i64 / 2 * DAY
+        } else if world.turns() {
+            ORIGIN + size.days as i64 * DAY + LATER * DAY
         } else {
             i64::MAX
         };

@@ -2,6 +2,11 @@
 //! without seeing a model; the models are written without seeing the hidden worlds.
 #[allow(dead_code, reason = "each program compares its own choice of them")]
 pub mod models;
+#[allow(dead_code, reason = "each program compares its own choice of them")]
+pub mod rules;
+mod spread;
+
+pub use spread::spread;
 
 use mlearn_brain::{Ask, Goal, Map, Moment, Probe};
 use mlearn_core::history::{LinkEnd, Record};

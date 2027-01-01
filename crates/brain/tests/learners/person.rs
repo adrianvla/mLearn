@@ -52,11 +52,16 @@ pub fn is_met(need: &Need, managed: &impl Fn(&LinkEnd) -> bool) -> bool {
 impl Person {
     pub fn new(
         world: World,
-        nature: Nature,
+        mut nature: Nature,
         land: Rc<Land>,
         (youth, luck): (Dice, Dice),
         (birth, turn): (i64, i64),
     ) -> Self {
+        for (kind, name) in land.kinds.iter().enumerate() {
+            for (half, soon) in world.soon(name).into_iter().enumerate() {
+                nature.bents[half][kind].soon = soon;
+            }
+        }
         let mut person = Self {
             world,
             turn,

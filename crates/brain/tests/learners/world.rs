@@ -26,6 +26,57 @@ pub enum World {
     /// the number of different days it was used on; more use on one day adds nothing.
     /// Inferences help a lot, and even related things help a little.
     Ember,
+    /// A memory fades by a power law, and managing it after a day or more makes it last longer, the
+    /// more the nearer it was to gone. What another try on the same day does is said on [`Again`].
+    Spaced(Again),
+}
+
+/// What another try on the same day does. Each is a world of its own.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Again {
+    /// It helps a lot.
+    Flint,
+    /// It helps a little.
+    Gneiss,
+    /// It does nothing.
+    Heath,
+    /// It harms: what is crammed is gone sooner.
+    Islet,
+    /// It does nothing, until this learner gets better at learning. Then it helps a lot.
+    Jade,
+    /// It helps a lot, and later it harms.
+    Kelp,
+    /// It helps a lot with what is heard and said, and does nothing for what is read.
+    Loam,
+}
+
+impl Again {
+    pub const ALL: [Self; 7] = [
+        Self::Flint,
+        Self::Gneiss,
+        Self::Heath,
+        Self::Islet,
+        Self::Jade,
+        Self::Kelp,
+        Self::Loam,
+    ];
+
+    /// By which share the first other try of a day makes a memory last longer, before and after
+    /// the turn.
+    fn helps(self, kind: &str) -> [f64; 2] {
+        const LOT: f64 = 1.0;
+        const HARM: f64 = -0.3;
+        match self {
+            Self::Flint => [LOT; 2],
+            Self::Gneiss => [0.3; 2],
+            Self::Heath => [0.0; 2],
+            Self::Islet => [HARM; 2],
+            Self::Jade => [0.0, LOT],
+            Self::Kelp => [LOT, HARM],
+            Self::Loam if matches!(kind, "heard" | "said") => [LOT; 2],
+            Self::Loam => [0.0; 2],
+        }
+    }
 }
 
 /// What one contact with a link was.
@@ -46,6 +97,8 @@ pub struct Bent {
     pub learn: f64,
     /// How fast it goes; 1 is usual, 2 twice as fast.
     pub fade: f64,
+    /// By which share one more try on the same day makes it last longer. Below 0: shorter.
+    pub soon: f64,
 }
 
 /// What is left of all contacts with one link. Each world uses the fields it needs.
@@ -57,6 +110,9 @@ pub struct Trace {
     last: i64,
     crowd: f64,
     contacts: Vec<(i64, f64)>,
+    /// How often it was tried again since the last new day, and whether it was missed on this one.
+    again: f64,
+    missed: bool,
 }
 
 fn days(from: i64, to: i64) -> f64 {
@@ -72,6 +128,19 @@ impl World {
         Self::Ember,
     ];
 
+    /// Whether everybody here changes while they are judged, and not only one kind of learner.
+    pub fn turns(self) -> bool {
+        matches!(self, Self::Spaced(Again::Jade | Again::Kelp))
+    }
+
+    /// What another try on the same day does for a kind of link, where that is said on its own.
+    pub fn soon(self, kind: &str) -> [f64; 2] {
+        match self {
+            Self::Spaced(again) => again.helps(kind),
+            Self::Amber | Self::Birch | Self::Cobalt | Self::Dune | Self::Ember => [0.0; 2],
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Amber => "amber",
@@ -79,6 +148,15 @@ impl World {
             Self::Cobalt => "cobalt",
             Self::Dune => "dune",
             Self::Ember => "ember",
+            Self::Spaced(again) => match again {
+                Again::Flint => "flint",
+                Again::Gneiss => "gneiss",
+                Again::Heath => "heath",
+                Again::Islet => "islet",
+                Again::Jade => "jade",
+                Again::Kelp => "kelp",
+                Again::Loam => "loam",
+            },
         }
     }
 
@@ -112,6 +190,7 @@ impl World {
                 let fresh = (0.97 - lasting) * bent.learn.min(1.0);
                 lasting + fresh * (-(gone / slow).sqrt()).exp()
             }
+            Self::Spaced(_) => 0.97 * (1.0 + gone * bent.fade / trace.size.max(1e-6)).powf(-0.8),
         }
     }
 
@@ -156,6 +235,7 @@ impl World {
                     trace.count += 1.0;
                 }
             }
+            Self::Spaced(_) => space(trace, bent, contact, before, now),
         }
         trace.seen = true;
         trace.last = now;
@@ -201,6 +281,7 @@ impl World {
             Self::Cobalt => (0.0, 0.0, 0.0, 0.0),
             Self::Dune => (0.55, 0.35, 0.05, 0.45),
             Self::Ember => (0.85, 0.35, 0.15, 0.6),
+            Self::Spaced(_) => (0.3, 0.2, 0.0, 0.4),
         };
         match kind {
             "through" => through,
@@ -214,9 +295,35 @@ impl World {
     /// How often a confusion that the package lists really makes this world's people fail.
     pub fn listed_confusion(self) -> f64 {
         match self {
-            Self::Amber | Self::Cobalt => 0.0,
             Self::Birch | Self::Ember => 0.12,
             Self::Dune => 0.25,
+            Self::Amber | Self::Cobalt | Self::Spaced(_) => 0.0,
         }
     }
+}
+
+/// Where another try on the same day counts by itself. `size` is for how many days it holds well.
+/// After a right answer there is less left to gain than after a miss, and every further try of the
+/// day adds less than the one before.
+fn space(trace: &mut Trace, bent: Bent, contact: Contact, before: f64, now: i64) {
+    if contact == Contact::Glimpse {
+        return;
+    }
+    let is_managed = contact == Contact::Managed;
+    if trace.seen && trace.last / DAY == now / DAY {
+        trace.again += 1.0;
+        let share = if trace.missed { 1.0 } else { 0.3 };
+        trace.size *= 1.0 + bent.soon * share / trace.again;
+        trace.missed |= !is_managed;
+        return;
+    }
+    let first = 1.5 * bent.learn;
+    trace.size = match contact {
+        _ if !trace.seen => first,
+        Contact::Managed => trace.size * (1.1 + 2.2 * bent.learn * (1.0 - before)) + 0.2 * first,
+        Contact::Shown | Contact::Glimpse => (0.5 * trace.size).max(first),
+    }
+    .min(1500.0);
+    trace.again = 0.0;
+    trace.missed = !is_managed;
 }

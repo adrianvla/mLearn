@@ -2,7 +2,7 @@
 use super::{mean, of_kind};
 use crate::{
     bench::Learner,
-    learners::{Bent, Contact, DAY, Dice, Kind, Player, Trace, USUAL, World, probes},
+    learners::{Again, Bent, Contact, DAY, Dice, Kind, Player, Trace, USUAL, World, probes},
 };
 use mlearn_brain::Moment;
 use mlearn_core::{
@@ -123,6 +123,7 @@ fn worlds_forget_differently() {
     let bent = Bent {
         learn: 1.0,
         fade: 1.0,
+        soon: 0.0,
     };
     // The mean chance some days after five successes on the given days.
     let left = |world: World, on: [i64; 5], after: i64, crowd: f64| {
@@ -163,4 +164,53 @@ fn worlds_forget_differently() {
     assert!(years(World::Amber) < 0.01);
     assert!(years(World::Birch) > 0.02 && years(World::Birch) < 0.5);
     assert!(years(World::Ember) > 0.5);
+}
+
+#[test]
+fn another_try_on_the_same_day_does_what_the_world_says() {
+    let left = |again: Again, kind: &str, half: usize, tries: i64| {
+        let world = World::Spaced(again);
+        let bent = Bent {
+            learn: 1.0,
+            fade: 1.0,
+            soon: world.soon(kind)[half],
+        };
+        let (mut trace, mut dice) = (Trace::default(), Dice::new(1, "test"));
+        let mut contact = |contact, minute: i64| {
+            let when = (0.0, DAY / 2 + minute * 60_000);
+            world.contact(&mut trace, bent, contact, when, &mut dice);
+        };
+        contact(Contact::Shown, 0);
+        (1..=tries).for_each(|minute| contact(Contact::Managed, minute));
+        world.remembers(&trace, bent, 0.0, 10 * DAY)
+    };
+    for again in Again::ALL {
+        let gains = ["heard", "read"]
+            .map(|kind| [0, 1].map(|half| left(again, kind, half, 1) - left(again, kind, half, 0)));
+        let much = |gain: f64| gain > 0.08;
+        let is_as_said = match again {
+            Again::Flint => gains.as_flattened().iter().all(|gain| much(*gain)),
+            Again::Gneiss => gains
+                .as_flattened()
+                .iter()
+                .all(|gain| *gain > 0.02 && !much(*gain)),
+            Again::Heath => gains.as_flattened().iter().all(|gain| gain.abs() < 0.001),
+            Again::Islet => gains.as_flattened().iter().all(|gain| *gain < -0.02),
+            Again::Jade => gains
+                .iter()
+                .all(|[early, late]| early.abs() < 0.001 && much(*late)),
+            Again::Kelp => gains
+                .iter()
+                .all(|[early, late]| much(*early) && *late < -0.02),
+            Again::Loam => much(gains[0][0]) && gains[1][0].abs() < 0.001,
+        };
+        assert!(is_as_said, "{again:?}: {gains:?}");
+        let after = [0, 1, 2, 3, 4].map(|tries| left(again, "heard", 0, tries));
+        let adds: Vec<f64> = after
+            .windows(2)
+            .map(|two| (two[1] - two[0]).abs())
+            .collect();
+        let is_less = adds.windows(2).all(|two| two[1] < two[0] || two[0] < 0.001);
+        assert!(is_less, "{again:?}: every further try adds less: {adds:?}");
+    }
 }

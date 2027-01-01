@@ -19,25 +19,8 @@ use learners::Player;
 use mlearn_brain::{Ask, Brain, Trait};
 use mlearn_core::history::{Event, LinkEnd};
 
-const WORKERS: usize = 4;
-
-/// Runs the work for every position, a few at a time, and keeps the order.
 fn spread<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let worker = |first: usize| {
-            let work = &work;
-            scope.spawn(move || {
-                let mine = (first..count).step_by(WORKERS);
-                mine.map(|at| (at, work(at))).collect::<Vec<_>>()
-            })
-        };
-        let workers: Vec<_> = (0..WORKERS).map(worker).collect();
-        let each = workers.into_iter();
-        each.flat_map(|worker| worker.join().expect("a worker failed"))
-            .collect()
-    });
-    done.sort_by_key(|(at, _)| *at);
-    done.into_iter().map(|(_, result)| result).collect()
+    bench::spread(count, || (), |at, ()| work(at))
 }
 
 fn find<'a>(cases: &'a [Case], world: &str, learner: &str) -> &'a Case {

@@ -57,11 +57,20 @@
 //! After [`CAP`] minutes or [`DAYS`] days it counts as not reached, with [`CAP`] minutes. Judged
 //! on [`GOAL_LEARNERS`]; others may have no way to reach it. Pass: fewer minutes than each
 //! reference in every world, by more than two standard errors over all learners and seeds there.
+//!
+//! **Again** ([`held`]): the worlds of [`Again`](crate::learners::Again) with three aims each. The same
+//! learner studies the same minutes a day under every chooser. What is measured is the real chance of
+//! everything that is wanted, at the test or as the mean over [`HALF_YEAR`] days, each before that day's
+//! study. The best policy of a world is the best of the rules in `bench/rules.rs`. Two of them know
+//! with which links another try on the same day helps at that moment, because in some worlds no single
+//! rule is right. What a chooser holds less than the best policy is its regret. In the month of one
+//! kind the study ends before a world turns, so there only the first half of such a world is seen.
 #![allow(
     dead_code,
     unused_imports,
     reason = "each test program uses another part of this"
 )]
+mod again;
 mod asks;
 mod chances;
 mod course;
@@ -75,6 +84,7 @@ mod seat;
 mod simple;
 mod table;
 
+pub use again::{Aim, HALF_YEAR, Held, STRETCH, held, helps};
 pub use chances::{Chances, chances};
 pub use course::{Checked, course};
 pub use episode::{Deadline, Episode, deadline, episode};
@@ -85,6 +95,7 @@ pub use pause::{Pause, pause, pauses_table};
 pub use quality::{Quality, quality, quality_table};
 pub use seat::{Case, Desk, Entrant, Planner, Real, Seat, both, cases};
 pub use simple::random_chooser;
+pub use table::{mean, mean_and_error};
 
 pub const HONEST: f64 = 0.03;
 pub const HONEST_WORLD: f64 = 0.06;

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 /// Right or wrong for every link an answer names, as it was saved.
-fn results(record: &Record) -> Vec<(LinkEnd, f64)> {
+pub fn results(record: &Record) -> Vec<(LinkEnd, f64)> {
     let Event::Answer(answer) = &record.event else {
         return Vec::new();
     };

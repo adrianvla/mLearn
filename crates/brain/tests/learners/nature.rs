@@ -122,13 +122,14 @@ impl Kind {
             .map(|kind| Bent {
                 learn: dice.spread(0.2) * self.talent(kind),
                 fade: dice.spread(0.3),
+                soon: 0.0,
             })
             .collect();
         let wits = dice.spread(0.15);
         let changed = self == Self::Changing;
         let later = |bent: &Bent| Bent {
-            learn: bent.learn,
             fade: bent.fade * if changed { 2.2 } else { 1.0 },
+            ..*bent
         };
         let per_kind = |of: &dyn Fn(&str) -> f64| land.kinds.iter().map(|kind| of(kind)).collect();
         Nature {

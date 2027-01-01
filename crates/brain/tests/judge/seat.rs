@@ -25,6 +25,21 @@ pub struct Seat {
     pub mixed: Vec<(LinkEnd, LinkEnd)>,
 }
 
+impl Seat {
+    pub fn new(player: Player) -> Self {
+        let known = player.clone();
+        Self {
+            real: Rc::new(move |ask, now| known.real(ask, now)),
+            start: player.start(),
+            turn: player.turn(),
+            has_break: player.kind.has_break(),
+            planted: player.planted(),
+            mixed: player.mixed(),
+            learner: Box::new(player),
+        }
+    }
+}
+
 /// One learner in one world, for any seed.
 pub struct Case {
     pub world: String,
@@ -37,19 +52,7 @@ pub fn cases(size: Size) -> Vec<Case> {
     let case = |(world, kind): (World, Kind)| Case {
         world: world.name().to_owned(),
         learner: kind.name().to_owned(),
-        make: Box::new(move |seed| {
-            let player = Player::new(world, kind, seed, size);
-            let known = player.clone();
-            Seat {
-                real: Rc::new(move |ask, now| known.real(ask, now)),
-                start: player.start(),
-                turn: player.turn(),
-                has_break: kind.has_break(),
-                planted: player.planted(),
-                mixed: player.mixed(),
-                learner: Box::new(player),
-            }
-        }),
+        make: Box::new(move |seed| Seat::new(Player::new(world, kind, seed, size))),
     };
     cast().into_iter().map(case).collect()
 }
