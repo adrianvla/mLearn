@@ -32,8 +32,8 @@ mod practice;
 mod questions;
 #[path = "review_source.rs"]
 mod source;
-#[path = "review_target_practice.rs"]
-mod target_practice;
+#[path = "review_item_practice.rs"]
+mod item_practice;
 #[path = "review_typed.rs"]
 mod typed;
 pub(crate) use questions::Asked;
@@ -117,21 +117,21 @@ impl Runtime {
                 ReviewMode::Practice { items } => {
                     self.validate_practice(items)?;
                 }
-                ReviewMode::AuthoredPractice {
+                ReviewMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
                     fingerprint,
                 } => {
-                    self.validate_authored_practice(
+                    self.validate_material_practice(
                         material_id,
                         *material_revision,
                         package_revision,
                         fingerprint,
                     )?;
                 }
-                ReviewMode::TargetPractice { items, scaffolds } => {
-                    self.validate_target_practice(items, scaffolds.as_deref().unwrap_or_default())?;
+                ReviewMode::ItemPractice { items, scaffolds } => {
+                    self.validate_item_practice(items, scaffolds.as_deref().unwrap_or_default())?;
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -145,7 +145,7 @@ impl Runtime {
                     self.store
                         .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
-                    self.validate_target_practice(items, &[])?;
+                    self.validate_item_practice(items, &[])?;
                 }
                 ReviewMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
@@ -199,10 +199,10 @@ impl Runtime {
                         }
                     }
                     ReviewMode::Practice { .. }
-                    | ReviewMode::TargetPractice { .. }
+                    | ReviewMode::ItemPractice { .. }
                     | ReviewMode::WordSync { .. }
                     | ReviewMode::Assessment { .. }
-                    | ReviewMode::AuthoredPractice { .. } => {
+                    | ReviewMode::MaterialPractice { .. } => {
                         let commit = self
                             .store
                             .review_next(mutation, now)
@@ -294,21 +294,21 @@ impl Runtime {
         if let ReviewCommand::Start { start } = &work.command {
             match &start.mode {
                 ReviewMode::Practice { items } => self.validate_practice(items)?,
-                ReviewMode::AuthoredPractice {
+                ReviewMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
                     fingerprint,
                 } => {
-                    self.validate_authored_practice(
+                    self.validate_material_practice(
                         material_id,
                         *material_revision,
                         package_revision,
                         fingerprint,
                     )?;
                 }
-                ReviewMode::TargetPractice { items, scaffolds } => {
-                    self.validate_target_practice(items, scaffolds.as_deref().unwrap_or_default())?
+                ReviewMode::ItemPractice { items, scaffolds } => {
+                    self.validate_item_practice(items, scaffolds.as_deref().unwrap_or_default())?
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -322,7 +322,7 @@ impl Runtime {
                     self.store
                         .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
-                    self.validate_target_practice(items, &[])?;
+                    self.validate_item_practice(items, &[])?;
                 }
                 ReviewMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
@@ -435,14 +435,14 @@ impl ReviewWork {
                 ReviewMode::Practice { items } => {
                     return self.run_practice(&store, items).map(Some);
                 }
-                ReviewMode::AuthoredPractice {
+                ReviewMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
                     fingerprint,
                 } => {
                     return self
-                        .run_authored_practice(
+                        .run_material_practice(
                             &store,
                             material_id,
                             *material_revision,
@@ -451,9 +451,9 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::TargetPractice { items, scaffolds } => {
+                ReviewMode::ItemPractice { items, scaffolds } => {
                     return self
-                        .run_target_practice(
+                        .run_item_practice(
                             &store,
                             items,
                             scaffolds.as_deref().unwrap_or_default(),
@@ -469,7 +469,7 @@ impl ReviewWork {
                         .review_collection_first(selection_id, abilities)
                         .map_err(storage_failure)?;
                     return self
-                        .run_target_practice(
+                        .run_item_practice(
                             &store,
                             &[item],
                             &[mlearn_core::history::ScaffoldKind::Source],
@@ -481,7 +481,7 @@ impl ReviewWork {
                     store
                         .validate_word_sync(query, items)
                         .map_err(storage_failure)?;
-                    let mut questions = self.run_target_practice(&store, items, &[], &[])?;
+                    let mut questions = self.run_item_practice(&store, items, &[], &[])?;
                     // It measures what the learner knows, so nothing is asked again after its
                     // answer was shown.
                     let mut tested = BTreeSet::new();
@@ -502,7 +502,7 @@ impl ReviewWork {
                         .flat_map(|draw| draw.choices.iter().cloned())
                         .collect();
                     return self
-                        .run_target_practice(
+                        .run_item_practice(
                             &store,
                             &ReviewMode::assessment_items(sections),
                             &[],
@@ -529,13 +529,13 @@ impl ReviewWork {
         if items.is_empty() {
             return Ok(Some(Vec::new()));
         }
-        self.run_target_practice(&store, items, &source, &[])
+        self.run_item_practice(&store, items, &source, &[])
             .map(Some)
     }
 }
 
 impl Runtime {
-    fn validate_authored_practice(
+    fn validate_material_practice(
         &self,
         material_id: &mlearn_core::MaterialId,
         material_revision: u32,
@@ -561,7 +561,7 @@ impl Runtime {
             || !fingerprint.bytes().all(|value| value.is_ascii_hexdigit())
         {
             return Err(Failure::Protocol(
-                "stale_authored_preview",
+                "stale_material_preview",
                 "Authored preview changed; preview again".into(),
             ));
         }
@@ -570,10 +570,10 @@ impl Runtime {
 }
 
 impl LanguageWork {
-    pub(super) fn authored_preview(
+    pub(super) fn material_preview(
         &self,
         material: &Material,
-    ) -> Result<mlearn_core::AuthoredPracticePreview, Failure> {
+    ) -> Result<mlearn_core::MaterialPracticePreview, Failure> {
         let revision = self.package.revision()?;
         let questions = self.material_questions(material)?.into_iter();
         // The learner practises what they wrote, not a question the package brings along.
@@ -588,7 +588,7 @@ impl LanguageWork {
                 "Package does not support authored recall for this Material".into(),
             ));
         }
-        Ok(mlearn_core::AuthoredPracticePreview {
+        Ok(mlearn_core::MaterialPracticePreview {
             material_id: material.id.clone(),
             material_revision: material.revision,
             package_revision: revision,

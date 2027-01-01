@@ -64,7 +64,7 @@ pub(super) enum LanguageAction {
     /// The word it is about, and the one its panel was opened from.
     Tap(Box<mlearn_core::Tap>, Vec<crate::items::Met>),
     SourcePractice(Vec<mlearn_core::SourceItem>),
-    AuthoredPreview(Box<mlearn_core::Material>),
+    MaterialPreview(Box<mlearn_core::Material>),
     Related(crate::items::Met, Option<String>),
     /// A video source window checks its subtitle/package identity on completion; without one the
     /// package revision alone scopes the result.
@@ -88,8 +88,8 @@ pub(super) enum GuestOutput {
     Document(Box<crate::document_import::PreparedDocument>),
     Description(Arc<mlearn_core::package::Description>),
     Item(Arc<mlearn_core::package::Item>),
-    SourcePractice(Vec<mlearn_core::TargetPracticeItem>),
-    AuthoredPreview(Box<mlearn_core::AuthoredPracticePreview>),
+    SourcePractice(Vec<mlearn_core::ItemPracticeItem>),
+    MaterialPreview(Box<mlearn_core::MaterialPracticePreview>),
     Related(Box<crate::lookup::Near>),
     Dictionary(Vec<DictionaryResult>),
     Analysis(Option<Vec<Vec<AnalyzedToken>>>),
@@ -168,8 +168,8 @@ impl GuestWork {
                     LanguageAction::SourcePractice(targets) => {
                         GuestOutput::SourcePractice(work.source_practice(targets)?)
                     }
-                    LanguageAction::AuthoredPreview(material) => {
-                        GuestOutput::AuthoredPreview(Box::new(work.authored_preview(material)?))
+                    LanguageAction::MaterialPreview(material) => {
+                        GuestOutput::MaterialPreview(Box::new(work.material_preview(material)?))
                     }
                     LanguageAction::Related(met, after) => {
                         GuestOutput::Related(Box::new(work.near(met, after.as_ref())?))
@@ -223,7 +223,7 @@ impl GuestWork {
             Self::Learner(_) => "learner",
             Self::Language(work) => match &work.action {
                 LanguageAction::ReviewCapture { .. } => "check",
-                LanguageAction::AuthoredPreview(_) | LanguageAction::SourcePractice(_) => "ask",
+                LanguageAction::MaterialPreview(_) | LanguageAction::SourcePractice(_) => "ask",
                 LanguageAction::Analyze(_) => "read",
                 LanguageAction::LookUp(_)
                 | LanguageAction::Tap(..)

@@ -140,7 +140,7 @@ fn start_command(selection: &CollectionSelection, abilities: &[String]) -> Revie
 }
 
 // Each ability becomes one actual task; no Material, due queue or SQL mock.
-fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
+fn admissions(item: &ItemPracticeItem) -> Vec<ReviewAdmission> {
     item.abilities
         .iter()
         .map(|ability| {
@@ -913,7 +913,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         ability: ability(name),
         limit,
     };
-    let ids = |items: Vec<TargetPracticeItem>| -> Vec<String> {
+    let ids = |items: Vec<ItemPracticeItem>| -> Vec<String> {
         items.into_iter().map(|item| item.item_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.

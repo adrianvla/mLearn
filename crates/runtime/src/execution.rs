@@ -333,7 +333,7 @@ impl RuntimeExecutor {
                     request,
                     Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
-                        | Request::PreviewAuthoredPractice { .. }
+                        | Request::PreviewMaterialPractice { .. }
                         | Request::PrepareWordSync { .. }
                         | Request::Evidence { .. }
                         | Request::Progress { .. }
@@ -652,7 +652,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::LookUp { .. }
         | Request::Tap { .. }
         | Request::PrepareSourcePractice { .. }
-        | Request::PreviewAuthoredPractice { .. }
+        | Request::PreviewMaterialPractice { .. }
         | Request::Related { .. }
         | Request::InspectItems { .. }
         | Request::ItemSummaries { .. }

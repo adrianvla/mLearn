@@ -141,9 +141,9 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
                 session_id: ReviewSessionId("canonical-practice".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: package_id.into(),
                         package_revision: revision,
                         item_id: target.clone(),
@@ -307,9 +307,9 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
             start: ReviewStart {
                 command_id: "canonical-grammar-start".into(),
                 session_id: ReviewSessionId("canonical-grammar".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: PACKAGE.into(),
                         package_revision: revision,
                         item_id: TARGET.into(),

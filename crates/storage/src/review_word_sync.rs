@@ -1,7 +1,7 @@
 //! Bounded unmeasured keys, independent of claims and scheduled retention work.
 use crate::{
     collection::compile_collection, events::listed_tested_sql, material_validation::bounded,
-    review_target_practice, ProfileStore, StorageError,
+    review_item_practice, ProfileStore, StorageError,
 };
 use mlearn_core::*;
 use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
@@ -9,7 +9,7 @@ use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
 pub(crate) fn candidates(
     db: &Connection,
     query: &WordSyncQuery,
-) -> Result<Vec<TargetPracticeItem>, StorageError> {
+) -> Result<Vec<ItemPracticeItem>, StorageError> {
     bounded(&query.package_id, 512)?;
     bounded(&query.ability, 512)?;
     if !(1..=32).contains(&query.limit) {
@@ -69,7 +69,7 @@ pub(crate) fn candidates(
             row.get::<_, String>(0)
         })?
         .map(|item_id| {
-            Ok(TargetPracticeItem {
+            Ok(ItemPracticeItem {
                 package_id: query.package_id.clone(),
                 package_revision: revision.clone(),
                 item_id: item_id?,
@@ -83,31 +83,31 @@ pub(crate) fn candidates(
 pub(crate) fn validate(
     db: &Connection,
     query: &WordSyncQuery,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
 ) -> Result<(), StorageError> {
     if items.is_empty() || items != candidates(db, query)? {
         return Err(StorageError::Invalid(
             "Unmeasured Word Sync scope changed; prepare it again".into(),
         ));
     }
-    review_target_practice::validate(db, items, &[])
+    review_item_practice::validate(db, items, &[])
 }
 
 pub(crate) fn admit(
     db: &Connection,
     query: &WordSyncQuery,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
     validate(db, query, items)?;
-    review_target_practice::admit(db, items, &[], admissions)
+    review_item_practice::admit(db, items, &[], admissions)
 }
 
 impl ProfileStore {
     pub fn word_sync_candidates(
         &self,
         query: &WordSyncQuery,
-    ) -> Result<Vec<TargetPracticeItem>, StorageError> {
+    ) -> Result<Vec<ItemPracticeItem>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let items = candidates(&tx, query)?;
         tx.commit()?;
@@ -117,7 +117,7 @@ impl ProfileStore {
     pub fn validate_word_sync(
         &self,
         query: &WordSyncQuery,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         validate(&tx, query, items)?;

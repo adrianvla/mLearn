@@ -84,7 +84,7 @@ impl ProfileStore {
                     "Review asks what was chosen for it".into(),
                 ));
             }
-            ReviewMode::AuthoredPractice {
+            ReviewMode::MaterialPractice {
                 material_id,
                 material_revision,
                 package_revision,
@@ -163,14 +163,12 @@ impl ProfileStore {
                 u32::try_from(admissions.len())
                     .map_err(|error| StorageError::Invalid(error.to_string()))?
             }
-            ReviewMode::TargetPractice { items, scaffolds } => {
-                crate::review_target_practice::admit(
-                    &tx,
-                    items,
-                    scaffolds.as_deref().unwrap_or_default(),
-                    admissions,
-                )?
-            }
+            ReviewMode::ItemPractice { items, scaffolds } => crate::review_item_practice::admit(
+                &tx,
+                items,
+                scaffolds.as_deref().unwrap_or_default(),
+                admissions,
+            )?,
             ReviewMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::admit_start(&tx, &start.mode, admissions)?
             }

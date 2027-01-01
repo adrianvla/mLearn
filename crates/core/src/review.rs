@@ -143,7 +143,7 @@ impl ReviewQuestion {
     }
 }
 
-record!(AuthoredPracticePreview {
+record!(MaterialPracticePreview {
     material_id: MaterialId,
     material_revision: u32,
     package_revision: String,
@@ -246,7 +246,7 @@ record!(PracticeItem {
     source: Option<SourceAnchor>
 });
 
-record!(TargetPracticeItem {
+record!(ItemPracticeItem {
     package_id: String,
     package_revision: String,
     item_id: String,
@@ -285,8 +285,8 @@ pub enum ReviewMode {
     Practice {
         items: Vec<PracticeItem>,
     },
-    TargetPractice {
-        items: Vec<TargetPracticeItem>,
+    ItemPractice {
+        items: Vec<ItemPracticeItem>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         scaffolds: Option<Vec<ScaffoldKind>>,
@@ -298,14 +298,14 @@ pub enum ReviewMode {
     },
     WordSync {
         query: WordSyncQuery,
-        items: Vec<TargetPracticeItem>,
+        items: Vec<ItemPracticeItem>,
     },
     /// A fixed, closed-book draw from a package blueprint; the queue never changes.
     Assessment {
         query: crate::AssessmentQuery,
         sections: Vec<crate::AssessmentDraw>,
     },
-    AuthoredPractice {
+    MaterialPractice {
         #[serde(rename = "materialId")]
         material_id: MaterialId,
         #[serde(rename = "materialRevision")]
@@ -322,11 +322,11 @@ impl ReviewMode {
         match self {
             Self::Continuous { .. } | Self::Finite { .. } => true,
             Self::Practice { .. }
-            | Self::TargetPractice { .. }
+            | Self::ItemPractice { .. }
             | Self::CollectionPractice { .. }
             | Self::WordSync { .. }
             | Self::Assessment { .. }
-            | Self::AuthoredPractice { .. } => false,
+            | Self::MaterialPractice { .. } => false,
         }
     }
 
@@ -338,17 +338,17 @@ impl ReviewMode {
                 package_id.as_ref()
             }
             Self::Practice { .. }
-            | Self::TargetPractice { .. }
+            | Self::ItemPractice { .. }
             | Self::CollectionPractice { .. }
             | Self::WordSync { .. }
             | Self::Assessment { .. }
-            | Self::AuthoredPractice { .. } => None,
+            | Self::MaterialPractice { .. } => None,
         }
     }
 
     /// Every drawn assessment item in queue order.
     #[must_use]
-    pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<TargetPracticeItem> {
+    pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<ItemPracticeItem> {
         sections
             .iter()
             .flat_map(|draw| draw.items.iter().cloned())

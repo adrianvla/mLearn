@@ -1,6 +1,6 @@
 use crate::{
-    StorageError, review_admission::next, review_attempt, review_event::Writing, review_read,
-    review_target_practice::can_be_opened,
+    StorageError, review_admission::next, review_attempt, review_event::Writing,
+    review_item_practice::can_be_opened, review_read,
 };
 use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;

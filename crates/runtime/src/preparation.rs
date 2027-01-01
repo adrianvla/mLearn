@@ -215,7 +215,7 @@ impl Runtime {
                 package_id,
                 outcome_id,
             } => self.learning_decision(&package_id, outcome_id.as_deref()),
-            Request::PreviewAuthoredPractice {
+            Request::PreviewMaterialPractice {
                 material_id,
                 material_revision,
             } => {
@@ -243,7 +243,7 @@ impl Runtime {
                 }
                 self.language_work(
                     &package_id,
-                    LanguageAction::AuthoredPreview(Box::new(material)),
+                    LanguageAction::MaterialPreview(Box::new(material)),
                     cancellation,
                 )
             }

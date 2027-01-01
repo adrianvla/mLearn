@@ -449,7 +449,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               if (!object(request.command) || request.command.kind !== 'start' || !object(request.command.start))
                 throw new Error('Source practice must use the shared native Start command');
               const start = request.command.start;
-              if (!object(start.mode) || start.mode.kind !== 'target_practice' || !Array.isArray(start.mode.items)
+              if (!object(start.mode) || start.mode.kind !== 'item_practice' || !Array.isArray(start.mode.items)
                 || !object(start.mode.items[0])) throw new Error('Missing finite source practice membership');
               if (practiceReceipt !== null && practiceReceipt !== start.commandId) throw new Error('Practice retry changed command identity');
               practiceReceipt = start.commandId;
@@ -739,7 +739,7 @@ test('source practice retries one frozen request and opens its actually admitted
   const starts = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'review'));
   expect(starts).toHaveLength(2);
   expect(starts[1]).toEqual(starts[0]);
-  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', scaffolds: ['source'], items: [{
+  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'item_practice', scaffolds: ['source'], items: [{
     itemId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
       ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
   }] } } } });

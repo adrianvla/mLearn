@@ -78,7 +78,7 @@ test('Inspector Practice retries its exact canonical admission with honest help 
     const sessions = await client.reviewSessions();
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
-    expect(session.mode.kind).toBe('target_practice');
+    expect(session.mode.kind).toBe('item_practice');
     expect(session.encounter?.conditions.scaffolds).toEqual(['inspector']);
     expect(session.encounter?.source?.sourceId).toBe(document.source.id);
     expect(session.encounter).not.toHaveProperty('materialId');

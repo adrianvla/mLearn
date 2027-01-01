@@ -49,7 +49,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     const sessions = await client.reviewSessions();
     expect(sessions).toHaveLength(1);
     const session = sessions[0];
-    if (session.mode.kind !== 'target_practice' || !session.encounter)
+    if (session.mode.kind !== 'item_practice' || !session.encounter)
       throw new Error('Visible words must admit a canonical session with an encounter');
     expect(session.mode.items).toHaveLength(4);
     expect(session.mode.scaffolds).toEqual(['source']);

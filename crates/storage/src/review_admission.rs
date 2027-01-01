@@ -202,10 +202,8 @@ pub(crate) fn admit(
             revealed: false,
             times_shown: 1,
             scaffolds: match &session.mode {
-                ReviewMode::TargetPractice { scaffolds, .. } => {
-                    scaffolds.clone().unwrap_or_default()
-                }
-                ReviewMode::CollectionPractice { .. } | ReviewMode::AuthoredPractice { .. } => {
+                ReviewMode::ItemPractice { scaffolds, .. } => scaffolds.clone().unwrap_or_default(),
+                ReviewMode::CollectionPractice { .. } | ReviewMode::MaterialPractice { .. } => {
                     vec![ScaffoldKind::Source]
                 }
                 ReviewMode::Continuous { .. }
@@ -309,10 +307,10 @@ pub(crate) fn admit(
             ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
-            | ReviewMode::TargetPractice { .. }
+            | ReviewMode::ItemPractice { .. }
             | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
-            | ReviewMode::AuthoredPractice { .. } => ReviewSessionState::Complete,
+            | ReviewMode::MaterialPractice { .. } => ReviewSessionState::Complete,
         };
         session.message = match &session.mode {
             ReviewMode::CollectionPractice { .. } => (session.state
@@ -321,10 +319,10 @@ pub(crate) fn admit(
             ReviewMode::Continuous { .. }
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
-            | ReviewMode::TargetPractice { .. }
+            | ReviewMode::ItemPractice { .. }
             | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
-            | ReviewMode::AuthoredPractice { .. } => None,
+            | ReviewMode::MaterialPractice { .. } => None,
         };
     }
     Ok(())

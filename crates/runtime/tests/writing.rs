@@ -80,7 +80,7 @@ fn events(root: &Path, kind: &str) -> Vec<Value> {
 
 /// Asks what the character means, shows the solution and takes the answer as right.
 fn practise(app: &RuntimeExecutor, package: &str, name: &str, drawn: &[&str]) -> Value {
-    let mode = json!({"kind": "target_practice", "items": [{"packageId": package,
+    let mode = json!({"kind": "item_practice", "items": [{"packageId": package,
         "packageRevision": look_up(app, package)["packageRevision"], "itemId": item(package),
         "abilities": [format!("{package}:understand")], "source": null}]});
     let review = |command: Value| {

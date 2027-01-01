@@ -49,9 +49,9 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             limitations: "Retrospective recall only".into(),
         }),
     };
-    let mode = ReviewMode::TargetPractice {
+    let mode = ReviewMode::ItemPractice {
         scaffolds: Some(vec![ScaffoldKind::Inspector]),
-        items: vec![TargetPracticeItem {
+        items: vec![ItemPracticeItem {
             package_id: "package".into(),
             package_revision: "revision".into(),
             item_id: "stable".into(),

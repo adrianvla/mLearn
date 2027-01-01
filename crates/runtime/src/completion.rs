@@ -183,7 +183,7 @@ impl Runtime {
                         }
                     }
                     (LanguageAction::SourcePractice(_), GuestOutput::SourcePractice(items)) => {
-                        self.validate_target_practice(
+                        self.validate_item_practice(
                             items,
                             &[mlearn_core::history::ScaffoldKind::Source],
                         )?;
@@ -192,8 +192,8 @@ impl Runtime {
                         }
                     }
                     (
-                        LanguageAction::AuthoredPreview(material),
-                        GuestOutput::AuthoredPreview(preview),
+                        LanguageAction::MaterialPreview(material),
+                        GuestOutput::MaterialPreview(preview),
                     ) => {
                         let current = self
                             .store
@@ -209,7 +209,7 @@ impl Runtime {
                                 "Material changed during the preview of its questions".into(),
                             ));
                         }
-                        Response::AuthoredPracticePreview {
+                        Response::MaterialPracticePreview {
                             preview: preview.as_ref().clone(),
                         }
                     }

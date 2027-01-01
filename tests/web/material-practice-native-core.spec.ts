@@ -53,7 +53,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       if (route.request().method() !== 'POST') { await route.continue(); return; }
       const invocation = route.request().postDataJSON();
       const request = typeof invocation.args?.request === 'string' ? JSON.parse(invocation.args.request) : null;
-      if (holdPreview && invocation.command === 'execute_bounded_read' && request?.type === 'preview_authored_practice') {
+      if (holdPreview && invocation.command === 'execute_bounded_read' && request?.type === 'preview_material_practice') {
         holdPreview = false; previewEntered(); await heldPreview;
       }
       await route.continue();
@@ -91,14 +91,14 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       await expect(packageIdentity).toBeHidden();
       await capture(`authoring-preview-${theme.id}`);
     }
-    const preview = await client.authoredPracticePreview(edited.id, edited.revision);
+    const preview = await client.materialPracticePreview(edited.id, edited.revision);
     expect(preview.questions.some(question => question.answer === 'Revised authored answer')).toBe(true);
     const link = preview.questions.flatMap(question => question.parts).find(target => target.ability)?.link;
     if (!link) throw new Error('Expected accountable package targets');
     await expect(client.review(client.prepareReviewStart({
-      kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
+      kind: 'material_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
       packageRevision: preview.packageRevision, fingerprint: '0'.repeat(64),
-    }))).rejects.toMatchObject({ code: 'stale_authored_preview' });
+    }))).rejects.toMatchObject({ code: 'stale_material_preview' });
     expect(await client.reviewSessions()).toEqual([]);
 
     // A concurrent saved edit rejects the displayed preview without creating a session.
@@ -109,7 +109,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     const rejected = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'runtime_execute'
-      && JSON.parse(response.request().postDataJSON().args.request).command?.start?.mode?.kind === 'authored_practice');
+      && JSON.parse(response.request().postDataJSON().args.request).command?.start?.mode?.kind === 'material_practice');
     await page.getByRole('button', { name: 'Practice authored probes', exact: true }).click();
     await rejected;
     await expect(page.getByTestId('authored-question-preview')).toHaveCount(0);
@@ -118,12 +118,12 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     await page.getByRole('button', { name: 'Preview authored probes', exact: true }).click();
     await expect(page.getByTestId('authored-question-preview')
       .getByText('Latest authored answer', { exact: true }).first()).toBeVisible();
-    const latest = await client.authoredPracticePreview(changed.material.id, changed.material.revision);
+    const latest = await client.materialPracticePreview(changed.material.id, changed.material.revision);
     expect(latest.fingerprint).not.toBe(preview.fingerprint);
     await page.getByRole('button', { name: 'Practice authored probes', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toBeVisible();
     const session = (await client.reviewSessions())[0];
-    if (!session || session.mode.kind !== 'authored_practice') throw new Error('Expected actual authored session');
+    if (!session || session.mode.kind !== 'material_practice') throw new Error('Expected actual authored session');
     expect(session.mode.materialRevision).toBe(changed.material.revision);
     expect(session.mode.fingerprint).toBe(latest.fingerprint);
     expect(session.mode).not.toHaveProperty('questions');
@@ -159,7 +159,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
       context: '', notes: '', examples: [], source: null, attachments: [],
     }, true));
     if (unsupported.status !== 'saved') throw new Error('Expected saved unsupported authoring input');
-    await expect(client.authoredPracticePreview(unsupported.material.id, unsupported.material.revision)).rejects.toThrow();
+    await expect(client.materialPracticePreview(unsupported.material.id, unsupported.material.revision)).rejects.toThrow();
     expect(await client.reviewSessions()).toHaveLength(1);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally { releasePreview(); await backend.close(); }

@@ -1400,7 +1400,7 @@ fn choose_among(app: &RuntimeExecutor, root: &Path, sign: &str, others: &[&str])
         task: Some(asked.task),
         meant: asked.meant,
     };
-    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "target_practice",
+    let start = json!({"commandId": "start", "sessionId": "choice", "mode": {"kind": "item_practice",
         "items": [{"packageId": TIDE, "packageRevision": revision, "itemId": target,
             "abilities": [ability], "source": null}]}});
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();

@@ -12,7 +12,7 @@ pub(crate) const fn can_be_opened(scaffold: &ScaffoldKind) -> bool {
 
 pub(crate) fn validate(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
 ) -> Result<(), StorageError> {
     if scaffolds.len() > 2
@@ -74,7 +74,7 @@ pub(crate) fn validate(
 
 pub(crate) fn admit(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
@@ -139,7 +139,7 @@ pub(crate) fn admit(
 impl ProfileStore {
     pub fn review_practice_targets(
         &self,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],
     ) -> Result<(), StorageError> {
         validate(&self.connection, items, scaffolds)

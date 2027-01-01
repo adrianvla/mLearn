@@ -100,9 +100,9 @@ fn environment(mode: &ReviewMode) -> Environment {
         ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => Environment::Review,
         ReviewMode::Assessment { .. } => Environment::Assessment,
         ReviewMode::Practice { .. }
-        | ReviewMode::TargetPractice { .. }
+        | ReviewMode::ItemPractice { .. }
         | ReviewMode::CollectionPractice { .. }
-        | ReviewMode::AuthoredPractice { .. } => Environment::Practice,
+        | ReviewMode::MaterialPractice { .. } => Environment::Practice,
         ReviewMode::WordSync { .. } => Environment::WordSync,
     }
 }

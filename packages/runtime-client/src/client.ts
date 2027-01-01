@@ -183,7 +183,7 @@ export function createRuntimeClient(transport: Transport) {
     // It answers when the learner's owner is ready, which can take seconds, so nothing waits behind it.
     if(command.type==='learner_ready')return readiness??=execute(command).finally(()=>{readiness=null;});
     if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
-    if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_word_sync'||command.type==='preview_authored_practice')return boundedRead(command,signal);
+    if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_word_sync'||command.type==='preview_material_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
       if(!capability)throw new RuntimeError('transport','This host does not support cancellable response validation.');

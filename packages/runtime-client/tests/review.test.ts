@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, TargetPracticeItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, ReviewEncounter, ReviewSession, TaskResponse, SourceItem, ItemPracticeItem } from '@mlearn/contracts';
 import { createReviewClient, type ReviewAction } from '../src/reviewClient';
 import { createRuntimeClient } from '../src/client';
 import { RuntimeError } from '../src/errors';
@@ -54,7 +54,7 @@ const wordSyncQuery: WordSyncQuery = {
   packageId: 'package', ability: 'package:meaning',
   filter: { kind: 'scope', id: 'package:scope' }, limit: 2,
 };
-const wordSyncItems: TargetPracticeItem[] = ['target', 'second'].map(itemId => ({
+const wordSyncItems: ItemPracticeItem[] = ['target', 'second'].map(itemId => ({
   packageId: 'package', packageRevision: 'revision', itemId,
   abilities: ['package:meaning'], source: null,
 }));
@@ -68,12 +68,12 @@ test('authored preview binds saved revisions and admits only assisted self-repor
       givenAway: [], requiredMedia: null,
     }],
   };
-  let response: unknown = { type: 'authored_practice_preview', preview };
+  let response: unknown = { type: 'material_practice_preview', preview };
   const client = createReviewClient(async request => {
-    assert.deepEqual(request, { type: 'preview_authored_practice', materialId: 'material', materialRevision: 1 });
+    assert.deepEqual(request, { type: 'preview_material_practice', materialId: 'material', materialRevision: 1 });
     return response;
   }, () => { throw new Error('Preview cannot allocate a write identity'); });
-  assert.deepEqual(await client.authoredPracticePreview('material', 1), preview);
+  assert.deepEqual(await client.materialPracticePreview('material', 1), preview);
   for (const malformed of [
     { ...preview, materialRevision: 2 },
     { ...preview, fingerprint: 'unbound' },
@@ -81,12 +81,12 @@ test('authored preview binds saved revisions and admits only assisted self-repor
     { ...preview, questions: [{ ...preview.questions[0], contractVersion: 2 }] },
     { ...preview, questions: [{ ...preview.questions[0], parts: [] }] },
   ]) {
-    response = { type: 'authored_practice_preview', preview: malformed };
-    await assert.rejects(client.authoredPracticePreview('material', 1), protocol);
+    response = { type: 'material_practice_preview', preview: malformed };
+    await assert.rejects(client.materialPracticePreview('material', 1), protocol);
   }
   const authored = {
     ...session, total: 1,
-    mode: { kind: 'authored_practice', materialId: 'material', materialRevision: 1,
+    mode: { kind: 'material_practice', materialId: 'material', materialRevision: 1,
       packageRevision: 'revision', fingerprint: preview.fingerprint },
     encounter: { ...encounter, conditions: { ...encounter.conditions, scaffolds: ['source'] } },
   };
@@ -525,7 +525,7 @@ test('canonical Practice confines target identity revision and tested abilities'
     responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   } };
-  const practice = { ...session, mode: { kind: 'target_practice', items: [item] },
+  const practice = { ...session, mode: { kind: 'item_practice', items: [item] },
     total: 1, encounter: current };
   // When the native projection crosses its ordinary response boundary.
   assert.equal(isReviewResponse({ type: 'review_session', session: practice }), true);

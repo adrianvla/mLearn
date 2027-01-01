@@ -1,12 +1,12 @@
 //! Canonical tasks use the same admitted Review work without creating Materials.
 use super::*;
 use mlearn_core::history::ScaffoldKind;
-use mlearn_core::{ChoiceRequest, TargetPracticeItem};
+use mlearn_core::{ChoiceRequest, ItemPracticeItem};
 
 impl Runtime {
-    pub(crate) fn validate_target_practice(
+    pub(crate) fn validate_item_practice(
         &self,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],
     ) -> Result<(), Failure> {
         self.store
@@ -28,10 +28,10 @@ impl Runtime {
 }
 
 impl ReviewWork {
-    pub(super) fn run_target_practice(
+    pub(super) fn run_item_practice(
         &self,
         store: &ProfileStore,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],
         choices: &[ChoiceRequest],
     ) -> Result<Vec<ReviewAdmission>, Failure> {
@@ -102,7 +102,7 @@ impl LanguageWork {
     pub(crate) fn source_practice(
         &self,
         targets: &[mlearn_core::SourceItem],
-    ) -> Result<Vec<TargetPracticeItem>, Failure> {
+    ) -> Result<Vec<ItemPracticeItem>, Failure> {
         let revision = self.package.revision()?;
         let mut items = Vec::with_capacity(targets.len());
         for target in targets {
@@ -126,7 +126,7 @@ impl LanguageWork {
                 )));
             }
             self.validate_canonical_practice_source(&target.item_id, &target.source)?;
-            items.push(TargetPracticeItem {
+            items.push(ItemPracticeItem {
                 package_id: self.package.manifest.id.clone(),
                 package_revision: revision.clone(),
                 item_id: target.item_id.clone(),

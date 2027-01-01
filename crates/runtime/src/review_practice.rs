@@ -25,7 +25,7 @@ impl Runtime {
 }
 
 impl ReviewWork {
-    pub(super) fn run_authored_practice(
+    pub(super) fn run_material_practice(
         &self,
         store: &ProfileStore,
         material_id: &mlearn_core::MaterialId,
@@ -55,7 +55,7 @@ impl ReviewWork {
                 != fingerprint
         {
             return Err(Failure::Protocol(
-                "stale_authored_preview",
+                "stale_material_preview",
                 "Authored preview changed or is unsupported; preview again".into(),
             ));
         }

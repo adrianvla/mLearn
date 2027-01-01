@@ -135,7 +135,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
         const { packageId, packageRevision, itemId, source } = material.content;
         if (!tested || !packageRevision || !itemId || !source)
           throw new Error('The real captured word must retain its canonical source identity');
-        mode = { kind: 'target_practice', items: [{
+        mode = { kind: 'item_practice', items: [{
           packageId, packageRevision, itemId, abilities: [tested.ability], source,
         }] };
       }

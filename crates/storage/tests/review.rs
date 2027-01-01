@@ -11,7 +11,7 @@ fn authored_admission_rejects_changed_private_content_and_keeps_its_scaffolds() 
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "authored");
     item.source = None;
-    let mode = ReviewMode::AuthoredPractice {
+    let mode = ReviewMode::MaterialPractice {
         material_id: material_id(&item),
         material_revision: 1,
         package_revision: item.package_revision.clone(),

@@ -67,7 +67,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   // A valid typed grammar task runs the package validator; an undeclared one is refused.
   const grammar = await client.lookUp(named(packageId, 'org.mlearn.english:grammar/past-simple-negative'));
   const typed = (await client.review(client.prepareReviewStart({
-    kind: 'target_practice', items: [{
+    kind: 'item_practice', items: [{
       packageId, itemId: grammar.item.item, packageRevision: grammar.packageRevision,
       abilities: Object.keys(grammar.item.main), source: null,
     }],
@@ -83,7 +83,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
   await expect.poll(async () => (await client.reviewSession(typed.id)).completed).toBe(1);
   await expect(client.review(client.prepareReviewStart({
-    kind: 'target_practice', items: [{
+    kind: 'item_practice', items: [{
       packageId, itemId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
       abilities: Object.keys(grammar.item.main), source: null,
     }],

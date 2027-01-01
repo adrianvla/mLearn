@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import type { AuthoredPracticePreview, Material } from '@mlearn/contracts';
+import type { MaterialPracticePreview, Material } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Badge } from '@mlearn/ui/badge';
@@ -17,11 +17,11 @@ export function OwnQuestionsSetup({ client, materialId, disabled, onStart, onEdi
   readonly client: RuntimeClient;
   readonly materialId: string;
   readonly disabled: boolean;
-  readonly onStart: (preview: AuthoredPracticePreview) => Promise<boolean>;
+  readonly onStart: (preview: MaterialPracticePreview) => Promise<boolean>;
   readonly onEdit: () => void;
 }) {
   const [material, setMaterial] = useState<Material | null>(null);
-  const [preview, setPreview] = useState<AuthoredPracticePreview | null>(null);
+  const [preview, setPreview] = useState<MaterialPracticePreview | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -54,7 +54,7 @@ export function OwnQuestionsSetup({ client, materialId, disabled, onStart, onEdi
       if (owner.current !== scope) return;
       if (!current) throw new RuntimeError('invalid_material', 'Saved Material is unavailable.');
       setMaterial(current);
-      const value = await client.authoredPracticePreview(current.id, current.revision, controller.signal);
+      const value = await client.materialPracticePreview(current.id, current.revision, controller.signal);
       if (owner.current === scope) setPreview(value);
     } catch (cause) {
       if (owner.current !== scope) return;

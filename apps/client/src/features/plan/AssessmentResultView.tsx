@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { AssessmentItemOutcome, AssessmentResult, TargetPracticeItem } from '@mlearn/contracts';
+import type { AssessmentItemOutcome, AssessmentResult, ItemPracticeItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Grid, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
@@ -31,7 +31,7 @@ function summary(result: AssessmentResult): Phrase {
 export function AssessmentResultView({ client, sessionId, onPractice, onClose }: {
   readonly client: RuntimeClient;
   readonly sessionId: string;
-  readonly onPractice: (items: TargetPracticeItem[]) => Promise<void>;
+  readonly onPractice: (items: ItemPracticeItem[]) => Promise<void>;
   readonly onClose: () => void;
 }) {
   const [result, setResult] = useState<AssessmentResult | null>(null);
