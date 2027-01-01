@@ -126,7 +126,7 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
     const file = info.outputPath('word.txt');
     await writeFile(file, `${word}\n`);
     const signs = packageId === 'example.tide';
-    if (signs) expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+    if (signs) expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const address = signs ? `/knowledge?packageId=${packageId}` : `/reader?id=${(await client.openDocument(file, packageId)).source.id}`;
     const touch = await browser.newContext({ hasTouch: true, viewport: { width, height: 844 }, baseURL: 'http://127.0.0.1:4173' });
     try {

@@ -274,7 +274,7 @@ fn item(
     let item: Option<ListedItem> = match item_id {
         Some(item_id) => db
             .query_row(
-                "SELECT t.document FROM listed_items t JOIN collection_catalogs c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
+                "SELECT t.document FROM listed_items t JOIN item_lists c ON c.package_id=t.package_id WHERE t.package_id=?1 AND t.item_id=?2 AND c.processed=c.total",
                 params![package_id, item_id],
                 |r| r.get::<_, String>(0),
             )
@@ -321,15 +321,12 @@ fn item(
 }
 
 impl ProfileStore {
-    pub fn collection_catalog_revision(
-        &self,
-        package_id: &str,
-    ) -> Result<Option<String>, StorageError> {
+    pub fn item_list_revision(&self, package_id: &str) -> Result<Option<String>, StorageError> {
         bounded(package_id, 512)?;
         Ok(self
             .connection
             .query_row(
-                "SELECT revision FROM collection_catalogs WHERE package_id=?1",
+                "SELECT revision FROM item_lists WHERE package_id=?1",
                 [package_id],
                 |row| row.get(0),
             )
@@ -343,7 +340,7 @@ impl ProfileStore {
         bounded(package_id, 512)?;
         self.connection
             .query_row(
-                "SELECT description FROM collection_catalogs WHERE package_id=?1",
+                "SELECT description FROM item_lists WHERE package_id=?1",
                 [package_id],
                 |r| r.get::<_, String>(0),
             )
@@ -352,12 +349,10 @@ impl ProfileStore {
             .transpose()
     }
 
-    pub fn evict_collection_catalog(&mut self, package_id: &str) -> Result<(), StorageError> {
+    pub fn evict_item_list(&mut self, package_id: &str) -> Result<(), StorageError> {
         bounded(package_id, 512)?;
-        self.connection.execute(
-            "DELETE FROM collection_catalogs WHERE package_id=?1",
-            [package_id],
-        )?;
+        self.connection
+            .execute("DELETE FROM item_lists WHERE package_id=?1", [package_id])?;
         Ok(())
     }
 
@@ -400,13 +395,16 @@ fn read_collection_page(
     if let Some(package_id) = &query.package_id {
         bounded(package_id, 512)?;
     }
-    let catalog: Option<(String,String,u32,u32)> = match &query.package_id {
-            Some(package_id) => tx.query_row(
-                "SELECT revision,description,processed,total FROM collection_catalogs WHERE package_id=?1",
-                [package_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
-            ).optional()?,
-            None => None,
-        };
+    let catalog: Option<(String, String, u32, u32)> = match &query.package_id {
+        Some(package_id) => tx
+            .query_row(
+                "SELECT revision,description,processed,total FROM item_lists WHERE package_id=?1",
+                [package_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?,
+        None => None,
+    };
     let mut preparing = None;
     let (package_revision, metadata) = match catalog {
         Some((revision, json, processed, total)) => {

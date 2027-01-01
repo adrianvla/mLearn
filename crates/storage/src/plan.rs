@@ -17,12 +17,14 @@ pub(crate) fn outcome(
     bounded(outcome_id, 512)?;
     let (revision, description, processed, total): (String, String, u32, u32) = db
         .query_row(
-            "SELECT revision,description,processed,total FROM collection_catalogs WHERE package_id=?1",
+            "SELECT revision,description,processed,total FROM item_lists WHERE package_id=?1",
             [package_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?
-        .ok_or_else(|| StorageError::Invalid("Prepare this package's Knowledge catalog first".into()))?;
+        .ok_or_else(|| {
+            StorageError::Invalid("Prepare this package's Knowledge catalog first".into())
+        })?;
     if processed != total {
         return Err(StorageError::Invalid(
             "Knowledge catalog preparation is incomplete".into(),

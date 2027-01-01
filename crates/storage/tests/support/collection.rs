@@ -32,7 +32,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
         outcomes: None,
     };
     store
-        .begin_collection_catalog(PACKAGE, REVISION, &description, count)
+        .begin_item_list(PACKAGE, REVISION, &description, count)
         .unwrap();
     let mut offset = 0;
     let mut cursor = None;
@@ -40,12 +40,12 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
         let end = (offset + 64).min(count);
         let next = (end < count).then(|| format!("fixture/{end}"));
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 REVISION,
                 offset,
                 cursor.as_deref(),
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: (offset..end)
                         .map(|index| ListedItem {

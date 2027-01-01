@@ -41,7 +41,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const query: CollectionQuery = { packageId, list: 'knowledge', sort: 'default', after: null,
       filter: { kind: 'ability', ability, states: ['untracked'] } };
     if ((await client.collection(query)).state !== 'ready')
-      expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+      expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const previousSessions = await client.reviewSessions();
     const previousIds = new Set(previousSessions.map(value => value.id));
     const selection = await client.createCollectionSelection(client.prepareCollectionSelection({ kind: 'matching', query }));

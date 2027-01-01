@@ -23,7 +23,7 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     // Given a real package catalog and a claim without an assessment.
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
-    expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+    expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const word = named(packageId, itemId);
     const link = mainLink(await client.lookUp(word), ability);
     expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');

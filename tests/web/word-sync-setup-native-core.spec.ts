@@ -109,7 +109,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     const catalog = await client.collection({ packageId, list: 'knowledge',
       filter: { kind: 'all', filters: [] }, sort: 'default', after: null });
     if (catalog.state !== 'ready')
-      expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
+      expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     await page.getByRole('combobox', { name: /^Word Sync capability:/ }).click();
     await page.getByRole('option', { name: 'Grammar formation', exact: true }).click();
     await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();

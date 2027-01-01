@@ -189,7 +189,7 @@ export function KnowledgeScreen() {
     setPreparation({ command, phase: 'preparing', processed: 0, total: null, message: null });
     setError(null);
     try {
-      const status = await host.client.prepareCollectionCatalog(command);
+      const status = await host.client.prepareItemList(command);
       finished.current = command.commandId;
       if (scope && owner.current === scope) {
         setPreparation(status);

@@ -576,15 +576,15 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
         outcomes: None,
     };
     store
-        .begin_collection_catalog("example.language", "package-v1", &metadata, 1)
+        .begin_item_list("example.language", "package-v1", &metadata, 1)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             "example.language",
             "package-v1",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![ListedItem {
                     unasked: vec![],

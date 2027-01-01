@@ -119,7 +119,7 @@ pub fn catalog(store: &mut ProfileStore) {
         }]),
     };
     store
-        .begin_collection_catalog(PACKAGE, REVISION, &description, 20)
+        .begin_item_list(PACKAGE, REVISION, &description, 20)
         .unwrap();
     let items = (0..20_u32)
         .map(|index| ListedItem {
@@ -147,12 +147,12 @@ pub fn catalog(store: &mut ProfileStore) {
         })
         .collect();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             REVISION,
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items,
                 next: None,

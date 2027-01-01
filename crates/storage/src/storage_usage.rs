@@ -10,11 +10,7 @@ fn category(table: &str) -> StorageCategory {
         "review_work" | "review_encounters" | "review_sessions" | "review_receipts"
         | "review_captures" => Presentation,
         "conversation_traces" => Traces,
-        "ability"
-        | "collection_catalogs"
-        | "listed_items"
-        | "collection_levels"
-        | "collection_scopes"
+        "ability" | "item_lists" | "listed_items" | "collection_levels" | "collection_scopes"
         | "listed_abilities" => Catalogs,
         "plugins" => Packages,
         "authored_media" => Material,

@@ -123,7 +123,7 @@ pub(crate) fn compile_selection(
     let metadata = match &query.package_id {
         Some(package_id) => db
             .query_row(
-                "SELECT description FROM collection_catalogs WHERE package_id=?1",
+                "SELECT description FROM item_lists WHERE package_id=?1",
                 [package_id],
                 |row| row.get::<_, String>(0),
             )
@@ -165,7 +165,7 @@ fn insert_entries(
 ) -> Result<usize, StorageError> {
     let (revision, material_revision) = match list {
         CollectionList::Knowledge => (
-            "(SELECT revision FROM collection_catalogs WHERE package_id=t.package_id)",
+            "(SELECT revision FROM item_lists WHERE package_id=t.package_id)",
             "NULL",
         ),
         CollectionList::Material => {

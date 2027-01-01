@@ -18,7 +18,7 @@ pub(crate) fn candidates(
         ));
     }
     let catalog: Option<(String, String, u32, u32)> = db.query_row(
-        "SELECT revision,description,processed,total FROM collection_catalogs WHERE package_id=?1",
+        "SELECT revision,description,processed,total FROM item_lists WHERE package_id=?1",
         [&query.package_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     ).optional()?;

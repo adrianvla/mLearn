@@ -162,7 +162,7 @@ fn removing_a_package_evicts_its_catalog_but_keeps_saved_material() {
     assert!(store.remove_plugin(PACKAGE).unwrap());
     drop(store);
     let reopened = ProfileStore::open(&path).unwrap();
-    assert_eq!(reopened.collection_catalog_revision(PACKAGE).unwrap(), None);
+    assert_eq!(reopened.item_list_revision(PACKAGE).unwrap(), None);
     assert_eq!(reopened.materials(&query).unwrap().items, before);
 }
 
@@ -333,7 +333,7 @@ fn removing_frozen_targets_survives_catalog_eviction_without_cross_package_alias
             },
         })
         .unwrap();
-    store.evict_collection_catalog(PACKAGE).unwrap();
+    store.evict_item_list(PACKAGE).unwrap();
     let item = |index| CollectionItemId::Item {
         item_id: format!("entry-{index:03}"),
     };
@@ -690,15 +690,15 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile.sqlite")).unwrap();
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 4)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 4)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(0)],
                 next: Some("next".into()),
@@ -730,12 +730,12 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             .is_err()
     );
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             1,
             Some("next"),
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: (1..4).map(item).collect(),
                 next: None,
@@ -826,19 +826,19 @@ fn item(index: u32) -> ListedItem {
 
 fn catalog(store: &mut ProfileStore, count: u32) {
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), count)
+        .begin_item_list(PACKAGE, "revision-one", &description(), count)
         .unwrap();
     let mut offset = 0;
     let mut cursor = None;
     while offset < count {
         let end = (offset + 64).min(count);
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 "revision-one",
                 offset,
                 cursor.as_deref(),
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: (offset..end).map(item).collect(),
                     next: (end < count).then(|| format!("fixture/{end}")),
@@ -942,15 +942,15 @@ fn saved_material_remains_readable_while_catalog_filters_are_preparing() {
     save(&mut store, 0);
     save(&mut store, 2);
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 4)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 4)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(0)],
                 next: Some("fixture/1".into()),
@@ -1002,15 +1002,15 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
     let path = dir.path().join("profile.sqlite");
     let mut store = ProfileStore::open(&path).unwrap();
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 2)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(0)],
                 next: Some("lemma/漢字:2".into()),
@@ -1036,12 +1036,12 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
     );
     assert!(
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 "revision-one",
                 1,
                 Some("lemma/漢字:2"),
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: vec![malformed],
                     next: None,
@@ -1055,17 +1055,17 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
     let mut store = ProfileStore::open(&path).unwrap();
     assert_eq!(
         store
-            .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
+            .begin_item_list(PACKAGE, "revision-one", &description(), 2)
             .unwrap(),
         (1, Some("lemma/漢字:2".into()))
     );
     assert!(matches!(
-        store.put_collection_catalog_page(
+        store.put_item_list_page(
             PACKAGE,
             "revision-one",
             1,
             Some("wrong/cursor"),
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(1)],
                 next: None,
@@ -1075,12 +1075,12 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
         Err(StorageError::Conflict)
     ));
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             1,
             Some("lemma/漢字:2"),
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(1)],
                 next: None,
@@ -1113,15 +1113,15 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     let path = dir.path().join("profile.sqlite");
     let mut store = ProfileStore::open(&path).unwrap();
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 2)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(0)],
                 next: Some("fixture/1".into()),
@@ -1133,7 +1133,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
     let mut store = ProfileStore::open(&path).unwrap();
     assert_eq!(
         store
-            .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
+            .begin_item_list(PACKAGE, "revision-one", &description(), 2)
             .unwrap(),
         (1, Some("fixture/1".into()))
     );
@@ -1142,12 +1142,12 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
 
     // When the resumed publisher admits the metadata-only final page.
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             1,
             Some("fixture/1"),
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![metadata.clone()],
                 next: None,
@@ -1212,15 +1212,15 @@ fn catalog_extension_fields_preserve_native_byte_bounded_contract_after_reopen()
         .collect();
     assert!(serde_json::to_vec(&expected).unwrap().len() <= 16384);
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 1)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 1)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![expected.clone()],
                 next: None,
@@ -1259,15 +1259,15 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
         level: "second".into(),
     });
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 2)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![both.clone(), item(1)],
                 next: None,
@@ -1313,16 +1313,16 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
     let mut invalid = item(0);
     invalid.levels[0].level = "undeclared".into();
     store
-        .begin_collection_catalog(PACKAGE, "revision-two", &description(), 1)
+        .begin_item_list(PACKAGE, "revision-two", &description(), 1)
         .unwrap();
     assert!(
         store
-            .put_collection_catalog_page(
+            .put_item_list_page(
                 PACKAGE,
                 "revision-two",
                 0,
                 None,
-                &CollectionCatalogPage {
+                &ItemListPage {
                     left_out: 0,
                     items: vec![invalid],
                     next: None,
@@ -1333,7 +1333,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
     );
     assert_eq!(
         store
-            .begin_collection_catalog(PACKAGE, "revision-two", &description(), 1)
+            .begin_item_list(PACKAGE, "revision-two", &description(), 1)
             .unwrap(),
         (0, None)
     );
@@ -1344,18 +1344,18 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 3)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 3)
         .unwrap();
-    let first = CollectionCatalogPage {
+    let first = ItemListPage {
         left_out: 0,
         items: vec![item(0)],
         next: Some("opaque/甲:7".into()),
         total: 3,
     };
     store
-        .put_collection_catalog_page(PACKAGE, "revision-one", 0, None, &first)
+        .put_item_list_page(PACKAGE, "revision-one", 0, None, &first)
         .unwrap();
-    let stalled = CollectionCatalogPage {
+    let stalled = ItemListPage {
         left_out: 0,
         items: vec![item(1)],
         next: first.next.clone(),
@@ -1363,41 +1363,35 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
     };
     assert!(
         store
-            .put_collection_catalog_page(
-                PACKAGE,
-                "revision-one",
-                1,
-                first.next.as_deref(),
-                &stalled
-            )
+            .put_item_list_page(PACKAGE, "revision-one", 1, first.next.as_deref(), &stalled)
             .is_err()
     );
     assert!(matches!(
-        store.put_collection_catalog_page(PACKAGE, "revision-one", 0, None, &first),
+        store.put_item_list_page(PACKAGE, "revision-one", 0, None, &first),
         Err(StorageError::Conflict)
     ));
     assert_eq!(
         store
-            .begin_collection_catalog(PACKAGE, "revision-one", &description(), 3)
+            .begin_item_list(PACKAGE, "revision-one", &description(), 3)
             .unwrap(),
         (1, first.next.clone())
     );
-    let second = CollectionCatalogPage {
+    let second = ItemListPage {
         left_out: 0,
         items: vec![item(1)],
         next: Some("opaque/乙:19".into()),
         total: 3,
     };
     store
-        .put_collection_catalog_page(PACKAGE, "revision-one", 1, first.next.as_deref(), &second)
+        .put_item_list_page(PACKAGE, "revision-one", 1, first.next.as_deref(), &second)
         .unwrap();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             2,
             second.next.as_deref(),
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items: vec![item(2)],
                 next: None,
@@ -1407,7 +1401,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         .unwrap();
     assert_eq!(
         store
-            .begin_collection_catalog(PACKAGE, "revision-one", &description(), 3)
+            .begin_item_list(PACKAGE, "revision-one", &description(), 3)
             .unwrap(),
         (3, None)
     );
@@ -1828,7 +1822,7 @@ fn material_bookmark_refresh_preserves_the_window_without_weakening_continuation
     ));
     browse.after = None;
     browse.after = ready(&store, &browse).next;
-    store.evict_collection_catalog(PACKAGE).unwrap();
+    store.evict_item_list(PACKAGE).unwrap();
     assert!(matches!(
         store.refresh_material_collection(&browse),
         Err(StorageError::Conflict)
@@ -1874,7 +1868,7 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
     );
     let before = ready(&store, &material_query);
     // When optional package metadata is evicted.
-    store.evict_collection_catalog(PACKAGE).unwrap();
+    store.evict_item_list(PACKAGE).unwrap();
     let after = ready(&store, &material_query);
     // Then saved text remains readable without fabricated item metadata.
     assert_eq!(after.count, 1);
@@ -1988,7 +1982,7 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     store
-        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 30)
+        .begin_item_list(PACKAGE, "revision-one", &description(), 30)
         .unwrap();
     let items = (0..30)
         .map(|index| {
@@ -2000,12 +1994,12 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
         })
         .collect();
     store
-        .put_collection_catalog_page(
+        .put_item_list_page(
             PACKAGE,
             "revision-one",
             0,
             None,
-            &CollectionCatalogPage {
+            &ItemListPage {
                 left_out: 0,
                 items,
                 next: None,

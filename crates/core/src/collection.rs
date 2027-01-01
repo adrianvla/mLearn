@@ -136,7 +136,7 @@ pub struct ListedItem {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct CollectionCatalogPage {
+pub struct ItemListPage {
     pub items: Vec<ListedItem>,
     /// How many more the package listed here that are nothing to study.
     pub left_out: u32,
@@ -146,11 +146,11 @@ pub struct CollectionCatalogPage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CollectionCatalogRequest {
+pub struct ItemListRequest {
     pub after: Option<String>,
     pub limit: u32,
 }
-impl CollectionCatalogRequest {
+impl ItemListRequest {
     pub fn validate(&self) -> Result<(), String> {
         if !(1..=64).contains(&self.limit)
             || self

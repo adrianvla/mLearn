@@ -8,7 +8,7 @@ use crate::{
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
+    ItemListPage, CollectionPreparationCommand, CollectionPreparationPhase,
     CollectionPreparationStatus, ListedItem, ItemSummary, Response, Topic,
     package::LinksRequest,
 };
@@ -195,7 +195,7 @@ impl Transfer {
         package: &Installed,
         guest: &GuestGate,
         after: Option<String>,
-    ) -> Result<CollectionCatalogPage, Failure> {
+    ) -> Result<ItemListPage, Failure> {
         let _admission = guest.lock().map_err(|_| poisoned())?;
         catalog_page(&self.work(package), after)
     }
@@ -241,7 +241,7 @@ impl Transfer {
                     .map_err(|error| Failure::Operation(error.to_string()))?;
                 let progress = runtime
                     .store
-                    .begin_collection_catalog(&command.package_id, &revision, &metadata, total)
+                    .begin_item_list(&command.package_id, &revision, &metadata, total)
                     .map_err(|error| Failure::Operation(error.to_string()))?;
                 status.processed = progress.0;
                 status.total = Some(total);
@@ -265,7 +265,7 @@ impl Transfer {
             self.publish(runtime, &package, &revision, |runtime, status| {
                 runtime
                     .store
-                    .put_collection_catalog_page(
+                    .put_item_list_page(
                         &command.package_id,
                         &revision,
                         offset,
@@ -411,7 +411,7 @@ impl Runtime {
                 },
             });
         }
-        self.refresh_collection_catalogs(&query)?;
+        self.refresh_item_lists(&query)?;
         let result = if refresh_material {
             self.store.refresh_material_collection(&query)
         } else {
@@ -426,7 +426,7 @@ impl Runtime {
         Ok(Response::Collection { result })
     }
 
-    pub(super) fn refresh_collection_catalogs(
+    pub(super) fn refresh_item_lists(
         &mut self,
         query: &mlearn_core::CollectionQuery,
     ) -> Result<(), Failure> {
@@ -441,14 +441,14 @@ impl Runtime {
             let current_revision = package.revision()?;
             if self
                 .store
-                .collection_catalog_revision(id)
+                .item_list_revision(id)
                 .map_err(|error| Failure::Operation(error.to_string()))?
                 .is_some_and(|revision| revision != current_revision)
             {
                 // All-language Material also projects cached target metadata.
                 // Evict only rebuildable data; authored content and claims survive.
                 self.store
-                    .evict_collection_catalog(id)
+                    .evict_item_list(id)
                     .map_err(|error| Failure::Operation(error.to_string()))?;
             }
         }
@@ -460,7 +460,7 @@ impl Runtime {
 fn catalog_page(
     work: &LanguageWork,
     after: Option<String>,
-) -> Result<CollectionCatalogPage, Failure> {
+) -> Result<ItemListPage, Failure> {
     let request = LinksRequest::Page { after, limit: 64 };
     let language = work.language()?;
     let page = work.links(&language, &request)?;
@@ -489,7 +489,7 @@ fn catalog_page(
     let items = listed.collect::<Result<Vec<_>, Failure>>()?;
     let left_out = u32::try_from(page.items.len() - items.len())
         .map_err(|error| Failure::Operation(error.to_string()))?;
-    Ok(CollectionCatalogPage {
+    Ok(ItemListPage {
         items,
         left_out,
         next: page.next,
@@ -551,7 +551,7 @@ mod tests {
         )
     }
 
-    fn first_page(executor: &RuntimeExecutor, package: &str) -> mlearn_core::CollectionCatalogPage {
+    fn first_page(executor: &RuntimeExecutor, package: &str) -> mlearn_core::ItemListPage {
         let package = executor.runtime.lock().unwrap().installed[package].clone();
         let work = LanguageWork {
             package,
@@ -633,7 +633,7 @@ mod tests {
             let revision = runtime.installed[package_id].revision().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(package_id, "stale", &metadata, 0)
+                .begin_item_list(package_id, "stale", &metadata, 0)
                 .unwrap();
             // Storage selection is genuinely empty, not an item-level conflict.
             assert!(
@@ -660,7 +660,7 @@ mod tests {
             .lock()
             .unwrap()
             .store
-            .begin_collection_catalog(package_id, &revision, &metadata, 0)
+            .begin_item_list(package_id, &revision, &metadata, 0)
             .unwrap();
         // Then a current empty catalog remains an honest empty result.
         assert!(matches!(
@@ -708,7 +708,7 @@ mod tests {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(
+                .begin_item_list(
                     package_id,
                     &package_revision,
                     &description.catalog.unwrap(),
@@ -717,12 +717,12 @@ mod tests {
                 .unwrap();
             runtime
                 .store
-                .put_collection_catalog_page(
+                .put_item_list_page(
                     package_id,
                     &package_revision,
                     0,
                     None,
-                    &CollectionCatalogPage {
+                    &ItemListPage {
                         left_out: 0,
                         items: vec![target.clone()],
                         next: None,
@@ -850,7 +850,7 @@ mod tests {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
                 .store
-                .begin_collection_catalog(
+                .begin_item_list(
                     package_id,
                     &package_revision,
                     &description.catalog.unwrap(),
@@ -859,12 +859,12 @@ mod tests {
                 .unwrap();
             runtime
                 .store
-                .put_collection_catalog_page(
+                .put_item_list_page(
                     package_id,
                     &package_revision,
                     0,
                     None,
-                    &CollectionCatalogPage {
+                    &ItemListPage {
                         left_out: 0,
                         items: vec![target],
                         next: None,

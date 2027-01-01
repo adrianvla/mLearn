@@ -117,7 +117,7 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     let mut listed = db
         .prepare(
             "SELECT t.item_id,json_extract(t.document,'$.summary.title'),c.link,a.kind,
-                (SELECT revision FROM collection_catalogs)
+                (SELECT revision FROM item_lists)
              FROM listed_items t JOIN listed_abilities c USING(package_id,item_id)
              JOIN ability a ON a.package=c.package_id AND a.id=c.ability
              WHERE c.asked=1 AND t.ordinal%7=0 GROUP BY t.item_id ORDER BY t.ordinal LIMIT ?1",

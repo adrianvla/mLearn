@@ -102,7 +102,7 @@ CREATE TABLE view_preference_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE TABLE ability(
             package TEXT NOT NULL,id TEXT NOT NULL,label TEXT NOT NULL,kind TEXT NOT NULL,
             end TEXT NOT NULL,PRIMARY KEY(package,id)) WITHOUT ROWID;
-CREATE TABLE collection_catalogs(
+CREATE TABLE item_lists(
             package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
             total INTEGER NOT NULL,processed INTEGER NOT NULL, package_cursor TEXT);
 CREATE TABLE listed_items(
@@ -110,7 +110,7 @@ CREATE TABLE listed_items(
             document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
             item_kind TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id),UNIQUE(package_id,ordinal),
-            FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
+            FOREIGN KEY(package_id) REFERENCES item_lists(package_id) ON DELETE CASCADE);
 CREATE TABLE listed_abilities(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,ability TEXT NOT NULL,link TEXT NOT NULL,
             asked INTEGER NOT NULL,
@@ -308,11 +308,11 @@ CREATE TRIGGER collection_plan_update AFTER UPDATE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_plan_delete AFTER DELETE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_insert AFTER INSERT ON collection_catalogs
+CREATE TRIGGER item_list_insert AFTER INSERT ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_update AFTER UPDATE ON collection_catalogs
+CREATE TRIGGER item_list_update AFTER UPDATE ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_catalog_delete AFTER DELETE ON collection_catalogs
+CREATE TRIGGER item_list_delete AFTER DELETE ON item_lists
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 INSERT INTO conversation_provider VALUES(1,'{"revision":0,"endpoint":"","model":"","sessionCredentialReady":false}');
 INSERT INTO view_preferences(id,revision) VALUES(1,0);

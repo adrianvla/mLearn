@@ -60,7 +60,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     // Suspending source work and syncing another scope must not replace its queue.
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
-    expect((await client.prepareCollectionCatalog(client.prepareCollection('org.mlearn.english'))).phase).toBe('succeeded');
+    expect((await client.prepareItemList(client.prepareCollection('org.mlearn.english'))).phase).toBe('succeeded');
     const query = {
       packageId: 'org.mlearn.english', ability: 'org.mlearn.english:grammar-form',
       filter: { kind: 'text' as const, text: 'Past simple negative' }, limit: 1,

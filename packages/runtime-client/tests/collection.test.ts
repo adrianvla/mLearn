@@ -225,7 +225,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
     },
   });
   const prepared = client.prepareCollection(command.packageId);
-  const pending = client.prepareCollectionCatalog(prepared);
+  const pending = client.prepareItemList(prepared);
   const lost = assert.rejects(pending, /preparation receipt lost/);
   await started;
   try {
@@ -239,7 +239,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
   }
   await lost;
   // Then transport recovery resubmits the exact admitted command.
-  assert.deepEqual(await client.prepareCollectionCatalog(prepared), completed);
+  assert.deepEqual(await client.prepareItemList(prepared), completed);
   assert.equal(submissions.length, 2);
   assert.equal(submissions[0], submissions[1]);
 });
