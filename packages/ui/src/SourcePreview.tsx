@@ -31,7 +31,7 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
   return <Pressable accessibilityRole="button" accessibilityLabel={read(label)}
     {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
     accessibilityState={{ selected, disabled: blocked }} disabled={blocked} onPress={onPress} {...interaction.handlers}
-    style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}>
+    style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}><OnSurface role="tile">
     {thumbnail ? <View style={styles.frame}><Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
       : <View style={styles.copy}><Text variant="detail" writing numberOfLines={9}>{text}</Text></View>}
@@ -39,7 +39,7 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
       {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterBackdrop} /> : null}
       <OnSurface role="popover"><Text variant="detail">{counter + 1}</Text></OnSurface></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
-  </Pressable>;
+  </OnSurface></Pressable>;
 }
 
 const styles = StyleSheet.create(theme => ({

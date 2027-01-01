@@ -222,12 +222,12 @@ export function ReaderCapsule({ toolbar, strip, onNoticeHeight }: {
     const said = turns[toolbar.pageLayout ? 'page' : 'passage'];
     const { notice, crop } = strip;
     return <ControlCapsule label={text('reader.controls')} testID="reader-toolbar" onNoticeHeight={onNoticeHeight} notice={notice
-        ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
+        ? <FailureNotice message={notice.message} detail={notice.detail} testID="reader-status-notice">
             {notice.action ? <Button label={noticeActionLabel(notice.action)}
-                variant="media" size="compact" onPress={notice.onAction} /> : null}
-            {notice.onRetry ? <Button label={text('action.retry')} variant="media" size="compact" onPress={notice.onRetry} /> : null}
+                variant="secondary" size="compact" onPress={notice.onAction} /> : null}
+            {notice.onRetry ? <Button label={text('action.retry')} variant="secondary" size="compact" onPress={notice.onRetry} /> : null}
         </FailureNotice>
-        : strip.status ? <Text tone="media" variant="detail" numberOfLines={1} accessibilityLiveRegion="polite"
+        : strip.status ? <Text variant="detail" numberOfLines={1} accessibilityLiveRegion="polite"
             testID="reader-status-text">{strip.status}</Text> : undefined}>
         <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" disabled={toolbar.homeDisabled} onPress={toolbar.onHome} />
         <CapsuleDivider />

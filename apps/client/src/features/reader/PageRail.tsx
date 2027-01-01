@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { OnSurface } from '@mlearn/ui/ground';
 import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
 import { divider, surface } from '@mlearn/ui/surface';
 
@@ -60,7 +61,7 @@ export function PageRail({ entries, partial, disabled, docked, clearance }: {
         contentContainerStyle={[styles.content, clearance > 0 && { paddingBottom: clearance }]}
         onLayout={event => { view.current.height = event.nativeEvent.layout.height; follow(); }}
         onScroll={event => { view.current.top = event.nativeEvent.contentOffset.y; }}>
-        {entries.map(entry => <View key={entry.key} onLayout={event => {
+        <OnSurface role="bar">{entries.map(entry => <View key={entry.key} onLayout={event => {
             const { height } = event.nativeEvent.layout, before = heights.current.get(entry.key);
             heights.current.set(entry.key, height);
             // A picture that arrives above the open entry moves it.
@@ -69,7 +70,7 @@ export function PageRail({ entries, partial, disabled, docked, clearance }: {
         }}>
             <SourcePreview text={entry.text} thumbnail={entry.thumbnail} page={entry.page} ordinal={entry.ordinal}
                 selected={entry.open} marked={entry.recognized} disabled={disabled} onPress={entry.onPress} />
-        </View>)}
+        </View>)}</OnSurface>
     </ScrollView>;
 }
 
