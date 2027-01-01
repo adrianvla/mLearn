@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Image, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { useTexts } from '@mlearn/texts/react';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
@@ -15,6 +16,7 @@ import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
 import type { DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text, type Said } from '@mlearn/texts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { nativeTabBar } from '../../bootstrap/tabBar';
@@ -24,8 +26,8 @@ import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
 import { LanguageScope, WritingNotice, languageName, languageOption } from '../linguistic';
 
-const sourcesLost = 'Your recent sources couldn’t be loaded.';
-const conversationLost = 'Your latest conversation couldn’t be loaded.';
+const sourcesLost = text('source.recentLost');
+const conversationLost = text('conversation.latestLost');
 
 async function readSources(client: RuntimeClient, signal?: AbortSignal) {
   const snapshot = await client.snapshot(signal);
@@ -34,6 +36,7 @@ async function readSources(client: RuntimeClient, signal?: AbortSignal) {
 }
 
 export function HomeScreen() {
+  const read = useTexts();
   const host = useRuntime();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -104,19 +107,21 @@ export function HomeScreen() {
   const openPlan = () => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} });
   const openKnowledge = () => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} });
   const openSettings = () => router.push('/settings');
-  const opener = (label: string, onPress: () => void, disabled = false, testID?: string) => <Button testID={testID} label={label}
+  const opener = (label: Said, onPress: () => void, disabled = false, testID?: string) => <Button testID={testID} label={label}
     icon="chevronRight" iconOnly variant="quiet" size="compact" disabled={disabled} onPress={onPress} />;
   function documentRow(source: DocumentRecord) {
     return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="book" disabled={busy}
-      detail={`${source.format.toUpperCase()} · ${languages.find(language => language.id === source.packageId)?.displayName ?? 'Language package unavailable'}`}
+      detail={text('source.documentFacts', { format: source.format.toUpperCase(),
+        language: languages.find(language => language.id === source.packageId)?.displayName ?? text('language.packageUnavailable') })}
       onPress={() => router.push({ pathname: '/reader', params: { id: source.id } })} /></LanguageScope>;
   }
   function videoRow(source: SourceRecord) {
     const seconds = Math.floor(source.positionMs / 1000);
     const language = languages.find(plugin => plugin.id === source.packageId);
     return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="video" disabled={busy}
-      detail={`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${language?.displayName ?? 'Language package unavailable'}`}
-      {...(source.subtitlePath ? { meta: 'Subtitles' } : {})}
+      detail={text('source.videoFacts', { at: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+        language: language?.displayName ?? text('language.packageUnavailable') })}
+      {...(source.subtitlePath ? { meta: text('source.subtitles') } : {})}
       progress={source.durationMs > 0 ? source.positionMs / source.durationMs * 100 : undefined}
       onPress={() => resume(source)} /></LanguageScope>;
   }
@@ -124,124 +129,124 @@ export function HomeScreen() {
   const offered = languages[0] && languageName(languages[0], languages[0].id);
   const needsPackages = !!snapshot && !busy && !languages.length;
   // An activity that needs a language says so in place rather than only greying out.
-  const languageReason = snapshot && !selected ? <Text variant="caption" muted>{languages.length ? 'Needs a language.' : 'Needs a language package.'}</Text> : null;
+  const languageReason = snapshot && !selected ? <Text variant="caption" muted>{languages.length ? text('language.needed') : text('language.packageNeeded')}</Text> : null;
   const sourceTools = <>
-    {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
+    {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label={text('language.ofSource')} testID="source-language-select" value={selected}
       options={languages.map(plugin => ({ ...languageOption(plugin), testID: `language-${plugin.id}` }))}
-      onValueChange={choose} disabled={busy} placeholder="Source language" /></View> : null}
-    <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size={needsPackages && columns > 1 ? 'default' : 'compact'} variant={needsPackages ? 'primary' : 'quiet'}
+      onValueChange={choose} disabled={busy} placeholder={text('language.ofSource')} /></View> : null}
+    <Button key="packages" label={text('language.getPackages')} icon="package" iconOnly={!needsPackages} size={needsPackages && columns > 1 ? 'default' : 'compact'} variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;
   const titled = [...[...documents, ...sources].map(({ packageId, title }) => ({ packageId, text: title })),
     ...conversation ? [{ packageId: conversation.chat.packageId, text: [conversation.chat.title, conversation.chat.purpose,
       conversation.preview ? conversationPreviewText(conversation.preview) : ''].join(' ') }] : []];
-  return <LanguageScope packageId={selected}><AppShell capsule={touch ? <ControlCapsule label="Destinations">
+  return <LanguageScope packageId={selected}><AppShell capsule={touch ? <ControlCapsule label={text('place.all')}>
     {/* The platform tab bar already carries Plan, Knowledge and Material. */}
     {nativeTabBar ? null : <>
-      <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
-      <Button label="Knowledge" variant="capsule" size="compact" onPress={openKnowledge} />
-      <Button label="Material" variant="capsule" size="compact" onPress={() => router.navigate('/materials')} />
+      <Button label={text('place.plan')} variant="capsule" size="compact" onPress={openPlan} />
+      <Button label={text('place.knowledge')} variant="capsule" size="compact" onPress={openKnowledge} />
+      <Button label={text('place.material')} variant="capsule" size="compact" onPress={() => router.navigate('/materials')} />
       <CapsuleDivider />
     </>}
-    <Button label="Settings" icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
+    <Button label={text('place.settings')} icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
   </ControlCapsule> : undefined} header={<View style={styles.header}>
     <View style={[styles.topRow, touch && styles.touchTopRow]}>
       <View style={styles.brand}>
-        <Image source={logoSource} style={styles.logo} accessibilityLabel="mLearn Logo" />
-        <Text variant="shellTitle" accessibilityRole="header" accessibilityLabel="Home">mLearn</Text>
+        <Image source={logoSource} style={styles.logo} accessibilityLabel={read(text('app.logo'))} />
+        <Text variant="shellTitle" accessibilityRole="header" accessibilityLabel={text('place.home')}>{text('app.name')}</Text>
       </View>
       {touch ? <View style={styles.touchTools}>{sourceTools}</View> : <Row>{sourceTools}</Row>}
     </View>
     {touch ? null : <Row>
       {/* Narrow windows keep the four destinations on one row. */}
-      <Button label="Settings" icon="settings" iconOnly={width < 700} variant="quiet" size="compact" onPress={openSettings} />
-      <Button label="Plan" variant="quiet" size="compact" onPress={openPlan} />
-      <Button label="Knowledge" variant="quiet" size="compact" onPress={openKnowledge} />
-      <Button label="Material" variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
+      <Button label={text('place.settings')} icon="settings" iconOnly={width < 700} variant="quiet" size="compact" onPress={openSettings} />
+      <Button label={text('place.plan')} variant="quiet" size="compact" onPress={openPlan} />
+      <Button label={text('place.knowledge')} variant="quiet" size="compact" onPress={openKnowledge} />
+      <Button label={text('place.material')} variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
     </Row>}
   </View>}>
     {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
     {missing ? <View style={styles.feedback}><FailureNotice testID="learning-language-missing"
-      message="The language you are learning is no longer installed.">
-      {offered ? <Button label={`Learn ${offered.label}`} quotes={offered.quotes} variant="secondary"
+      message={text('language.learnedGone')}>
+      {offered ? <Button label={text('language.learn', { language: offered.label })} quotes={offered.quotes} variant="secondary"
         onPress={() => choose(languages[0].id)} /> : null}
     </FailureNotice></View> : null}
     {unsaved ? <FailureNotice message={unsaved.message} detail={unsaved.detail} /> : null}
     {snapshot?.packageIssues?.length ? <Text accessibilityRole="alert">
-      Some language packages are unavailable. Open Settings to repair them.
+      {text('language.packagesUnavailable')}
     </Text> : null}
     {sourceImport.opening ? <Row>
-      <Text accessibilityLiveRegion="polite">Opening dropped source…</Text>
-      <Button label="Cancel opening" variant="secondary" onPress={sourceImport.cancel} />
+      <Text accessibilityLiveRegion="polite">{text('source.openingDropped')}</Text>
+      <Button label={text('source.cancelOpening')} variant="secondary" onPress={sourceImport.cancel} />
     </Row> : null}
     {sourceImport.error ? <FailureNotice message={sourceImport.error.message} detail={sourceImport.error.detail} /> : null}
     {error ? <View style={styles.feedback}><FailureNotice message={error.message} detail={error.detail}>
-      <Button label="Retry sources" variant="secondary" disabled={busy}
+      <Button label={text('source.retryRecent')} variant="secondary" disabled={busy}
         onPress={retrySources} />
     </FailureNotice></View> : null}
     {settled || !host.available ? <View style={styles.content(touch)}>
       {host.available && selected ? <NextStep key={selected} client={host.client} packageId={selected} outcomeId={null} origin="home" /> : null}
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
-          <ActivityTile title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
-            action={touch ? opener('Open document', pickDocument, busy || !selected, 'home-open-read') : undefined}>
+          <ActivityTile title={text('activity.read')} icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
+            action={touch ? opener(text('source.openDocument'), pickDocument, busy || !selected, 'home-open-read') : undefined}>
             {documents[0] ? documentRow(documents[0]) : null}
             {languageReason}
-            {touch ? null : <Button testID="home-open-read" label="Open document" icon="book"
+            {touch ? null : <Button testID="home-open-read" label={text('source.openDocument')} icon="book"
               variant="secondary" size="compact" disabled={busy || !selected}
               busy={sourceImport.opening === 'document'} onPress={pickDocument} />}
           </ActivityTile>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityTile title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
-            action={touch ? opener('Open video', pickVideo, busy || !selected, 'home-open-watch') : undefined}>
+          <ActivityTile title={text('activity.watch')} icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
+            action={touch ? opener(text('source.openVideo'), pickVideo, busy || !selected, 'home-open-watch') : undefined}>
             {sources[0] ? videoRow(sources[0]) : null}
             {languageReason}
-            {touch ? null : <Button testID="home-open-watch" label="Open video" icon="video"
+            {touch ? null : <Button testID="home-open-watch" label={text('source.openVideo')} icon="video"
               variant="secondary" size="compact" disabled={busy || !selected}
               busy={sourceImport.opening === 'video'} onPress={pickVideo} />}
           </ActivityTile>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityTile title="Messenger" icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
-            action={touch ? opener('Conversation', () => router.push('/messenger'), false, 'home-open-conversation') : undefined}>
+          <ActivityTile title={text('activity.messenger')} icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
+            action={touch ? opener(text('place.conversation'), () => router.push('/messenger'), false, 'home-open-conversation') : undefined}>
             {conversation ? <LanguageScope packageId={conversation.chat.packageId}><Button testID="home-continue-conversation" label={conversation.chat.title}
-              accessibilityLabel={`Continue ${conversation.chat.title}`} variant="navigation" size="row"
+              accessibilityLabel={text('source.continue', { title: conversation.chat.title })} variant="navigation" size="row"
               description={conversation.chat.purpose || undefined}
               detail={conversation.preview ? conversationPreviewText(conversation.preview) : undefined}
               onPress={() => router.push({ pathname: '/messenger', params: { id: conversation.chat.id } })} /></LanguageScope>
-              : host.available && !conversationPending && !conversationError ? <Text muted>No conversations.</Text> : null}
-            {host.available && conversationPending ? <Text muted accessibilityLiveRegion="polite">Loading conversations…</Text> : null}
+              : host.available && !conversationPending && !conversationError ? <Text muted>{text('conversation.none')}</Text> : null}
+            {host.available && conversationPending ? <Text muted accessibilityLiveRegion="polite">{text('conversation.loading')}</Text> : null}
             {conversationError ? <FailureNotice message={conversationError.message} detail={conversationError.detail}>
-              <Button label="Retry conversation preview" variant="quiet" disabled={conversationPending}
+              <Button label={text('conversation.retryLatest')} variant="quiet" disabled={conversationPending}
                 onPress={retryConversation} />
             </FailureNotice> : null}
-            {touch ? null : <Button testID="home-open-conversation" label="Conversation" icon="conversation"
+            {touch ? null : <Button testID="home-open-conversation" label={text('place.conversation')} icon="conversation"
               variant="secondary" size="compact" onPress={() => router.push('/messenger')} />}
           </ActivityTile>
         </View>
         <View style={styles.activity(columns, paired)}>
-          <ActivityTile title="Review" icon="clock" testID="home-open-review" onPress={openReview} dense={touch}
-            action={touch && !paired ? opener('Open Review', openReview) : undefined}>
-            {touch ? null : <Button label="Open Review" icon="clock" variant="secondary" size="compact" onPress={openReview} />}
+          <ActivityTile title={text('place.review')} icon="clock" testID="home-open-review" onPress={openReview} dense={touch}
+            action={touch && !paired ? opener(text('review.open'), openReview) : undefined}>
+            {touch ? null : <Button label={text('review.open')} icon="clock" variant="secondary" size="compact" onPress={openReview} />}
           </ActivityTile>
         </View>
         <View style={styles.activity(columns, paired)}>
-          <ActivityTile title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
-            action={touch && !paired ? opener('Open Word Sync', openSync, !selected) : undefined}>
+          <ActivityTile title={text('activity.wordSync')} icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
+            action={touch && !paired ? opener(text('wordSync.open'), openSync, !selected) : undefined}>
             {languageReason}
-            {touch ? null : <Button label="Open Word Sync" icon="sync" variant="secondary" size="compact"
+            {touch ? null : <Button label={text('wordSync.open')} icon="sync" variant="secondary" size="compact"
               disabled={!selected} onPress={openSync} />}
           </ActivityTile>
         </View>
       </View>
       {documents.length > 1 || sources.length > 1 ? <View style={styles.recent}>
-        <Text variant="section" accessibilityRole="header">Recent sources</Text>
+        <Text variant="section" accessibilityRole="header">{text('source.recent')}</Text>
         {documents.length > 1 ? <View style={styles.group}>
-          <Text variant="groupTitle">Documents</Text>{documents.slice(1).map(documentRow)}
+          <Text variant="groupTitle">{text('source.documents')}</Text>{documents.slice(1).map(documentRow)}
         </View> : null}
         {sources.length > 1 ? <View style={styles.group}>
-          <Text variant="groupTitle">Videos</Text>{sources.slice(1).map(videoRow)}
+          <Text variant="groupTitle">{text('source.videos')}</Text>{sources.slice(1).map(videoRow)}
         </View> : null}
       </View> : null}
       {/* It waits for the fonts of this device, so it stands where it moves nothing. */}

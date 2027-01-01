@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PluginSummary } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { useViewChoice, useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { failure, type Failure } from '../failure';
 
@@ -16,7 +17,7 @@ export function useLearningLanguage(client: RuntimeClient | null, installed: rea
     if (!client) return;
     setUnsaved(null);
     try { await save({ learningLanguage: id }, () => client.chooseLearningLanguage(id)); }
-    catch (cause) { setUnsaved(failure(cause, 'The learning language wasn’t changed.')); }
+    catch (cause) { setUnsaved(failure(cause, text('language.learnedNotChanged'))); }
   }
   return { languages, learning, missing: installed !== undefined && chosen !== null && !learning, unsaved,
     choose: (id: string) => { void choose(id); } };

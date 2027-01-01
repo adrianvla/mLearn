@@ -2,9 +2,19 @@
 import type { Values } from './texts';
 
 export interface Texts {
+  readonly 'activity.messenger': Record<never, never>;
+  readonly 'activity.read': Record<never, never>;
+  readonly 'activity.watch': Record<never, never>;
+  readonly 'activity.wordSync': Record<never, never>;
+  readonly 'app.logo': Record<never, never>;
+  readonly 'app.name': Record<never, never>;
   readonly 'control.busy': { readonly action: Values['text'] };
   readonly 'control.choose': Record<never, never>;
   readonly 'control.valued': { readonly name: Values['text']; readonly value: Values['text'] };
+  readonly 'conversation.latestLost': Record<never, never>;
+  readonly 'conversation.loading': Record<never, never>;
+  readonly 'conversation.none': Record<never, never>;
+  readonly 'conversation.retryLatest': Record<never, never>;
   readonly 'dialog.close': Record<never, never>;
   readonly 'explanation.name': Record<never, never>;
   readonly 'failure.details': Record<never, never>;
@@ -15,11 +25,20 @@ export interface Texts {
   readonly 'keyboard.done': Record<never, never>;
   readonly 'language.app': Record<never, never>;
   readonly 'language.appHelp': Record<never, never>;
+  readonly 'language.getPackages': Record<never, never>;
+  readonly 'language.learn': { readonly language: Values['text'] };
+  readonly 'language.learnedGone': Record<never, never>;
+  readonly 'language.learnedNotChanged': Record<never, never>;
   readonly 'language.long': Record<never, never>;
   readonly 'language.longHelp': Record<never, never>;
   readonly 'language.missing': { readonly missing: Values['number']; readonly all: Values['number'] };
   readonly 'language.named': { readonly language: Values['quote'] };
+  readonly 'language.needed': Record<never, never>;
   readonly 'language.notChosen': Record<never, never>;
+  readonly 'language.ofSource': Record<never, never>;
+  readonly 'language.packageNeeded': Record<never, never>;
+  readonly 'language.packageUnavailable': Record<never, never>;
+  readonly 'language.packagesUnavailable': Record<never, never>;
   readonly 'language.partly': { readonly language: Values['quote']; readonly share: Values['percent'] };
   readonly 'language.system': { readonly language: Values['text'] };
   readonly 'language.texts': Record<never, never>;
@@ -43,14 +62,27 @@ export interface Texts {
   readonly 'review.grade.fluent': Record<never, never>;
   readonly 'review.grade.missed': Record<never, never>;
   readonly 'review.grade.struggled': Record<never, never>;
+  readonly 'review.open': Record<never, never>;
   readonly 'sheet.collapse': { readonly panel: Values['text'] };
   readonly 'sheet.expand': { readonly panel: Values['text'] };
+  readonly 'source.cancelOpening': Record<never, never>;
   readonly 'source.continue': { readonly title: Values['text'] };
+  readonly 'source.documentFacts': { readonly format: Values['text']; readonly language: Values['text'] };
+  readonly 'source.documents': Record<never, never>;
   readonly 'source.facts': { readonly detail: Values['text']; readonly more: Values['text'] };
+  readonly 'source.openDocument': Record<never, never>;
+  readonly 'source.openVideo': Record<never, never>;
+  readonly 'source.openingDropped': Record<never, never>;
   readonly 'source.page': { readonly page: Values['numeral'] };
   readonly 'source.pageRecognized': { readonly page: Values['numeral'] };
   readonly 'source.progress': { readonly title: Values['text'] };
   readonly 'source.read': { readonly excerpt: Values['text'] };
+  readonly 'source.recent': Record<never, never>;
+  readonly 'source.recentLost': Record<never, never>;
+  readonly 'source.retryRecent': Record<never, never>;
+  readonly 'source.subtitles': Record<never, never>;
+  readonly 'source.videoFacts': { readonly at: Values['text']; readonly language: Values['text'] };
+  readonly 'source.videos': Record<never, never>;
   readonly 'word.named': { readonly word: Values['quote']; readonly state: Values['text'] };
   readonly 'word.namedWithReadings': { readonly word: Values['quote']; readonly state: Values['text']; readonly readings: Values['quote'] };
   readonly 'word.state.known': Record<never, never>;
@@ -63,4 +95,5 @@ export interface Texts {
   readonly 'word.state.unresolved': Record<never, never>;
   readonly 'word.state.untracked': Record<never, never>;
   readonly 'word.withReading': { readonly word: Values['quote']; readonly reading: Values['quote'] };
+  readonly 'wordSync.open': Record<never, never>;
 }
