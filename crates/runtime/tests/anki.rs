@@ -2341,6 +2341,38 @@ fn a_column_of_pictures_is_read_as_one() {
     assert_eq!(layout["state"], "ready", "{layout}");
 }
 
+/// The sentence was sure to hold the word. That does not say that somebody learns the sentence, also if
+/// nothing else is left.
+#[test]
+fn without_its_word_a_card_teaches_nothing_until_the_learner_says_what() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let made = few("numbered");
+    let source = stage(&runtime, &made);
+    let staged = layouts(&runtime, &source).remove(0);
+    assert_eq!(staged["state"], "ready", "{staged}");
+    let mut without = staged["setup"].clone();
+    without["columns"]["word"] = Value::Null;
+
+    // While they come in.
+    let asked = set_up(&runtime, &source, &staged, &without).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "chosen", "{asked}");
+    assert_eq!(finding(&asked, "sentence")["sure"], false, "{asked}");
+    assert_eq!(asked["importable"], false, "{asked}");
+    set_up(&runtime, &source, &asked, &staged["setup"]);
+    import(&runtime, &source);
+
+    // And in Settings, where they are already here.
+    let kept = settled(&runtime).remove(0);
+    assert_eq!(kept["importable"], true, "{kept}");
+    let asked = set_up(&runtime, &Value::Null, &kept, &without).remove(0);
+    assert_eq!(finding(&asked, "sentence")["sure"], false, "{asked}");
+    assert_eq!(asked["importable"], false, "{asked}");
+    let said = set_up(&runtime, &Value::Null, &asked, &asked["setup"]).remove(0);
+    assert_eq!(finding(&said, "sentence")["reason"], "chosen", "{said}");
+    assert_eq!(said["importable"], true, "{said}");
+}
+
 /// What the learner has in Anki is theirs. mLearn only ever adds notes of its own.
 #[test]
 fn notes_that_mlearn_did_not_make_stay_as_they_are_to_the_last_byte() {

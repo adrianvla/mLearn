@@ -581,6 +581,28 @@ fn set(setup: &mut ImportSetup, part: ColumnPart, value: Option<String>) {
     }
 }
 
+/// The column that is learned from: the word, or the text of a card without one.
+fn learned(setup: &ImportSetup) -> (ColumnPart, Option<&String>) {
+    match &setup.columns.word {
+        Some(word) => (ColumnPart::Word, Some(word)),
+        None => (ColumnPart::Sentence, setup.columns.sentence.as_ref()),
+    }
+}
+
+/// What is learned from a card is sure only if the learner confirmed it or recognition proved it, never
+/// because the other columns are taken. `proven` is what recognition or the learner had settled before.
+fn doubt_learned(proven: &ImportSetup, setup: &ImportSetup, findings: &mut [ColumnFinding]) {
+    let (part, column) = learned(setup);
+    if column.is_none() || learned(proven) == (part, column) {
+        return;
+    }
+    for one in findings.iter_mut().filter(|one| one.part == part) {
+        if one.reason != ColumnReason::Chosen {
+            (one.sure, one.reason) = (false, ColumnReason::Close);
+        }
+    }
+}
+
 /// What the learner says about a layout. What they change is chosen from then on, and so is what
 /// was unsure if they change nothing, but not before there is a language. A new language is read anew, except where they chose.
 pub(crate) fn choose(
@@ -628,9 +650,11 @@ pub(crate) fn choose(
         chosen.extend(unsure.map(|one| one.part));
     }
     chosen.extend(was_chosen.map(|one| one.part));
+    let mut proven = before.setup.clone();
     let (setup, findings): Found = match &wanted.language {
         Some(language) if is_other => {
             let (mut setup, findings) = readers.recognize(group, Some(language))?;
+            proven.clone_from(&setup);
             for part in chosen.iter().filter(|part| **part != ColumnPart::Language) {
                 let value = field(&wanted, *part).cloned().flatten();
                 set(&mut setup, *part, value);
@@ -653,8 +677,10 @@ pub(crate) fn choose(
             one
         }
     });
+    let mut findings: Vec<_> = findings.collect();
+    doubt_learned(&proven, &setup, &mut findings);
     Ok(Layout(KeptLayout {
-        findings: findings.collect(),
+        findings,
         setup,
         ..before.0.clone()
     }))
@@ -730,6 +756,7 @@ pub(crate) fn renew(
         let kind = source.get(key.kind);
         let group = group(&kind, &notes);
         let (mut setup, mut findings) = readers.recognize(&group, language.as_ref())?;
+        let proven = setup.clone();
         for (one, before) in findings.iter_mut().zip(&layout.findings) {
             if before.reason == ColumnReason::Chosen && before.part != ColumnPart::Language {
                 let value = field(&layout.setup, before.part).cloned().flatten();
@@ -737,6 +764,7 @@ pub(crate) fn renew(
                 *one = before.clone();
             }
         }
+        doubt_learned(&proven, &setup, &mut findings);
         let mut found = Layout::found((setup, findings), &packages);
         found.0.alone |= layout.alone && layout.is_sure(ColumnPart::Language);
         renewed.insert(*key, found);
