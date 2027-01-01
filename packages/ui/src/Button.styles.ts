@@ -121,7 +121,7 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: size === 'row' ? theme.spacing.compact : variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
       maxWidth: variant === 'option' ? undefined : '100%',
       // As tall as the column with the longest word.
-    ...(size === 'column' ? { flexGrow: 1 } : {}),
+      ...(size === 'column' ? { flexGrow: 1 } : {}),
       ...look,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
@@ -137,7 +137,7 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'pill' ? {
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
           ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 6 } : {}),
-    ...(size === 'column' ? { minHeight: touchLayout ? 44 : 28 } : {}),
+          ...(size === 'column' ? { minHeight: touchLayout ? 44 : 28 } : {}),
           ...(size === 'large' ? { minHeight: 56, paddingVertical: 8 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),
