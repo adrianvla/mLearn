@@ -626,6 +626,40 @@ pub(super) fn doubt_learned(
     }
 }
 
+/// Whether a part was proven with the word, and so only for that word.
+const fn rests_on_word(reason: ColumnReason) -> bool {
+    match reason {
+        ColumnReason::Agrees | ColumnReason::HoldsWord => true,
+        ColumnReason::Chosen
+        | ColumnReason::Own
+        | ColumnReason::Read
+        | ColumnReason::Recordings
+        | ColumnReason::Pictures
+        | ColumnReason::HoldsMore
+        | ColumnReason::NothingLeft
+        | ColumnReason::OnlyOneLeft
+        | ColumnReason::Close
+        | ColumnReason::Partly
+        | ColumnReason::Unread
+        | ColumnReason::Unexplained
+        | ColumnReason::Few => false,
+    }
+}
+
+/// What was proven with a word holds only for that word. With another one it is asked about again.
+pub(super) fn doubt_beside(
+    proven: &ImportSetup,
+    setup: &ImportSetup,
+    findings: &mut [ColumnFinding],
+) {
+    if learned(proven) == learned(setup) {
+        return;
+    }
+    for one in findings.iter_mut().filter(|one| rests_on_word(one.reason)) {
+        (one.sure, one.reason) = (false, ColumnReason::Close);
+    }
+}
+
 /// What the learner says about a layout. What they change is chosen from then on, and so is what
 /// was unsure if they change nothing, but not before there is a language. A new language is read anew, except where they chose.
 pub(crate) fn choose(
@@ -702,6 +736,7 @@ pub(crate) fn choose(
     });
     let mut findings: Vec<_> = findings.collect();
     doubt_learned(&proven, &setup, &mut findings);
+    doubt_beside(&proven, &setup, &mut findings);
     Ok(Layout(KeptLayout {
         findings,
         setup,
@@ -788,6 +823,7 @@ pub(crate) fn renew(
             }
         }
         doubt_learned(&proven, &setup, &mut findings);
+        doubt_beside(&proven, &setup, &mut findings);
         let mut found = Layout::found((setup, findings), &packages);
         found.0.alone |= layout.alone && layout.is_sure(ColumnPart::Language);
         renewed.insert(*key, found);

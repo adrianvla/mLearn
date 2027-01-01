@@ -2463,6 +2463,33 @@ fn without_its_word_a_card_teaches_nothing_until_the_learner_says_what() {
     assert_eq!(said["importable"], true, "{said}");
 }
 
+/// The dictionary agreed about the old word, and the sentence holds the old one. Neither says anything about
+/// another word. What the learner said themselves stays.
+#[test]
+fn what_was_proven_with_a_word_is_asked_about_again_with_another_one() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let made = few("numbered");
+    let source = stage(&runtime, &made);
+    let proven = layouts(&runtime, &source).remove(0);
+    assert_eq!(finding(&proven, "meaning")["reason"], "agrees", "{proven}");
+    assert_eq!(finding(&proven, "sentence")["reason"], "holds_word", "{proven}");
+    let mut other = proven["setup"].clone();
+    other["columns"]["word"] = other["columns"]["reading"].take();
+    let asked = set_up(&runtime, &source, &proven, &other).remove(0);
+    assert_eq!(finding(&asked, "word")["reason"], "chosen", "{asked}");
+    for part in ["meaning", "sentence"] {
+        assert_eq!(finding(&asked, part)["sure"], false, "{part}: {asked}");
+    }
+    assert_eq!(finding(&asked, "sound")["sure"], true, "{asked}");
+    let said = set_up(&runtime, &source, &asked, &asked["setup"]).remove(0);
+    assert_eq!(finding(&said, "meaning")["reason"], "chosen", "{said}");
+
+    // The learner named the meaning, so the word does not matter to it.
+    let back = set_up(&runtime, &source, &said, &proven["setup"]).remove(0);
+    assert_eq!(finding(&back, "meaning")["reason"], "chosen", "{back}");
+}
+
 /// Three notes prove nothing, so the language is asked first. What was only unsure because of it is
 /// settled with the answer.
 #[test]

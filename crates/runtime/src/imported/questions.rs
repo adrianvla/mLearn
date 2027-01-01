@@ -164,6 +164,7 @@ pub(crate) fn answer(
         (_, true) => Ok(with(&confirm)),
         (_, false) => {
             let (mut setup, mut findings) = readers.recognize(group, Some(language))?;
+            let recognized = setup.clone();
             let is_said = |one: &&ColumnFinding| one.reason == ColumnReason::Chosen;
             let chosen: Vec<_> = before.findings.iter().filter(is_said).cloned().collect();
             let mut kept = ImportSetup::default();
@@ -193,6 +194,7 @@ pub(crate) fn answer(
                 ImportSetup::default()
             };
             layouts::doubt_learned(&proven, &setup, &mut findings);
+            layouts::doubt_beside(&recognized, &setup, &mut findings);
             Ok(with(&|layout| {
                 layout.setup.columns.clone_from(&setup.columns);
                 layout.findings.clone_from(&findings);
