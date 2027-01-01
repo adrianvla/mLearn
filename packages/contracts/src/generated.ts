@@ -1101,6 +1101,12 @@ export type AssessmentResult = { sessionId: ReviewSessionId, query: AssessmentQu
 
 export type CollectionLevelMembership = { scaleId: string, level: string, };
 
+export type Commonness = { perMillion: number | null,
+/**
+ * How many links and meanings it has. Common items have more of both.
+ */
+links: number, };
+
 export type ListedItem = { summary: ItemSummary, kind: string,
 /**
  * The link that stands for each ability the item has.
@@ -1113,7 +1119,7 @@ unasked: Array<string>, scopes: Array<string>,
 /**
  * Full source memberships, separate from the selected inline display level.
  */
-levels: Array<CollectionLevelMembership>, extensions: Record<string, unknown>, };
+levels: Array<CollectionLevelMembership>, common: Commonness, extensions: Record<string, unknown>, };
 
 export type CollectionList = "knowledge" | "material";
 
@@ -1313,7 +1319,10 @@ more?: boolean, senses?: Array<Meaning>, presentation?: LinguisticPresentation |
  */
 notStudied?: boolean,
 /**
- * How often it is met: times per million words of running text. Missing: not known.
+ * How often it is met: times per million words of running text. Missing: not known, and no
+ * guess belongs here. Word Sync then asks what the learner met, saved or has on a goal
+ * first, after that items with more links and meanings before those with fewer, and mixes
+ * what is equal, the same way each time for the same learner.
  */
 perMillion?: number | null, attribution: string, };
 

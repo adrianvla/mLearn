@@ -228,7 +228,7 @@ impl ProfileStore {
                 + u32::try_from(index)
                     .map_err(|_| StorageError::Invalid("Catalog offset exceeds bounds".into()))?;
             tx.execute(
-                "INSERT INTO listed_items VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                "INSERT INTO listed_items VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![
                     package_id,
                     entry.summary.item_id,
@@ -236,7 +236,9 @@ impl ProfileStore {
                     json,
                     search,
                     entry.summary.title.to_lowercase(),
-                    entry.kind
+                    entry.kind,
+                    entry.common.per_million,
+                    entry.common.links
                 ],
             )?;
             for (ability, link) in &entry.main {

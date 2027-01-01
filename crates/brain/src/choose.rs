@@ -5,9 +5,10 @@
 //! while anything still helps.
 use crate::brain::Brain;
 use crate::given::{Goal, Moment, Probe};
+use crate::index::{Tree, UNHEARD, usual};
 use crate::math::days;
 use crate::worth::{Want, Worth};
-use mlearn_core::history::{LinkEnd, Need, PickOption, ScaffoldKind};
+use mlearn_core::history::{Dot, LinkEnd, Need, PickOption, ScaffoldKind};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
@@ -359,6 +360,41 @@ fn shown_by(probe: &Probe) -> Option<&ScaffoldKind> {
 
 fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
+}
+
+/// An item nobody was asked about, with how often its package says it comes up.
+#[derive(Clone, Debug)]
+pub struct Unasked {
+    pub link: LinkEnd,
+    pub about: Dot,
+    /// The share of all that is met. Missing: unknown.
+    pub frequency: Option<f64>,
+}
+
+impl Brain {
+    /// What one answer about each of these is worth, by the same measure as everything Review asks.
+    /// What was met often or comes up often is needed more, and what follows from something known
+    /// needs asking less. The answers stand in the order of `unasked`.
+    #[must_use]
+    pub fn worth_asking(&self, unasked: &[Unasked], now: i64) -> Vec<f64> {
+        let wanted = Wanted::new(self, &[], now);
+        let usual = usual(unasked.iter().filter_map(|one| one.frequency));
+        let each = unasked.iter().map(|one| {
+            let link = self.index.find(&one.link).unwrap_or(UNHEARD);
+            let tree = Tree::Leaf { link, help: None };
+            let expected = self
+                .meetings
+                .expected(Some(&one.about), one.frequency, usual);
+            let want = |_| {
+                let days = wanted.days(&one.link)?;
+                let needed = wanted.needed(days, expected);
+                Some(Want { days, needed })
+            };
+            let worth = self.state.worth(&self.index, &tree, now, false, &want);
+            worth.iter().map(|(_, worth)| worth.saves).sum::<f64>()
+        });
+        each.collect()
+    }
 }
 
 /// Which links the goals want, and for how many days.

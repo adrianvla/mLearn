@@ -287,6 +287,32 @@ fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
     assert_eq!(states, [mlearn_core::history::KnowledgeState::Unknown; 2]);
 }
 
+/// It is read in the background. Review has something to ask meanwhile, but only for the second time.
+#[test]
+fn what_was_just_saved_is_waited_for_before_a_second_try() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    let mut review = Review::start(&app, "one");
+    review.answer("missed");
+    review.send("next", json!({}));
+    review.answer("fluent");
+    let settled = learner(&app);
+    let store = settled.store().unwrap();
+    let packages = held(&settled.0.work).packages.clone();
+    let is_asked = |effort| {
+        let chosen = settled.take(&store, &packages, None, now_ms(), 1, effort);
+        chosen.unwrap().map(|chosen| chosen.admission.is_some())
+    };
+    assert_eq!(is_asked(Effort::Look), Some(true), "the missed one");
+    // Something was saved, and the worker has not heard of it.
+    let db = rusqlite::Connection::open(profile.path().join("profile.sqlite3")).unwrap();
+    db.execute("UPDATE collection_revision SET revision=revision+1", []).unwrap();
+    assert_eq!(is_asked(Effort::Look), None);
+    assert_eq!(is_asked(Effort::Settle), Some(true), "nobody waits for ever");
+}
+
 /// Chance decides between equal questions, and the list of the best ones may be older than the last
 /// answer. Neither lets a missed card come back before every other one was asked.
 #[test]
@@ -1316,7 +1342,7 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     assert_eq!(settled.askable().mark, store.candidate_mark().unwrap());
     let packages = held(&settled.0.work).packages.clone();
     let is_asked = || {
-        let chosen = settled.take(&store, &packages, None, now_ms(), 1, true);
+        let chosen = settled.take(&store, &packages, None, now_ms(), 1, Effort::Look);
         chosen.unwrap().map(|chosen| chosen.admission.is_some())
     };
     assert_eq!(is_asked(), None);

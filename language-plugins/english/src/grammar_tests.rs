@@ -114,12 +114,16 @@ fn the_grammar_unit_belongs_to_a_described_kind() {
             .iter()
             .any(|kind| kind.id == grammar::kind().id)
     );
-    assert!(
-        !catalog
-            .word_sync_abilities
-            .unwrap()
-            .contains(&"org.mlearn.english:meaning".into())
-    );
+}
+
+/// Whoever understands thousands of words has to be able to say so first.
+#[test]
+fn word_sync_begins_with_what_a_word_means() {
+    let asked = crate::catalog::description()
+        .unwrap()
+        .word_sync_abilities
+        .unwrap();
+    assert_eq!(asked[0], "org.mlearn.english:meaning");
 }
 
 #[test]

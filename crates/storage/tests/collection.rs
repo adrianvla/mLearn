@@ -817,6 +817,7 @@ fn item(index: u32) -> ListedItem {
             scale_id: format!("{PACKAGE}:stage"),
             level: if index < 35 { "first" } else { "second" }.into(),
         }],
+        common: mlearn_core::Commonness::default(),
         extensions: BTreeMap::from([(
             "org.future:properties".into(),
             serde_json::json!({"schemaVersion": 7, "values": ["unfamiliar", {"x": 3}]}),

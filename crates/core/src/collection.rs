@@ -113,6 +113,16 @@ pub struct CollectionLevelMembership {
     pub level: String,
 }
 
+/// What a package says about how common an item is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct Commonness {
+    pub per_million: Option<f64>,
+    /// How many links and meanings it has. Common items have more of both.
+    pub links: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -127,6 +137,8 @@ pub struct ListedItem {
     pub scopes: Vec<String>,
     /// Full source memberships, separate from the selected inline display level.
     pub levels: Vec<CollectionLevelMembership>,
+    #[serde(default)]
+    pub common: Commonness,
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(type = "Record<string, unknown>"))]
     pub extensions: BTreeMap<String, serde_json::Value>,
