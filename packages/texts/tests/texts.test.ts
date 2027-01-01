@@ -93,12 +93,16 @@ test('a text without a translation is in English, and the long language shows ev
   assert.equal(worded('xx-long', 'Not moved yet').text, 'Not moved yet');
 });
 
-test('the interface takes the chosen language, or the first of the system that there is, or English', () => {
-  assert.equal(interfaceLanguage('ru', ['de-AT']), 'ru');
-  assert.equal(interfaceLanguage(null, ['ko-KR', 'de-AT', 'fr']), 'de');
-  assert.equal(interfaceLanguage(null, ['ko-KR']), 'en');
-  // One that an older or newer version had is no reason to stay without texts.
-  assert.equal(interfaceLanguage('zh', ['ja-JP']), 'ja');
+test('the interface takes the chosen language, or the first of the system that has every text, or English', () => {
+  const having = (...complete: string[]) => (language: string) => complete.includes(language);
+  assert.equal(interfaceLanguage(null, ['fr-FR', 'en-GB'], having('en')), 'en');
+  assert.equal(interfaceLanguage(null, ['fr-FR', 'en-GB'], having('en', 'fr')), 'fr');
+  // The next language of a system comes before English.
+  assert.equal(interfaceLanguage(null, ['ko-KR', 'fr', 'de-AT'], having('en', 'de')), 'de');
+  // Who chooses a language gets it, however far it is.
+  assert.equal(interfaceLanguage('ru', ['de-AT'], having('en', 'de')), 'ru');
+  // One that an older or newer version had is no choice any more.
+  assert.equal(interfaceLanguage('zh', ['ja-JP'], having('en', 'ja')), 'ja');
   // The made-up language is never taken from a system.
   assert.equal(interfaceLanguage(null, ['xx-long']), 'en');
 });

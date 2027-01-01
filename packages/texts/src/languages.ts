@@ -9,12 +9,14 @@ import { pieces, wordingOf, type Entry, type Plural, type Wording } from './patt
  * that is too narrow breaks. */
 export const languages = ['en', 'de', 'fr', 'ja', 'ru', 'xx-long'] as const;
 export type Language = typeof languages[number];
-/** The language to write in: the one that was chosen, or else the first of the system's that there is, or English. */
-export function interfaceLanguage(chosen: string | null | undefined, system: readonly string[]): Language {
+/** The language to write in: the one that was chosen, however much of it there is, or else the first of the system's that has
+ * every text. A system that nobody asked never makes the app half English. */
+export function interfaceLanguage(chosen: string | null | undefined, system: readonly string[],
+  isComplete: (language: Language) => boolean = language => coverage(language).has === coverage(language).all): Language {
   const own = languages.find(language => language === chosen);
   if (own) return own;
   const wanted = system.map(tag => tag.split('-')[0]?.toLowerCase());
-  return wanted.flatMap(tag => languages.find(language => language === tag) ?? [])[0] ?? 'en';
+  return wanted.flatMap(tag => languages.find(language => language === tag && isComplete(language)) ?? [])[0] ?? 'en';
 }
 type Catalogue = Readonly<Record<string, Entry | undefined>>;
 export const english: Catalogue = en;

@@ -65,12 +65,14 @@ export interface Shapes {
   /** Goes behind the style of a text role, whose size and weight stay. */
   readonly font: (type: Type) => { readonly fontFamily: string } | null;
 }
+/** Says of an element which language its text is in. */
+export const inLanguage = (tag: string): Shapes['named'] => web ? { lang: tag } : { accessibilityLanguage: tag };
 export function useShapes(writing: InWriting | undefined): Shapes {
   const tag = useWritingTag(writing);
   const font = useWritingFont(tag);
   if (!tag) return plain;
   const family = font.state === 'drawn' ? font.family : undefined;
-  return { named: web ? { lang: tag } : { accessibilityLanguage: tag },
+  return { named: inLanguage(tag),
     font: type => family ? { fontFamily: family(web ? type._web.fontFamily : type.fontFamily) } : null };
 }
 const plain: Shapes = { named: {}, font: () => null };

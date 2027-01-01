@@ -26,6 +26,7 @@ const bundle = () => build({
     const root = createRoot(document.getElementById('root'));
     window.show = language => flushSync(() => root.render(<TextsProvider value={language}><WritingScope.Provider value="ja">
       <div data-testid="page"><Text>{text('source.page', { page: 1234 })}</Text></div>
+      <div data-testid="missing"><Text>{text('action.search')}</Text></div>
       <div data-testid="label"><Text>{text('dialog.close')}</Text></div>
       <div data-testid="unmoved"><Text>Закрыть</Text></div>
       <div data-testid="quotation"><Text>{text('reading.hide', { reading: quote('はし', 'ja') })}</Text></div>
@@ -60,11 +61,16 @@ test('another language redraws texts, labels and an open failure in place, and i
     // One piece of text, so that its letters stand as in a text without a value.
     assert.equal(await page.getByTestId('page').evaluate(node => { const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT); let pieces = 0; while (walk.nextNode()) pieces += 1; return pieces; }), 1);
     await expect(page.getByRole('alert')).toHaveText('Page 7');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('body [lang="en"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     await expect(page.getByText('raw words')).toBeVisible();
 
     await show('ru');
     await expect(page.getByTestId('page')).toHaveText('Страница 1234');
+    // The page is Russian for a screen reader too, and a text without a translation says that it is English.
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('body [lang="en"]')).toHaveText(['Search']);
     await expect(page.getByRole('button', { name: 'Закрыть', exact: true })).toBeVisible();
     await expect(page.getByPlaceholder('Закрыть')).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText('Страница 7');

@@ -31,8 +31,8 @@ export type Said = Phrase | string;
 export const isPhrase = (value: unknown): value is Phrase => typeof value === 'object' && value !== null && 'phrase' in value;
 
 /** A stretch of a text in words. `writing`: it quotes that language. `given`: it came in as it is, such as a title, so nobody
- * has said which language it is in. */
-export interface Part { readonly text: string; readonly writing: WritingTag | null; readonly given?: true }
+ * has said which language it is in. `english`: the language that was asked for does not have this text. */
+export interface Part { readonly text: string; readonly writing: WritingTag | null; readonly given?: true; readonly english?: true }
 export interface Worded { readonly text: string; readonly parts: readonly Part[] }
 const plain = (words: string): readonly Part[] => [{ text: words, writing: null }];
 const given = (words: string): readonly Part[] => [{ text: words, writing: null, given: true }];
@@ -55,7 +55,8 @@ function value(language: Language, kind: Kind, filled: Values[Kind] | undefined,
 function parts(asked: Language, { phrase, vars = {} }: Phrase, now: number): readonly Part[] {
   const { wording, language } = wordingIn(asked, phrase);
   const form = typeof wording === 'string' ? wording : wording[format.plural(language, vars[counted(wording)] as number)] ?? wording.other;
-  return pieces(form).flatMap(piece => typeof piece === 'string' ? plain(piece) : value(language, piece.kind, vars[piece.name], now));
+  const all = pieces(form).flatMap(piece => typeof piece === 'string' ? plain(piece) : value(language, piece.kind, vars[piece.name], now));
+  return language === asked ? all : all.map(part => part.writing || part.given ? part : { ...part, english: true });
 }
 
 /** The one interpreter of a phrase. A string is already in words. */

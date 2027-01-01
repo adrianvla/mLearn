@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { lengthened } from '../../packages/texts/src/languages';
+import { coverage, lengthened } from '../../packages/texts/src/languages';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { attachNativeCore, expect, test } from './journeys/fixture';
 
@@ -11,6 +11,8 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   const field = page.getByRole('combobox', { name: /App Language/ });
   // Unset: the language of this system, which is English here and complete.
   await expect(field).toHaveText('English (system)');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('lang', 'en');
   await field.click();
   const options = page.getByRole('option');
   await expect(options).toHaveText(['English (system)', 'English', /^Deutsch( · \d+%)?$/, /^français( · \d+%)?$/, /^日本語( · \d+%)?$/, /^русский( · \d+%)?$/]);
@@ -19,6 +21,9 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   await options.nth(2).click();
   await expect.poll(chosen).toBe('de');
   await expect(field).toHaveText(/^Deutsch/);
+  // The page is German now, and what has no German text says that it is English.
+  await expect(html).toHaveAttribute('lang', 'de');
+  await expect(page.getByText('Select the language for the user interface', { exact: true })).toHaveAttribute('lang', 'en');
 
   // The long language is for who writes the texts, and it shows that nothing was loaded again.
   await page.evaluate(() => { document.documentElement.dataset.probe = 'same page'; });
@@ -43,4 +48,20 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   await long.click();
   await expect(page.getByRole('switch', { name: 'Long test language', exact: true })).not.toBeChecked();
   await expect.poll(chosen).toBeNull();
+});
+
+test.describe('on a French system', () => {
+  test.use({ locale: 'fr-FR' });
+  test('the app stays in English until French has every text, unless the learner chooses it @settings', async ({ page, nativeCore }) => {
+    void nativeCore;
+    const { has, all } = coverage('fr'), complete = has === all;
+    await page.goto('/settings');
+    const field = page.getByRole('combobox', { name: complete ? /français/ : /App Language/ });
+    await expect(field).toHaveText(complete ? /^français/ : 'English (system)');
+    await expect(page.locator('html')).toHaveAttribute('lang', complete ? 'fr' : 'en');
+    if (complete) return;
+    await field.click();
+    await page.getByRole('option', { name: /^français/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  });
 });

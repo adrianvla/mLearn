@@ -1,9 +1,15 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, createElement, useContext, useLayoutEffect, useMemo, type PropsWithChildren } from 'react';
 import { worded, type Language, type Said, type Worded } from './texts';
 
-/** The language of the interface. It is set once at the root, and again at the root of a web view, which has a tree of its own. */
 const InterfaceLanguage = createContext<Language>('en');
-export const TextsProvider = InterfaceLanguage.Provider;
+/** The language of the interface. It is set once at the root, and again at the root of a web view, which is a page of its own.
+ * The page says it too, for screen readers and for the rules of hyphenation. */
+export function TextsProvider({ value, children }: PropsWithChildren<{ readonly value: Language }>) {
+  useLayoutEffect(() => {
+    if (typeof document !== 'undefined') document.documentElement.lang = value === 'xx-long' ? 'en' : value;
+  }, [value]);
+  return createElement(InterfaceLanguage.Provider, { value }, children);
+}
 /** For the root of a web view, which has to be told. */
 export const useInterfaceLanguage = () => useContext(InterfaceLanguage);
 

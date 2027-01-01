@@ -7,7 +7,7 @@ import type { Written } from '@mlearn/contracts';
 import { useTexts } from '@mlearn/texts/react';
 import { isPhrase, type Part, type Phrase, type Said, type Worded } from '@mlearn/texts';
 import { useFitting } from './fitting';
-import { useShapes, useWritingTag, type InWriting } from './Writing';
+import { inLanguage, useShapes, useWritingTag, type InWriting } from './Writing';
 import { quotedParts, writtenParts } from './writingParts';
 
 type TextRole = keyof ResolvedTheme['typography'];
@@ -36,12 +36,16 @@ export const Words = forwardRef<NativeText, WordsProps>(function DrawnWords({ wr
   const spoken = hasPhrase(children) ? together(children, read.drawn) : null;
   const text = spoken || writing ? null : plainText(children);
   const stretches: readonly Part[] | null = spoken ?? (text && written?.length ? writtenParts(text, written) : text ? [{ text, writing: null, given: true }] : null);
-  return <NativeText {...props} accessibilityLabel={read(accessibilityLabel)} {...whole.named} ref={ref} style={[style, whole.font(theme.typography.body)]}>
+  // Where every word of it is missing in the language of the interface, the text as a whole is English.
+  const own = spoken?.filter(part => !part.writing && !part.given) ?? [];
+  const isEnglish = own.length > 0 && own.every(part => part.english);
+  return <NativeText {...props} accessibilityLabel={read(accessibilityLabel)} {...whole.named} {...(isEnglish ? english : {})} ref={ref} style={[style, whole.font(theme.typography.body)]}>
     {stretches ? joined(stretches.flatMap((stretch, at) => stretch.writing ? <Words key={at} writing={stretch.writing}>{stretch.text}</Words>
-      : !stretch.given ? stretch.text : quotedParts(stretch.text).map((part, index) => part.quoted
+      : stretch.english && !isEnglish ? <NativeText key={at} {...english}>{stretch.text}</NativeText> : !stretch.given ? stretch.text : quotedParts(stretch.text).map((part, index) => part.quoted
         ? <NativeText key={`${at} ${index}`} {...quoted.named} style={quoted.font(theme.typography.body)}>{part.text}</NativeText> : part.text))) : children as ReactNode}
   </NativeText>;
 });
+const english = inLanguage('en');
 /** Words side by side are one piece of text: a browser spaces letters within a piece, not across two. */
 const joined = (pieces: readonly ReactNode[]): readonly ReactNode[] => pieces.reduce<ReactNode[]>((all, piece) => {
   const last = all.at(-1);
