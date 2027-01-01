@@ -71,7 +71,7 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
         if (label) label.textContent = text;
       }, long[index]!);
       const after = await Promise.all(buttons.map(button => button.evaluate(node => {
-        const { x, y, width, height } = node.getBoundingClientRect();
+        const { x, y, width, height } = (node as Element).getBoundingClientRect();
         const words = document.createRange();
         words.selectNodeContents(node);
         return { x: Math.round(x), y: Math.round(y), inside: [...words.getClientRects()].every(part => part.left >= x - 0.5 && part.right <= x + width + 0.5

@@ -1,0 +1,13 @@
+{
+  "extends": "../apps/client/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "web/**/*.ts",
+    "client/**/*.ts",
+    "../packages/*/tests/**/*.ts",
+    "../apps/client/expo-env.d.ts",
+    "../apps/client/src/**/*.d.ts"
+  ]
+}

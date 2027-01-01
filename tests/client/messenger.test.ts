@@ -6,7 +6,7 @@ import { mergeMessagePage, messageAnchor, shouldSendComposer, supersededReplies,
 function message(sequence: number, text = '猫🌱'): ConversationMessage {
   return { id: `message-${sequence}`, conversationId: 'chat', sequence, revision: 1, text,
     contentRevision: 'a'.repeat(64), createdAtMs: 123, role: 'user', participantId: null, replyTo: null,
-    generationId: null, status: 'complete', sources: [] };
+    generationId: null, status: 'complete', sources: [], witnesses: [], integratedFrom: null, delivery: null };
 }
 test('message anchors retain the actual context and original UTF-8 selection', () => {
   const original = message(1);

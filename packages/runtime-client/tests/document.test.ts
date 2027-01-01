@@ -13,6 +13,7 @@ function document(): DocumentWindow {
       appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
       progression: 'rtl', totalBlocks: 1, totalPages: 0, fidelity: [],
     },
+    firstOrdinal: 0,
     blocks: [{
       resource: 'chapter.xhtml', id: 'partial', kind: 'p', text: '🌱 取り戻す。',
       readings: [{ start: 5, end: 8, text: 'と' }, { start: 11, end: 14, text: 'もど' }],

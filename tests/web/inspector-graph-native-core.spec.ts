@@ -236,7 +236,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     const near = await client.related({ met: named(packageId, itemId), after: null });
     // Strokes, codes and components are facts of the character itself. Only words lead to characters.
     expect(near.bridges).toEqual([]);
-    expect(character.item.facts.length).toBeGreaterThan(0);
+    expect(character.item.facts?.length).toBeGreaterThan(0);
 
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
