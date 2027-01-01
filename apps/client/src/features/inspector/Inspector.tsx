@@ -346,16 +346,16 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             }] : []),
             ...(entry ? [{ id: 'dictionary-source', label: text('inspector.source'), current: showSource,
                 onPress: () => setShowSource(value => !value) }] : [])];
-        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} explanation={explanation} tone="media" compact
+        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} explanation={explanation} compact
             disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} onProviderChanged={onProviderChanged} />
-            : <Menu ref={moreTrigger} label={text('action.moreActions')} icon="more" variant="mediaSelect" disabled={busy} actions={actions} />;
+            : <Menu ref={moreTrigger} label={text('action.moreActions')} icon="more" variant="quiet" disabled={busy} actions={actions} />;
     };
     // Known is an action, never the word's state: it asserts the word known, and once the learner has claimed that
     // it opens the claims to change or withdraw it. The state label above is the only place the state shows.
     const claimedKnown = stateOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
-    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" surface="media" size={narrow ? 'compact' : 'default'}
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
         label={text('claim.known')} icon="arrowRight"
         accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.opens') : text('claim.marksKnown'))}
         disabled={busy || !wordLink}
@@ -367,58 +367,58 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         source={inspection.sourceAnchor} anchor={inspection.anchor} handsOver={() => true} />;
     return (
         <ContextPanel handsOver={explanation.isOpen} title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails} fromTop={showDetails}
-            headerAction={<Button label={text('inspector.open')} variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
+            headerAction={<Button label={text('inspector.open')} variant="quiet" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
             onPopoverClose={card ? closeCard : closeClaims} popoverAnchor={card ? cardOpener.current : null}
             popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeCapability && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
-                        <Text tone="media">{text('practice.skill', { skill: activeCapability.label })}</Text>
-                        <Text tone="media" variant="caption" accessibilityLiveRegion="polite">{text('practice.starting')}</Text>
+                        <Text>{text('practice.skill', { skill: activeCapability.label })}</Text>
+                        <Text variant="caption" accessibilityLiveRegion="polite">{text('practice.starting')}</Text>
                     </> : practiceRetry?.capability === activeCapability.id ? <>
-                        <Text tone="media">{text('practice.skill', { skill: activeCapability.label })}</Text>
-                        {practiceError ? <FailureNotice tone="media" message={practiceError.message} detail={practiceError.detail} /> : null}
+                        <Text>{text('practice.skill', { skill: activeCapability.label })}</Text>
+                        {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
                         <Row>
-                            <Button label={text('practice.retry')} variant="media" size="compact" disabled={busy}
+                            <Button label={text('practice.retry')} variant="secondary" size="compact" disabled={busy}
                                 onPress={() => void practice(practiceRetry.capability, practiceRetry.command)} />
-                            <Button label={text('practice.dismissRetry')} variant="media" size="compact" disabled={busy}
+                            <Button label={text('practice.dismissRetry')} variant="secondary" size="compact" disabled={busy}
                                 onPress={() => { setPracticeRetry(null); setPracticeError(null); }} />
                         </Row>
                     </> : <>
                     <View style={styles.pills}>
-                        {abilities.map(cap => <Button key={cap.id} size="compact" variant="media"
+                        {abilities.map(cap => <Button key={cap.id} size="compact" variant="secondary"
                             label={cap.label} disabled={busy || practiceRetry !== null}
                             accessibilityState={{ selected: expandedCapability === cap.id }}
                             onPress={() => setExpandedCapability(cap.id)} />)}
-                        <Button label={text('claim.close')} icon="close" iconOnly size="compact" variant="mediaSelect"
+                        <Button label={text('claim.close')} icon="close" iconOnly size="compact" variant="quiet"
                             onPress={closeClaims} />
                     </View>
-                    <Row><Text tone="media">{activeCapability.label}</Text>{result && activeLink ? <StateLabel key={activeLink} client={client} word={result} link={activeLink} state={activeState} /> : null}</Row>
+                    <Row><Text>{activeCapability.label}</Text>{result && activeLink ? <StateLabel key={activeLink} client={client} word={result} link={activeLink} state={activeState} /> : null}</Row>
                     <Row>
                         <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownSkill', { skill: activeCapability.label })}
-                            variant="pill" tone="positive" surface="media" disabled={busy}
+                            variant="pill" tone="positive" disabled={busy}
                             accessibilityState={{ selected: activeState === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
                         <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownSkill', { skill: activeCapability.label })}
-                            variant="pill" tone="negative" surface="media" disabled={busy}
+                            variant="pill" tone="negative" disabled={busy}
                             accessibilityState={{ selected: activeState === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
                         <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawSkill', { skill: activeCapability.label })}
                             accessibilityHint={activeState !== 'known' && activeState !== 'unknown' ? text('claim.none') : undefined}
-                            variant="media" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
+                            variant="secondary" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
                             onPress={() => say(activeLink, 'withdraw')} />
                     </Row>
                     <Row>
-                        <Button ref={evidenceTrigger} label={text('evidence.open')} variant="media" size="compact" disabled={busy}
+                        <Button ref={evidenceTrigger} label={text('evidence.open')} variant="secondary" size="compact" disabled={busy}
                             onPress={() => { setEvidenceCapability(activeCapability.id); setExpandedCapability(null); }} />
                         {!readOnlySourceReason ?
-                        <Button label={text('practice.skill', { skill: activeCapability.label })} variant="media" size="compact"
+                        <Button label={text('practice.skill', { skill: activeCapability.label })} variant="secondary" size="compact"
                             disabled={busy}
                             onPress={() => void practice(activeCapability.id)} /> : null}
                     </Row>
                     {error && retry?.link === activeLink ? <>
-                        <FailureNotice tone="media" message={error.message} detail={error.detail}>
-                            <Button size="compact" label={text('claim.retry')} disabled={busy} onPress={() => void commit(retry)} />
+                        <FailureNotice message={error.message} detail={error.detail}>
+                            <Button size="compact" variant="secondary" label={text('claim.retry')} disabled={busy} onPress={() => void commit(retry)} />
                         </FailureNotice>
                     </> : null}
                     </>}
@@ -431,22 +431,22 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
                     : result || error ? <Row tight>{knowledgeControl}
                         <UnavailableSave reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
-                {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
+                {busy && openingMaterial.current === scope.current ? <Text variant="caption"
                     accessibilityLiveRegion="polite">{text('source.savingProgress')}</Text> : null}
-                {languageFailed ? <FailureNotice tone="media" message={knowledgeUnread}>
-                    <Button label={text('action.retry')} accessibilityLabel={text('knowledge.retryLoading')} variant="media" size="compact" onPress={() => setLanguageVersion(value => value + 1)} />
+                {languageFailed ? <FailureNotice message={knowledgeUnread}>
+                    <Button label={text('action.retry')} accessibilityLabel={text('knowledge.retryLoading')} variant="secondary" size="compact" onPress={() => setLanguageVersion(value => value + 1)} />
                 </FailureNotice> : null}
-                {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
+                {materialError ? <FailureNotice message={materialError.message} detail={materialError.detail} /> : null}
                 {/* A claim made from the footer fails beside it; the open claim controls show their own failure. */}
-                {error && retry && retry.link !== activeLink ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-                    <Button size="compact" variant="media" label={text('claim.retry')} disabled={busy} onPress={() => void commit(retry)} />
+                {error && retry && retry.link !== activeLink ? <FailureNotice message={error.message} detail={error.detail}>
+                    <Button size="compact" variant="secondary" label={text('claim.retry')} disabled={busy} onPress={() => void commit(retry)} />
                 </FailureNotice> : null}
             </>}>
-            <WritingNotice tone="media" />
+            <WritingNotice />
             {history.length ? <Row>
-                <Button ref={returnTrigger} label={text('inspector.backTo', { word: inspection.sourceForm })} size="compact" variant="media"
+                <Button ref={returnTrigger} label={text('inspector.backTo', { word: inspection.sourceForm })} size="compact" variant="secondary"
                     disabled={busy} onPress={() => navigate([])} />
-                {history.length > 1 ? <Button label={text('action.back')} size="compact" variant="media"
+                {history.length > 1 ? <Button label={text('action.back')} size="compact" variant="secondary"
                     disabled={busy} onPress={() => navigate(history.slice(0, -1))} /> : null}
             </Row> : null}
             {entry && evidenceCapability && entry.main[evidenceCapability] ? <KnowledgeEvidence
@@ -457,19 +457,19 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
                 {inspection.sourceForm !== title(entry)
-                    ? <Text tone="media" muted variant="caption" selectable>{text('inspector.inText', { word: inspection.sourceForm })}</Text> : null}
-                {meaning(entry) ? <Text selectable variant="inspectionBody" tone="media">{meaningLine(meaning(entry))}</Text> : null}
+                    ? <Text muted variant="caption" selectable>{text('inspector.inText', { word: inspection.sourceForm })}</Text> : null}
+                {meaning(entry) ? <Text selectable variant="inspectionBody">{meaningLine(meaning(entry))}</Text> : null}
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={result?.sounds.shown} title={title(entry)} expanded={showPronunciation} />
                 {result && wordLink ? <StateLabel key={wordLink} client={client} word={result} link={wordLink} state={stateOf(wordLink)} /> : null}
-                {showDetails && entry.presentation ? <Button label={text('pronunciation.details')} icon="info" iconOnly size="compact" variant="mediaSelect"
+                {showDetails && entry.presentation ? <Button label={text('pronunciation.details')} icon="info" iconOnly size="compact" variant="quiet"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}
                 {result?.sounds.spoken ? <PronunciationPlayback key={entry.item} client={client} speech={host.available ? host.speech : undefined}
                     text={result.sounds.spoken} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} /> : null}
                 </Row>
                 {!history.length && inspection.words.length > 1 ? <>
-                <Button ref={alternativesTrigger} size="compact" label={text('inspector.alternatives', { others: inspection.words.length - 1 })} variant="disclosure" surface="media" iconPosition="leading"
+                <Button ref={alternativesTrigger} size="compact" label={text('inspector.alternatives', { others: inspection.words.length - 1 })} variant="disclosure" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showAlternatives }} onPress={() => setShowAlternatives(v => !v)} />
                 {showAlternatives ? <Alternatives client={client} packageId={packageId} packageRevision={inspection.packageRevision}
@@ -477,7 +477,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </> : null}
                 {/* At rest the senses come first. What Inspect opens stands above them, in view however many there are. */}
                 {showDetails ? <>
-                <Button ref={relatedTrigger} size="compact" label={text('related.title')} variant="disclosure" surface="media"
+                <Button ref={relatedTrigger} size="compact" label={text('related.title')} variant="disclosure"
                     icon={showRelated ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showRelated }} onPress={() => setShowRelated(value => !value)} />
                 {showRelated && result ? <RelatedDetails
@@ -492,27 +492,27 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         const meanings = sense.definitions.map(readable);
                         const line = meanings.join(', ');
                         return <View key={senseIndex} style={styles.sense}>
-                            {tags.length ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} tone="media" selectable
+                            {tags.length ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} selectable
                                 color={entry.presentation?.properties?.find(property => property.label === tag)?.color} />)}</Row> : null}
                             {/* A word with one single meaning has said it on top already. */}
-                            {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" surface="media" label={line} items={meanings}
+                            {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" label={line} items={meanings}
                                 accessibilityLabel={text('inspector.sense', { number: senseIndex + 1, meaning: line })}
                                 accessibilityState={{ selected: selectedSense === sense }}
                                 onPress={() => setSelectedSense(sense)} />
-                                : meanings.length > 1 ? <BulletList items={meanings} variant="inspectionBody" tone="media" /> : null}
-                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{readable(note)}</Text>)}
+                                : meanings.length > 1 ? <BulletList items={meanings} variant="inspectionBody" /> : null}
+                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} muted variant="caption" selectable>{readable(note)}</Text>)}
                         </View>;
                     })}
-                </View> : entry.label ? <Row><Badge label={entry.label} tone="media" selectable /></Row> : null}
-                    {showSource ? <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text> : null}
+                </View> : entry.label ? <Row><Badge label={entry.label} selectable /></Row> : null}
+                    {showSource ? <Text muted variant="caption" selectable>{entry.attribution}</Text> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title={text('material.save')}
                     focusTarget={() => moreTrigger.current}>
                     <MaterialEditor key={JSON.stringify([inspection.sourceAnchor, entry.item, selectedSense])} client={client} authoredMedia={host.available ? host.authoredMedia : null} initial={materialContent}
                         onSaved={() => setCaptureRefresh(value => value + 1)} />
                 </Dialog> : null}
-            </> : !error ? <Text tone="media">{text('inspector.loading')}</Text> : null}
-            {error && !retry ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-                <Button size="compact" variant="media" label={text('inspector.retry')} disabled={busy}
+            </> : !error ? <Text>{text('inspector.loading')}</Text> : null}
+            {error && !retry ? <FailureNotice message={error.message} detail={error.detail}>
+                <Button size="compact" variant="secondary" label={text('inspector.retry')} disabled={busy}
                     onPress={() => setLookupVersion(v => v + 1)} />
             </FailureNotice> : null}
         </ContextPanel>

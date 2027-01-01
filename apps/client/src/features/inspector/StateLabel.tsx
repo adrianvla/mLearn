@@ -36,6 +36,6 @@ export function StateLabel({ client, word, link, state }: {
     const { value, problem } = useLearnerRead(client, read, text('chance.lost'));
     const label = knowledgeState(state);
     return label ? <Explained name={text('state.why', { state: label.label })} why={problem?.message ?? value ?? text('state.gettingReady')} onAsk={() => setAsked(times => times + 1)}>
-        <View testID="knowledge-state"><Badge label={label.label} state={label.tone} variant="label" tone="media" /></View>
+        <View testID="knowledge-state"><Badge label={label.label} state={label.tone} variant="label" /></View>
     </Explained> : null;
 }

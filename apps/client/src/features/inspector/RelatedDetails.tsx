@@ -71,44 +71,44 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
     }, [client, packageId, targetId, packageRevision]);
     return <View style={styles.stack} testID="related-details">
         <Row>
-            <Button label={text('related.sources')} variant="disclosure" surface="media" size="compact"
+            <Button label={text('related.sources')} variant="disclosure" size="compact"
                 icon={showSources ? 'chevronDown' : 'chevronRight'}
                 accessibilityState={{ expanded: showSources }}
                 onPress={() => setShowSources(value => !value)} />
         </Row>
         {page ? <>
             <Facts word={page.center} showSources={showSources} />
-            {!page.related.length ? <Text tone="media">{text('related.none')}</Text> : null}
+            {!page.related.length ? <Text>{text('related.none')}</Text> : null}
             {reasons(page).map(([label, members]) => <View key={label} style={styles.stack} testID="related-reason">
-                <Text tone="media" variant="inspectionBody" accessibilityRole="header">{label}</Text>
+                <Text variant="inspectionBody" accessibilityRole="header">{label}</Text>
                 {members.map(({ word, bridge }) => {
                     const state = knowledgeState(word.states.find(({ link }) => link === bridge.to)?.state);
                     return <View key={`${bridge.from} ${bridge.to}`} style={styles.relation} testID="related-item">
-                        <Text tone="media" selectable>{title(word.item)}</Text>
-                        <Text tone="media" muted variant="caption" selectable>{meaningLine(meaning(word.item)) || word.item.label}</Text>
-                        {state ? <Row><Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row> : null}
+                        <Text selectable>{title(word.item)}</Text>
+                        <Text muted variant="caption" selectable>{meaningLine(meaning(word.item)) || word.item.label}</Text>
+                        {state ? <Row><Badge label={state.label} state={state.tone} variant="label" size="compact" /></Row> : null}
                         <Facts word={word} showSources={showSources} />
-                        <Button label={text('related.inspect', { word: title(word.item) })} variant="media" size="compact"
+                        <Button label={text('related.inspect', { word: title(word.item) })} variant="secondary" size="compact"
                             onPress={() => onInspectTarget(word.item.item)} />
                     </View>;
                 })}
             </View>)}
         </> : null}
-        {pending ? <Text tone="media" accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
-        {stopped ? <Text tone="media" accessibilityLiveRegion="polite">{text('state.stopped')}</Text> : null}
-        {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('related.retry')} variant="media" size="compact" disabled={pending}
+        {pending ? <Text accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
+        {stopped ? <Text accessibilityLiveRegion="polite">{text('state.stopped')}</Text> : null}
+        {error ? <FailureNotice message={error.message} detail={error.detail}>
+            <Button label={text('action.retry')} accessibilityLabel={text('related.retry')} variant="secondary" size="compact" disabled={pending}
                 onPress={() => void load(retry.current)} />
         </FailureNotice> : null}
         <Row>
-            {pending ? <Button label={text('action.stop')} variant="media" size="compact" onPress={() => {
+            {pending ? <Button label={text('action.stop')} variant="secondary" size="compact" onPress={() => {
                 // Cancel only this read, not unrelated Inspector/source work.
                 operation.current?.abort();
                 operation.current = null; setPending(false); setStopped(true);
             }} /> : null}
-            <Button label={text('action.refresh')} variant="media" size="compact" disabled={pending}
+            <Button label={text('action.refresh')} variant="secondary" size="compact" disabled={pending}
                 onPress={() => void load(null)} />
-            {page?.next ? <Button label={text('action.more')} variant="media" size="compact" disabled={pending || !!error}
+            {page?.next ? <Button label={text('action.more')} variant="secondary" size="compact" disabled={pending || !!error}
                 onPress={() => void load(page.next)} /> : null}
         </Row>
     </View>;
@@ -118,10 +118,10 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
 function Facts({ word, showSources }: { readonly word: KnownItem; readonly showSources: boolean }) {
     return <>
         {word.item.facts?.map(fact => <View key={fact.label} style={styles.stack}>
-            <Text tone="media" selectable>{fact.label}: {fact.values.join(', ')}</Text>
-            {showSources ? <Text tone="media" muted variant="caption" selectable>{fact.attribution}</Text> : null}
+            <Text selectable>{fact.label}: {fact.values.join(', ')}</Text>
+            {showSources ? <Text muted variant="caption" selectable>{fact.attribution}</Text> : null}
         </View>)}
-        {showSources ? <Text tone="media" muted variant="caption" selectable>{word.item.attribution}</Text> : null}
+        {showSources ? <Text muted variant="caption" selectable>{word.item.attribution}</Text> : null}
     </>;
 }
 
