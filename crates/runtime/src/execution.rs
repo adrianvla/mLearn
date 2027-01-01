@@ -363,7 +363,7 @@ impl RuntimeExecutor {
                     request,
                     Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
-                        | Request::PreviewAuthoredPractice { .. }
+                        | Request::PreviewMaterialPractice { .. }
                         | Request::PrepareWordSync { .. }
                         | Request::Evidence { .. }
                         | Request::Progress { .. }
@@ -682,7 +682,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::LookUp { .. }
         | Request::Tap { .. }
         | Request::PrepareSourcePractice { .. }
-        | Request::PreviewAuthoredPractice { .. }
+        | Request::PreviewMaterialPractice { .. }
         | Request::Related { .. }
         | Request::InspectItems { .. }
         | Request::ItemSummaries { .. }
@@ -847,7 +847,9 @@ fn coded(code: &str) -> Option<Told> {
         "not_found" => Told::Missing {
             what: Thing::Package,
         },
-        "room_not_found" => Told::Missing { what: Thing::Room },
+        "party_not_found" => Told::Missing {
+            what: Thing::WatchParty,
+        },
         "not_in_session" => Told::Missing {
             what: Thing::Session,
         },
@@ -869,7 +871,9 @@ fn coded(code: &str) -> Option<Told> {
         "watch_together_unavailable" => unreachable(Service::WatchTogether, Reach::NotHere),
         "watch_together_unreachable" => unreachable(Service::WatchTogether, Reach::Silent),
         "rate_limited" => unreachable(Service::WatchTogether, Reach::TooFast),
-        "room_full" => Told::TooMuch { what: Limit::Room },
+        "party_full" => Told::TooMuch {
+            what: Limit::WatchParty,
+        },
         "request_too_large" | "response_too_large" => Told::TooMuch {
             what: Limit::Message,
         },

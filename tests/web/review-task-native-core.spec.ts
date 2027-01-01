@@ -14,7 +14,7 @@ async function startGrammarPractice(
   const inspected = await client.lookUp(named('org.mlearn.english', 'org.mlearn.english:grammar/past-simple-negative'));
   if (subject === 'target') {
     return (await client.review(client.prepareReviewStart({
-      kind: 'target_practice', items: [{
+      kind: 'item_practice', items: [{
         packageId: 'org.mlearn.english', itemId: inspected.item.item,
         packageRevision: inspected.packageRevision,
         abilities: Object.keys(inspected.item.main),

@@ -65,7 +65,7 @@ record!(
     }
 );
 
-record!(ReviewProbe {
+record!(ReviewQuestion {
     id: String,
     contract_version: u32,
     direction: ReviewDirection,
@@ -84,7 +84,7 @@ record!(ReviewProbe {
     required_media: Option<AuthoredMediaId>
 });
 
-impl ReviewProbe {
+impl ReviewQuestion {
     /// Whether it can be asked fairly: whole, within bounds, and testing nothing it gives away.
     #[must_use]
     pub fn is_fair(&self) -> bool {
@@ -143,19 +143,19 @@ impl ReviewProbe {
     }
 }
 
-record!(AuthoredPracticePreview {
+record!(MaterialPracticePreview {
     material_id: MaterialId,
     material_revision: u32,
     package_revision: String,
     fingerprint: String,
-    probes: Vec<ReviewProbe>
+    questions: Vec<ReviewQuestion>
 });
 
-/// Bind authoring admission to the package's exact private probe projection.
+/// Bind authoring admission to the package's exact private question projection.
 /// Only the digest, never these answers, belongs in an active session's mode.
-pub fn authored_probe_fingerprint(probes: &[ReviewProbe]) -> Result<String, serde_json::Error> {
+pub fn questions_fingerprint(questions: &[ReviewQuestion]) -> Result<String, serde_json::Error> {
     use sha2::{Digest, Sha256};
-    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(probes)?)))
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(questions)?)))
 }
 
 /// An authored revision and an item of a package have different identities.
@@ -200,7 +200,7 @@ record!(ReviewAdmission {
     package_revision: String,
     /// The item of the package it asks about, if it is about one.
     item: Option<String>,
-    probe: ReviewProbe,
+    question: ReviewQuestion,
     source: Option<SourceAnchor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
@@ -246,7 +246,7 @@ record!(PracticeItem {
     source: Option<SourceAnchor>
 });
 
-record!(TargetPracticeItem {
+record!(ItemPracticeItem {
     package_id: String,
     package_revision: String,
     item_id: String,
@@ -285,8 +285,8 @@ pub enum ReviewMode {
     Practice {
         items: Vec<PracticeItem>,
     },
-    TargetPractice {
-        items: Vec<TargetPracticeItem>,
+    ItemPractice {
+        items: Vec<ItemPracticeItem>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         scaffolds: Option<Vec<ScaffoldKind>>,
@@ -298,14 +298,14 @@ pub enum ReviewMode {
     },
     WordSync {
         query: WordSyncQuery,
-        items: Vec<TargetPracticeItem>,
+        items: Vec<ItemPracticeItem>,
     },
     /// A fixed, closed-book draw from a package blueprint; the queue never changes.
     Assessment {
         query: crate::AssessmentQuery,
         sections: Vec<crate::AssessmentDraw>,
     },
-    AuthoredPractice {
+    MaterialPractice {
         #[serde(rename = "materialId")]
         material_id: MaterialId,
         #[serde(rename = "materialRevision")]
@@ -322,11 +322,11 @@ impl ReviewMode {
         match self {
             Self::Continuous { .. } | Self::Finite { .. } => true,
             Self::Practice { .. }
-            | Self::TargetPractice { .. }
+            | Self::ItemPractice { .. }
             | Self::CollectionPractice { .. }
             | Self::WordSync { .. }
             | Self::Assessment { .. }
-            | Self::AuthoredPractice { .. } => false,
+            | Self::MaterialPractice { .. } => false,
         }
     }
 
@@ -338,17 +338,17 @@ impl ReviewMode {
                 package_id.as_ref()
             }
             Self::Practice { .. }
-            | Self::TargetPractice { .. }
+            | Self::ItemPractice { .. }
             | Self::CollectionPractice { .. }
             | Self::WordSync { .. }
             | Self::Assessment { .. }
-            | Self::AuthoredPractice { .. } => None,
+            | Self::MaterialPractice { .. } => None,
         }
     }
 
     /// Every drawn assessment item in queue order.
     #[must_use]
-    pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<TargetPracticeItem> {
+    pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<ItemPracticeItem> {
         sections
             .iter()
             .flat_map(|draw| draw.items.iter().cloned())
@@ -396,8 +396,8 @@ record!(ReviewEncounter {
     package_id: String,
     package_version: String,
     package_revision: String,
-    probe_id: String,
-    probe_contract_version: u32,
+    question_id: String,
+    question_contract_version: u32,
     direction: ReviewDirection,
     cue: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -571,8 +571,8 @@ mod tests {
         LinkEnd::parse(&format!("third.party:target/{ability}>end")).unwrap()
     }
 
-    fn probe() -> ReviewProbe {
-        ReviewProbe {
+    fn question() -> ReviewQuestion {
+        ReviewQuestion {
             id: "package-written-meaning".into(),
             contract_version: 1,
             direction: ReviewDirection::Written,
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn answers_that_are_given_away_cannot_be_tested_as_recall() {
-        let mut candidate = probe();
+        let mut candidate = question();
         assert!(candidate.is_fair());
         candidate.given_away.push(link("meaning"));
         assert!(!candidate.is_fair());
@@ -602,7 +602,7 @@ mod tests {
 
     #[test]
     fn listening_requires_real_media_and_keeps_distinct_abilities() {
-        let mut candidate = probe();
+        let mut candidate = question();
         candidate.direction = ReviewDirection::Audio;
         assert!(!candidate.is_fair());
         candidate.required_media = Some(AuthoredMediaId("authored-audio".into()));
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn a_link_that_stands_for_no_ability_can_be_tested() {
-        let mut candidate = probe();
+        let mut candidate = question();
         candidate.parts[0].ability = None;
         assert!(candidate.is_fair());
         candidate.parts.push(candidate.parts[0].clone());

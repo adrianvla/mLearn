@@ -2,7 +2,7 @@
 //! Writes participate in the caller's Review transaction and receipt.
 use crate::{
     collection_selection, material_validation::bounded, review_admission, review_read,
-    review_target_practice, ProfileStore, StorageError,
+    review_item_practice, ProfileStore, StorageError,
 };
 use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
@@ -17,10 +17,10 @@ fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), Storag
         ReviewMode::Continuous { .. }
         | ReviewMode::Finite { .. }
         | ReviewMode::Practice { .. }
-        | ReviewMode::TargetPractice { .. }
+        | ReviewMode::ItemPractice { .. }
         | ReviewMode::WordSync { .. }
         | ReviewMode::Assessment { .. }
-        | ReviewMode::AuthoredPractice { .. } => {
+        | ReviewMode::MaterialPractice { .. } => {
             Err(StorageError::Invalid("Expected collection Practice".into()))
         }
     }
@@ -49,14 +49,14 @@ const ASKED: &str = "NOT EXISTS(SELECT 1 FROM listed_abilities f
     JOIN json_each(?3) chosen ON f.ability=chosen.value
     WHERE f.package_id=e.package_id AND f.item_id=e.entry_id AND f.asked=0)";
 
-fn read_target(
+fn read_item(
     db: &Connection,
     selected: &CollectionSelection,
     after: Option<&str>,
     abilities: &[String],
-) -> Result<TargetPracticeItem, StorageError> {
+) -> Result<ItemPracticeItem, StorageError> {
     // Bound the copy before canonical validation owns ability uniqueness
-    // and target eligibility.
+    // and which items can be asked.
     if !(1..=32).contains(&abilities.len()) {
         return Err(StorageError::Invalid(
             "Collection Practice requires 1..32 abilities".into(),
@@ -90,10 +90,10 @@ fn read_target(
         || package_revision != selected.package_revision
     {
         return Err(StorageError::Invalid(
-            "Frozen collection Practice target changed its identity".into(),
+            "Frozen collection Practice item changed its identity".into(),
         ));
     }
-    let item = TargetPracticeItem {
+    let item = ItemPracticeItem {
         package_id,
         package_revision: package_revision.ok_or_else(|| {
             StorageError::Invalid("Frozen collection Practice revision is missing".into())
@@ -103,7 +103,7 @@ fn read_target(
         // A list is answer-disclosing, but is not an arbitrary saved source anchor.
         source: None,
     };
-    review_target_practice::validate(db, std::slice::from_ref(&item), &[ScaffoldKind::Source])?;
+    review_item_practice::validate(db, std::slice::from_ref(&item), &[ScaffoldKind::Source])?;
     Ok(item)
 }
 
@@ -111,9 +111,9 @@ pub(crate) fn first(
     db: &Connection,
     selection_id: &CollectionSelectionId,
     abilities: &[String],
-) -> Result<TargetPracticeItem, StorageError> {
+) -> Result<ItemPracticeItem, StorageError> {
     let selected = selection(db, selection_id)?;
-    read_target(db, &selected, None, abilities)
+    read_item(db, &selected, None, abilities)
 }
 
 fn scope(db: &Connection, session: &ReviewSession) -> Result<(String, bool), StorageError> {
@@ -140,7 +140,7 @@ fn scope(db: &Connection, session: &ReviewSession) -> Result<(String, bool), Sto
 pub(crate) fn candidate(
     db: &Connection,
     session: &ReviewSession,
-) -> Result<Option<TargetPracticeItem>, StorageError> {
+) -> Result<Option<ItemPracticeItem>, StorageError> {
     let (selection_id, abilities) = mode(&session.mode)?;
     let (after, exhausted) = scope(db, session)?;
     if exhausted {
@@ -162,10 +162,10 @@ pub(crate) fn candidate(
     )?;
     if !cursor_exists {
         return Err(StorageError::Invalid(
-            "Frozen collection Practice cursor target is missing or changed".into(),
+            "Frozen collection Practice cursor item is missing or changed".into(),
         ));
     }
-    read_target(db, &selected, Some(&after), abilities).map(Some)
+    read_item(db, &selected, Some(&after), abilities).map(Some)
 }
 
 pub(crate) fn admit_start(
@@ -175,7 +175,7 @@ pub(crate) fn admit_start(
 ) -> Result<u32, StorageError> {
     let (selection_id, abilities) = mode(mode_value)?;
     let item = first(db, selection_id, abilities)?;
-    review_target_practice::admit(
+    review_item_practice::admit(
         db,
         std::slice::from_ref(&item),
         &[ScaffoldKind::Source],
@@ -199,7 +199,7 @@ fn has_later(
     )?)
 }
 
-/// `received`: another device froze this list, which stays there; its targets come with its commands.
+/// `received`: another device froze this list, which stays there; its items come with its commands.
 pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
     let (selection_id, abilities) = mode(&session.mode)?;
     let item = first(db, selection_id, abilities)?;
@@ -237,7 +237,7 @@ pub(crate) fn append(
     }
     let item = candidate(db, session)?
         .ok_or_else(|| StorageError::Invalid("Collection Practice candidate is missing".into()))?;
-    review_target_practice::admit(
+    review_item_practice::admit(
         db,
         std::slice::from_ref(&item),
         &[ScaffoldKind::Source],
@@ -297,7 +297,7 @@ impl ProfileStore {
         &self,
         selection_id: &CollectionSelectionId,
         abilities: &[String],
-    ) -> Result<TargetPracticeItem, StorageError> {
+    ) -> Result<ItemPracticeItem, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let item = first(&tx, selection_id, abilities)?;
         tx.commit()?;
@@ -307,7 +307,7 @@ impl ProfileStore {
     pub fn review_collection_candidate(
         &self,
         session_id: &ReviewSessionId,
-    ) -> Result<Option<TargetPracticeItem>, StorageError> {
+    ) -> Result<Option<ItemPracticeItem>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let session = review_read::session(&tx, session_id)?;
         let item = candidate(&tx, &session)?;

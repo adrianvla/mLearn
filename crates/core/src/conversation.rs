@@ -8,8 +8,8 @@ pub const CONVERSATION_MESSAGE_LIMIT: usize = 40;
 pub const CONVERSATION_TEXT_BYTES: usize = 8192;
 pub const CONVERSATION_CONTEXT_BYTES: usize = 65536;
 pub const CONVERSATION_PARTICIPANT_LIMIT: usize = 8;
-pub const CONTACT_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
-pub const CONVERSATION_EXPLANATION_CONTACT_ID: &str = "mlearn.software-assistant";
+pub const CHARACTER_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
+pub const CONVERSATION_EXPLANATION_CHARACTER_ID: &str = "mlearn.software-assistant";
 pub const ROOM_CANON_LIMIT: usize = 16;
 pub const ROOM_CANON_TEXT_BYTES: usize = 600;
 pub const ROOM_SCENARIO_BYTES: usize = 2048;
@@ -22,7 +22,7 @@ macro_rules! identity {
         pub struct $name(pub String);
     };
 }
-identity!(ContactId);
+identity!(CharacterId);
 identity!(ConversationId);
 identity!(MessageId);
 identity!(GenerationId);
@@ -43,7 +43,7 @@ pub enum ConversationKind {
     Direct,
     #[default]
     Thread,
-    /// Persistent shared history (Sea continuity). Threads remain disposable.
+    /// Lasting history, for everyone who is in it. Threads remain disposable.
     Room,
 }
 
@@ -98,8 +98,8 @@ pub enum ConversationTraceKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct Contact {
-    pub id: ContactId,
+pub struct Character {
+    pub id: CharacterId,
     pub revision: u32,
     pub name: String,
     pub description: String,
@@ -110,7 +110,7 @@ pub struct Contact {
     #[serde(default)]
     pub picture: Option<AuthoredMediaId>,
 }
-record!(ContactPage { items: Vec<Contact>, next: Option<ContactId> });
+record!(CharacterPage { items: Vec<Character>, next: Option<CharacterId> });
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -121,11 +121,11 @@ pub struct Conversation {
     pub title: String,
     pub purpose: String,
     pub package_id: String,
-    pub participants: Vec<ContactId>,
+    pub participants: Vec<CharacterId>,
     pub discarded: bool,
     /// Members who are away: they neither speak nor witness what happens meanwhile.
     #[serde(default)]
-    pub absent: Vec<ContactId>,
+    pub absent: Vec<CharacterId>,
 }
 record!(ConversationPreview {
     conversation_id: ConversationId,
@@ -134,14 +134,14 @@ record!(ConversationPreview {
     created_at_ms: f64,
     status: ConversationContentStatus,
 });
-record!(ContactPicture {
-    contact_id: ContactId,
+record!(CharacterPicture {
+    character_id: CharacterId,
     picture: AuthoredMediaId,
 });
 record!(ConversationPage {
     items: Vec<Conversation>,
     previews: Vec<ConversationPreview>,
-    pictures: Vec<ContactPicture>,
+    pictures: Vec<CharacterPicture>,
     next: Option<ConversationId>,
 });
 record!(ConversationDraft {
@@ -163,7 +163,7 @@ pub struct ConversationMessage {
     pub sequence: u32,
     pub revision: u32,
     pub role: ConversationRole,
-    pub participant_id: Option<ContactId>,
+    pub participant_id: Option<CharacterId>,
     pub reply_to: Option<MessageReference>,
     pub text: String,
     pub content_revision: String,
@@ -174,7 +174,7 @@ pub struct ConversationMessage {
     /// Participants present when this happened. Empty only for records written before
     /// witnesses were recorded, which every participant of that conversation saw.
     #[serde(default)]
-    pub witnesses: Vec<ContactId>,
+    pub witnesses: Vec<CharacterId>,
     /// The Thread message this Room event was deliberately integrated from.
     #[serde(default)]
     pub integrated_from: Option<MessageReference>,
@@ -188,7 +188,7 @@ record!(CanonEntry {
 });
 // Scenario direction and source canon for one conversation. Canon past the
 // learner's progress is withheld from generation (spoiler boundary).
-record!(ConversationWorld {
+record!(RoomScene {
     conversation_id: ConversationId,
     revision: u32,
     scenario: String,
@@ -213,7 +213,7 @@ record!(ConversationGeneration {
 record!(GenerationContext {
     generation: ConversationGeneration,
     conversation: Conversation,
-    participants: Vec<Contact>,
+    participants: Vec<Character>,
     messages: Vec<ConversationMessage>,
     truncated: bool,
 });
@@ -263,7 +263,7 @@ record!(ConversationTurn {
     user_message_id: MessageId,
     assistant_message_id: MessageId,
     generation_id: GenerationId,
-    participant_id: ContactId,
+    participant_id: CharacterId,
     text: String,
     reply_to: Option<MessageReference>,
     sources: Vec<SourceAnchor>,
@@ -319,19 +319,19 @@ record!(GenerationFinish {
 )]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ConversationCommand {
-    ListContacts {
-        after: Option<ContactId>,
+    ListCharacters {
+        after: Option<CharacterId>,
         query: String,
         archived: Option<bool>,
     },
-    GetContact {
-        id: ContactId,
+    GetCharacter {
+        id: CharacterId,
     },
-    SaveContact {
+    SaveCharacter {
         command_id: String,
-        contact: Contact,
+        character: Character,
         expected_revision: u32,
-        /// A picked file that becomes the contact's picture with this save.
+        /// A picked file that becomes the character's picture with this save.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         picture: Option<MaterialMediaImport>,
     },
@@ -427,12 +427,12 @@ pub enum ConversationCommand {
     GenerateMaterial {
         command: crate::MaterialGenerationStart,
     },
-    ReadWorld {
+    ReadScene {
         conversation_id: ConversationId,
     },
-    SaveWorld {
+    SaveScene {
         command_id: String,
-        world: ConversationWorld,
+        scene: RoomScene,
         expected_revision: u32,
     },
     /// Deliberately copy selected Thread messages into a Room's shared history.
@@ -446,7 +446,7 @@ pub enum ConversationCommand {
     /// What one participant witnessed, newest first.
     ReadMemory {
         conversation_id: ConversationId,
-        contact_id: ContactId,
+        character_id: CharacterId,
         before: Option<u32>,
     },
 }
@@ -459,11 +459,11 @@ pub enum ConversationCommand {
 )]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ConversationResult {
-    Contacts {
-        page: ContactPage,
+    Characters {
+        page: CharacterPage,
     },
-    Contact {
-        contact: Contact,
+    Character {
+        character: Character,
     },
     Conversations {
         page: ConversationPage,
@@ -482,14 +482,14 @@ pub enum ConversationResult {
     },
     Prepared {
         conversation: Conversation,
-        participants: Vec<Contact>,
+        participants: Vec<Character>,
         messages: Vec<ConversationMessage>,
         truncated: bool,
-        /// Scenario Director's choice of who answers next; None when nobody is present.
-        speaker: Option<ContactId>,
+        /// Who answers next; None when nobody is present.
+        next_speaker: Option<CharacterId>,
     },
-    World {
-        world: ConversationWorld,
+    Scene {
+        scene: RoomScene,
     },
     Generation {
         generation: ConversationGeneration,

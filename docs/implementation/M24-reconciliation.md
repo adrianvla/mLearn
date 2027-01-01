@@ -6,13 +6,13 @@ Method: each row is traced to (1) the unit's real-runtime journey spec, green in
 
 | Status | Rows |
 |---|---|
-| done | 146 |
-| partial | 12 |
+| done | 145 |
+| partial | 13 |
 | accepted omission | 13 |
 | missing | 2 |
 | device-only | 1 |
 
-Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial), VID-09 (partial), VID-12 (accepted omission), POL-01 (partial), CON-13 (partial), VOI-05 (partial), AGT-02 (accepted omission), AGT-03 (accepted omission), AGT-04 (accepted omission), AGT-06 (accepted omission), INT-06 (missing), INT-09 (accepted omission), INT-10 (accepted omission), SCH-04 (accepted omission), SCH-05 (accepted omission), OPS-01 (accepted omission), OPS-02 (partial), OPS-03 (accepted omission), OPS-06 (accepted omission), OPS-07 (partial), OPS-10 (missing), OPS-11 (accepted omission), OPS-12 (partial), OPS-13 (partial), OPS-14 (device-only).
+Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial), VID-09 (partial), VID-12 (accepted omission), POL-01 (partial), CON-09 (partial), CON-13 (partial), VOI-05 (partial), AGT-02 (accepted omission), AGT-03 (accepted omission), AGT-04 (accepted omission), AGT-06 (accepted omission), INT-06 (missing), INT-09 (accepted omission), INT-10 (accepted omission), SCH-04 (accepted omission), SCH-05 (accepted omission), OPS-01 (accepted omission), OPS-02 (partial), OPS-03 (accepted omission), OPS-06 (accepted omission), OPS-07 (partial), OPS-10 (missing), OPS-11 (accepted omission), OPS-12 (partial), OPS-13 (partial), OPS-14 (device-only).
 
 ## Source opening, continuity and shared text
 
@@ -182,7 +182,7 @@ Not done: SRC-03 (partial), LNG-02 (partial), LNG-05 (partial), VID-07 (partial)
 | CON-06 | M07 | done | tests/web/journeys/m07.spec.ts, features/messenger |  |
 | CON-07 | M07 | done | tests/web/journeys/m07.spec.ts, features/messenger |  |
 | CON-08 | M09 | done | tests/web/journeys/m09.spec.ts, features/messenger |  |
-| CON-09 | M09 | done | tests/web/journeys/m09.spec.ts, features/messenger |  |
+| CON-09 | M09 | partial | tests/web/journeys/m09.spec.ts, features/messenger | What happened in a Room stays; no relationships follow from it yet |
 | CON-10 | M09 | done | tests/web/journeys/m09.spec.ts, features/messenger |  |
 | CON-11 | M09 | done | tests/web/journeys/m09.spec.ts, features/messenger |  |
 | CON-12 | M09 | done | tests/web/journeys/m09.spec.ts, features/messenger |  |

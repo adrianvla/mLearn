@@ -132,19 +132,19 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].probe.parts.len(), 1);
-        assert_eq!(tasks[0].probe.parts[0].ability.as_ref(), Some(&ability));
-        let tested = &tasks[0].probe.parts[0].link;
-        assert!(!tasks[0].probe.given_away.contains(tested));
+        assert_eq!(tasks[0].question.parts.len(), 1);
+        assert_eq!(tasks[0].question.parts[0].ability.as_ref(), Some(&ability));
+        let tested = &tasks[0].question.parts[0].link;
+        assert!(!tasks[0].question.given_away.contains(tested));
         assert!(tasks[0].task.solution_gives_away.contains(tested));
         assert_eq!(tasks[0].task.response_spec, ResponseSpec::SelfReport);
         let command = ReviewCommand::Start {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
                 session_id: ReviewSessionId("canonical-practice".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: package_id.into(),
                         package_revision: revision,
                         item_id: target.clone(),
@@ -276,14 +276,14 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_abilities
         let asked = work.item_questions(TARGET, Some(&ability), None).unwrap();
         // Then only it is tested, and what an answer shows of the other end is kept.
         assert_eq!(asked.len(), questions);
-        for question in asked {
-            let [tested] = question.probe.parts.as_slice() else {
+        for one in asked {
+            let [tested] = one.question.parts.as_slice() else {
                 panic!("one tested part")
             };
             assert_eq!(tested.ability.as_ref(), ability.first());
-            assert_eq!(question.task.solution_gives_away.len(), 2);
-            assert_eq!(question.probe.given_away.len(), 1);
-            assert!(!question.probe.given_away.contains(&tested.link));
+            assert_eq!(one.task.solution_gives_away.len(), 2);
+            assert_eq!(one.question.given_away.len(), 1);
+            assert!(!one.question.given_away.contains(&tested.link));
         }
     }
     // Unsupported and foreign keys cannot become admitted work.
@@ -308,9 +308,9 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
             start: ReviewStart {
                 command_id: "canonical-grammar-start".into(),
                 session_id: ReviewSessionId("canonical-grammar".into()),
-                mode: ReviewMode::TargetPractice {
+                mode: ReviewMode::ItemPractice {
                     scaffolds: None,
-                    items: vec![TargetPracticeItem {
+                    items: vec![ItemPracticeItem {
                         package_id: PACKAGE.into(),
                         package_revision: revision,
                         item_id: TARGET.into(),

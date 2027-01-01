@@ -1,4 +1,4 @@
-//! Watch Together session owner: at most one room per runtime. Rust holds the room
+//! Watch Together session owner: at most one party per runtime. Rust holds the party
 //! state and decides what playback the learner follows; hosts only present it.
 use crate::changes::{Changes, Watched};
 use crate::execution::Failure;
@@ -30,7 +30,7 @@ struct Followed {
     at: Instant,
 }
 
-struct Room {
+struct Party {
     code: String,
     peer: String,
     hosting: bool,
@@ -42,7 +42,7 @@ struct Room {
 }
 
 struct Session {
-    room: Arc<Watched<Room>>,
+    party: Arc<Watched<Party>>,
     outbox: Arc<Mutex<Box<dyn Outbox>>>,
     stop: mpsc::Sender<()>,
     reader: Option<JoinHandle<()>>,
@@ -83,7 +83,7 @@ fn secret() -> Result<String, Failure> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn room_code(value: &str) -> Result<String, Failure> {
+fn invite_code(value: &str) -> Result<String, Failure> {
     let code: String = value
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '-')
@@ -93,7 +93,7 @@ fn room_code(value: &str) -> Result<String, Failure> {
         || code.len() > WATCH_TOGETHER_CODE_BYTES
         || !code.chars().all(|c| c.is_ascii_alphanumeric())
     {
-        return Err(invalid("Enter the room code you were given"));
+        return Err(invalid("Enter the invite code you were given"));
     }
     Ok(code)
 }
@@ -109,10 +109,10 @@ impl Followed {
     }
 }
 
-impl Room {
+impl Party {
     fn view(&self) -> WatchTogetherSession {
         WatchTogetherSession {
-            room_code: self.code.clone(),
+            invite_code: self.code.clone(),
             hosting: self.hosting,
             connection: self.connection,
             participants: self.participants,
@@ -165,7 +165,7 @@ impl Room {
 }
 
 struct Follower {
-    room: Arc<Watched<Room>>,
+    party: Arc<Watched<Party>>,
     outbox: Arc<Mutex<Box<dyn Outbox>>>,
     transport: Arc<dyn Transport>,
     rejoin: PeerMessage,
@@ -180,14 +180,14 @@ impl Follower {
     fn run(self, mut inbox: Box<dyn Inbox>) {
         loop {
             match inbox.next() {
-                Ok(message) => self.room.lock().apply(message),
+                Ok(message) => self.party.lock().apply(message),
                 Err(_) if self.stopped() => return,
                 Err(_) => {
-                    self.room.lock().connection = WatchTogetherConnection::Reconnecting;
+                    self.party.lock().connection = WatchTogetherConnection::Reconnecting;
                     match self.reconnect() {
                         Some(next) => inbox = next,
                         None => {
-                            self.room.lock().connection = WatchTogetherConnection::Lost;
+                            self.party.lock().connection = WatchTogetherConnection::Lost;
                             return;
                         }
                     }
@@ -213,7 +213,7 @@ impl Follower {
             }
             match inbox.next() {
                 Ok(message @ RelayMessage::Joined { .. }) => {
-                    self.room.lock().apply(message);
+                    self.party.lock().apply(message);
                     return Some(inbox);
                 }
                 Ok(RelayMessage::Error { .. }) => return None,
@@ -276,9 +276,9 @@ impl WatchTogetherOwner {
                 };
                 Some(self.start(true, |peer, token| PeerMessage::Create { peer, token, source: shared }, lookup)?)
             }
-            WatchTogetherCommand::Join { room_code: code } => {
-                let room = room_code(&code)?;
-                Some(self.start(false, |peer, token| PeerMessage::Join { room, peer, token }, lookup)?)
+            WatchTogetherCommand::Join { invite_code: code } => {
+                let party = invite_code(&code)?;
+                Some(self.start(false, |peer, token| PeerMessage::Join { party, peer, token }, lookup)?)
             }
             WatchTogetherCommand::Publish {
                 playing,
@@ -308,17 +308,17 @@ impl WatchTogetherOwner {
         outbox.send(&first).map_err(|_| unreachable())?;
         let joined = inbox.next().map_err(|_| unreachable())?;
         let (code, source) = match &joined {
-            RelayMessage::Joined { room, source, .. } => (room.clone(), source.clone()),
-            RelayMessage::Error { code } if code == "room_not_found" => {
-                return Err(Failure::Protocol("room_not_found", "No room has this code".into()));
+            RelayMessage::Joined { party, source, .. } => (party.clone(), source.clone()),
+            RelayMessage::Error { code } if code == "party_not_found" => {
+                return Err(Failure::Protocol("party_not_found", "No watch party has this code".into()));
             }
-            RelayMessage::Error { code } if code == "room_full" => {
-                return Err(Failure::Protocol("room_full", "This room is full".into()));
+            RelayMessage::Error { code } if code == "party_full" => {
+                return Err(Failure::Protocol("party_full", "This watch party is full".into()));
             }
             _ => return Err(unreachable()),
         };
         let local_source_id = local_copy(&source, lookup)?;
-        let room = Room {
+        let party = Party {
             code: code.clone(),
             peer: peer.clone(),
             hosting,
@@ -328,15 +328,15 @@ impl WatchTogetherOwner {
             local_source_id,
             playback: None,
         };
-        let room = Arc::new(Watched::new(&self.changes, Topic::WatchTogether, room));
-        room.lock().apply(joined);
+        let party = Arc::new(Watched::new(&self.changes, Topic::WatchTogether, party));
+        party.lock().apply(joined);
         let outbox = Arc::new(Mutex::new(outbox));
         let (stop, stopped) = mpsc::channel();
         let follower = Follower {
-            room: room.clone(),
+            party: party.clone(),
             outbox: outbox.clone(),
             transport,
-            rejoin: PeerMessage::Join { room: code, peer, token },
+            rejoin: PeerMessage::Join { party: code, peer, token },
             retry: self.retry.clone(),
             stop: stopped,
         };
@@ -344,9 +344,9 @@ impl WatchTogetherOwner {
             .name("watch-together".into())
             .spawn(move || follower.run(inbox))
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let view = room.lock().view();
+        let view = party.lock().view();
         *self.session.lock() = Some(Session {
-            room,
+            party,
             outbox,
             stop,
             reader: Some(reader),
@@ -372,14 +372,14 @@ impl WatchTogetherOwner {
         }
         session.published.push_back(now);
         let message = PeerMessage::Playback { playing, position_ms, playback_rate: rate };
-        let mut room = session.room.lock();
+        let mut party = session.party.lock();
         if lock(&session.outbox).send(&message).is_ok() {
-            let revision = room.playback.as_ref().map_or(0, |current| current.revision);
-            room.playback = Some(Followed { revision, playing, position_ms, rate, own: true, at: now });
+            let revision = party.playback.as_ref().map_or(0, |current| current.revision);
+            party.playback = Some(Followed { revision, playing, position_ms, rate, own: true, at: now });
         } else {
-            room.connection = WatchTogetherConnection::Reconnecting;
+            party.connection = WatchTogetherConnection::Reconnecting;
         }
-        Ok(room.view())
+        Ok(party.view())
     }
 
     fn state(&self, lookup: SourceLookup<'_>) -> Result<Option<WatchTogetherSession>, Failure> {
@@ -388,19 +388,19 @@ impl WatchTogetherOwner {
             return Ok(None);
         };
         let missing = {
-            let room = session.room.lock();
-            room.local_source_id.is_none().then(|| room.source.clone())
+            let party = session.party.lock();
+            party.local_source_id.is_none().then(|| party.source.clone())
         };
         if let Some(source) = missing {
             if let Some(found) = local_copy(&source, lookup)? {
-                session.room.lock().local_source_id = Some(found);
+                session.party.lock().local_source_id = Some(found);
             }
         }
-        Ok(Some(session.room.lock().view()))
+        Ok(Some(session.party.lock().view()))
     }
 }
 
-/// A learner's own copy is the stored video with the room's content identity.
+/// A learner's own copy is the stored video with the party's content identity.
 fn local_copy(source: &WatchTogetherSource, lookup: SourceLookup<'_>) -> Result<Option<String>, Failure> {
     Ok(lookup(&format!("video-{}", source.content_revision))?
         .filter(|record| record.media_revision == source.content_revision)

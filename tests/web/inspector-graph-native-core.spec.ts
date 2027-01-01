@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector, openSavedCard, fromList } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSaved, fromList } from './inspector-knowledge';
 import { anHourLater } from './journeys/fixture';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
@@ -285,7 +285,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     const material = materials.items[0];
     if (!material) throw new Error('Character capture did not retain its Material');
     expect(material.content).toMatchObject({ packageId, itemId, phrase: '橋', source: null });
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
     await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -305,7 +305,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     }
     await expect(page.getByTestId('review-cue')).toBeVisible();
 
-    // Then the genuine package probe is bound to the captured Material, and
+    // Then the genuine package question is bound to the captured Material, and
     // interruption/restart resumes its original encounter without a new claim.
     const session = await client.reviewSession(started.id);
     if (!session.encounter || !('materialId' in session.encounter))

@@ -1087,6 +1087,15 @@ export interface Texts {
   readonly 'ocr.unusable': Record<never, never>;
   readonly 'ocr.update': Record<never, never>;
   readonly 'ocr.updateAvailable': Record<never, never>;
+  readonly 'ownQuestions.asked': Record<never, never>;
+  readonly 'ownQuestions.counts': Record<never, never>;
+  readonly 'ownQuestions.lost': Record<never, never>;
+  readonly 'ownQuestions.practise': Record<never, never>;
+  readonly 'ownQuestions.retry': Record<never, never>;
+  readonly 'ownQuestions.show': Record<never, never>;
+  readonly 'ownQuestions.stop': Record<never, never>;
+  readonly 'ownQuestions.stopped': Record<never, never>;
+  readonly 'ownQuestions.title': Record<never, never>;
   readonly 'package.cancel': Record<never, never>;
   readonly 'package.cancelNotConfirmed': Record<never, never>;
   readonly 'package.check': Record<never, never>;
@@ -1768,7 +1777,7 @@ export interface Texts {
   readonly 'together.lost': Record<never, never>;
   readonly 'together.needsCode': Record<never, never>;
   readonly 'together.needsPlay': Record<never, never>;
-  readonly 'together.noRoom': Record<never, never>;
+  readonly 'together.noParty': Record<never, never>;
   readonly 'together.notInLibrary': { readonly title: Values['text'] };
   readonly 'together.notJoined': Record<never, never>;
   readonly 'together.notLeft': Record<never, never>;
@@ -1776,11 +1785,10 @@ export interface Texts {
   readonly 'together.notStarted': Record<never, never>;
   readonly 'together.onlyYou': Record<never, never>;
   readonly 'together.openCopy': Record<never, never>;
+  readonly 'together.othersWatch': { readonly title: Values['text'] };
+  readonly 'together.partyLine': { readonly code: Values['text']; readonly people: Values['text'] };
   readonly 'together.reconnecting': Record<never, never>;
   readonly 'together.rejoin': Record<never, never>;
-  readonly 'together.room': Record<never, never>;
-  readonly 'together.roomLine': { readonly code: Values['text']; readonly people: Values['text'] };
-  readonly 'together.roomWatches': { readonly title: Values['text'] };
   readonly 'together.stopped': Record<never, never>;
   readonly 'together.title': Record<never, never>;
   readonly 'together.unavailable': Record<never, never>;
@@ -1952,5 +1960,10 @@ export interface Texts {
   readonly 'word.state.unresolved': Record<never, never>;
   readonly 'word.state.untracked': Record<never, never>;
   readonly 'word.withReading': { readonly word: Values['quote']; readonly reading: Values['quote'] };
+  readonly 'wordSync.choosing': Record<never, never>;
+  readonly 'wordSync.howMany': Record<never, never>;
+  readonly 'wordSync.noneLeft': Record<never, never>;
   readonly 'wordSync.open': Record<never, never>;
+  readonly 'wordSync.what': Record<never, never>;
+  readonly 'wordSync.which': Record<never, never>;
 }

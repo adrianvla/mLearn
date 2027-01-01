@@ -84,15 +84,15 @@ CREATE TABLE document_pages(
                 REFERENCES document_blocks(source_id,resource,block_id));
 CREATE TABLE ocr_cancellations(
             sequence INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL UNIQUE);
-CREATE TABLE conversation_contacts(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=12288),picture TEXT);
+CREATE TABLE characters(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=12288),picture TEXT);
 CREATE TABLE conversations(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192),direct_key TEXT UNIQUE);
-CREATE TABLE conversation_participants(conversation_id TEXT NOT NULL REFERENCES conversations(id),contact_id TEXT NOT NULL REFERENCES conversation_contacts(id),PRIMARY KEY(conversation_id,contact_id));
+CREATE TABLE conversation_participants(conversation_id TEXT NOT NULL REFERENCES conversations(id),character_id TEXT NOT NULL REFERENCES characters(id),PRIMARY KEY(conversation_id,character_id));
 CREATE TABLE conversation_drafts(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
 CREATE TABLE conversation_messages(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id),sequence INTEGER NOT NULL,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=32768),UNIQUE(conversation_id,sequence));
 CREATE TABLE conversation_message_versions(message_id TEXT NOT NULL REFERENCES conversation_messages(id),revision INTEGER NOT NULL,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=32768),PRIMARY KEY(message_id,revision));
 CREATE TABLE conversation_generations(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192),active INTEGER NOT NULL CHECK(active IN (0,1)),delta_sequence INTEGER NOT NULL DEFAULT 0,trace_sequence INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE conversation_generation_inputs(generation_id TEXT NOT NULL REFERENCES conversation_generations(id),message_id TEXT NOT NULL REFERENCES conversation_messages(id),revision INTEGER NOT NULL,PRIMARY KEY(generation_id,message_id));
-CREATE TABLE conversation_generation_contacts(generation_id TEXT NOT NULL REFERENCES conversation_generations(id),contact_id TEXT NOT NULL REFERENCES conversation_contacts(id),revision INTEGER NOT NULL,PRIMARY KEY(generation_id,contact_id));
+CREATE TABLE conversation_generation_characters(generation_id TEXT NOT NULL REFERENCES conversation_generations(id),character_id TEXT NOT NULL REFERENCES characters(id),revision INTEGER NOT NULL,PRIMARY KEY(generation_id,character_id));
 CREATE TABLE conversation_traces(generation_id TEXT NOT NULL REFERENCES conversation_generations(id),sequence INTEGER NOT NULL,data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192),PRIMARY KEY(generation_id,sequence));
 CREATE TABLE conversation_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,result TEXT NOT NULL CHECK(length(CAST(result AS BLOB))<=65536));
 CREATE TABLE conversation_worker_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,generation_id TEXT NOT NULL REFERENCES conversation_generations(id));
@@ -162,7 +162,7 @@ CREATE TABLE review_captures(
 CREATE TABLE review_collection_scopes(
             session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),
             selection_id TEXT NOT NULL,after_id TEXT NOT NULL,exhausted INTEGER NOT NULL);
-CREATE TABLE conversation_worlds(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
+CREATE TABLE room_scenes(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
 CREATE TABLE speech_provider(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
 CREATE TABLE speech_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
 CREATE TABLE exchange_origins(
@@ -254,7 +254,7 @@ CREATE TABLE device_positions(
             PRIMARY KEY(peer, relay, source));
 CREATE TABLE profile_restores(copy TEXT NOT NULL);
 CREATE INDEX cues_time ON cues(source_id,start_ms);
-CREATE INDEX materials_target ON materials(package_id,item_id,id);
+CREATE INDEX materials_item ON materials(package_id,item_id,id);
 CREATE INDEX materials_exact ON materials(exact_identity,id);
 CREATE INDEX materials_capture ON materials(capture_identity,id);
 CREATE INDEX materials_source ON materials(source_id,id);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { ConversationAnalysisBatch, Contact, ContactPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
+import type { ConversationAnalysisBatch, Character, CharacterPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
 import { follow, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
@@ -14,12 +14,12 @@ type Action = { readonly origin: string; readonly refused?: Said; readonly run: 
 export type Loaded = 'languages' | 'lists' | 'conversation' | 'people' | 'history';
 
 export function useMessenger(client: RuntimeClient, initialId: string, focusSequence: number | undefined, focused: boolean) {
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [participants, setParticipants] = useState<Contact[]>([]);
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [participants, setParticipants] = useState<Character[]>([]);
   const [chats, setChats] = useState<Conversation[]>([]);
   const [previews, setPreviews] = useState<ConversationPreview[]>([]);
-  const [pictures, setPictures] = useState<ContactPicture[]>([]);
-  const [contactNext, setContactNext] = useState<string | null>(null);
+  const [pictures, setPictures] = useState<CharacterPicture[]>([]);
+  const [characterNext, setCharacterNext] = useState<string | null>(null);
   const [chatNext, setChatNext] = useState<string | null>(null);
   // Null until they were read, so that none installed is told apart from not known yet.
   const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
@@ -87,10 +87,10 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     const { signal } = left;
     ++listEpoch.current;
     setListsReady(false);
-    Promise.all([client.conversationContacts(listQuery, archived, null, signal), client.conversations(listQuery, null, signal)])
+    Promise.all([client.characters(listQuery, archived, null, signal), client.conversations(listQuery, null, signal)])
       .then(([people, conversations]) => {
         if (signal.aborted) return;
-        setContacts(people.items); setContactNext(people.next);
+        setCharacters(people.items); setCharacterNext(people.next);
         setChats(conversations.items); setChatNext(conversations.next);
         setPreviews(conversations.previews); setPictures(conversations.pictures);
         setListsReady(true); settle('lists');
@@ -120,7 +120,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   useEffect(() => {
     const owned = ++participantEpoch.current;
     setParticipants([]);
-    if (conversation) Promise.all(conversation.participants.map(personId => client.conversationContact(personId)))
+    if (conversation) Promise.all(conversation.participants.map(personId => client.character(personId)))
       .then(value => { if (participantEpoch.current === owned) { setParticipants(value); settle('people'); } })
       .catch(cause => { if (participantEpoch.current === owned) settle('people', failure(cause, text('conversation.peopleLost'))); });
     return () => { if (participantEpoch.current === owned) participantEpoch.current++; };
@@ -292,7 +292,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     void act({ origin: 'composer', run: async () => {
       if (!draftPersisted) { await persistDraft(); draftPersisted = true; }
       if (!prepared) {
-        // The scene director picks who answers; the chosen turn identity is then fixed for retries.
+        // Who speaks next is chosen first; the chosen turn identity is then fixed for retries.
         const speaker = typeof participant === 'string' ? participant : await participant();
         if (!speaker) throw new Error('Nobody in this conversation is present to answer.');
         prepared = client.prepareConversationTurn(owner, speaker, submittedText, submittedReply);
@@ -343,7 +343,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setVisible(previous => JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids);
   }, []);
   return {
-    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, startLanguage, lost, conversation, messages, older, draft, generation,
+    characters, participants, chats, previews, pictures, answered, characterNext, chatNext, languages, startLanguage, lost, conversation, messages, older, draft, generation,
     analysis, analysisError, pending, busy, error, origin, retry, needsProvider, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),
@@ -355,20 +355,20 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       const again = { languages: setLanguageAttempt, lists: setListAttempt, conversation: setOpenAttempt, people: setPeopleAttempt, history: setHistoryAttempt }[part];
       again(value => value + 1);
     },
-    async contactChanged(contact: Contact) {
-      if (!conversation?.participants.includes(contact.id)) {
+    async characterChanged(character: Character) {
+      if (!conversation?.participants.includes(character.id)) {
         setListAttempt(value => value + 1);
         return;
       }
       const owned = scope.current;
       const participantLoad = ++participantEpoch.current;
-      const people = await Promise.all(conversation.participants.map(personId => client.conversationContact(personId)));
+      const people = await Promise.all(conversation.participants.map(personId => client.character(personId)));
       const changed = new Map<string, ConversationMessage>();
       const first = messages[0]?.sequence;
       const last = messages.at(-1)?.sequence;
       let before: number | null = last === undefined ? null : last + 1;
       // Refresh only the retained bounded window, not the latest page: a
-      // contact edit must not discard the older history the learner is reading.
+      // character edit must not discard the older history the learner is reading.
       while (before !== null && first !== undefined && before > first) {
         const page = await client.conversationMessages(id, before, historyQuery);
         if (scope.current !== owned || participantEpoch.current !== participantLoad) return;
@@ -417,9 +417,9 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     async moreLists(people: boolean) {
       const query = listQuery;
       const owned = listEpoch.current;
-      if (people && contactNext) {
-        const page = await client.conversationContacts(query, archived, contactNext);
-        if (owned === listEpoch.current) { setContacts(page.items); setContactNext(page.next); }
+      if (people && characterNext) {
+        const page = await client.characters(query, archived, characterNext);
+        if (owned === listEpoch.current) { setCharacters(page.items); setCharacterNext(page.next); }
       } else if (!people && chatNext) {
         const page = await client.conversations(query, chatNext);
         if (owned === listEpoch.current) { setChats(page.items); setPreviews(page.previews); setPictures(page.pictures); setChatNext(page.next); }

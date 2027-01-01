@@ -9,7 +9,7 @@ import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
 const encounter = {
   id: 'encounter-1', workId: 'work-1', materialId: 'material-1', materialRevision: 1,
   packageId: 'package', packageVersion: '1', packageRevision: 'revision',
-  probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '勇気',
+  questionId: 'written', questionContractVersion: 1, direction: 'written', cue: '勇気',
   answer: null, source: null, requiredMedia: null, givenAway: [], correction: false,
   parts: [
     { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'courage/reading>sound', ability: null },

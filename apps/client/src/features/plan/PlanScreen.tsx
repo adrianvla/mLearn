@@ -3,7 +3,7 @@ import { OutcomeAttribution } from './OutcomeAttribution';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AssessmentAvailability, Description, PlanGoal, PluginSummary, ScopeCoverage, TargetPracticeItem } from '@mlearn/contracts';
+import type { AssessmentAvailability, Description, PlanGoal, PluginSummary, ScopeCoverage, ItemPracticeItem } from '@mlearn/contracts';
 import { text, type Said } from '@mlearn/texts';
 import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
@@ -132,9 +132,9 @@ export function PlanScreen() {
     const { session } = await client.review(client.prepareReviewStart({ kind: 'assessment', query, sections }));
     router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
   }, text('assessment.notStarted'));
-  async function practise(items: TargetPracticeItem[]) {
+  async function practise(items: ItemPracticeItem[]) {
     if (!client || !items.length) return;
-    const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items }));
+    const { session } = await client.review(client.prepareReviewStart({ kind: 'item_practice', items }));
     router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
   }
   const place = useActivityHeader({ active: 'plan', ...(packageId ? { packageId } : {}) });

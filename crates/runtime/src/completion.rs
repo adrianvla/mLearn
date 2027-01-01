@@ -16,7 +16,7 @@ impl Runtime {
         match work {
             GuestWork::Review(work) => {
                 let GuestOutput::Review(ready) = output else {
-                    return Err(Failure::Operation("Missing Review probe result".into()));
+                    return Err(Failure::Operation("Missing Review question result".into()));
                 };
                 Ok((self.complete_review(work, ready)?, None))
             }
@@ -183,7 +183,7 @@ impl Runtime {
                         }
                     }
                     (LanguageAction::SourcePractice(_), GuestOutput::SourcePractice(items)) => {
-                        self.validate_target_practice(
+                        self.validate_item_practice(
                             items,
                             &[mlearn_core::history::ScaffoldKind::Source],
                         )?;
@@ -192,8 +192,8 @@ impl Runtime {
                         }
                     }
                     (
-                        LanguageAction::AuthoredPreview(material),
-                        GuestOutput::AuthoredPreview(preview),
+                        LanguageAction::MaterialPreview(material),
+                        GuestOutput::MaterialPreview(preview),
                     ) => {
                         let current = self
                             .store
@@ -206,10 +206,10 @@ impl Runtime {
                             .ok_or_else(|| Failure::Operation("Material is unavailable".into()))?;
                         if current.revision != material.revision {
                             return Err(Failure::Operation(
-                                "Material changed during probe preview".into(),
+                                "Material changed during the preview of its questions".into(),
                             ));
                         }
-                        Response::AuthoredPracticePreview {
+                        Response::MaterialPracticePreview {
                             preview: preview.as_ref().clone(),
                         }
                     }

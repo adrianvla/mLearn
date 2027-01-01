@@ -13,7 +13,6 @@ mod collection_selection;
 mod conversation;
 mod conversation_generation;
 mod conversation_read;
-mod conversation_world;
 mod devices;
 mod document;
 mod document_read;
@@ -48,11 +47,12 @@ mod review_capture;
 mod review_choice;
 mod review_collection_practice;
 mod review_event;
+mod review_item_practice;
 mod review_read;
 mod review_receipts;
 mod review_state;
-mod review_target_practice;
 mod review_word_sync;
+mod room_scene;
 mod speech;
 mod storage_usage;
 mod view_preferences;
@@ -78,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 72;
+const SCHEMA: u32 = 74;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

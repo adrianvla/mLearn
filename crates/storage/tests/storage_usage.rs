@@ -57,17 +57,32 @@ fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
         usage.iter().map(|row| row.bytes).sum::<u64>(),
         live + 6_000_000_000 + 123 + 300
     );
-    let catalogs: u64 = db
-        .query_row(
-            "SELECT sum(pgsize) FROM dbstat JOIN sqlite_schema s USING(name)
-         WHERE s.tbl_name IN ('ability','listed_items','listed_abilities',
+    let bytes = |tables: &str| -> u64 {
+        let sql = format!(
+            "SELECT sum(pgsize) FROM dbstat JOIN sqlite_schema s USING(name) WHERE {tables}"
+        );
+        db.query_row(&sql, [], |row| row.get(0)).unwrap()
+    };
+    let catalogs = bytes(
+        "s.tbl_name IN ('ability','listed_items','listed_abilities',
          'collection_scopes','item_lists','collection_levels')",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
+    );
+    // What Anki gave is one thing. How it is brought in is a setting.
+    let learner = bytes(
+        "s.tbl_name IN ('event','about','state','last','alias','here','answered','copied','result',
+         'kept_meeting') OR (s.tbl_name LIKE 'anki%' AND s.tbl_name<>'anki_settings')",
+    );
+    let conversations = bytes(
+        "s.tbl_name<>'conversation_traces'
+         AND (s.tbl_name LIKE 'conversation%' OR s.tbl_name IN ('characters','room_scenes'))",
+    );
     let category = |key| usage.iter().find(|row| row.category == key).unwrap();
     assert_eq!(category(StorageCategory::Catalogs).bytes, catalogs);
+    assert_eq!(category(StorageCategory::Learner).bytes, learner);
+    assert_eq!(
+        category(StorageCategory::Conversations).bytes,
+        conversations
+    );
     assert!(!category(StorageCategory::Packages).over_budget);
     assert_eq!(
         category(StorageCategory::Learner).budget_bytes,

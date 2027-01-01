@@ -450,15 +450,15 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               if (!object(request.command) || request.command.kind !== 'start' || !object(request.command.start))
                 throw new Error('Source practice must use the shared native Start command');
               const start = request.command.start;
-              if (!object(start.mode) || start.mode.kind !== 'target_practice' || !Array.isArray(start.mode.items)
+              if (!object(start.mode) || start.mode.kind !== 'item_practice' || !Array.isArray(start.mode.items)
                 || !object(start.mode.items[0])) throw new Error('Missing finite source practice membership');
               if (practiceReceipt !== null && practiceReceipt !== start.commandId) throw new Error('Practice retry changed command identity');
               practiceReceipt = start.commandId;
               practiceSession ??= { id: start.sessionId, revision: 1, mode: start.mode, state: 'active', completed: 0,
                 total: 1, canUndo: false, message: null, encounter: {
                   id: 'practice-encounter', workId: 'practice-work', itemId: start.mode.items[0].itemId,
-                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
-                  probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
+                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), questionId: 'written',
+                  questionContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, givenAway: [], correction: false,
                   parts: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
                     link: `${start.mode.items[0].itemId}/meaning>sense`, ability: 'package:meaning' }],
@@ -740,7 +740,7 @@ test('source practice retries one frozen request and opens its actually admitted
   const starts = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'review'));
   expect(starts).toHaveLength(2);
   expect(starts[1]).toEqual(starts[0]);
-  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', scaffolds: ['source'], items: [{
+  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'item_practice', scaffolds: ['source'], items: [{
     itemId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
       ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
   }] } } } });

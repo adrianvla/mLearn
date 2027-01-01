@@ -460,7 +460,7 @@ pub enum Request {
         #[serde(rename = "sessionId")]
         session_id: crate::ReviewSessionId,
     },
-    PreviewAuthoredPractice {
+    PreviewMaterialPractice {
         #[serde(rename = "materialId")]
         material_id: crate::MaterialId,
         #[serde(rename = "materialRevision")]

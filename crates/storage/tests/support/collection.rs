@@ -119,7 +119,7 @@ pub fn start_command(selection: &CollectionSelection, abilities: &[String]) -> R
 }
 
 // Each ability becomes one actual task; no Material, due queue or SQL mock.
-pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
+pub fn admissions(item: &ItemPracticeItem) -> Vec<ReviewAdmission> {
     item.abilities
         .iter()
         .map(|ability| {
@@ -135,7 +135,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_revision: item.package_revision.clone(),
                 item: Some(item.item_id.clone()),
                 source: None,
-                probe: ReviewProbe {
+                question: ReviewQuestion {
                     id: ability.clone(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,

@@ -20,7 +20,7 @@ import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvi
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { usePageRail } from '../../bootstrap/ViewPreferences';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
-import { around, lookUpScene, passageHelp, passageScene, reads, regionScene, useMeetings } from '../meeting';
+import { around, lookUpMetText, passageHelp, passageMetText, reads, regionMetText, useMeetings } from '../meeting';
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
@@ -246,18 +246,18 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         if (!focused || !window) { meetings.show([]); return; }
         const { source } = window;
         meetings.show(imageMode ? imageReader.pages.flatMap(({ descriptor, page, batch }) => page && batch?.packageId === source.packageId
-            ? batch.regions.map(region => regionScene(source, batch.packageId, descriptor.resourceId, page.ocrRevision, region.regionId,
+            ? batch.regions.map(region => regionMetText(source, batch.packageId, descriptor.resourceId, page.ocrRevision, region.regionId,
                 region.tokens, imageReader.settings?.showAnnotations ?? false)) : [])
             : reader.inView.flatMap(passage => {
                 const same = (block: { resource: string; blockId: string }) => block.resource === passage.resource && block.blockId === passage.blockId;
                 const tokens = reader.batch?.blocks.filter(same).flatMap(block => block.tokens) ?? [];
                 const authored = window.blocks.find(block => block.resource === passage.resource && block.id === passage.blockId)?.readings ?? [];
-                return tokens.length ? [passageScene(source, source.packageId, writing, passage, tokens, authored, annotations)] : [];
+                return tokens.length ? [passageMetText(source, source.packageId, writing, passage, tokens, authored, annotations)] : [];
             }));
     }, [meetings, focused, imageMode, reader.window, reader.batch, reader.inView, imageReader.pages, imageReader.settings, annotations, writing]);
     function inspect(value: InspectedWord) {
         if (!source) return;
-        const openedAt = meetings.opened(lookUpScene('reader', source.packageId, writing, value));
+        const openedAt = meetings.opened(lookUpMetText('reader', source.packageId, writing, value));
         // The Inspector stays over the page, beside the page rail and any open side panel.
         // Only the wide layout docks the rail and panel; narrow layouts overlay them.
         const left = wide && showRail ? 160 : 0;

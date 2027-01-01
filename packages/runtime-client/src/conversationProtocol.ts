@@ -1,4 +1,4 @@
-import type { Contact, Conversation, ConversationDraft, ConversationWorld, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationDraft, RoomScene, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
 import { isSourceAnchor } from './sourceProtocol';
 import { isAnalyzedToken } from './watchProtocol';
 
@@ -18,7 +18,7 @@ const reference = (v: unknown) => object(v) && id(v.id) && uint(v.revision) && v
 const unique = (items: unknown[], key: string) =>
   new Set(items.map(item => object(item) ? item[key] : item)).size === items.length;
 
-export function isContact(v: unknown): v is Contact {
+export function isCharacter(v: unknown): v is Character {
   return object(v) && id(v.id) && uint(v.revision) && text(v.name, 256) && v.name.trim().length > 0
     && text(v.description) && typeof v.archived === 'boolean' && text(v.voice, 256)
     && nullable(v.picture, id);
@@ -33,7 +33,7 @@ export function isConversation(v: unknown): v is Conversation {
     && v.absent.every(person => (v.participants as unknown[]).includes(person))
     && (v.kind === 'room' || v.absent.length === 0);
 }
-export function isConversationWorld(v: unknown): v is ConversationWorld {
+export function isRoomScene(v: unknown): v is RoomScene {
   return object(v) && id(v.conversationId) && uint(v.revision) && text(v.scenario, 2048) && uint(v.progress)
     && list(v.canon, 16, entry => object(entry) && uint(entry.position) && text(entry.text, 600)
       && entry.text.trim().length > 0);
@@ -70,8 +70,8 @@ function page(v: unknown, guard: (v: unknown) => boolean, limit: number, numeric
 export function isConversationResult(v: unknown): v is ConversationResult {
   if (!object(v) || encodedBytes(v) > 500000) return false;
   switch (v.kind) {
-    case 'contacts': return page(v.page, isContact, 30);
-    case 'contact': return isContact(v.contact);
+    case 'characters': return page(v.page, isCharacter, 30);
+    case 'character': return isCharacter(v.character);
     case 'conversations': {
       const p = v.page;
       if (!page(p, isConversation, 30) || !object(p) || !Array.isArray(p.items)
@@ -79,8 +79,8 @@ export function isConversationResult(v: unknown): v is ConversationResult {
           && text(row.text, 640) && time(row.createdAtMs)
           && member(row.status, ['pending', 'partial', 'complete', 'failed', 'cancelled', 'interrupted', 'invalidated', 'deleted']))
         || !unique(p.previews, 'conversationId')
-        || !list(p.pictures, 240, row => object(row) && id(row.contactId) && id(row.picture))
-        || !unique(p.pictures, 'contactId')) return false;
+        || !list(p.pictures, 240, row => object(row) && id(row.characterId) && id(row.picture))
+        || !unique(p.pictures, 'characterId')) return false;
       const items = p.items;
       return p.previews.every(row => object(row) && items.some(item => isConversation(item) && item.id === row.conversationId));
     }
@@ -88,10 +88,10 @@ export function isConversationResult(v: unknown): v is ConversationResult {
     case 'messages': return page(v.page, isConversationMessage, 40, true);
     case 'message': return isConversationMessage(v.message);
     case 'draft': return isConversationDraft(v.draft);
-    case 'prepared': return isConversation(v.conversation) && list(v.participants, 8, isContact)
+    case 'prepared': return isConversation(v.conversation) && list(v.participants, 8, isCharacter)
       && unique(v.participants, 'id') && list(v.messages, 40, isConversationMessage)
-      && unique(v.messages, 'id') && typeof v.truncated === 'boolean' && nullable(v.speaker, id);
-    case 'world': return isConversationWorld(v.world);
+      && unique(v.messages, 'id') && typeof v.truncated === 'boolean' && nullable(v.nextSpeaker, id);
+    case 'scene': return isRoomScene(v.scene);
     case 'generation': return isConversationGeneration(v.generation);
     case 'trace': {
       const p = v.page;

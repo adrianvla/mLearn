@@ -10,7 +10,7 @@ use std::borrow::Cow;
 // of the authored Material, including after removal of the final card reference.
 const MEDIA_REFERENCED: &str = "EXISTS(SELECT 1 FROM material_assets r WHERE r.media_id=a.id)
     OR EXISTS(SELECT 1 FROM review_work w WHERE w.media_id=a.id)
-    OR EXISTS(SELECT 1 FROM conversation_contacts c WHERE c.picture=a.id)";
+    OR EXISTS(SELECT 1 FROM characters c WHERE c.picture=a.id)";
 
 /// How many media files one Material holds.
 pub(crate) const ATTACHMENTS: usize = 8;

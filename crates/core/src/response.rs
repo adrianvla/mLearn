@@ -240,10 +240,10 @@ pub enum Response {
         items: Vec<DictionaryResult>,
     },
     SourcePractice {
-        items: Vec<crate::TargetPracticeItem>,
+        items: Vec<crate::ItemPracticeItem>,
     },
     WordSync {
-        items: Vec<crate::TargetPracticeItem>,
+        items: Vec<crate::ItemPracticeItem>,
     },
     Managed {
         accounts: Vec<crate::ManagedAccount>,
@@ -287,8 +287,8 @@ pub enum Response {
     AssessmentResult {
         result: crate::AssessmentResult,
     },
-    AuthoredPracticePreview {
-        preview: crate::AuthoredPracticePreview,
+    MaterialPracticePreview {
+        preview: crate::MaterialPracticePreview,
     },
     Evidence {
         page: crate::EvidencePage,

@@ -195,7 +195,7 @@ impl ProfileStore {
                 .is_some_and(|cursor| Some(cursor) == after)
         {
             return Err(StorageError::Invalid(
-                "Invalid catalog page continuity".into(),
+                "The pages of this item list do not follow each other".into(),
             ));
         }
         if let Some(cursor) = &page.next {

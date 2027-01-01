@@ -1,6 +1,6 @@
 //! Fixed package assessments: a deterministic held-out-first draw, closed-book
 //! admission through the shared learning session and its recorded pauses.
-use crate::{events::listed_tested_sql, plan, review_target_practice, ProfileStore, StorageError};
+use crate::{events::listed_tested_sql, plan, review_item_practice, ProfileStore, StorageError};
 use mlearn_core::*;
 use rusqlite::{params, params_from_iter, types::Value, Connection};
 use std::collections::BTreeSet;
@@ -94,7 +94,7 @@ const FORM: &str = "json_extract(t.document,'$.summary.title')";
 fn choices(
     db: &Connection,
     pool: &Pool,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     options: u32,
     seed: u32,
 ) -> Result<Vec<ChoiceRequest>, StorageError> {
@@ -180,7 +180,7 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
                 row.get::<_, String>(0)
             })?
             .map(|item_id| {
-                Ok(TargetPracticeItem {
+                Ok(ItemPracticeItem {
                     package_id: query.package_id.clone(),
                     package_revision: revision.clone(),
                     item_id: item_id?,
@@ -270,7 +270,7 @@ pub(crate) fn admit(
         return Err(changed());
     }
     let items = ReviewMode::assessment_items(sections);
-    let count = review_target_practice::admit(db, &items, &[], admissions)?;
+    let count = review_item_practice::admit(db, &items, &[], admissions)?;
     if count as usize != items.len() {
         return Err(StorageError::Invalid(
             "An assessment needs exactly one task per item".into(),
@@ -348,7 +348,7 @@ impl ProfileStore {
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         held(&tx, query, sections)?;
-        review_target_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
+        review_item_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
         tx.commit()?;
         Ok(())
     }

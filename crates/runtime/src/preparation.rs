@@ -12,7 +12,7 @@ fn dictionary_batch(words: Vec<Candidate>) -> Result<Vec<Met>, Failure> {
     let distinct: BTreeSet<_> = words.iter().map(|word| &word.item).collect();
     if words.is_empty() || words.len() > 6 || distinct.len() != words.len() {
         return Err(Failure::Operation(
-            "Dictionary batch requires one to six distinct targets".into(),
+            "Dictionary batch requires one to six distinct items".into(),
         ));
     }
     let words = words.into_iter();
@@ -215,7 +215,7 @@ impl Runtime {
                 package_id,
                 outcome_id,
             } => self.learning_decision(&package_id, outcome_id.as_deref()),
-            Request::PreviewAuthoredPractice {
+            Request::PreviewMaterialPractice {
                 material_id,
                 material_revision,
             } => {
@@ -238,12 +238,12 @@ impl Runtime {
                     package.manifest.capabilities.iter().any(|id| id == "ask")
                 }) {
                     return Err(Failure::Operation(
-                        "Package does not support authored recall probes".into(),
+                        "Package does not support questions of your own".into(),
                     ));
                 }
                 self.language_work(
                     &package_id,
-                    LanguageAction::AuthoredPreview(Box::new(material)),
+                    LanguageAction::MaterialPreview(Box::new(material)),
                     cancellation,
                 )
             }
@@ -437,7 +437,7 @@ impl Runtime {
                 package_revision,
                 words,
             } => {
-                let targets = dictionary_batch(words)?;
+                let met = dictionary_batch(words)?;
                 let source = self.source_record(&source_id)?;
                 let package = self
                     .installed
@@ -456,7 +456,7 @@ impl Runtime {
                     &package_id,
                     LanguageAction::Summaries {
                         source: Some(source),
-                        targets,
+                        met,
                     },
                     cancellation,
                 )
@@ -466,7 +466,7 @@ impl Runtime {
                 package_revision,
                 words,
             } => {
-                let targets = dictionary_batch(words)?;
+                let met = dictionary_batch(words)?;
                 let package = self
                     .installed
                     .get(&package_id)
@@ -478,7 +478,7 @@ impl Runtime {
                     &package_id,
                     LanguageAction::Summaries {
                         source: None,
-                        targets,
+                        met,
                     },
                     cancellation,
                 )

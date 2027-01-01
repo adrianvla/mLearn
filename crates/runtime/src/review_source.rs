@@ -1,4 +1,4 @@
-//! Practice source alignment is shared by saved Materials and canonical targets.
+//! Practice source alignment is shared by saved Materials and items.
 use super::*;
 use mlearn_core::{SourceAnchor, SourceLocator};
 
@@ -42,13 +42,13 @@ fn selection(anchor: &SourceAnchor) -> Result<(u32, u32, &str), Failure> {
 }
 
 impl LanguageWork {
-    pub(super) fn validate_practice_target(
+    pub(super) fn validate_practice_source(
         &self,
         material: &Material,
         anchor: &SourceAnchor,
     ) -> Result<(), Failure> {
         match &material.content.item_id {
-            Some(target) => self.validate_canonical_practice_source(target, anchor),
+            Some(item) => self.validate_canonical_practice_source(item, anchor),
             None => {
                 if selection(anchor)?.2 != material.content.phrase {
                     return Err(Failure::Protocol(
@@ -64,7 +64,7 @@ impl LanguageWork {
 
     pub(super) fn validate_canonical_practice_source(
         &self,
-        target: &str,
+        item: &str,
         anchor: &SourceAnchor,
     ) -> Result<(), Failure> {
         let (start, end, selected) = selection(anchor)?;
@@ -73,11 +73,11 @@ impl LanguageWork {
             token.start == start
                 && token.end == end
                 && token.text == selected
-                && token.candidates.iter().any(|word| word.item.as_str() == target)
+                && token.candidates.iter().any(|word| word.item.as_str() == item)
         }) {
             return Err(Failure::Protocol(
                 "invalid_review",
-                "Word Practice source selection does not match the canonical target".into(),
+                "Word Practice source selection does not match the canonical item".into(),
             ));
         }
         Ok(())

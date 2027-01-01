@@ -130,7 +130,7 @@ for (const [device, use, widths] of [
       const film = path.join(directory, 'film.webm');
       await createVideo(film);
       await client.openSource(film, packageId);
-      const person = await client.saveConversationContact(client.prepareConversationContact(
+      const person = await client.saveCharacter(client.prepareCharacter(
         { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
       // The newer one counts, wherever its id stands.
       for (const [id, title] of [['a-first', 'The harvest'], ['b-second', 'The weather']] as const) {

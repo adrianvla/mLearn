@@ -140,7 +140,7 @@ fn start_command(selection: &CollectionSelection, abilities: &[String]) -> Revie
 }
 
 // Each ability becomes one actual task; no Material, due queue or SQL mock.
-fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
+fn admissions(item: &ItemPracticeItem) -> Vec<ReviewAdmission> {
     item.abilities
         .iter()
         .map(|ability| {
@@ -156,7 +156,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_revision: item.package_revision.clone(),
                 item: Some(item.item_id.clone()),
                 source: None,
-                probe: ReviewProbe {
+                question: ReviewQuestion {
                     id: ability.clone(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,
@@ -402,7 +402,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
         .unwrap()
         .session;
     assert_eq!(
-        reading.encounter.as_ref().unwrap().probe_id,
+        reading.encounter.as_ref().unwrap().question_id,
         ability("reading")
     );
     assert_eq!(
@@ -418,7 +418,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
 
     // Then the last target's queued tasks own their content, even after release.
     assert_eq!(
-        last.encounter.as_ref().unwrap().probe_id,
+        last.encounter.as_ref().unwrap().question_id,
         ability("meaning")
     );
     assert!(store.review_collection_pending(&last.id).unwrap());
@@ -434,7 +434,7 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
         .unwrap()
         .session;
     assert_eq!(
-        reading.encounter.as_ref().unwrap().probe_id,
+        reading.encounter.as_ref().unwrap().question_id,
         ability("reading")
     );
     let done = finish(&mut store, &reading, "last-reading");
@@ -480,13 +480,13 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
         item_id: "unselected".into(),
     };
     let mut wrong_key = valid.clone();
-    wrong_key[0].probe.parts[0].ability = None;
+    wrong_key[0].question.parts[0].ability = None;
     let mut missing_task = valid.clone();
     missing_task[0].task = None;
     let mut duplicate = valid.clone();
     duplicate[1].work_id = duplicate[0].work_id.clone();
     let mut unsupported = valid.clone();
-    unsupported[0].probe.parts[0].ability = Some(ability("unsupported"));
+    unsupported[0].question.parts[0].ability = Some(ability("unsupported"));
     let mut malformed = valid.clone();
     malformed[0].package_version.clear();
 
@@ -913,7 +913,7 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         ability: ability(name),
         limit,
     };
-    let ids = |items: Vec<TargetPracticeItem>| -> Vec<String> {
+    let ids = |items: Vec<ItemPracticeItem>| -> Vec<String> {
         items.into_iter().map(|item| item.item_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.

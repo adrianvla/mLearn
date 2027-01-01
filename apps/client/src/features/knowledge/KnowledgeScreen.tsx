@@ -13,7 +13,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { follow, RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
-import { around, lookUpScene, reads, useMeetings } from '../meeting';
+import { around, lookUpMetText, reads, useMeetings } from '../meeting';
 import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, openingLanguage, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
@@ -398,7 +398,7 @@ export function KnowledgeScreen() {
                   const word = { sourceForm: entry.summary.title, words: [{ item: entry.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
                     ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && !!entry.summary.summary }) };
                   setInspection({
-                  ...word, context: '', openedAt: meetings.opened(lookUpScene('knowledge', packageId, writing, word)),
+                  ...word, context: '', openedAt: meetings.opened(lookUpMetText('knowledge', packageId, writing, word)),
                   anchor: { ...anchor, restoreFocus: () => {
                     if (!inspectionChanged.current) { anchor.restoreFocus(); return; }
                     if (Platform.OS === 'web') heading.current?.focus();

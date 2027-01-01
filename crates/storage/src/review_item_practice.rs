@@ -12,7 +12,7 @@ pub(crate) const fn can_be_opened(scaffold: &ScaffoldKind) -> bool {
 
 pub(crate) fn validate(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
 ) -> Result<(), StorageError> {
     if scaffolds.len() > 2
@@ -74,14 +74,14 @@ pub(crate) fn validate(
 
 pub(crate) fn admit(
     db: &Connection,
-    items: &[TargetPracticeItem],
+    items: &[ItemPracticeItem],
     scaffolds: &[ScaffoldKind],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
     validate(db, items, scaffolds)?;
     if admissions.is_empty() || admissions.len() > items.len() * 8 {
         return Err(StorageError::Invalid(
-            "Canonical Practice probe bound exceeded".into(),
+            "Canonical Practice question bound exceeded".into(),
         ));
     }
     let expected: BTreeSet<_> = items
@@ -114,7 +114,7 @@ pub(crate) fn admit(
                 "Canonical Practice admission changed its origin".into(),
             ));
         }
-        for row in &admission.probe.parts {
+        for row in &admission.question.parts {
             let ability = row.ability.as_deref().ok_or_else(|| {
                 StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;
@@ -137,9 +137,9 @@ pub(crate) fn admit(
 }
 
 impl ProfileStore {
-    pub fn review_practice_targets(
+    pub fn review_practice_items(
         &self,
-        items: &[TargetPracticeItem],
+        items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],
     ) -> Result<(), StorageError> {
         validate(&self.connection, items, scaffolds)

@@ -62,7 +62,7 @@ test('no line of an analyzed message or its explained sentence begins with a clo
   const client = createRuntimeBrowserClient(nativeCore);
   const { revision } = await client.conversationProvider();
   await client.saveConversationProvider(client.prepareConversationProvider(revision, `${nativeCore.url}/v1`, 'fixture-local'));
-  const person = await client.saveConversationContact(client.prepareConversationContact(
+  const person = await client.saveCharacter(client.prepareCharacter(
     { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
   const chat = await client.createConversation(client.prepareConversation(
     { kind: 'direct', title: 'Partner', purpose: '', packageId: japanese, participants: [person.id] }));

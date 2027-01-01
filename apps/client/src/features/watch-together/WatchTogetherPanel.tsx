@@ -25,7 +25,7 @@ function SessionState({ together, sourceId, onGoTo, onOpenCopy }: {
     {session?.connection === 'lost' ? <Row>
       <Text variant="caption" accessibilityRole="alert">{text('together.lost')}</Text>
       <Button label={text('together.rejoin')} size="compact" variant="secondary" disabled={pending !== null}
-        onPress={() => void together.join(session.roomCode)} />
+        onPress={() => void together.join(session.inviteCode)} />
     </Row> : null}
     {session && session.localSourceId === null ? <Row>
       <Text variant="caption" testID="watch-together-unavailable">
@@ -33,7 +33,7 @@ function SessionState({ together, sourceId, onGoTo, onOpenCopy }: {
       {onOpenCopy ? <Button label={text('together.openCopy')} size="compact" variant="secondary" onPress={onOpenCopy} /> : null}
     </Row> : null}
     {session?.localSourceId && session.localSourceId !== sourceId ? <Row>
-      {sourceId ? <Text variant="caption">{text('together.roomWatches', { title: session.source.title })}</Text> : null}
+      {sourceId ? <Text variant="caption">{text('together.othersWatch', { title: session.source.title })}</Text> : null}
       <Button label={text('together.watchTitle', { title: session.source.title })} size="compact" variant="secondary"
         onPress={() => onGoTo(session.localSourceId ?? '')} />
     </Row> : null}
@@ -58,10 +58,10 @@ export function WatchTogetherPanel({ together, sourceId, copyText, onHide, onGoT
   </View> : null;
   return <MediaOverlay variant="synchronization" testID="watch-together" closeLabel={text('together.hide')}
     focusTarget={focusTarget} onClose={onHide} controls={<>
-      <Text variant="mediaTitle" muted>{text('together.room')}</Text>
-      <Text variant="mediaTitle" selectable testID="watch-together-code">{session.roomCode}</Text>
+      <Text variant="mediaTitle" muted>{text('together.code')}</Text>
+      <Text variant="mediaTitle" selectable testID="watch-together-code">{session.inviteCode}</Text>
       <Button label={copied ? text('together.copied') : text('together.copyCode')} size="compact" variant="secondary" tone="info"
-        onPress={() => void copyText(session.roomCode).then(() => setCopied(true), () => setCopied(false))} />
+        onPress={() => void copyText(session.inviteCode).then(() => setCopied(true), () => setCopied(false))} />
       <Text variant="mediaTitle" testID="watch-together-people">{people(session.participants)}</Text>
       <Button label={text('together.leave')} size="compact" variant="secondary" tone="negative" disabled={together.pending !== null}
         onPress={() => void together.leave()} />
@@ -81,7 +81,7 @@ export function JoinWatchTogether({ together, onGoTo }: {
   return <View style={styles.join}>
     <Text variant="heading" accessibilityRole="header">{text('together.title')}</Text>
     {session ? <Row>
-      <Text>{text('together.roomLine', { code: session.roomCode, people: people(session.participants) })}</Text>
+      <Text>{text('together.partyLine', { code: session.inviteCode, people: people(session.participants) })}</Text>
       <Button label={text('together.leave')} variant="secondary" tone="negative" disabled={together.pending !== null} onPress={() => void together.leave()} />
     </Row> : <Row>
       <View style={styles.code}><TextField label={text('together.code')} value={code} onChangeText={setCode} maxLength={20}

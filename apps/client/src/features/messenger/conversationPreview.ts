@@ -1,5 +1,5 @@
 import { languageOption, type LanguageOption } from '../linguistic';
-import type { Contact, Conversation, ConversationContentStatus, ConversationPreview, PluginSummary } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationContentStatus, ConversationPreview, PluginSummary } from '@mlearn/contracts';
 import { text, type Phrase, type Said } from '@mlearn/texts';
 
 // A reply that did not complete names what happened in plain words, never the stored status.
@@ -23,7 +23,7 @@ export function conversationPreviewText({ status, text: reply }: ConversationPre
 }
 
 /** The name of someone in a conversation, never their id. A direct conversation carries the name of its one person. */
-export function personName(id: string, known: readonly Pick<Contact, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): Said {
+export function personName(id: string, known: readonly Pick<Character, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): Said {
   return known.find(person => person.id === id)?.name ?? (chat?.kind === 'direct' ? chat.title : text('contact.one'));
 }
 

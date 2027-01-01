@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
-import { chooseMoreAction, closeInspector, openSavedCard } from '../inspector-knowledge';
+import { chooseMoreAction, closeInspector, openSaved } from '../inspector-knowledge';
 
 // PLAN M03 Review: capture a word/context and segment, edit it, repeat the capture without
 // accidental duplication, inspect the saved source and reopen it. Fail one bulk item and retry
@@ -62,7 +62,7 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
 
     // Edit the captured word, then return to the exact source occurrence.
     await subtitles.getByRole('button', { name: /^children: / }).click();
-    await openSavedCard(inspector);
+    await openSaved(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByTestId('material-notes').fill('Plural of child.');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();

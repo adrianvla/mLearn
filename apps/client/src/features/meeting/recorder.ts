@@ -1,12 +1,12 @@
 import type { Act, AnalyzedToken, Environment, MeetingReport, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
 
 /** A word in view, with the help that is drawn around it. */
-export interface SceneWord {
+export interface MetWord {
     readonly token: AnalyzedToken;
     readonly scaffolds: readonly ScaffoldKind[];
 }
 /** A text in view: a subtitle, a passage of a page or a message. */
-export interface Scene {
+export interface MetText {
     readonly packageId: string;
     readonly environment: Environment;
     readonly source: Source;
@@ -16,18 +16,18 @@ export interface Scene {
     readonly look?: string | null;
     /** The stretch of the film it belongs to, in milliseconds. */
     readonly played: [number, number] | null;
-    readonly words: readonly SceneWord[];
+    readonly words: readonly MetWord[];
 }
 /** A word that was opened, in its text. */
-export type LookUp = Omit<Scene, 'words'> & { readonly word: SceneWord };
+export type LookUp = Omit<MetText, 'words'> & { readonly word: MetWord };
 /** Where a word was opened, and the help that has stood around it there until now. */
 export type OpenedAt = Pick<Tap, 'environment' | 'thing'>;
 export type PreparedMeeting = Omit<MeetingReport, 'commandId' | 'minutesEast'>;
 
 interface Open {
-    scene: Scene;
+    text: MetText;
     readonly began: number;
-    readonly words: Map<number, SceneWord>;
+    readonly words: Map<number, MetWord>;
     readonly opened: { ms: number; start: number }[];
     readonly replays: Act[];
     /** The names its parts were sent under. */
@@ -43,16 +43,16 @@ const STEP_MS = 1000;
 /** As many words as one meeting takes. */
 const WORDS = 1024;
 
-const keyOf = ({ packageId, source }: Pick<Scene, 'packageId' | 'source'>) => JSON.stringify([packageId, source.id, source.revision]);
+const keyOf = ({ packageId, source }: Pick<MetText, 'packageId' | 'source'>) => JSON.stringify([packageId, source.id, source.revision]);
 
-const begin = (scene: Scene, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
-    ({ scene, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
+const begin = (text: MetText, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
+    ({ text, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
 
-const thingOf = ({ token, scaffolds }: SceneWord): MetThing =>
+const thingOf = ({ token, scaffolds }: MetWord): MetThing =>
     ({ place: [token.start, token.end], candidates: token.candidates, scaffolds: [...scaffolds] });
 
 /** What helped once has helped. */
-const helped = (word: SceneWord, before: SceneWord | undefined): SceneWord =>
+const helped = (word: MetWord, before: MetWord | undefined): MetWord =>
     ({ token: word.token, scaffolds: [...new Set([...before?.scaffolds ?? [], ...word.scaffolds])] });
 
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
@@ -64,7 +64,7 @@ type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolea
  */
 export class MeetingRecorder {
     private readonly open = new Map<string, Open>();
-    private last: readonly Scene[] = [];
+    private last: readonly MetText[] = [];
     private paused = false;
     private owedReplay: [number, number] | null = null;
     private waits = false;
@@ -73,24 +73,24 @@ export class MeetingRecorder {
         private readonly later: (run: () => void, ms: number) => void) {}
 
     /** Everything that is in view now. What is missing has left. */
-    show(scenes: readonly Scene[]) {
-        this.last = scenes;
+    show(texts: readonly MetText[]) {
+        this.last = texts;
         if (this.paused) return;
-        const present = new Map(scenes.map(scene => [keyOf(scene), scene]));
+        const present = new Map(texts.map(text => [keyOf(text), text]));
         for (const [key, open] of this.open) {
             if (present.has(key)) continue;
             this.open.delete(key);
             this.tell(open, true);
         }
-        for (const [key, scene] of present) {
+        for (const [key, text] of present) {
             let open = this.open.get(key);
-            const redrawn = !!open && open.scene.look !== scene.look;
+            const redrawn = !!open && open.text.look !== text.look;
             // What was drawn again before it could be met is met from now on.
-            if (!open || redrawn && !this.isMet(open)) this.open.set(key, open = begin(scene, this.now()));
+            if (!open || redrawn && !this.isMet(open)) this.open.set(key, open = begin(text, this.now()));
             else if (redrawn) open.redrawn = true;
             // The system can say a moment after the text is there that it has the letter shapes for it.
-            if (redrawn || scene.writing !== open.scene.writing) { open.scene = scene; open.changed = true; }
-            for (const word of scene.words) {
+            if (redrawn || text.writing !== open.text.writing) { open.text = text; open.changed = true; }
+            for (const word of text.words) {
                 const before = open.words.get(word.token.start);
                 const now = helped(word, before);
                 open.changed ||= !before || now.scaffolds.length !== before.scaffolds.length
@@ -109,9 +109,9 @@ export class MeetingRecorder {
     /** A word was looked up, in a text that is in view or somewhere else. Every panel about a word begins here,
      * also one that comes back with its text. */
     opened(look: LookUp): () => OpenedAt {
-        const { word, ...scene } = look;
+        const { word, ...text } = look;
         const start = word.token.start;
-        const open = this.open.get(keyOf(scene));
+        const open = this.open.get(keyOf(text));
         if (open) {
             const before = open.words.get(start);
             open.words.set(start, helped(before ? { ...word, token: before.token } : word, before));
@@ -119,7 +119,7 @@ export class MeetingRecorder {
             open.changed = true;
             this.keep();
         } else {
-            this.tell(begin({ ...scene, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
+            this.tell(begin({ ...text, words: [word] }, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
         return () => ({ environment: look.environment, thing: thingOf(helped(word, open?.words.get(start))) });
     }
@@ -141,9 +141,9 @@ export class MeetingRecorder {
     }
 
     pause() {
-        const scenes = this.last;
+        const texts = this.last;
         this.show([]);
-        this.last = scenes;
+        this.last = texts;
         this.paused = true;
     }
 
@@ -169,7 +169,7 @@ export class MeetingRecorder {
     /** `false`: it is not in view long enough yet to be met. */
     private tell(open: Open, over: boolean): boolean {
         if (!this.isMet(open)) return false;
-        const { scene, began, words, opened, replays, commands, redrawn } = open;
+        const { text, began, words, opened, replays, commands, redrawn } = open;
         const shownMs = this.now() - began;
         const met = [...words.values()].filter(({ token }) => token.candidates.length).sort((a, b) => a.token.start - b.token.start);
         for (let from = 0; from < met.length; from += WORDS) {
@@ -179,8 +179,8 @@ export class MeetingRecorder {
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
             const at = from / WORDS;
-            commands[at] = this.send({ packageId: scene.packageId, environment: scene.environment, source: scene.source,
-                ...(scene.writing && !redrawn ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
+            commands[at] = this.send({ packageId: text.packageId, environment: text.environment, source: text.source,
+                ...(text.writing && !redrawn ? { writing: text.writing } : {}), began, shownMs, played: text.played,
                 things: part.map(thingOf),
                 acts: [...looked, ...replays].slice(0, WORDS) }, commands[at], over);
         }

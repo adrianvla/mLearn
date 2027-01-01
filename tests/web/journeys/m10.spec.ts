@@ -4,7 +4,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
 import { test, expect, anHourLater, installPackage } from './fixture';
-import { openKnowledge, closeInspector, openSavedCard } from '../inspector-knowledge';
+import { openKnowledge, closeInspector, openSaved } from '../inspector-knowledge';
 import { colouringAbility } from '../words';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
@@ -153,7 +153,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   // From the source, the word opens its saved Material with the change.
-  await openSavedCard(inspector);
+  await openSaved(inspector);
   await expect(page.getByRole('textbox', { name: 'Meaning', exact: true })).toHaveValue(meaning);
   await anHourLater(nativeCore);
   await page.goto('/');

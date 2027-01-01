@@ -19,7 +19,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         package_version: "1".into(),
         package_revision: "revision".into(),
         item: Some("stable".into()),
-        probe: ReviewProbe {
+        question: ReviewQuestion {
             id: "recall".into(),
             contract_version: 1,
             direction: ReviewDirection::Written,
@@ -49,9 +49,9 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             limitations: "Retrospective recall only".into(),
         }),
     };
-    let mode = ReviewMode::TargetPractice {
+    let mode = ReviewMode::ItemPractice {
         scaffolds: Some(vec![ScaffoldKind::Inspector]),
-        items: vec![TargetPracticeItem {
+        items: vec![ItemPracticeItem {
             package_id: "package".into(),
             package_revision: "revision".into(),
             item_id: "stable".into(),
@@ -60,13 +60,13 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         }],
     };
     let mut omitted = value.clone();
-    omitted.probe.parts.pop();
+    omitted.question.parts.pop();
     let mut broadened = value.clone();
-    broadened.probe.parts[1].ability = Some("writing".into());
+    broadened.question.parts[1].ability = Some("writing".into());
     let mut duplicated = value.clone();
-    let mut duplicate = value.probe.parts[0].clone();
+    let mut duplicate = value.question.parts[0].clone();
     duplicate.id = "another-row".into();
-    duplicated.probe.parts.push(duplicate);
+    duplicated.question.parts.push(duplicate);
     let mut stale = value.clone();
     stale.package_revision = "other-revision".into();
     let mut foreign = value.clone();
@@ -76,9 +76,9 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let mut missing_task = value.clone();
     missing_task.task = None;
     let mut first = value.clone();
-    first.probe.parts.truncate(1);
+    first.question.parts.truncate(1);
     let mut second = value.clone();
-    second.probe.parts.remove(0);
+    second.question.parts.remove(0);
     let plans = [
         vec![omitted],
         vec![broadened],

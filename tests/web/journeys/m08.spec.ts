@@ -34,7 +34,7 @@ async function openWatchWord(page: Page, native: NativeCore, directory: string) 
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
 
 
-  // PLAN M08 Review: pronounce an Inspector item, run an audio probe and make an interruptible
+  // PLAN M08 Review: pronounce an Inspector item, run an audio question and make an interruptible
   // conversation call; verify generated versus delivered transcript and permission/error paths.
   test('M08 shared speech: pronunciation, provider failure, interruptible call with delivered transcript @inspector @review @messenger @settings @watch', async ({ page, nativeCore }, info) => {
     test.setTimeout(300_000);

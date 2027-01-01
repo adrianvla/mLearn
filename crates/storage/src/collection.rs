@@ -53,7 +53,7 @@ impl FilterSql<'_> {
             ));
         }
         let material = matches!(self.list, CollectionList::Material);
-        let target_materials =
+        let item_materials =
             "SELECT 1 FROM materials fm WHERE fm.package_id=t.package_id AND fm.item_id=t.item_id";
         match filter {
             CollectionFilter::All { filters } | CollectionFilter::Any { filters } => {
@@ -150,18 +150,18 @@ impl FilterSql<'_> {
                 ))
             }
             CollectionFilter::Material { state } => {
-                let exists = format!("EXISTS({target_materials})");
+                let exists = format!("EXISTS({item_materials})");
                 let excluded = if material {
                     "m.excluded=1".into()
                 } else {
-                    format!("EXISTS({target_materials} AND fm.excluded=1)")
+                    format!("EXISTS({item_materials} AND fm.excluded=1)")
                 };
                 Ok(match state {
                     CollectionMaterialState::Assigned if material => {
                         "EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=m.id)".into()
                     }
                     CollectionMaterialState::Assigned => format!(
-                        "EXISTS({target_materials} AND EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=fm.id))"
+                        "EXISTS({item_materials} AND EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=fm.id))"
                     ),
                     CollectionMaterialState::Saved if material => "1".into(),
                     CollectionMaterialState::Unsaved if material => "0".into(),
@@ -181,14 +181,14 @@ impl FilterSql<'_> {
                 Ok(if material {
                     format!("m.source_id IS {source}")
                 } else {
-                    format!("EXISTS({target_materials} AND fm.source_id={source})")
+                    format!("EXISTS({item_materials} AND fm.source_id={source})")
                 })
             }
             CollectionFilter::ItemKind { id } => {
                 self.catalog_filter = true;
                 if !self.metadata.kinds.iter().any(|kind| &kind.id == id) {
                     return Err(StorageError::Invalid(
-                        "Collection target kind is unavailable".into(),
+                        "Collection item kind is unavailable".into(),
                     ));
                 }
                 let kind = self.bind(id.clone());

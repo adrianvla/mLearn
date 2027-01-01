@@ -574,26 +574,26 @@ pub(super) fn standing(
 
 /// The row in `state` of the link that stands for an ability of a listed item, as an SQL
 /// expression over it. The arguments are SQL identifiers or placeholders, never text of a request.
-fn listed(field: &str, package: &str, target: &str, ability: &str) -> String {
+fn listed(field: &str, package: &str, item: &str, ability: &str) -> String {
     format!(
         "(SELECT {field} FROM listed_abilities main JOIN state s ON s.link=
             coalesce((SELECT other FROM alias WHERE kind='link' AND one=main.link),main.link)
-          WHERE main.package_id={package} AND main.item_id={target} AND main.ability={ability})"
+          WHERE main.package_id={package} AND main.item_id={item} AND main.ability={ability})"
     )
 }
 
-pub(crate) fn listed_state_sql(package: &str, target: &str, ability: &str) -> String {
+pub(crate) fn listed_state_sql(package: &str, item: &str, ability: &str) -> String {
     format!(
         "coalesce({},'untracked')",
-        listed("s.now", package, target, ability)
+        listed("s.now", package, item, ability)
     )
 }
 
 /// 1 if it was ever answered without help. What the learner only said is not an answer.
-pub(crate) fn listed_tested_sql(package: &str, target: &str, ability: &str) -> String {
+pub(crate) fn listed_tested_sql(package: &str, item: &str, ability: &str) -> String {
     format!(
         "coalesce({},0)",
-        listed("s.tested", package, target, ability)
+        listed("s.tested", package, item, ability)
     )
 }
 

@@ -88,8 +88,8 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await result.getByRole('button', { name: 'Practise 3 missed items', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
   await expect(page.getByTestId('review-cue')).toBeVisible();
-  const practice = (await client.reviewSessions()).find(session => session.mode.kind === 'target_practice');
-  expect(practice?.mode.kind === 'target_practice' && practice.mode.items.length).toBe(3);
+  const practice = (await client.reviewSessions()).find(session => session.mode.kind === 'item_practice');
+  expect(practice?.mode.kind === 'item_practice' && practice.mode.items.length).toBe(3);
   await page.screenshot({ path: info.outputPath('m12-practice.png') });
 
   // Return lands on the same result, which still distinguishes what can and cannot be concluded.

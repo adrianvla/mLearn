@@ -196,7 +196,7 @@ context. Existing Material identity, persistence and navigation remain the
 owners; no duplicate editor state or new navigation architecture is introduced.
 The same controls must remain responsive and keyboard-accessible.
 
-## Conversations, people and world continuity
+## Conversations, people and lasting history
 
 Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenario/journal consumers. The later conversation behavior is a strong reference; it is not permission to import its storage/layout wholesale.
 
@@ -207,14 +207,14 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | CON-03 | Compose and stream text conversations | Send/stop/retry and failure state are clear, input survives relevant interruptions, history updates do not force scrolling away from older messages | M07 |
 | CON-04 | Inspect/capture language in messages | Use the same Annotated Text, Inspector, Knowledge and Capture as media; no analysis starting only when hovered | M07 |
 | CON-05 | Use message-level and participant actions | Retain approved reply/context/edit/delete/correction actions after tracing actual callers; update dependent state rather than leaving invisible stale memories | M07 |
-| CON-06 | Run temporary task-focused Threads | Purpose/participants can be configured and resumed; disposable continuity is default for temporary work, not an implicit persistent world | M07 |
+| CON-06 | Run temporary task-focused Threads | Purpose/participants can be configured and resumed; temporary work keeps no lasting history unless the learner integrates it | M07 |
 | CON-07 | Get contextual explanations and corrections | Feedback is associated with actual message/source and validation limits; it does not interrupt every utterance or fabricate graded proficiency | M07 |
 | CON-08 | Configure a scenario with real participant identities | Purpose, cast, situation and constraints reach the executed scenario; existing identities resolve before creating new ones | M09 |
 | CON-09 | Use optional lasting Rooms | Starting one is explicit, what happened there stays, and relationships follow from it; ordinary task-focused use does not require roleplay/social maintenance | M09 |
-| CON-10 | Integrate a Thread deliberately | Selected continuity has attributable source mapping, no unrelated private knowledge disclosure and no accidental global learner-data deletion on discard | M09 |
+| CON-10 | Integrate a Thread deliberately | The selected history has attributable source mapping, no unrelated private knowledge disclosure and no accidental global learner-data deletion on discard | M09 |
 | CON-11 | Limit each participant's knowledge | Witnesses, presence, disclosures and source authority constrain memory; joining a room does not grant every past/private event | M09 |
 | CON-12 | Keep source canon and lived history separate | Content progress/spoiler boundary and alternate scenarios do not overwrite canonical source facts or prior lived interactions | M09 |
-| CON-13 | Resolve genuine identity/continuity ambiguity | Prompt only for consequential ambiguity; contradictions are reviewable, not repaired by silent participant clones or invented events | M09 |
+| CON-13 | Resolve genuine identity/history ambiguity | Prompt only for consequential ambiguity; contradictions are reviewable, not repaired by silent participant clones or invented events | M09 |
 | CON-14 | Remove/correct conversational content coherently | Derived memories/resolutions and visibility update with the action; authored records and admitted learning evidence have explicit separate retention | M09 |
 | CON-15 | Inspect conversation/memory execution | Runtime Inspector reveals actual prompts, context, tool activity, responses, memory/source links and publication status; secrets are redacted | M07 |
 
@@ -251,7 +251,7 @@ Reference entry: `src/shared/world.ts`, plus actual messenger/participant/scenar
 | INT-10 | Use picture-in-picture or detached utility surfaces where supported | Preserve source/control ownership and return; do not multiply complete application state into each window | M19 |
 | SCH-01 | Connect an institution-managed account/policy/provider | Role/authorization and effective policy are enforced natively/service-side and their visibility is communicated | M20 |
 | SCH-02 | Work on teacher-directed material/assignments | Outcomes, scope and permitted evidence/reporting use the same learner model, not a parallel school-only implementation | M20 |
-| SCH-03 | Keep personal and institutional contexts separate | Authorized staff access does not extend to unrelated private conversations or personal world continuity | M20 |
+| SCH-03 | Keep personal and institutional contexts separate | Authorized staff access does not extend to unrelated private conversations or the learner's history in the Sea | M20 |
 | SCH-04 | Run group human/agent speaking activities | Participant identity, floor/audio ownership and interrupted sessions are coherent; AI participants create a real interaction rather than independent private chats | M21 |
 | SCH-05 | Use missions/campaigns and reusable scenario templates | Teacher objective/constraints reach each instantiated scenario; progress and personal integration use existing Room/Thread contracts | M21 |
 | SCH-06 | Inspect formative evidence about abilities | Actual performance conditions and limitations are visible; generated feedback is not an automatic formal grade/certificate | M20 |

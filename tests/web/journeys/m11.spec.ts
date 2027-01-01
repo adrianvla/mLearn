@@ -30,7 +30,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
 
   // Sync a different scope while the first task stays suspended.
   await page.goto(`/review?activity=word_sync&packageId=${packageId}`);
-  await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
+  await page.getByRole('button', { name: 'Which words', exact: true }).click();
   await page.getByRole('textbox', { name: 'Scope text', exact: true }).fill('The small bridge is quiet.');
   await page.getByRole('button', { name: 'Start Word Sync', exact: true }).click();
   // Fresh words are not prepared yet: Word Sync says so in place and leads to preparation.
@@ -44,7 +44,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 300_000 });
   await expect(prepare).toHaveCount(0);
   await page.goto(`/review?activity=word_sync&packageId=${packageId}`);
-  await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
+  await page.getByRole('button', { name: 'Which words', exact: true }).click();
   await page.getByRole('textbox', { name: 'Scope text', exact: true }).fill('bridge');
   await page.getByRole('button', { name: 'Start Word Sync', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
@@ -67,7 +67,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   // A valid typed grammar task runs the package validator; an undeclared one is refused.
   const grammar = await client.lookUp(named(packageId, 'org.mlearn.english:grammar/past-simple-negative'));
   const typed = (await client.review(client.prepareReviewStart({
-    kind: 'target_practice', items: [{
+    kind: 'item_practice', items: [{
       packageId, itemId: grammar.item.item, packageRevision: grammar.packageRevision,
       abilities: Object.keys(grammar.item.main), source: null,
     }],
@@ -83,7 +83,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
   await expect.poll(async () => (await client.reviewSession(typed.id)).completed).toBe(1);
   await expect(client.review(client.prepareReviewStart({
-    kind: 'target_practice', items: [{
+    kind: 'item_practice', items: [{
       packageId, itemId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
       abilities: Object.keys(grammar.item.main), source: null,
     }],

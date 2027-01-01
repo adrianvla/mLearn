@@ -190,7 +190,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                 package_revision: REVISION.into(),
                 item: Some(item.item_id.clone()),
                 source: None,
-                probe: ReviewProbe {
+                question: ReviewQuestion {
                     id: "meaning".into(),
                     contract_version: 1,
                     direction: ReviewDirection::Written,

@@ -5,15 +5,15 @@ pub fn run(store: &mut ProfileStore, command: ConversationCommand) -> Conversati
     store.conversation_command(&command, false).unwrap()
 }
 
-pub fn person(store: &mut ProfileStore, key: &str) -> Contact {
+pub fn person(store: &mut ProfileStore, key: &str) -> Character {
     match run(
         store,
-        ConversationCommand::SaveContact {
+        ConversationCommand::SaveCharacter {
             command_id: format!("person-{key}"),
             expected_revision: 0,
             picture: None,
-            contact: Contact {
-                id: ContactId(key.into()),
+            character: Character {
+                id: CharacterId(key.into()),
                 revision: 0,
                 name: key.into(),
                 description: "Actual participant".into(),
@@ -23,7 +23,7 @@ pub fn person(store: &mut ProfileStore, key: &str) -> Contact {
             },
         },
     ) {
-        ConversationResult::Contact { contact } => contact,
+        ConversationResult::Character { character } => character,
         other => panic!("{other:?}"),
     }
 }
@@ -40,7 +40,7 @@ pub fn create(store: &mut ProfileStore, key: &str, kind: ConversationKind) -> Co
                 title: key.into(),
                 purpose: "Practice".into(),
                 package_id: "package".into(),
-                participants: vec![ContactId("person".into())],
+                participants: vec![CharacterId("person".into())],
                 discarded: false,
                 absent: Vec::new(),
             },
@@ -126,14 +126,14 @@ pub fn page(store: &mut ProfileStore, owner: &Conversation) -> ConversationMessa
     }
 }
 
-pub fn person_get(store: &mut ProfileStore) -> Contact {
+pub fn person_get(store: &mut ProfileStore) -> Character {
     match run(
         store,
-        ConversationCommand::GetContact {
-            id: ContactId("person".into()),
+        ConversationCommand::GetCharacter {
+            id: CharacterId("person".into()),
         },
     ) {
-        ConversationResult::Contact { contact } => contact,
+        ConversationResult::Character { character } => character,
         other => panic!("{other:?}"),
     }
 }

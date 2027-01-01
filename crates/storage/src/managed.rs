@@ -339,7 +339,7 @@ pub(crate) fn record(
     let mut extra = None;
     if p.performance {
         db.execute("DELETE FROM managed_attempts WHERE attempt=?", [&answer])?;
-        let parts = &admission.probe.parts;
+        let parts = &admission.question.parts;
         if let Some(part) = parts
             .iter()
             .find(|part| admission.listed_key(part).as_ref() == Some(&a.key))

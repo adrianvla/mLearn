@@ -25,7 +25,7 @@ impl Runtime {
 }
 
 impl ReviewWork {
-    pub(super) fn run_authored_practice(
+    pub(super) fn run_material_practice(
         &self,
         store: &ProfileStore,
         material_id: &mlearn_core::MaterialId,
@@ -40,19 +40,22 @@ impl ReviewWork {
                 source: None,
             }],
         )?;
-        let probes: Vec<_> = admissions.iter().map(|value| value.probe.clone()).collect();
+        let questions: Vec<_> = admissions
+            .iter()
+            .map(|value| value.question.clone())
+            .collect();
         if admissions.is_empty()
             || admissions.iter().any(|value| {
                 value.subject.material() != Some((material_id, material_revision))
                     || value.package_revision != package_revision
                     || value.task.is_some()
             })
-            || mlearn_core::authored_probe_fingerprint(&probes)
+            || mlearn_core::questions_fingerprint(&questions)
                 .map_err(|error| Failure::Operation(error.to_string()))?
                 != fingerprint
         {
             return Err(Failure::Protocol(
-                "stale_authored_preview",
+                "stale_material_preview",
                 "Authored preview changed or is unsupported; preview again".into(),
             ));
         }
@@ -82,25 +85,29 @@ impl ReviewWork {
             };
             let revision = package.revision()?;
             if let Some(anchor) = &item.source {
-                work.validate_practice_target(&material, anchor)?;
+                work.validate_practice_source(&material, anchor)?;
             }
-            let questions = work.card_questions(&material)?;
+            let questions = work.material_questions(&material)?;
             if questions.is_empty() {
                 return Err(Failure::Protocol(
                     "invalid_review",
-                    "A selected Material has no supported Word Practice probe".into(),
+                    "A selected Material has no supported Word Practice question".into(),
                 ));
             }
             for asked in questions {
                 let self_rated = asked.is_self_rated();
-                let questions::Asked { probe, task, meant } = asked;
+                let questions::Asked {
+                    question,
+                    task,
+                    meant,
+                } = asked;
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(
                     &material.id,
                     material.revision,
                     package_id,
                     &revision,
-                    &probe.id,
+                    &question.id,
                 ))
                 .map_err(|e| Failure::Operation(e.to_string()))?;
                 admissions.push(ReviewAdmission {
@@ -113,7 +120,7 @@ impl ReviewWork {
                     package_version: package.manifest.version.clone(),
                     package_revision: revision.clone(),
                     item: material.content.item_id.clone(),
-                    probe,
+                    question,
                     source: item
                         .source
                         .clone()

@@ -70,8 +70,8 @@ pub enum Thing {
     /// The file that is just being taken in.
     File,
     Package,
-    Room,
-    /// The learner is not in a room.
+    WatchParty,
+    /// The learner is not in a watch party.
     Session,
     /// A line of the subtitles before this moment.
     LineBefore,
@@ -132,7 +132,7 @@ pub enum Reach {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Limit {
-    Room,
+    WatchParty,
     /// What was sent, or what came back.
     Message,
     /// Selections that are kept. One of them has to go first.

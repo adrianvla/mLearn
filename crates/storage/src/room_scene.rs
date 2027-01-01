@@ -1,4 +1,4 @@
-//! Room continuity: who witnessed what, scenario/canon direction and deliberate
+//! The lasting history of a Room: who witnessed what, scenario/canon direction and deliberate
 //! Thread integration. Memory is derived from authoritative messages on read, so
 //! a correction or deletion never leaves a contradicting stored memory behind.
 use crate::{ProfileStore, StorageError, conversation::persist_conversation, conversation_read::*};
@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 /// Participants present now: they witness what is written at this moment.
-pub(super) fn present(owner: &Conversation) -> Vec<ContactId> {
+pub(super) fn present(owner: &Conversation) -> Vec<CharacterId> {
     owner
         .participants
         .iter()
@@ -16,13 +16,13 @@ pub(super) fn present(owner: &Conversation) -> Vec<ContactId> {
         .collect()
 }
 
-pub(super) fn witnessed(message: &ConversationMessage, contact: &ContactId) -> bool {
+pub(super) fn witnessed(message: &ConversationMessage, character: &CharacterId) -> bool {
     message.witnesses.is_empty()
-        || message.witnesses.contains(contact)
-        || message.participant_id.as_ref() == Some(contact)
+        || message.witnesses.contains(character)
+        || message.participant_id.as_ref() == Some(character)
 }
 
-pub(super) fn validate_world(value: &ConversationWorld) -> Result<(), StorageError> {
+pub(super) fn validate_scene(value: &RoomScene) -> Result<(), StorageError> {
     id(&value.conversation_id.0)?;
     text(&value.scenario, ROOM_SCENARIO_BYTES)?;
     if value.canon.len() > ROOM_CANON_LIMIT {
@@ -37,21 +37,21 @@ pub(super) fn validate_world(value: &ConversationWorld) -> Result<(), StorageErr
     Ok(())
 }
 
-pub(super) fn world(
+pub(super) fn scene(
     db: &Connection,
     key: &ConversationId,
-) -> Result<ConversationWorld, StorageError> {
+) -> Result<RoomScene, StorageError> {
     conversation(db, key)?;
     let data: Option<String> = db
         .query_row(
-            "SELECT data FROM conversation_worlds WHERE conversation_id=?1",
+            "SELECT data FROM room_scenes WHERE conversation_id=?1",
             [&key.0],
             |r| crate::document_validation::json(r, 0, 16384),
         )
         .optional()?;
     let value = match data {
         Some(data) => serde_json::from_str(&data)?,
-        None => ConversationWorld {
+        None => RoomScene {
             conversation_id: key.clone(),
             revision: 0,
             scenario: String::new(),
@@ -59,28 +59,28 @@ pub(super) fn world(
             progress: 0,
         },
     };
-    validate_world(&value)?;
+    validate_scene(&value)?;
     if value.conversation_id != *key {
-        return Err(invalid("Stored world identity mismatch"));
+        return Err(invalid("Stored scene identity mismatch"));
     }
     Ok(value)
 }
 
-pub(super) fn save_world(
+pub(super) fn save_scene(
     db: &Connection,
-    value: &ConversationWorld,
+    value: &RoomScene,
     expected: u32,
-) -> Result<ConversationWorld, StorageError> {
-    validate_world(value)?;
+) -> Result<RoomScene, StorageError> {
+    validate_scene(value)?;
     live_conversation_any(db, &value.conversation_id)?;
-    let previous = world(db, &value.conversation_id)?;
+    let previous = scene(db, &value.conversation_id)?;
     if previous.revision != expected || value.revision != expected {
         return Err(StorageError::Conflict);
     }
     let mut saved = value.clone();
     saved.revision = next(expected)?;
     db.execute(
-        "INSERT INTO conversation_worlds VALUES(?1,?2) ON CONFLICT(conversation_id) DO UPDATE SET data=excluded.data",
+        "INSERT INTO room_scenes VALUES(?1,?2) ON CONFLICT(conversation_id) DO UPDATE SET data=excluded.data",
         params![saved.conversation_id.0, serde_json::to_string(&saved)?],
     )?;
     // Direction changed: work generated under the old direction is no longer current.
@@ -99,13 +99,13 @@ fn live_conversation_any(
     Ok(value)
 }
 
-/// Scenario Director: a present participant the learner addressed by name, else
-/// the present participant who spoke least recently.
-pub(super) fn speaker(
+/// A present participant the learner addressed by name, else the present participant who spoke
+/// least recently.
+pub(super) fn next_speaker(
     owner: &Conversation,
-    people: &[Contact],
+    people: &[Character],
     recent: &[ConversationMessage],
-) -> Option<ContactId> {
+) -> Option<CharacterId> {
     let present = present(owner);
     if present.is_empty() {
         return None;
@@ -217,11 +217,11 @@ pub(super) fn integrate(
 pub(super) fn memory(
     db: &Connection,
     owner: &ConversationId,
-    contact: &ContactId,
+    character: &CharacterId,
     before: Option<u32>,
 ) -> Result<ConversationMessagePage, StorageError> {
     let current = live_conversation_any(db, owner)?;
-    if !current.participants.contains(contact) {
+    if !current.participants.contains(character) {
         return Err(invalid("This person is not in the conversation"));
     }
     let walk = Walk {
@@ -229,15 +229,15 @@ pub(super) fn memory(
         messages: CONVERSATION_MESSAGE_LIMIT,
         bytes: PAGE_BYTES,
     };
-    let (items, next) = complete(db, owner, before, walk, |item| witnessed(item, contact))?;
+    let (items, next) = complete(db, owner, before, walk, |item| witnessed(item, character))?;
     Ok(ConversationMessagePage { items, next })
 }
 
 impl ProfileStore {
-    pub fn conversation_world(
+    pub fn room_scene(
         &self,
         key: &ConversationId,
-    ) -> Result<ConversationWorld, StorageError> {
-        world(&self.connection, key)
+    ) -> Result<RoomScene, StorageError> {
+        scene(&self.connection, key)
     }
 }

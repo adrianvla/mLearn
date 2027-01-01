@@ -36,7 +36,7 @@ impl Runtime {
         self.store
             .validate_assessment(query, sections)
             .map_err(storage_failure)?;
-        self.validate_target_practice(&ReviewMode::assessment_items(sections), &[])
+        self.validate_item_practice(&ReviewMode::assessment_items(sections), &[])
     }
 
     pub(crate) fn plan(&mut self, request: Request) -> Result<Response, Failure> {

@@ -177,7 +177,7 @@ test('source practice includes unsaved eligible targets at native cue positions 
   };
   const command = await prepareSourcePractice(client, candidates, new AbortController().signal);
   assert.equal(command.kind, 'start');
-  assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
+  assert.ok(command.kind === 'start' && command.start.mode.kind === 'item_practice');
   const items = command.start.mode.items;
   assert.deepEqual(items.map(item => item.itemId), ['courage', 'next', 'unsaved']);
   assert.deepEqual(command.start.mode.scaffolds, ['source']);
@@ -207,7 +207,7 @@ test('source practice preserves the Reader image selection and original region p
     prepareReviewStart(mode) { return { kind: 'start', start: { commandId: 'start', sessionId: 'practice', mode } }; },
   }, [{ key: 'courage', content: { ...emptyMaterial(source.packageId), packageRevision: 'package', itemId: 'courage', source: anchor } }],
   new AbortController().signal);
-  assert.ok(command.kind === 'start' && command.start.mode.kind === 'target_practice');
+  assert.ok(command.kind === 'start' && command.start.mode.kind === 'item_practice');
   assert.deepEqual(command.start.mode.items[0].source, { ...anchor, text: '勇気',
     locator: { ...anchor.locator, contextStart: 24, selectionStart: 0, selectionEnd: 6 } });
 });

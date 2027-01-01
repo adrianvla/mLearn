@@ -18,7 +18,7 @@ import { text, type Said } from '@mlearn/texts';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import type { Help, OpenedAt } from '../meeting';
-import { CaptureList, CardPanel, MaterialEditor, UnavailableSave, emptyMaterial, sameCard, type SavedCard } from '../material';
+import { CaptureList, SavedPanel, MaterialEditor, UnavailableSave, emptyMaterial, samePlace, type SavedPlace } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { meaning, metItem, title } from './word';
 import { Alternatives } from './Alternatives';
@@ -126,8 +126,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [showSource, setShowSource] = useState(false);
     const [showAlternatives, setShowAlternatives] = useState(false);
     const [showPronunciation, setShowPronunciation] = useState(false);
-    const [card, setCard] = useState<SavedCard | null>(null);
-    const cardOpener = useRef<View | null>(null);
+    const [savedPlace, setSavedPlace] = useState<SavedPlace | null>(null);
+    const savedOpener = useRef<View | null>(null);
     useLayoutEffect(() => {
         if (!entry || !navigationFocus.current) return;
         const from = navigationFocus.current;
@@ -160,7 +160,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setShowPronunciation(false);
         setSelectedSense(null);
         setCaptureOpen(false);
-        setCard(null);
+        setSavedPlace(null);
         client.lookUp(query).then(value => {
             if (active && scope.current === owner)
                 setResult(value);
@@ -183,7 +183,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setEvidenceAbility(null);
         setSelectedSense(null);
         setCaptureOpen(false);
-        setCard(null);
+        setSavedPlace(null);
         navigationFocus.current = 'related';
         setHistory(targets);
     }
@@ -229,7 +229,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         const owner = scope.current;
         if (!owner || !result || !entry || busy || startingPractice.current === owner) return;
         const command = prepared ?? client.prepareReviewStart({
-            kind: 'target_practice', scaffolds: ['inspector'], items: [{
+            kind: 'item_practice', scaffolds: ['inspector'], items: [{
                 packageId, packageRevision: result.packageRevision, itemId: entry.item,
                 abilities: [ability],
                 source: inspection.words.some(word => word.item === entry.item) ? inspection.sourceAnchor : null,
@@ -312,7 +312,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const claimsOpener = useRef<View | null>(null);
     const openClaims = (opener: View | null) => {
         claimsOpener.current = opener;
-        setCard(null);
+        setSavedPlace(null);
         setEvidenceAbility(null);
         setExpandedAbility(value => value ?? practiceRetry?.ability
             ?? abilities[0]?.id ?? null);
@@ -321,12 +321,12 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setExpandedAbility(null);
         (claimsOpener.current ?? knowledgeTrigger.current)?.focus();
     };
-    // One panel rises from the footer at a time: the claims, or a card of the word.
-    const closeCard = () => { setCard(null); cardOpener.current?.focus(); };
-    const toggleCard = (next: SavedCard, opener: View | null) => {
-        cardOpener.current = opener ?? moreTrigger.current;
+    // One panel rises from the footer at a time: the claims, or what is saved of the word.
+    const closeSaved = () => { setSavedPlace(null); savedOpener.current?.focus(); };
+    const toggleSaved = (next: SavedPlace, opener: View | null) => {
+        savedOpener.current = opener ?? moreTrigger.current;
         setExpandedAbility(null);
-        setCard(shown => sameCard(shown, next) ? null : next);
+        setSavedPlace(shown => samePlace(shown, next) ? null : next);
     };
     const chooseAlternative = (next: number) => {
         navigationFocus.current = 'alternatives';
@@ -370,8 +370,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             headerAction={<Button label={text('inspector.open')} variant="quiet" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
-            onPopoverClose={card ? closeCard : closeClaims} popoverAnchor={card ? cardOpener.current : null}
-            popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeAbility && activeLink ? <View style={styles.adjustment}>
+            onPopoverClose={savedPlace ? closeSaved : closeClaims} popoverAnchor={savedPlace ? savedOpener.current : null}
+            popover={savedPlace ? <SavedPanel client={client} place={savedPlace} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeAbility && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
                         <Text>{text('practice.skill', { skill: activeAbility.label })}</Text>
                         <Text variant="caption" accessibilityLiveRegion="polite">{text('practice.starting')}</Text>
@@ -425,7 +425,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
             footer={<>
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
-                    client={client} presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownCard={card} onShowCard={toggleCard}
+                    client={client} presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownPlace={savedPlace} onShowPlace={toggleSaved}
                     candidates={[{ key: entry.item, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.

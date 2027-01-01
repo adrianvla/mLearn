@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
@@ -23,7 +23,7 @@ import { RatingMatrix } from './RatingMatrix';
 import { cardHeightShare, keyCapWidth, ratingLabel, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { WordSyncSetup } from './WordSyncSetup';
-import { ExpertProbeSetup } from './ExpertProbeSetup';
+import { OwnQuestionsSetup } from './OwnQuestionsSetup';
 import { AssessmentStatus } from './AssessmentStatus';
 import { MixUp } from './MixUp';
 import { SessionEnd } from './SessionEnd';
@@ -41,10 +41,10 @@ import { divider, surface } from '@mlearn/ui/surface';
 function practiceScope(mode: ReviewMode): string | null {
   switch (mode.kind) {
     case 'practice': return 'Selected Materials';
-    case 'authored_practice': return 'Your Material';
-    case 'target_practice': return 'Selected words';
+    case 'material_practice': return 'Your Material';
+    case 'item_practice': return 'Selected words';
     case 'collection_practice': return 'Selected Knowledge items';
-    case 'word_sync': return 'Unmeasured words';
+    case 'word_sync': return 'Words without data yet';
     case 'assessment': return 'Assessment items';
     case 'continuous':
     case 'finite': return null;
@@ -84,8 +84,8 @@ function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): string | null {
   if (kind !== 'source') return scaffoldLabel(kind);
   switch (mode.kind) {
     case 'collection_practice': return 'chosen by you';
-    case 'authored_practice': return 'your own Material';
-    case 'continuous': case 'finite': case 'practice': case 'target_practice': case 'word_sync': case 'assessment':
+    case 'material_practice': return 'your own Material';
+    case 'continuous': case 'finite': case 'practice': case 'item_practice': case 'word_sync': case 'assessment':
       return scaffoldLabel(kind);
   }
 }
@@ -223,8 +223,8 @@ function ReviewWorkspace({ client, media, speech }: {
           return restored;
         } catch (refreshFailure) { rejection = refreshFailure; }
       }
-      const rejectedAuthored = rejection instanceof RuntimeError && rejection.code === 'stale_authored_preview'
-        && command.kind === 'start' && command.start.mode.kind === 'authored_practice';
+      const rejectedAuthored = rejection instanceof RuntimeError && rejection.code === 'stale_material_preview'
+        && command.kind === 'start' && command.start.mode.kind === 'material_practice';
       failedCommand.current = rejectedAuthored ? null : command;
       if (scope.current === active && active) {
         setFailed(rejectedAuthored ? null : command); setError(failure(rejection, rejectedAuthored ? 'This Material changed, so practice didn’t start. Preview it again.'
@@ -355,11 +355,11 @@ function ReviewWorkspace({ client, media, speech }: {
     const value = await execute(client.prepareReviewStart(finite ? { kind: 'finite', limit: Number(limit), ...language } : { kind: 'continuous', ...language }));
     if (value && scope.current) router.setParams({ sessionId: value.id });
   }
-  async function startAuthored(preview: AuthoredPracticePreview): Promise<boolean> {
+  async function startAuthored(preview: MaterialPracticePreview): Promise<boolean> {
     const active = scope.current;
     if (!active || flight.current || failedCommand.current || loading || returnLock.current) return false;
     const value = await execute(client.prepareReviewStart({
-      kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
+      kind: 'material_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
       packageRevision: preview.packageRevision, fingerprint: preview.fingerprint,
     }));
     if (value && scope.current === active) {
@@ -505,7 +505,8 @@ function ReviewWorkspace({ client, media, speech }: {
     : { label: 'Back to Home', onPress: home };
   const assessment = session?.mode.kind === 'assessment' ? session.mode : null;
   const purpose = assessment ? 'Assessment' : session?.mode.kind === 'word_sync' || !session && wordSyncSetup
-    ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
+    ? 'Word Sync' : selectedScope || authoringSetup && !session ? 'Word Practice' : 'Review';
+  const heading = authoringSetup && !session ? text('ownQuestions.title') : purpose;
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
   const packageId = typeof params.packageId === 'string' ? params.packageId : undefined;
   const continuation = sessions.find(value => value.state === 'active' || value.state === 'paused' || value.state === 'unavailable');
@@ -602,9 +603,9 @@ function ReviewWorkspace({ client, media, speech }: {
     </> : null}
   </ControlCapsule> : <ActivityCapsule active="review" {...(packageId ? { packageId } : {})} {...setupBack} />;
   return <AppShell capsule={capsule} header={session || requestedSession
-    ? { title: purpose, ...(touch ? {} : { back: { ...back, disabled: blockedBack } }),
+    ? { title: heading, ...(touch ? {} : { back: { ...back, disabled: blockedBack } }),
       ...(session ? { progress: session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}` } : {}) }
-    : { title: purpose, ...place }}>
+    : { title: heading, ...place }}>
     <View style={styles.workspace(tablet)}>
       {readError ? <Panel><FailureNotice message={readError.message} detail={readError.detail}><Button label="Retry Review sessions" busy={loading} onPress={() => void refresh()} /></FailureNotice></Panel> : null}
       {loading ? <Text accessibilityLiveRegion="polite">Loading Review sessions…</Text> : null}
@@ -614,7 +615,7 @@ function ReviewWorkspace({ client, media, speech }: {
           initialPackageId={typeof params.packageId === 'string' ? params.packageId : ''}
             disabled={blocked} saving={pending} onStart={startWordSync}
           onOpenKnowledge={packageId => router.push({ pathname: '/knowledge', params: { packageId } })} />
-          : authoringSetup ? <ExpertProbeSetup client={client}
+          : authoringSetup ? <OwnQuestionsSetup client={client}
             materialId={typeof params.materialId === 'string' ? params.materialId : ''}
             disabled={blocked} onStart={startAuthored}
             onEdit={() => router.canGoBack() ? router.back()

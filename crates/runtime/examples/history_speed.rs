@@ -139,7 +139,7 @@ fn main() {
             };
             cards.push((
                 material_id.0,
-                shown.probe_id.clone(),
+                shown.question_id.clone(),
                 shown.parts[0].link.clone(),
             ));
             session = rate(

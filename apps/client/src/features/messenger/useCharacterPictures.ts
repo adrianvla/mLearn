@@ -3,7 +3,7 @@ import type { AuthoredMediaId } from '@mlearn/contracts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 
 /** The pictures of the people on screen, ready to draw. Only those are held; a picture that cannot be read is absent. */
-export function useContactPictures(ids: readonly AuthoredMediaId[]): ReadonlyMap<AuthoredMediaId, string> {
+export function useCharacterPictures(ids: readonly AuthoredMediaId[]): ReadonlyMap<AuthoredMediaId, string> {
   const host = useRuntime();
   const [loaded, setLoaded] = useState<ReadonlyMap<AuthoredMediaId, string>>(new Map());
   const wanted = JSON.stringify([...new Set(ids)].sort());

@@ -20,9 +20,9 @@ function tone(): Buffer {
   return Buffer.concat([header, data]);
 }
 
-// PLAN M04 Review (audio probe): Material with authored audio bound to its phrase is reviewed as a
+// PLAN M04 Review (audio question): Material with authored audio bound to its phrase is reviewed as a
 // listening encounter on the real runtime; where its recording cannot be read, recovery stays plain.
-test('M04 authored audio probe is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
+test('M04 authored audio question is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m04-audio-'));
@@ -93,7 +93,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     await retry.click();
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeVisible();
     await expect(page.getByText('This audio couldn’t be played.', { exact: true })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath('m04-audio-probe.png') });
+    await page.screenshot({ path: info.outputPath('m04-audio-question.png') });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
