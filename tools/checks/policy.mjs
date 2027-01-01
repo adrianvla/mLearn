@@ -152,7 +152,7 @@ export function checkSource(filename, source) {
   return errors;
 }
 
-const seen = /^(?:children|label|title|why|text|caption|placeholder|description|message|hint|detail|heading|tooltip|notice|meta|empty|accessibility(?:Label|Hint)|aria-label|\w+(?:Label|Hint|Title|Message))$/;
+const seen = /^(?:children|label|title|why|text|caption|placeholder|description|message|hint|detail|heading|tooltip|notice|note|progress|meta|empty|accessibility(?:Label|Hint)|aria-label|\w+(?:Label|Hint|Title|Message))$/;
 const unseen = /^(?:testID|key|id|nativeID|style|className|variant|tone|size|icon|role|href|pathname|d)$/;
 const isWord = text => /\p{L}{2}/u.test(text);
 const isSentence = text => /^\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,;:]? \p{L}{2,}/u.test(text);

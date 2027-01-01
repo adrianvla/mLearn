@@ -20,7 +20,7 @@ import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
   useCollectionBulkActions, useCollectionSelection,
 } from '../collection';
-import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -257,6 +257,7 @@ export function KnowledgeScreen() {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
+  const place = useActivityHeader({ active: 'knowledge', packageId });
   const viewControl = <SegmentedControl value={view} options={[{ value: 'words', label: text('knowledge.words') }, { value: 'progress', label: text('progress.title') }]}
     onValueChange={value => router.setParams({ view: value === 'progress' ? 'progress' : undefined })} />;
   // Narrow headers keep only search; the view and language controls sit in the first body row.
@@ -331,20 +332,14 @@ export function KnowledgeScreen() {
     </View> : null}
   </>;
   return <LanguageScope packageId={packageId}><AppShell contentInset="none"
-    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
-    <Row>
-      <ActivityNavigation active="knowledge" packageId={packageId}>
-        <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>{text('place.knowledge')}</Text>
-      </ActivityNavigation>
-      {selectable ? <><View style={styles.headerSpace} /><CollectionSelectionToggle state={selection} /></> : null}
-    </Row>
-    {!compact || view === 'words' ? <Row>{!compact ? viewControl : null}
+    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={{ title: text('place.knowledge'), titleRef: heading, ...place,
+      ...(selectable ? { actions: <CollectionSelectionToggle state={selection} /> } : {}),
+      rows: !compact || view === 'words' ? <Row>{!compact ? viewControl : null}
       {view === 'words' ? <><View style={styles.search}><TextField label={text('knowledge.search')} variant="search" placeholder={text('knowledge.search')} value={search} onChangeText={setSearch}
       onSubmitEditing={() => { setAfter(null); setQuery(search); }} /></View>
       <Button label={text('action.search')} icon="search" iconOnly={compact} size="compact" variant="secondary"
         disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
-      {!compact ? languageControl : null}</Row> : null}
-  </>} headerActions={selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+      {!compact ? languageControl : null}</Row> : null }} headerActions={selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
       ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : progress ? <>{bodyControls}
@@ -457,7 +452,6 @@ export function KnowledgeScreen() {
 const styles = StyleSheet.create(theme => ({
   search: { flexGrow: 1, flexShrink: 1, minWidth: 220, maxWidth: '100%', flexBasis: 220 },
   viewOptions: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
-  headerSpace: { flexGrow: 1 },
   // On narrow screens Practice takes its own line in the selection bar, so the bar never wraps into a third row.
   practice: (compact: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.compact,
     flexBasis: compact ? '100%' : undefined }),

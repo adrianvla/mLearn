@@ -44,10 +44,7 @@ export function ReaderScreen() {
     const router = useRouter();
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="document" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
-    if (!host.available) return <AppShell header={<Row>
-        <Button label={text('place.home')} icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-        <Text variant="heading" accessibilityRole="header">{text('place.reader')}</Text>
-    </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
+    if (!host.available) return <AppShell header={{ title: text('place.reader'), back: { label: text('place.home'), onPress: () => router.dismissTo('/') } }}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <ReaderWorkspace client={host.client} id={typeof params.id === 'string' ? params.id : ''}
         materialId={typeof params.materialId === 'string' ? params.materialId : undefined}
         proposalId={typeof params.proposalId === 'string' ? params.proposalId : undefined}

@@ -21,7 +21,7 @@ import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
   useCollectionBulkActions, useCollectionSelection,
 } from '../collection';
-import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -351,24 +351,19 @@ export function MaterialScreen() {
   };
   // Material of all languages mixes them, so there only a single installed language is certain.
   const language = collectionPackageId ?? (packages.length === 1 ? packages[0].id : null);
+  const place = useActivityHeader({ active: 'material', packageId });
   const shownMaterial = page?.items.flatMap(item => item.kind === 'material' ? [{ packageId: item.material.content.packageId,
     text: [item.material.content.sound, item.material.content.phrase, item.material.content.meaning, item.material.content.context].join(' ') }] : []) ?? [];
   return <LanguageScope packageId={language}><AppShell contentInset="none"
-    capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
-    <Row>
-      <ActivityNavigation active="material" packageId={packageId}>
-        <Text ref={collectionHeading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>{text('place.material')}</Text>
-      </ActivityNavigation>
-    {host.available ? <>
-      <View style={styles.headerSpace} />
+    capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={{ title: text('place.material'), titleRef: collectionHeading, ...place,
+      ...(host.available ? { actions: <>
       {packages.length > 1 ? <Select label={text('material.newLanguage')} value={packageId} size="compact"
         options={packages.map(item => languageOption(item))}
         onValueChange={setPackageId} /> : null}
       <CollectionSelectionToggle state={selection} />
       {!compact ? addMaterial : null}
-    </> : null}
-    </Row>
-    {host.available ? <Row>
+      </> } : {}),
+      rows: host.available ? <Row>
       <View style={styles.search}><TextField label={text('material.search')} testID="material-search" value={search}
         placeholder={text('material.search')} onChangeText={setSearch} maxLength={2048} variant="search"
         onSubmitEditing={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} /></View>
@@ -376,8 +371,7 @@ export function MaterialScreen() {
         size="compact" variant="secondary" disabled={pending}
         onPress={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} />
       {compact ? addMaterial : collectionLanguage}
-    </Row> : null}
-  </>} headerActions={host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+    </Row> : null }} headerActions={host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
       ready={!!page && !pending} surface="material" scope={collectionPackageId} packages={packages} /> : null}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View> : <>
       <View style={styles.collectionTools}>
@@ -516,7 +510,6 @@ export function MaterialScreen() {
 
 const styles = StyleSheet.create(theme => ({
   search: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 220, maxWidth: '100%' },
-  headerSpace: { flexGrow: 1 },
   collectionTools: { paddingHorizontal: theme.spacing.large, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
   editorSelection: { flexGrow: 1, flexShrink: 1, flexBasis: 100, minWidth: 0 },
   notice: { paddingHorizontal: theme.spacing.large, gap: theme.spacing.small },

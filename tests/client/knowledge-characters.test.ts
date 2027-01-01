@@ -188,7 +188,7 @@ function bundleKnowledgeScreen() {
                 contents = `export const logoSource = { uri: 'fixture-logo' };`; break;
               default:
                 contents = `${common}
-                  export const AppShell = ({ header, headerActions, children }) => <main>{header}{headerActions}{children}</main>;
+                  export const AppShell = ({ header, headerActions, children }) => <main><h1>{header.title}</h1>{header.beside}{header.actions}{header.rows}{headerActions}{children}</main>;
                   export const useFormFactor = () => 'desktop';
                   export const ControlCapsule = ({ label, children }) => <div role="toolbar" aria-label={label}>{children}</div>;
                   export const CapsuleDivider = () => null;

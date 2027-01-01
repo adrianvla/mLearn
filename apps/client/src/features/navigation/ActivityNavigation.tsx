@@ -6,6 +6,7 @@ import { Button } from '@mlearn/ui/button';
 import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
+import type { PageHeaderProps } from '@mlearn/ui/layout';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { text, type Said } from '@mlearn/texts';
 import { nativeTabBar } from '../../bootstrap/tabBar';
@@ -43,6 +44,40 @@ function useDestinations(active: Destination, packageId?: string) {
  * On a touch device the header keeps only the screen's own title: the way back and the peers
  * are in the screen's `ActivityCapsule`.
  */
+export function useActivityHeader({ active, packageId, back }: Place): Pick<PageHeaderProps, 'back' | 'beside'> {
+  const go = useDestinations(active, packageId);
+  const compact = useWindowDimensions().width < 700;
+  const touch = useFormFactor() !== 'desktop';
+  if (touch) return {};
+  // Review sits above the tabs, so only the tabbed management views hand peers to the native bar.
+  const tabbed = nativeTabBar && active !== 'review';
+  const home = tabbed ? undefined : { label: text('place.home'), onPress: go.home };
+  const way = back ?? home;
+  return { ...(way ? { back: way } : {}), beside: <>
+    {!tabbed && !compact && active !== 'review' ? <View style={styles.collections}>
+      <SegmentedControl value={active} options={[
+        { value: 'plan', label: text('place.plan') }, { value: 'knowledge', label: text('place.knowledge') }, { value: 'material', label: text('place.material') },
+      ]} onValueChange={value => {
+        if (value === 'plan') go.plan();
+        else if (value === 'knowledge') go.knowledge();
+        else if (value === 'material') go.material();
+      }} />
+    </View> : null}
+    <Menu label={text('place.more')} icon="more" variant="quiet" actions={[
+      ...(back ? [{ id: 'home', label: text('place.home'), onPress: go.home }] : []),
+      ...(!tabbed && (compact || active === 'review') ? [
+        { id: 'plan', label: text('place.plan'), current: active === 'plan', onPress: go.plan },
+        { id: 'knowledge', label: text('place.knowledge'), current: active === 'knowledge', onPress: go.knowledge },
+        { id: 'material', label: text('place.material'), current: active === 'material', onPress: go.material },
+      ] : []),
+      ...(active !== 'review' ? [{ id: 'review', label: text('place.review'), onPress: go.review }] : []),
+      { id: 'conversation', label: text('place.conversation'), onPress: go.conversation },
+      { id: 'settings', label: text('place.settings'), onPress: go.settings },
+    ]} />
+  </> };
+}
+
+/** The header as Review still draws it. */
 export function ActivityNavigation({ active, packageId, back, children }: Place & { readonly children: ReactNode }) {
   const go = useDestinations(active, packageId);
   const compact = useWindowDimensions().width < 700;
