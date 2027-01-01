@@ -2,12 +2,7 @@ mod analysis;
 mod anki_connect;
 #[cfg(test)]
 mod anki_connect_tests;
-mod anki_layouts;
-mod anki_recognize;
 mod anki_rows;
-#[cfg(test)]
-mod imported_tests;
-mod anki_work;
 mod backup;
 #[cfg(test)]
 mod backup_tests;
@@ -36,6 +31,7 @@ mod exchange_write;
 mod execution;
 mod guest;
 mod guest_gate;
+mod imported;
 mod items;
 mod language;
 mod learner;

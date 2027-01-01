@@ -1,10 +1,10 @@
 //! Rows of a source that does not exist. Its sounds are plain file names, and it has no marks of its own.
 use crate::{
     Runtime, RuntimeExecutor,
-    anki_layouts::{Kind, Kinds, Layouts, Sample, Samples, find, lock},
-    anki_recognize::Readers,
-    anki_work::{ImportedRow, Worked, Worker},
     exchange_source::Issues,
+    imported::layouts::{Kind, Kinds, Layouts, Sample, Samples, find, lock},
+    imported::recognize::Readers,
+    imported::work::{ImportedRow, Worked, Worker},
     learner::tests::compiled_plugin,
 };
 use mlearn_core::{
@@ -37,7 +37,7 @@ fn sound(at: usize) -> Cell {
 
 /// Sound, meaning, word and reading: not in the order that anybody would expect.
 fn cards() -> Vec<Vec<Cell>> {
-    let words = include_str!("../tests/support/anki_words/ja.txt").lines();
+    let words = include_str!("../../tests/support/anki_words/ja.txt").lines();
     let rows = words.take(40).enumerate().map(|(at, line)| {
         let parts: Vec<_> = line.split('|').collect();
         vec![sound(at), text(parts[2]), text(parts[0]), text(parts[1])]

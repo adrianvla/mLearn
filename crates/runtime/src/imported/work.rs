@@ -3,13 +3,13 @@
 //! background from the notes that were kept, a few at a time, while the learner goes on.
 use crate::{
     Runtime,
-    anki_layouts::{self, Kind, Layout, Layouts, lock, stored},
-    anki_recognize::{Reader, Readers, cut},
     anki_rows::{self, NoteRows},
     changes::Changes,
     exchange_source::{Issues, StagedMedia},
     exchange_write::{card_of, now_ms},
     execution::Failure,
+    imported::layouts::{self, Kind, Layout, Layouts, lock, stored},
+    imported::recognize::{Reader, Readers, cut},
 };
 use mlearn_core::{
     CardSource, Cell, CellFile, ExchangeIssueReason, ExchangeTally, ExternalStorageRef,
@@ -189,7 +189,7 @@ impl<'a> Worker<'a> {
         let mut tally = ExchangeTally::default();
         let mark = layout.mark(kind, self.readers)?;
         let width = rows.iter().map(|row| row.cells.len()).max();
-        let names = anki_layouts::column_names(kind, width.unwrap_or(0));
+        let names = layouts::column_names(kind, width.unwrap_or(0));
         let all: Vec<_> = rows.iter().map(|row| said(layout, &names, row)).collect();
         if layout.setup.left_out {
             for (row, said) in rows.iter().zip(all) {
@@ -525,7 +525,7 @@ impl Background {
 /// The setups as they are with the packages of now.
 pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Layouts, Failure> {
     let layouts = lock(runtime)?.anki_layouts()?;
-    if layouts.is_empty() || anki_layouts::is_current(readers, &layouts)? {
+    if layouts.is_empty() || layouts::is_current(readers, &layouts)? {
         return Ok(layouts);
     }
     let source = lock(runtime)?.store.anki_names().map_err(stored)?;
@@ -533,8 +533,8 @@ pub(crate) fn current(runtime: &Mutex<Runtime>, readers: &Readers) -> Result<Lay
         anki_rows::kinds(&source),
         anki_rows::kept(runtime, &source, true)?,
     );
-    let mut renewed = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
-    anki_layouts::doubt_markup(&kinds, &samples, &mut renewed);
+    let mut renewed = layouts::renew(readers, &kinds, &samples, &layouts)?;
+    layouts::doubt_markup(&kinds, &samples, &mut renewed);
     lock(runtime)?.save_anki_layouts(&renewed, &BTreeSet::new())?;
     Ok(renewed)
 }

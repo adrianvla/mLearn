@@ -1,12 +1,12 @@
 //! Reads the notes that Anki gave as rows of cells. Nothing behind this file knows where a row came from.
 use crate::{
     Runtime,
-    anki_layouts::{Kind, Kinds, Layout, Sample, Samples, column_names, lock, spread, stored},
-    anki_recognize::SAMPLE,
-    anki_work::{Files, ImportedRow, PastReview, Worked, Worker},
     exchange_export::Written,
     exchange_source::Issues,
     execution::Failure,
+    imported::layouts::{Kind, Kinds, Layout, Sample, Samples, column_names, lock, spread, stored},
+    imported::recognize::SAMPLE,
+    imported::work::{Files, ImportedRow, PastReview, Worked, Worker},
 };
 use mlearn_core::{CardSource, Cell, ImportColumns, ImportedReview, Markup, MaterialId};
 use mlearn_storage::{

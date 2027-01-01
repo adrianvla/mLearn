@@ -2,8 +2,8 @@
 //! arrives. Staged rows and those that are already here go through the same functions.
 use crate::{
     Runtime,
-    anki_recognize::{ENOUGH, Found, Group, Readers, SAMPLE, cut},
     execution::Failure,
+    imported::recognize::{ENOUGH, Found, Group, Readers, SAMPLE, cut},
 };
 use mlearn_core::{
     CardSource, Cell, ColumnFinding, ColumnPart, ColumnReason, ImportColumns, ImportLanguage,

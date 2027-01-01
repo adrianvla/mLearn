@@ -3,10 +3,7 @@
 use crate::{
     Runtime,
     anki_connect::{Peer, PeerError, Pulling},
-    anki_layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
-    anki_recognize::Readers,
     anki_rows::{self, NoteRows},
-    anki_work::{Background, Worked, Worker, current},
     changes::Changes,
     exchange_anki::{self, StagedAnki},
     exchange_archive,
@@ -15,6 +12,9 @@ use crate::{
     exchange_write::{import_items, now_ms, record},
     execution::Failure,
     guest_gate::GuestGate,
+    imported::layouts::{self, Kinds, Layout, Layouts, Samples, lock, stored},
+    imported::recognize::Readers,
+    imported::work::{Background, Worked, Worker, current},
 };
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
@@ -150,8 +150,8 @@ impl Decision {
             let layout = match &self {
                 Self::Setup(wanted) => {
                     let kind = source.get(keys[0].kind);
-                    let group = anki_layouts::group(&kind, &samples.of(&keys).1);
-                    anki_layouts::choose(readers, &group, &layout, wanted.clone())?
+                    let group = layouts::group(&kind, &samples.of(&keys).1);
+                    layouts::choose(readers, &group, &layout, wanted.clone())?
                 }
                 Self::Split => layout.split(),
             };
@@ -178,7 +178,7 @@ impl StagedAnki {
                     Some(begun) => begun,
                     None => self.known(runtime)?,
                 };
-                let found = anki_layouts::find(readers, &kinds, &samples, known, until)?;
+                let found = layouts::find(readers, &kinds, &samples, known, until)?;
                 let (read, total) = samples.read(&found);
                 if read < total {
                     self.begun = Some(found);
@@ -196,8 +196,8 @@ impl StagedAnki {
                 *layout = known;
             }
         }
-        let mut layouts = anki_layouts::renew(readers, &kinds, &samples, &layouts)?;
-        anki_layouts::doubt_markup(&kinds, &samples, &mut layouts);
+        let mut layouts = layouts::renew(readers, &kinds, &samples, &layouts)?;
+        layouts::doubt_markup(&kinds, &samples, &mut layouts);
         self.layouts = Some(layouts);
         Ok(samples)
     }
@@ -250,9 +250,9 @@ impl StagedAnki {
                 continue;
             };
             let own = if key.kind == own_kind() {
-                anki_layouts::own(readers, &package, anki_rows::own_columns())?
+                layouts::own(readers, &package, anki_rows::own_columns())?
             } else {
-                anki_layouts::known(readers, &layouts, key.kind, &package)?
+                layouts::known(readers, &layouts, key.kind, &package)?
             };
             if let Some(own) = own {
                 layouts.insert(key, own);
@@ -514,7 +514,7 @@ impl ExchangeOwner {
             let found = anki.layouts.as_ref();
             let (read, total) = samples.read(found.or(anki.begun.as_ref()).ok_or_else(stale)?);
             let kinds = anki_rows::kinds(&anki.source);
-            let sets = found.map(|found| anki_layouts::view(&readers, &kinds, &samples, found));
+            let sets = found.map(|found| layouts::view(&readers, &kinds, &samples, found));
             return Ok(ImportedSets {
                 sets: sets.transpose()?.unwrap_or_default(),
                 read: read as u32,
@@ -535,7 +535,7 @@ impl ExchangeOwner {
             read: total as u32,
             total: total as u32,
             left: left.max(learner.uncounted()?),
-            sets: anki_layouts::view(&readers, &anki_rows::kinds(&names), &samples, &layouts)?,
+            sets: layouts::view(&readers, &anki_rows::kinds(&names), &samples, &layouts)?,
         })
     }
 
@@ -571,7 +571,7 @@ impl ExchangeOwner {
             anki_rows::kept(runtime, &names, true)?,
         );
         said.take(&readers, &kinds, &samples, &mut layouts, keys)?;
-        anki_layouts::doubt_markup(&kinds, &samples, &mut layouts);
+        layouts::doubt_markup(&kinds, &samples, &mut layouts);
         let decided = keys.iter().copied().collect();
         lock(runtime)?.save_anki_layouts(&layouts, &decided)
     }
