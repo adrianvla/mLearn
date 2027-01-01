@@ -331,11 +331,11 @@ fn integration_is_deliberate_attributable_and_deletion_updates_memory() {
 }
 
 #[test]
-fn world_direction_is_bounded_and_revisioned() {
+fn what_the_director_sets_is_bounded_and_revisioned() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     let owner = room(&mut store, &["ana"]);
-    let world = ConversationWorld {
+    let scene = RoomScene {
         conversation_id: owner.id.clone(),
         revision: 0,
         scenario: "A rainy afternoon in the cafe".into(),
@@ -347,24 +347,24 @@ fn world_direction_is_bounded_and_revisioned() {
     };
     let saved = match run(
         &mut store,
-        ConversationCommand::SaveWorld {
-            command_id: "world".into(),
-            world: world.clone(),
+        ConversationCommand::SaveScene {
+            command_id: "scene".into(),
+            scene: scene.clone(),
             expected_revision: 0,
         },
     ) {
-        ConversationResult::World { world } => world,
+        ConversationResult::Scene { scene } => scene,
         other => panic!("{other:?}"),
     };
     assert_eq!(saved.revision, 1);
-    assert_eq!(store.conversation_world(&owner.id).unwrap(), saved);
+    assert_eq!(store.room_scene(&owner.id).unwrap(), saved);
     // A stale writer cannot overwrite it.
     assert!(
         store
             .conversation_command(
-                &ConversationCommand::SaveWorld {
+                &ConversationCommand::SaveScene {
                     command_id: "stale".into(),
-                    world,
+                    scene,
                     expected_revision: 0,
                 },
                 false,

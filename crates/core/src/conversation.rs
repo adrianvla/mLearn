@@ -188,7 +188,7 @@ record!(CanonEntry {
 });
 // Scenario direction and source canon for one conversation. Canon past the
 // learner's progress is withheld from generation (spoiler boundary).
-record!(ConversationWorld {
+record!(RoomScene {
     conversation_id: ConversationId,
     revision: u32,
     scenario: String,
@@ -427,12 +427,12 @@ pub enum ConversationCommand {
     GenerateMaterial {
         command: crate::MaterialGenerationStart,
     },
-    ReadWorld {
+    ReadScene {
         conversation_id: ConversationId,
     },
-    SaveWorld {
+    SaveScene {
         command_id: String,
-        world: ConversationWorld,
+        scene: RoomScene,
         expected_revision: u32,
     },
     /// Deliberately copy selected Thread messages into a Room's shared history.
@@ -488,8 +488,8 @@ pub enum ConversationResult {
         /// Scenario Director's choice of who answers next; None when nobody is present.
         speaker: Option<CharacterId>,
     },
-    World {
-        world: ConversationWorld,
+    Scene {
+        scene: RoomScene,
     },
     Generation {
         generation: ConversationGeneration,

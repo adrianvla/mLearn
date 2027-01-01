@@ -69,7 +69,7 @@ fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
     );
     let conversations = bytes(
         "s.tbl_name<>'conversation_traces'
-         AND (s.tbl_name LIKE 'conversation%' OR s.tbl_name IN ('characters'))",
+         AND (s.tbl_name LIKE 'conversation%' OR s.tbl_name IN ('characters','room_scenes'))",
     );
     let category = |key| usage.iter().find(|row| row.category == key).unwrap();
     assert_eq!(category(StorageCategory::Catalogs).bytes, catalogs);

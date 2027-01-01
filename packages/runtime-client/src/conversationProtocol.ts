@@ -1,4 +1,4 @@
-import type { Character, Conversation, ConversationDraft, ConversationWorld, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationDraft, RoomScene, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
 import { isSourceAnchor } from './sourceProtocol';
 import { isAnalyzedToken } from './watchProtocol';
 
@@ -33,7 +33,7 @@ export function isConversation(v: unknown): v is Conversation {
     && v.absent.every(person => (v.participants as unknown[]).includes(person))
     && (v.kind === 'room' || v.absent.length === 0);
 }
-export function isConversationWorld(v: unknown): v is ConversationWorld {
+export function isRoomScene(v: unknown): v is RoomScene {
   return object(v) && id(v.conversationId) && uint(v.revision) && text(v.scenario, 2048) && uint(v.progress)
     && list(v.canon, 16, entry => object(entry) && uint(entry.position) && text(entry.text, 600)
       && entry.text.trim().length > 0);
@@ -91,7 +91,7 @@ export function isConversationResult(v: unknown): v is ConversationResult {
     case 'prepared': return isConversation(v.conversation) && list(v.participants, 8, isCharacter)
       && unique(v.participants, 'id') && list(v.messages, 40, isConversationMessage)
       && unique(v.messages, 'id') && typeof v.truncated === 'boolean' && nullable(v.speaker, id);
-    case 'world': return isConversationWorld(v.world);
+    case 'scene': return isRoomScene(v.scene);
     case 'generation': return isConversationGeneration(v.generation);
     case 'trace': {
       const p = v.page;

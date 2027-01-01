@@ -48,7 +48,7 @@ fn command_identity(command: &ConversationCommand) -> Option<&str> {
         | ConversationCommand::CancelGeneration { command_id, .. }
         | ConversationCommand::SaveProviderSettings { command_id, .. }
         | ConversationCommand::Explain { command_id, .. }
-        | ConversationCommand::SaveWorld { command_id, .. }
+        | ConversationCommand::SaveScene { command_id, .. }
         | ConversationCommand::IntegrateThread { command_id, .. } => Some(command_id),
         ConversationCommand::SendTurn { turn } => Some(&turn.command_id),
         ConversationCommand::RetryGeneration { retry } => Some(&retry.command_id),
@@ -63,7 +63,7 @@ fn command_identity(command: &ConversationCommand) -> Option<&str> {
         | ConversationCommand::PrepareTurn { .. }
         | ConversationCommand::ReadGeneration { .. }
         | ConversationCommand::ReadTrace { .. }
-        | ConversationCommand::ReadWorld { .. }
+        | ConversationCommand::ReadScene { .. }
         | ConversationCommand::ReadMemory { .. }
         | ConversationCommand::ReadProviderSettings
         | ConversationCommand::SetSessionCredential { .. }
@@ -187,8 +187,8 @@ fn refresh(
         ConversationResult::ProviderSettings { .. } => ConversationResult::ProviderSettings {
             settings: settings(db, ready)?,
         },
-        ConversationResult::World { world } => ConversationResult::World {
-            world: crate::conversation_world::world(db, &world.conversation_id)?,
+        ConversationResult::Scene { scene } => ConversationResult::Scene {
+            scene: crate::room_scene::scene(db, &scene.conversation_id)?,
         },
         ConversationResult::Characters { .. }
         | ConversationResult::Conversations { .. }
@@ -502,7 +502,7 @@ fn execute(
             let owner = live_conversation(db, conversation_id, *expected_revision)?;
             let (messages, truncated) = context(db, &owner, None)?;
             let people = participants(db, &owner)?;
-            let speaker = crate::conversation_world::speaker(&owner, &people, &messages);
+            let speaker = crate::room_scene::speaker(&owner, &people, &messages);
             R::Prepared {
                 conversation: owner,
                 participants: people,
@@ -564,15 +564,15 @@ fn execute(
         C::GenerateMaterial { command } => R::Generation {
             generation: crate::material_generation::admit(db, command)?,
         },
-        C::ReadWorld { conversation_id } => R::World {
-            world: crate::conversation_world::world(db, conversation_id)?,
+        C::ReadScene { conversation_id } => R::Scene {
+            scene: crate::room_scene::scene(db, conversation_id)?,
         },
-        C::SaveWorld {
-            world,
+        C::SaveScene {
+            scene,
             expected_revision,
             ..
-        } => R::World {
-            world: crate::conversation_world::save_world(db, world, *expected_revision)?,
+        } => R::Scene {
+            scene: crate::room_scene::save_scene(db, scene, *expected_revision)?,
         },
         C::IntegrateThread {
             command_id,
@@ -581,7 +581,7 @@ fn execute(
             expected_room_revision,
             messages: references,
         } => R::Conversation {
-            conversation: crate::conversation_world::integrate(
+            conversation: crate::room_scene::integrate(
                 db,
                 command_id,
                 thread_id,
@@ -595,7 +595,7 @@ fn execute(
             character_id,
             before,
         } => R::Messages {
-            page: crate::conversation_world::memory(db, conversation_id, character_id, *before)?,
+            page: crate::room_scene::memory(db, conversation_id, character_id, *before)?,
         },
         C::SetSessionCredential { .. }
         | C::AnalyzeVisibleMessages { .. }

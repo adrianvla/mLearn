@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Character, Conversation, ConversationMessage, ConversationWorld } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationMessage, RoomScene } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -17,29 +17,29 @@ import { text } from '@mlearn/texts';
 
 export function SceneDialog({ client, conversation }: { readonly client: RuntimeClient; readonly conversation: Conversation }) {
   const [open, setOpen] = useState(false);
-  const [world, setWorld] = useState<ConversationWorld | null>(null);
+  const [scene, setScene] = useState<RoomScene | null>(null);
   const [scenario, setScenario] = useState('');
   const [canon, setCanon] = useState<{ position: string; text: string }[]>([]);
   const [progress, setProgress] = useState('0');
   const [error, setError] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<ReturnType<RuntimeClient['prepareConversationWorld']> | null>(null);
+  const [pending, setPending] = useState<ReturnType<RuntimeClient['prepareRoomScene']> | null>(null);
   async function load() {
     setBusy(true); setError(null);
     try {
-      const value = await client.conversationWorld(conversation.id);
-      setWorld(value); setScenario(value.scenario); setProgress(String(value.progress));
+      const value = await client.roomScene(conversation.id);
+      setScene(value); setScenario(value.scenario); setProgress(String(value.progress));
       setCanon(value.canon.map(entry => ({ position: String(entry.position), text: entry.text })));
     } catch (cause) { setError(failure(cause, text('scene.lost'))); }
     finally { setBusy(false); }
   }
   const numbers = canon.every(entry => /^\d{1,6}$/.test(entry.position)) && /^\d{1,6}$/.test(progress);
   async function save() {
-    if (!world || !numbers) return;
-    const command = pending ?? client.prepareConversationWorld({ ...world, scenario, progress: Number(progress),
+    if (!scene || !numbers) return;
+    const command = pending ?? client.prepareRoomScene({ ...scene, scenario, progress: Number(progress),
       canon: canon.filter(entry => entry.text.trim()).map(entry => ({ position: Number(entry.position), text: entry.text.trim() })) });
     setPending(command); setBusy(true); setError(null);
-    try { setWorld(await client.saveConversationWorld(command)); setPending(null); }
+    try { setScene(await client.saveRoomScene(command)); setPending(null); }
     catch (cause) { setError(failure(cause, text('scene.notSaved'))); }
     finally { setBusy(false); }
   }
@@ -64,9 +64,9 @@ export function SceneDialog({ client, conversation }: { readonly client: Runtime
     <Text variant="caption" muted>{text('scene.progressHelp')}</Text>
     {!numbers ? <Text variant="caption">{text('scene.wholeNumbers')}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {!world ? <Button label={text('action.retry')} accessibilityLabel={text('scene.retry')} variant="secondary" onPress={() => void load()} /> : null}
+      {!scene ? <Button label={text('action.retry')} accessibilityLabel={text('scene.retry')} variant="secondary" onPress={() => void load()} /> : null}
     </FailureNotice> : null}
-    <Button label={pending ? text('scene.retrySave') : text('scene.save')} disabled={busy || !world || !numbers} onPress={() => void save()} />
+    <Button label={pending ? text('scene.retrySave') : text('scene.save')} disabled={busy || !scene || !numbers} onPress={() => void save()} />
   </Dialog>;
 }
 

@@ -490,7 +490,7 @@ pub(super) fn context(
         bytes: CONVERSATION_CONTEXT_BYTES,
     };
     let known = |item: &ConversationMessage| {
-        witness.is_none_or(|person| crate::conversation_world::witnessed(item, person))
+        witness.is_none_or(|person| crate::room_scene::witnessed(item, person))
     };
     let (mut found, next) = complete(db, &owner.id, None, walk, known)?;
     found.reverse();

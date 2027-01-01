@@ -162,7 +162,7 @@ CREATE TABLE review_captures(
 CREATE TABLE review_collection_scopes(
             session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),
             selection_id TEXT NOT NULL,after_id TEXT NOT NULL,exhausted INTEGER NOT NULL);
-CREATE TABLE conversation_worlds(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
+CREATE TABLE room_scenes(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
 CREATE TABLE speech_provider(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
 CREATE TABLE speech_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
 CREATE TABLE exchange_origins(

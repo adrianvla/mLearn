@@ -78,7 +78,7 @@ fn create_generation(
         status: ConversationContentStatus::Pending,
         generation_id: Some(key.clone()),
         sources: Vec::new(),
-        witnesses: crate::conversation_world::present(owner),
+        witnesses: crate::room_scene::present(owner),
         integrated_from: None,
         delivery: None,
     };
@@ -142,7 +142,7 @@ pub(super) fn admit(
         status: ConversationContentStatus::Complete,
         generation_id: None,
         sources: turn.sources.clone(),
-        witnesses: crate::conversation_world::present(&owner),
+        witnesses: crate::room_scene::present(&owner),
         integrated_from: None,
         delivery: None,
     };

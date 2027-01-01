@@ -32,7 +32,7 @@ fn main() {
         ConversationAnalysisBatch::decl(),
         ConversationProviderSettings::decl(),
         CanonEntry::decl(),
-        ConversationWorld::decl(),
+        RoomScene::decl(),
         SpeechSettings::decl(),
         SpeechDelivery::decl(),
         SpeechCommand::decl(),

@@ -1,4 +1,4 @@
-import type { Character, Conversation, ConversationCommand, ConversationWorld, ConversationDraft, ConversationGeneration,
+import type { Character, Conversation, ConversationCommand, RoomScene, ConversationDraft, ConversationGeneration,
   ConversationResult, ConversationRetry, ConversationTurn, MaterialMediaImport, MessageReference, Request, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { encodedBytes } from './materialProtocol';
@@ -74,19 +74,19 @@ export function createConversationClient(request: (request: Request, signal?: Ab
       return { action: 'create_conversation', commandId: identity(),
         conversation: structuredClone({ ...value, id: identity(), revision: 0, discarded: false, absent: [] }) };
     },
-    async conversationWorld(conversationId: string) {
-      const r = await read({ action: 'read_world', conversationId });
-      if (r.kind !== 'world' || r.world.conversationId !== conversationId) throw malformed();
-      return r.world;
+    async roomScene(conversationId: string) {
+      const r = await read({ action: 'read_scene', conversationId });
+      if (r.kind !== 'scene' || r.scene.conversationId !== conversationId) throw malformed();
+      return r.scene;
     },
-    prepareConversationWorld(world: ConversationWorld): Command<'save_world'> {
-      return { action: 'save_world', commandId: identity(), world: structuredClone(world), expectedRevision: world.revision };
+    prepareRoomScene(scene: RoomScene): Command<'save_scene'> {
+      return { action: 'save_scene', commandId: identity(), scene: structuredClone(scene), expectedRevision: scene.revision };
     },
-    async saveConversationWorld(command: Command<'save_world'>) {
+    async saveRoomScene(command: Command<'save_scene'>) {
       const r = await read(command);
-      if (r.kind !== 'world' || r.world.conversationId !== command.world.conversationId
-        || r.world.revision !== command.expectedRevision + 1) throw malformed();
-      return r.world;
+      if (r.kind !== 'scene' || r.scene.conversationId !== command.scene.conversationId
+        || r.scene.revision !== command.expectedRevision + 1) throw malformed();
+      return r.scene;
     },
     prepareThreadIntegration(thread: Conversation, room: Conversation, messages: MessageReference[]): Command<'integrate_thread'> {
       return { action: 'integrate_thread', commandId: identity(), threadId: thread.id, roomId: room.id,
