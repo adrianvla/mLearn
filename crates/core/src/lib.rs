@@ -193,7 +193,7 @@ impl Default for ThemeDocument {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct PluginSummary {
+pub struct PackageSummary {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
@@ -217,7 +217,7 @@ pub struct Snapshot {
     pub view_preferences: Option<ViewPreferences>,
     pub code_policy: String,
     pub catalog_configured: bool,
-    pub installed_plugins: Vec<PluginSummary>,
+    pub installed_packages: Vec<PackageSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub package_issues: Vec<PackageIssue>,
 }
@@ -234,7 +234,7 @@ pub struct PackageIssue {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PackageInstallCommand {
-    pub plugin_id: String,
+    pub package_id: String,
     pub command_id: String,
 }
 

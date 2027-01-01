@@ -1,6 +1,6 @@
 //! Attacks on backup, restore and import by reviewers who wrote none of it.
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{catalog::Manifest, BundledPackage, Runtime, RuntimeExecutor};
 use mlearn_storage::anki_collection::{write_anki_collection, AnkiDeckExport, AnkiNote};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -355,12 +355,12 @@ fn r08_one_recording_over_the_size_limit_does_not_cost_the_deck() {
 }
 
 const ENGLISH: &str = "org.mlearn.english";
-fn english() -> BundledPlugin {
+fn english() -> BundledPackage {
     let cdn = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&fs::read(cdn.join("bundle.json")).unwrap()).unwrap();
     let manifest = manifests.into_iter().find(|m| m.id == ENGLISH).unwrap();
-    BundledPlugin {
+    BundledPackage {
         code: fs::read(cdn.join(&manifest.code.path)).unwrap(),
         assets: manifest
             .assets

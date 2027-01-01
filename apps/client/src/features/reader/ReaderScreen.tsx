@@ -131,7 +131,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         ?? (reader.returned?.locator.kind === 'image' ? reader.returned.locator.pageIndex ?? 0 : 0);
     const imageReader = useImageReader(host.available ? host : null, source, pageIndex,
         imageMode && focused, reader.returnedPage,
-        reader.languages.some(plugin => plugin.id === source?.packageId && plugin.capabilities.includes('image.ocr.postprocess.v1')),
+        reader.languages.some(item => item.id === source?.packageId && item.capabilities.includes('image.ocr.postprocess.v1')),
         reader.navigate);
     const showRail = wide ? railOpen : narrowRailOpen;
     /** Which resource each page near the open spread shows. */
@@ -295,7 +295,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const imageLookup = lookupIs('failed') ? notices.lookupFailed : lookupIs('too_much_text') ? notices.tooMuchText : null;
     // While the shown spread is being recognized the strip reports only that
     // progress; a failure returns once recognition settles.
-    const languageUpdated = !!source && reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
+    const languageUpdated = !!source && reader.languages.some(item => item.id === source.packageId && item.version !== source.packageVersion);
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }

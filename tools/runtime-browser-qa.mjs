@@ -146,7 +146,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       // A newer release of the same artifacts, or a stand-in beside them, signed with the development key the profile trusts.
       const envelope = JSON.parse(await readFile(path.resolve('target/plugin-cdn/catalog.json'), 'utf8'));
       const payload = JSON.parse(Buffer.from(envelope.payload, 'base64'));
-      for (const manifest of payload.plugins) if (manifest.id === release?.pluginId) manifest.version = release.version;
+      for (const manifest of payload.plugins) if (manifest.id === release?.packageId) manifest.version = release.version;
       payload.plugins.push(...standIns);
       const bytes = Buffer.from(JSON.stringify(payload));
       const key = createPrivateKey(await readFile('.mlearn/dev-publisher.pem'));
@@ -301,7 +301,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     },
     /** What the external provider fixture answers from now on. */
     providerText(value) { responseText = value; },
-    catalogRelease(pluginId, version) { release = { pluginId, version }; },
+    catalogRelease(packageId, version) { release = { packageId, version }; },
     /** What the host answers when it is asked for the font of a writing. */
     setWritingFont(font) { writingFont = font; },
     /** Offers an invented language beside the real packages: `language` is the asset of language-plugins/standin. */

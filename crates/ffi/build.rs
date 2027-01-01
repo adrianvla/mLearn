@@ -5,7 +5,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", bundle.display());
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let mobile = matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("ios" | "android")) || std::env::var_os("CARGO_FEATURE_MOBILE_BUNDLE").is_some();
-    let mut source = String::from("fn bundled_plugins() -> Result<Vec<mlearn_runtime::BundledPlugin>, String> { let mut plugins = Vec::new();\n");
+    let mut source = String::from("fn bundled_plugins() -> Result<Vec<mlearn_runtime::BundledPackage>, String> { let mut plugins = Vec::new();\n");
     if mobile {
         let text = fs::read_to_string(&bundle).expect("Run npm run build:plugin before building the mobile Rust module");
         let manifests: Vec<serde_json::Value> = serde_json::from_str(&text).expect("Invalid build-time bundle manifest");
@@ -23,7 +23,7 @@ fn main() {
                 copy(artifact["path"].as_str().unwrap(), &name);
                 source.push_str(&format!("assets.insert({key:?}.into(), std::borrow::Cow::Borrowed(&include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}\"))[..]));\n"));
             }
-            source.push_str(&format!("plugins.push(mlearn_runtime::BundledPlugin {{ manifest, code: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/code-{index}.wasm\")).to_vec(), assets }});\n"));
+            source.push_str(&format!("plugins.push(mlearn_runtime::BundledPackage {{ manifest, code: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/code-{index}.wasm\")).to_vec(), assets }});\n"));
         }
     }
     source.push_str("Ok(plugins) }\n");

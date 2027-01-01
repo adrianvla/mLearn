@@ -149,9 +149,9 @@ export function SettingsScreen() {
     await refresh();
     setEditing(false);
   }
-  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPlugins);
+  const { languages, learning, missing, unsaved, choose } = useLearningLanguage(host.available ? host.client : null, snapshot?.installedPackages);
   const learningReady = learning !== undefined && !snapshot?.packageIssues?.some(issue => issue.packageId === learning.id);
-  const installed = snapshot?.installedPlugins.find((plugin) => plugin.id === 'example.hello');
+  const installed = snapshot?.installedPackages.find((item) => item.id === 'example.hello');
   const canSave = host.available && snapshot !== null && !busy;
   const displayedTheme = snapshot?.theme ?? previewTheme;
   const selectedPreset = builtInThemes.find(preset =>
@@ -212,7 +212,7 @@ export function SettingsScreen() {
               onPress={() => router.setParams({ section: 'plugins' })} />
               : <Select label={text('language.learning')} value={learning?.id ?? ''} disabled={!learning && !missing}
                 placeholder={missing ? text('language.choose') : host.available && !loadError ? text('state.loading') : text('state.unavailable')}
-                options={languages.map(plugin => languageOption(plugin, text('language.unnamed')))}
+                options={languages.map(item => languageOption(item, text('language.unnamed')))}
                 onValueChange={choose} />}
             {/* It has its place before the languages are known, so the settings below stay under a finger. */}
             <View style={styles.installed}>
@@ -255,9 +255,9 @@ export function SettingsScreen() {
           {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label={text('package.unavailable')} description={
               <FailureNotice message={text('package.unusable')} detail={developerMode
                 ? `${issue.packageId}: ${issue.message}` : issue.message} />} />)}
-          {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')).map(plugin =>
-            <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? text('package.one')} description={
-                <Text variant="detail" muted>{text('package.version', { version: releaseVersion(plugin.version) ?? '' })}</Text>
+          {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPackages.filter(item => item.capabilities.includes('read')).map(item =>
+            <WritingScope.Provider key={item.id} value={item.writing ?? null}><SettingRow label={item.displayName ?? text('package.one')} description={
+                <Text variant="detail" muted>{text('package.version', { version: releaseVersion(item.version) ?? '' })}</Text>
             }>
               <Text variant="detail" tone="success">{text('package.installed')}</Text>
             </SettingRow></WritingScope.Provider>) : null}
@@ -280,12 +280,12 @@ export function SettingsScreen() {
           ? <Backup client={host.client} host={host.exchange} reload={host.reload} /> : null}
         <Section title={text('exchange.import')}>
           {!host.available ? unavailable : host.exchange
-            ? <ExchangeImport client={host.client} host={host.exchange} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null}
+            ? <ExchangeImport client={host.client} host={host.exchange} packages={snapshot ? packageOptions(snapshot.installedPackages) : null}
               onImported={() => setTaken(value => value + 1)} />
             : <Text muted>{text('exchange.noImport')}</Text>}
         </Section>
         <Section title={text('cards.fromElsewhere')}>
-          {!host.available ? unavailable : <ImportedSetups key={taken} client={host.client} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
+          {!host.available ? unavailable : <ImportedSetups key={taken} client={host.client} packages={snapshot ? packageOptions(snapshot.installedPackages) : null} />}
         </Section>
         <Section title={text('exchange.export')}>
           {!host.available ? unavailable : host.exchange
@@ -293,7 +293,7 @@ export function SettingsScreen() {
             : <Text muted>{text('exchange.noExport')}</Text>}
         </Section>
         <Section title={text('exchange.anki')}>
-          {!host.available ? unavailable : <AnkiConnection client={host.client} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null}
+          {!host.available ? unavailable : <AnkiConnection client={host.client} packages={snapshot ? packageOptions(snapshot.installedPackages) : null}
             onImported={() => setTaken(value => value + 1)} />}
         </Section>
       </OneWritingNotice> : null}

@@ -1,7 +1,7 @@
 //! The owner of the brain on real profiles, with the real worker and compiled packages.
 use super::*;
 use crate::{
-    BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest, exchange_write::now_ms,
+    BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest, exchange_write::now_ms,
     items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
@@ -24,24 +24,24 @@ fn open(root: &Path) -> RuntimeExecutor {
     open_with(root, tide_plugin())
 }
 
-fn open_with(root: &Path, plugin: BundledPlugin) -> RuntimeExecutor {
+fn open_with(root: &Path, plugin: BundledPackage) -> RuntimeExecutor {
     let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, vec![plugin]);
     RuntimeExecutor::new(runtime.unwrap())
 }
 
 /// A package whose questions have several parts. Tide asks about one thing at a time.
-fn japanese_plugin() -> BundledPlugin {
+fn japanese_plugin() -> BundledPackage {
     compiled_plugin(JAPANESE)
 }
 
-pub(crate) fn compiled_plugin(id: &str) -> BundledPlugin {
+pub(crate) fn compiled_plugin(id: &str) -> BundledPackage {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let mut manifests = manifests.into_iter();
     let manifest = manifests.find(|one| one.id == id).unwrap();
     let assets = manifest.assets.iter();
-    BundledPlugin {
+    BundledPackage {
         code: read(&manifest.code.path),
         assets: assets
             .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))

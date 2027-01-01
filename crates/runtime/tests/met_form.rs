@@ -1,7 +1,7 @@
 //! The form that stands in a text decides what its entry shows first. With the real packages.
 use mlearn_core::history::Dot;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use mlearn_storage::ProfileStore;
 use serde_json::{Value, json};
 use std::{
@@ -25,7 +25,7 @@ fn open(root: &Path, package: &str) -> Runtime {
         let bytes = std::fs::read(artifacts.join(&artifact.path)).unwrap();
         (key.clone(), bytes.into())
     });
-    let bundled = BundledPlugin {
+    let bundled = BundledPackage {
         code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
         assets: assets.collect::<BTreeMap<_, _>>(),
         manifest,

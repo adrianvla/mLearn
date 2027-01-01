@@ -298,7 +298,7 @@ try {
     await click('Home');
     await observedSourceView('Watch must finish departure before replacing subtitles');
   }
-  assert.equal((await native({type:'install_package',command:{pluginId:'org.mlearn.english',commandId:'smoke-english'}})).type,'installed');
+  assert.equal((await native({type:'install_package',command:{packageId:'org.mlearn.english',commandId:'smoke-english'}})).type,'installed');
   const fixture=path.resolve('.mlearn/m01-ci-fixtures/watch-fixture.mp4');
   const opened=await native({type:'open_source',path:fixture,packageId:'org.mlearn.english'});
   assert.equal(opened.type,'source',JSON.stringify(opened));
@@ -978,7 +978,7 @@ try {
   // restoreTheme above saved the actual Dark Quartz base. Wait for that native
   // snapshot instead of freezing the transient default label during route mount.
   await click('Select theme: Dark Quartz');await click('Dark Quartz');await click('Home');
-  assert.equal((await native({type:'install_package',command:{pluginId:'org.mlearn.japanese',commandId:'smoke-japanese'}})).type,'installed');
+  assert.equal((await native({type:'install_package',command:{packageId:'org.mlearn.japanese',commandId:'smoke-japanese'}})).type,'installed');
   const japaneseVideo = path.resolve('.mlearn/m01-ci-fixtures/japanese-watch.mp4');
   const japaneseSubtitles = path.resolve('.mlearn/m01-ci-fixtures/japanese-watch.srt');
   await copyFile(path.resolve('.mlearn/m01-ci-fixtures/watch-japanese.mp4'),japaneseVideo);

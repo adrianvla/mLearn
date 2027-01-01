@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, View, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { CollectionFilter, CollectionItemId, CollectionPreparationCommand, CollectionPreparationStatus, CollectionQuery, CollectionResult, CollectionSort, Description, PluginSummary, ReviewCommand } from '@mlearn/contracts';
+import type { CollectionFilter, CollectionItemId, CollectionPreparationCommand, CollectionPreparationStatus, CollectionQuery, CollectionResult, CollectionSort, Description, PackageSummary, ReviewCommand } from '@mlearn/contracts';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -40,7 +40,7 @@ export function KnowledgeScreen() {
   const view = params.view === 'progress' ? 'progress' : 'words';
   const compact = useWindowDimensions().width < 700;
   const touch = useFormFactor() !== 'desktop';
-  const [packages, setPackages] = useState<PluginSummary[]>([]);
+  const [packages, setPackages] = useState<PackageSummary[]>([]);
   const [languagesLoaded, setLanguagesLoaded] = useState(false);
   const [opening, setOpening] = useState('');
   const [chosen, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
@@ -111,7 +111,7 @@ export function KnowledgeScreen() {
     owner.current = scope;
     void Promise.all([host.client.snapshot(), host.client.currentCollectionPreparation()]).then(([snapshot, status]) => {
       if (owner.current !== scope) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
+      const languages = snapshot.installedPackages.filter(item => item.capabilities.includes('read'));
       setPackages(languages); setLanguagesLoaded(true);
       // An explicit unavailable scope stays selected until the user replaces it.
       setOpening(openingLanguage(snapshot, languages));

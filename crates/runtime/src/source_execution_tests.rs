@@ -1,5 +1,5 @@
 use crate::native_test_profile::NativeTestProfile;
-use crate::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
+use crate::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
 use mlearn_core::{Cue, Request, SourceRecord};
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::ProfileStore;
@@ -79,7 +79,7 @@ pub(crate) fn package_runtime(profile: &std::path::Path, package: &str) -> (Runt
         profile,
         CodePolicy::MobileBundled,
         None,
-        vec![BundledPlugin {
+        vec![BundledPackage {
             manifest,
             code,
             assets,

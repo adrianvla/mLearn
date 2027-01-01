@@ -85,7 +85,7 @@ pub async fn run(
     tauri::async_runtime::spawn_blocking(move || {
         call(
             &install_runtime,
-            json!({"type":"install_package","command":{"commandId":install_id,"pluginId":package}}),
+            json!({"type":"install_package","command":{"commandId":install_id,"packageId":package}}),
         )
     })
     .await

@@ -36,7 +36,7 @@ fn runtime_round_trip_is_rust_owned_and_survives_restart() {
         "Persisted custom theme"
     );
     assert_eq!(
-        response["snapshot"]["installedPlugins"]
+        response["snapshot"]["installedPackages"]
             .as_array()
             .unwrap()
             .len(),
@@ -51,7 +51,7 @@ fn mobile_does_not_attempt_executable_downloads() {
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
     let reply: serde_json::Value = serde_json::from_str(
         &runtime.execute(
-            r#"{"type":"install_package","command":{"pluginId":"anything","commandId":"install"}}"#,
+            r#"{"type":"install_package","command":{"packageId":"anything","commandId":"install"}}"#,
         ),
     )
     .unwrap();
@@ -126,7 +126,7 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
             std::fs::copy(fixture.join(&artifact.path), blobs.join(&artifact.sha256)).unwrap();
         }
         store
-            .activate_plugin(&manifest.id, &serde_json::to_string(manifest).unwrap())
+            .activate_package(&manifest.id, &serde_json::to_string(manifest).unwrap())
             .unwrap();
     }
     let theme = mlearn_core::ThemeDocument {
@@ -159,7 +159,7 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
         audio_track: None,
     };
     store.save_source(&source).unwrap();
-    let stored_before = store.plugin_manifests().unwrap();
+    let stored_before = store.package_manifests().unwrap();
     drop(store);
     let damaged = manifests
         .iter()
@@ -181,7 +181,7 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
         serde_json::from_str(&runtime.execute(r#"{"type":"snapshot"}"#)).unwrap();
     assert_eq!(snapshot["snapshot"]["theme"]["name"], "Retained appearance");
     assert_eq!(
-        snapshot["snapshot"]["installedPlugins"][0]["id"],
+        snapshot["snapshot"]["installedPackages"][0]["id"],
         "example.hello"
     );
     assert_eq!(
@@ -198,12 +198,12 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
         serde_json::from_str(&runtime.execute(r#"{"type":"recent_sources"}"#)).unwrap();
     assert_eq!(recents["sources"][0]["positionMs"], 12_345);
     let hello: serde_json::Value = serde_json::from_str(&runtime.execute(
-        r#"{"type":"invoke_plugin","pluginId":"example.hello","capability":"example::hello","input":{"name":"kept"}}"#,
+        r#"{"type":"invoke_plugin","packageId":"example.hello","capability":"example::hello","input":{"name":"kept"}}"#,
     )).unwrap();
     assert_eq!(hello["output"]["message"], "Hello, kept!");
     let store =
         mlearn_storage::ProfileStore::open(&directory.path().join("profile.sqlite3")).unwrap();
-    assert_eq!(store.plugin_manifests().unwrap(), stored_before);
+    assert_eq!(store.package_manifests().unwrap(), stored_before);
 }
 
 /// Puts a real package into a profile that is closed, as an installation before the next start does.
@@ -220,7 +220,7 @@ fn install(profile: &std::path::Path, id: &str) {
     }
     mlearn_storage::ProfileStore::open(&profile.join("profile.sqlite3"))
         .unwrap()
-        .activate_plugin(id, &serde_json::to_string(manifest).unwrap())
+        .activate_package(id, &serde_json::to_string(manifest).unwrap())
         .unwrap();
 }
 
@@ -298,7 +298,7 @@ fn the_languages_and_the_page_rail_stay_as_chosen() {
     // A language that is gone stays the chosen one until the learner takes another.
     let removed = ask(
         &mut runtime,
-        serde_json::json!({"type":"remove_package","pluginId":SECOND}),
+        serde_json::json!({"type":"remove_package","packageId":SECOND}),
     );
     assert_eq!(removed["type"], "package_removed");
     drop(runtime);

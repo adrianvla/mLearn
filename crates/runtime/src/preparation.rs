@@ -469,11 +469,11 @@ impl Runtime {
                 )
             }
             Request::InvokePlugin {
-                plugin_id,
+                package_id,
                 capability,
                 input,
             } => self.language_work(
-                &plugin_id,
+                &package_id,
                 LanguageAction::Invoke { capability, input },
                 cancellation,
             ),
@@ -488,8 +488,8 @@ impl Runtime {
             Request::PackageInstallStatus { command_id } => Ok(Prepared::Immediate(Box::new(
                 self.installs.status(&command_id, false)?,
             ))),
-            Request::RemovePackage { plugin_id } => Ok(Prepared::Immediate(Box::new(
-                self.remove_package(&plugin_id)?,
+            Request::RemovePackage { package_id } => Ok(Prepared::Immediate(Box::new(
+                self.remove_package(&package_id)?,
             ))),
             Request::CurrentPackageInstall => {
                 Ok(Prepared::Immediate(Box::new(self.installs.current_status())))
@@ -573,13 +573,13 @@ impl Runtime {
     }
     /// Uninstalls a downloaded package and deletes the stored files no remaining package uses.
     /// In-flight work keeps its own reference to the package; new work reports it not installed.
-    fn remove_package(&mut self, plugin_id: &str) -> Result<Response, Failure> {
+    fn remove_package(&mut self, package_id: &str) -> Result<Response, Failure> {
         if self
             .store
             .managed_accounts()
             .map_err(declined)?
             .iter()
-            .any(|account| account.required.iter().any(|p| p == plugin_id))
+            .any(|account| account.required.iter().any(|p| p == package_id))
         {
             return Err(Failure::Operation("Required by a managed account".into()));
         }
@@ -590,17 +590,17 @@ impl Runtime {
         }
         if !self
             .store
-            .remove_plugin(plugin_id)
+            .remove_package(package_id)
             .map_err(|e| Failure::Operation(e.to_string()))?
-            && !self.installed.contains_key(plugin_id)
+            && !self.installed.contains_key(package_id)
         {
             return Err(Failure::Told(mlearn_core::Failure::Missing {
                 what: mlearn_core::Thing::Package,
             }));
         }
-        let retired = self.installed.remove(plugin_id);
+        let retired = self.installed.remove(package_id);
         self.learner.learner.wake(Some(&self.installed));
-        self.package_issues.remove(plugin_id);
+        self.package_issues.remove(package_id);
         self.clear_analyses();
         if let Some(retired) = retired {
             let kept: std::collections::BTreeSet<&str> = self
@@ -625,7 +625,7 @@ impl Runtime {
             }
         }
         Ok(Response::PackageRemoved {
-            plugin_id: plugin_id.into(),
+            package_id: package_id.into(),
         })
     }
     pub(crate) fn prepare_install(
@@ -649,14 +649,14 @@ impl Runtime {
                 Failure::Operation("No trusted desktop plugin catalog configured".into())
             })?
             .clone();
-        let plugin_id = command.plugin_id.clone();
+        let package_id = command.package_id.clone();
         match self.installs.begin(command)? {
             crate::packages::InstallStart::Started(transfer) => {
                 Ok(Prepared::Work(GuestWork::Install {
                     root: self.root.clone(),
                     catalog,
                     guest: std::sync::Arc::clone(&self.guest),
-                    plugin_id,
+                    package_id,
                     transfer,
                 }))
             }

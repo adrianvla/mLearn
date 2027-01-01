@@ -56,7 +56,7 @@ test.describe('Watch as in its pictures', () => {
   // settings.md, HANDOVER: the notice was drawn over the picture, and the player made room a frame later.
   test('a notice above the picture never covers it, not even when it is first drawn @watch', async ({ page, nativeCore }) => {
     const sourceId = await film(page, nativeCore, directory);
-    expect(await execute(nativeCore, { type: 'remove_package', pluginId: packageId })).toMatchObject({ type: 'package_removed' });
+    expect(await execute(nativeCore, { type: 'remove_package', packageId: packageId })).toMatchObject({ type: 'package_removed' });
     await page.addInitScript(() => {
       const seen: number[] = [];
       Reflect.set(window, '__noticeOverlap', seen);

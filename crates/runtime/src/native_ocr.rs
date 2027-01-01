@@ -4,7 +4,7 @@ use crate::{
     catalog::{Artifact, CatalogClient, CatalogTrust, copy_artifact, copy_content, signed_payload},
     packages::{InstallOwner, InstallStart, InstallTransfer},
 };
-use mlearn_core::{PackageInstallPhase, PluginSummary, Response, Topic};
+use mlearn_core::{PackageInstallPhase, PackageSummary, Response, Topic};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -423,7 +423,7 @@ impl NativeOcrModels {
                     }));
                     Ok((
                         Response::Installed {
-                            plugin: PluginSummary {
+                            package: PackageSummary {
                                 id: id.into(),
                                 display_name: Some(profile.label.clone()),
                                 writing: None,

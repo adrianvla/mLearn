@@ -1,6 +1,6 @@
 use mlearn_core::ImportedReview;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{catalog::Manifest, BundledPackage, Runtime, RuntimeExecutor};
 use mlearn_storage::anki_collection::{write_anki_collection, AnkiDeckExport, AnkiNote};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
@@ -16,7 +16,7 @@ fn open(root: &Path) -> RuntimeExecutor {
     let bundled = manifests
         .into_iter()
         .filter(|m| m.id == ENGLISH)
-        .map(|manifest| BundledPlugin {
+        .map(|manifest| BundledPackage {
             code: fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
                 .assets

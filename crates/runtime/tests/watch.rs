@@ -1,13 +1,13 @@
 #[path = "support/words.rs"]
 mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf};
-fn bundles() -> Vec<BundledPlugin> {
+fn bundles() -> Vec<BundledPackage> {
     bundles_for(&["org.mlearn.english"])
 }
-fn bundles_for(ids: &[&str]) -> Vec<BundledPlugin> {
+fn bundles_for(ids: &[&str]) -> Vec<BundledPackage> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> = serde_json::from_slice(
         &std::fs::read(root.join("bundle.json")).expect("npm run build:plugin first"),
@@ -28,7 +28,7 @@ fn bundles_for(ids: &[&str]) -> Vec<BundledPlugin> {
                     )
                 })
                 .collect::<BTreeMap<_, _>>();
-            BundledPlugin {
+            BundledPackage {
                 manifest,
                 code,
                 assets,

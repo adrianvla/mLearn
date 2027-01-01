@@ -2,7 +2,7 @@
 //! in the Inspector and in the history. With the real packages, compiled.
 use mlearn_core::history::Dot;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
 use mlearn_storage::ProfileStore;
 use serde_json::{Value, json};
 use sha2::Digest;
@@ -21,7 +21,7 @@ fn target() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target")
 }
 
-fn japanese() -> BundledPlugin {
+fn japanese() -> BundledPackage {
     let artifacts = target().join("plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&std::fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
@@ -31,14 +31,14 @@ fn japanese() -> BundledPlugin {
         let bytes = std::fs::read(artifacts.join(&artifact.path)).unwrap();
         (key.clone(), bytes.into())
     });
-    BundledPlugin {
+    BundledPackage {
         code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
         assets: assets.collect(),
         manifest,
     }
 }
 
-fn tide() -> BundledPlugin {
+fn tide() -> BundledPackage {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
@@ -47,7 +47,7 @@ fn tide() -> BundledPlugin {
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
     });
-    BundledPlugin {
+    BundledPackage {
         manifest: serde_json::from_value(manifest).unwrap(),
         code,
         assets: BTreeMap::new(),
@@ -61,7 +61,7 @@ struct App {
 }
 
 impl App {
-    fn new(package: &'static str, plugin: BundledPlugin) -> Self {
+    fn new(package: &'static str, plugin: BundledPackage) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let profile = folder.path().join("profile");
         let runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![plugin]);

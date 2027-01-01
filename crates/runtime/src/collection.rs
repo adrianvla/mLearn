@@ -470,7 +470,7 @@ mod tests {
     use super::*;
     use crate::catalog::Manifest;
     use crate::native_test_profile::NativeTestProfile;
-    use crate::{BundledPlugin, RuntimeExecutor};
+    use crate::{BundledPackage, RuntimeExecutor};
     use mlearn_core::{
         CollectionFilter, CollectionList, CollectionQuery, CollectionResult, CollectionSort,
         Request,
@@ -509,7 +509,7 @@ mod tests {
                 profile,
                 CodePolicy::MobileBundled,
                 None,
-                vec![BundledPlugin {
+                vec![BundledPackage {
                     manifest,
                     code,
                     assets,

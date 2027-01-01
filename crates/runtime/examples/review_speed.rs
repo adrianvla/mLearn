@@ -11,7 +11,7 @@
 //!   review_speed end <folder>              everything was answered a moment ago, so Review ends
 use mlearn_core::{history::*, *};
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
+use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
 use mlearn_storage::ProfileStore;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -24,13 +24,13 @@ use std::{
 const ENGLISH: &str = "org.mlearn.english";
 const DAY: i64 = 86_400_000;
 
-fn english() -> BundledPlugin {
+fn english() -> BundledPackage {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
     let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
     let manifest = manifests.into_iter().find(|m| m.id == ENGLISH).unwrap();
     let assets = manifest.assets.iter();
-    BundledPlugin {
+    BundledPackage {
         code: read(&manifest.code.path),
         assets: assets
             .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))

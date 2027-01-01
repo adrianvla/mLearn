@@ -130,7 +130,7 @@ impl Runtime {
                 .ok_or("Invalid document image path")?
                 .to_owned();
             let manifest = reader
-                .plugin_manifest(&source.package_id)
+                .package_manifest(&source.package_id)
                 .map_err(|error| error.to_string())?;
             let manifest = manifest.map(|stored| serde_json::from_str::<Manifest>(&stored));
             let manifest = manifest.transpose().map_err(|error| error.to_string())?;
@@ -245,7 +245,7 @@ mod tests {
             "writing": "zh-Hant", "letters": "骨", "code": artifact, "assets": {}});
         ProfileStore::open(&root.path().join("profile.sqlite3"))
             .unwrap()
-            .activate_plugin("package", &manifest.to_string())
+            .activate_package("package", &manifest.to_string())
             .unwrap();
         let written = reader(&record.id, "OPS/image.svg").unwrap();
         let expected = String::from_utf8_lossy(bytes).replace("<svg", "<svg xml:lang=\"zh-Hant\"");

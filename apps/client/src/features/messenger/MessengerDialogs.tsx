@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Character, Conversation, ConversationTracePage, PluginSummary } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationTracePage, PackageSummary } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Avatar } from '@mlearn/ui/avatar';
@@ -119,7 +119,7 @@ export function CharacterEditor({ actions, character, picture, media, trigger, o
 
 export function ConversationEditor({ actions, conversation, people, languages, startLanguage, languageNotice, onSaved, trigger }: {
   readonly actions: Actions; readonly conversation: Conversation | null; readonly people: readonly Character[];
-  readonly languages: readonly PluginSummary[]; readonly startLanguage: string; readonly trigger: ReactElement;
+  readonly languages: readonly PackageSummary[]; readonly startLanguage: string; readonly trigger: ReactElement;
   /** Why no conversation can be started, with the way out; it takes the place of the form. */
   readonly languageNotice?: (close: () => void) => ReactNode;
   readonly onSaved: (conversation: Conversation) => Promise<void>;

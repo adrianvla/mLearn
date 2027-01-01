@@ -6,7 +6,7 @@
 mod anki_collections;
 
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_runtime::{catalog::Manifest, BundledPackage, Runtime, RuntimeExecutor};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -170,7 +170,7 @@ fn main() {
         .filter(|one| ["org.mlearn.japanese", "org.mlearn.english"].contains(&one.id.as_str()));
     let bundled = wanted.map(|manifest| {
         let read = |path: &str| fs::read(artifacts.join(path)).unwrap();
-        BundledPlugin {
+        BundledPackage {
             code: read(&manifest.code.path),
             assets: manifest
                 .assets

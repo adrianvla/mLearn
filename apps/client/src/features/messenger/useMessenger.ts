@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { ConversationAnalysisBatch, Character, CharacterPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
+import type { ConversationAnalysisBatch, Character, CharacterPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PackageSummary } from '@mlearn/contracts';
 import { failedAs, follow, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
@@ -22,7 +22,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [characterNext, setCharacterNext] = useState<string | null>(null);
   const [chatNext, setChatNext] = useState<string | null>(null);
   // Null until they were read, so that none installed is told apart from not known yet.
-  const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
+  const [languages, setLanguages] = useState<PackageSummary[] | null>(null);
   const [startLanguage, setStartLanguage] = useState('');
   const [lost, setLost] = useState<Partial<Record<Loaded, Failure>>>({});
   const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -77,7 +77,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     const { signal } = left;
     client.snapshot(signal).then(value => {
       if (signal.aborted) return;
-      const installed = value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
+      const installed = value.installedPackages.filter(item => item.capabilities.includes('read'));
       setLanguages(installed); setStartLanguage(openingLanguage(value, installed)); settle('languages');
     }).catch(cause => { if (!signal.aborted) settle('languages', failure(cause, text('language.listLost'))); });
     return () => left.abort();

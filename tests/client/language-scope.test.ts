@@ -28,7 +28,7 @@ function bundleLanguageScope() {
             : args.path === '@mlearn/ui/text' ? `export const Text = ({ children }) => <p role="note">{children}</p>;`
             : `window.answers = [];
               const client = {
-                snapshot: async () => ({ installedPlugins: [{ id: 'example.south' }] }),
+                snapshot: async () => ({ installedPackages: [{ id: 'example.south' }] }),
                 describeLanguage: () => new Promise(answer => { window.answers.push(writing => answer({ writing })); }),
               };
               const host = { available: true, client };

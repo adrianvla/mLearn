@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { ExchangePreview, PluginSummary } from '@mlearn/contracts';
+import type { ExchangePreview, PackageSummary } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { ControlCapsule } from '@mlearn/ui/control-capsule';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -23,7 +23,7 @@ export function CardsScreen() {
   const router = useRouter();
   const touch = useFormFactor() !== 'desktop';
   const { source } = useLocalSearchParams<{ source?: string }>();
-  const [plugins, setPlugins] = useState<readonly PluginSummary[] | null>(null);
+  const [packages, setPackages] = useState<readonly PackageSummary[] | null>(null);
   const [preview, setPreview] = useState<ExchangePreview | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const files = useSourceImport('', { onStaged: staged => router.setParams({ source: staged }) });
@@ -31,7 +31,7 @@ export function CardsScreen() {
   useFocusEffect(useCallback(() => {
     if (!host.available) return;
     let active = true;
-    host.client.snapshot().then(({ installedPlugins }) => { if (active) setPlugins(installedPlugins); },
+    host.client.snapshot().then(({ installedPackages }) => { if (active) setPackages(installedPackages); },
       (cause: unknown) => { if (active) setError(failure(cause, text('source.languagesLost'))); });
     return () => { active = false; };
   }, [host]));
@@ -46,7 +46,7 @@ export function CardsScreen() {
   }, [host, source]);
 
   const home = () => router.dismissTo('/');
-  const needsLanguage = plugins && !packageOptions(plugins).length;
+  const needsLanguage = packages && !packageOptions(packages).length;
   return <AppShell capsule={touch ? <ControlCapsule label={text('place.all')}>
     <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" onPress={home} />
   </ControlCapsule> : undefined} header={{ title: text('cards.title'), note: text('cards.help'),
@@ -62,7 +62,7 @@ export function CardsScreen() {
         <Button label={text('language.getPackages')} variant="secondary" onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
       </Row> : null}
       {files.error ?? error ? <FailureNotice message={(files.error ?? error)!.message} detail={(files.error ?? error)!.detail} /> : null}
-      {host.available && preview ? <ImportPreview key={preview.source} client={host.client} preview={preview} packages={plugins ? packageOptions(plugins) : null} /> : null}
+      {host.available && preview ? <ImportPreview key={preview.source} client={host.client} preview={preview} packages={packages ? packageOptions(packages) : null} /> : null}
     </View></OneWritingNotice>
   </AppShell>;
 }

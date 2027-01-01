@@ -192,13 +192,13 @@ mod readiness {
         let command = format!("install-{}", INSTALLS.fetch_add(1, Ordering::Relaxed));
         call(
             runtime,
-            json!({"type":"install_package","command":{"pluginId":id,"commandId":command}}),
+            json!({"type":"install_package","command":{"packageId":id,"commandId":command}}),
         )
     }
     fn hello(runtime: &mut Runtime) -> Value {
         call(
             runtime,
-            json!({"type":"invoke_plugin","pluginId":"example.hello",
+            json!({"type":"invoke_plugin","packageId":"example.hello",
             "capability":"example::hello","input":{"name":"still installed"}}),
         )
     }
@@ -212,7 +212,7 @@ mod readiness {
             Request, Response,
             package::{LinksPage, LinksRequest},
         };
-        use mlearn_runtime::BundledPlugin;
+        use mlearn_runtime::BundledPackage;
         use std::collections::BTreeSet;
 
         for id in ["org.mlearn.english", "org.mlearn.japanese"] {
@@ -223,7 +223,7 @@ mod readiness {
                 &directory.path().join("profile"),
                 CodePolicy::MobileBundled,
                 None,
-                vec![BundledPlugin {
+                vec![BundledPackage {
                     manifest,
                     code,
                     assets: assets.collect(),
@@ -242,7 +242,7 @@ mod readiness {
             let catalog = description.catalog.as_ref().expect("a list to browse");
             let mut links = |request: LinksRequest| -> LinksPage {
                 let Response::PluginResult { output } = ask(Request::InvokePlugin {
-                    plugin_id: id.into(),
+                    package_id: id.into(),
                     capability: "links".into(),
                     input: serde_json::to_value(request).unwrap(),
                 }) else {
@@ -354,7 +354,7 @@ mod readiness {
         // the completed code response is already counted, but the transfer is not.
         let asset = candidate.assets.values().next().unwrap();
         let gate = catalog.hold(&asset.path);
-        let command = json!({"pluginId":candidate.id,"commandId":"cancel-this-install"});
+        let command = json!({"packageId":candidate.id,"commandId":"cancel-this-install"});
         let (finished, result) = mpsc::sync_channel(1);
         let installing = executor.clone();
         let request = json!({"type":"install_package","command":command});
@@ -394,7 +394,7 @@ mod readiness {
         assert_eq!(
             execute(
                 &executor,
-                json!({"type":"install_package","command":{"pluginId":candidate.id,"commandId":"competing-install"}})
+                json!({"type":"install_package","command":{"packageId":candidate.id,"commandId":"competing-install"}})
             )["failure"]["kind"],
             "busy"
         );
@@ -446,7 +446,7 @@ mod readiness {
                 })
         );
         assert_eq!(
-            execute(&executor, json!({"type":"snapshot"}))["snapshot"]["installedPlugins"][0]["version"],
+            execute(&executor, json!({"type":"snapshot"}))["snapshot"]["installedPackages"][0]["version"],
             original.version
         );
         assert_eq!(
@@ -470,7 +470,7 @@ mod readiness {
 
         // Explicit retry has a new identity; a late old cancel cannot hit it.
         let retry_gate = catalog.hold(&asset.path);
-        let retry = json!({"type":"install_package","command":{"pluginId":candidate.id,"commandId":"explicit-retry"}});
+        let retry = json!({"type":"install_package","command":{"packageId":candidate.id,"commandId":"explicit-retry"}});
         let running = executor.clone();
         let retry_request = retry.clone();
         let worker = thread::spawn(move || execute(&running, retry_request));
@@ -510,7 +510,7 @@ mod readiness {
         }
         let installed = worker.join().unwrap();
         assert_eq!(installed["type"], "installed", "{installed}");
-        assert_eq!(installed["plugin"]["version"], candidate.version);
+        assert_eq!(installed["package"]["version"], candidate.version);
         let succeeded = execute(
             &executor,
             json!({"type":"package_install_status","commandId":"explicit-retry"}),
@@ -527,7 +527,7 @@ mod readiness {
         )
         .unwrap();
         assert_eq!(
-            call(&mut restored, json!({"type":"snapshot"}))["snapshot"]["installedPlugins"][0]["version"],
+            call(&mut restored, json!({"type":"snapshot"}))["snapshot"]["installedPackages"][0]["version"],
             candidate.version
         );
         assert_eq!(
@@ -679,17 +679,17 @@ mod readiness {
 
         let removed = call(
             &mut runtime,
-            json!({"type":"remove_package","pluginId":"example.hello"}),
+            json!({"type":"remove_package","packageId":"example.hello"}),
         );
         assert_eq!(
             removed,
-            json!({"type":"package_removed","pluginId":"example.hello"})
+            json!({"type":"package_removed","packageId":"example.hello"})
         );
         assert_eq!(hello(&mut runtime)["type"], "error");
         assert!(!blob.exists(), "the removed package's code is deleted");
         let again = call(
             &mut runtime,
-            json!({"type":"remove_package","pluginId":"example.hello"}),
+            json!({"type":"remove_package","packageId":"example.hello"}),
         );
         assert_eq!(again["type"], "error", "{again}");
 
@@ -697,7 +697,7 @@ mod readiness {
         drop(runtime);
         let mut runtime = open();
         let snapshot = call(&mut runtime, json!({"type":"snapshot"}));
-        assert_eq!(snapshot["snapshot"]["installedPlugins"], json!([]));
+        assert_eq!(snapshot["snapshot"]["installedPackages"], json!([]));
         assert_eq!(install(&mut runtime, "example.hello")["type"], "installed");
         assert_eq!(hello(&mut runtime)["type"], "plugin_result");
     }
@@ -715,14 +715,14 @@ mod readiness {
             vec![],
         )
         .unwrap();
-        let first_command = json!({"type":"install_package","command":{"pluginId":manifest.id,"commandId":"first-durable-install"}});
+        let first_command = json!({"type":"install_package","command":{"packageId":manifest.id,"commandId":"first-durable-install"}});
         let first = call(&mut runtime, first_command.clone());
         assert_eq!(first["type"], "installed", "{first}");
         manifest.version = "0.2.0-next-explicit-install".into();
         catalog.publish(&manifest, &code, &assets);
         let second = call(
             &mut runtime,
-            json!({"type":"install_package","command":{"pluginId":manifest.id,"commandId":"second-durable-install"}}),
+            json!({"type":"install_package","command":{"packageId":manifest.id,"commandId":"second-durable-install"}}),
         );
         assert_eq!(second["type"], "installed", "{second}");
         drop(runtime);
@@ -737,13 +737,13 @@ mod readiness {
         assert_eq!(call(&mut runtime, first_command), first);
         let snapshot = call(&mut runtime, json!({"type":"snapshot"}));
         assert_eq!(
-            snapshot["snapshot"]["installedPlugins"][0]["version"],
-            second["plugin"]["version"]
+            snapshot["snapshot"]["installedPackages"][0]["version"],
+            second["package"]["version"]
         );
         assert_eq!(
             call(
                 &mut runtime,
-                json!({"type":"install_package","command":{"pluginId":"different.package","commandId":"first-durable-install"}})
+                json!({"type":"install_package","command":{"packageId":"different.package","commandId":"first-durable-install"}})
             )["type"],
             "error"
         );
@@ -765,7 +765,7 @@ mod readiness {
             vec![],
         )
         .unwrap();
-        let command = json!({"type":"install_package","command":{"pluginId":manifest.id,"commandId":"failed-transfer"}});
+        let command = json!({"type":"install_package","command":{"packageId":manifest.id,"commandId":"failed-transfer"}});
         // When a transfer fails and the server is subsequently repaired.
         let failed = call(&mut runtime, command.clone());
         assert_eq!(failed["type"], "error");
@@ -782,14 +782,14 @@ mod readiness {
         assert_eq!(
             call(
                 &mut runtime,
-                json!({"type":"install_package","command":{"pluginId":"different.package","commandId":"failed-transfer"}})
+                json!({"type":"install_package","command":{"packageId":"different.package","commandId":"failed-transfer"}})
             )["type"],
             "error"
         );
         assert_eq!(
             call(
                 &mut runtime,
-                json!({"type":"install_package","command":{"pluginId":manifest.id,"commandId":"new-explicit-attempt"}})
+                json!({"type":"install_package","command":{"packageId":manifest.id,"commandId":"new-explicit-attempt"}})
             )["type"],
             "installed"
         );
@@ -884,7 +884,7 @@ mod readiness {
             let stored =
                 mlearn_storage::ProfileStore::open(&directory.path().join("profile.sqlite3"))
                     .unwrap()
-                    .plugin_manifests()
+                    .package_manifests()
                     .unwrap();
             assert_eq!(
                 stored,

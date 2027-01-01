@@ -32,8 +32,8 @@ if (mlearnNdkHome) {
   rootProject.ext.ndkVersion = selectedVersion
 }
 subprojects { subproject ->
-  ['com.android.application', 'com.android.library'].each { pluginId ->
-    subproject.plugins.withId(pluginId) {
+  ['com.android.application', 'com.android.library'].each { packageId ->
+    subproject.plugins.withId(packageId) {
       subproject.extensions.getByName('android').ndkVersion = rootProject.ext.ndkVersion
     }
   }

@@ -8,7 +8,7 @@ import { createOcrModelsHost } from '../../apps/client/src/host/ocrModels';
 // Actual test_ocr_model output from 8934e158, Windows job 120773804588,
 // windows-native-ocr/test-results/native-ocr/desktop-ocr-results.json:modelTest.
 const nativeModelTest: unknown = JSON.parse(readFileSync(new URL('../fixtures/ocr/native-model-test.json', import.meta.url), 'utf8'));
-const phase = { command: { commandId: 'native-install', pluginId: 'profile' }, phase: 'downloading',
+const phase = { command: { commandId: 'native-install', packageId: 'profile' }, phase: 'downloading',
     downloadedBytes: 800_000_000, totalBytes: 1_328_861_776, message: null };
 const row = { profile: { id: 'profile', label: 'Native detector and recognizer', target: 'macos-aarch64',
     runtime: { path: 'runtime.tar.gz', byteLength: 875_274_349 },

@@ -69,7 +69,7 @@ impl ProfileStore {
         target.execute_batch(
             "BEGIN;
              DELETE FROM device_peers; DELETE FROM device_pieces; DELETE FROM device_positions;
-             UPDATE event SET came=NULL; DELETE FROM plugins;
+             UPDATE event SET came=NULL; DELETE FROM packages;
              DELETE FROM profile_restores;
              UPDATE managed_accounts SET token='';
              COMMIT; VACUUM;",
@@ -87,7 +87,7 @@ impl ProfileStore {
     ) -> Result<BackupCounts, StorageError> {
         // Opening checks its version before it replaces anything.
         let mut staged = ProfileStore::open(path)?;
-        let plugins = self.plugin_manifests()?;
+        let packages = self.package_manifests()?;
         let mut statement = self.connection.prepare(
             "SELECT id,issuer,subject,token,policy,detail FROM managed_accounts ORDER BY rowid",
         )?;
@@ -96,10 +96,10 @@ impl ProfileStore {
             .collect::<Result<Vec<Vec<Value>>, _>>()?;
         drop(statement);
         let tx = staged.connection.transaction()?;
-        tx.execute("DELETE FROM plugins", [])?;
-        for (id, manifest) in plugins {
+        tx.execute("DELETE FROM packages", [])?;
+        for (id, manifest) in packages {
             tx.execute(
-                "INSERT INTO plugins(id,manifest) VALUES(?1,?2)",
+                "INSERT INTO packages(id,manifest) VALUES(?1,?2)",
                 params![id, manifest],
             )?;
         }

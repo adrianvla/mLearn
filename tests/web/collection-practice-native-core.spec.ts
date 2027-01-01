@@ -36,7 +36,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
   try {
     // Given the actual authenticated package/catalog, not a renderer corpus fixture.
     await client.availablePackages();
-    if (!(await client.snapshot()).installedPlugins.some(value => value.id === packageId))
+    if (!(await client.snapshot()).installedPackages.some(value => value.id === packageId))
       await client.installPackage(client.prepareInstall(packageId));
     const query: CollectionQuery = { packageId, list: 'knowledge', sort: 'default', after: null,
       filter: { kind: 'ability', ability, states: ['untracked'] } };

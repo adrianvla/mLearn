@@ -8,7 +8,7 @@ use crate::{
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    PackageInstallCommand, PackageInstallPhase, PackageInstallStatus, PluginSummary, Response, Topic,
+    PackageInstallCommand, PackageInstallPhase, PackageInstallStatus, PackageSummary, Response, Topic,
 };
 use mlearn_language_host::{AssetMap, CompiledPlugin, Resource, Resources};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,7 +28,7 @@ struct InstallEntry {
 struct InstallRecord {
     status: PackageInstallStatus,
     active: bool,
-    plugin: Option<PluginSummary>,
+    package: Option<PackageSummary>,
 }
 pub(super) struct InstallTransfer {
     entry: Arc<InstallEntry>,
@@ -58,9 +58,9 @@ impl InstallOwner {
         current.as_ref().is_some_and(|entry| entry.record.lock().active)
     }
     /// An install that the app starts by itself, without a command from outside.
-    pub fn own_command(&self, plugin_id: String) -> PackageInstallCommand {
+    pub fn own_command(&self, package_id: String) -> PackageInstallCommand {
         PackageInstallCommand {
-            plugin_id,
+            package_id,
             command_id: format!(
                 "native:{}",
                 self.own_sequence.fetch_add(1, Ordering::Relaxed)
@@ -70,8 +70,8 @@ impl InstallOwner {
     pub fn begin(&self, command: PackageInstallCommand) -> Result<InstallStart, Failure> {
         if command.command_id.is_empty()
             || command.command_id.len() > 128
-            || command.plugin_id.is_empty()
-            || command.plugin_id.len() > 128
+            || command.package_id.is_empty()
+            || command.package_id.len() > 128
         {
             return Err(Failure::Operation(
                 "Invalid install command identity".into(),
@@ -83,7 +83,7 @@ impl InstallOwner {
             let record = entry
                 .record.lock();
             if record.status.command.command_id == command.command_id {
-                if record.status.command.plugin_id != command.plugin_id {
+                if record.status.command.package_id != command.package_id {
                     return Err(Failure::Operation(
                         "Command identity reused for different contents".into(),
                     ));
@@ -94,7 +94,7 @@ impl InstallOwner {
                 return match record.status.phase {
                     PackageInstallPhase::Succeeded => {
                         Ok(InstallStart::Replay(Box::new(Response::Installed {
-                            plugin: record.plugin.clone().ok_or_else(|| {
+                            package: record.package.clone().ok_or_else(|| {
                                 Failure::Operation("Missing installation receipt".into())
                             })?,
                         })))
@@ -125,7 +125,7 @@ impl InstallOwner {
                         message: None,
                     },
                     active: true,
-                    plugin: None,
+                    package: None,
                 },
             ),
             epoch: Arc::new(AtomicU64::new(0)),
@@ -237,8 +237,8 @@ impl InstallTransfer {
             .record.lock();
         self.check()?;
         let result = activate()?;
-        if let Response::Installed { plugin } = &result.0 {
-            record.plugin = Some(plugin.clone());
+        if let Response::Installed { package } = &result.0 {
+            record.package = Some(package.clone());
         }
         record.status.phase = PackageInstallPhase::Succeeded;
         record.active = false;

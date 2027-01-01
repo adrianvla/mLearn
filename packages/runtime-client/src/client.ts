@@ -242,13 +242,13 @@ export function createRuntimeClient(transport: Transport) {
       throw new RuntimeError('bug', 'Malformed answer about a change.');
     return response.count;
   }
-  function prepareInstall(pluginId:string):PackageInstallCommand {
-    return {pluginId,commandId:transport.commandId()};
+  function prepareInstall(packageId:string):PackageInstallCommand {
+    return {packageId,commandId:transport.commandId()};
   }
   async function installPackage(command:PackageInstallCommand) {
     const response=await execute({type:'install_package',command});
-    if(!isWatchResponse(response)||response.type!=='installed')throw new RuntimeError('bug','Missing plugin installation receipt.');
-    return response.plugin;
+    if(!isWatchResponse(response)||response.type!=='installed')throw new RuntimeError('bug','Missing package installation receipt.');
+    return response.package;
   }
   async function packageInstallControl(type:'package_install_status'|'cancel_package_install',commandId:string) {
     // Control reads must not queue behind the transfer whose body is pending.
@@ -313,9 +313,9 @@ export function createRuntimeClient(transport: Transport) {
     installPackage,
     packageInstallStatus:(commandId:string)=>packageInstallControl('package_install_status',commandId),
     cancelPackageInstall:(commandId:string)=>packageInstallControl('cancel_package_install',commandId),
-    async removePackage(pluginId:string){
-      const response=await execute({type:'remove_package',pluginId});
-      if(!isWatchResponse(response)||response.type!=='package_removed'||response.pluginId!==pluginId)
+    async removePackage(packageId:string){
+      const response=await execute({type:'remove_package',packageId});
+      if(!isWatchResponse(response)||response.type!=='package_removed'||response.packageId!==packageId)
         throw new RuntimeError('bug','Missing package removal receipt.');
     },
     async currentPackageInstall(){
@@ -329,7 +329,7 @@ export function createRuntimeClient(transport: Transport) {
       return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
     },
     async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},signal); if(r.type!=='sources')throw new RuntimeError('bug','Missing sources'); return r.sources; },
-    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('bug','Missing catalog');return r.plugins;},
+    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},signal);if(r.type!=='packages')throw new RuntimeError('bug','Missing catalog');return r.packages;},
     /** What the learner chose or dropped. Every way in asks this and nothing else decides it. */
     async whatIs(paths:readonly string[]):Promise<FileKind>{const r=await request({type:'what_is',paths:[...paths]});if(r===null||typeof r!=='object'||!('type' in r)||r.type!=='file_kind'||!('kind' in r)||!fileKinds.includes(r.kind as FileKind))throw new RuntimeError('bug','Malformed file kind.');return r.kind as FileKind;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('bug','Missing source');return r.window;},
@@ -459,8 +459,8 @@ export function createRuntimeClient(transport: Transport) {
       if (response.type !== 'saved') throw new RuntimeError('bug', 'Missing settings commit receipt.');
       return response.revision;
     },
-    async invokePlugin(pluginId: string, capability: string, input: unknown): Promise<unknown> {
-      const response = await request({ type: 'invoke_plugin', pluginId, capability, input });
+    async invokePlugin(packageId: string, capability: string, input: unknown): Promise<unknown> {
+      const response = await request({ type: 'invoke_plugin', packageId, capability, input });
       if (response.type !== 'plugin_result') throw new RuntimeError('bug', 'Missing plugin result.');
       return response.output;
     },

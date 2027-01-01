@@ -277,7 +277,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'conversation', result: { kind: 'provider_settings',
                 settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
-              installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
+              installedPackages: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
               codePolicy: 'desktop', catalogConfigured: true, viewPreferences: viewPreferences() } });
             case 'show_page_rail':
               sessionStorage.setItem('fixture.pageRail', String(request.shown));

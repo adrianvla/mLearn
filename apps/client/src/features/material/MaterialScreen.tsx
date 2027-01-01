@@ -4,7 +4,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
-import type { CollectionFilter, CollectionItemId, CollectionQuery, CollectionResult, CollectionSort, Material, MaterialContent, PluginSummary } from '@mlearn/contracts';
+import type { CollectionFilter, CollectionItemId, CollectionQuery, CollectionResult, CollectionSort, Material, MaterialContent, PackageSummary } from '@mlearn/contracts';
 import { AppShell, Panel, Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -80,7 +80,7 @@ export function MaterialScreen() {
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
   const page = result?.state === 'ready' ? result.page : null;
   const assignments = useMemo(() => new Map(page?.assignments?.map(item => [item.materialId, item] as const)), [page]);
-  const [packages, setPackages] = useState<PluginSummary[]>([]);
+  const [packages, setPackages] = useState<PackageSummary[]>([]);
   const [startLanguage, setStartLanguage] = useState('');
   const [chosen, setPackageId] = useState('');
   const packageId = packages.some(item => item.id === chosen) ? chosen : startLanguage;
@@ -154,7 +154,7 @@ export function MaterialScreen() {
       host.client.snapshot(signal),
     ]).then(([value, snapshot]) => {
       if (signal.aborted) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
+      const languages = snapshot.installedPackages.filter(item => item.capabilities.includes('read'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setStartLanguage(openingLanguage(snapshot, languages));
     }).catch((cause: unknown) => {

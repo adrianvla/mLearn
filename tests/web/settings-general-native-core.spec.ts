@@ -64,7 +64,7 @@ test('the learning language is the same after a restart, and one that is gone is
   expect(await page.evaluate(() => (window as unknown as { pickerNames: string[] }).pickerNames)).not.toContainEqual(expect.stringMatching(/Japanese/));
 
   const packageId = (await createRuntimeBrowserClient(nativeCore).snapshot()).viewPreferences!.learningLanguage;
-  await nativeCore.invoke('runtime_execute', { request: JSON.stringify({ type: 'remove_package', pluginId: packageId }) });
+  await nativeCore.invoke('runtime_execute', { request: JSON.stringify({ type: 'remove_package', packageId: packageId }) });
   await page.goto('/settings');
   await expect(learning).toHaveText('Choose a language');
   await expect(page.getByText('No longer installed', { exact: true })).toBeVisible();

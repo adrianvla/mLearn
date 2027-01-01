@@ -1,6 +1,6 @@
 #[path = "support/links.rs"]
 mod links;
-use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
+use mlearn_core::{PackageInstallCommand, PackageSummary, Response, ThemeDocument};
 use mlearn_storage::{ProfileStore, StorageError};
 
 #[test]
@@ -233,21 +233,21 @@ fn install_receipt_commit_preserves_accepted_state() {
     };
     store.save_theme(&theme, 0, "before-migration").unwrap();
     store
-        .activate_plugin("example.hello", r#"{"id":"example.hello","version":"one"}"#)
+        .activate_package("example.hello", r#"{"id":"example.hello","version":"one"}"#)
         .unwrap();
     drop(store);
     let mut store = ProfileStore::open(&path).unwrap();
     assert_eq!(store.preferences().unwrap(), (1, theme));
     assert_eq!(
-        store.plugin_manifests().unwrap()[0].1,
+        store.package_manifests().unwrap()[0].1,
         r#"{"id":"example.hello","version":"one"}"#
     );
     let command = PackageInstallCommand {
-        plugin_id: "example.hello".into(),
+        package_id: "example.hello".into(),
         command_id: "durable-install".into(),
     };
-    let plugin = PluginSummary {
-        id: command.plugin_id.clone(),
+    let package = PackageSummary {
+        id: command.package_id.clone(),
         display_name: None,
         writing: None,
         version: "two".into(),
@@ -255,11 +255,11 @@ fn install_receipt_commit_preserves_accepted_state() {
     };
     let manifest = r#"{"id":"example.hello","version":"two"}"#;
     store
-        .activate_plugin_command(&command, manifest, plugin)
+        .activate_package_command(&command, manifest, package)
         .unwrap();
     // A duplicate receipt failure must roll back the associated activation.
-    let replacement = PluginSummary {
-        id: command.plugin_id.clone(),
+    let replacement = PackageSummary {
+        id: command.package_id.clone(),
         display_name: None,
         writing: None,
         version: "three".into(),
@@ -267,25 +267,25 @@ fn install_receipt_commit_preserves_accepted_state() {
     };
     assert!(
         store
-            .activate_plugin_command(
+            .activate_package_command(
                 &command,
                 r#"{"id":"example.hello","version":"three"}"#,
                 replacement
             )
             .is_err()
     );
-    assert_eq!(store.plugin_manifests().unwrap()[0].1, manifest);
+    assert_eq!(store.package_manifests().unwrap()[0].1, manifest);
     drop(store);
     let store = ProfileStore::open(&path).unwrap();
-    assert_eq!(store.plugin_manifests().unwrap()[0].1, manifest);
+    assert_eq!(store.package_manifests().unwrap()[0].1, manifest);
     match store.install_receipt(&command).unwrap().unwrap() {
-        Response::Installed { plugin } => assert_eq!(plugin.version, "two"),
+        Response::Installed { package } => assert_eq!(package.version, "two"),
         other => panic!("Wrong durable outcome: {other:?}"),
     }
     assert!(
         store
             .install_receipt(&PackageInstallCommand {
-                plugin_id: "different.package".into(),
+                package_id: "different.package".into(),
                 ..command
             })
             .is_err()
