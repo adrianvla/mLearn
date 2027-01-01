@@ -63,7 +63,7 @@ export async function openAdvanced(page: Page) {
   await page.getByTestId('staged-cards').getByRole('button', { name: 'Advanced', exact: true }).click({ timeout: 60_000 });
 }
 
-/** Drops files on the window, as the desktop host reports it. Call it before the page is opened, then drop. */
+/** Drops files on Home, as the desktop host reports it. Call it before the page is opened, then drop. */
 export async function dropper(page: Page, url: string) {
   let handler: number | null = null;
   // Another page registers anew. Going on within the app is no such request.
@@ -85,12 +85,14 @@ export async function dropper(page: Page, url: string) {
     await route.fulfill({ json: { value: args.handler } });
   });
   return async (...paths: string[]) => {
-    await expect.poll(() => handler).not.toBeNull();
-    await page.evaluate(({ handler, paths }) => {
+    // Home registers anew once it knows the language, and takes nothing while it opens something.
+    await expect(page.getByRole('button', { name: 'Open document', exact: true })).toBeEnabled({ timeout: 30_000 });
+    await expect.poll(() => page.evaluate(({ handler, paths }) => {
       const callback = Reflect.get(window, `_${handler}`);
-      if (typeof callback !== 'function') throw new Error('Nobody takes dropped files');
+      if (typeof callback !== 'function') return false;
       callback({ event: 'tauri://drag-drop', id: handler, payload: { paths, position: { x: 0, y: 0 } } });
-    }, { handler, paths });
+      return true;
+    }, { handler, paths }), { message: 'nobody takes dropped files' }).toBe(true);
   };
 }
 

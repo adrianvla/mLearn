@@ -284,6 +284,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'view_preferences', preferences: viewPreferences() });
             case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
             case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [source.source] });
+            case 'what_is': return JSON.stringify({ type: 'file_kind', kind: 'images' });
             case 'import_image_collection': return JSON.stringify({ type: 'document', window: source });
             case 'resume_document': return JSON.stringify({ type: 'document', window: source });
             case 'search_document': {
