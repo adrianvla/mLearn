@@ -123,7 +123,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
     {saving ? <Text accessibilityLiveRegion="polite">Starting Word Sync...</Text> : null}
   </Stack></LanguageScope>;
   return <LanguageScope packageId={packageId}><Stack>
-    <SettingRow label="Language">
+    <SettingRow size="compact" label="Language">
     <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
       options={packages.map(item => languageOption(item))}
       onValueChange={value => {
@@ -135,7 +135,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       <Button label="Retry Word Sync options" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
     {!loading && !metadataError && !capabilities.length
       ? <Text>Word Sync isn’t available for this language.</Text> : null}
-    <SettingRow label="Skill to check">
+    <SettingRow size="compact" label="Skill to check">
     <Select label="Word Sync capability" value={capability} disabled={loading} size="compact"
       options={capabilities.map(item => ({ value: item.id, label: item.label }))}
       onValueChange={value => { changed(); setCapability(value); }} /></SettingRow>
