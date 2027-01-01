@@ -56,6 +56,7 @@ test('package-colored labels remain readable on content and media surfaces in bo
       import React from 'react';
       import { createRoot } from 'react-dom/client';
       import { Badge } from './packages/ui/src/Badge';
+      import { GroundContext } from './packages/ui/src/primitives/Ground';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
       import { ThemeFixture } from 'react-native-unistyles';
       const colors = ['#FF44CC', '#FF0000', '#0000FF', '#00FF00', '#FFFF00', '#000000', '#FFFFFF'];
@@ -63,10 +64,10 @@ test('package-colored labels remain readable on content and media surfaces in bo
         {builtInThemes.map(document => {
           const theme = resolveTheme(document);
           return <ThemeFixture key={document.id} value={theme}>
-            {[['content', theme.colors.surface], ['media', '#212121'], ['media', '#FFFFFF'], ['content', '#000000']].map(([tone, page]) =>
-              <section key={tone + page} style={{padding:12,background:page}}>
-                {colors.map(color => <Badge key={color} label={color} color={color} tone={tone} variant="label" />)}
-              </section>)}
+            {[['content', theme.colors.surface], ['media', '#212121'], ['media', '#FFFFFF'], ['content', '#000000']].map(([ground, page]) =>
+              <section key={ground + page} style={{padding:12,background:page}}><GroundContext.Provider value={ground}>
+                {colors.map(color => <Badge key={color} label={color} color={color} variant="label" />)}
+              </GroundContext.Provider></section>)}
           </ThemeFixture>;
         })}
       </>);
@@ -87,6 +88,7 @@ test('package-colored labels remain readable on content and media surfaces in bo
               return {...native, ..._web};
             }
             export const Platform = {OS:'web'};
+            export const Keyboard = {};
             export const useWindowDimensions = () => ({width:390,height:844});
             export const View = ({children,style}) => <div style={flatten(style)}>{children}</div>;
             export const Text = ({children,style}) => <span style={flatten(style)}>{children}</span>;
