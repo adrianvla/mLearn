@@ -271,7 +271,7 @@ impl Transfer<'_> {
             .ok_or_else(|| Failure::Operation("Selected language package is unavailable".into()))?;
         if selected.package_revision.as_deref() != Some(package.revision()?.as_str()) {
             return Err(Failure::Operation(
-                "Language package changed; select its current targets again".into(),
+                "Language package changed; select its words again".into(),
             ));
         }
         Ok(())

@@ -137,7 +137,7 @@ pub(crate) fn admit(
 }
 
 impl ProfileStore {
-    pub fn review_practice_targets(
+    pub fn review_practice_items(
         &self,
         items: &[ItemPracticeItem],
         scaffolds: &[ScaffoldKind],

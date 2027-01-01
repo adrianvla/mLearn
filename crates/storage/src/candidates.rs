@@ -28,7 +28,7 @@ pub struct Planned {
     pub outcome_id: String,
     /// The end of its day here, in milliseconds.
     pub by: Option<i64>,
-    pub targets: BTreeSet<String>,
+    pub items: BTreeSet<String>,
     pub links: BTreeSet<LinkEnd>,
 }
 
@@ -54,7 +54,7 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
             }
             None => None,
         },
-        targets: BTreeSet::new(),
+        items: BTreeSet::new(),
         links: BTreeSet::new(),
     };
     for requirement in &outcome.requirements {
@@ -79,7 +79,7 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
         ))?;
         let mut rows = statement.query(params_from_iter(&values))?;
         while let Some(row) = rows.next()? {
-            found.targets.insert(row.get(0)?);
+            found.items.insert(row.get(0)?);
             found
                 .links
                 .insert(LinkEnd::parse(&row.get::<_, String>(1)?)?);
@@ -188,11 +188,11 @@ impl ProfileStore {
     }
 
     /// The learner said that this item is never to be asked.
-    pub fn is_excluded(&self, package: &str, target: &str) -> Result<bool, StorageError> {
+    pub fn is_excluded(&self, package: &str, item: &str) -> Result<bool, StorageError> {
         let sql = "SELECT EXISTS(SELECT 1 FROM capture_exclusions
             WHERE package_id=?1 AND item_id=?2 AND excluded=1)";
         let mut statement = self.connection.prepare_cached(sql)?;
-        Ok(statement.query_row([package, target], |row| row.get(0))?)
+        Ok(statement.query_row([package, item], |row| row.get(0))?)
     }
 
     /// Changes with every Material, exclusion, prepared list and plan, and whenever a word without

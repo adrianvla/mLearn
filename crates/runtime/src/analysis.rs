@@ -674,7 +674,7 @@ fn validate(texts: &[&str], batches: &[Vec<AnalyzedToken>], package: &str) -> Re
                 || token.candidates.len() > 128
             {
                 return Err(Failure::Operation(
-                    "Package returned invalid UTF-8 source spans or targets".into(),
+                    "Package returned invalid UTF-8 source spans or items".into(),
                 ));
             }
             cursor = end;

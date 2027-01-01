@@ -70,7 +70,7 @@ pub(super) enum LanguageAction {
     /// package revision alone scopes the result.
     Summaries {
         source: Option<SourceRecord>,
-        targets: Vec<crate::items::Met>,
+        met: Vec<crate::items::Met>,
     },
     PostprocessOcr(mlearn_core::OcrPage),
     Analyze(AnalysisInput),
@@ -138,10 +138,10 @@ impl GuestWork {
                         )?))
                     }
                     LanguageAction::EditMaterial(command) => {
-                        let target = command.content.item_id.as_deref().ok_or_else(|| {
-                            Failure::Operation("Missing edited target identity".into())
+                        let named = command.content.item_id.as_deref().ok_or_else(|| {
+                            Failure::Operation("Missing edited item identity".into())
                         })?;
-                        let item = work.item(target)?;
+                        let item = work.item(named)?;
                         if let Some(sense) = &command.content.sense
                             && !item.senses.contains(sense)
                         {
@@ -152,7 +152,7 @@ impl GuestWork {
                         GuestOutput::Item(item)
                     }
                     LanguageAction::Capture { inputs, .. } => {
-                        GuestOutput::Capture(work.check_capture_targets(inputs))
+                        GuestOutput::Capture(work.check_captured_items(inputs))
                     }
                     LanguageAction::Open { .. }
                     | LanguageAction::SelectSourceLanguage { .. }
@@ -165,8 +165,8 @@ impl GuestWork {
                         GuestOutput::Item(work.items(std::slice::from_ref(met))?.remove(0))
                     }
                     LanguageAction::Tap(_, met) => GuestOutput::Item(work.items(met)?.remove(0)),
-                    LanguageAction::SourcePractice(targets) => {
-                        GuestOutput::SourcePractice(work.source_practice(targets)?)
+                    LanguageAction::SourcePractice(items) => {
+                        GuestOutput::SourcePractice(work.source_practice(items)?)
                     }
                     LanguageAction::MaterialPreview(material) => {
                         GuestOutput::MaterialPreview(Box::new(work.material_preview(material)?))
@@ -174,17 +174,17 @@ impl GuestWork {
                     LanguageAction::Related(met, after) => {
                         GuestOutput::Related(Box::new(work.near(met, after.as_ref())?))
                     }
-                    LanguageAction::Summaries { targets, .. } => {
+                    LanguageAction::Summaries { met, .. } => {
                         let mut items = Vec::new();
-                        for target in targets {
+                        for one in met {
                             work.cancellation.check()?;
-                            items.push(match work.items(std::slice::from_ref(target)) {
+                            items.push(match work.items(std::slice::from_ref(one)) {
                                 Ok(found) => DictionaryResult::Available {
                                     summary: ItemSummary::new(&found[0], &*work.language()?),
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
-                                    item_id: target.item.to_string(),
+                                    item_id: one.item.to_string(),
                                     message: error.to_string().chars().take(256).collect(),
                                 },
                             });

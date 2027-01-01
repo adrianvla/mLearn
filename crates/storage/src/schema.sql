@@ -254,7 +254,7 @@ CREATE TABLE device_positions(
             PRIMARY KEY(peer, relay, source));
 CREATE TABLE profile_restores(copy TEXT NOT NULL);
 CREATE INDEX cues_time ON cues(source_id,start_ms);
-CREATE INDEX materials_target ON materials(package_id,item_id,id);
+CREATE INDEX materials_item ON materials(package_id,item_id,id);
 CREATE INDEX materials_exact ON materials(exact_identity,id);
 CREATE INDEX materials_capture ON materials(capture_identity,id);
 CREATE INDEX materials_source ON materials(source_id,id);

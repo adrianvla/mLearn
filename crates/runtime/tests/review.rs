@@ -5,8 +5,8 @@ use std::{collections::BTreeMap, path::Path};
 
 #[path = "support/review_practice.rs"]
 mod practice;
-#[path = "support/review_practice_target.rs"]
-mod practice_target;
+#[path = "support/review_practice_item.rs"]
+mod practice_item;
 
 fn open(root: &Path, packages: bool) -> Runtime {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");

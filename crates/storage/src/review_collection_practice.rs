@@ -49,14 +49,14 @@ const ASKED: &str = "NOT EXISTS(SELECT 1 FROM listed_abilities f
     JOIN json_each(?3) chosen ON f.ability=chosen.value
     WHERE f.package_id=e.package_id AND f.item_id=e.entry_id AND f.asked=0)";
 
-fn read_target(
+fn read_item(
     db: &Connection,
     selected: &CollectionSelection,
     after: Option<&str>,
     abilities: &[String],
 ) -> Result<ItemPracticeItem, StorageError> {
     // Bound the copy before canonical validation owns ability uniqueness
-    // and target eligibility.
+    // and which items can be asked.
     if !(1..=32).contains(&abilities.len()) {
         return Err(StorageError::Invalid(
             "Collection Practice requires 1..32 abilities".into(),
@@ -90,7 +90,7 @@ fn read_target(
         || package_revision != selected.package_revision
     {
         return Err(StorageError::Invalid(
-            "Frozen collection Practice target changed its identity".into(),
+            "Frozen collection Practice item changed its identity".into(),
         ));
     }
     let item = ItemPracticeItem {
@@ -113,7 +113,7 @@ pub(crate) fn first(
     abilities: &[String],
 ) -> Result<ItemPracticeItem, StorageError> {
     let selected = selection(db, selection_id)?;
-    read_target(db, &selected, None, abilities)
+    read_item(db, &selected, None, abilities)
 }
 
 fn scope(db: &Connection, session: &ReviewSession) -> Result<(String, bool), StorageError> {
@@ -162,10 +162,10 @@ pub(crate) fn candidate(
     )?;
     if !cursor_exists {
         return Err(StorageError::Invalid(
-            "Frozen collection Practice cursor target is missing or changed".into(),
+            "Frozen collection Practice cursor item is missing or changed".into(),
         ));
     }
-    read_target(db, &selected, Some(&after), abilities).map(Some)
+    read_item(db, &selected, Some(&after), abilities).map(Some)
 }
 
 pub(crate) fn admit_start(
@@ -199,7 +199,7 @@ fn has_later(
     )?)
 }
 
-/// `received`: another device froze this list, which stays there; its targets come with its commands.
+/// `received`: another device froze this list, which stays there; its items come with its commands.
 pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
     let (selection_id, abilities) = mode(&session.mode)?;
     let item = first(db, selection_id, abilities)?;

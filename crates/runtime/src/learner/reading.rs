@@ -135,11 +135,11 @@ impl Reading {
             .collect();
         let without_plans = candidates.len();
         for plan in &planned {
-            for target in &plan.targets {
-                if listed.insert((plan.package_id.clone(), target.clone())) {
+            for item in &plan.items {
+                if listed.insert((plan.package_id.clone(), item.clone())) {
                     candidates.push(Candidate::Item {
                         package_id: plan.package_id.clone(),
-                        item_id: target.clone(),
+                        item_id: item.clone(),
                     });
                 }
             }

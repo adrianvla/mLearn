@@ -10,7 +10,7 @@ impl Runtime {
         scaffolds: &[ScaffoldKind],
     ) -> Result<(), Failure> {
         self.store
-            .review_practice_targets(items, scaffolds)
+            .review_practice_items(items, scaffolds)
             .map_err(storage_failure)?;
         for item in items {
             if let Some(anchor) = &item.source {
@@ -36,7 +36,7 @@ impl ReviewWork {
         choices: &[ChoiceRequest],
     ) -> Result<Vec<ReviewAdmission>, Failure> {
         store
-            .review_practice_targets(items, scaffolds)
+            .review_practice_items(items, scaffolds)
             .map_err(storage_failure)?;
         let mut admissions = Vec::new();
         for (index, item) in items.iter().enumerate() {
@@ -50,7 +50,7 @@ impl ReviewWork {
             if revision != item.package_revision {
                 return Err(Failure::Protocol(
                     "invalid_review",
-                    "Selected target package revision or ability is unavailable".into(),
+                    "Selected item package revision or ability is unavailable".into(),
                 ));
             }
             let work = LanguageWork {
@@ -69,7 +69,7 @@ impl ReviewWork {
             for task in questions {
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(
-                    "canonical-target",
+                    "canonical-item",
                     &item.package_id,
                     &revision,
                     &item.item_id,
@@ -101,15 +101,15 @@ impl ReviewWork {
 impl LanguageWork {
     pub(crate) fn source_practice(
         &self,
-        targets: &[mlearn_core::SourceItem],
+        found: &[mlearn_core::SourceItem],
     ) -> Result<Vec<ItemPracticeItem>, Failure> {
         let revision = self.package.revision()?;
-        let mut items = Vec::with_capacity(targets.len());
-        for target in targets {
+        let mut items = Vec::with_capacity(found.len());
+        for one in found {
             self.cancellation.check()?;
             // Every ability that can really be asked, once.
             let mut abilities = Vec::new();
-            for asked in self.item_questions(&target.item_id, None, None)? {
+            for asked in self.item_questions(&one.item_id, None, None)? {
                 let asked = asked
                     .question
                     .parts
@@ -121,17 +121,17 @@ impl LanguageWork {
             abilities.dedup();
             if abilities.is_empty() {
                 return Err(Failure::Operation(format!(
-                    "Selected target {} cannot be practised",
-                    target.item_id
+                    "Selected item {} cannot be practised",
+                    one.item_id
                 )));
             }
-            self.validate_canonical_practice_source(&target.item_id, &target.source)?;
+            self.validate_canonical_practice_source(&one.item_id, &one.source)?;
             items.push(ItemPracticeItem {
                 package_id: self.package.manifest.id.clone(),
                 package_revision: revision.clone(),
-                item_id: target.item_id.clone(),
+                item_id: one.item_id.clone(),
                 abilities,
-                source: Some(target.source.clone()),
+                source: Some(one.source.clone()),
             });
         }
         Ok(items)

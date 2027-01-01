@@ -85,7 +85,7 @@ impl ReviewWork {
             };
             let revision = package.revision()?;
             if let Some(anchor) = &item.source {
-                work.validate_practice_target(&material, anchor)?;
+                work.validate_practice_source(&material, anchor)?;
             }
             let questions = work.material_questions(&material)?;
             if questions.is_empty() {
