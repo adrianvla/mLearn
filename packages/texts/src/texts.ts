@@ -14,7 +14,7 @@ export const quote = (text: string, writing: WritingTag | null): Quote => ({ tex
 
 /** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
 export interface Values {
-  text: string | Phrase; number: number; plural: number; numeral: number; percent: number; duration: number; date: number; datetime: number;
+  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; percent: number; duration: number; date: number; datetime: number;
   time: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; quote: Quote;
 }
 export type Key = keyof Texts;

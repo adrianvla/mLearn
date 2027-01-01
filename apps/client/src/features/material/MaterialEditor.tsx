@@ -13,6 +13,7 @@ import { LanguageScope } from '../linguistic';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
 import { Panel, Row } from '@mlearn/ui/layout';
+import { text, type Phrase } from '@mlearn/texts';
 
 export type MaterialEditorHandle = {
   readonly requestLeave: (proceed: () => void) => void;
@@ -41,7 +42,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
   const proposeTrigger = useRef<View>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [receipt, setReceipt] = useState('');
+  const [receipt, setReceipt] = useState<Phrase | null>(null);
   const [retry, setRetry] = useState<MaterialCreate | MaterialEdit | null>(null);
   const [duplicates, setDuplicates] = useState<Material[]>([]);
   const [staged, setStaged] = useState<readonly StagedMedia[]>([]);
@@ -95,7 +96,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       for (const item of stagedRef.current) if (!inFlight.current?.includes(item)) releaseStaged(item);
     };
   }, []);
-  function replaceDraft(item: Material, message = '') {
+  function replaceDraft(item: Material, message: Phrase | null = null) {
     for (const staged of stagedRef.current) releaseStaged(staged);
     stagedRef.current = [];
     setStaged([]); setBoundStaged([]);
@@ -109,7 +110,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
     stagedRef.current = [...stagedRef.current.filter(existing => existing.key !== item.key), item];
     setStaged(stagedRef.current);
     setBoundStaged(previous => previous.filter(key => key !== item.key));
-    setReceipt('');
+    setReceipt(null);
   }
   function discardStaged(key: string) {
     const item = stagedRef.current.find(existing => existing.key === key);
@@ -120,14 +121,14 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
   }
   function removeAttachment(mediaId: AuthoredMediaId) {
     setDraft(previous => ({ ...previous, attachments: previous.attachments.filter(item => item.mediaId !== mediaId) }));
-    setReceipt('');
+    setReceipt(null);
   }
   async function save(command: MaterialCreate | MaterialEdit, imports: readonly StagedMedia[]) {
     if (locked.current) return;
     locked.current = true;
     const scope = owner.current;
     inFlight.current = imports;
-    setPending(true); setError(null); setReceipt(''); setConflict(false); setDuplicates([]);
+    setPending(true); setError(null); setReceipt(null); setConflict(false); setDuplicates([]);
     try {
       const outcome = 'id' in command ? await client.updateMaterial(command) : await client.createMaterial(command);
       const accepted = outcome.status === 'saved' && !outcome.reused;
@@ -157,14 +158,14 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
           setExcluded(outcome.material.excluded);
           // Revision numbers are runtime bookkeeping; the learner needs to know the save landed.
           setReceipt(outcome.material.revision !== outcome.committedRevision
-            ? 'Saved. This Material has changed since; showing the latest.' : 'Saved');
+            ? text('material.savedChangedSince') : text('material.saved'));
           onSaved?.(outcome.material);
           break;
       }
     } catch (cause) {
       if (scope && owner.current === scope) {
         const conflicted = cause instanceof RuntimeError && cause.code === 'conflict';
-        setError(failure(cause, conflicted ? 'This Material changed elsewhere, so your changes weren’t saved.' : 'Your changes to this Material weren’t saved.'));
+        setError(failure(cause, conflicted ? text('material.changedElsewhere') : text('material.changesNotSaved')));
         setRetry(command);
         setConflict(conflicted);
       } else for (const item of imports) releaseStaged(item);
@@ -186,7 +187,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
         } } : {}),
       })) } : prepared;
       void save(command, imports);
-    } catch (cause) { setError(failure(cause, 'This Material couldn’t be prepared for saving.')); }
+    } catch (cause) { setError(failure(cause, text('material.notPrepared'))); }
   }
   async function reload() {
     if (!base || locked.current) return;
@@ -197,31 +198,31 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       if (scope && owner.current === scope) {
         // Reload the CAS base while preserving every unsaved authored field.
         setBase(latest); setRetry(null); setConflict(false); setError(null);
-        setReceipt('Latest revision loaded. Your unsaved fields are retained; review them before saving.');
+        setReceipt(text('material.latestLoaded'));
       }
     } catch (cause) {
-      if (scope && owner.current === scope) setError(failure(cause, 'The latest revision couldn’t be loaded.'));
+      if (scope && owner.current === scope) setError(failure(cause, text('material.latestLost')));
     } finally { locked.current = false; if (scope && owner.current === scope) setPending(false); }
   }
   const retryActions = retry ? <>
-    {conflict ? <Button label="Reload latest revision" disabled={pending} onPress={() => void reload()} />
-      : <Button label="Retry save" disabled={pending} onPress={() => void save(retry, stagedRef.current)} />}
-    <Button label="Continue editing" variant="secondary" disabled={pending} onPress={() => { setRetry(null); setError(null); }} />
+    {conflict ? <Button label={text('material.reloadLatest')} disabled={pending} onPress={() => void reload()} />
+      : <Button label={text('material.retrySave')} disabled={pending} onPress={() => void save(retry, stagedRef.current)} />}
+    <Button label={text('material.continueEditing')} variant="secondary" disabled={pending} onPress={() => { setRetry(null); setError(null); }} />
   </> : null;
   const body = <LanguageScope packageId={draft.packageId}><View style={styles.editor}>
     {departing ? <Panel>
-      <Text accessibilityRole="alert">Save changes before leaving this Material?</Text>
-      {pending ? <Text accessibilityLiveRegion="polite">Waiting for the current save…</Text> : null}
+      <Text accessibilityRole="alert">{text('material.saveBeforeLeaving')}</Text>
+      {pending ? <Text accessibilityLiveRegion="polite">{text('material.waitingForSave')}</Text> : null}
       <Row>
-        <Button label="Save" disabled={pending || mediaPending || navigationPending}
+        <Button label={text('material.save')} disabled={pending || mediaPending || navigationPending}
           onPress={() => { if (retry) void save(retry, stagedRef.current); else submit(); }} />
-        <Button label="Discard" variant="secondary" disabled={pending || mediaPending} onPress={() => {
+        <Button label={text('action.discard')} variant="secondary" disabled={pending || mediaPending} onPress={() => {
           if (!leaveIntent.current || locked.current || mediaPending) return;
           const proceed = leaveIntent.current;
           leaveIntent.current = null; setDeparting(false);
           proceed();
         }} />
-        <Button ref={cancelDeparture} label="Cancel" variant="quiet" onPress={cancelLeave}
+        <Button ref={cancelDeparture} label={text('action.cancel')} variant="quiet" onPress={cancelLeave}
           onLayout={() => {
             if (Platform.OS !== 'web' && !focusedDeparture.current && cancelDeparture.current) {
               focusedDeparture.current = true;
@@ -231,50 +232,50 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       </Row>
     </Panel> : null}
     <View style={styles.save}>
-      <Row><Button ref={saveTrigger} label={base ? 'Save changes' : 'Save Material'} testID="material-save" busy={pending}
+      <Row><Button ref={saveTrigger} label={base ? text('action.saveChanges') : text('material.saveNew')} testID="material-save" busy={pending}
         disabled={!!retry || mediaPending || navigationPending || !!base && !dirty} onPress={() => submit()} />
-        {dirty ? <Text variant="caption" muted>Unsaved changes</Text> : base ? <Text variant="caption" muted>No unsaved changes</Text> : null}
+        {dirty ? <Text variant="caption" muted>{text('material.unsaved')}</Text> : base ? <Text variant="caption" muted>{text('material.allSaved')}</Text> : null}
       </Row>
       {receipt ? <Text accessibilityLiveRegion="polite" testID="material-result">{receipt}</Text> : null}
       {error ? <FailureNotice testID="material-error" message={error.message} detail={error.detail}>{retryActions}</FailureNotice>
         : retryActions ? <Row>{retryActions}</Row> : null}
       {duplicates.length ? <View style={styles.reference} testID="material-duplicates">
-        <Text variant="section">Existing Material</Text>
-        {duplicates.map(item => <Button key={item.id} label={`Use existing: ${item.content.phrase}`}
+        <Text variant="section">{text('material.existing')}</Text>
+        {duplicates.map(item => <Button key={item.id} label={text('material.useExisting', { word: item.content.phrase })}
           detail={item.content.context || item.content.meaning} variant="secondary"
           disabled={pending || mediaPending || navigationPending} onPress={() => {
             // The abandoned draft's staged imports were never saved; release them.
-            replaceDraft(item, 'Existing Material selected.'); onSaved?.(item);
+            replaceDraft(item, text('material.existingSelected')); onSaved?.(item);
           }} />)}
-        <Button label="Keep distinct" disabled={pending} onPress={() => submit(true)} />
+        <Button label={text('material.keepDistinct')} disabled={pending} onPress={() => submit(true)} />
       </View> : null}
     </View>
     <MaterialFields value={draft} disabled={pending || !!retry || navigationPending} onChange={(update, key) => {
       setDraft(update);
       if (key === 'phrase') setBoundStaged([]);
-      setReceipt('');
+      setReceipt(null);
     }} />
     {authoredMedia ? <MaterialMedia key={base?.id ?? 'new'} host={authoredMedia} source={draft.source} base={base} awaited={awaited}
       attachments={draft.attachments} staged={staged} disabled={pending || !!retry || navigationPending}
       canBindAudio={draft.phrase.trim().length > 0} boundStaged={boundStaged}
       onBindStaged={(key, bound) => {
         setBoundStaged(previous => bound ? [...previous.filter(value => value !== key), key] : previous.filter(value => value !== key));
-        setReceipt('');
+        setReceipt(null);
       }}
       onBindAttachment={(mediaId, bound) => {
         setDraft(previous => ({ ...previous, attachments: previous.attachments.map(item => item.mediaId === mediaId
           ? { ...item, audioBinding: bound ? { packageId: previous.packageId, targetId: previous.targetId, phrase: previous.phrase } : null }
           : item) }));
-        setReceipt('');
+        setReceipt(null);
       }}
       onBusyChange={setMediaPending}
       onStage={stage} onDiscardStaged={discardStaged} onRemoveAttachment={removeAttachment} /> : null}
-    {base ? <Row><Button label={excluded ? 'Include Material' : 'Exclude Material'} variant="secondary"
+    {base ? <Row><Button label={excluded ? text('material.include') : text('material.exclude')} variant="secondary"
       disabled={pending || !!retry || navigationPending} accessibilityState={{ selected: excluded }} onPress={() => setExcluded(value => !value)} />
-      <Text variant="caption">{excluded ? 'Excluded from learning' : 'Included in learning'}</Text></Row> : null}
-    {base && onPropose ? <Button ref={proposeTrigger} label="Propose changes to saved Material" variant="secondary"
+      <Text variant="caption">{excluded ? text('material.isExcluded') : text('material.isIncluded')}</Text></Row> : null}
+    {base && onPropose ? <Button ref={proposeTrigger} label={text('proposal.proposeChanges')} variant="secondary"
       disabled={pending || !!retry || mediaPending || navigationPending} onPress={() => onPropose(base, proposeTrigger.current)} /> : null}
-    {base && onAuthor ? <Button label="Create practice questions" variant="secondary"
+    {base && onAuthor ? <Button label={text('material.createQuestions')} variant="secondary"
       disabled={dirty || pending || mediaPending || navigationPending || base.excluded}
       onPress={() => onAuthor(base)} /> : null}
   </View></LanguageScope>;

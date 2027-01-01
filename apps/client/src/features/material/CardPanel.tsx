@@ -8,6 +8,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Facts, type Fact } from '@mlearn/ui/layout';
 import { divider } from '@mlearn/ui/surface';
 import { Text } from '@mlearn/ui/text';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { meaningLine } from '../linguistic';
 
@@ -19,8 +20,8 @@ export const sameCard = (a: SavedCard | null, b: SavedCard) => a !== null
 /** What a connected store said about the card when it was last reviewed there. mLearn itself plans no dates. */
 function scheduling(last: ImportedReview | undefined): Fact[] {
   return last ? [
-    { label: 'Last review', value: new Date(last.answeredAtMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) },
-    ...last.intervalDays > 0 ? [{ label: 'Interval', value: `${last.intervalDays}d`, testID: 'card-interval' }] : [],
+    { label: text('card.lastReview'), value: text('time.date', { at: last.answeredAtMs }) },
+    ...last.intervalDays > 0 ? [{ label: text('card.interval'), value: text('time.daysShort', { days: last.intervalDays }), testID: 'card-interval' }] : [],
   ] : [];
 }
 
@@ -39,23 +40,23 @@ export function CardPanel({ client, card, disabled, onOpen }: {
     Promise.all([client.material(card.materialId), card.storage ? client.materialOrigins(card.materialId) : []]).then(([material, origins]) => {
       const last = origins.find(origin => origin.format === card.storage?.providerId)?.reviews[0];
       if (active) setShown({ content: material.content, facts: material.excluded ? [] : scheduling(last) });
-    }, (cause: unknown) => { if (active) setError(failure(cause, 'This couldn’t be loaded.')); });
+    }, (cause: unknown) => { if (active) setError(failure(cause, text('card.lost'))); });
     return () => { active = false; };
   }, [client, card, reload]);
   return <View style={styles.panel} testID="inspector-card">
     {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-      <Button label="Retry" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+      <Button label={text('action.retry')} size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
     </FailureNotice> : null}
     {shown ? <>
       <View style={styles.word}><View style={styles.facts}><Facts tone="media" facts={[
-        { label: 'Word', value: shown.content.phrase, writing: true, testID: 'card-word' },
-        ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: 'Reading', value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
-        ...shown.content.meaning ? [{ label: 'Meaning', value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
+        { label: text('card.word'), value: shown.content.phrase, writing: true, testID: 'card-word' },
+        ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: text('card.reading'), value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
+        ...shown.content.meaning ? [{ label: text('knowledge.meaning'), value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
       ]} /></View>
-      {card.storage ? null : <Button label="Open" accessibilityLabel={`Open saved ${shown.content.phrase}`} size="compact" variant="media"
+      {card.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="media"
         disabled={disabled} onPress={() => onOpen(card.materialId)} />}</View>
       {card.storage && shown.facts.length ? <View style={styles.scheduling}>
-        <Text tone="media" muted variant="detail">{`${card.storage.label} schedule`}</Text>
+        <Text tone="media" muted variant="detail">{text('card.scheduleOf', { place: card.storage.label })}</Text>
         <Facts tone="media" facts={shown.facts} />
       </View> : null}
     </> : null}

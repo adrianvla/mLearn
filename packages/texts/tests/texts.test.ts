@@ -51,6 +51,7 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.equal(format.number('de', 13108), '13.108');
   assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
   assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
+  assert.deepEqual([format.tenths('en', 2), format.tenths('de', 1234.56)], ['2.0', '1234,6']);
   assert.deepEqual([845.2719, 1234].map(value => format.numeral('en', value)), ['845.2719', '1234']);
   assert.equal(worded('en', text('reader.words', { count: 1234 })).text, '1234 words');
   assert.equal(format.series('en', ['walk', 'run', 'go']).map(part => part.value).join(''), 'walk, run, go');

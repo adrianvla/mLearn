@@ -15,8 +15,13 @@ import { MaterialFields } from './MaterialFields';
 import { MaterialGenerationControls } from './MaterialGenerationControls';
 import { emptyMaterial } from './content';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { LanguageScope } from '../linguistic';
+
+const states: Record<MaterialProposal['state']['state'], Phrase> = {
+  pending: text('proposal.pending'), accepted: text('proposal.accepted'), rejected: text('proposal.rejected'),
+};
 
 /** Unsubmitted fields live here; proposal identity, review and receipts stay native-owned. */
 export function MaterialProposalReview({ client, open, onOpenChange, focusTarget, seed, source, onChanged, onOpenMaterial, onReturnToSource }: {
@@ -41,7 +46,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
   const [draft, setDraft] = useState<MaterialContent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Phrase | null>(null);
   const [retry, setRetry] = useState<MaterialSuggestion | MaterialProposalReview | null>(null);
   const [conflict, setConflict] = useState(false);
   const [duplicates, setDuplicates] = useState<string[]>([]);
@@ -62,7 +67,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
         source.locator.selectionStart, source.locator.selectionEnd)),
     } : null;
     setProposal(null); setDraft(content);
-    setRetry(null); setError(null); setFeedback(''); setDuplicates([]); setConflict(false);
+    setRetry(null); setError(null); setFeedback(null); setDuplicates([]); setConflict(false);
   }, [seedIdentity]);
   useEffect(() => {
     if (!open) return;
@@ -71,7 +76,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
     void client.materialProposals({ after, packageId: null, pendingOnly }).then(value => {
       if (active) setPage(value);
     }).catch((cause: unknown) => {
-      if (active) setListError(failure(cause, 'Proposals couldn’t be loaded.'));
+      if (active) setListError(failure(cause, text('proposal.listLost')));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [client, open, after, pendingOnly, reload]);
@@ -85,11 +90,11 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
       if (mounted.current && selected.current === request) {
         setProposal(item);
         if (!retainDraft) setDraft(item.content);
-        setRetry(null); setConflict(false); setDuplicates([]); setFeedback('');
+        setRetry(null); setConflict(false); setDuplicates([]); setFeedback(null);
       }
     } catch (cause) {
       if (mounted.current && selected.current === request)
-        setError(failure(cause, 'This proposal couldn’t be opened.'));
+        setError(failure(cause, text('proposal.notOpened')));
     } finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   function received(receipt: MaterialProposalReceipt) {
@@ -97,18 +102,18 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
     setRetry(null); setConflict(false);
     setDuplicates(receipt.acceptance?.state === 'duplicate' ? receipt.acceptance.materialIds : []);
     if (receipt.acceptance?.state === 'saved') {
-      setFeedback(receipt.acceptance.reused ? 'Already saved' : 'Saved');
+      setFeedback(receipt.acceptance.reused ? text('proposal.alreadySaved') : text('material.saved'));
       onChanged?.();
     } else if (receipt.acceptance?.state === 'duplicate') {
-      setFeedback('Existing Material found. This proposal remains pending.');
+      setFeedback(text('proposal.existingFound'));
     } else {
-      setFeedback(receipt.proposal.state.state === 'rejected' ? 'Proposal rejected.' : 'Proposal saved for review.');
+      setFeedback(receipt.proposal.state.state === 'rejected' ? text('proposal.wasRejected') : text('proposal.savedForReview'));
     }
     setReload(value => value + 1);
   }
   async function save(command: MaterialSuggestion | MaterialProposalReview) {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError(null); setFeedback('');
+    locked.current = true; setBusy(true); setError(null); setFeedback(null);
     try {
       const receipt = 'content' in command ? await client.suggestMaterial(command) : await client.reviewMaterialProposal(command);
       if (mounted.current) received(receipt);
@@ -117,7 +122,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
         setRetry(command);
         const conflicted = cause instanceof RuntimeError && cause.code === 'conflict';
         setConflict(conflicted);
-        setError(failure(cause, conflicted ? 'This proposal changed elsewhere, so your decision wasn’t saved.' : 'Your proposal decision wasn’t saved.'));
+        setError(failure(cause, conflicted ? text('proposal.changedElsewhere') : text('proposal.decisionNotSaved')));
       }
     } finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
@@ -135,7 +140,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
         context: draft.context, notes: draft.notes, examples: draft.examples,
       } });
       else review({ kind: 'accept', distinct: false });
-    } catch (cause) { setError(failure(cause, 'This proposal couldn’t be prepared.')); }
+    } catch (cause) { setError(failure(cause, text('proposal.notPrepared'))); }
   }
   async function returnSource() {
     if (!proposal || locked.current) return;
@@ -155,40 +160,38 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
           params: { id: result.window.source.id, proposalId: proposal.id } });
       }
     } catch (cause) {
-      if (mounted.current) setError(failure(cause, 'The source for this proposal couldn’t be reopened.'));
+      if (mounted.current) setError(failure(cause, text('proposal.sourceNotOpened')));
     } finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
   const editable = !proposal || proposal.state.state === 'pending';
-  const retryAction = retry ? conflict && proposal ? <Button label="Reload proposal revision" disabled={busy}
+  const retryAction = retry ? conflict && proposal ? <Button label={text('proposal.reload')} disabled={busy}
       onPress={() => { if (proposal) void show(proposal.id, true); }} />
-    : <Button label="Retry proposal action" disabled={busy} onPress={() => void save(retry)} /> : null;
+    : <Button label={text('proposal.retryAction')} disabled={busy} onPress={() => void save(retry)} /> : null;
   return <LanguageScope packageId={seed?.content.packageId ?? source?.packageId}><Dialog open={open} onOpenChange={onOpenChange} focusTarget={focusTarget}
-    title="Material proposals" description="Review source-grounded text before saving it as Material.">
+    title={text('proposal.title')} description={text('proposal.help')}>
     <MaterialGenerationControls client={client} open={open}
       basis={seed ? { kind: 'material', material: { id: seed.id, revision: seed.revision } }
         : source ? { kind: 'source', source } : null}
       onCollected={() => { setAfter(null); setReload(value => value + 1); }}
       onProposal={id => void show(id)} />
     {draft ? <View style={styles.stack}>
-      <Row><Text variant="section">{proposal ? proposal.state.state === 'pending' ? 'Review proposal' : `Proposal ${proposal.state.state}` : 'Propose changes'}</Text>
-        <Button label="Back to proposals" variant="quiet" disabled={busy || !!retry} onPress={() => {
-          selected.current = null; setProposal(null); setDraft(null); setError(null); setFeedback(''); setDuplicates([]);
+      <Row><Text variant="section">{proposal ? proposal.state.state === 'pending' ? text('proposal.review') : text(proposal.state.state === 'accepted' ? 'proposal.isAccepted' : 'proposal.isRejected') : text('proposal.propose')}</Text>
+        <Button label={text('proposal.back')} variant="quiet" disabled={busy || !!retry} onPress={() => {
+          selected.current = null; setProposal(null); setDraft(null); setError(null); setFeedback(null); setDuplicates([]);
         }} /></Row>
-      {proposal?.replaces || !proposal && seed ? <Text variant="caption" muted>
-        Replacement for Material · revision {proposal?.replaces?.revision ?? seed?.revision}. Saved changes are checked again on acceptance.
-      </Text> : null}
+      {proposal?.replaces || !proposal && seed ? <Text variant="caption" muted>{text('proposal.replaces', { revision: proposal?.replaces?.revision ?? seed?.revision ?? 0 })}</Text> : null}
       <MaterialFields value={draft} disabled={!editable || busy || !!retry} onChange={update => {
-        setDraft(current => current ? update(current) : current); setFeedback(''); setDuplicates([]);
+        setDraft(current => current ? update(current) : current); setFeedback(null); setDuplicates([]);
       }} />
       {editable ? <Row>
-        <Button label={!proposal ? 'Save proposal' : dirty ? 'Save proposal edits' : 'Accept proposal'}
+        <Button label={!proposal ? text('proposal.save') : dirty ? text('proposal.saveEdits') : text('proposal.accept')}
           testID="material-proposal-submit" busy={busy} disabled={!!retry} onPress={submit} />
-        {proposal ? <Button label="Reject proposal" variant="secondary" disabled={busy || !!retry}
+        {proposal ? <Button label={text('proposal.reject')} variant="secondary" disabled={busy || !!retry}
           onPress={() => review({ kind: 'reject' })} /> : null}
       </Row> : null}
-      {proposal?.content.source ? <Button label="Return to proposal source" variant="quiet" disabled={busy}
+      {proposal?.content.source ? <Button label={text('proposal.returnToSource')} variant="quiet" disabled={busy}
         onPress={() => void returnSource()} /> : null}
-      {proposal?.state.state === 'accepted' ? <Button label="Open saved Material" variant="secondary"
+      {proposal?.state.state === 'accepted' ? <Button label={text('material.openSavedOne')} variant="secondary"
         onPress={() => {
           if (proposal.state.state === 'accepted') {
             onOpenChange(false);
@@ -199,26 +202,26 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
       {error ? <FailureNotice message={error.message} detail={error.detail}>{retryAction}</FailureNotice>
         : retryAction ? <Row>{retryAction}</Row> : null}
       {duplicates.length ? <View style={styles.stack}>
-        {duplicates.map(id => <Button key={id} label="Open existing Material" detail={id} variant="secondary" disabled={busy}
+        {duplicates.map(id => <Button key={id} label={text('material.openExisting')} detail={id} variant="secondary" disabled={busy}
           onPress={() => { onOpenChange(false); onOpenMaterial(id); }} />)}
-        {!proposal?.replaces ? <Button label="Keep proposal distinct" disabled={busy || !!retry}
+        {!proposal?.replaces ? <Button label={text('proposal.keepDistinct')} disabled={busy || !!retry}
           onPress={() => review({ kind: 'accept', distinct: true })} /> : null}
       </View> : null}
     </View> : <View style={styles.stack}>
-      <Row><Button label="Pending only" variant="secondary" accessibilityState={{ selected: pendingOnly }}
+      <Row><Button label={text('proposal.pendingOnly')} variant="secondary" accessibilityState={{ selected: pendingOnly }}
         onPress={() => { setAfter(null); setPendingOnly(value => !value); }} />
-        <Button label="Refresh proposals" variant="quiet" disabled={loading} onPress={() => setReload(value => value + 1)} /></Row>
-      {loading ? <Text accessibilityLiveRegion="polite">Loading proposals…</Text> : null}
+        <Button label={text('proposal.refresh')} variant="quiet" disabled={loading} onPress={() => setReload(value => value + 1)} /></Row>
+      {loading ? <Text accessibilityLiveRegion="polite">{text('proposal.loading')}</Text> : null}
       {listError ? <FailureNotice message={listError.message} detail={listError.detail}>
-        <Button label="Retry" accessibilityLabel="Retry proposals" variant="secondary" disabled={loading}
+        <Button label={text('action.retry')} accessibilityLabel={text('proposal.retry')} variant="secondary" disabled={loading}
           onPress={() => setReload(value => value + 1)} />
       </FailureNotice> : null}
       {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
-      {!loading && page?.items.length === 0 ? <Text>No proposals in this view.</Text> : null}
-      {page?.items.map(item => <LanguageScope key={item.id} packageId={item.content.packageId}><Button label={item.content.phrase} detail={`${item.state.state} · ${item.content.meaning}`}
+      {!loading && page?.items.length === 0 ? <Text>{text('proposal.none')}</Text> : null}
+      {page?.items.map(item => <LanguageScope key={item.id} packageId={item.content.packageId}><Button label={item.content.phrase} detail={text('proposal.line', { state: states[item.state.state], meaning: item.content.meaning })}
         variant="secondary" disabled={busy || loading} onPress={() => void show(item.id)} /></LanguageScope>)}
-      <Row><Button label="First proposals page" variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />
-        <Button label="Next proposals page" variant="secondary" disabled={loading || !page?.next}
+      <Row><Button label={text('proposal.firstPage')} variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />
+        <Button label={text('proposal.nextPage')} variant="secondary" disabled={loading || !page?.next}
           onPress={() => setAfter(page?.next ?? null)} /></Row>
     </View>}
   </Dialog></LanguageScope>;

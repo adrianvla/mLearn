@@ -1,4 +1,5 @@
 import type { AuthoredMediaId, CapturedMediaFile, MaterialMediaImport, MaterialMediaKind, MediaCaptureRequest, MediaSegment } from '@mlearn/contracts';
+import { text, type Phrase } from '@mlearn/texts';
 
 /** The authored-media capability a Material editor needs. Declared here because
  * features must not import host implementations; the available Host variant
@@ -49,12 +50,10 @@ export function releaseStaged(item: StagedMedia): void {
 /** Matches the attachments bound admitted by the Material content contract. */
 export const MAX_ATTACHMENTS = 8;
 
-export function formatBytes(byteLength: number): string {
-  if (byteLength < 1024) return `${byteLength} B`;
-  if (byteLength < 1048576) return `${(byteLength / 1024).toFixed(1)} KB`;
-  return `${(byteLength / 1048576).toFixed(1)} MB`;
+export function formatBytes(byteLength: number): Phrase {
+  if (byteLength < 1024) return text('storage.bytes', { size: byteLength });
+  return byteLength < 1048576 ? text('storage.kilobytesExact', { size: byteLength / 1024 }) : text('storage.megabytesExact', { size: byteLength / 1048576 });
 }
 
-export function formatRangeMs(startMs: number, endMs: number): string {
-  return `${(startMs / 1000).toFixed(1)}s–${(endMs / 1000).toFixed(1)}s`;
-}
+export const rangeOf = ({ startMs, endMs }: { readonly startMs: number; readonly endMs: number }): Phrase =>
+  text('media.range', { from: startMs / 1000, to: endMs / 1000 });

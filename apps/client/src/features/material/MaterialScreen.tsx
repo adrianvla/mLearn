@@ -25,14 +25,15 @@ import { ActivityCapsule, ActivityNavigation } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { LanguageScope, WritingNotice, languageOption, openingLanguage, useWritingOf } from '../linguistic';
 import { MissingSource, isSourceMissing } from '../source-entry';
 
 const orders = [
-  { value: 'default', label: 'Default order' },
-  { value: 'label_ascending', label: 'Text A–Z' },
-  { value: 'label_descending', label: 'Text Z–A' },
+  { value: 'default', label: text('knowledge.orderDefault') },
+  { value: 'label_ascending', label: text('material.orderUp') },
+  { value: 'label_descending', label: text('material.orderDown') },
 ] as const;
 
 type MaterialWindow = {
@@ -157,7 +158,7 @@ export function MaterialScreen() {
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setStartLanguage(openingLanguage(snapshot, languages));
     }).catch((cause: unknown) => {
-      if (!signal.aborted) setError(failure(cause, 'Your Material list couldn’t be loaded.'));
+      if (!signal.aborted) setError(failure(cause, text('material.listLost')));
     }).finally(() => { if (!signal.aborted) setPending(false); });
     return () => left.abort();
   }, [host, after, collectionQuery, reload, queryKey]));
@@ -204,7 +205,7 @@ export function MaterialScreen() {
       }
     } catch (cause) {
       if (owner.current === scope && openRequest.current === request)
-        setOpening({ id, trigger, returnToOrigin, step, pending: false, error: failure(cause, 'This Material couldn’t be opened.') });
+        setOpening({ id, trigger, returnToOrigin, step, pending: false, error: failure(cause, text('material.notOpened')) });
     } finally { if (openRequest.current === request) openRequest.current = null; }
   }, [host, router]);
   const requestOpen = useCallback((id: string, trigger: string | null, returnToOrigin = false, step?: MaterialStep) => {
@@ -255,25 +256,25 @@ export function MaterialScreen() {
     } catch (cause) {
       if (owner.current === scope && returnRequest.current === request)
         setReturning({ material, location, pending: false, missing: isSourceMissing(cause),
-          error: failure(cause, 'The source for this Material couldn’t be reopened.') });
+          error: failure(cause, text('material.sourceNotOpened')) });
     } finally { if (returnRequest.current === request) returnRequest.current = null; }
   }
   function openStatus(id: string) {
     return opening?.id === id ? <>
-      {opening.pending ? <Text accessibilityLiveRegion="polite">Opening Material…</Text> : null}
+      {opening.pending ? <Text accessibilityLiveRegion="polite">{text('material.opening')}</Text> : null}
       {opening.error ? <FailureNotice message={opening.error.message} detail={opening.error.detail}>
-        <Button label="Retry" accessibilityLabel="Retry opening Material"
+        <Button label={text('action.retry')} accessibilityLabel={text('material.retryOpening')}
           onPress={() => requestOpen(opening.id, opening.trigger, opening.returnToOrigin, opening.step)} /></FailureNotice> : null}
     </> : null;
   }
   function returnStatus(location: string) {
     return returning?.location === location ? <>
-      {returning.pending ? <Text accessibilityLiveRegion="polite">Returning to source…</Text> : null}
+      {returning.pending ? <Text accessibilityLiveRegion="polite">{text('source.returning')}</Text> : null}
       {/* A source that is not on this device is found again here, not retried. */}
       {returning.missing && returning.material.content.source ? <MissingSource anchor={returning.material.content.source}
         onLocated={() => void returnSource(returning.material, location)} onSkip={() => setReturning(null)} />
       : returning.error ? <FailureNotice message={returning.error.message} detail={returning.error.detail}>
-        <Button label="Retry" accessibilityLabel="Retry returning to source" onPress={() => void returnSource(returning.material, location)} /></FailureNotice> : null}
+        <Button label={text('action.retry')} accessibilityLabel={text('source.retryReturn')} onPress={() => void returnSource(returning.material, location)} /></FailureNotice> : null}
     </> : null;
   }
   const editorItems = editor?.material && !editor.items.some(item => item.value === editor.material?.id)
@@ -292,17 +293,17 @@ export function MaterialScreen() {
     }
   }
   const listStatus = pending || error || result?.state === 'preparing' || result?.state === 'unavailable' ? <View style={styles.notice}>
-    {pending ? <Text accessibilityLiveRegion="polite">Loading Material…</Text> : null}
-    {error ? <FailureNotice message={error.message} detail={error.detail}><Button label="Retry" accessibilityLabel="Retry Material list" variant="secondary"
+    {pending ? <Text accessibilityLiveRegion="polite">{text('material.loading')}</Text> : null}
+    {error ? <FailureNotice message={error.message} detail={error.detail}><Button label={text('action.retry')} accessibilityLabel={text('material.retryList')} variant="secondary"
       onPress={() => {
         if (refreshQuery.current !== queryKey) setAfter(null);
         setReload(value => value + 1);
       }} /></FailureNotice> : null}
-    {result?.state === 'preparing' ? <Text accessibilityLiveRegion="polite">Preparing collection: {result.processed} of {result.total}</Text> : null}
+    {result?.state === 'preparing' ? <Text accessibilityLiveRegion="polite">{text('collection.preparing', { done: result.processed, all: result.total })}</Text> : null}
     {result?.state === 'unavailable' ? <Text accessibilityRole="alert">{result.message}</Text> : null}
   </View> : null;
-  const collectionLanguage = <Select label="Material collection language" value={collectionPackageId ?? '*'} size="compact"
-    options={[{ value: '*', label: 'All languages' }, ...packages.map(item => languageOption(item))]}
+  const collectionLanguage = <Select label={text('material.listLanguage')} value={collectionPackageId ?? '*'} size="compact"
+    options={[{ value: '*', label: text('language.all') }, ...packages.map(item => languageOption(item))]}
     onValueChange={value => {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setCollectionPackageId(value === '*' ? null : value);
     }} />;
@@ -312,33 +313,33 @@ export function MaterialScreen() {
     setEditor({ key: `manual:${Date.now()}`, content: emptyMaterial(packageId), trigger: 'add',
       items: currentItems.current, window: currentWindow.current, returnToOrigin: false });
   };
-  const addMaterial = <Button label="Add Material" icon="plus" iconOnly={compact} size="compact"
+  const addMaterial = <Button label={text('material.add')} icon="plus" iconOnly={compact} size="compact"
     testID="material-add" ref={node => { if (node) triggers.current.set('add', node); else triggers.current.delete('add'); }}
     disabled={!packageId || !!opening?.pending} onPress={startNew} />;
   // "This source only" narrows the list only when Material was opened from a source.
   const narrowed = query !== '' || !(filter.kind === 'all' && filter.filters.length === 0) || sourceId !== null && sourceOnly || assigned;
   const listControls = host.available ? <>
-    {page ? <Text variant="caption" muted>{page.items.length} of {page.count} {page.count === 1 ? 'item' : 'items'}</Text> : null}
-    <Button label="Refresh Material" icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
+    {page ? <Text variant="caption" muted>{text('material.shown', { shown: page.items.length, count: page.count })}</Text> : null}
+    <Button label={text('material.refresh')} icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
       onPress={() => { setAfter(null); setReload(value => value + 1); }} />
-    <Button ref={proposalTrigger} label="Review proposals" variant="secondary" size="compact" onPress={() => {
+    <Button ref={proposalTrigger} label={text('proposal.reviewAll')} variant="secondary" size="compact" onPress={() => {
       proposalFocus.current = proposalTrigger.current;
       setProposalSeed(null); setProposalsOpen(true);
     }} />
-    {page?.assignments || assigned ? <Button label="Assignments" variant="secondary" size="compact"
+    {page?.assignments || assigned ? <Button label={text('managed.assignments')} variant="secondary" size="compact"
       icon={assigned ? 'check' : undefined}
       accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
   </> : null;
   const viewControls = <>
-    <Select label="Material order" value={sort} options={orders} size="compact" onValueChange={value => {
+    <Select label={text('material.order')} value={sort} options={orders} size="compact" onValueChange={value => {
       const selected = orders.find(item => item.value === value);
       if (selected) { setAfter(null); setSort(selected.value); }
     }} />
     {/* Toggles carry their state as a check, like every other on/off chip. */}
-    <Button label="Include excluded" variant="secondary" size="compact" icon={includeExcluded ? 'check' : undefined}
+    <Button label={text('material.includeExcluded')} variant="secondary" size="compact" icon={includeExcluded ? 'check' : undefined}
       accessibilityState={{ selected: includeExcluded }}
       onPress={() => { setAfter(null); setIncludeExcluded(value => !value); }} />
-    {sourceId ? <Button label="This source only" variant="secondary" size="compact" icon={sourceOnly ? 'check' : undefined}
+    {sourceId ? <Button label={text('material.thisSourceOnly')} variant="secondary" size="compact" icon={sourceOnly ? 'check' : undefined}
       accessibilityState={{ selected: sourceOnly }}
       onPress={() => { setAfter(null); setSourceOnly(value => !value); }} /> : null}
   </>;
@@ -356,11 +357,11 @@ export function MaterialScreen() {
     capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
     <Row>
       <ActivityNavigation active="material" packageId={packageId}>
-        <Text ref={collectionHeading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Material</Text>
+        <Text ref={collectionHeading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>{text('place.material')}</Text>
       </ActivityNavigation>
     {host.available ? <>
       <View style={styles.headerSpace} />
-      {packages.length > 1 ? <Select label="New Material language" value={packageId} size="compact"
+      {packages.length > 1 ? <Select label={text('material.newLanguage')} value={packageId} size="compact"
         options={packages.map(item => languageOption(item))}
         onValueChange={setPackageId} /> : null}
       <CollectionSelectionToggle state={selection} />
@@ -368,10 +369,10 @@ export function MaterialScreen() {
     </> : null}
     </Row>
     {host.available ? <Row>
-      <View style={styles.search}><TextField label="Search Material" testID="material-search" value={search}
-        placeholder="Search Material" onChangeText={setSearch} maxLength={2048} variant="search"
+      <View style={styles.search}><TextField label={text('material.search')} testID="material-search" value={search}
+        placeholder={text('material.search')} onChangeText={setSearch} maxLength={2048} variant="search"
         onSubmitEditing={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} /></View>
-      <Button label="Search" accessibilityLabel="Search Material" testID="material-search-submit" icon="search" iconOnly={compact}
+      <Button label={text('action.search')} accessibilityLabel={text('material.search')} testID="material-search-submit" icon="search" iconOnly={compact}
         size="compact" variant="secondary" disabled={pending}
         onPress={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} />
       {compact ? addMaterial : collectionLanguage}
@@ -382,7 +383,7 @@ export function MaterialScreen() {
       <View style={styles.collectionTools}>
       {compact ? <>
         <Row>{collectionLanguage}
-          <Button label="View" accessibilityLabel="View options" variant="secondary" size="compact"
+          <Button label={text('knowledge.view')} accessibilityLabel={text('knowledge.viewOptions')} variant="secondary" size="compact"
             icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
             onPress={() => setViewOptions(value => !value)} />
           {filters}</Row>
@@ -397,8 +398,8 @@ export function MaterialScreen() {
         onAuthor={material => router.push({ pathname: '/review', params: { activity: 'authoring', materialId: material.id } })}
           authoredMedia={host.authoredMedia} initial={editor.content} material={editor.material}
           navigationPending={!!opening?.pending}
-          renderFrame={(body, blocked) => <Dialog open={focused} title={editor.material ? 'Edit Material' : 'Add Material'}
-            description="" size="wide" closeLabel="Close editor" initialFocus="title" focusTarget={() => null}
+          renderFrame={(body, blocked) => <Dialog open={focused} title={editor.material ? text('material.editOne') : text('material.add')}
+            description="" size="wide" closeLabel={text('material.closeEditor')} initialFocus="title" focusTarget={() => null}
             onOpenChange={open => {
               if (!open && focused) {
                 const scope = owner.current;
@@ -406,27 +407,27 @@ export function MaterialScreen() {
               }
             }}>
             <Row>
-              <Button label="Previous" accessibilityLabel="Previous Material" icon="arrowLeft" iconOnly={compact} variant="secondary" size="compact"
+              <Button label={text('action.previous')} accessibilityLabel={text('material.previous')} icon="arrowLeft" iconOnly={compact} variant="secondary" size="compact"
                 disabled={blocked || !!opening?.pending || editorIndex < 0 || (editorIndex === 0 && !editor.window?.previous)}
                 onPress={() => stepEditor(true)} />
-              <Button label="Next" accessibilityLabel="Next Material" icon="chevronRight" iconOnly={compact} variant="secondary" size="compact"
+              <Button label={text('action.next')} accessibilityLabel={text('material.next')} icon="chevronRight" iconOnly={compact} variant="secondary" size="compact"
                 disabled={blocked || !!opening?.pending || (editorIndex + 1 >= editorItems.length && !editor.window?.next)}
                 onPress={() => stepEditor(false)} />
               <View style={styles.editorSelection}>
-                <Select label="Current Material selection" size="compact" value={editor.material?.id ?? ''}
-                  placeholder="New Material" options={editorItems.map(({ language, ...item }) => ({ ...item, quotes: writingOf(language) }))} disabled={blocked || !!opening?.pending}
+                <Select label={text('material.current')} size="compact" value={editor.material?.id ?? ''}
+                  placeholder={text('material.new')} options={editorItems.map(({ language, ...item }) => ({ ...item, quotes: writingOf(language) }))} disabled={blocked || !!opening?.pending}
                   onValueChange={id => { if (id !== editor.material?.id) requestOpen(id, editor.trigger); }} />
               </View>
-              <Menu label="Material destinations" icon="more" variant="quiet" actions={[
-                { id: 'home', label: 'Home', onPress: () => router.navigate('/') },
-                { id: 'knowledge', label: 'Knowledge', onPress: () => router.navigate({ pathname: '/knowledge', params: { packageId } }) },
+              <Menu label={text('material.destinations')} icon="more" variant="quiet" actions={[
+                { id: 'home', label: text('place.home'), onPress: () => router.navigate('/') },
+                { id: 'knowledge', label: text('place.knowledge'), onPress: () => router.navigate({ pathname: '/knowledge', params: { packageId } }) },
               ]} />
             </Row>
             {listStatus}
             {opening ? openStatus(opening.id) : null}
             {editor.material ? <MaterialOrigins client={host.client} materialId={editor.material.id} revision={editor.material.revision} /> : null}
             {editor.material?.content.source ? <>
-              <Button label="Return to source" variant="secondary" size="compact" busy={returning?.location === 'editor' && returning.pending}
+              <Button label={text('source.return')} variant="secondary" size="compact" busy={returning?.location === 'editor' && returning.pending}
                 disabled={!!returning?.pending} onPress={() => {
                   if (editor.material) void returnSource(editor.material, 'editor');
                 }} />
@@ -452,9 +453,9 @@ export function MaterialScreen() {
           testID={`material-tile-${item.material.id}`} style={{ width: tileWidth ?? '100%', minWidth: 0 }}>
         <LanguageScope packageId={item.material.content.packageId}><Panel inset="spacious">
           {assignments.has(item.material.id) ? <Row>
-            <Badge label={`Managed by ${assignments.get(item.material.id)?.institution}`} variant="label" state="info" />
+            <Badge label={text('material.managedBy', { institution: assignments.get(item.material.id)?.institution ?? '' })} variant="label" state="info" />
             <Text variant="caption">{assignments.get(item.material.id)?.title}</Text>
-            {assignments.get(item.material.id)?.completed ? <Badge label="Complete" variant="label" state="positive" /> : null}
+            {assignments.get(item.material.id)?.completed ? <Badge label={text('material.assignmentComplete')} variant="label" state="positive" /> : null}
           </Row> : null}
           <View style={styles.copy}>
           {item.material.content.sound ? <Text selectable variant="detail" muted writing>{item.material.content.sound}</Text> : null}
@@ -462,24 +463,24 @@ export function MaterialScreen() {
           </View>
           <Text selectable variant="caption" muted>{item.material.content.meaning}</Text>
           {item.material.content.context ? <Text selectable muted>{item.material.content.context}</Text> : null}
-          <View style={styles.actions}><Row>{item.material.excluded ? <Badge label="Excluded" variant="label" state="warning" /> : null}
-            {assignments.has(item.material.id) ? <Button label="Practice assignment" size="compact" disabled={starting}
+          <View style={styles.actions}><Row>{item.material.excluded ? <Badge label={text('material.excluded')} variant="label" state="warning" /> : null}
+            {assignments.has(item.material.id) ? <Button label={text('material.practiseAssignment')} size="compact" disabled={starting}
               onPress={() => {
                 setStarting(true);
                 const command = host.client.prepareReviewStart({ kind: 'practice', items: [{ materialId: item.material.id, source: null }] });
                 void host.client.review(command).then(({ session }) => {
                   router.push({ pathname: '/review', params: { sessionId: session.id } });
-                }).catch((cause: unknown) => setError(failure(cause, 'This assignment couldn’t be started.')))
+                }).catch((cause: unknown) => setError(failure(cause, text('material.assignmentNotStarted'))))
                   .finally(() => setStarting(false));
               }} /> : null}
-            {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${item.material.content.phrase || item.material.id}`}
+            {selection.enabled ? <Button label={text('action.select')} accessibilityLabel={text('action.selectWord', { word: item.material.content.phrase || item.material.id })}
               variant="secondary" size="compact" disabled={!selection.canToggle}
               accessibilityState={{ selected: selection.selected({ kind: 'material', id: item.material.id }) }}
               onPress={() => selection.toggle({ kind: 'material', id: item.material.id })} /> : null}
-            <Button label="Edit" accessibilityLabel={`Edit ${item.material.content.phrase}`} variant="secondary" size="compact" disabled={!!opening?.pending}
+            <Button label={text('action.edit')} accessibilityLabel={text('material.edit', { word: item.material.content.phrase })} variant="secondary" size="compact" disabled={!!opening?.pending}
               ref={node => { if (node) triggers.current.set(item.material.id, node); else triggers.current.delete(item.material.id); }}
               busy={opening?.id === item.material.id && opening.pending} onPress={() => requestOpen(item.material.id, item.material.id)} />
-            {item.material.content.source ? <Button label="Return to source" accessibilityLabel={`Return to source: ${item.material.content.phrase}`} size="compact" disabled={!!returning?.pending}
+            {item.material.content.source ? <Button label={text('source.return')} accessibilityLabel={text('source.returnWord', { word: item.material.content.phrase })} size="compact" disabled={!!returning?.pending}
               busy={returning?.location === item.material.id && returning.pending}
               variant="quiet" onPress={() => void returnSource(item.material, item.material.id)} /> : null}</Row></View>
           {!editor && opening?.trigger === item.material.id ? openStatus(item.material.id) : null}
@@ -489,20 +490,20 @@ export function MaterialScreen() {
       </View>
       <View style={styles.notice}>
         {!pending && page?.items.length === 0 ? narrowed ? <Row>
-          <Text>No Material matches your search.</Text>
-          <Button label="Clear search" variant="secondary" size="compact" onPress={clearSearch} />
+          <Text>{text('material.noMatch')}</Text>
+          <Button label={text('action.clearSearch')} variant="secondary" size="compact" onPress={clearSearch} />
         </Row> : packageId ? <Row>
-          <Text>No Material yet.</Text>
-          <Button label="Add Material" accessibilityLabel="Add your first Material" icon="plus" size="compact"
+          <Text>{text('material.empty')}</Text>
+          <Button label={text('material.add')} accessibilityLabel={text('material.addFirst')} icon="plus" size="compact"
             variant="secondary" disabled={!!opening?.pending} onPress={startNew} />
         </Row> : <Row>
-          <Text>Install a language package to add Material.</Text>
-          <Button label="Get language packages" icon="package" size="compact"
+          <Text>{text('material.needsPackage')}</Text>
+          <Button label={text('language.getPackages')} icon="package" size="compact"
             onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
         </Row> : null}
         {after !== null || page?.next != null ? <Row>
-          <Button label="First Material page" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
-          <Button label="Next Material page" variant="secondary" disabled={pending || page?.next == null} onPress={() => setAfter(page?.next ?? null)} />
+          <Button label={text('material.firstPage')} variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
+          <Button label={text('material.nextPage')} variant="secondary" disabled={pending || page?.next == null} onPress={() => setAfter(page?.next ?? null)} />
         </Row> : null}
       </View>
       <MaterialProposalReview client={host.client} open={proposalsOpen} onOpenChange={setProposalsOpen}

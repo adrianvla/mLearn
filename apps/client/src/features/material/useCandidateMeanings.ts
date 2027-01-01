@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Candidate, DictionaryResult } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import type { CaptureCandidate } from './CaptureList';
 
@@ -60,7 +61,7 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
       }
       if (!signal.aborted) { read.current = attempt; setLoaded({ scope, identity, items }); }
     })().catch((cause: unknown) => {
-      if (!signal.aborted) setError({ identity, failure: failure(cause, 'Dictionary entries for these words couldn’t be loaded.') });
+      if (!signal.aborted) setError({ identity, failure: failure(cause, text('reader.entriesLost')) });
     });
     return () => controller.abort();
   }, [identity, enabled, reload]);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReviewCommand } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import type { CaptureCandidate } from './CaptureList';
 import { prepareSourcePractice } from './sourcePractice';
 import { failure, type Failure } from '../failure';
@@ -66,7 +67,7 @@ export function useSourcePractice(client: RuntimeClient, candidates: readonly Ca
       onStarted(session.id);
     } catch (cause) {
       if (active()) {
-        setError(failure(cause, 'Practice couldn’t start.'));
+        setError(failure(cause, text('practice.didNotStart')));
         setRetry(command.current !== null);
       }
     } finally {

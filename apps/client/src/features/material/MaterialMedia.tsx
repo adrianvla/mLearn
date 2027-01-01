@@ -10,9 +10,17 @@ import { Row } from '@mlearn/ui/layout';
 import { AttachmentPlayer } from './AttachmentPlayer';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { MAX_ATTACHMENTS, formatBytes, formatRangeMs, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
+import { MAX_ATTACHMENTS, formatBytes, rangeOf, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
 import { divider, surface } from '@mlearn/ui/surface';
+import { text, type Phrase } from '@mlearn/texts';
 
+interface Capture { readonly id: string; readonly label: Phrase; readonly request: MediaCaptureRequest }
+/** One word for a kind does not fit into every sentence of every language, so each sentence is whole. */
+const kinds: Record<MaterialMediaKind, { readonly name: Phrase; readonly add: Phrase; readonly cue: Phrase; readonly pending: Phrase }> = {
+  image: { name: text('media.image'), add: text('media.importImage'), cue: text('media.cueImage'), pending: text('media.pendingImage') },
+  audio: { name: text('media.audio'), add: text('media.importAudio'), cue: text('media.cueAudio'), pending: text('media.pendingAudio') },
+  video: { name: text('media.video'), add: text('media.importVideo'), cue: text('media.cueVideo'), pending: text('media.pendingVideo') },
+};
 type PreviewState =
   | { readonly state: 'pending' }
   | { readonly state: 'ready'; readonly uri: string }
@@ -45,10 +53,10 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
   readonly onRemoveAttachment: (mediaId: AuthoredMediaId) => void;
 }) {
   const [pickPending, setPickPending] = useState<MaterialMediaKind | null>(null);
-  const [capturePending, setCapturePending] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
+  const [capturePending, setCapturePending] = useState<Capture | null>(null);
+  const [notice, setNotice] = useState<Phrase | null>(null);
   const [error, setError] = useState<Failure | null>(null);
-  const [captureRetry, setCaptureRetry] = useState<{ readonly label: string; readonly request: MediaCaptureRequest } | null>(null);
+  const [captureRetry, setCaptureRetry] = useState<Capture | null>(null);
   const [expanded, setExpanded] = useState<AuthoredMediaId | null>(null);
   const [previews, setPreviews] = useState<Readonly<Record<string, PreviewState>>>({});
   const [exportStates, setExportStates] = useState<Readonly<Record<string, ExportState>>>({});
@@ -56,7 +64,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
   const actionLock = useRef(false);
   const owner = useRef<object | null>(null);
   useEffect(() => {
-    if (!staged.length) setNotice('');
+    if (!staged.length) setNotice(null);
   }, [staged.length]);
   useEffect(() => {
     const scope = {};
@@ -70,17 +78,17 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
   const mediaById = new Map((base?.media ?? []).map(item => [item.id, item]));
   const full = attachments.length + staged.length >= MAX_ATTACHMENTS;
   const busy = disabled || pickPending !== null || capturePending !== null;
-  const captures: { readonly label: string; readonly request: MediaCaptureRequest }[] = [];
+  const captures: Capture[] = [];
   if (source?.locator.kind === 'video') {
     captures.push({
-      label: 'Capture frame',
+      id: 'frame', label: text('media.captureFrame'),
       request: { sourceId: source.sourceId, contentRevision: source.contentRevision, selection: { kind: 'frame', positionMs: source.locator.positionMs } },
     });
     if (source.locator.subtitleRevision !== null && source.locator.cueIndex !== null) {
       const cue = { subtitleRevision: source.locator.subtitleRevision, cueIndex: source.locator.cueIndex };
       for (const mediaKind of IMPORT_KINDS) {
         captures.push({
-          label: `Capture cue ${mediaKind}`,
+          id: mediaKind, label: kinds[mediaKind].cue,
           request: { sourceId: source.sourceId, contentRevision: source.contentRevision, selection: { kind: 'cue', ...cue, mediaKind } },
         });
       }
@@ -90,39 +98,39 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
     if (actionLock.current || disabled) return;
     actionLock.current = true;
     onBusyChange(true);
-    setPickPending(kind); setError(null); setCaptureRetry(null); setNotice('');
+    setPickPending(kind); setError(null); setCaptureRetry(null); setNotice(null);
     try {
       const picked = await host.pick(kind);
       if (!picked) return;
       if (!owner.current) { await picked.release(); return; }
       onStage(stageFile(picked.path, picked.name, picked.kind, null, picked.release));
       if (replaceMediaId !== null) onRemoveAttachment(replaceMediaId);
-      setNotice(replaceMediaId !== null ? 'The replacement is added. Save this Material to keep it.' : `${picked.name} is added. Save this Material to keep it.`);
+      setNotice(replaceMediaId !== null ? text('media.replaced') : text('media.added', { file: picked.name }));
     } catch (cause) {
-      if (owner.current) setError(failure(cause, 'This file couldn’t be added.'));
+      if (owner.current) setError(failure(cause, text('media.notAdded')));
     } finally {
       actionLock.current = false;
       if (owner.current) { setPickPending(null); onBusyChange(false); }
     }
   }
-  async function capture(label: string, request: MediaCaptureRequest) {
+  async function capture(asked: Capture) {
     if (actionLock.current || disabled) return;
     actionLock.current = true;
     onBusyChange(true);
     const controller = new AbortController();
     abort.current = controller;
-    setCapturePending(label); setError(null); setCaptureRetry(null); setNotice('');
+    setCapturePending(asked); setError(null); setCaptureRetry(null); setNotice(null);
     try {
-      const result = await host.capture(request, controller.signal);
+      const result = await host.capture(asked.request, controller.signal);
       if (!owner.current) { await result.release(); return; }
       onStage(stageFile(result.file.path, result.file.name, result.file.kind, result.file.segment, result.release));
-      setNotice(`${result.file.name} is added. Save this Material to keep it.`);
+      setNotice(text('media.added', { file: result.file.name }));
     } catch (cause) {
       if (owner.current) {
-        if (cause instanceof RuntimeError && cause.code === 'cancelled') setNotice('Capture cancelled.');
+        if (cause instanceof RuntimeError && cause.code === 'cancelled') setNotice(text('media.captureCancelled'));
         else {
-          setError(failure(cause, 'This clip couldn’t be captured.'));
-          setCaptureRetry({ label, request });
+          setError(failure(cause, text('media.notCaptured')));
+          setCaptureRetry(asked);
         }
       }
     } finally {
@@ -141,7 +149,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       const uri = await host.uri(mediaId);
       if (owner.current) setPreviews(previous => ({ ...previous, [mediaId]: { state: 'ready', uri } }));
     } catch (cause) {
-      if (owner.current) setPreviews(previous => ({ ...previous, [mediaId]: { state: 'error', failure: failure(cause, 'This attachment couldn’t be previewed.') } }));
+      if (owner.current) setPreviews(previous => ({ ...previous, [mediaId]: { state: 'error', failure: failure(cause, text('media.notPreviewed')) } }));
     }
   }
   async function exportMedia(mediaId: AuthoredMediaId) {
@@ -151,7 +159,7 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       const exported = await host.export(mediaId);
       if (owner.current) setExportStates(previous => ({ ...previous, [mediaId]: { state: exported ? 'done' : 'unavailable' } }));
     } catch (cause) {
-      if (owner.current) setExportStates(previous => ({ ...previous, [mediaId]: { state: 'failed', failure: failure(cause, 'This attachment couldn’t be exported.') } }));
+      if (owner.current) setExportStates(previous => ({ ...previous, [mediaId]: { state: 'failed', failure: failure(cause, text('media.notExported')) } }));
     }
   }
   function removeSaved(mediaId: AuthoredMediaId) {
@@ -159,33 +167,33 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
     onRemoveAttachment(mediaId);
   }
   return <View style={styles.section}>
-    <Text accessibilityRole="header">Media</Text>
+    <Text accessibilityRole="header">{text('media.title')}</Text>
     <Row>
-      {IMPORT_KINDS.map(kind => <Button key={kind} label={`Import ${kind}`} size="compact" variant="secondary"
+      {IMPORT_KINDS.map(kind => <Button key={kind} label={kinds[kind].add} size="compact" variant="secondary"
         busy={pickPending === kind} disabled={busy || full} onPress={() => void pick(kind)} />)}
     </Row>
     {captures.length ? <Row>
-      {captures.map(({ label, request }) => <Button key={label} label={label} size="compact" variant="secondary"
-        busy={capturePending === label} disabled={busy || full} onPress={() => void capture(label, request)} />)}
+      {captures.map(item => <Button key={item.id} label={item.label} size="compact" variant="secondary"
+        busy={capturePending?.id === item.id} disabled={busy || full} onPress={() => void capture(item)} />)}
     </Row> : null}
     {capturePending ? <Row>
-      <Text accessibilityLiveRegion="polite">{capturePending}…</Text>
-      <Button label="Cancel capture" size="compact" variant="quiet" onPress={() => abort.current?.abort()} />
+      <Text accessibilityLiveRegion="polite">{text('media.working', { action: capturePending.label })}</Text>
+      <Button label={text('media.cancelCapture')} size="compact" variant="quiet" onPress={() => abort.current?.abort()} />
     </Row> : null}
-    {full ? <Text variant="caption" muted>{MAX_ATTACHMENTS} attachment limit</Text> : null}
+    {full ? <Text variant="caption" muted>{text('media.limit', { count: MAX_ATTACHMENTS })}</Text> : null}
     {staged.some(item => item.kind === 'audio') || attachments.some(item => mediaById.get(item.mediaId)?.kind === 'audio')
-      ? <Text variant="caption" muted>For listening, select audio that speaks this phrase. Changing the phrase clears the selection.</Text> : null}
+      ? <Text variant="caption" muted>{text('media.listeningHelp')}</Text> : null}
     {staged.map(item => <View key={item.key} style={styles.attachment}>
       <Row>
-        <Badge label={`Pending ${item.kind}`} />
+        <Badge label={kinds[item.kind].pending} />
         <Text selectable>{item.name}</Text>
       </Row>
-      {item.segment ? <Text variant="caption" muted>Source range {formatRangeMs(item.segment.startMs, item.segment.endMs)}</Text> : null}
+      {item.segment ? <Text variant="caption" muted>{rangeOf(item.segment)}</Text> : null}
       <Row>
-        {item.kind === 'audio' ? <Button label={`Use ${item.name} for listening`} size="compact" variant="secondary"
+        {item.kind === 'audio' ? <Button label={text('media.useForListening', { file: item.name })} size="compact" variant="secondary"
           disabled={disabled || !canBindAudio} accessibilityState={{ selected: boundStaged.includes(item.key) }}
           onPress={() => onBindStaged(item.key, !boundStaged.includes(item.key))} /> : null}
-        <Button label={`Remove ${item.name}`} size="compact" variant="quiet" disabled={disabled}
+        <Button label={text('media.remove', { file: item.name })} size="compact" variant="quiet" disabled={disabled}
           onPress={() => onDiscardStaged(item.key)} />
       </Row>
     </View>)}
@@ -197,29 +205,29 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
       const exportState = exportStates[attachment.mediaId];
       return <View key={attachment.mediaId} style={styles.attachment}>
         <Row>
-          {metadata?.kind === 'audio' ? <Button label={`Use ${name} for listening`} size="compact" variant="secondary"
+          {metadata?.kind === 'audio' ? <Button label={text('media.useForListening', { file: name })} size="compact" variant="secondary"
             disabled={disabled || !canBindAudio} accessibilityState={{ selected: attachment.audioBinding != null }}
             onPress={() => onBindAttachment(attachment.mediaId, attachment.audioBinding == null)} /> : null}
-          {metadata ? <Badge label={metadata.kind} /> : <Badge label="attachment" />}
+          {metadata ? <Badge label={kinds[metadata.kind].name} /> : <Badge label={text('media.attachment')} />}
           <Text selectable>{name}</Text>
           {metadata ? <Text variant="caption" muted>{formatBytes(metadata.byteLength)}</Text> : null}
         </Row>
-        {attachment.segment ? <Text variant="caption" muted>Source range {formatRangeMs(attachment.segment.startMs, attachment.segment.endMs)}</Text> : null}
-        {missing ? <Text variant="caption" muted>This file isn’t on this device yet. It comes with the next direct sync.</Text> : null}
+        {attachment.segment ? <Text variant="caption" muted>{rangeOf(attachment.segment)}</Text> : null}
+        {missing ? <Text variant="caption" muted>{text('media.notHereYet')}</Text> : null}
         <Row>
-          {metadata && !missing ? <Button label={`Preview ${name}`} size="compact" variant="secondary"
+          {metadata && !missing ? <Button label={text('media.preview', { file: name })} size="compact" variant="secondary"
             accessibilityState={{ expanded: expanded === attachment.mediaId }}
             onPress={() => void togglePreview(attachment.mediaId)} /> : null}
-          {metadata ? <Button label={`Replace ${name}`} size="compact" variant="secondary" disabled={busy}
+          {metadata ? <Button label={text('media.replace', { file: name })} size="compact" variant="secondary" disabled={busy}
             onPress={() => void pick(metadata.kind, attachment.mediaId)} /> : null}
-          {metadata && !missing ? <Button label={`Export ${name}`} size="compact" variant="secondary" disabled={busy || exportState?.state === 'pending'}
+          {metadata && !missing ? <Button label={text('media.export', { file: name })} size="compact" variant="secondary" disabled={busy || exportState?.state === 'pending'}
             onPress={() => void exportMedia(attachment.mediaId)} /> : null}
-          <Button label={`Remove ${name}`} size="compact" variant="quiet" disabled={disabled}
+          <Button label={text('media.remove', { file: name })} size="compact" variant="quiet" disabled={disabled}
             onPress={() => removeSaved(attachment.mediaId)} />
         </Row>
-        {expanded === attachment.mediaId && preview?.state === 'pending' ? <Text accessibilityLiveRegion="polite">Loading preview…</Text> : null}
+        {expanded === attachment.mediaId && preview?.state === 'pending' ? <Text accessibilityLiveRegion="polite">{text('media.loadingPreview')}</Text> : null}
         {expanded === attachment.mediaId && preview?.state === 'error' ? <FailureNotice message={preview.failure.message} detail={preview.failure.detail}>
-          <Button label="Retry" accessibilityLabel={`Retry preview of ${name}`} size="compact" variant="secondary"
+          <Button label={text('action.retry')} accessibilityLabel={text('media.retryPreview', { file: name })} size="compact" variant="secondary"
             onPress={() => void togglePreview(attachment.mediaId)} />
         </FailureNotice> : null}
         {expanded === attachment.mediaId && preview?.state === 'ready' && metadata ? (
@@ -227,19 +235,19 @@ export function MaterialMedia({ host, source, base, awaited, attachments, staged
             ? <Image source={{ uri: preview.uri }} style={styles.image} resizeMode="contain" accessibilityLabel={name} />
             : <AttachmentPlayer uri={preview.uri} label={name} height={metadata.kind === 'audio' ? 64 : 200} />
         ) : null}
-        {exportState?.state === 'pending' ? <Text accessibilityLiveRegion="polite" variant="caption">Exporting {name}…</Text> : null}
-        {exportState?.state === 'done' ? <Text accessibilityLiveRegion="polite" variant="caption">Exported {name}.</Text> : null}
-        {exportState?.state === 'unavailable' ? <Text variant="caption" muted>Export of {name} was cancelled or is unavailable on this host.</Text> : null}
+        {exportState?.state === 'pending' ? <Text accessibilityLiveRegion="polite" variant="caption">{text('media.exporting', { file: name })}</Text> : null}
+        {exportState?.state === 'done' ? <Text accessibilityLiveRegion="polite" variant="caption">{text('media.exported', { file: name })}</Text> : null}
+        {exportState?.state === 'unavailable' ? <Text variant="caption" muted>{text('media.exportUnavailable', { file: name })}</Text> : null}
         {exportState?.state === 'failed' ? <FailureNotice message={exportState.failure.message} detail={exportState.failure.detail}>
-          <Button label="Retry" accessibilityLabel={`Retry export of ${name}`} size="compact" variant="secondary" disabled={busy}
+          <Button label={text('action.retry')} accessibilityLabel={text('media.retryExport', { file: name })} size="compact" variant="secondary" disabled={busy}
             onPress={() => void exportMedia(attachment.mediaId)} />
         </FailureNotice> : null}
       </View>;
     })}
     {notice ? <Text accessibilityLiveRegion="polite">{notice}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {captureRetry ? <Button label={`Retry ${captureRetry.label}`} size="compact" disabled={busy}
-        onPress={() => void capture(captureRetry.label, captureRetry.request)} /> : null}
+      {captureRetry ? <Button label={text('media.retry', { action: captureRetry.label })} size="compact" disabled={busy}
+        onPress={() => void capture(captureRetry)} /> : null}
     </FailureNotice> : null}
   </View>;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type {
+import type { GenerationStatus,
   MaterialGenerationBasis, MaterialGenerationPage, MaterialGenerationReport,
 } from '@mlearn/contracts';
 import { useRouter } from 'expo-router';
@@ -12,7 +12,13 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
+
+const statuses: Record<GenerationStatus, Phrase> = {
+  pending: text('generation.pending'), streaming: text('generation.streaming'), complete: text('generation.complete'), failed: text('generation.failed'),
+  cancelled: text('generation.cancelled'), interrupted: text('generation.interrupted'), invalidated: text('generation.invalidated'),
+};
 
 const active = (report: MaterialGenerationReport) =>
   report.generation.status === 'pending' || report.generation.status === 'streaming';
@@ -58,7 +64,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
     void client.materialGenerations(after).then(value => {
       if (current) setPage(value);
     }).catch((cause: unknown) => {
-      if (current) setListError(failure(cause, 'Generation jobs couldn’t be loaded.'));
+      if (current) setListError(failure(cause, text('generation.listLost')));
     }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [client, open, expanded, after, reload]);
@@ -75,7 +81,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
         setReload(value => value + 1);
         return 'done';
       },
-      failed: cause => setError(failure(cause, 'This generation’s progress couldn’t be read.')),
+      failed: cause => setError(failure(cause, text('generation.progressLost'))),
       recovered: () => setError(null),
     });
     return () => left.abort();
@@ -97,9 +103,9 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
           // Nothing was admitted: there is no job to cancel or recover, and Generate works again once a provider exists.
           uncertain.current = null;
           setNeedsProvider(true); setRetry(null);
-          setError(failure(cause, 'No AI provider is set up.'));
+          setError(failure(cause, text('provider.missing')));
         } else {
-          setError(failure(cause, 'This generation action didn’t finish.'));
+          setError(failure(cause, text('generation.notFinished')));
           setRetry(() => action);
         }
       }
@@ -122,7 +128,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
         if (uncertain.current === admit) uncertain.current = null;
         return value;
       });
-    } catch (cause) { setError(failure(cause, 'Proposal generation couldn’t start.')); }
+    } catch (cause) { setError(failure(cause, text('generation.notStarted'))); }
   }
   async function cancel() {
     if (controllingRef.current) return;
@@ -145,7 +151,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
         setPending(false); setReport(latest); setRetry(null); setReload(value => value + 1);
       }
     } catch (cause) {
-      if (mounted.current) setError(failure(cause, 'Proposal generation couldn’t be cancelled.'));
+      if (mounted.current) setError(failure(cause, text('generation.notCancelled')));
     } finally { controllingRef.current = false; if (mounted.current) setControlling(false); }
   }
   function retryGeneration(previous: MaterialGenerationReport) {
@@ -174,67 +180,68 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
   const status = report?.generation.status;
   const canCollect = status === 'complete' || status === 'failed' || status === 'interrupted';
   return <View style={styles.stack}>
-    <Button label={expanded ? 'Hide proposal generation' : 'Proposal generation and saved jobs'} variant="quiet"
+    <Button label={expanded ? text('generation.hide') : text('generation.show')} variant="quiet"
       accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} />
     {expanded ? <>
       {basis ? <>
         <Text variant="caption" muted>{basis.kind === 'material'
-          ? `Use saved Material revision ${basis.material.revision}; unsaved editor fields are not sent.`
-          : 'Use the original selected source text. Generated candidates require explicit review.'}</Text>
-        <TextField label="Proposal instruction" value={instruction} maxLength={2048}
+          ? text('proposal.fromMaterial', { revision: basis.material.revision })
+          : text('generation.fromSource')}</Text>
+        <TextField label={text('generation.instruction')} value={instruction} maxLength={2048}
           editable={!pending && !uncertain.current} onChangeText={setInstruction} />
-        <Select label="Maximum proposals" value={String(maximum)}
+        <Select label={text('generation.maximum')} value={String(maximum)}
           options={Array.from({ length: 8 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))}
           onValueChange={value => setMaximum(Number(value))} />
-        <Button label="Generate text proposals" variant="secondary" disabled={pending || controlling || !!uncertain.current}
+        <Button label={text('generation.start')} variant="secondary" disabled={pending || controlling || !!uncertain.current}
           onPress={start} />
       </> : null}
-      {pending ? <Text accessibilityLiveRegion="polite">Checking what was written…</Text> : null}
+      {pending ? <Text accessibilityLiveRegion="polite">{text('generation.checking')}</Text> : null}
       {report ? <View style={styles.stack} testID="material-generation-report">
         <Text variant="section">{report.label}</Text>
-        <Text accessibilityLiveRegion="polite">{report.generation.status.replaceAll('_', ' ')}
-          {report.collected ? ` · ${report.proposalIds.length} of up to ${report.maximum} proposals retained` : ''}</Text>
-        {report.generation.error ? <FailureNotice message="Proposal generation failed." detail={report.generation.error} /> : null}
-        {report.errors.length ? <FailureNotice message="Some proposals couldn’t be generated." detail={report.errors.join('\n')} /> : null}
+        <Text accessibilityLiveRegion="polite">{report.collected
+          ? text('proposal.collected', { status: statuses[report.generation.status], kept: report.proposalIds.length, count: report.maximum })
+          : statuses[report.generation.status]}</Text>
+        {report.generation.error ? <FailureNotice message={text('generation.hasFailed')} detail={report.generation.error} /> : null}
+        {report.errors.length ? <FailureNotice message={text('generation.someFailed')} detail={report.errors.join('\n')} /> : null}
         <Row>
-          <Button label="Refresh generation" variant="secondary" disabled={pending || controlling}
+          <Button label={text('generation.refresh')} variant="secondary" disabled={pending || controlling}
             onPress={() => void execute(() => client.materialGeneration(report.generation.id))} />
-          {!report.collected && canCollect ? <Button label="Collect generated proposals" variant="secondary" disabled={pending || controlling}
+          {!report.collected && canCollect ? <Button label={text('generation.collect')} variant="secondary" disabled={pending || controlling}
             onPress={() => void execute(async () => {
               const value = await client.collectMaterialGeneration(report.generation.id);
               if (mounted.current) onCollected();
               return value;
             })} /> : null}
-          {!active(report) && status !== 'complete' && status !== 'invalidated' ? <Button label="Retry proposal generation"
+          {!active(report) && status !== 'complete' && status !== 'invalidated' ? <Button label={text('generation.retry')}
             variant="secondary" disabled={pending || controlling || !!retry} onPress={() => retryGeneration(report)} /> : null}
         </Row>
-        {report.proposalIds.map((id, index) => <Button key={id} label={`Review generated proposal ${index + 1}`} variant="secondary"
+        {report.proposalIds.map((id, index) => <Button key={id} label={text('proposal.reviewNumber', { number: index + 1 })} variant="secondary"
           disabled={pending || controlling} onPress={() => { setExpanded(false); onProposal(id); }} />)}
       </View> : null}
-      {uncertain.current || report && active(report) ? <Button label="Cancel proposal generation" variant="secondary"
+      {uncertain.current || report && active(report) ? <Button label={text('generation.cancel')} variant="secondary"
         busy={controlling} onPress={() => void cancel()} /> : null}
       {error ? <FailureNotice message={error.message} detail={error.detail}>
-        {needsProvider ? <Button label="Set up AI provider" variant="secondary"
+        {needsProvider ? <Button label={text('provider.setUp')} variant="secondary"
           onPress={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
-        {retry ? <Button label="Recover generation action" variant="secondary" disabled={pending || controlling}
+        {retry ? <Button label={text('generation.recover')} variant="secondary" disabled={pending || controlling}
         onPress={() => void execute(retry)} /> : null}
-      </FailureNotice> : retry ? <Button label="Recover generation action" variant="secondary" disabled={pending || controlling}
+      </FailureNotice> : retry ? <Button label={text('generation.recover')} variant="secondary" disabled={pending || controlling}
         onPress={() => void execute(retry)} /> : null}
-      <Text variant="caption" muted>Jobs continue after closing.</Text>
-      <Row><Button label="Refresh generation jobs" variant="quiet" disabled={loading || pending || controlling}
+      <Text variant="caption" muted>{text('generation.continues')}</Text>
+      <Row><Button label={text('generation.refreshList')} variant="quiet" disabled={loading || pending || controlling}
         onPress={() => setReload(value => value + 1)} /></Row>
-      {loading ? <Text accessibilityLiveRegion="polite">Loading generation jobs…</Text> : null}
+      {loading ? <Text accessibilityLiveRegion="polite">{text('generation.loading')}</Text> : null}
       {listError ? <FailureNotice message={listError.message} detail={listError.detail}>
-        <Button label="Retry" accessibilityLabel="Retry generation jobs" variant="secondary" disabled={loading}
+        <Button label={text('action.retry')} accessibilityLabel={text('generation.retryList')} variant="secondary" disabled={loading}
           onPress={() => setReload(value => value + 1)} />
       </FailureNotice> : null}
-      {!loading && page?.items.length === 0 ? <Text>No saved generation jobs.</Text> : null}
+      {!loading && page?.items.length === 0 ? <Text>{text('generation.none')}</Text> : null}
       {page?.items.map(item => <Button key={item.generation.id} label={item.label}
-        detail={item.generation.status.replaceAll('_', ' ')} variant="secondary" disabled={pending || controlling}
+        detail={statuses[item.generation.status]} variant="secondary" disabled={pending || controlling}
         onPress={() => void execute(() => client.materialGeneration(item.generation.id))} />)}
       <Row>
-        <Button label="First generation page" variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />
-        <Button label="Next generation page" variant="secondary" disabled={loading || !page?.next} onPress={() => setAfter(page?.next ?? null)} />
+        <Button label={text('generation.firstPage')} variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />
+        <Button label={text('generation.nextPage')} variant="secondary" disabled={loading || !page?.next} onPress={() => setAfter(page?.next ?? null)} />
       </Row>
     </> : null}
   </View>;

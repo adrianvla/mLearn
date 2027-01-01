@@ -7,6 +7,7 @@ import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { captureSourcePage } from './captureSource';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { text, type Phrase } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 /** A source-scoped operation; only its current native page stays in memory. */
@@ -19,7 +20,7 @@ export function SourceCapture({ client, source, onChanged }: {
   const cursor = useRef<number | null>(null);
   const failures = useRef<readonly MaterialCreate[]>([]);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Phrase | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [retry, setRetry] = useState(false);
   const [saved, setSaved] = useState(0);
@@ -28,7 +29,7 @@ export function SourceCapture({ client, source, onChanged }: {
   const current = useRef(identity); current.current = identity;
   useEffect(() => {
     cursor.current = null; failures.current = [];
-    setPending(false); setMessage(''); setError(null); setRetry(false); setSaved(0);
+    setPending(false); setMessage(null); setError(null); setRetry(false); setSaved(0);
     return () => { operation.current?.abort(); operation.current = null; };
   }, [identity]);
   async function run() {
@@ -36,7 +37,7 @@ export function SourceCapture({ client, source, onChanged }: {
     const controller = new AbortController();
     operation.current = controller;
     setPending(true); setError(null); setRetry(false);
-    setMessage('Saving the words of the whole video…');
+    setMessage(text('capture.savingVideo'));
     const active = () => current.current === identity && operation.current === controller;
     try {
       if (failures.current.length) {
@@ -46,7 +47,7 @@ export function SourceCapture({ client, source, onChanged }: {
         setSaved(value => value + results.filter(result => result.state === 'saved').length);
         failures.current = commands.filter(command => results.some(result => result.commandId === command.commandId && result.state === 'failed'));
         if (failures.current.length) {
-          setError({ message: 'Some words weren’t saved.', detail: results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError({ message: text('capture.someNotSaved'), detail: results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
           setRetry(true); return;
         }
       }
@@ -57,19 +58,19 @@ export function SourceCapture({ client, source, onChanged }: {
         cursor.current = page.next;
         failures.current = page.failed;
         if (page.failed.length) {
-          setError({ message: 'Some words weren’t saved.', detail: page.results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError({ message: text('capture.someNotSaved'), detail: page.results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
           setRetry(true); return;
         }
         if (page.done) {
           cursor.current = null;
-          setMessage('Every word of the video was checked.');
+          setMessage(text('capture.videoDone'));
           return;
         }
       }
-      if (active()) { setMessage('Stopped.'); setRetry(true); }
+      if (active()) { setMessage(text('state.stopped')); setRetry(true); }
     } catch (cause) {
       if (active()) {
-        setError(failure(cause, 'The words of this video weren’t all saved.'));
+        setError(failure(cause, text('capture.videoNotDone')));
         setRetry(true);
       }
     } finally {
@@ -78,13 +79,13 @@ export function SourceCapture({ client, source, onChanged }: {
   }
   return <View>
     <Row>
-      <Button label={retry ? 'Continue saving' : 'Save whole video for review'}
+      <Button label={retry ? text('capture.continueVideo') : text('capture.saveVideo')}
         variant="secondary" size="compact" busy={pending} disabled={!source.subtitleRevision}
         onPress={() => void run()} />
-      {pending ? <Button label="Stop" accessibilityLabel="Stop saving the video" variant="quiet" size="compact"
+      {pending ? <Button label={text('action.stop')} accessibilityLabel={text('capture.stopVideo')} variant="quiet" size="compact"
         onPress={() => operation.current?.abort()} /> : null}
     </Row>
-    {message ? <Text variant="caption" accessibilityLiveRegion="polite">{message} Saved: {saved}.</Text> : null}
+    {message ? <Text variant="caption" accessibilityLiveRegion="polite">{text('capture.progress', { line: message, saved })}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
   </View>;
 }
