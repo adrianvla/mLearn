@@ -65,8 +65,8 @@ test('M04 authored audio question is presented as a listening encounter in Revie
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // Why an answer counts as assisted is stated in plain words, never as an internal id.
       expect(await page.locator('body').innerText()).not.toMatch(/\b(solution_before|shown_again)\b/);
-      // Focused recall opens with per-ability ratings, so its whole-item action reads "All Fluent".
-      await page.getByRole('button', { name: /^(All )?Fluent$/ }).first().click();
+      // One row of grades for the whole item, however many parts it has.
+      await page.getByRole('button', { name: 'Fluent', exact: true }).click();
       // The next encounter is admitted asynchronously, so wait for it or for the end of the session.
       const { id } = session;
       await expect.poll(async () => {
@@ -170,9 +170,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       }
       await route.continue();
     });
-    // Both directions of a new card are equally good, so chance decides which one is asked. From the
-    // meaning, the ratings of the abilities are open from the start.
-    if (started.encounter?.direction === 'written') await page.getByRole('button', { name: 'Adjust', exact: true }).click();
+    await page.getByRole('button', { name: 'Adjust', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Close Adjust', exact: true })).toBeVisible();
     const abilities = await page.getByRole('button', { name: /: Missed$/ }).evaluateAll(nodes =>
       nodes.map(node => (node.getAttribute('aria-label') ?? '').replace(/: Missed$/, '')));

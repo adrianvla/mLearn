@@ -11,16 +11,15 @@ import { useReviewKeys } from './useReviewKeys';
 import { divider } from '@mlearn/ui/surface';
 
 /** One compatible physical attempt, with explicit exceptions and untested rows. */
-export function RatingMatrix({ parts, disabled, focused = false, onSubmit }: {
+export function RatingMatrix({ parts, disabled, onSubmit }: {
   readonly parts: readonly AskedPart[];
   readonly disabled: boolean;
-  readonly focused?: boolean;
   readonly onSubmit: (grades: ReviewGrade[]) => void;
 }) {
   const wide = useWindowDimensions().width >= tabletWidth;
   // One part has nothing to adjust: its grade is the whole answer.
   const adjustable = parts.length > 1;
-  const [state, setState] = useState(() => initialRating(focused && adjustable));
+  const [state, setState] = useState(() => initialRating());
   const [workedOut, setWorkedOut] = useState(false);
   const current = useRef(state);
   const submitted = useRef(false);
