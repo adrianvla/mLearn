@@ -5,6 +5,7 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
 import type { AuthoredMediaId, AuthoredPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -13,7 +14,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback, spokenOf } from '../inspector';
 import { ReviewAudio } from '../review-media';
-import { ActivityBackButton, ActivityCapsule, ActivityNavigation } from '../navigation';
+import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { MissingSource, isSourceMissing } from '../source-entry';
 import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
@@ -95,10 +96,9 @@ const endsAnytime = (mode: ReviewMode) => mode.kind === 'continuous' || mode.kin
 export function ReviewScreen() {
   const host = useRuntime();
   const touch = useFormFactor() !== 'desktop';
+  const place = useActivityHeader({ active: 'review' });
   return host.available ? <ReviewWorkspace client={host.client} media={host.authoredMedia} speech={host.speech} />
-    : <AppShell capsule={touch ? <ActivityCapsule active="review" /> : undefined} header={<ActivityNavigation active="review">
-      <Text variant="heading" accessibilityRole="header">Review</Text>
-    </ActivityNavigation>}>
+    : <AppShell capsule={touch ? <ActivityCapsule active="review" /> : undefined} header={{ title: text('place.review'), ...place }}>
       <Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
 }
 
@@ -542,6 +542,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const setupBack = calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
     label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
   } } : {};
+  const place = useActivityHeader({ active: 'review', ...(packageId ? { packageId } : {}), ...setupBack });
   const leaveSession = () => { current.current = null; setSession(null); router.setParams({ sessionId: '' }); };
   const practice = () => router.push({ pathname: '/knowledge', ...(packageId ? { params: { packageId } } : {}) });
   const undoReason = failed ? 'Retry the save first.' : pending || loading || returning ? 'Wait for Review to save.'
@@ -600,17 +601,10 @@ function ReviewWorkspace({ client, media, speech }: {
       {endActions.length ? <Menu label="End session" icon="more" variant="capsule" actions={endActions} /> : null}
     </> : null}
   </ControlCapsule> : <ActivityCapsule active="review" {...(packageId ? { packageId } : {})} {...setupBack} />;
-  return <AppShell capsule={capsule} header={<Row wrap={false}>
-    {session || requestedSession ? <>
-      {touch ? null : <ActivityBackButton {...back} disabled={blockedBack} />}
-      <View style={styles.title}>
-        <Text variant="heading" accessibilityRole="header" numberOfLines={1}>{purpose}</Text>
-        {session ? <Text variant="caption" muted numberOfLines={1}>{session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}`}</Text> : null}
-      </View>
-    </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})} {...setupBack}>
-      <Text variant="heading" accessibilityRole="header">{purpose}</Text>
-    </ActivityNavigation>}
-  </Row>}>
+  return <AppShell capsule={capsule} header={session || requestedSession
+    ? { title: purpose, ...(touch ? {} : { back: { ...back, disabled: blockedBack } }),
+      ...(session ? { progress: session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}` } : {}) }
+    : { title: purpose, ...place }}>
     <View style={styles.workspace(tablet)}>
       {readError ? <Panel><FailureNotice message={readError.message} detail={readError.detail}><Button label="Retry Review sessions" busy={loading} onPress={() => void refresh()} /></FailureNotice></Panel> : null}
       {loading ? <Text accessibilityLiveRegion="polite">Loading Review sessions…</Text> : null}
@@ -752,7 +746,6 @@ function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): Revi
 }
 
 const styles = StyleSheet.create(theme => ({
-  title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },
   sessionControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.tiny },
   workspace: (tablet: boolean) => ({ width: '100%', maxWidth: tablet ? 760 : 500, alignSelf: 'center', minWidth: 0, gap: tablet ? theme.spacing.large : theme.spacing.medium } as const),
   optionGroup: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, ...divider(theme, 'top') },
