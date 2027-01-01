@@ -11,13 +11,14 @@ import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { divider, surface } from '@mlearn/ui/surface';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { text, type Phrase } from '@mlearn/texts';
 import { AnnotatedText } from '../annotated-text';
 import { answerRegions, contextParts, provenance } from './answer';
 import { useSentence } from './sentence';
 import type { Explanation } from './useExplanation';
 
 type Part = 'translation' | 'meaning' | 'grammar';
-const Tile = ({ part, title, children }: PropsWithChildren<{ readonly part: Part; readonly title: string }>) =>
+const Tile = ({ part, title, children }: PropsWithChildren<{ readonly part: Part; readonly title: Phrase }>) =>
   <View style={styles.tile(part)} testID={`explanation-${part}`}>
     <Text variant="explanationHeading" tone={part} accessibilityRole="header">{title}</Text>
     {children}
@@ -43,42 +44,42 @@ export function ExplanationPanel({ client, explanation, source, anchor, handsOve
     explanation.ask(question.trim());
     setQuestion('');
   };
-  return <ContextPanel name="Explanation" floating title={`AI Explanation - ${contextParts(source.text, selectionStart, selectionEnd).selected}`}
+  return <ContextPanel name="Explanation" floating title={text('explanation.titleOf', { words: contextParts(source.text, selectionStart, selectionEnd).selected })}
     anchor={anchor} onClose={explanation.close} handsOver={handsOver}
-    headerAction={<Button label="Explain again" icon="sync" iconOnly variant="mediaSelect" size="compact" disabled={busy}
-      accessibilityHint={busy ? 'Still writing' : undefined} onPress={explanation.retry} />}
+    headerAction={<Button label={text('explanation.again')} icon="sync" iconOnly variant="mediaSelect" size="compact" disabled={busy}
+      accessibilityHint={busy ? text('explanation.stillWriting') : undefined} onPress={explanation.retry} />}
     footer={<View style={styles.status} testID="explanation-status">
       {state === 'complete' ? <>
         <Icon name="conversation" size={16} color={theme.media.muted} />
         <Text variant="detail" tone="media" muted>{provenance(explanation.providerEndpoint)}</Text>
       </> : state === 'failed' ? <FailureNotice tone="media" size="bar" message={error?.message ?? ''} detail={error?.detail}>
-        <Button label="Try again" variant="media" size="compact" onPress={explanation.retry} />
+        <Button label={text('action.tryAgain')} variant="media" size="compact" onPress={explanation.retry} />
       </FailureNotice> : <>
         <Text variant="caption" tone="media" accessibilityLiveRegion="polite">
-          {state === 'stopped' ? 'This explanation was stopped.' : state === 'stopping' ? 'Stopping…' : 'Writing…'}</Text>
-        {state === 'stopped' ? <Button label="Try again" variant="media" size="compact" onPress={explanation.retry} />
-          : <Button label="Stop" accessibilityLabel="Stop explanation" variant="media" size="compact" disabled={state === 'stopping'}
+          {state === 'stopped' ? text('explanation.wasStopped') : state === 'stopping' ? text('state.stoppingNow') : text('explanation.writing')}</Text>
+        {state === 'stopped' ? <Button label={text('action.tryAgain')} variant="media" size="compact" onPress={explanation.retry} />
+          : <Button label={text('action.stop')} accessibilityLabel={text('explanation.stop')} variant="media" size="compact" disabled={state === 'stopping'}
             onPress={explanation.stop} />}
       </>}
     </View>}>
-    <Tile part="translation" title="Translation">
+    <Tile part="translation" title={text('explanation.translation')}>
       <View style={styles.sentence}><AnnotatedText variant="inspectionBody" rawText={source.text} analysis={sentence}
         annotations={sentence.annotations} packageId={source.packageId} marked={{ start: selectionStart, end: selectionEnd }} /></View>
       {regions.translation ? <View style={styles.translated}>
         <Text selectable variant="explanationTranslation" tone="media">{regions.translation}</Text></View> : null}
     </Tile>
-    {regions.explanation ? <Tile part="meaning" title="Explanation">
+    {regions.explanation ? <Tile part="meaning" title={text('explanation.title')}>
       <Text selectable tone="media">{regions.explanation}</Text>
     </Tile> : null}
-    {regions.grammar.length ? <Tile part="grammar" title="Main grammar points">
+    {regions.grammar.length ? <Tile part="grammar" title={text('explanation.grammar')}>
       {regions.grammar.map((item, index) => <View key={`${index}:${item.point}`} style={styles.point} testID="explanation-grammar-point">
         <Text selectable variant="listTitle" tone="media">{item.point}</Text>
         <Text selectable variant="caption" tone="media" muted>{item.note}</Text>
       </View>)}
     </Tile> : null}
-    {state === 'complete' ? <TextField testID="source-explanation-question" variant="composer" label="Question about this explanation"
-      placeholder="Ask a question" value={question} onChangeText={setQuestion} maxLength={2048} onSubmitEditing={ask}
-      trailing={<Button label="Ask" icon="send" iconOnly variant="mediaSelect" size="compact" disabled={!question.trim()} onPress={ask} />} /> : null}
+    {state === 'complete' ? <TextField testID="source-explanation-question" variant="composer" label={text('explanation.question')}
+      placeholder={text('explanation.askPlaceholder')} value={question} onChangeText={setQuestion} maxLength={2048} onSubmitEditing={ask}
+      trailing={<Button label={text('explanation.ask')} icon="send" iconOnly variant="mediaSelect" size="compact" disabled={!question.trim()} onPress={ask} />} /> : null}
   </ContextPanel>;
 }
 

@@ -5,11 +5,17 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, Stack } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
+import { text, type Phrase } from '@mlearn/texts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 
 export const isSourceMissing = (cause: unknown) => cause instanceof RuntimeError && cause.code === 'source_missing';
 
-const noun: Record<SourceAnchor['locator']['kind'], string> = { document: 'Book', video: 'Video', image: 'Page', message: 'Message' };
+const words: Record<SourceAnchor['locator']['kind'], { readonly missing: Phrase; readonly different: Phrase }> = {
+  document: { missing: text('source.bookMissing'), different: text('source.otherBook') },
+  video: { missing: text('source.videoMissing'), different: text('source.otherVideo') },
+  image: { missing: text('source.pageMissing'), different: text('source.otherPage') },
+  message: { missing: text('source.messageMissing'), different: text('source.otherMessage') },
+};
 
 /** A source captured on another device: find the same file here, or continue without it. */
 export function MissingSource({ anchor, onLocated, onSkip }: {
@@ -42,14 +48,14 @@ export function MissingSource({ anchor, onLocated, onSkip }: {
       }
     }
   }
-  const name = noun[anchor.locator.kind];
+  const { missing, different } = words[anchor.locator.kind];
   return <View testID="missing-source"><Stack>
-    <Text accessibilityRole="alert">{`${name} not found on this device`}</Text>
-    {state === 'different' ? <Text muted variant="detail">{`That file is a different ${name.toLowerCase()}. Choose the original.`}</Text> : null}
-    {state === 'failed' ? <Text muted variant="detail">That file couldn’t be opened.</Text> : null}
+    <Text accessibilityRole="alert">{missing}</Text>
+    {state === 'different' ? <Text muted variant="detail">{different}</Text> : null}
+    {state === 'failed' ? <Text muted variant="detail">{text('source.fileNotOpened')}</Text> : null}
     <Row>
-      <Button label="Locate" busy={state === 'locating'} disabled={!host.available || state === 'locating'} onPress={() => void locate()} />
-      <Button label="Skip" variant="quiet" disabled={state === 'locating'} onPress={onSkip} />
+      <Button label={text('source.locate')} busy={state === 'locating'} disabled={!host.available || state === 'locating'} onPress={() => void locate()} />
+      <Button label={text('source.skip')} variant="quiet" disabled={state === 'locating'} onPress={onSkip} />
     </Row>
   </Stack></View>;
 }

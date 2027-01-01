@@ -1,8 +1,11 @@
 import { AppState } from 'react-native';
+import { text } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { useEffect, useRef } from 'react';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import type { MediaPlayerProps } from './MediaPlayer.types';
 export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+    const read = useTexts();
     const lastProgress = useRef({
         positionMs: initialPositionMs, durationMs: 0
     });
@@ -84,7 +87,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTra
         });
         const status = player.addListener('statusChange', ({ status, error }) => {
             if (status === 'error')
-                callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', error?.message);
+                callbacks.current.onError(text('player.cannotPlay'), error?.message);
         });
         return () => {
             // Expo releases the shared player in its earlier hook cleanup. Never read it here.
@@ -106,5 +109,5 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTra
     style={{
         width: '100%', height: '100%'
     }}
-    accessibilityLabel="Local video player"/>;
+    accessibilityLabel={read(text('player.video'))}/>;
 }

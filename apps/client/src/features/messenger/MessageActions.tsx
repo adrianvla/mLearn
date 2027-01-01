@@ -102,7 +102,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
         failure stays in this dialog and points to the selectable text above. */}
     {message.text ? <Button label={say('conversation.copyMessage')} variant="secondary" disabled={actions.busy} onPress={() => {
       setCopyFailed(false); setFeedback(null);
-      (host.available ? host.copyText(message.text) : Promise.reject(new Error(host.reason))).then(
+      (host.available ? host.copyText(message.text) : Promise.reject(new Error('The host is not available.'))).then(
         () => { if (alive.current) setFeedback(say('state.copied')); },
         () => { if (alive.current) setCopyFailed(true); });
     }} /> : null}

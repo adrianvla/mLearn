@@ -164,7 +164,7 @@ export function countTexts(filename, source) {
   const count = { jsx: 0, strings: 0, formats: 0 };
   if (file.includes('/developer/')) return count;
   const interfaceText = /^(?:apps\/client|packages\/ui|packages\/runtime-client)\//.test(file);
-  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.TSX);
   const nameOf = node => node.name?.getText(ast).replace(/^['"]|['"]$/g, '') ?? '';
   /** `true`: a place that is shown. `false`: one that is not. `undefined`: the text has to say it itself. */
   const isShown = node => {
@@ -179,7 +179,7 @@ export function countTexts(filename, source) {
       if (ts.isJsxElement(up) || ts.isJsxFragment(up)) return true;
       if (ts.isExpressionStatement(up) || ts.isCaseClause(up) || ts.isElementAccessExpression(up) || ts.isTypeNode(up) || ts.isImportDeclaration(up) || ts.isExportDeclaration(up)) return false;
       if (ts.isNewExpression(up) && /Error$/.test(up.expression.getText(ast))) return false;
-      if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|require|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
+      if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|prompt|require|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
       return undefined;
     }
     return undefined;
@@ -187,7 +187,7 @@ export function countTexts(filename, source) {
   const inStyles = node => { for (let up = node.parent; up; up = up.parent) if (ts.isCallExpression(up) && up.expression.getText(ast) === 'StyleSheet.create' || ts.isJsxAttribute(up) && nameOf(up) === 'style') return true; return false; };
   const visit = node => {
     if (file !== 'packages/texts/src/format.ts' && ts.isPropertyAccessExpression(node)
-      && (node.expression.getText(ast) === 'Intl' && !ts.isTypeNode(node.parent) || /^toLocale(?:Date|Time)?String$/.test(node.name.text))) count.formats += 1;
+      && (node.expression.getText(ast) === 'Intl' && node.name.text !== 'Locale' && !ts.isTypeNode(node.parent) || /^toLocale(?:Date|Time)?String$/.test(node.name.text))) count.formats += 1;
     if (interfaceText) {
       if (ts.isJsxText(node) && /\p{L}/u.test(node.text)) count.jsx += 1;
       if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) && !ts.isTemplateSpan(node.parent)) {

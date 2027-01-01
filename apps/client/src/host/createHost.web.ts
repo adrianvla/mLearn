@@ -9,6 +9,7 @@ import { captureAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
 import { createImageOcrHost } from './imageOcr';
 import { RuntimeError } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { createOcrModelsHost } from './ocrModels';
 import { nativeControlFailure } from './nativeControlFailure';
 import { createBrowserSpeech } from './speechCapture';
@@ -25,12 +26,11 @@ declare global {
 }
 
 export function createHost(): Host {
-  if (!isTauri()) return { available: false, label: 'Browser preview', reason: 'The browser preview has no native runtime. Open Tauri or an Expo development build to save settings and execute plugins.' };
+  if (!isTauri()) return { available: false, label: text('host.browser'), reason: text('host.browserHelp') };
   const mediaBase = window.__MLEARN_MEDIA_BASE__;
   if (!mediaBase) throw new Error('Desktop media transport was not initialized');
   return {
     available: true,
-    label: 'Tauri desktop',
     copyText:text=>invoke<void>('copy_text',{text}),
     reload: async () => window.location.reload(),
     externalCapture: {

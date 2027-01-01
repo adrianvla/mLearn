@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ConversationGeneration, ConversationRetry, SourceAnchor } from '@mlearn/contracts';
 import { follow, type RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { explanationRequest } from './answer';
 
@@ -29,7 +30,7 @@ export function useExplanation({ client, source, onOpen }: {
 }) {
   const [open, setOpen] = useState(false);
   const shown = useRef(false);
-  const instruction = useRef(explanationRequest);
+  const instruction = useRef(explanationRequest.toModel);
   const [generation, setGeneration] = useState<ConversationGeneration | null>(null);
   const [answer, setAnswer] = useState('');
   const [pending, setPending] = useState(false);
@@ -58,11 +59,11 @@ export function useExplanation({ client, source, onOpen }: {
     setError(problem);
     setRead(shown.current);
   }
-  function report(cause: unknown, message = 'This explanation didn’t finish.') {
+  function report(cause: unknown, message = text('explanation.notFinished')) {
     if (mounted.current) fail(failure(cause, message));
     else console.error(`Explanation cleanup failed; what was written stays stored: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
-  const stopFailed = (cause: unknown) => report(cause, 'The explanation couldn’t be stopped.');
+  const stopFailed = (cause: unknown) => report(cause, text('explanation.notStopped'));
   function resolveAdmission(flight: Flight): Promise<ConversationGeneration> {
     if (flight.generation) return Promise.resolve(flight.generation);
     flight.admission ??= flight.admit().then(value => {
@@ -149,7 +150,7 @@ export function useExplanation({ client, source, onOpen }: {
         setAnswer(message.text);
         if (running(current)) return;
         if (current.status !== 'complete' && current.status !== 'cancelled')
-          fail({ message: 'This explanation didn’t finish.', detail: current.error ?? null });
+          fail({ message: text('explanation.notFinished'), detail: current.error ?? null });
         return 'done';
       },
       failed: report,

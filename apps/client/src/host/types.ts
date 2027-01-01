@@ -7,6 +7,7 @@ import type { ExternalCaptureHost } from './externalCapture';
 import type { MediaPlayerProps } from './MediaPlayer.types';
 import type { ComponentType } from 'react';
 import type { FindWritingFont } from '@mlearn/ui/writing';
+import { type Phrase } from '@mlearn/texts';
 export type PickedImageCollection = {
   readonly paths: string[];
   readonly title: string;
@@ -25,7 +26,7 @@ export type ExchangeHost = {
   pickSource(): Promise<{ path: string; release: () => Promise<void> } | null>;
   pickDestination(name: string): Promise<string | null>;
 };
-export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string;
+export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost;
   copyText:(text:string)=>Promise<void>;
   /** Starts the interface again, so that no screen keeps showing a replaced profile. */
   reload: () => Promise<void>;
@@ -40,4 +41,4 @@ export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeCl
   writingFont?: FindWritingFont;
   /** Development builds: tells the host the first screen is usable, for launch tooling. */
   reportReady?:()=>Promise<void>;
-} | { available: false; label: string; reason: string };
+} | { available: false; label: Phrase; reason: Phrase };

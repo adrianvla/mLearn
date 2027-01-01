@@ -6,6 +6,7 @@ import { counted, pieces, type Kind } from './pattern';
 
 export { endonym, systemLanguages } from './format';
 export { coverage, interfaceLanguage, languages, lengthened, type Language } from './languages';
+export { prompt, type Prompt } from './prompt';
 export type { Texts } from './keys.generated';
 
 /** Something said in a language that is learned, inside a text of the interface. Without a writing nothing is claimed. */

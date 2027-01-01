@@ -2,6 +2,8 @@
 // Rust owns saved position. Range inputs adapt desktop media controls, while
 // ordinary actions use shared primitives. Native VideoView retains native input.
 import { useRef, useEffect, useState, useCallback } from 'react';
+import { text, type Phrase } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
@@ -19,15 +21,16 @@ function timeLabel(seconds: number) {
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
 const thumbWidth = (compact: boolean) => compact ? 10 : 4;
 function MediaRange({ label, value, maximum, onChange, valueText, compact = false, touch = false }: {
-    readonly label: string;
+    readonly label: Phrase;
     readonly value: number;
     readonly maximum: number;
     readonly onChange: (value: number) => void;
-    readonly valueText?: string;
+    readonly valueText?: Phrase;
     readonly compact?: boolean;
     /** A narrow or touch layout: the slim track keeps a 44 px target around it. */
     readonly touch?: boolean;
 }) {
+    const read = useTexts();
     const interaction = useInteractionState(!maximum);
     const { state, handlers } = interaction;
     const active = state.hovered || state.pressed;
@@ -38,8 +41,8 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
         <View pointerEvents="none" style={styles.thumbLane(compact)}>
             <View style={[styles.thumb(compact, active, state.pressed), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
         </View>
-        <input type="range" aria-label={label} min={0} max={maximum} step="any"
-            value={value} disabled={!maximum} aria-valuetext={valueText}
+        <input type="range" aria-label={read(label)} min={0} max={maximum} step="any"
+            value={value} disabled={!maximum} aria-valuetext={read(valueText)}
             onFocus={handlers.onFocus} onBlur={handlers.onBlur}
             onPointerEnter={event => { if (event.pointerType !== 'touch') handlers.onHoverIn(); }} onPointerLeave={handlers.onHoverOut}
             onPointerDown={handlers.onPressIn} onPointerUp={handlers.onPressOut} onPointerCancel={handlers.onPressOut}
@@ -58,6 +61,7 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
 }
 
 export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred = false, controls, leading, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+    const read = useTexts();
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
@@ -88,7 +92,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
         const video = ref.current;
         if (!video) return;
         const request = pictureInPicture === 'on' ? video.ownerDocument.exitPictureInPicture() : video.requestPictureInPicture();
-        void request.catch((error: unknown) => callbacks.current.onError('Picture in picture couldn’t start.', String(error)));
+        void request.catch((error: unknown) => callbacks.current.onError(text('player.pictureNotStarted'), String(error)));
     };
     const [playback, setPlayback] = useState({
         position: initialPositionMs / 1000, duration: 0, playing: false, muted: false, volume: 1,
@@ -135,7 +139,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
         if (!video)
             return;
         if (video.paused)
-            void video.play().then(() => report(true), error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
+            void video.play().then(() => report(true), error => callbacks.current.onError(text('player.notStarted'), String(error)));
         else {
             video.pause();
             report(false);
@@ -147,11 +151,11 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
             return;
         // Include source controls, subtitles and portaled Inspector UI, not video alone.
         if (!doc.fullscreenEnabled || !doc.documentElement.requestFullscreen || !doc.exitFullscreen) {
-            callbacks.current.onError('Fullscreen isn’t available here.');
+            callbacks.current.onError(text('player.noFullscreen'));
             return;
         }
         const request = doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen();
-        void request.catch(error => callbacks.current.onError('Fullscreen couldn’t start.', String(error)));
+        void request.catch(error => callbacks.current.onError(text('player.fullscreenNotStarted'), String(error)));
     }, []);
     useEffect(() => {
         const video = ref.current;
@@ -234,13 +238,13 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
             callbacks.current.onProgress(Math.round(v.currentTime * 1000), Math.round(v.duration * 1000), checkpoint);
         }
     };
-    const time = <Text tone="media" variant="mediaTitle">{timeLabel(playback.position)} / {timeLabel(playback.duration)}</Text>;
+    const time = <Text tone="media" variant="mediaTitle">{text('player.time', { at: timeLabel(playback.position), length: timeLabel(playback.duration) })}</Text>;
     return <View style={styles.player}><View style={styles.picture}><video
     ref={ref}
     src={uri}
     playsInline
     preload="metadata"
-    aria-label="Local video player"
+    aria-label={read(text('player.video'))}
     style={{
         width: '100%', height: '100%', objectFit: 'contain', objectPosition: centred ? 'center' : 'top', background: 'transparent'
     }}
@@ -259,36 +263,36 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
     onSeeked={() => progress(true)}
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
-    onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/></View>
+    onError={() => callbacks.current.onError(text('player.cannotPlay'), `media error ${ref.current?.error?.code ?? 'unknown'}`)}/></View>
     <View testID="media-controls" style={[styles.controls, capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         {capsule ? <View pointerEvents="none" style={styles.capsuleMaterial} /> : null}
         <View style={stacked ? styles.scrub : null}>
-            <View style={stacked ? styles.spacer : null}><MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
-                valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`} touch={stacked}
+            <View style={stacked ? styles.spacer : null}><MediaRange label={text('player.position')} value={playback.position} maximum={playback.duration}
+                valueText={text('player.positionOf', { at: timeLabel(playback.position), length: timeLabel(playback.duration) })} touch={stacked}
                 onChange={value => userSeek(value * 1000)} /></View>
             {stacked ? time : null}
         </View>
         <View style={styles.controlRow(stacked)}>
             {leading}
-            <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
+            <Button label={playback.playing ? text('player.pause') : text('player.play')} icon={playback.playing ? 'pause' : 'play'}
                 iconOnly variant={capsule ? 'capsule' : 'mediaSelect'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
             {capsule ? null : <>
-                <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
+                <Button label={playback.muted ? text('player.unmute') : text('player.mute')} icon={playback.muted ? 'volumeOff' : 'volume'}
                     iconOnly variant="mediaSelect" size="compact"
                     onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
                 {stacked ? null : <>
-                    <MediaRange label="Volume" compact value={playback.volume} maximum={1}
+                    <MediaRange label={text('player.volume')} compact value={playback.volume} maximum={1}
                         onChange={value => { if (ref.current) ref.current.volume = value; }} />
                     {time}
                 </>}
             </>}
             <View style={styles.spacer} />
             {controls}
-            {pictureInPicture === 'unavailable' || width < roomForEveryControl ? null : <Button label="Picture in picture" icon="pictureInPicture"
+            {pictureInPicture === 'unavailable' || width < roomForEveryControl ? null : <Button label={text('player.picture')} icon="pictureInPicture"
                 iconOnly variant="mediaSelect" size="compact" disabled={!playback.duration}
                 accessibilityState={{ selected: pictureInPicture === 'on' }} onPress={togglePictureInPicture} />}
             {/* A phone is the whole screen already; turning it is how the picture grows. */}
-            {formFactor === 'phone' ? null : <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
+            {formFactor === 'phone' ? null : <Button label={fullscreen ? text('player.leaveFullscreen') : text('player.fullscreen')} icon={fullscreen ? 'shrink' : 'expand'}
                 iconOnly variant="mediaSelect" size="compact" onPress={toggleFullscreen} />}
         </View>
     </View></View>;

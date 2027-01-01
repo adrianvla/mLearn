@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { text } from '@mlearn/texts';
 import { useRuntime, type ExternalCaptureKind } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
 
@@ -23,7 +24,7 @@ export function useSourceImport(packageId: string) {
     intent.current = null;
     selection.current?.abort();
     void session.current?.cancel().catch((cause: unknown) => {
-      setError(failure(cause, 'Opening couldn’t be stopped.'));
+      setError(failure(cause, text('source.openingNotStopped')));
     });
   }, []);
   useFocusEffect(useCallback(() => () => cancel(), [cancel, host, packageId]));
@@ -31,7 +32,7 @@ export function useSourceImport(packageId: string) {
   async function run(kind: ImportKind, operation: (current: () => boolean) => Promise<void>) {
     if (!host.available || busyRef.current) return;
     if (!packageId) {
-      setError({ message: 'Choose a language before opening a source.', detail: null });
+      setError({ message: text('source.needsLanguage'), detail: null });
       return;
     }
     busyRef.current = true;
@@ -47,7 +48,7 @@ export function useSourceImport(packageId: string) {
       await ownedSession.ready;
       if (current()) await operation(current);
     } catch (cause: unknown) {
-      if (current()) setError(failure(cause, 'This source couldn’t be opened.'));
+      if (current()) setError(failure(cause, text('source.notOpened')));
     } finally {
       if (intent.current === ownedIntent) intent.current = null;
       if (session.current === ownedSession) session.current = null;
@@ -121,13 +122,13 @@ export function useSourceImport(packageId: string) {
         return;
       }
       const messages = {
-        permission_denied: 'Allow mLearn in Screen & System Audio Recording in System Settings, then try again.',
-        cancelled: 'No screen region was captured.',
-        empty: 'Copy some text from the source, then try again.',
-        too_large: kind === 'screen' ? 'Select a smaller region, then try again.' : 'Copy a shorter passage, then try again.',
-        busy: 'mLearn is finishing another task. Try again in a moment.',
-        unavailable: kind === 'screen' ? 'Screen capture isn’t available right now.' : 'Copied text isn’t available right now.',
-        failed: 'This source couldn’t be opened.',
+        permission_denied: text('source.needsPermission'),
+        cancelled: text('source.nothingCaptured'),
+        empty: text('source.nothingCopied'),
+        too_large: kind === 'screen' ? text('source.regionTooLarge') : text('source.copiedTooLong'),
+        busy: text('failure.busy'),
+        unavailable: kind === 'screen' ? text('source.noScreenCapture') : text('source.noCopiedText'),
+        failed: text('source.notOpened'),
       };
       setError({ message: messages[outcome.state], detail: null });
     });
@@ -142,7 +143,7 @@ export function useSourceImport(packageId: string) {
       if (paths.length && paths.every(path => /\.(?:png|jpe?g|gif|webp)$/i.test(path))) {
         void openImages(false, paths);
       } else if (paths.length !== 1) {
-        setError({ message: 'Drop one video or document at a time.', detail: null });
+        setError({ message: text('source.dropOne'), detail: null });
       } else if (/\.(?:txt|epub|pdf)$/i.test(paths[0])) {
         void openDocument(paths[0]);
       } else {

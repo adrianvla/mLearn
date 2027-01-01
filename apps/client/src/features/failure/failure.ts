@@ -1,12 +1,12 @@
 import { RuntimeError } from '@mlearn/runtime-client';
-import type { Said } from '@mlearn/texts';
+import { text, type Said } from '@mlearn/texts';
 
 export interface Failure {
   readonly message: Said;
   readonly detail: string | null;
 }
 
-const busy = 'mLearn is finishing another task. Try again in a moment.';
+const busy = text('failure.busy');
 
 /**
  * Maps a runtime/host rejection to the caller's plain sentence. Platform and runtime wording is

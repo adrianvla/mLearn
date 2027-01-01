@@ -12,7 +12,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MaterialProposalReview } from '../material';
 import { ProviderDialog } from '../provider';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { type Said } from '@mlearn/texts';
+import { text as say, type Phrase, type Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import { contextParts } from './answer';
 import type { Explanation } from './useExplanation';
@@ -50,42 +50,42 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   const explainTrigger = useRef<View>(null);
   const ownTrigger = useRef<View>(null);
   const proposalTrigger = menuTrigger ?? ownTrigger;
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Phrase | null>(null);
   // The text that failed to copy, offered again beside the failure.
   const [copyFailure, setCopyFailure] = useState<{ readonly text: string; readonly error: Failure } | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const sourceIdentity = JSON.stringify(source);
-  useEffect(() => { setFeedback(''); setCopyFailure(null); }, [sourceIdentity]);
+  useEffect(() => { setFeedback(null); setCopyFailure(null); }, [sourceIdentity]);
   const { selected } = contextParts(source.text, source.locator.selectionStart, source.locator.selectionEnd);
   // Side by side, each copy takes a text no other takes; the More menu always holds the same actions.
-  const copies = [{ id: 'copy-selected', label: 'Copy selected text', text: selected }, { id: 'copy-context', label: 'Copy context', text: source.text }]
+  const copies = [{ id: 'copy-selected', label: say('source.copySelected'), text: selected }, { id: 'copy-context', label: say('source.copyContext'), text: source.text }]
     .filter((item, index, all) => compact || item.text && item.text !== copied && all.findIndex(other => other.text === item.text) === index);
   const error = copyFailure?.error ?? explanation?.missed;
 
   async function copy(text: string) {
     try {
-      if (!host.available) throw new Error(host.reason);
+      if (!host.available) throw new Error('The host is not available.');
       await host.copyText(text);
-      if (mounted.current) { setFeedback('Copied.'); setCopyFailure(null); }
+      if (mounted.current) { setFeedback(say('state.copied')); setCopyFailure(null); }
     } catch (cause) {
-      if (mounted.current) { setFeedback(''); setCopyFailure({ text, error: failure(cause, 'The text wasn’t copied.') }); }
+      if (mounted.current) { setFeedback(null); setCopyFailure({ text, error: failure(cause, say('source.notCopied')) }); }
     }
   }
   const main = <Row tight={compact}>
       {compact ? null : children}
-      <Button ref={explainTrigger} label="Explain" variant={tone === 'media' ? 'pill' : 'secondary'} size={tone === 'media' && narrow ? 'compact' : 'default'}
+      <Button ref={explainTrigger} label={say('explanation.explain')} variant={tone === 'media' ? 'pill' : 'secondary'} size={tone === 'media' && narrow ? 'compact' : 'default'}
         tone={tone === 'media' ? 'info' : undefined} surface={tone} icon="lightbulb"
         disabled={disabled || !selected || !explanation || !!explanationDisabledReason} onPress={() => void explanation?.show()} />
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
-      {compact ? <Menu ref={proposalTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
+      {compact ? <Menu ref={proposalTrigger} label={say('action.moreActions')} icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
         ...copies.map(({ id, label, text }) => ({ id, label, disabled: !text, onPress: () => void copy(text) })),
-        { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} /> : null}
+        { id: 'propose-material', label: say('proposal.proposeNew'), disabled: !selected, onPress: () => setProposalsOpen(true) }]} /> : null}
     </Row>;
   const actions = <>
     {compact ? main : <View style={styles.rows}>{main}<Row>
       {copies.map(({ id, label, text }) => <Button key={id} label={label} variant="quiet" size="compact" disabled={disabled} onPress={() => void copy(text)} />)}
-      <Button ref={proposalTrigger} label="Propose Material" variant="quiet" size="compact" disabled={disabled || !selected}
+      <Button ref={proposalTrigger} label={say('proposal.proposeNew')} variant="quiet" size="compact" disabled={disabled || !selected}
         onPress={() => setProposalsOpen(true)} />
       {last}
     </Row></View>}
@@ -99,12 +99,12 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
       {feedback ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
       {explanationDisabledReason ? <Text tone={tone} variant="caption" muted>{explanationDisabledReason}</Text> : null}
       {explanation?.providerMissing ? <Row>
-        <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">Explanations need a text provider, and none is set up.</Text>
-        <Button label="Set up provider" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+        <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{say('explanation.needsProvider')}</Text>
+        <Button label={say('provider.setUpOne')} variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
           onPress={() => setProviderOpen(true)} />
       </Row> : null}
       {error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
-        {copyFailure ? <Button label="Copy again" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+        {copyFailure ? <Button label={say('source.copyAgain')} variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
           disabled={disabled} onPress={() => void copy(copyFailure.text)} /> : null}
       </FailureNotice> : null}
     </View> : null}

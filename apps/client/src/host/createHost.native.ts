@@ -9,6 +9,7 @@ import { MediaPlayer } from './MediaPlayer';
 import { captureAuthoredMedia } from './authoredMedia';
 import type { PickedAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
+import { text } from '@mlearn/texts';
 import { createImageOcrHost } from './imageOcr';
 import { nativeControlFailure } from './nativeControlFailure';
 
@@ -40,7 +41,7 @@ export function createHost(): Host {
     authoredMediaUri(id:string):Promise<string>;
     exportAuthoredMedia(id:string):Promise<boolean>;
   }>('MlearnNative');
-  if (!module) return { available: false, label: 'Native module unavailable', reason: 'Build the local Rust module with npm run prepare:ios or prepare:android, then run the native app. Expo Go does not contain this module.' };
+  if (!module) return { available: false, label: text('host.noModule'), reason: text('host.noModuleHelp') };
   const pickerCache=new Map<string,Directory>();
   function releasePicked(path:string){const directory=pickerCache.get(path);if(directory){directory.delete();pickerCache.delete(path);}return Promise.resolve();}
   const pickAuthored=async(kind:MaterialMediaKind):Promise<PickedAuthoredMedia|null> => {
@@ -55,7 +56,7 @@ export function createHost(): Host {
     const path=await module.importPickedMedia(asset.uri,asset.name);
     return {path,name:asset.name,kind,release:()=>module.releaseMediaCapture(path)};
   };
-  return { available: true, label: 'Expo native', copyText:text=>module.copyText(text),
+  return { available: true, copyText:text=>module.copyText(text),
     writingFont:tag=>module.writingFamily('',tag)===null?{state:'missing'}:{state:'drawn',family:base=>module.writingFamily(base,tag)??base},
     reload:()=>reloadAppAsync('Profile restored'), documents:{
     supportsFolders:false,
