@@ -58,6 +58,7 @@ impl From<mlearn_storage::StorageError> for Failure {
             mlearn_storage::StorageError::Conflict => Self::Told(mlearn_core::Failure::Changed {
                 what: mlearn_core::Thing::Saved,
             }),
+            error if error.is_disk_full() => Self::Told(mlearn_core::Failure::NoSpace),
             error => Self::Operation(error.to_string()),
         }
     }
@@ -903,7 +904,9 @@ const fn named(failure: &Told) -> &'static str {
         Told::NotReady => "getting_ready",
         Told::NeedsSetup { .. } => "needs_setup",
         Told::Unreachable { .. } => "unreachable",
-        Told::TooMuch { .. } => "too_much",
+        Told::TooMuch { .. } | Told::TooLarge { .. } | Told::TooMany { .. } => "too_much",
+        Told::NoSpace => "no_space",
+        Told::NoPermission => "no_permission",
         Told::Refused { .. } => "refused",
         Told::Bug { .. } => "operation_failed",
     }

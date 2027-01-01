@@ -348,7 +348,7 @@ left: number, };
 
 export type FileKind = "video" | "subtitles" | "document" | "images" | "cards" | "archive" | "backup" | "several" | "unknown";
 
-export type Failure = { "kind": "busy" } | { "kind": "cancelled" } | { "kind": "changed", what: Thing, } | { "kind": "missing", what: Thing, } | { "kind": "source_missing", part: SourcePart, } | { "kind": "not_ready" } | { "kind": "needs_setup", what: Setup, } | { "kind": "unreachable", service: Service, why: Reach, } | { "kind": "too_much", what: Limit, } | { "kind": "refused", why: FileProblem, } | { "kind": "bug", number: number, };
+export type Failure = { "kind": "busy" } | { "kind": "cancelled" } | { "kind": "changed", what: Thing, } | { "kind": "missing", what: Thing, } | { "kind": "source_missing", part: SourcePart, } | { "kind": "not_ready" } | { "kind": "needs_setup", what: Setup, } | { "kind": "unreachable", service: Service, why: Reach, } | { "kind": "too_much", what: Limit, } | { "kind": "too_large", megabytes: number, } | { "kind": "too_many", most: number, } | { "kind": "no_space" } | { "kind": "no_permission" } | { "kind": "refused", why: FileProblem, } | { "kind": "bug", number: number, };
 
 export type Thing = "saved" | "preview" | "file" | "package" | "room" | "session" | "line_before" | "line_after";
 
@@ -362,7 +362,7 @@ export type Reach = "no_address" | "this_device" | "silent" | "refuses" | "too_f
 
 export type Limit = "room" | "message" | "selections";
 
-export type FileProblem = "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup";
+export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup";
 
 export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "imported_sets", sets: ImportedSets, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 

@@ -1,4 +1,7 @@
-use mlearn_core::{Cue, SubtitleLimitation};
+use crate::{execution::Failure, log::because};
+use mlearn_core::{Cue, Failure as Told, FileProblem, SubtitleLimitation};
+
+pub const BYTES: usize = 2 * 1024 * 1024;
 
 /// Text and timing of an attached subtitle file, plus what the file carried that is not reproduced.
 pub struct Parsed {
@@ -8,10 +11,26 @@ pub struct Parsed {
 
 /// Supported external formats: SRT (styling tags removed), WebVTT (cue settings ignored) and
 /// ASS/SSA (override tags, styles and effects ignored). Embedded media tracks are not read.
-pub fn parse(text: &str, extension: &str) -> Result<Parsed, String> {
-    if text.len() > 2 * 1024 * 1024 {
-        return Err("Subtitle file exceeds 2 MiB".into());
+pub fn parse(text: &str, extension: &str) -> Result<Parsed, Failure> {
+    if text.len() > BYTES {
+        return Err(too_large());
     }
+    let why = FileProblem::Unreadable;
+    let parsed = read(text, extension).map_err(|found| because(Told::Refused { why }, &found))?;
+    if parsed.cues.is_empty() {
+        let why = FileProblem::NoLines;
+        return Err(Told::Refused { why }.into());
+    }
+    Ok(parsed)
+}
+
+pub fn too_large() -> Failure {
+    Failure::Told(Told::TooLarge {
+        megabytes: (BYTES >> 20) as u32,
+    })
+}
+
+fn read(text: &str, extension: &str) -> Result<Parsed, String> {
     let normalized = text
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")
@@ -23,9 +42,6 @@ pub fn parse(text: &str, extension: &str) -> Result<Parsed, String> {
         "ass" | "ssa" => ass(&normalized, &mut limitations)?,
         _ => return Err("Unsupported subtitle format".into()),
     };
-    if cues.is_empty() {
-        return Err("No subtitle cues found".into());
-    }
     if cues.len() > 50000 {
         return Err("Subtitle file exceeds 50,000 cues".into());
     }
@@ -247,6 +263,22 @@ fn timestamp(value: &str) -> Result<u32, String> {
 mod tests {
     use super::*;
     use SubtitleLimitation::*;
+
+    #[test]
+    fn subtitles_that_cannot_be_used_say_why() {
+        let long = "x".repeat(BYTES + 1);
+        let why = |why| Told::Refused { why };
+        for (text, kind, expected) in [
+            ("no number, no time", "srt", why(FileProblem::Unreadable)),
+            ("WEBVTT\n\n", "vtt", why(FileProblem::NoLines)),
+            (&long, "srt", Told::TooLarge { megabytes: 2 }),
+        ] {
+            let Err(Failure::Told(told)) = parse(text, kind) else {
+                panic!("{kind} was taken");
+            };
+            assert_eq!(told, expected);
+        }
+    }
 
     #[test]
     fn preserves_unicode_lines_and_rejects_partial_import() {

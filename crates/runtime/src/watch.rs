@@ -1,5 +1,6 @@
 use crate::Runtime;
 use crate::execution::Failure;
+use crate::log::because;
 use crate::media_tracks;
 use crate::source_file::revision as hash;
 use mlearn_core::{Failure as Told, *};
@@ -24,10 +25,12 @@ fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, Failure> {
         return Err("Path is too long".into());
     }
     let path = fs::canonicalize(path).map_err(|error| {
-        eprintln!("A file could not be found: {error}");
-        Told::SourceMissing {
-            part: SourcePart::Original,
-        }
+        because(
+            Told::SourceMissing {
+                part: SourcePart::Original,
+            },
+            &format!("A file could not be found: {error}"),
+        )
     })?;
     if !path.is_file() {
         return Err("Select an ordinary file".into());
@@ -38,11 +41,8 @@ fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, Failure> {
         .unwrap_or_default()
         .to_lowercase();
     if !extensions.contains(&ext.as_str()) {
-        return Err(format!(
-            "Unsupported file; select {}",
-            extensions.join(", ")
-        )
-        .into());
+        let why = FileProblem::UnknownKind;
+        return Err(Told::Refused { why }.into());
     }
     Ok(path)
 }
@@ -200,18 +200,18 @@ impl Runtime {
         path: &Path,
         epoch: u64,
     ) -> Result<Response, Failure> {
-        if fs::metadata(path).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024 {
-            return Err("Subtitle file exceeds 2 MiB".into());
-        }
         let extension = path
             .extension()
             .and_then(|s| s.to_str())
             .unwrap_or_default()
             .to_lowercase();
-        let parsed = subtitles::parse(
-            &fs::read_to_string(path).map_err(|e| format!("Subtitles must be UTF-8: {e}"))?,
-            &extension,
-        )?;
+        if fs::metadata(path)?.len() > subtitles::BYTES as u64 {
+            return Err(subtitles::too_large());
+        }
+        let text = String::from_utf8(fs::read(path)?).map_err(|_| Told::Refused {
+            why: FileProblem::NotText,
+        })?;
+        let parsed = subtitles::parse(&text, &extension)?;
         let revision = hash(path, &self.cancellation, epoch)?;
         let imported = self.import_path(path, &revision, true, epoch)?;
         let mut source = self.source_record(source_id)?;
@@ -311,10 +311,8 @@ impl Runtime {
                     media_tracks::extract(Path::new(&source.media_path), number, &stopped)?;
                 let mut extracted = tempfile::Builder::new()
                     .suffix(&format!(".{}", format.extension()))
-                    .tempfile_in(&self.root)
-                    .map_err(|e| e.to_string())?;
-                std::io::Write::write_all(&mut extracted, document.as_bytes())
-                    .map_err(|e| e.to_string())?;
+                    .tempfile_in(&self.root)?;
+                std::io::Write::write_all(&mut extracted, document.as_bytes())?;
                 self.attach_subtitle_file(&source_id, extracted.path(), epoch)
             }
             Request::SourceTracks { source_id } => {

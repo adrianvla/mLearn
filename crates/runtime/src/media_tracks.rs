@@ -1,6 +1,11 @@
 //! Tracks embedded in Matroska/WebM media. Listing reads only the track headers; extraction
 //! turns one text subtitle track into a subtitle document the ordinary subtitle import reads.
-use mlearn_core::{MediaTrack, MediaTrackKind, TrackAvailability};
+use crate::{
+    execution::Failure,
+    log::because,
+    watch::subtitles::{BYTES, too_large},
+};
+use mlearn_core::{Failure as Told, FileProblem, MediaTrack, MediaTrackKind, TrackAvailability};
 use std::{fs::File, io::BufReader, path::Path};
 use webm_iterable::{
     matroska_spec::{Block, Master, MatroskaSpec},
@@ -9,8 +14,6 @@ use webm_iterable::{
 
 const AUDIO: u64 = 2;
 const SUBTITLES: u64 = 17;
-/// The same bound as a picked subtitle file.
-const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TextFormat {
@@ -80,8 +83,14 @@ fn entry(children: &[MatroskaSpec]) -> Entry {
     value
 }
 
-fn open(path: &Path) -> Result<WebmIterator<BufReader<File>>, String> {
-    let file = File::open(path).map_err(|e| format!("The video file can't be read: {e}"))?;
+/// The video plays, but what lies in it cannot be read.
+fn damaged(found: &str) -> Failure {
+    let why = FileProblem::Unreadable;
+    because(Told::Refused { why }, found)
+}
+
+fn open(path: &Path) -> Result<WebmIterator<BufReader<File>>, Failure> {
+    let file = File::open(path)?;
     Ok(WebmIterator::new(
         BufReader::new(file),
         &[
@@ -91,11 +100,11 @@ fn open(path: &Path) -> Result<WebmIterator<BufReader<File>>, String> {
     ))
 }
 
-fn entries(path: &Path) -> Result<(Vec<Entry>, u64), String> {
+fn entries(path: &Path) -> Result<(Vec<Entry>, u64), Failure> {
     let mut found = Vec::new();
     let mut scale = 1_000_000;
     for tag in open(path)? {
-        match tag.map_err(|e| format!("This video's tracks can't be read: {e}"))? {
+        match tag.map_err(|error| damaged(&error.to_string()))? {
             MatroskaSpec::TimestampScale(value) if value > 0 => scale = value,
             MatroskaSpec::TrackEntry(Master::Full(children)) => found.push(entry(&children)),
             // Track headers precede the first cluster; media data is not read for a listing.
@@ -107,7 +116,7 @@ fn entries(path: &Path) -> Result<(Vec<Entry>, u64), String> {
 }
 
 /// Audio and subtitle tracks in file order. Non-Matroska files report none.
-pub(crate) fn tracks(path: &Path) -> Result<Vec<MediaTrack>, String> {
+pub(crate) fn tracks(path: &Path) -> Result<Vec<MediaTrack>, Failure> {
     if !is_matroska(path)? {
         return Ok(Vec::new());
     }
@@ -150,12 +159,10 @@ pub(crate) fn tracks(path: &Path) -> Result<Vec<MediaTrack>, String> {
         .collect())
 }
 
-fn is_matroska(path: &Path) -> Result<bool, String> {
+fn is_matroska(path: &Path) -> Result<bool, Failure> {
     use std::io::Read;
     let mut magic = [0u8; 4];
-    let read = File::open(path)
-        .and_then(|mut file| file.read(&mut magic))
-        .map_err(|e| format!("The video file can't be read: {e}"))?;
+    let read = File::open(path).and_then(|mut file| file.read(&mut magic))?;
     Ok(read == 4 && magic == [0x1A, 0x45, 0xDF, 0xA3])
 }
 
@@ -170,7 +177,7 @@ pub(crate) fn extract(
     path: &Path,
     number: u32,
     stopped: &dyn Fn() -> bool,
-) -> Result<(String, TextFormat), String> {
+) -> Result<(String, TextFormat), Failure> {
     let (found, scale) = entries(path)?;
     let track = found
         .iter()
@@ -181,10 +188,10 @@ pub(crate) fn extract(
     let mut cluster = 0u64;
     let mut cues = Vec::new();
     let mut bytes = 0usize;
-    let mut push = |data: &Vec<u8>, duration: Option<u64>, cluster: u64| -> Result<(), String> {
+    let mut push = |data: &Vec<u8>, duration: Option<u64>, cluster: u64| -> Result<(), Failure> {
         let block: Block = data
             .try_into()
-            .map_err(|e| format!("A subtitle block is damaged: {e:?}"))?;
+            .map_err(|_| damaged("A subtitle block is damaged"))?;
         if block.track != u64::from(number) {
             return Ok(());
         }
@@ -193,8 +200,8 @@ pub(crate) fn extract(
             .trim_end_matches('\0')
             .to_string();
         bytes += text.len();
-        if bytes > MAX_DOCUMENT {
-            return Err("This subtitle track exceeds 2 MiB".into());
+        if bytes > BYTES {
+            return Err(too_large());
         }
         cues.push(Cue {
             start: to_ms(start),
@@ -205,9 +212,9 @@ pub(crate) fn extract(
     };
     for tag in open(path)? {
         if stopped() {
-            return Err("Subtitle extraction was cancelled".into());
+            return Err(Failure::Cancelled);
         }
-        match tag.map_err(|e| format!("This video's subtitles can't be read: {e}"))? {
+        match tag.map_err(|error| damaged(&error.to_string()))? {
             MatroskaSpec::Timestamp(value) => cluster = value,
             MatroskaSpec::SimpleBlock(data) => push(&data, None, cluster)?,
             MatroskaSpec::BlockGroup(Master::Full(children)) => {
@@ -226,7 +233,8 @@ pub(crate) fn extract(
         }
     }
     if cues.is_empty() {
-        return Err("This subtitle track has no lines".into());
+        let why = FileProblem::NoLines;
+        return Err(Told::Refused { why }.into());
     }
     cues.sort_by_key(|cue| cue.start);
     // A cue without a stored duration lasts until the next one, at most a few seconds.
@@ -389,8 +397,8 @@ mod tests {
         assert_eq!(parsed.cues.iter().map(|c| (c.start_ms, c.end_ms, c.text.as_str())).collect::<Vec<_>>(), vec![(1500, 2500, "Ships rest.")]);
         assert!(!parsed.limitations.is_empty(), "styling in the embedded track is reported");
 
-        assert!(extract(&path, 5, &|| false).unwrap_err().contains("can't be shown as text"));
+        assert!(matches!(extract(&path, 5, &|| false), Err(Failure::Operation(_))));
         assert!(extract(&path, 9, &|| false).is_err());
-        assert!(extract(&path, 3, &|| true).unwrap_err().contains("cancelled"));
+        assert!(matches!(extract(&path, 3, &|| true), Err(Failure::Cancelled)));
     }
 }

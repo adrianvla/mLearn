@@ -631,9 +631,16 @@ export interface Texts {
   readonly 'facts.line': { readonly facts: Values['facts'] };
   readonly 'failure.busy': Record<never, never>;
   readonly 'failure.details': Record<never, never>;
+  readonly 'failure.noPermission': Record<never, never>;
+  readonly 'failure.noSpace': Record<never, never>;
   readonly 'failure.number': { readonly number: Values['number'] };
   readonly 'file.choose': Record<never, never>;
+  readonly 'file.noLines': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;
+  readonly 'file.notText': Record<never, never>;
+  readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
+  readonly 'file.tooMany': { readonly most: Values['number'] };
+  readonly 'file.unreadable': Record<never, never>;
   readonly 'filter.addCondition': Record<never, never>;
   readonly 'filter.addConditionTo': { readonly place: Values['text'] };
   readonly 'filter.addGroup': Record<never, never>;

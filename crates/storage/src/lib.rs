@@ -99,6 +99,13 @@ pub enum StorageError {
     Older,
 }
 
+impl StorageError {
+    /// Nothing was written, because the disk is full.
+    pub fn is_disk_full(&self) -> bool {
+        matches!(self, Self::Sql(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+    }
+}
+
 /// A file without a number is a new profile only if it is empty.
 fn check_version(db: &Connection, version: u32) -> Result<(), StorageError> {
     let used: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |row| {

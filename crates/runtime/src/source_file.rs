@@ -1,4 +1,4 @@
-use crate::execution::Failure;
+use crate::{execution::Failure, log::because};
 use mlearn_core::{Failure as Told, SourcePart};
 use sha2::{Digest, Sha256};
 use std::{
@@ -15,10 +15,12 @@ pub(super) fn revision(
     epoch: u64,
 ) -> Result<String, Failure> {
     let mut file = File::open(path).map_err(|error| {
-        eprintln!("A source could not be opened: {error}");
-        Told::SourceMissing {
-            part: SourcePart::Original,
-        }
+        because(
+            Told::SourceMissing {
+                part: SourcePart::Original,
+            },
+            &format!("A source could not be opened: {error}"),
+        )
     })?;
     let mut hash = Sha256::new();
     let mut buffer = [0; 65536];

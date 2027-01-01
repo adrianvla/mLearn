@@ -63,6 +63,12 @@ pub fn logged(kind: &str, sentence: &str) -> Failure {
     Failure::Bug { number }
 }
 
+/// What the learner can act on, while the log keeps what exactly was wrong.
+pub(crate) fn because(told: Failure, sentence: &str) -> crate::execution::Failure {
+    logged("told", sentence);
+    told.into()
+}
+
 /// Adds a line. Once the file is too long, its oldest quarter goes.
 fn append(place: &Path, line: &str, most: u64) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(place)?;

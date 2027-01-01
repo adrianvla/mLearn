@@ -34,6 +34,10 @@ function needed(what: Setup): Phrase | null {
 }
 function refusedFile(why: FileProblem): Phrase | null {
   switch (why) {
+    case 'unknown_kind': return text('source.unknownFile');
+    case 'unreadable': return text('file.unreadable');
+    case 'not_text': return text('file.notText');
+    case 'no_lines': return text('file.noLines');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
     case 'newer': case 'older': case 'damaged': case 'no_backup': return null;
@@ -51,6 +55,10 @@ function describe(why: Why): Phrase | null {
     case 'needs_setup': return needed(why.what);
     case 'unreachable': return unreachable(why);
     case 'refused': return refusedFile(why.why);
+    case 'too_large': return text('file.tooLarge', { megabytes: why.megabytes });
+    case 'too_many': return text('file.tooMany', { most: why.most });
+    case 'no_space': return text('failure.noSpace');
+    case 'no_permission': return text('failure.noPermission');
     case 'cancelled': case 'missing': case 'source_missing': case 'not_ready': case 'too_much': case 'bug': return null;
   }
 }

@@ -37,6 +37,18 @@ pub enum Failure {
     TooMuch {
         what: Limit,
     },
+    /// A file is larger than this.
+    TooLarge {
+        megabytes: u32,
+    },
+    /// More were chosen at once than this.
+    TooMany {
+        most: u32,
+    },
+    /// The disk is full.
+    NoSpace,
+    /// The system does not let mLearn do it.
+    NoPermission,
     /// A file that cannot be used.
     Refused {
         why: FileProblem,
@@ -131,6 +143,14 @@ pub enum Limit {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum FileProblem {
+    /// Nothing opens this kind of file.
+    UnknownKind,
+    /// It is not what its ending says, or it is damaged.
+    Unreadable,
+    /// A text that is not saved as UTF-8.
+    NotText,
+    /// Subtitles without a line.
+    NoLines,
     /// It holds nothing that can be taken in.
     NotImportable,
     NewerAnki,
