@@ -1,4 +1,4 @@
-import { Children, isValidElement, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -20,7 +20,7 @@ export type { PageHeaderProps };
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, headerActions, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
-  readonly header: PageHeaderProps | ReactElement;
+  readonly header: PageHeaderProps;
   /** What acts on the content while it is there, such as on the selected items. The rows of the header give way to it. */
   readonly headerActions?: ReactNode;
   readonly navigation?: ReactNode;
@@ -51,7 +51,7 @@ export function AppShell({ header, headerActions, navigation, capsule, contentIn
       <View style={styles.headerViewport(compact)}>
         <ScrollView testID="app-shell-header" scrollEnabled={compact}
           style={styles.headerRows(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch, !!headerActions)}
-          keyboardShouldPersistTaps="handled">{isValidElement(header) ? header : <PageHeader {...header as PageHeaderProps} />}</ScrollView>
+          keyboardShouldPersistTaps="handled"><PageHeader {...header} /></ScrollView>
         {headerActions ? <ScrollView scrollEnabled={compact} style={styles.headerActions(compact)}
           contentContainerStyle={styles.shellHeaderActions(!!navigation && !compact, touch)} keyboardShouldPersistTaps="handled">{headerActions}</ScrollView> : null}
       </View>

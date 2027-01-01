@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -14,11 +13,6 @@ import { nativeTabBar } from '../../bootstrap/tabBar';
 type Destination = 'plan' | 'knowledge' | 'material' | 'review';
 type Back = { readonly label: Said; readonly onPress: () => void; readonly disabled?: boolean };
 type Place = { readonly active: Destination; readonly packageId?: string; readonly back?: Back };
-
-export function ActivityBackButton({ label, onPress, disabled }: Back) {
-  return <Button label={label} icon="arrowLeft" iconOnly variant="quiet" size="compact"
-    disabled={disabled} onPress={onPress} />;
-}
 
 /** Where each destination leads from here. Review is a pushed activity, so leaving it dismisses back. */
 function useDestinations(active: Destination, packageId?: string) {
@@ -77,41 +71,6 @@ export function useActivityHeader({ active, packageId, back }: Place): Pick<Page
   </> };
 }
 
-/** The header as Review still draws it. */
-export function ActivityNavigation({ active, packageId, back, children }: Place & { readonly children: ReactNode }) {
-  const go = useDestinations(active, packageId);
-  const compact = useWindowDimensions().width < 700;
-  const touch = useFormFactor() !== 'desktop';
-  if (touch) return <View style={styles.navigation}>{children}</View>;
-  // Review sits above the tabs, so only the tabbed management views hand peers to the native bar.
-  const tabbed = nativeTabBar && active !== 'review';
-  return <View style={styles.navigation}>
-    {back ? <ActivityBackButton {...back} />
-      : tabbed ? null : <ActivityBackButton label={text('place.home')} onPress={go.home} />}
-    {children}
-    {!tabbed && !compact && active !== 'review' ? <View style={styles.collections}>
-      <SegmentedControl value={active} options={[
-        { value: 'plan', label: text('place.plan') }, { value: 'knowledge', label: text('place.knowledge') }, { value: 'material', label: text('place.material') },
-      ]} onValueChange={value => {
-        if (value === 'plan') go.plan();
-        else if (value === 'knowledge') go.knowledge();
-        else if (value === 'material') go.material();
-      }} />
-    </View> : null}
-    <Menu label={text('place.more')} icon="more" variant="quiet" actions={[
-      ...(back ? [{ id: 'home', label: text('place.home'), onPress: go.home }] : []),
-      ...(!tabbed && (compact || active === 'review') ? [
-        { id: 'plan', label: text('place.plan'), current: active === 'plan', onPress: go.plan },
-        { id: 'knowledge', label: text('place.knowledge'), current: active === 'knowledge', onPress: go.knowledge },
-        { id: 'material', label: text('place.material'), current: active === 'material', onPress: go.material },
-      ] : []),
-      ...(active !== 'review' ? [{ id: 'review', label: text('place.review'), onPress: go.review }] : []),
-      { id: 'conversation', label: text('place.conversation'), onPress: go.conversation },
-      { id: 'settings', label: text('place.settings'), onPress: go.settings },
-    ]} />
-  </View>;
-}
-
 /** Touch layouts: the way back and the collection peers at the thumb, as the screen's capsule. */
 export function ActivityCapsule({ active, packageId, back }: Place) {
   const go = useDestinations(active, packageId);
@@ -134,8 +93,6 @@ export function ActivityCapsule({ active, packageId, back }: Place) {
 }
 
 const styles = StyleSheet.create(theme => ({
-  navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
-    gap: theme.spacing.small, minWidth: 0, maxWidth: '100%' },
   // Wider only where the words of a language need it.
   collections: { minWidth: 280, flexShrink: 1 },
 }));
