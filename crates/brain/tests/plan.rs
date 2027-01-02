@@ -414,6 +414,47 @@ fn of_two_that_bring_the_same_the_shorter_one_is_asked() {
     }
 }
 
+/// What nobody wants says nothing about how long a question usually takes.
+#[test]
+fn questions_that_nobody_wants_change_no_choice() {
+    let brain = Device::default().brain();
+    let goal = [Goal {
+        name: "class".into(),
+        links: vec![link("w1/read>m"), link("w2/read>m")],
+        weight: 1.0,
+        counts: Counts::At(START + DAY),
+    }];
+    let timed = |word: &str, minutes: f64| {
+        let mut probe = probe(&format!("{word}/read>m"), word);
+        probe.minutes = minutes;
+        probe
+    };
+    let mut probes = vec![timed("w1", 0.5), timed("w2", 1.0)];
+    probes.extend(["w5", "w6", "w7"].map(|word| timed(word, 1.0 / 60.0)));
+    for seed in 0..8 {
+        assert_eq!(brain.next(&probes, &goal, &review(), START, seed).ask, [0]);
+    }
+}
+
+/// Two devices at once: what was begun last is not what was answered last. And one clock can be a month ahead.
+#[test]
+fn nothing_is_asked_twice_in_a_row_whatever_another_device_did() {
+    let took = |need: &str, got: &str, ms: i64| {
+        json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q", "cue": [{"ch": "t", "v": "cue"}],
+            "scaffolds": [], "ms": {"answered": ms, "submitted": ms}, "parts": [{"need": need, "got": got, "judge": "self"}]})
+    };
+    for (other, got) in [(10_000, "right"), (31 * DAY, "skip")] {
+        let mut device = Device::default();
+        device.save(START, took("w1/read>m", "wrong", 40_000));
+        device.save(START + other, took("w9/read>m", got, 5_000));
+        let word = [just_shown("w1/read>m", "w1")];
+        let choice = device
+            .brain()
+            .next(&word, &[], &review(), START + 41_000, 0);
+        assert!(choice.ask.is_empty(), "{other}");
+    }
+}
+
 #[test]
 fn a_word_that_was_passed_over_is_left_alone() {
     let mut device = Device::default();
@@ -1168,7 +1209,7 @@ fn a_part_that_comes_along_costs_its_minutes() {
         );
         (choice.ask.len(), choice.options[0].value)
     };
-    let (short, long) = (value(0.3), value(0.5));
+    let (short, long) = (value(0.1), value(0.3));
     assert_eq!((short.0, long.0), (2, 2));
     assert!((short.1 - long.1 - 0.2).abs() < 1e-9);
 }

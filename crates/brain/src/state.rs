@@ -10,7 +10,7 @@ use crate::proof::Proof;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share, Way};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 
@@ -183,18 +183,9 @@ pub(crate) struct State {
     pub earlier: Vec<(i64, Arc<Habits>)>,
     /// Pairs the learner says they mix up.
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
-    /// What the last answer was about, and when it was given.
-    pub latest: (i64, BTreeSet<LinkId>),
-    /// The same for everything that was asked lately.
-    pub given: HashMap<LinkId, Given>,
-    /// When old ones were last left out of it. Once a day is enough, and doing it with every answer makes
-    /// a start with a long history noticeably slower.
-    swept: i64,
+    /// How each link that was asked was last left.
+    pub given: Vec<Option<Given>>,
 }
-
-/// So long it is remembered how a question was left. It matters for minutes, and the clock of another device can
-/// be days ahead.
-const KEPT_DAYS: f64 = 30.0;
 
 /// How a question about a link was last left.
 #[derive(Clone, Copy, Debug)]
@@ -215,9 +206,7 @@ impl State {
             pace: (0.0, 0.0),
             swaps: BTreeMap::new(),
             told_mixed: BTreeSet::new(),
-            latest: (i64::MIN, BTreeSet::new()),
-            given: HashMap::new(),
-            swept: 0,
+            given: Vec::new(),
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -231,6 +220,10 @@ impl State {
         let raw = self.fit.map(|fit| exp(fit - best));
         let total: f64 = raw.iter().sum();
         raw.map(|raw| raw / total)
+    }
+
+    pub fn given(&self, link: LinkId) -> Option<Given> {
+        self.given.get(link).copied().flatten()
     }
 
     pub fn record(&self, link: LinkId) -> Option<&Own> {
@@ -261,18 +254,12 @@ impl State {
         for &link in &evidence.tried {
             self.try_again(link, evidence.at);
         }
-        if !evidence.asked.is_empty() {
-            let until = evidence.until;
-            let asked = evidence.asked.iter().map(|(link, _)| *link);
-            self.latest = (until, asked.collect());
-            if days(self.swept, until) >= 1.0 {
-                let is_recent = |given: &Given| days(given.until, until) < KEPT_DAYS;
-                self.given.retain(|_, given| is_recent(given));
-                self.swept = until;
+        let until = evidence.until;
+        for &(link, is_passed) in &evidence.asked {
+            if self.given.len() <= link {
+                self.given.resize(link + 1, None);
             }
-            let given = evidence.asked.iter();
-            let given = given.map(|&(link, is_passed)| (link, Given { until, is_passed }));
-            self.given.extend(given);
+            self.given[link] = Some(Given { until, is_passed });
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {

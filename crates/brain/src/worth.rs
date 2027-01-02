@@ -10,7 +10,6 @@ use crate::state::{KEPT, LINKED, Own, State};
 /// For how long something is wanted.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Span {
-    /// At least one.
     pub days: f64,
     /// Whether only the last of them counts, such as the day of a test.
     pub is_one_day: bool,
@@ -152,10 +151,28 @@ const CRUMB: f64 = 0.001;
 /// The time until the end in four stretches: the middle of each, and its share.
 const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
 
+/// How many days from now so many answers of the plan take.
+fn offset(steps: usize) -> f64 {
+    PLAN[..steps].iter().sum()
+}
+
 impl Span {
     /// Whether so many answers of the plan come before nothing counts any more.
     fn has_room(self, steps: usize) -> bool {
-        !self.is_over || PLAN[..steps].iter().sum::<f64>() < self.days
+        !self.is_over || offset(steps) < self.days
+    }
+
+    /// What of the plan has happened by a day, and how many days the day comes after that. For what goes on
+    /// without an end the days are counted from the last answer, wherever that lies.
+    fn by(self, steps: usize, day: f64) -> (usize, f64) {
+        if !self.is_over {
+            return (steps, day);
+        }
+        let done = (0..=steps)
+            .rev()
+            .find(|steps| offset(*steps) < day)
+            .unwrap_or(0);
+        (done, day - offset(done))
     }
 
     /// The days that count, each with its share.
@@ -228,8 +245,11 @@ impl State {
                 let parts = span.parts();
                 let after = |step: usize| -> f64 {
                     let each = parts.iter();
-                    each.map(|(days, share)| share * better(step, *days, unasked(*days)))
-                        .sum()
+                    each.map(|(day, share)| {
+                        let (done, days) = span.by(step, *day);
+                        share * better(done, days, unasked(*day))
+                    })
+                    .sum()
                 };
                 let first = after(0);
                 let steps = (1..=PLAN.len()).filter(|step| span.has_room(*step));
@@ -249,7 +269,7 @@ impl State {
                 let later = if is_time && is_some { plan } else { 0.0 };
                 // What was passed over is not asked again until it was answered once more.
                 let is_passed = |own: &Own| {
-                    let given = self.given.get(link);
+                    let given = self.given(*link);
                     given.is_some_and(|given| given.is_passed && given.until > own.last)
                 };
                 let again = own.filter(|own| !is_passed(own)).map_or(0.0, |own| {
@@ -257,7 +277,7 @@ impl State {
                 });
                 worth.saves += (needed.this * later).max(again);
                 let waiting = (1.0 - held) * better(0, 0.5, unasked(0.5));
-                worth.waiting += needed.this / span.days * waiting;
+                worth.waiting += needed.this / span.days.max(1.0) * waiting;
             }
             Some((*link, worth))
         });
@@ -305,7 +325,9 @@ impl State {
         let gain = |helps: f64| {
             let steps = (0..=PLAN.len()).filter(|steps| span.has_room(*steps));
             let gains = steps.map(|steps| {
-                let held = |more: f64| self.held(own, more, kind, since, &PLAN[..steps], parts);
+                let plan = &PLAN[..steps];
+                let held =
+                    |more: f64| self.held(own, more, (kind, span.is_over), since, plan, parts);
                 held(helps * more) - held(0.0)
             });
             gains.fold(0.0, f64::max)
@@ -326,7 +348,7 @@ impl State {
         &self,
         own: &Own,
         more: f64,
-        kind: usize,
+        (kind, is_over): (usize, bool),
         since: f64,
         plan: &[f64],
         parts: &[(f64, f64)],
@@ -339,9 +361,15 @@ impl State {
                 .sum();
         };
         let right = forecast.after(since + next);
+        // Nothing counts after the end, so it comes nearer with every answer.
+        let gone = if is_over { *next } else { 0.0 };
+        let left = parts
+            .iter()
+            .map(|(days, share)| ((days - gone).max(0.0), *share));
+        let left: Vec<_> = left.collect();
         let [good, miss] = [(Grade::Good, 1.0), (Grade::Miss, KEPT)].map(|(grade, kept)| {
             let own = Own::after(Some(own), grade, since + next);
-            self.held(&own, kept * more, kind, 0.0, rest, parts)
+            self.held(&own, kept * more, (kind, is_over), 0.0, rest, &left)
         });
         right * good + (1.0 - right) * miss
     }
@@ -357,6 +385,25 @@ mod tests {
         assert!(share(0.35) > 0.05 && share(0.35) < 0.15);
         assert!(share(0.1) < share(0.35) / 5.0 && share(0.03) < 1e-4);
         assert!((could_change(0.1, 0.2) - could_change(-0.1, 0.2)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn nothing_is_forecast_beyond_the_day_of_a_test() {
+        let span = |days: f64| Span {
+            days,
+            is_one_day: true,
+            is_over: true,
+        };
+        assert_eq!(span(2.0).by(1, 2.0), (1, 1.0));
+        assert_eq!(span(5.0).by(2, 5.0), (2, 1.0));
+        assert_eq!(span(0.04).by(0, 0.04), (0, 0.04));
+        assert!(!span(1.0).has_room(1) && span(2.0).has_room(1) && !span(4.0).has_room(2));
+        let lasting = Span {
+            days: 2.0,
+            is_one_day: false,
+            is_over: false,
+        };
+        assert_eq!(lasting.by(2, 0.5), (2, 0.5));
     }
 
     #[test]

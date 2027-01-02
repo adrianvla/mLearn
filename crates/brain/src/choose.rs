@@ -84,7 +84,13 @@ impl Brain {
     ) -> Choice {
         let mut wanted = Wanted::new(self, goals, now);
         wanted.ordinary = self.ordinary(probes, &wanted);
-        wanted.question = middle(probes.iter().map(|probe| probe.minutes)).unwrap_or(1.0);
+        wanted.question = {
+            let all = probes.iter().filter(|probe| {
+                let mut links = uses(&probe.ask.need).into_iter();
+                links.any(|link| wanted.is_wanted(self.index.names.same(link)))
+            });
+            middle(all.map(|probe| probe.minutes)).unwrap_or(1.0)
+        };
         let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (at, probe) in probes.iter().enumerate() {
             groups.entry(probe.about.as_str()).or_default().push(at);
@@ -126,18 +132,18 @@ impl Brain {
     /// Whether nothing came between this and its own answer, which the learner still has before them.
     /// Another question does, however quickly it was answered, and so does the time that one takes.
     fn is_echo(&self, probes: &[Probe], encounter: &Encounter, now: i64) -> bool {
-        let (at, latest) = &self.state.latest;
-        let is_recent =
-            |at: i64, probe: &Probe| days(at, now) * 24.0 * 60.0 < probe.minutes.max(BREATH);
+        let minutes = |from: i64, to: i64| days(from, to) * 24.0 * 60.0;
+        let between = |mine: i64| {
+            let mut given = self.state.given.iter().flatten();
+            given.any(|other| mine < other.until && other.until <= now)
+        };
         encounter.ask.iter().map(|&at| &probes[at]).any(|probe| {
             let links = uses(&probe.ask.need).into_iter();
-            let mut links = links.filter_map(|link| self.index.find(link));
-            if *at > now {
-                // A device whose clock runs ahead has the last word, so what came between is not known.
-                let given = |link| self.state.given.get(&link).map(|given| given.until);
-                return links.any(|link| given(link).is_some_and(|until| is_recent(until, probe)));
-            }
-            is_recent(*at, probe) && links.any(|link| latest.contains(&link))
+            let mut given = links.filter_map(|link| self.state.given(self.index.find(link)?));
+            given.any(|given| {
+                let is_recent = minutes(given.until, now) < probe.minutes.max(BREATH);
+                is_recent && !between(given.until)
+            })
         })
     }
 
@@ -464,7 +470,7 @@ impl<'a> Wanted<'a> {
                     let days = days(self.now, end);
                     is_near |= days < NEAR;
                     let span = Span {
-                        days: days.max(1.0),
+                        days,
                         is_one_day: true,
                         is_over: true,
                     };

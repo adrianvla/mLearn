@@ -60,12 +60,12 @@ const AT_ONCE: usize = 512;
 /// as is known. Then a long import costs few new brains.
 const QUIET: Duration = Duration::from_secs(1);
 
-/// How long one part of an answer usually takes this learner, for each end that is asked for. Counted, so the
-/// order in which answers arrive changes nothing.
+/// How long one part of an answer usually takes this learner, for each kind of link of each package and the end
+/// that is asked for. Counted, so the order in which answers arrive changes nothing.
 #[derive(Clone, Debug, Default)]
 struct Pace {
     all: Times,
-    each: BTreeMap<End, Times>,
+    each: BTreeMap<(String, End), Times>,
 }
 
 /// How many answers took so many seconds.
@@ -104,13 +104,19 @@ impl Pace {
         if let [part] = answer.parts.as_slice()
             && let [link] = part.need.uses().as_slice()
         {
-            let own = self.each.entry(link.of.end.clone()).or_default();
+            let own = self.each.entry(Self::kind(&link.of)).or_default();
             *own.0.entry(seconds).or_default() += 1;
         }
     }
 
+    fn kind(link: &LinkEnd) -> (String, End) {
+        let name = link.link.to_string();
+        let kind = name.split_once('/').map_or(name.as_str(), |(kind, _)| kind);
+        (kind.to_owned(), link.end.clone())
+    }
+
     fn minutes(&self, link: &LinkEnd) -> f64 {
-        let own = self.each.get(&link.end);
+        let own = self.each.get(&Self::kind(link));
         own.filter(|own| own.count() >= Self::ENOUGH).unwrap_or(&self.all).minutes()
     }
 }
