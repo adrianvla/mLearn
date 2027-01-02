@@ -102,7 +102,8 @@ fn read_item(
         abilities: abilities.to_vec(),
         // A list is answer-disclosing, but is not an arbitrary saved source anchor.
         source: None,
-    };
+ link: None,
+};
     review_item_practice::validate(db, std::slice::from_ref(&item), &[ScaffoldKind::Source])?;
     Ok(item)
 }

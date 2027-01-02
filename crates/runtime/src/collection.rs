@@ -646,13 +646,7 @@ mod tests {
                 .begin_item_list(package_id, "stale", &metadata, 0)
                 .unwrap();
             // Storage selection is genuinely empty, not an item-level conflict.
-            assert!(
-                runtime
-                    .store
-                    .word_sync_candidates(&query, &|_| None)
-                    .unwrap()
-                    .is_empty()
-            );
+            assert!(runtime.store.word_sync_words(&query).unwrap().is_empty());
             revision
         };
         // When preparation checks the package identity, zero items cannot hide staleness.

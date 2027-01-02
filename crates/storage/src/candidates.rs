@@ -18,7 +18,12 @@ pub enum Candidate {
         is_waiting: bool,
     },
     /// An item of a package that nothing is saved about.
-    Item { package_id: String, item_id: String },
+    Item {
+        package_id: String,
+        item_id: String,
+        /// Only this link of it, if the list names another one.
+        link: Option<LinkEnd>,
+    },
 }
 
 /// A plan in the names of the history.
@@ -95,8 +100,8 @@ const ANSWERED: &str = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
 /// The items without a Material that may be asked, because they were answered or are unknown.
 fn without_material() -> String {
     format!(
-        "FROM state s JOIN listed_abilities o ON o.link=s.link
-         WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
+        "FROM known_links o
+         WHERE o.asked=1 AND (o.answer IS NOT NULL OR o.now='unknown') AND NOT {EXCLUDED}
            AND NOT EXISTS(SELECT 1 FROM materials m
                 WHERE m.package_id=o.package_id AND m.item_id=o.item_id)"
     )
@@ -104,7 +109,7 @@ fn without_material() -> String {
 
 fn is_without_card(db: &Connection, link: &str) -> Result<bool, StorageError> {
     let sql = format!(
-        "SELECT EXISTS(SELECT 1 {} AND s.link=?1)",
+        "SELECT EXISTS(SELECT 1 {} AND o.link=?1)",
         without_material()
     );
     let mut statement = db.prepare_cached(&sql)?;
@@ -120,10 +125,50 @@ pub(crate) fn marked(
     let before = is_without_card(db, link)?;
     change()?;
     if is_without_card(db, link)? != before {
-        let sql = "UPDATE collection_revision SET revision=revision+1 WHERE id=1";
-        db.prepare_cached(sql)?.execute([])?;
+        others(db)?;
     }
     Ok(())
+}
+
+/// There are other candidates now.
+fn others(db: &Connection) -> Result<(), StorageError> {
+    let sql = "UPDATE collection_revision SET revision=revision+1 WHERE id=1";
+    db.prepare_cached(sql)?.execute([])?;
+    Ok(())
+}
+
+/// Changes an answer. It may have been the last one that said which word its link belongs to.
+pub(crate) fn answer_changed(
+    db: &Connection,
+    id: &str,
+    change: impl FnOnce() -> Result<(), StorageError>,
+) -> Result<(), StorageError> {
+    let mut links = db.prepare_cached("SELECT link FROM result WHERE id=?1")?;
+    let links = links.query_map([id], |row| row.get::<_, String>(0))?;
+    let mut before = Vec::new();
+    for link in links {
+        let link = link?;
+        if is_without_card(db, &link)? {
+            before.push(link);
+        }
+    }
+    change()?;
+    for link in before {
+        if !is_without_card(db, &link)? {
+            return others(db);
+        }
+    }
+    Ok(())
+}
+
+/// A row of package, item and the link if it is another one than the list names.
+fn item(row: &rusqlite::Row<'_>) -> Result<Candidate, StorageError> {
+    let link: Option<String> = row.get(2)?;
+    Ok(Candidate::Item {
+        package_id: row.get(0)?,
+        item_id: row.get(1)?,
+        link: link.map(|link| LinkEnd::parse(&link)).transpose()?,
+    })
 }
 
 impl ProfileStore {
@@ -133,17 +178,12 @@ impl ProfileStore {
     pub fn candidates(&self) -> Result<Vec<Candidate>, StorageError> {
         let mut found = self.saved(ANSWERED)?;
         let mut statement = self.connection.prepare(&format!(
-            "SELECT DISTINCT o.package_id,o.item_id {} ORDER BY o.package_id,o.item_id",
+            "SELECT DISTINCT o.package_id,o.item_id,iif(o.is_other,o.link,NULL) {} ORDER BY 1,2,3",
             without_material()
         ))?;
-        let items = statement.query_map([], |row| {
-            Ok(Candidate::Item {
-                package_id: row.get(0)?,
-                item_id: row.get(1)?,
-            })
-        })?;
-        for item in items {
-            found.push(item?);
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            found.push(item(row)?);
         }
         found.extend(self.saved(&format!("NOT {ANSWERED}"))?);
         Ok(found)
@@ -151,18 +191,21 @@ impl ProfileStore {
 
     /// Every item the learner answered or said something about, whether or not it may be asked
     /// again, by package.
-    pub fn answered_items(&self) -> Result<Vec<(String, String)>, StorageError> {
+    pub fn answered_items(&self) -> Result<Vec<Candidate>, StorageError> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT o.package_id,o.item_id FROM materials o
+            "SELECT o.package_id,o.item_id,NULL FROM materials o
              WHERE o.item_id IS NOT NULL AND {ANSWERED}
              UNION
-             SELECT o.package_id,o.item_id FROM state s
-             JOIN listed_abilities o ON o.link=s.link
-             WHERE s.answer IS NOT NULL OR s.said IS NOT NULL
-             ORDER BY 1,2"
+             SELECT o.package_id,o.item_id,iif(o.is_other,o.link,NULL) FROM known_links o
+             WHERE o.answer IS NOT NULL OR o.said IS NOT NULL
+             ORDER BY 1,2,3"
         ))?;
-        let items = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(items.collect::<Result<_, _>>()?)
+        let mut rows = statement.query([])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            found.push(item(row)?);
+        }
+        Ok(found)
     }
 
     fn saved(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {

@@ -172,7 +172,7 @@ impl ProfileStore {
                 crate::review_collection_practice::admit_start(&tx, &start.mode, admissions)?
             }
             ReviewMode::WordSync { query, items } => {
-                crate::review_word_sync::admit(&tx, query, items, admissions)?
+                crate::review_word_sync::admit(&tx, &self.names, query, items, admissions)?
             }
             ReviewMode::Assessment { query, sections } => {
                 crate::assessment::admit(&tx, query, sections, admissions)?

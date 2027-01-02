@@ -254,6 +254,10 @@ record!(
         parts: Vec<Part>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item: Option<ItemQuestion>,
+        /// The item of the package it was asked about. Its links can name a meaning that no list
+        /// does, and nothing else says which word they belong to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<Dot>,
         /// The choice that led to it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pick: Option<EventId>,

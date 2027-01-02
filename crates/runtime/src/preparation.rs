@@ -268,14 +268,10 @@ impl Runtime {
                         "Language package changed; prepare its current Knowledge catalog".into(),
                     ));
                 }
-                self.learner.learner.refresh()?;
-                let items = self.store.word_sync_candidates(&query, &|words| {
-                        self.learner.learner.worth_asking(words, crate::exchange_write::now_ms())
-                    }).map_err(declined)?;
-                cancellation.check()?;
-                Ok(Prepared::Immediate(Box::new(Response::WordSync {
-                    items,
-                })))
+                let words = self.store.word_sync_words(&query).map_err(declined)?;
+                let package_id = query.package_id.clone();
+                let action = LanguageAction::WordSync(query, words);
+                self.language_work(&package_id, action, cancellation)
             }
             Request::ReviewSession { session_id } => {
                 Ok(Prepared::Immediate(Box::new(Response::ReviewSession {

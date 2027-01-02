@@ -1,7 +1,9 @@
 //! Canonical tasks use the same admitted Review work without creating Materials.
 use super::*;
-use mlearn_core::history::ScaffoldKind;
+use crate::items::Met;
+use mlearn_core::history::{Dot, ScaffoldKind};
 use mlearn_core::{ChoiceRequest, ItemPracticeItem};
+use mlearn_storage::SyncWord;
 
 impl Runtime {
     pub(crate) fn validate_item_practice(
@@ -59,11 +61,17 @@ impl ReviewWork {
             if let Some(anchor) = &item.source {
                 work.validate_canonical_practice_source(&item.item_id, anchor)?;
             }
-            let questions = work.item_questions(
-                &item.item_id,
-                Some(&item.abilities),
-                choices.get(index),
-            )?;
+            let questions = match &item.link {
+                Some(link) => {
+                    let whole = work.item(&item.item_id)?;
+                    work.link_questions(&whole, vec![link.clone()], None)?
+                }
+                None => work.item_questions(
+                    &item.item_id,
+                    Some(&item.abilities),
+                    choices.get(index),
+                )?,
+            };
             for task in questions {
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(
@@ -97,6 +105,35 @@ impl ReviewWork {
 }
 
 impl LanguageWork {
+    /// The same words, each with the link of the meaning it was saved or met with. The first
+    /// meaning stays as the list has it.
+    pub(crate) fn meant(&self, words: &[SyncWord]) -> Result<Vec<SyncWord>, Failure> {
+        let mut words = words.to_vec();
+        let mut met: Vec<_> = words.iter_mut().filter(|word| !word.seen.is_empty()).collect();
+        if met.is_empty() {
+            return Ok(words);
+        }
+        let asked = met.iter().map(|word| Met {
+            item: word.about.clone(),
+            seen: Vec::new(),
+            hints: Vec::new(),
+        });
+        let items = self.items(&asked.collect::<Vec<_>>())?;
+        let language = self.language()?;
+        for (word, item) in met.iter_mut().zip(items) {
+            let is_meaning = |dot: &&Dot| item.senses.iter().any(|sense| sense.dot == **dot);
+            let meaning = word.seen.iter().find(is_meaning);
+            let meant = meaning.map(|meaning| item.meant_by(meaning, &language));
+            let ability = word.item.abilities.first();
+            let link = meant.zip(ability).and_then(|(meant, ability)| meant.get(ability).cloned());
+            if let Some(link) = link.filter(|link| *link != word.link) {
+                word.item.link = Some(link.clone());
+                word.link = link;
+            }
+        }
+        Ok(words)
+    }
+
     pub(crate) fn source_practice(
         &self,
         found: &[mlearn_core::SourceItem],
@@ -130,7 +167,8 @@ impl LanguageWork {
                 item_id: one.item_id.clone(),
                 abilities,
                 source: Some(one.source.clone()),
-            });
+ link: None,
+});
         }
         Ok(items)
     }

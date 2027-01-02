@@ -116,6 +116,16 @@ CREATE TABLE listed_abilities(
             asked INTEGER NOT NULL,
             PRIMARY KEY(package_id,item_id,ability),
             FOREIGN KEY(package_id,item_id) REFERENCES listed_items(package_id,item_id) ON DELETE CASCADE);
+-- Every link something is known about, with its item. A list names one link of a word for each
+-- ability. Another one, such as a second meaning, belongs to the word its answer was about.
+-- It starts from the states, because a list can have many times as many links.
+CREATE VIEW known_links AS
+            SELECT s.link,s.now,s.answer,s.said,o.package_id,o.item_id,o.asked,0 AS is_other
+             FROM state s CROSS JOIN listed_abilities o WHERE o.link=s.link
+            UNION ALL SELECT s.link,s.now,s.answer,s.said,a.package,a.about,1,1
+             FROM state s CROSS JOIN result r CROSS JOIN answered a
+             WHERE NOT EXISTS(SELECT 1 FROM listed_abilities l WHERE l.link=s.link)
+               AND r.link=s.link AND a.id=r.id AND a.about IS NOT NULL;
 CREATE TABLE collection_scopes(
             package_id TEXT NOT NULL,item_id TEXT NOT NULL,scope_id TEXT NOT NULL,
             PRIMARY KEY(package_id,item_id,scope_id),

@@ -1,7 +1,7 @@
 //! Asks the packages about every candidate, a few at a time, so that nobody waits long behind it.
 use super::questions::{
-    Askable, Language, Near, Packages, Subject, Told, asked, item_of, key, language, near,
-    package_of, question, releases, work,
+    Askable, Language, Near, Packages, Subject, Told, asked, item_of, key, language, named,
+    near, package_of, question, releases, work,
 };
 use crate::{
     Installed,
@@ -132,30 +132,26 @@ impl Reading {
         let now = now_ms();
         planned.retain(|plan| plan.by.is_none_or(|by| by > now));
         let mut candidates = store.candidates().map_err(declined)?;
-        let mut listed: BTreeSet<(String, String)> = candidates
-            .iter()
-            .filter_map(|one| Some((package_of(one).to_owned(), item_of(one)?.to_owned())))
-            .collect();
+        let mut listed: BTreeSet<_> = candidates.iter().filter_map(named).collect();
         let without_plans = candidates.len();
         for plan in &planned {
             for item in &plan.items {
-                if listed.insert((plan.package_id.clone(), item.clone())) {
-                    candidates.push(Candidate::Item {
-                        package_id: plan.package_id.clone(),
-                        item_id: item.clone(),
-                    });
+                let candidate = Candidate::Item {
+                    package_id: plan.package_id.clone(),
+                    item_id: item.clone(),
+                    link: None,
+                };
+                if named(&candidate).is_some_and(|name| listed.insert(name)) {
+                    candidates.push(candidate);
                 }
             }
         }
         // How links lead to each other is learned from everything that was answered, so it must not
         // change when the learner takes something out of Review.
         let asked = candidates.len();
-        for (package_id, item_id) in store.answered_items().map_err(declined)? {
-            if listed.insert((package_id.clone(), item_id.clone())) {
-                candidates.push(Candidate::Item {
-                    package_id,
-                    item_id,
-                });
+        for candidate in store.answered_items().map_err(declined)? {
+            if named(&candidate).is_some_and(|name| listed.insert(name)) {
+                candidates.push(candidate);
             }
         }
         let releases = releases(source.packages)?;

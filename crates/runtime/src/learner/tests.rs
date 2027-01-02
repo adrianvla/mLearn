@@ -301,11 +301,13 @@ fn word_sync_leaves_out_what_was_tried_or_shown_a_moment_ago() {
             item_id: format!("tide:sign/{sign}"),
             abilities: Vec::new(),
             source: None,
-        },
+ link: None,
+},
         link: link(sign, "idea"),
         about: mlearn_core::history::Dot::parse(&format!("tide:sign/{sign}")).unwrap(),
         per_million: None,
         is_near: false,
+        seen: Vec::new(),
     });
     let offered = || {
         let settled = learner(&app);
@@ -1730,6 +1732,7 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
         candidate: mlearn_storage::Candidate::Item {
             package_id: "x".into(),
             item_id: format!("x:{name}"),
+            link: None,
         },
         stamp: String::new(),
         told: Told {

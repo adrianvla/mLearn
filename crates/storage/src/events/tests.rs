@@ -132,6 +132,7 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
             question: "q".into(),
         }),
         pick: None,
+        about: None,
     })
 }
 

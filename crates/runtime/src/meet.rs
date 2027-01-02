@@ -14,10 +14,20 @@ use std::{collections::BTreeMap, sync::Arc};
 const THINGS: usize = 1_024;
 const ACTS: usize = 1_024;
 
-/// The item, and the form and sound that were there.
-fn dots(found: &Candidate) -> Vec<Dot> {
+/// The item, the form and sound that were there, and the meaning its colour stood for.
+fn dots(package: &Installed, found: &Candidate) -> Vec<Dot> {
     let mut dots = vec![found.item.clone()];
-    for dot in &found.seen {
+    let item = package.items.at_hand(&Met {
+        item: found.item.clone(),
+        seen: found.seen.clone(),
+        hints: found.hints.clone(),
+    });
+    let meaning = item.iter().zip(&found.link).find_map(|(item, meant)| {
+        let link = item.links.iter().find(|link| link.link == meant.link)?;
+        let mut ends = link.ends.values().map(|end| &end.dot);
+        ends.find(|dot| item.senses.iter().any(|sense| sense.dot == **dot)).cloned()
+    });
+    for dot in found.seen.iter().chain(&meaning) {
         if !dots.contains(dot) {
             dots.push(dot.clone());
         }
@@ -200,8 +210,11 @@ impl Runtime {
         let (scaffolds, meant) = scaffolds(package, meeting)?;
         let occ = meeting.things.iter().map(|thing| {
             let (dots, cand) = match thing.candidates.as_slice() {
-                [found] => (dots(found), Vec::new()),
-                several => (Vec::new(), several.iter().map(dots).collect()),
+                [found] => (dots(package, found), Vec::new()),
+                several => {
+                    let each = several.iter().map(|found| dots(package, found));
+                    (Vec::new(), each.collect())
+                }
             };
             Occurrence {
                 dots,

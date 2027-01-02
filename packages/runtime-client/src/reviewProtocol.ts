@@ -103,7 +103,9 @@ function choiceRequest(value: unknown): value is ChoiceRequest {
     && new Set(value.distractors).size === value.distractors.length;
 }
 function itemPracticeItem(value: unknown): value is ItemPracticeItem {
-  return record(value, ['packageId', 'packageRevision', 'itemId', 'abilities', 'source'])
+  const keys = ['packageId', 'packageRevision', 'itemId', 'abilities', 'source'];
+  const link = object(value) && Object.hasOwn(value, 'link');
+  return record(value, link ? [...keys, 'link'] : keys) && (!link || text(value.link))
     && text(value.packageId) && text(value.packageRevision) && text(value.itemId)
     && list(value.abilities, 32, (item): item is string => text(item)) && value.abilities.length > 0
     && new Set(value.abilities).size === value.abilities.length

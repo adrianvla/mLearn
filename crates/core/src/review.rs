@@ -251,7 +251,11 @@ record!(ItemPracticeItem {
     package_revision: String,
     item_id: String,
     abilities: Vec<String>,
-    source: Option<SourceAnchor>
+    source: Option<SourceAnchor>,
+    /// The link that stands for its one ability, if another meaning than the first is meant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    link: Option<crate::history::LinkEnd>
 });
 
 record!(SourceItem {

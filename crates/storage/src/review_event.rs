@@ -5,7 +5,7 @@ use crate::{
     events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
-    Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
+    Answer, Change, Correction, Dot, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
     LinkUse, Meeting, Need, Origin, Part, PartNow, Pick, Releases, Response, Said, Say, Scaffold,
     ScaffoldKind, Share, Shown, ShownScaffold, Source, Way, WaySource, WritingTag,
 };
@@ -397,6 +397,7 @@ impl Writing<'_> {
                 item: material.0.clone(),
                 question: admission.question.id.clone(),
             });
+        let about = admission.item.as_deref().map(Dot::parse).transpose()?;
         let (pick, shown): (Option<String>, Option<String>) = self.db.query_row(
             "SELECT pick,given_away FROM review_encounters WHERE id=?1",
             [&encounter.id.0],
@@ -428,6 +429,7 @@ impl Writing<'_> {
                 away: None,
                 parts,
                 item,
+                about,
                 pick,
             })
         };

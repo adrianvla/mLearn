@@ -3,7 +3,7 @@ use super::*;
 use mlearn_core::{
     ChoiceRequest, ResponseSpec, ReviewDirection, AskedPart, TaskContract, Written,
     history::{Dot, Event, LinkEnd, Need, ScaffoldKind, Share, Shown},
-    package::{AskRequest, Options, OwnContent, Question},
+    package::{AskRequest, Item, Options, OwnContent, Question},
 };
 use sha2::{Digest, Sha256};
 
@@ -181,23 +181,8 @@ impl LanguageWork {
                 others: others.collect::<Result<_, _>>()?,
             })
         });
-        let request = AskRequest {
-            item: Some(item.item.clone()),
-            own: None,
-            links: links.collect::<Result<_, _>>()?,
-            options: options.transpose()?,
-        };
-        let page = self.ask(&request)?;
-        if abilities.is_some() && !page.left_out.is_empty() {
-            return Err(unsupported(
-                "A selected ability cannot be asked for this item",
-            ));
-        }
-        let title = item.shown.first().map_or("", |shown| &shown.v);
-        let questions = page.questions.into_iter();
-        let questions: Vec<_> = questions
-            .map(|question| asked(&self.package.manifest, question, title, None))
-            .collect::<Result<_, _>>()?;
+        let links = links.collect::<Result<_, _>>()?;
+        let questions = self.link_questions(&item, links, options.transpose()?)?;
         // A requested checked form is never silently replaced by self-rating.
         if let Some(choice) = choice
             && !matches!(questions.as_slice(), [only] if matches!(&only.task.response_spec,
@@ -208,6 +193,33 @@ impl LanguageWork {
             ));
         }
         Ok(questions)
+    }
+
+    /// Questions about exactly these links of an item, or about every one that stands for an
+    /// ability. A link that was named and cannot be asked is an error.
+    pub(crate) fn link_questions(
+        &self,
+        item: &Item,
+        links: Vec<LinkEnd>,
+        options: Option<Options>,
+    ) -> Result<Vec<Asked>, Failure> {
+        let request = AskRequest {
+            item: Some(item.item.clone()),
+            own: None,
+            links,
+            options,
+        };
+        let page = self.ask(&request)?;
+        if !request.links.is_empty() && !page.left_out.is_empty() {
+            return Err(unsupported(
+                "A selected ability cannot be asked for this item",
+            ));
+        }
+        let title = item.shown.first().map_or("", |shown| &shown.v);
+        let questions = page.questions.into_iter();
+        questions
+            .map(|question| asked(&self.package.manifest, question, title, None))
+            .collect()
     }
 }
 

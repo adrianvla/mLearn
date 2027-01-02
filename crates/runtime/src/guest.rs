@@ -64,6 +64,7 @@ pub(super) enum LanguageAction {
     /// The word it is about, and the one its panel was opened from.
     Tap(Box<mlearn_core::Tap>, Vec<crate::items::Met>),
     SourcePractice(Vec<mlearn_core::SourceItem>),
+    WordSync(mlearn_core::WordSyncQuery, Vec<mlearn_storage::SyncWord>),
     MaterialPreview(Box<mlearn_core::Material>),
     Related(crate::items::Met, Option<String>),
     /// A video source window checks its subtitle/package identity on completion; without one the
@@ -89,6 +90,7 @@ pub(super) enum GuestOutput {
     Description(Arc<mlearn_core::package::Description>),
     Item(Arc<mlearn_core::package::Item>),
     SourcePractice(Vec<mlearn_core::ItemPracticeItem>),
+    WordSync(Vec<mlearn_storage::SyncWord>),
     MaterialPreview(Box<mlearn_core::MaterialPracticePreview>),
     Related(Box<crate::lookup::Near>),
     Dictionary(Vec<DictionaryResult>),
@@ -168,6 +170,7 @@ impl GuestWork {
                     LanguageAction::SourcePractice(items) => {
                         GuestOutput::SourcePractice(work.source_practice(items)?)
                     }
+                    LanguageAction::WordSync(_, words) => GuestOutput::WordSync(work.meant(words)?),
                     LanguageAction::MaterialPreview(material) => {
                         GuestOutput::MaterialPreview(Box::new(work.material_preview(material)?))
                     }
@@ -228,6 +231,7 @@ impl GuestWork {
                 LanguageAction::LookUp(_)
                 | LanguageAction::Tap(..)
                 | LanguageAction::Related(..)
+                | LanguageAction::WordSync(..)
                 | LanguageAction::EditMaterial(_)
                 | LanguageAction::Capture { .. }
                 | LanguageAction::Summaries { .. } => "links",

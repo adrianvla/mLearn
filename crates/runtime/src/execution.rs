@@ -684,13 +684,13 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::LookUp { .. }
         | Request::Tap { .. }
         | Request::PrepareSourcePractice { .. }
+        | Request::PrepareWordSync { .. }
         | Request::PreviewMaterialPractice { .. }
         | Request::Related { .. }
         | Request::InspectItems { .. }
         | Request::ItemSummaries { .. }
         | Request::InvokePlugin { .. } => true,
         Request::Collection { .. }
-        | Request::PrepareWordSync { .. }
         | Request::PlanGoals
         | Request::StorageUsage
         | Request::Progress { .. }

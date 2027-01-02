@@ -179,6 +179,18 @@ impl Runtime {
                             page: Box::new(self.complete_related(&work.package, near)?),
                         }
                     }
+                    (LanguageAction::WordSync(query, _), GuestOutput::WordSync(words)) => {
+                        let learner = &self.learner.learner;
+                        learner.refresh()?;
+                        let now = crate::exchange_write::now_ms();
+                        let worth =
+                            |words: &[mlearn_storage::SyncWord]| learner.worth_asking(words, now);
+                        let words = std::mem::take(words);
+                        let items = self.store.word_sync_candidates(query, words, &worth);
+                        Response::WordSync {
+                            items: items.map_err(declined)?,
+                        }
+                    }
                     (LanguageAction::SourcePractice(_), GuestOutput::SourcePractice(items)) => {
                         self.validate_item_practice(
                             items,

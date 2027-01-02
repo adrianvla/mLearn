@@ -282,6 +282,7 @@ impl LanguageWork {
                     question: asked.question.id.clone(),
                 }),
                 pick: None,
+                about: None,
             })
         });
         let answers: Vec<_> = answers.collect();

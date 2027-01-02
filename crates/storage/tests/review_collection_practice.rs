@@ -6,6 +6,7 @@ use links::link;
 use mlearn_core::history::ScaffoldKind;
 use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
+use sha2::Digest;
 use std::collections::BTreeMap;
 use support::{mutation, reveal, submit};
 
@@ -48,6 +49,10 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
         levels: vec![],
         outcomes: None,
     };
+    // The app does both in one step.
+    store
+        .keep_abilities(PACKAGE, &description.abilities)
+        .unwrap();
     store
         .begin_item_list(PACKAGE, REVISION, &description, count)
         .unwrap();
@@ -643,6 +648,103 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
     assert_eq!(shown, [KnowledgeState::Untracked]);
 }
 
+/// What Word Sync begins with when no package names another meaning.
+fn offered(
+    store: &ProfileStore,
+    query: &WordSyncQuery,
+    worth: mlearn_storage::Worth<'_>,
+) -> Result<Vec<ItemPracticeItem>, StorageError> {
+    store.word_sync_candidates(query, store.word_sync_words(query)?, worth)
+}
+
+/// The list names the first meaning of a word. Another one that was asked must not be lost.
+#[test]
+fn another_meaning_that_was_asked_can_be_asked_again_on_every_device_and_is_offered_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    catalog(&mut store, 1);
+    let query = WordSyncQuery {
+        package_id: PACKAGE.into(),
+        ability: ability("meaning"),
+        filter: CollectionFilter::All { filters: vec![] },
+        limit: 1,
+    };
+    let other = link("another", "meaning");
+    let mut words = store.word_sync_words(&query).unwrap();
+    words[0].item.link = Some(other.clone());
+    words[0].link = other.clone();
+    let begin = |store: &ProfileStore| {
+        let items = store.word_sync_candidates(&query, words.clone(), &|_| None);
+        items.unwrap()
+    };
+    let items = begin(&store);
+    let mut plan = admissions(&items[0]);
+    plan[0].question.parts[0].link = other.clone();
+    plan[0].meant = vec![support::meant(PACKAGE, &other)];
+    let start = ReviewStart {
+        command_id: "sync".into(),
+        session_id: ReviewSessionId("sync".into()),
+        mode: ReviewMode::WordSync {
+            query: query.clone(),
+            items: items.clone(),
+        },
+    };
+    let session = store.review_start(&start, &plan, 100).unwrap().session;
+    let done = finish(&mut store, &session, "answer");
+    let again = mlearn_storage::Candidate::Item {
+        package_id: PACKAGE.into(),
+        item_id: "entry-000".into(),
+        link: Some(other),
+    };
+    assert_eq!(store.candidates().unwrap(), [again.clone()]);
+
+    // Nobody ran Word Sync on the other device, and its list is prepared after the answer came.
+    let mut other = ProfileStore::open(&directory.path().join("other")).unwrap();
+    let secret = [7; 32];
+    let peer = format!("{:x}", sha2::Sha256::digest(secret));
+    store.pair_device(&peer, &secret, false).unwrap();
+    other.pair_device(&peer, &secret, true).unwrap();
+    let (_, batch) = store.device_batch(&peer, false).unwrap();
+    for message in mlearn_storage::device_messages(&batch).unwrap() {
+        for entry in serde_json::from_slice::<Vec<serde_json::Value>>(&message).unwrap() {
+            let entry = serde_json::from_value(entry).unwrap();
+            other.receive_entry(&peer, &entry).unwrap();
+        }
+    }
+    catalog(&mut other, 1);
+    assert_eq!(other.candidates().unwrap(), [again]);
+    let filter = CollectionFilter::All { filters: vec![] };
+    let scope = CollectionQuery {
+        package_id: Some(PACKAGE.into()),
+        list: CollectionList::Knowledge,
+        filter,
+        sort: CollectionSort::Default,
+        after: None,
+    };
+    let progress = ProgressQuery {
+        scope: Some(scope),
+        ability: None,
+        after: None,
+    };
+    let found = other.progress(&progress).unwrap();
+    let word = found.items[0].word.as_ref();
+    assert!(
+        matches!(word, Some(AnsweredWord::Listed { summary, .. }) if summary.item_id == "entry-000"),
+        "{word:?}"
+    );
+    assert!(begin(&store).is_empty());
+    assert!(store.validate_word_sync(&query, &items).is_err());
+
+    let mark = store.candidate_mark().unwrap();
+    support::take_back(&mut store, &done, "undo");
+    assert!(store.candidates().unwrap().is_empty());
+    assert_ne!(
+        store.candidate_mark().unwrap(),
+        mark,
+        "and Review hears of it"
+    );
+}
+
 #[test]
 fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
     // Given two words the learner spoke about, one exclusion and a package-defined scope.
@@ -671,7 +773,7 @@ fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
         },
         limit: 4,
     };
-    let items = store.word_sync_candidates(&query, &|_| None).unwrap();
+    let items = offered(&store, &query, &|_| None).unwrap();
     assert_eq!(
         items
             .iter()
@@ -745,8 +847,7 @@ fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
         .collect();
     assert_eq!(environments, [Some(Environment::WordSync)]);
     assert_eq!(
-        store
-            .word_sync_candidates(&query, &|_| None)
+        offered(&store, &query, &|_| None)
             .unwrap()
             .iter()
             .map(|item| item.item_id.as_str())
@@ -779,31 +880,31 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
         filter: CollectionFilter::All { filters: vec![] },
         limit: 32,
     };
-    let items = store.word_sync_candidates(&query, &|_| None).unwrap();
+    let items = offered(&store, &query, &|_| None).unwrap();
     assert_eq!(items.len(), 32);
     for limit in [0, 33] {
         assert!(
-            store
-                .word_sync_candidates(
-                    &WordSyncQuery {
-                        limit,
-                        ..query.clone()
-                    },
-                    &|_| None
-                )
-                .is_err()
-        );
-    }
-    assert!(
-        store
-            .word_sync_candidates(
+            offered(
+                &store,
                 &WordSyncQuery {
-                    ability: ability("unavailable"),
+                    limit,
                     ..query.clone()
                 },
                 &|_| None
             )
             .is_err()
+        );
+    }
+    assert!(
+        offered(
+            &store,
+            &WordSyncQuery {
+                ability: ability("unavailable"),
+                ..query.clone()
+            },
+            &|_| None
+        )
+        .is_err()
     );
     let mut stale = items.clone();
     stale[0].package_revision = "stale".into();
@@ -849,7 +950,7 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
             filter: CollectionFilter::All { filters: vec![] },
             limit: 1,
         };
-        let items = store.word_sync_candidates(&query, &|_| None).unwrap();
+        let items = offered(&store, &query, &|_| None).unwrap();
         let plan: Vec<_> = items.iter().flat_map(admissions).collect();
         let mut session = store
             .review_start(
@@ -882,15 +983,12 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
         // When recall is reported, only the independent attempt measures this key.
         let done = finish(&mut store, &session, "recall");
         assert_eq!(
-            store.word_sync_candidates(&query, &|_| None).unwrap(),
+            offered(&store, &query, &|_| None).unwrap(),
             if assisted { items.clone() } else { vec![] }
         );
         support::take_back(&mut store, &done, "undo");
         // Then Undo restores eligibility, not an independent second attempt.
-        assert_eq!(
-            store.word_sync_candidates(&query, &|_| None).unwrap(),
-            items
-        );
+        assert_eq!(offered(&store, &query, &|_| None).unwrap(), items);
         // The answer is gone, and its state with it.
         let said = link("entry-000", "meaning");
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
@@ -933,7 +1031,7 @@ fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
     };
     let order =
         |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<Option<f64>>>| -> Vec<String> {
-            let items = store.word_sync_candidates(&query, worth).unwrap();
+            let items = offered(&store, &query, worth).unwrap();
             store
                 .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
                 .unwrap();
@@ -980,13 +1078,9 @@ fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
         items.into_iter().map(|item| item.item_id).collect()
     };
     // Word Sync takes the next words instead, and only for that ability.
-    let meaning = store
-        .word_sync_candidates(&query("meaning", 2), &|_| None)
-        .unwrap();
+    let meaning = offered(&store, &query("meaning", 2), &|_| None).unwrap();
     assert_eq!(ids(meaning), ["entry-001", "entry-003"]);
-    let reading = store
-        .word_sync_candidates(&query("reading", 8), &|_| None)
-        .unwrap();
+    let reading = offered(&store, &query("reading", 8), &|_| None).unwrap();
     assert_eq!(reading.len(), 5);
     // Practising a list goes past them, and ends after the last one that can be asked.
     let selection = all(&mut store, "list");

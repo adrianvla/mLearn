@@ -244,6 +244,7 @@ fn main() {
                 }],
                 item,
                 pick: None,
+                about: None,
             })
         };
         let at = Clock {
