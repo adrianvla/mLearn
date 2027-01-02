@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { keysOf, problems, unlisted } from '../../../tools/texts/catalogue';
 import * as format from '../src/format';
 import { coverage, interfaceLanguage, languages, lengthened } from '../src/languages';
-import { quote, text, worded } from '../src/texts';
+import { quote, text, worded, type Phrase } from '../src/texts';
 
 /** What the compiler says about a few lines that use the catalogue. */
 const complaints = (lines: string) => {
@@ -66,6 +66,12 @@ test('a catalogue without its language, and a language without its catalogue, ar
   assert.deepEqual(unlisted(['en.json'], ['en', 'de']), ['The language de has no de.json.']);
 });
 
+test('a word beside a number follows the number, also where other numbers stand in the text', () => {
+  const said = (phrase: Phrase) => worded('en', phrase).text;
+  assert.deepEqual([1, 2].map(count => said(text('exchange.itemCount', { count }))), ['1 item', '2 items']);
+  assert.deepEqual([1, 2].map(count => said(text('search.pagesWithoutText', { count }))), ['1 page without available recognition', '2 pages without available recognition']);
+  assert.equal(said(text('search.blocksScanned', { done: 0, count: 1 })), '0 of 1 block scanned');
+});
 test('how long ago something was is told in days of the calendar where the learner is', () => {
   const ago = (at: string, now: string, zone: string) => format.ago('en', Date.parse(at), Date.parse(now), zone);
   // 22:00, and 8:00 the next morning.

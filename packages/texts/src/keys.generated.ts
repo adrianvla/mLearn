@@ -205,7 +205,7 @@ export interface Texts {
   readonly 'bulk.reusedAt': { readonly revision: Values['numeral'] };
   readonly 'bulk.running': Record<never, never>;
   readonly 'bulk.savedAt': { readonly revision: Values['numeral'] };
-  readonly 'bulk.status': { readonly phase: Values['text']; readonly done: Values['numeral']; readonly all: Values['numeral']; readonly succeeded: Values['numeral']; readonly duplicates: Values['numeral']; readonly failed: Values['numeral'] };
+  readonly 'bulk.status': { readonly phase: Values['text']; readonly done: Values['numeral']; readonly all: Values['numeral']; readonly succeeded: Values['numeral']; readonly count: Values['numeral']; readonly failed: Values['numeral'] };
   readonly 'bulk.stoppedEarly': Record<never, never>;
   readonly 'bulk.submitting': { readonly action: Values['text'] };
   readonly 'bulk.title': Record<never, never>;
@@ -1122,7 +1122,7 @@ export interface Texts {
   readonly 'ocr.retry': Record<never, never>;
   readonly 'ocr.test': { readonly model: Values['text'] };
   readonly 'ocr.testOne': Record<never, never>;
-  readonly 'ocr.testResult': { readonly regions: Values['numeral']; readonly time: Values['numeral'] };
+  readonly 'ocr.testResult': { readonly count: Values['numeral']; readonly time: Values['numeral'] };
   readonly 'ocr.title': Record<never, never>;
   readonly 'ocr.update': Record<never, never>;
   readonly 'ocr.updateAvailable': Record<never, never>;
@@ -1689,7 +1689,7 @@ export interface Texts {
   readonly 'scene.scene': Record<never, never>;
   readonly 'scene.title': Record<never, never>;
   readonly 'scene.wholeNumbers': Record<never, never>;
-  readonly 'search.blocksScanned': { readonly done: Values['numeral']; readonly all: Values['numeral'] };
+  readonly 'search.blocksScanned': { readonly done: Values['numeral']; readonly count: Values['numeral'] };
   readonly 'search.blocksWithoutText': { readonly count: Values['numeral'] };
   readonly 'search.caseSensitive': Record<never, never>;
   readonly 'search.failed': Record<never, never>;
@@ -1699,7 +1699,7 @@ export interface Texts {
   readonly 'search.noMatchInRecognition': Record<never, never>;
   readonly 'search.noMatchInText': Record<never, never>;
   readonly 'search.notReached': Record<never, never>;
-  readonly 'search.pagesScanned': { readonly done: Values['numeral']; readonly all: Values['numeral'] };
+  readonly 'search.pagesScanned': { readonly done: Values['numeral']; readonly count: Values['numeral'] };
   readonly 'search.pagesWithoutText': { readonly count: Values['numeral'] };
   readonly 'search.recognizedOnly': Record<never, never>;
   readonly 'search.retry': Record<never, never>;
@@ -2087,7 +2087,7 @@ export interface Texts {
   readonly 'watch.offsetHelp': Record<never, never>;
   readonly 'watch.offsetLabel': Record<never, never>;
   readonly 'watch.offsetNotWhole': Record<never, never>;
-  readonly 'watch.offsetSpoken': { readonly milliseconds: Values['numeral'] };
+  readonly 'watch.offsetSpoken': { readonly count: Values['numeral'] };
   readonly 'watch.offsetTooLarge': Record<never, never>;
   readonly 'watch.openSubtitles': Record<never, never>;
   readonly 'watch.options': Record<never, never>;
