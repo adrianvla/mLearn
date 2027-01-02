@@ -580,7 +580,11 @@ export type CheckResult = { parts: Array<CheckedPart>, };
 
 export type PracticeItem = { materialId: MaterialId, source: SourceAnchor | null, };
 
-export type ItemPracticeItem = { packageId: string, packageRevision: string, itemId: string, abilities: Array<string>, source: SourceAnchor | null, };
+export type ItemPracticeItem = { packageId: string, packageRevision: string, itemId: string, abilities: Array<string>, source: SourceAnchor | null,
+/**
+ * The link that stands for its one ability, if another meaning than the first is meant.
+ */
+link?: LinkEnd, };
 
 export type SourceItem = { itemId: string, source: SourceAnchor, };
 

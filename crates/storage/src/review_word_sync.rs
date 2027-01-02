@@ -1,6 +1,6 @@
 //! The words Word Sync may ask, and which of them come first.
 use crate::{
-    collection::compile_collection, events::{listed_state_sql, listed_tested_sql}, material_validation::bounded,
+    collection::compile_collection, events::{Names, listed_state_sql, listed_tested_sql}, material_validation::bounded,
     review_item_practice, ProfileStore, StorageError,
 };
 use mlearn_core::{history::{Dot, LinkEnd}, *};
@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 const COMPARED: u32 = 256;
 
 /// A word nobody was asked about yet.
+#[derive(Clone, Debug)]
 pub struct SyncWord {
     pub item: ItemPracticeItem,
     pub link: LinkEnd,
@@ -19,6 +20,9 @@ pub struct SyncWord {
     pub per_million: Option<f64>,
     /// The learner met it, saved it or has it on a goal.
     pub is_near: bool,
+    /// The meaning that was saved, else what stood there when it was last met. Its package says
+    /// which of these is a meaning.
+    pub seen: Vec<Dot>,
 }
 
 /// Says what an answer about each of these words is worth, or that it is not to be asked now.
@@ -129,22 +133,56 @@ fn nearest(
             link: LinkEnd::parse(&row.get::<_, String>(2)?)?,
             per_million: row.get(1)?,
             is_near: row.get(3)?,
+            seen: Vec::new(),
             item: ItemPracticeItem {
                 package_id: query.package_id.clone(),
                 package_revision: scope.revision.clone(),
                 item_id,
                 abilities: vec![query.ability.clone()],
                 source: None,
-            },
+ link: None,
+},
         });
     }
+    for word in found.iter_mut().filter(|word| word.is_near) {
+        word.seen = seen(db, &word.item)?;
+    }
     Ok(found)
+}
+
+fn seen(db: &Connection, item: &ItemPracticeItem) -> Result<Vec<Dot>, StorageError> {
+    let mut saved = db.prepare_cached(
+        "SELECT content->>'$.sense.dot' FROM materials WHERE package_id=?1 AND item_id=?2
+            AND content->>'$.sense.dot' IS NOT NULL ORDER BY rowid DESC LIMIT 1",
+    )?;
+    let named = [&item.package_id, &item.item_id];
+    let saved: Option<String> = saved.query_row(named, |row| row.get(0)).optional()?;
+    if let Some(saved) = saved {
+        return Ok(vec![Dot::parse(&saved)?]);
+    }
+    let mut met = db.prepare_cached(
+        "SELECT thing.value->>'$.dots' FROM about a JOIN event e ON e.n=a.n
+            JOIN json_each(e.body,'$.occ') thing WHERE a.key='dot:'||?1
+            AND EXISTS(SELECT 1 FROM json_each(thing.value,'$.dots') dot WHERE dot.value=?1)
+         ORDER BY a.n DESC LIMIT 1",
+    )?;
+    let met: Option<String> = met.query_row([&item.item_id], |row| row.get(0)).optional()?;
+    Ok(met.map(|dots| serde_json::from_str(&dots)).transpose()?.unwrap_or_default())
+}
+
+/// Whether nothing is known about this link, as the scope demands it of the one in the list.
+fn is_open(db: &Connection, names: &Names, link: &LinkEnd) -> Result<bool, StorageError> {
+    let mut state = db.prepare_cached(
+        "SELECT NOT EXISTS(SELECT 1 FROM state WHERE link=?1 AND (now<>'untracked' OR tested<>0))",
+    )?;
+    Ok(state.query_row([names.links.same(link).to_string()], |row| row.get(0))?)
 }
 
 /// Each of them may be asked, and once. Their order is not checked: what an answer is worth may
 /// have changed since they were chosen.
 pub(crate) fn validate(
     db: &Connection,
+    names: &Names,
     query: &WordSyncQuery,
     items: &[ItemPracticeItem],
 ) -> Result<(), StorageError> {
@@ -169,7 +207,11 @@ pub(crate) fn validate(
         params_from_iter(&scope.values),
         |row| row.get(0),
     )?;
-    if !is_allowed || found != items.len() {
+    let mut is_allowed = is_allowed && found == items.len();
+    for link in items.iter().filter_map(|item| item.link.as_ref()) {
+        is_allowed = is_allowed && is_open(db, names, link)?;
+    }
+    if !is_allowed {
         return Err(StorageError::Invalid(
             "Unmeasured Word Sync scope changed; prepare it again".into(),
         ));
@@ -179,26 +221,42 @@ pub(crate) fn validate(
 
 pub(crate) fn admit(
     db: &Connection,
+    names: &Names,
     query: &WordSyncQuery,
     items: &[ItemPracticeItem],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
-    validate(db, query, items)?;
+    validate(db, names, query, items)?;
     review_item_practice::admit(db, items, &[], admissions)
 }
 
 impl ProfileStore {
-    /// The words to begin with. What the learner has to do with stays before the rest.
-    pub fn word_sync_candidates(
-        &self,
-        query: &WordSyncQuery,
-        worth: Worth<'_>,
-    ) -> Result<Vec<ItemPracticeItem>, StorageError> {
+    /// The words that may be asked, the nearest first.
+    pub fn word_sync_words(&self, query: &WordSyncQuery) -> Result<Vec<SyncWord>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         let planned = self.planned()?.into_iter();
         let planned = planned.filter(|plan| plan.package_id == query.package_id);
         let words = nearest(&tx, query, &planned.flat_map(|plan| plan.items).collect())?;
         tx.commit()?;
+        Ok(words)
+    }
+
+    /// The words to begin with, each with the meaning it is asked for. What the learner has to do
+    /// with stays before the rest.
+    pub fn word_sync_candidates(
+        &self,
+        query: &WordSyncQuery,
+        words: Vec<SyncWord>,
+        worth: Worth<'_>,
+    ) -> Result<Vec<ItemPracticeItem>, StorageError> {
+        let mut open = Vec::with_capacity(words.len());
+        for word in words {
+            let other = word.item.link.as_ref();
+            if other.map_or(Ok(true), |link| is_open(&self.connection, &self.names, link))? {
+                open.push(word);
+            }
+        }
+        let words = open;
         let worth = worth(&words).unwrap_or_else(|| vec![Some(0.0); words.len()]);
         let words = words.into_iter().zip(worth);
         let words = words.filter_map(|(word, worth)| Some((worth?, word)));
@@ -217,7 +275,7 @@ impl ProfileStore {
         items: &[ItemPracticeItem],
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
-        validate(&tx, query, items)?;
+        validate(&tx, &self.names, query, items)?;
         tx.commit()?;
         Ok(())
     }

@@ -16,7 +16,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
         "CREATE TABLE IF NOT EXISTS answered(
             id TEXT PRIMARY KEY NOT NULL, t INTEGER NOT NULL, at INTEGER NOT NULL,
             environment TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
-            checked INTEGER NOT NULL) WITHOUT ROWID;
+            checked INTEGER NOT NULL, package TEXT, about TEXT) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS answered_card ON answered(item,question,at);
          CREATE INDEX IF NOT EXISTS answered_at ON answered(at,id);
          CREATE TABLE IF NOT EXISTS result(
@@ -176,7 +176,7 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
     }
     let card = answer.item.as_ref();
     let environment = serde_json::to_value(&answer.environment)?;
-    db.prepare_cached("INSERT INTO answered VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
+    db.prepare_cached("INSERT INTO answered VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)")?
         .execute(params![
             id.as_str(),
             t.div_euclid(1000),
@@ -187,6 +187,8 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
             card.map(|card| &card.question),
             quality(&settled),
             settled.parts.iter().any(|part| part.judge == Judge::Check),
+            answer.about.as_ref().and(answer.rel.keys().next()),
+            answer.about.as_ref().map(ToString::to_string),
         ])?;
     let mut statement =
         db.prepare_cached("INSERT INTO result(id,link,got,right) VALUES(?1,?2,?3,?4)")?;
@@ -204,11 +206,13 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
 
 /// After an answer was saved, changed or erased.
 pub(super) fn refresh(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageError> {
-    for table in ["result", "answered", "copied"] {
-        db.prepare_cached(&format!("DELETE FROM {table} WHERE id=?1"))?
-            .execute([id.as_str()])?;
-    }
-    write(db, names, id)
+    crate::candidates::answer_changed(db, id.as_str(), || {
+        for table in ["result", "answered", "copied"] {
+            db.prepare_cached(&format!("DELETE FROM {table} WHERE id=?1"))?
+                .execute([id.as_str()])?;
+        }
+        write(db, names, id)
+    })
 }
 
 pub(super) fn rebuild(

@@ -97,6 +97,7 @@ impl Person {
             away: paused.then(|| vec![(200, ms.max(200))]),
             parts,
             item: None,
+            about: None,
             pick: None,
         };
         // Together takes less than one after the other.

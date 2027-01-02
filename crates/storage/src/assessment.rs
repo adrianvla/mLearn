@@ -187,7 +187,8 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
                     item_id: item_id?,
                     abilities: vec![section.ability.clone()],
                     source: None,
-                })
+ link: None,
+})
             })
             .collect::<Result<Vec<_>, StorageError>>()?;
         let choices = match choice {

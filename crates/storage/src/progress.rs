@@ -37,7 +37,8 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
                 values = compiled.values;
                 // The list names one meaning of a word. A saved word can be asked about another one.
                 parts.push(format!(
-                    "(EXISTS(SELECT 1 FROM listed_abilities cap WHERE {names}
+                    "(EXISTS(SELECT 1 {membership} AND {package}=ans.package AND {id}=ans.about)
+                     OR EXISTS(SELECT 1 FROM listed_abilities cap WHERE {names}
                        AND EXISTS(SELECT 1 {membership} AND {package}=cap.package_id AND {id}=cap.item_id))
                      OR EXISTS(SELECT 1 FROM materials card WHERE card.id=ans.item
                        AND EXISTS(SELECT 1 {membership} AND {package}=card.package_id AND {id}=card.item_id)))",
@@ -96,6 +97,9 @@ fn environment(row: &Row<'_>, at: usize) -> rusqlite::Result<Option<Environment>
 
 /// The word of an answer: as the list of its language has it, or as the learner saved it.
 fn word(db: &Connection, entry: &HistoryEntry) -> Result<Option<AnsweredWord>, StorageError> {
+    // The answer says which word it was about. A copied one does not.
+    let about = "SELECT t.package_id,t.document FROM answered ans JOIN listed_items t
+        ON t.package_id=ans.package AND t.item_id=ans.about WHERE ans.id=?1";
     let listed = format!(
         "SELECT t.package_id,t.document FROM result res
          JOIN listed_abilities cap ON {}
@@ -105,7 +109,14 @@ fn word(db: &Connection, entry: &HistoryEntry) -> Result<Option<AnsweredWord>, S
     );
     let mut listed = db.prepare_cached(&listed)?;
     let pair = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?));
-    if let Some((package_id, document)) = listed.query_row([&entry.id], pair).optional()? {
+    let mut word = db
+        .prepare_cached(about)?
+        .query_row([&entry.id], pair)
+        .optional()?;
+    if word.is_none() {
+        word = listed.query_row([&entry.id], pair).optional()?;
+    }
+    if let Some((package_id, document)) = word {
         let summary = serde_json::from_str::<ListedItem>(&document)?.summary;
         return Ok(Some(AnsweredWord::Listed {
             package_id,

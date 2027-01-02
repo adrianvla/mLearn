@@ -57,6 +57,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             item_id: "stable".into(),
             abilities: vec!["meaning".into(), "reading".into()],
             source: None,
+            link: None,
         }],
     };
     let mut omitted = value.clone();

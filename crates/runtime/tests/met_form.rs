@@ -454,8 +454,8 @@ fn history(package: &str, text: &str, word: &str, dots: &[&str], hinted: bool) -
     }
 }
 
-/// The dots are the ones revision 82da6a5c stored, before a package gave hints. Nothing leaves the
-/// history again, so a hint must never get into it.
+/// The word, its form, its sound and the meaning it was read with. Nothing leaves the history again,
+/// so a hint must never get into it.
 #[test]
 fn the_history_holds_what_was_met_and_no_hint() {
     for (package, text, word, dots, link, ends) in [
@@ -492,7 +492,12 @@ fn the_history_holds_what_was_met_and_no_hint() {
             let [thing] = meeting["occ"].as_array().unwrap().as_slice() else {
                 panic!("one word: {meeting}")
             };
-            assert_eq!(thing["dots"], json!(dots), "{word}");
+            let meaning = ends["sense"].as_str().unwrap();
+            assert_eq!(
+                thing["dots"],
+                json!([&dots[..], &[meaning]].concat()),
+                "{word}"
+            );
             assert!(thing["cand"].is_null(), "{thing}");
         }
         let taps: Vec<_> = events().filter(|event| event["said"].is_object()).collect();

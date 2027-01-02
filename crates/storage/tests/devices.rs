@@ -1851,7 +1851,8 @@ fn copied(n: u32, by: &str, entry: &str, got: Got) -> Vec<Answer> {
         }],
         item: None,
         pick: None,
-    };
+about: None,
+};
     (1..=3).map(answer).collect()
 }
 

@@ -159,10 +159,15 @@ fn invent(root: &Path, answers: usize, cards: usize) {
     for at in 0..answers {
         // Some words come back much more often than others.
         let word = dice.roll(cards).min(dice.roll(cards));
-        let answer = json!({"k": "answer/1", "environment": "review", "rel": {ENGLISH: "1"}, "task": "old",
+        // Every seventh is about a meaning that the list does not name.
+        let link = match at % 7 {
+            0 => words[word][2].replacen('>', "/other>", 1),
+            _ => words[word][2].clone(),
+        };
+        let answer = json!({"k": "answer/1", "environment": "review", "rel": {ENGLISH: "1"}, "task": "old", "about": words[word][0],
             "origin": {"key": format!("old-{at}"), "t": first + at as i64 * step}, "cue": [], "scaffolds": [],
             "ms": {"answered": 2_000 + dice.roll(9_000)},
-            "parts": [{"need": words[word][2], "judge": "self",
+            "parts": [{"need": link, "judge": "self",
                 "got": if dice.roll(6) == 0 { "wrong" } else { "right" }}]});
         let Event::Answer(answer) = Event::parse(&answer.to_string()).unwrap() else {
             unreachable!()

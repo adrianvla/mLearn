@@ -136,7 +136,13 @@ pub(super) fn key(candidate: &Candidate) -> String {
         Candidate::Item {
             package_id,
             item_id,
+            link: None,
         } => format!("item {package_id} {item_id}"),
+        Candidate::Item {
+            package_id,
+            item_id,
+            link: Some(link),
+        } => format!("item {package_id} {item_id} {link}"),
     }
 }
 
@@ -144,6 +150,17 @@ pub(super) fn package_of(candidate: &Candidate) -> &str {
     match candidate {
         Candidate::Material { package_id, .. } | Candidate::Item { package_id, .. } => package_id,
     }
+}
+
+/// What makes two candidates the same one to ask: the package, the item, and the link if the list
+/// names another one.
+pub(super) fn named(candidate: &Candidate) -> Option<(String, String, Option<LinkEnd>)> {
+    let link = match candidate {
+        Candidate::Material { .. } => None,
+        Candidate::Item { link, .. } => link.clone(),
+    };
+    let item = item_of(candidate)?.to_owned();
+    Some((package_of(candidate).to_owned(), item, link))
 }
 
 pub(super) fn item_of(candidate: &Candidate) -> Option<&str> {
@@ -204,7 +221,19 @@ pub(super) fn asked(
             let material = store.material(material_id).map_err(declined)?;
             work(package).material_questions(&material)
         }
-        Candidate::Item { item_id, .. } => work(package).item_questions(item_id, None, None),
+        Candidate::Item {
+            item_id,
+            link: None,
+            ..
+        } => work(package).item_questions(item_id, None, None),
+        Candidate::Item {
+            item_id,
+            link: Some(link),
+            ..
+        } => {
+            let work = work(package);
+            work.link_questions(&*work.item(item_id)?, vec![link.clone()], None)
+        }
     }
 }
 
