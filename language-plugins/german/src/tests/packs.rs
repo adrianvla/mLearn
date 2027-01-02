@@ -155,11 +155,15 @@ fn a_swap_keeps_the_names_of_what_is_known() {
             .collect::<Vec<_>>()
     };
     let english = [Some("en"), None, None];
+    // Without a name of its own, a meaning is called by its anchor, and still by its pack.
     assert_eq!(
         written(FRENCH, TISCH),
-        ["de:written/Tisch/noun/der/~k7q2mx"]
+        ["de:written/Tisch/noun/der/org.example.de-fr~k7q2mx"]
     );
-    assert_eq!(written(english, TISCH), written(FRENCH, TISCH));
+    assert_eq!(
+        written(english, TISCH),
+        ["de:written/Tisch/noun/der/org.mlearn.de-en~k7q2mx"]
+    );
     let see = "de:word/See/noun/der";
     assert_eq!(
         written(FRENCH, see),
@@ -186,8 +190,12 @@ fn every_name_of_the_old_build_leads_to_its_link() {
     assert_eq!(asked.item.as_str(), old);
     assert_eq!(asked.links, today.links);
     let court = of_kind(&today, "written")[0];
-    let old_link = "de:written/Gericht%2Fnoun%2Fdas%2F=court/a2f89e6fe92d";
-    assert!(names_of(&court.same_as).contains(&old_link));
+    let old_link = "de:written/Gericht/noun/das/=court/org.mlearn.de-en~";
+    assert!(
+        names_of(&court.same_as)
+            .iter()
+            .any(|name| name.starts_with(old_link))
+    );
     let gender = of_kind(&today, "gender")[0];
     assert_eq!(
         gender.link.as_str(),
@@ -248,17 +256,60 @@ fn two_words_that_look_like_one_french_word_have_two_links() {
 }
 
 #[test]
-fn a_name_from_before_the_packs_counts_only_in_the_pack_that_followed() {
+fn an_anchored_meaning_is_named_by_its_pack_and_the_same_as_its_place() {
+    let place = "de:written/Tisch/noun/der/~k7q2mx";
+    let mut fixture = Fixture::with(FRENCH);
+    let mut written = |change_to: &dyn Fn(&mut Value)| {
+        change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+            change_to(&mut item["meanings"][0]);
+        });
+        let tisch = item(&fixture, TISCH);
+        let link = of_kind(&tisch, "written")[0];
+        (link.link.to_string(), link.same_as.clone())
+    };
+    let name = "de:written/Tisch/noun/der/org.example.de-fr~table";
+    let (link, same) = written(&|one| one["name"] = json!("table"));
+    assert_eq!((&*link, names_of(&same)), (name, vec![place]));
+    // A wrong match is taken back: the meaning keeps its name, and nothing says any more that it is the same.
+    let (link, same) = written(&|one| drop(one.as_object_mut().unwrap().remove("anchor")));
+    assert_eq!((&*link, same.len()), (name, 0));
+}
+
+#[test]
+fn an_example_keeps_its_parts_and_one_that_does_not_show_its_word_is_left_out() {
     let mut fixture = Fixture::with(FRENCH);
     change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
-        item["meanings"][0]["was"] = json!(["=0d4fc4a78d37", "planche"]);
-        item["meanings"][0]["splitFrom"] = json!(["=9eb473b0b2d8"]);
+        item["meanings"][0]["examples"] = json!([
+            {"text": "Das Schloß steht.", "word": [[4, 11]], "means": "Le château est debout.", "by": "Zoé"},
+            {"text": "Das Schloß steht.", "word": [[4, 10]]},
+            {"text": "Das Schloß steht.", "word": [[4, 99]]},
+            {"text": "Das Schloß steht.", "word": []},
+        ]);
     });
     let tisch = item(&fixture, TISCH);
-    let written = of_kind(&tisch, "written")[0];
-    let own = "de:written/Tisch/noun/der/org.example.de-fr~planche";
-    assert_eq!(names_of(&written.same_as), [own]);
-    assert!(written.split_from.is_empty());
+    let [example] = &tisch.senses[0].examples[..] else {
+        panic!("one can be shown")
+    };
+    assert_eq!(&example.text[4..11], "Schloß");
+    assert_eq!(example.word, [(4, 11)]);
+    assert_eq!(example.means.as_deref(), Some("Le château est debout."));
+    assert_eq!(example.by.as_deref(), Some("Zoé"));
+}
+
+#[test]
+fn a_pack_of_an_older_format_or_with_one_place_twice_is_not_used_in_part() {
+    let mut fixture = Fixture::with(FRENCH);
+    change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+        item["meanings"] = json!([
+            {"name": "a", "anchor": "k7q2mx", "texts": [{"text": "a"}], "source": "w"},
+            {"name": "b", "anchor": "k7q2mx", "texts": [{"text": "b"}], "source": "w"},
+        ]);
+    });
+    assert!(item(&fixture, TISCH).senses.is_empty());
+    change(fixture.first(), "metadata", |found| {
+        found["schemaVersion"] = json!(1)
+    });
+    assert!(item(&fixture, "de:word/See/noun/der").senses.is_empty());
 }
 
 #[test]
@@ -315,7 +366,8 @@ fn renamed_and_divided_meanings_name_what_they_were() {
     let tisch = item(&fixture, TISCH);
     let written = of_kind(&tisch, "written");
     let own = |name: &str| format!("de:written/Tisch/noun/der/org.example.de-fr~{name}");
-    assert_eq!(names_of(&written[0].same_as), [own("table")]);
+    let place = "de:written/Tisch/noun/der/~k7q2mx".to_owned();
+    assert_eq!(names_of(&written[0].same_as), [place, own("table")]);
     assert_eq!(names_of(&written[1].split_from), [own("both")]);
     assert!(
         written[2].same_as.is_empty(),
@@ -380,7 +432,7 @@ fn a_pack_that_cannot_be_used_is_said_and_the_rest_works() {
     );
     assert_eq!(said(&|values| drop(values.remove("metadata"))), [broken]);
     assert_eq!(
-        said(&metadata("schemaVersion", json!(2))),
+        said(&metadata("schemaVersion", json!(3))),
         ["A chosen dictionary needs a newer version of mLearn"]
     );
     let key = "item/de:word/Tisch/noun/der";

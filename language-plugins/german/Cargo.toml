@@ -13,10 +13,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 mlearn-core = { path = "../../crates/core" }
-mlearn-language-sdk = { path = "../../crates/language-sdk" }
+mlearn-language-sdk = { path = "../../crates/language-sdk", features = ["packs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-miniz_oxide = "=0.8.9"
 
 [profile.release]
 lto = "thin"

@@ -1,5 +1,6 @@
 //! Everything a learner reads that is not German: each text has a name, its English here and, in a
 //! dictionary pack, the same in the language of the meanings. `README.md` lists the names.
+use mlearn_language_sdk::packs::{self, PackFiles, Reader};
 use std::collections::BTreeMap;
 
 /// In the order of the names, because a text is looked up by halving.
@@ -222,6 +223,25 @@ pub const ENGLISH: [(&str, &str); 195] = [
 /// The texts of the chosen pack. A text it does not have is English.
 #[derive(Debug, Default)]
 pub struct Texts(BTreeMap<String, String>);
+
+/// The packs that were there at the start, and the texts in the language of the first of them.
+#[derive(Debug)]
+pub struct Packs {
+    pub given: packs::Packs,
+    pub texts: Texts,
+}
+
+impl Packs {
+    pub fn open(files: &dyn PackFiles) -> Self {
+        let reader = Reader {
+            package: "org.mlearn.german",
+            language: "de",
+        };
+        let mut given = packs::Packs::open(files, reader);
+        let texts = Texts::new(std::mem::take(&mut given.texts));
+        Self { given, texts }
+    }
+}
 
 impl Texts {
     pub fn new(texts: BTreeMap<String, String>) -> Self {

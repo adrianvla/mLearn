@@ -4,11 +4,9 @@
 use crate::{
     lexicon::{Lexicon, Older, work},
     links::NAME,
-    packs::{Named, Pack, PackMeaning},
 };
 use mlearn_core::{history::Link, package::ItemLink};
-use mlearn_language_sdk::links as shared;
-use std::collections::{BTreeMap, BTreeSet};
+use mlearn_language_sdk::{links as shared, packs::MeaningName};
 
 /// An item as the names of its links hold it.
 pub struct Owner {
@@ -48,83 +46,6 @@ pub struct Owners {
     pub now: Owner,
     /// With whether the older item was divided.
     pub older: Vec<(Owner, bool)>,
-}
-
-/// The last part of the name of a link about a meaning: `~k7q2mx`, `org.example.de-fr~serrure`, or
-/// the hash of its text from before there were packs. None has a sign that must be escaped.
-type Key = String;
-
-fn is_hash(key: &str) -> bool {
-    !key.contains('~')
-}
-
-fn older_key(pack: &Pack, name: &str) -> Key {
-    name.strip_prefix('=')
-        .map_or_else(|| [&pack.id, "~", name].concat(), Into::into)
-}
-
-/// The name a meaning has now, and the ones it had.
-pub struct MeaningName {
-    now: Key,
-    same: Vec<Key>,
-    split: Vec<Key>,
-    /// The word itself says that this meaning is its own, so it stays the same when the word is divided.
-    sure: bool,
-}
-
-impl MeaningName {
-    fn of(pack: &Pack, meaning: &PackMeaning, anchors: &[String]) -> Option<Self> {
-        let keys = |names: &[String]| {
-            let names = names.iter().filter(|name| pack.knows(name));
-            let keys = names.map(|name| older_key(pack, name));
-            keys.collect::<BTreeSet<Key>>().into_iter().collect()
-        };
-        let named = meaning.named()?;
-        Some(Self {
-            now: match named {
-                Named::Anchor(anchor) => ["~", anchor].concat(),
-                Named::Own(name) => [&pack.id, "~", name].concat(),
-            },
-            same: keys(&meaning.was),
-            split: keys(&meaning.split_from),
-            sure: matches!(named, Named::Anchor(a) if anchors.iter().any(|b| a == b)),
-        })
-    }
-
-    pub fn parts<'a>(&'a self, kind: &'a str, owners: &'a Owners) -> Vec<&'a str> {
-        with(kind, &owners.now.parts, Some(&self.now))
-    }
-}
-
-/// The names of all meanings of an item. What the app would remember for ever must hold for one meaning
-/// only: a name that one of them has now is no older name of another, and one that two claim belongs to
-/// neither. This is settled here, on the short keys, because comparing whole names costs a lot of fuel.
-pub fn of_meanings<'a>(
-    meanings: impl Iterator<Item = (&'a Pack, &'a PackMeaning)>,
-    anchors: &[String],
-) -> Vec<Option<MeaningName>> {
-    let mut names: Vec<Option<MeaningName>> = meanings
-        .map(|(pack, meaning)| MeaningName::of(pack, meaning, anchors))
-        .collect();
-    let every = || names.iter().flatten();
-    if every().all(|name| name.same.is_empty() && name.split.is_empty()) {
-        return names;
-    }
-    let now: BTreeSet<Key> = every().map(|name| name.now.clone()).collect();
-    let mut claims: BTreeMap<Key, usize> = BTreeMap::new();
-    for key in every().flat_map(|name| &name.same) {
-        *claims.entry(key.clone()).or_default() += 1;
-    }
-    for name in names.iter_mut().flatten() {
-        let same = std::mem::take(&mut name.same);
-        let (sure, shared): (Vec<Key>, Vec<Key>) =
-            same.into_iter().partition(|key| claims[key] == 1);
-        name.same = sure;
-        name.split.extend(shared);
-        name.same.retain(|key| !now.contains(key));
-        name.split.retain(|key| !now.contains(key));
-    }
-    names
 }
 
 fn parse(name: &str) -> Result<Link, String> {
@@ -182,7 +103,12 @@ impl Owners {
         Ok(())
     }
 
-    /// Gives a link about a meaning its older names: each name of the word with each of the meaning.
+    /// The parts of the name of a link about a meaning.
+    pub fn of_meaning<'a>(&'a self, kind: &'a str, name: &'a MeaningName) -> Vec<&'a str> {
+        with(kind, &self.now.parts, Some(&name.now))
+    }
+
+    /// Gives a link about a meaning what it is the same as and its older names: each name of the word with each of the meaning.
     pub fn meant(
         &self,
         link: &mut ItemLink,
@@ -190,20 +116,20 @@ impl Owners {
         name: &MeaningName,
         lexicon: &Lexicon<'_>,
     ) -> Result<(), String> {
-        if self.older.is_empty() && name.same.is_empty() && name.split.is_empty() {
+        if self.older.is_empty() && name.is_only_now() {
             return Ok(());
         }
         for (at, (owner, divided)) in self.all().enumerate() {
             lexicon.work(work::START)?;
             // The empty last part leaves the sign that a key is put behind.
-            let start = |parts: &[String]| shared::name(NAME, &with(kind, parts, Some("")));
-            let (named, hashed) = (start(&owner.parts), start(&owner.whole));
-            let mut give = |key: &Key, same: bool| {
-                let start = if is_hash(key) { &hashed } else { &named };
-                add(link, &[start, key.as_str()].concat(), same, lexicon)
-            };
+            let start = shared::name(NAME, &with(kind, &owner.parts, Some("")));
+            let mut give =
+                |key: &str, same: bool| add(link, &[&start, key].concat(), same, lexicon);
             if at > 0 {
-                give(&name.now, !divided || name.sure)?;
+                give(&name.now, !divided)?;
+            }
+            if let Some(anchor) = &name.anchor {
+                give(anchor, !divided || name.is_sure)?;
             }
             for key in &name.same {
                 give(key, !divided)?;

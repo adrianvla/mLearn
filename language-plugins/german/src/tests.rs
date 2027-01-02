@@ -1,10 +1,11 @@
-use crate::{File, Packs, Source, answer, lexicon::MAX_LOOKUPS};
+use crate::{Packs, Source, answer, lexicon::MAX_LOOKUPS};
 use mlearn_core::package::{
     AskPage, AskRequest, CheckRequest, CheckResult, Description, Found, LinksPage, ReadPage,
     ReadRequest,
 };
 use mlearn_language_sdk::{
     ResourceKeyPage,
+    packs::{PackFiles, Slot},
     serde_json::{self, Value, json},
 };
 use std::{cell::Cell, collections::BTreeMap};
@@ -19,7 +20,7 @@ type Values = BTreeMap<String, Vec<u8>>;
 /// the real files.
 struct Fixture {
     values: Values,
-    /// In the order of `File::PACKS`.
+    /// In the order of `Slot::ALL`.
     packs: [Option<Values>; 3],
     reads: Cell<usize>,
 }
@@ -54,12 +55,22 @@ impl Fixture {
     }
 }
 
-impl Source for Fixture {
-    fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String> {
+impl PackFiles for Fixture {
+    fn pack_value(&self, slot: Slot, key: &str) -> Result<Option<Vec<u8>>, String> {
         self.reads.set(self.reads.get() + 1);
-        let at = File::PACKS.iter().position(|pack| *pack == file);
-        let values = at.map_or(Some(&self.values), |at| self.packs[at].as_ref());
-        Ok(values.ok_or("no such file")?.get(key).cloned())
+        let at = Slot::ALL.iter().position(|one| *one == slot).unwrap();
+        Ok(self.packs[at]
+            .as_ref()
+            .ok_or("no such file")?
+            .get(key)
+            .cloned())
+    }
+}
+
+impl Source for Fixture {
+    fn word_value(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        self.reads.set(self.reads.get() + 1);
+        Ok(self.values.get(key).cloned())
     }
     fn keys(
         &self,

@@ -6,12 +6,11 @@ use crate::{
     analyses::Class,
     catalog::{self, PACKAGE},
     lexicon::{Entry, Lexicon, Meant, Pattern, Piece, fold, work},
-    names::{self, MeaningName, Owner, Owners},
-    packs::{File, Pack, PackItem, PackMeaning, PackText, Packs, State},
-    texts::Texts,
+    names::{self, Owner, Owners},
+    texts::{Packs, Texts},
 };
 use mlearn_core::{
-    Meaning,
+    Example, Meaning,
     history::{Dot, Link, LinkEnd, Shown},
     package::{
         Ability, Bridge, BridgeKind, Channel, Description, EndKind, Fact, Heard, Item, ItemLink,
@@ -22,6 +21,10 @@ use mlearn_language_sdk::{
     CallError, MAX_MESSAGE_BYTES, NoAnswer, Output,
     links::{self as shared, end, shown, written},
     output,
+    packs::{
+        self, FalseFriend, MeaningName, Pack, PackExample, PackItem, PackMeaning, PackText, Slot,
+        State,
+    },
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -259,7 +262,7 @@ pub fn describe(packs: &Packs) -> Result<Description, String> {
         heard: Some(heard),
     };
     let mut attribution = texts.say("source.all");
-    for pack in packs.all_ready() {
+    for pack in packs.given.all_ready() {
         attribution.push_str(&format!(". {}: {}", pack.name, pack.attribution));
     }
     let situations = SITUATIONS.iter().map(|(id, ways)| Situation {
@@ -446,6 +449,15 @@ fn pattern_text(code: &str, texts: &Texts) -> String {
     }
 }
 
+fn example(example: &PackExample) -> Example {
+    Example {
+        text: example.text.clone(),
+        word: example.word.clone(),
+        means: example.means.clone(),
+        by: example.by.clone(),
+    }
+}
+
 /// *la table*, *l'école (f)*.
 fn with_article(text: &PackText) -> String {
     let mut out = String::new();
@@ -472,14 +484,14 @@ fn fact(label: &str, values: Vec<String>, attribution: String, texts: &Texts) ->
 
 /// Which packs have an item, in the order they are shown, and what has to be said about the packs.
 struct Told<'a> {
-    by: Vec<(File, &'a Pack, PackItem)>,
+    by: Vec<(Slot, &'a Pack, PackItem)>,
     said: Vec<String>,
 }
 
 impl Told<'_> {
     /// The words of the meaning language that look like this one. Only the shown pack is asked: false
     /// friends belong to a pair of languages.
-    fn friends(&self) -> impl Iterator<Item = (&Pack, &crate::packs::FalseFriend)> {
+    fn friends(&self) -> impl Iterator<Item = (&Pack, &FalseFriend)> {
         let packs = self.by.iter();
         packs.flat_map(|(_, pack, item)| item.false_friends.iter().map(move |one| (*pack, one)))
     }
@@ -499,8 +511,8 @@ fn told<'a>(items: &[&str], lexicon: &Lexicon<'a>) -> Result<Told<'a>, String> {
             told.said.push(text);
         }
     };
-    for file in File::PACKS {
-        let pack = match packs.state(file) {
+    for file in Slot::ALL {
+        let pack = match packs.given.state(file) {
             State::Missing => continue,
             State::Damaged => {
                 say(texts.say("value.pack-damaged"));
@@ -519,7 +531,7 @@ fn told<'a>(items: &[&str], lexicon: &Lexicon<'a>) -> Result<Told<'a>, String> {
         if pack.without_texts {
             say(texts.say("value.entry-damaged"));
         }
-        if file == File::Second && !told.by.is_empty() {
+        if file == Slot::Second && !told.by.is_empty() {
             continue;
         }
         for item in items {
@@ -561,21 +573,21 @@ struct Built {
 impl Meanings<'_> {
     fn build(&self, told: &Told<'_>, lexicon: &Lexicon<'_>, out: &mut Built) -> Result<(), String> {
         let texts = &lexicon.packs.texts;
-        let school = told.by.iter().any(|(file, ..)| *file == File::School);
+        let school = told.by.iter().any(|(file, ..)| *file == Slot::School);
         let most = MAX_GROUPS - usize::from(school);
         let mut groups: Vec<String> = Vec::new();
         let every = told.by.iter().flat_map(|(_, pack, item)| {
             let meanings = item.meanings.iter();
             meanings.map(move |meaning| (*pack, meaning))
         });
-        let mut names = names::of_meanings(every, self.anchors).into_iter();
+        let mut names = packs::of_meanings(every, self.anchors).into_iter();
         for (file, pack, item) in &told.by {
             for meaning in &item.meanings {
                 if self.brief && !out.senses.is_empty() {
                     return Ok(());
                 }
                 lexicon.work(work::MEANING)?;
-                let group = if *file == File::School {
+                let group = if *file == Slot::School {
                     pack.name.clone()
                 } else {
                     let mut group = group_of(meaning, texts);
@@ -602,7 +614,7 @@ impl Meanings<'_> {
         name: &MeaningName,
         meaning: &PackMeaning,
         group: String,
-        (file, pack): (File, &Pack),
+        (file, pack): (Slot, &Pack),
         lexicon: &Lexicon<'_>,
         out: &mut Built,
     ) -> Result<(), String> {
@@ -610,7 +622,7 @@ impl Meanings<'_> {
         let own = !meaning.regions.is_empty();
         let regions = regions(if own { &meaning.regions } else { self.region }, texts);
         let place = (!regions.is_empty()).then(|| regions.join(", "));
-        let sense = dot(&name.parts("sense", self.owners))?;
+        let sense = dot(&self.owners.of_meaning("sense", name))?;
         let said: Vec<String> = meaning.texts.iter().map(with_article).collect();
         let first: Vec<&str> = said.iter().take(3).map(String::as_str).collect();
         let text = first.join("; ");
@@ -624,7 +636,7 @@ impl Meanings<'_> {
         for (kind, from) in [("written", Some(form)), ("heard", sound)] {
             let Some(from) = from else { continue };
             let mut link = link(
-                &name.parts(kind, self.owners),
+                &self.owners.of_meaning(kind, name),
                 kind,
                 [from, ("sense", sense.clone(), shown(TEXT, &text))],
                 Some(group.clone()),
@@ -642,14 +654,14 @@ impl Meanings<'_> {
             heading: group,
             labels: meaning.labels.iter().map(label).collect(),
             texts: said,
-            examples: Vec::new(),
+            examples: meaning.examples.iter().map(example).collect(),
             notes: regions
                 .into_iter()
                 .chain(asks)
                 .chain(meaning.notes.iter().cloned())
                 .collect(),
             language: pack.meaning_language.clone(),
-            from: (file == File::Second).then(|| pack.id.clone()),
+            from: (file == Slot::Second).then(|| pack.id.clone()),
         });
         Ok(())
     }
@@ -676,9 +688,9 @@ fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs
         }
         return;
     }
-    let none = [File::First, File::Second]
+    let none = [Slot::First, Slot::Second]
         .into_iter()
-        .all(|file| matches!(packs.state(file), State::Missing));
+        .all(|file| matches!(packs.given.state(file), State::Missing));
     let values = if !told.said.is_empty() {
         told.said
     } else if none {
@@ -929,7 +941,12 @@ fn lend<'a>(
     }
 }
 
-fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
+fn word_item(
+    item: &Dot,
+    met: Met<'_>,
+    brief: bool,
+    lexicon: &Lexicon<'_>,
+) -> Result<Item, CallError> {
     let texts = &lexicon.packs.texts;
     let id = word_of_today(item, lexicon)?.ok_or(NoAnswer::NoEntry)?;
     let entry = lexicon.entry(&id)?.ok_or(NoAnswer::NoEntry)?;
@@ -1355,7 +1372,9 @@ const ADDED: &str = "pack:";
 /// A word that only a pack has, such as one a school added.
 fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, CallError> {
     let name = item.as_str().strip_prefix(ADDED);
-    let (id, word) = name.and_then(|name| name.split_once('/')).ok_or(NoAnswer::NoEntry)?;
+    let (id, word) = name
+        .and_then(|name| name.split_once('/'))
+        .ok_or(NoAnswer::NoEntry)?;
     let mut told = told(&[item.as_str()], lexicon)?;
     told.by
         .retain(|(_, pack, item)| pack.id == id && item.word.is_some());
@@ -1363,7 +1382,10 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, C
     let Some((file, pack, record, own)) =
         own.and_then(|(file, pack, item)| Some((*file, *pack, item, item.word.as_ref()?)))
     else {
-        return Err(told.said.pop().map_or(NoAnswer::NoEntry.into(), CallError::from));
+        return Err(told
+            .said
+            .pop()
+            .map_or(NoAnswer::NoEntry.into(), CallError::from));
     };
     let facts = own.facts.iter().take(8).map(|one| Fact {
         label: one.label.clone(),
@@ -1499,7 +1521,12 @@ pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, 
         return name_item(item, &parts, lexicon);
     }
     if let Some(parts) = parts("rule") {
-        return Ok(rule_item(item, &parts.join("/"), met, &lexicon.packs.texts)?);
+        return Ok(rule_item(
+            item,
+            &parts.join("/"),
+            met,
+            &lexicon.packs.texts,
+        )?);
     }
     if let Some(parts) = parts("expression") {
         return expression_item(item, &parts.join("/"), met, lexicon);
