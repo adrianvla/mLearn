@@ -6,11 +6,14 @@ rust-version.workspace = true
 license-file = "../../LICENSE"
 
 [features]
-typescript = ["dep:ts-rs"]
+typescript = ["dep:proc-macro2", "dep:syn", "dep:ts-rs"]
 
 [dependencies]
+# Only for the line a check names.
+proc-macro2 = { version = "1", optional = true, features = ["span-locations"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+syn = { version = "2", optional = true, features = ["full", "visit"] }
 thiserror.workspace = true
 ts-rs = { version = "11", optional = true, features = ["serde-json-impl"] }

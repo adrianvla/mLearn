@@ -20,7 +20,7 @@ const unique = (items: unknown[], key: string) =>
   new Set(items.map(item => object(item) ? item[key] : item)).size === items.length;
 
 export function isCharacter(v: unknown): v is Character {
-  return object(v) && id(v.id) && uint(v.revision) && text(v.name, 256) && v.name.trim().length > 0
+  return object(v) && id(v.id) && uint(v.revision) && text(v.name, 256)
     && text(v.description) && typeof v.archived === 'boolean' && text(v.voice, 256)
     && nullable(v.picture, id);
 }

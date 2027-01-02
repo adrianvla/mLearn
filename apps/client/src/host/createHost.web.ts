@@ -45,7 +45,7 @@ export function createHost(): Host {
     reload: async () => window.location.reload(),
     externalCapture: {
       screen: window.__MLEARN_SCREEN_CAPTURE__ === true,
-      capture: (kind, packageId) => invoke<unknown>('capture_external', { request: { kind, packageId } })
+      capture: (kind, packageId, name) => invoke<unknown>('capture_external', { request: { kind, packageId, name } })
         .then(parseExternalCapture, parseExternalCapture),
       subscribeLookup: open => listen('external-definition-requested', () => open()),
     },

@@ -54,7 +54,6 @@ struct AppleOcrProviderInfo: Encodable, Sendable {
   let availability: String
   let languages: [String]
   let scripts: [String]
-  let languageProvenance: String
 }
 struct AppleOcrCandidate: Encodable, Sendable { let text: String; let confidence: Double }
 struct AppleOcrRegion: Encodable, Sendable {
@@ -158,8 +157,7 @@ enum AppleOcrProvider {
   private static func info(id: String, languages: [String], isReady: Bool = true) -> AppleOcrProviderInfo {
     AppleOcrProviderInfo(id: id, label: id == modernId ? "Apple Vision" : "Apple Vision (legacy)",
       revision: "\(id)-revision3/\(ProcessInfo.processInfo.operatingSystemVersionString)",
-      availability: isReady ? "ready" : "unavailable", languages: languages, scripts: [],
-      languageProvenance: "Executing Vision accurate request supportedRecognitionLanguages")
+      availability: isReady ? "ready" : "unavailable", languages: languages, scripts: [])
   }
   @available(macOS 15, iOS 18, *)
   private static func modern(_ languages: [String]) -> RecognizeTextRequest {

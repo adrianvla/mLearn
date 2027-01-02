@@ -19,8 +19,7 @@ const recognitionText = (value: unknown): value is string =>
 export function isOcrProvider(value: unknown): value is OcrProvider {
   return object(value) && text(value.id) && text(value.label) && text(value.revision)
     && (value.availability === 'ready' || value.availability === 'unavailable')
-    && strings(value.languages, 256) && strings(value.scripts, 64)
-    && text(value.languageProvenance);
+    && strings(value.languages, 256) && strings(value.scripts, 64);
 }
 
 export function isOcrRect(value: unknown): value is OcrRect {

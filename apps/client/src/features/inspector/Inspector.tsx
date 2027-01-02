@@ -300,6 +300,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const stateOf = (link: string | undefined) => result?.states.find(value => value.link === link)?.state ?? 'untracked';
     const activeLink = linkOf(activeAbility?.id);
     const activeState = stateOf(activeLink);
+    // The state below it is about this one.
+    const shownMeaning = selectedSense?.definitions.join('; ') ?? (entry ? meaning(entry) : '');
     // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
@@ -460,7 +462,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 }} /> : entry ? <>
                 {inspection.sourceForm !== title(entry)
                     ? <Text muted variant="caption" selectable>{text('inspector.inText', { word: inspection.sourceForm })}</Text> : null}
-                {meaning(entry) ? <Text selectable variant="inspectionBody">{meaningLine(meaning(entry))}</Text> : null}
+                {shownMeaning ? <Text selectable variant="inspectionBody" testID="inspector-meaning">{meaningLine(shownMeaning)}</Text> : null}
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={result?.sounds.shown} title={title(entry)} expanded={showPronunciation} />
                 {result && wordLink ? <StateLabel key={wordLink} client={client} word={result} link={wordLink} state={stateOf(wordLink)} /> : null}

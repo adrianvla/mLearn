@@ -140,7 +140,7 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
     if (!external) return;
     if (!packageId) { refuse(text('source.needsLanguage')); return; }
     await run(kind, async current => {
-      const outcome = await external.capture(kind, packageId);
+      const outcome = await external.capture(kind, packageId, read(kind === 'screen' ? text('source.screenRegion') : text('source.copiedText')));
       if (!current()) return;
       if (outcome.state === 'captured') {
         router.push({ pathname: '/reader', params: { id: outcome.sourceId } });

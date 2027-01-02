@@ -362,6 +362,7 @@ export interface Texts {
   readonly 'conversation.analyzing': Record<never, never>;
   readonly 'conversation.answerer': Record<never, never>;
   readonly 'conversation.assistant': Record<never, never>;
+  readonly 'conversation.assistantHelp': Record<never, never>;
   readonly 'conversation.away': Record<never, never>;
   readonly 'conversation.bySceneChoice': Record<never, never>;
   readonly 'conversation.cancelEdit': Record<never, never>;
@@ -711,6 +712,10 @@ export interface Texts {
   readonly 'filter.typeOf': { readonly place: Values['text'] };
   readonly 'filter.untracked': Record<never, never>;
   readonly 'filter.valueOf': { readonly place: Values['text'] };
+  readonly 'format.epub': Record<never, never>;
+  readonly 'format.images': Record<never, never>;
+  readonly 'format.pdf': Record<never, never>;
+  readonly 'format.text': Record<never, never>;
   readonly 'generation.cancel': Record<never, never>;
   readonly 'generation.cancelled': Record<never, never>;
   readonly 'generation.checking': Record<never, never>;
@@ -1772,6 +1777,7 @@ export interface Texts {
   readonly 'source.cancelOpening': Record<never, never>;
   readonly 'source.captureScreen': Record<never, never>;
   readonly 'source.continue': { readonly title: Values['text'] };
+  readonly 'source.copiedText': Record<never, never>;
   readonly 'source.copiedTooLong': Record<never, never>;
   readonly 'source.copyAgain': Record<never, never>;
   readonly 'source.copyContext': Record<never, never>;
@@ -1839,6 +1845,7 @@ export interface Texts {
   readonly 'source.returning': Record<never, never>;
   readonly 'source.revision': { readonly revision: Values['text'] };
   readonly 'source.savingProgress': Record<never, never>;
+  readonly 'source.screenRegion': Record<never, never>;
   readonly 'source.skip': Record<never, never>;
   readonly 'source.subtitles': Record<never, never>;
   readonly 'source.subtitlesAlone': Record<never, never>;
@@ -1958,6 +1965,13 @@ export interface Texts {
   readonly 'trace.finishedAt': { readonly at: Values['clock'] };
   readonly 'trace.firstPage': Record<never, never>;
   readonly 'trace.inputs': { readonly inputs: Values['series'] };
+  readonly 'trace.kind.delta': Record<never, never>;
+  readonly 'trace.kind.error': Record<never, never>;
+  readonly 'trace.kind.prompt': Record<never, never>;
+  readonly 'trace.kind.request': Record<never, never>;
+  readonly 'trace.kind.response': Record<never, never>;
+  readonly 'trace.kind.toolCall': Record<never, never>;
+  readonly 'trace.kind.toolResult': Record<never, never>;
   readonly 'trace.loading': Record<never, never>;
   readonly 'trace.lost': Record<never, never>;
   readonly 'trace.needsMessage': Record<never, never>;

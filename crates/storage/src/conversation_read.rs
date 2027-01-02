@@ -17,7 +17,7 @@ pub(super) fn now_ms() -> Result<f64, StorageError> {
 /// Which rows of `conversations` the learner has as chats. What helps with something else is stored
 /// like a Thread and has its own place on the screen.
 pub(super) fn is_chat() -> String {
-    let helpers = [crate::conversation::EXPLANATION, crate::material_generation::PROPOSALS];
+    let helpers = [EXPLANATION_THREAD, PROPOSALS_THREAD];
     let others = helpers.map(|start| {
         format!(" AND substr(conversations.id,1,{})<>'{start}'", start.len())
     });
@@ -130,7 +130,7 @@ pub(super) fn validate_character(value: &Character) -> Result<(), StorageError> 
     id(&value.id.0)?;
     text(&value.name, 256)?;
     text(&value.description, 8192)?;
-    if value.name.trim().is_empty() {
+    if value.name.trim().is_empty() && value.id.0 != CONVERSATION_EXPLANATION_CHARACTER_ID {
         return Err(invalid("Contact name is required"));
     }
     if let Some(picture) = &value.picture {

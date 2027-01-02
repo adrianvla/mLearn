@@ -179,8 +179,7 @@ test('an explanation of a word on a page image stays beside the magnifier @reade
     const client = await useProvider(nativeCore);
     const { source } = await client.importImages([file], 'Rooftop', japanese);
     const { resourceId } = await client.imagePage(source.id, 0);
-    const provider = { id: 'prepared', label: 'Prepared', revision: '1', availability: 'ready', languages: ['ja'], scripts: ['Jpan'],
-      languageProvenance: 'Prepared for this test' };
+    const provider = { id: 'prepared', label: 'Prepared', revision: '1', availability: 'ready', languages: ['ja'], scripts: ['Jpan'] };
     const request = { requestId: randomUUID(), sourceId: source.id, contentRevision: source.contentRevision, resourceId,
       providerId: provider.id, recognitionLanguages: [], crop: null };
     expect(await execute(nativeCore, { type: 'plan_ocr', request })).toMatchObject({ type: 'ocr_plan' });

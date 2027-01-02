@@ -607,9 +607,6 @@ fn execute(
     })
 }
 
-/// The origin of an explanation, in the id only this runtime gives it. It is stored like a Thread and read by the
-/// panel it belongs to, but it is no chat: the list of conversations leaves it out.
-pub(super) const EXPLANATION: &str = "explanation-";
 
 fn admit_explanation(
     db: &Connection,
@@ -622,11 +619,11 @@ fn admit_explanation(
     let participant = assistant(db)?;
     let digest = format!("{:x}", Sha256::digest(command_id.as_bytes()));
     let owner = Conversation {
-        id: ConversationId(format!("{EXPLANATION}{digest}")),
+        id: ConversationId(format!("{EXPLANATION_THREAD}{digest}")),
         revision: 1,
         kind: ConversationKind::Thread,
-        title: "Explanation".into(),
-        purpose: "Explain the linked source in response to the user's instruction.".into(),
+        title: String::new(),
+        purpose: String::new(),
         package_id: source.package_id.clone(),
         participants: vec![participant.clone()],
         discarded: false,
@@ -685,8 +682,8 @@ pub(super) fn assistant(db: &Connection) -> Result<CharacterId, StorageError> {
         let assistant = Character {
             id: participant.clone(),
             revision: 1,
-            name: "Assistant".into(),
-            description: "Software assistant for contextual language explanations.".into(),
+            name: String::new(),
+            description: String::new(),
             archived: false,
             voice: String::new(),
             picture: None,

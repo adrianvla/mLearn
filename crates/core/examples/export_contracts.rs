@@ -1,4 +1,8 @@
 #[cfg(feature = "typescript")]
+#[path = "contracts/sent.rs"]
+mod sent;
+
+#[cfg(feature = "typescript")]
 fn main() {
     use mlearn_core::*;
     use ts_rs::TS;
@@ -411,6 +415,17 @@ fn main() {
         "A failure is a kind, never a sentence: {}",
         sentences.join(", ")
     );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let texts = declarations.iter().filter_map(|declaration| {
+        let fields = text_fields(declaration).map(snake);
+        Some((type_name(declaration)?.to_owned(), fields.collect()))
+    });
+    let words = sent::words_sent(&root, &texts.collect());
+    assert!(
+        words.is_empty(),
+        "Words for a person belong in packages/texts/catalogue/en.json. Send a kind, a number or data instead:\n{}",
+        words.join("\n")
+    );
     let limits = [
         ("RESPONSE_BYTES", RESPONSE_BYTES),
         ("SPEECH_AUDIO_BASE64_BYTES", SPEECH_AUDIO_BASE64_BYTES),
@@ -451,20 +466,42 @@ fn main() {
 /// A field that would carry a sentence of ours to the screen, where only the catalogue has texts.
 #[cfg(feature = "typescript")]
 fn sentence(declaration: &str) -> Option<String> {
+    let told = ["message", "error", "errors", "reason", "detail", "note"];
+    text_fields(declaration)
+        .find(|name| told.contains(name))
+        .and_then(|name| Some(format!("{}.{name}", type_name(declaration)?)))
+}
+#[cfg(feature = "typescript")]
+fn type_name(declaration: &str) -> Option<&str> {
     let words = declaration.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    let type_name = words.filter(|word| !word.is_empty()).nth(1)?;
-    declaration.split([',', '{', ';']).find_map(|field| {
+    words.filter(|word| !word.is_empty()).nth(1)
+}
+/// The fields of a declared type that hold text.
+#[cfg(feature = "typescript")]
+fn text_fields(declaration: &str) -> impl Iterator<Item = &str> {
+    declaration.split([',', '{', ';']).filter_map(|field| {
         let (name, kind) = field
             .rsplit_once("*/")
             .map_or(field, |(_, field)| field)
             .split_once(':')?;
-        let name = name.trim().trim_matches(['"', '?']);
         let is_text = kind
             .split(|c: char| !c.is_alphanumeric())
             .any(|word| word == "string");
-        let is_told = ["message", "error", "errors", "reason", "detail", "note"].contains(&name);
-        (is_told && is_text).then(|| format!("{type_name}.{name}"))
+        is_text.then(|| name.trim().trim_matches(['"', '?']))
     })
+}
+/// The name a field has in Rust.
+#[cfg(feature = "typescript")]
+fn snake(name: &str) -> String {
+    name.chars()
+        .flat_map(|letter| {
+            letter
+                .is_uppercase()
+                .then_some('_')
+                .into_iter()
+                .chain(letter.to_lowercase())
+        })
+        .collect()
 }
 #[cfg(not(feature = "typescript"))]
 fn main() {
