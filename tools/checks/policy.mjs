@@ -157,14 +157,16 @@ const unseen = /^(?:testID|key|id|nativeID|style|className|variant|tone|size|ico
 const isWord = text => /\p{L}{2}/u.test(text);
 const isSentence = text => /^\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,;:]? \p{L}{2,}/u.test(text);
 
-/** What still stands outside the catalogue of packages/texts: texts in JSX, texts in strings, and values written by the
+/** Refuses what stands outside the catalogue of packages/texts: texts in JSX, texts in strings, and values written by the
  * system's own formats. Logs, thrown errors, comparisons, types, styles, ids and the developer folder are no texts of the interface. */
-export function countTexts(filename, source) {
+export function textsOutside(filename, source) {
   const file = filename.replaceAll('\\', '/');
-  const count = { jsx: 0, strings: 0, formats: 0 };
-  if (file.includes('/developer/')) return count;
+  const errors = [];
+  if (file.includes('/developer/')) return errors;
   const interfaceText = /^(?:apps\/client|packages\/ui|packages\/runtime-client)\//.test(file);
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.TSX);
+  const refuse = (node, what) => errors.push(`${file}:${ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1} ${what}`);
+  const give = node => refuse(node, `${JSON.stringify(node.getText(ast).trim().slice(0, 60))} stands outside the text catalogue. Give it a key in packages/texts/catalogue/en.json.`);
   const nameOf = node => node.name?.getText(ast).replace(/^['"]|['"]$/g, '') ?? '';
   /** `true`: a place that is shown. `false`: one that is not. `undefined`: the text has to say it itself. */
   const isShown = node => {
@@ -188,24 +190,17 @@ export function countTexts(filename, source) {
   const inStyles = node => { for (let up = node.parent; up; up = up.parent) if (ts.isCallExpression(up) && up.expression.getText(ast) === 'StyleSheet.create' || ts.isJsxAttribute(up) && nameOf(up) === 'style') return true; return false; };
   const visit = node => {
     if (file !== 'packages/texts/src/format.ts' && ts.isPropertyAccessExpression(node)
-      && (node.expression.getText(ast) === 'Intl' && node.name.text !== 'Locale' && !ts.isTypeNode(node.parent) || /^toLocale(?:Date|Time)?String$/.test(node.name.text))) count.formats += 1;
+      && (node.expression.getText(ast) === 'Intl' && node.name.text !== 'Locale' && !ts.isTypeNode(node.parent) || /^toLocale(?:Date|Time)?String$/.test(node.name.text))) refuse(node, `${node.getText(ast)} writes in the system's own way. Use a typed variable of a text, like {at:datetime}.`);
     if (interfaceText) {
-      if (ts.isJsxText(node) && /\p{L}/u.test(node.text)) count.jsx += 1;
+      if (ts.isJsxText(node) && /\p{L}/u.test(node.text)) give(node);
       if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) && !ts.isTemplateSpan(node.parent)) {
         const words = ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map(span => span.literal.text)].join(' x ') : node.text;
         const shown = isWord(words.replaceAll(' x ', ' ')) ? isShown(node) : false;
-        if ((shown || shown === undefined && isSentence(words)) && !inStyles(node)) count.strings += 1;
+        if ((shown || shown === undefined && isSentence(words)) && !inStyles(node)) give(node);
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(ast);
-  return count;
-}
-
-/** The count may only fall, and every fall is kept: a text that comes back would otherwise go unseen. */
-export function textsRatchet(found, kept) {
-  return Object.keys(kept).flatMap(kind => found[kind] > kept[kind]
-    ? [`${found[kind]} ${kind} outside the text catalogue, ${kept[kind]} were left. Give the new text a key in packages/texts/catalogue/en.json.`]
-    : found[kind] < kept[kind] ? [`Only ${found[kind]} ${kind} are left outside the text catalogue. Keep it: node tools/checks/architecture.mjs --keep`] : []);
+  return errors;
 }
