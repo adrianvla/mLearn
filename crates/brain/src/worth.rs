@@ -1,7 +1,7 @@
 //! What asking something is worth: how much more will be held on the days that count. Whenever a
 //! wanted link is needed and does not come, it costs about as long as the question itself.
 use crate::curve::{Curve, Grade};
-use crate::habits::{Habits, Number, Pull, USUAL_FADED, USUAL_RECORD};
+use crate::habits::{Habits, Number, Pull, USUAL_DOUBT, USUAL_FADED, USUAL_HELP, USUAL_RECORD};
 use crate::index::{Index, LinkId, Tree};
 use crate::math::{chance, exp, ln, logit, sane};
 use crate::pause::Elapsed;
@@ -248,7 +248,16 @@ impl State {
         let (helps, unsure) = self.habits.soon(kind, own.missed);
         // Only after a miss, and once that day. What was right is most of what is asked, so trying it out would
         // cost far more than it could bring, and a second try would say little more.
-        let finds_out = own.missed && own.fresh < 0.5 && draw < could_change(helps, unsure);
+        let changes = could_change(helps, unsure);
+        // A new word that was missed for the first time has the most to gain, and what comes of it says the most.
+        // So each of them is tried, less often only once this learner is known better than anybody at first.
+        let is_new = own.weight <= 1.0;
+        let often = if is_new {
+            changes / could_change(USUAL_HELP, USUAL_DOUBT)
+        } else {
+            changes
+        };
+        let finds_out = own.missed && own.fresh < 0.5 && draw < often.min(0.999);
         let hoped = if finds_out {
             helps + 2.0 * unsure
         } else {

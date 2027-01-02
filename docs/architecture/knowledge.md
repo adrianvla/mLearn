@@ -194,7 +194,7 @@ What stays fixed in the chooser, and why:
 | Number | Why it is not learned |
 |---|---|
 | Nothing is tried out in the last 14 days of a goal | What a try shows comes days later, so the learner would pay for it and get nothing back |
-| Within one sitting, another try has to bring 1 chance in 100, close to a test 2 in 1,000 | It is where Review ends. No answer says when somebody has had enough, and they can go on in Practice |
+| Within one sitting, another try has to bring 6 chances in 100, close to a test 2 in 1,000 | It is where Review ends, and it takes the time of a question that could bring more on another day. With a bar of 1 in 100 the made-up learners needed up to twice the minutes to their goals |
 | A gain under 1 in 1,000 is none | Smaller than anything an answer could ever show |
 | Two answers are "soon" after one another by half after two hours | It only says which tries are compared. What a soon try is worth is learned |
 | A question is judged with up to two more answers after it, one and three days later | It is a way to look ahead, not a plan: the choice is made anew after every answer |
@@ -386,9 +386,10 @@ What is known fades while nothing happens.
   it is worth more than anything else that minute could be used for. There is no "ask after X days".
 - **Whether a missed word comes back in the same Review is learned from this learner,** for each kind of
   ability, from what answers on later days say about it. It helps some people a lot, does nothing for
-  others, and can harm. After a miss chance now and then decides to try it, less often the surer mLearn
-  is, and never when a goal is about to end. Repeating what was just right is taken to bring little
-  until the learner's own answers say otherwise.
+  others, and can harm. A new word that was missed for the first time is tried again, because it has the
+  most to gain and what comes of it says the most. Other missed words are tried now and then, by chance.
+  Both become rarer the surer mLearn is, and neither happens when a goal is about to end. Repeating what
+  was just right is taken to bring little until the learner's own answers say otherwise.
 - **What came with the solution of another question** is worth asking about more with every hour since.
   A new word that was only looked up is asked at once: who never answered it has all of it to gain.
   Nothing waits for a fixed time.

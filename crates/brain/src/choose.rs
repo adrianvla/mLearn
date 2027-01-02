@@ -18,10 +18,9 @@ const SAME: f64 = 0.01;
 /// What a try shows is seen days later, and has to pay after that. Closer to its end than this, a goal
 /// gets what is believed to be best, and nothing is tried out.
 const NEAR: f64 = 14.0;
-/// Within one sitting nobody would notice a gain of less than one chance in a hundred. Without this there
-/// would always be one more try that helps a little, and Review would never end. On another day whatever
-/// helps is asked.
-const LEAST: f64 = 0.01;
+/// What another try in the same sitting has to bring. It takes the time of a question that could bring much
+/// more on another day: with a lower bar the goals of the nine made-up worlds took up to twice the minutes.
+const LEAST: f64 = 0.06;
 /// Close to a test there is no other day for it, so less counts as well.
 const LEAST_NEAR: f64 = 0.002;
 

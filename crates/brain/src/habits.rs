@@ -8,6 +8,10 @@ use crate::math::{ln, logit};
 const FADE: f64 = 5e-4;
 /// The same for the numbers about soon tries, which only some answers say something about.
 const SELDOM: f64 = 0.1;
+/// What a try after a miss is expected to add for most people, in log-odds, and with which doubt about one
+/// kind of link.
+pub(crate) const USUAL_HELP: f64 = 0.1;
+pub(crate) const USUAL_DOUBT: f64 = 0.39;
 /// How much of what a soon try brings after a miss is expected after a right answer, until the learner's own
 /// answers say more.
 const AFTER_RIGHT: f64 = 0.5;
@@ -86,7 +90,7 @@ impl Habits {
             (0.0, 0.25),
             (0.0, 0.1),
             // Most people gain a little from it. That it harms, or helps a lot, is left open.
-            (0.1, 0.1),
+            (USUAL_HELP, 0.1),
             // Repeating what was right a moment ago adds little for most people.
             (-0.05, 0.04),
         ]);

@@ -299,9 +299,12 @@ fn show_goal(world: Option<&str>) {
                 .filter(|study| study.planner == planner)
                 .collect();
             let minutes = own.iter().map(|study| study.minutes).sum::<f64>() / own.len() as f64;
+            let days = own.iter().map(|study| study.days as f64).sum::<f64>() / own.len() as f64;
+            let asked =
+                own.iter().map(|study| study.encounters as f64).sum::<f64>() / own.len() as f64;
             let reached = own.iter().filter(|study| study.reached).count();
             print!(
-                "{world} {planner}: {minutes:.0} min, reached {reached}/{}",
+                "{world} {planner}: {minutes:.0} min on {days:.1} days, {asked:.0} questions, reached {reached}/{}",
                 own.len()
             );
             if planner != "library" {
