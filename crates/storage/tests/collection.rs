@@ -9,6 +9,56 @@ pub mod links;
 #[path = "support/review.rs"]
 pub mod review;
 
+/// Saves a word and answers a question about one of its meanings.
+fn answer(store: &mut ProfileStore, index: u32, meaning: &str) {
+    let ability = format!("{PACKAGE}:meaning");
+    save(store, index);
+    let id = format!("entry-{index:03}");
+    let mut item = review::admission(store, &format!("probe-{index}"));
+    let page = ready(
+        store,
+        &query(
+            CollectionList::Material,
+            CollectionFilter::All { filters: vec![] },
+        ),
+    );
+    let saved = page
+        .items
+        .iter()
+        .find_map(|row| match row {
+            CollectionItem::Material { material, .. }
+                if material.content.item_id.as_ref() == Some(&id) =>
+            {
+                Some(material)
+            }
+            _ => None,
+        })
+        .unwrap();
+    item.subject = ReviewSubject::Material {
+        material_id: saved.id.clone(),
+        material_revision: saved.revision,
+    };
+    item.package_id = PACKAGE.into();
+    item.package_revision = "revision-one".into();
+    item.source = saved.content.source.clone();
+    item.item = Some(id.clone());
+    item.question.parts.truncate(1);
+    item.question.parts[0].link = links::link(meaning, "meaning");
+    item.question.parts[0].ability = Some(ability);
+    item.meant = vec![review::meant(PACKAGE, &item.question.parts[0].link)];
+    let s = review::start(
+        store,
+        &id,
+        &[item],
+        ReviewMode::Finite {
+            limit: 1,
+            package_id: None,
+        },
+    );
+    let s = review::reveal(store, &s, &format!("show-{index}"));
+    review::submit(store, &s, &format!("answer-{index}"));
+}
+
 #[test]
 fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     let dir = tempfile::tempdir().unwrap();
@@ -16,51 +66,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     catalog(&mut store, 2);
     let ability = format!("{PACKAGE}:meaning");
     for index in 0..2 {
-        save(&mut store, index);
-        let id = format!("entry-{index:03}");
-        let mut item = review::admission(&mut store, &format!("probe-{index}"));
-        let page = ready(
-            &store,
-            &query(
-                CollectionList::Material,
-                CollectionFilter::All { filters: vec![] },
-            ),
-        );
-        let saved = page
-            .items
-            .iter()
-            .find_map(|row| match row {
-                CollectionItem::Material { material, .. }
-                    if material.content.item_id.as_ref() == Some(&id) =>
-                {
-                    Some(material)
-                }
-                _ => None,
-            })
-            .unwrap();
-        item.subject = ReviewSubject::Material {
-            material_id: saved.id.clone(),
-            material_revision: saved.revision,
-        };
-        item.package_id = PACKAGE.into();
-        item.package_revision = "revision-one".into();
-        item.source = saved.content.source.clone();
-        item.item = Some(id.clone());
-        item.question.parts.truncate(1);
-        item.question.parts[0].link = links::link(&id, "meaning");
-        item.question.parts[0].ability = Some(ability.clone());
-        item.meant = vec![review::meant(PACKAGE, &item.question.parts[0].link)];
-        let s = review::start(
-            &mut store,
-            &id,
-            &[item],
-            ReviewMode::Finite {
-                limit: 1,
-                package_id: None,
-            },
-        );
-        let s = review::reveal(&mut store, &s, &format!("show-{index}"));
-        review::submit(&mut store, &s, &format!("answer-{index}"));
+        answer(&mut store, index, &format!("entry-{index:03}"));
     }
     let scope = query(
         CollectionList::Knowledge,
@@ -91,6 +97,25 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     };
     assert_eq!(answer.environment, Some(Environment::Review));
     assert_eq!(answer.observations[0].label.as_deref(), Some("Meaning"));
+}
+
+#[test]
+fn a_search_in_progress_finds_answers_about_every_meaning_of_a_word() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    catalog(&mut store, 4);
+    answer(&mut store, 0, "another-meaning");
+    let named = review::ability(&format!("{PACKAGE}:meaning"), "meaning", "Meaning");
+    store.keep_abilities(PACKAGE, &[named]).unwrap();
+    for (text, count) in [("Élément 00", 1), ("Élément 01", 0)] {
+        let filter = CollectionFilter::Text { text: text.into() };
+        let found = store.progress(&ProgressQuery {
+            scope: Some(query(CollectionList::Knowledge, filter)),
+            ability: None,
+            after: None,
+        });
+        assert_eq!(found.unwrap().attempts, count, "{text}");
+    }
 }
 
 /// The second meaning of a word and the learner's own card are in no list.
@@ -126,7 +151,15 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
         let s = review::reveal(&mut store, &s, &format!("show-{entry}"));
         review::submit(&mut store, &s, &format!("answer-{entry}"));
     }
-    let whole = CollectionFilter::All { filters: vec![] };
+    // As the screen asks: an empty search, and no filter inside.
+    let whole = CollectionFilter::All {
+        filters: vec![
+            CollectionFilter::Text {
+                text: String::new(),
+            },
+            CollectionFilter::All { filters: vec![] },
+        ],
+    };
     let mut input = ProgressQuery {
         scope: Some(query(CollectionList::Knowledge, whole)),
         ability: None,
