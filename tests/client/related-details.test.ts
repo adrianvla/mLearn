@@ -10,7 +10,7 @@ import { expectFailure, failureNoticeStub } from './failure-notice-stub';
 const packageId = 'example.language';
 const revision = 'a'.repeat(64);
 const looked = (name: string, extra: Partial<Item> = {}, states: KnownItem['states'] = []): KnownItem => ({
-    packageId, packageVersion: '1', packageRevision: revision, states, meant: (extra.senses ?? []).map(() => ({})), sounds: { shown: null, reading: null, spoken: null },
+    packageId, packageVersion: '1', packageRevision: revision, states, said: [], meant: (extra.senses ?? []).map(() => ({})), sounds: { shown: null, reading: null, spoken: null },
     item: { item: `item:${name}`, label: 'Package kind', shown: [{ ch: 'text', v: name }], attribution: 'Item source',
         links: ['meaning', 'sound'].map(kind => ({ link: `${name}/${kind}`, kind, ends: {} })), main: {}, ...extra },
 });

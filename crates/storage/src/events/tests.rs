@@ -273,7 +273,7 @@ const STATE: &str =
 const ABOUT: &str =
     "SELECT json_array(key,(SELECT id FROM event e WHERE e.n=a.n)) FROM about a ORDER BY 1";
 
-const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right)
+const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right,proof,helped)
      FROM answered a LEFT JOIN result r ON r.id=a.id ORDER BY a.id,link";
 
 const COPIED: &str = "SELECT json_array(item,t,id) FROM copied ORDER BY id";
@@ -558,6 +558,25 @@ fn a_right_answer_soon_after_the_solution_was_shown_is_no_evidence_but_a_miss_is
     assert_eq!(everywhere(&device), KnowledgeState::Known);
     give(&device, "missed soon", 121 * MINUTE, Got::Wrong);
     assert_eq!(everywhere(&device), KnowledgeState::Unknown);
+}
+
+#[test]
+fn progress_counts_the_same_answers_as_the_state() {
+    const COUNTED: &str = "SELECT json_array(got,proof,helped) FROM result r JOIN answered a ON a.id=r.id ORDER BY a.at";
+    let device = device(0);
+    give(&device, "late", 3 * MINUTE, Got::Right);
+    assert_eq!(dump(&device.db, COUNTED), [r#"["right",1,0]"#]);
+    // It arrives from another device and was three minutes earlier. Its solution helped the other one.
+    let other = self::device(0);
+    give(&other, "early", 0, Got::Wrong);
+    send(&mut Dice(1), &other, &device);
+    let helped = [r#"["wrong",0,0]"#, r#"["right",null,1]"#];
+    assert_eq!(dump(&device.db, COUNTED), helped);
+    give(&device, "much later", 120 * MINUTE, Got::Right);
+    give(&device, "missed soon", 121 * MINUTE, Got::Wrong);
+    everywhere(&device);
+    let rest = [r#"["right",1,0]"#, r#"["wrong",0,0]"#];
+    assert_eq!(dump(&device.db, COUNTED), [helped, rest].concat());
 }
 
 #[test]

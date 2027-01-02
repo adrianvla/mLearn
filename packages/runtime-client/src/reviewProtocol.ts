@@ -279,7 +279,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   if (object(value) && Object.hasOwn(value, 'mixUp')) fields.push('mixUp');
   if (object(value) && Object.hasOwn(value, 'end')) fields.push('end');
   if (!record(value, fields) || value.mixUp !== undefined && !mixUp(value.mixUp)
-    || value.end !== undefined && (value.state !== 'complete' || !member(value.end, ['nothing_helps', 'missed_left']))
+    || value.end !== undefined && (value.state !== 'complete' || !member(value.end, ['nothing_helps', 'missed_rests', 'missed_waits']))
     || !text(value.id) || !positive(value.revision) || !mode(value.mode)
     || !member(value.state, ['active', 'paused', 'complete', 'unavailable', 'stopped']) || !uint(value.completed)
     || !nullable(value.total, uint) || typeof value.canUndo !== 'boolean') return false;

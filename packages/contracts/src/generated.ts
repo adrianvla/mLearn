@@ -922,7 +922,11 @@ export type ProgressObservation = {
 /**
  * The package's name for the ability, if it lists the ability.
  */
-label: string | null, got: Got, };
+label: string | null, got: Got,
+/**
+ * The solution was there, or had been a moment ago, so it is not in the totals.
+ */
+helped: boolean, };
 
 export type AnsweredWord = { "kind": "listed", packageId: string, summary: ItemSummary, } | { "kind": "saved", packageId: string, phrase: string, };
 
@@ -1023,7 +1027,7 @@ sound?: string, meaning?: string, };
 
 export type TypedGuess = { "kind": "taken", text: string, guess: MixUpGuess, } | { "kind": "offered", text: string, guesses: Array<MixUpGuess>, };
 
-export type ReviewEnd = "nothing_helps" | "missed_left";
+export type ReviewEnd = "nothing_helps" | "missed_rests" | "missed_waits";
 
 export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
 /**
@@ -1349,6 +1353,10 @@ export type KnownItem = { packageId: string, packageVersion: string, packageRevi
  * Every end of every link that is not untracked.
  */
 states: Array<LinkState>,
+/**
+ * Those whose state is what the learner said. Only that can be taken back.
+ */
+said: Array<LinkEnd>,
 /**
  * For each of its meanings, the link that stands for each ability if that one is meant.
  */

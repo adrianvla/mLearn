@@ -21,6 +21,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
          CREATE INDEX IF NOT EXISTS answered_at ON answered(at,id);
          CREATE TABLE IF NOT EXISTS result(
             id TEXT NOT NULL, link TEXT NOT NULL, got TEXT NOT NULL, right INTEGER,
+            proof INTEGER, helped INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(id,link)) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS result_link ON result(link);
          CREATE TABLE IF NOT EXISTS copied(
@@ -187,7 +188,8 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
             quality(&settled),
             settled.parts.iter().any(|part| part.judge == Judge::Check),
         ])?;
-    let mut statement = db.prepare_cached("INSERT INTO result VALUES(?1,?2,?3,?4)")?;
+    let mut statement =
+        db.prepare_cached("INSERT INTO result(id,link,got,right) VALUES(?1,?2,?3,?4)")?;
     for (link, result) in &settled.links {
         let got = serde_json::to_value(result.got)?;
         statement.execute(params![

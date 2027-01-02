@@ -17,11 +17,11 @@ use crate::{
 use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, order, Unasked};
 use mlearn_core::{
     ChanceBasis, Environment, LearningLine, LearningPause, LearningPoint, LearningReport,
-    LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
+    LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess,
     history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{
-    BrainCache, Chosen, HistoryMark, OwnHistory, ProfileStore, SOLUTION_HELPS, SyncWord};
+    BrainCache, Chosen, HistoryMark, Left, OwnHistory, ProfileStore, SOLUTION_HELPS, SyncWord};
 use questions::{Askable, JustShown, Packages};
 use reading::{Reading, Source};
 use std::{
@@ -823,17 +823,18 @@ impl Learner {
         Some(shorter)
     }
 
-    /// Nothing helps now. Whether a word is left that was missed and comes another day.
-    fn end(&self, askable: &Askable, language: Option<&str>, now: i64) -> Option<ReviewEnd> {
+    /// Nothing helps now. What was missed and is left.
+    fn left(&self, askable: &Askable, language: Option<&str>, now: i64) -> Option<Vec<Left>> {
         let mind = self.mind();
         let brain = &mind.as_ref()?.brain;
         let asked = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
-        let mut parts = asked.flat_map(|at| &askable.question(at).parts);
-        Some(if parts.any(|part| brain.is_left(&part.link, now)) {
-            ReviewEnd::MissedLeft
-        } else {
-            ReviewEnd::NothingHelps
-        })
+        let parts = asked.flat_map(|at| &askable.question(at).parts);
+        let left = parts.filter_map(|part| {
+            let has_tries = brain.has_tries(&part.link, now)?;
+            let link = part.link.clone();
+            Some(Left { link, has_tries })
+        });
+        Some(left.collect())
     }
 
     /// What was shown a moment ago, and how long one part of a question takes.
@@ -949,16 +950,16 @@ impl Learner {
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
                 // Only Review says why it ends.
-                let end = if effort.looks() {
-                    self.end(&askable, language, now)
+                let left = if effort.looks() {
+                    self.left(&askable, language, now)
                 } else {
-                    Some(ReviewEnd::NothingHelps)
+                    Some(Vec::new())
                 };
-                let Some(end) = end else {
+                let Some(left) = left else {
                     return Ok(None);
                 };
                 let releases = releases.collect();
-                return Ok(Some(chosen(choice, None, end, Vec::new(), releases)));
+                return Ok(Some(chosen(choice, None, left, Vec::new(), releases)));
             };
             // A word that was saved a moment ago is still being read, and comes before a second try.
             let is_shown = !given_away(&probes, &choice).is_empty();
@@ -986,7 +987,7 @@ impl Learner {
                 return Ok(Some(chosen(
                     choice,
                     Some(admission),
-                    ReviewEnd::NothingHelps,
+                    Vec::new(),
                     given_away,
                     releases.into(),
                 )));
@@ -1206,13 +1207,13 @@ fn given_away(probes: &[Probe], choice: &Choice) -> Vec<LinkEnd> {
 fn chosen(
     choice: Choice,
     admission: Option<mlearn_core::ReviewAdmission>,
-    end: ReviewEnd,
+    left: Vec<Left>,
     given_away: Vec<LinkEnd>,
     releases: BTreeMap<String, String>,
 ) -> Chosen {
     Chosen {
         admission,
-        end,
+        left,
         given_away,
         releases,
         options: choice.options,

@@ -163,7 +163,7 @@ fn history(dir: &TempDir, name: &str) -> Vec<String> {
         "SELECT json_array(link,now,tested,last_at) FROM state ORDER BY link",
         "SELECT json_array(id,t,at,item,question,quality) FROM answered ORDER BY id",
         "SELECT json_array(item,t,id) FROM copied ORDER BY id",
-        "SELECT json_array(id,link,got,right) FROM result ORDER BY id,link",
+        "SELECT json_array(id,link,got,right,proof,helped) FROM result ORDER BY id,link",
     ]
     .into_iter()
     .flat_map(|query| rows(dir, name, query))

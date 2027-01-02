@@ -16,7 +16,7 @@ const text = (value: unknown, max = 512): value is string =>
   typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= max;
 
 function observation(value: unknown): value is ProgressObservation {
-  return object(value) && (value.label === null || text(value.label)) && isGot(value.got);
+  return object(value) && (value.label === null || text(value.label)) && isGot(value.got) && typeof value.helped === 'boolean';
 }
 
 function answeredWord(value: unknown): value is AnsweredWord {

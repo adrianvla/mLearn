@@ -247,10 +247,14 @@ fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
         },
     };
     let mut nothing = chosen(None);
-    nothing.end = ReviewEnd::MissedLeft;
+    // It was missed, but not in this session.
+    nothing.left = vec![mlearn_storage::Left {
+        link: tested("card", "meaning"),
+        has_tries: false,
+    }];
     let over = store.review_choose(&start("seen"), &nothing, 100).unwrap();
     assert_eq!(over.session.state, ReviewSessionState::Complete);
-    assert_eq!(over.session.end, Some(ReviewEnd::MissedLeft));
+    assert_eq!(over.session.end, Some(ReviewEnd::NothingHelps));
 
     let open = store.review_choose(&start("open"), &chosen(Some(&item)), 100);
     let open = open.unwrap().session;

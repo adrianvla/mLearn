@@ -432,8 +432,10 @@ record!(ReviewEncounter {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ReviewEnd {
     NothingHelps,
-    /// Words that were missed are left. They had their tries and come back another day.
-    MissedLeft,
+    /// What was missed in this session had its tries and rests until another day.
+    MissedRests,
+    /// What was missed in this session comes again once something else was asked.
+    MissedWaits,
 }
 
 record!(ReviewSession {

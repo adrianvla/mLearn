@@ -15,14 +15,14 @@ mod tests;
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
     Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd,
-    Meetings, Origin, Place, Record, Stamp, Understood, meetings,
+    Meetings, Origin, Place, Record, Stamp, Standing, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 5;
+const RULES: u32 = 6;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -516,9 +516,14 @@ impl ProfileStore {
 
     /// The state of each link, in the same order.
     pub fn link_states(&self, links: &[LinkEnd]) -> Result<Vec<KnowledgeState>, StorageError> {
-        links
-            .iter()
-            .map(|link| Ok(views::standing(&self.connection, &self.names, link)?.state()))
+        let standings = self.standings(links)?;
+        Ok(standings.iter().map(Standing::state).collect())
+    }
+
+    /// What each state rests on.
+    pub fn standings(&self, links: &[LinkEnd]) -> Result<Vec<Standing>, StorageError> {
+        let each = links.iter();
+        each.map(|link| views::standing(&self.connection, &self.names, link))
             .collect()
     }
 

@@ -10,7 +10,7 @@ use crate::{
 use mlearn_core::{
     Failure as Told, KnownItem, LinkState, MetItem, RelatedBridge, RelatedPage, RelatedQuery, Tap,
     TapKind,
-    history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say},
+    history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say, Standing},
     package::{Item, LinksRequest},
 };
 use mlearn_storage::Clock;
@@ -134,12 +134,17 @@ impl Runtime {
                 })
             })
             .collect();
-        let states = self.store.link_states(&links).map_err(Failure::from)?;
+        let standings = self.store.standings(&links).map_err(Failure::from)?;
+        let said = links.iter().zip(&standings);
+        let said = said.filter(|(_, standing)| standing.is_said());
+        let said = said.map(|(link, _)| link.clone()).collect();
+        let states = standings.iter().map(Standing::state);
         let states = links.into_iter().zip(states);
         let language = package.items.described()?;
         let meant = item.senses.iter();
         let meant = meant.map(|sense| item.meant_by(&sense.dot, language));
         Ok(KnownItem {
+            said,
             meant: meant.collect(),
             package_id: package.manifest.id.clone(),
             package_version: package.manifest.version.clone(),

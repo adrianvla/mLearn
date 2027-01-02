@@ -409,6 +409,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
             case 'look_up': return JSON.stringify({ type: 'item', item: {
               packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
+              said: [],
               meant: Array.from({ length: withSenses && withSenses !== 'one' ? 2 : 1 }, () => ({ reading: 'line-0/reading>sound' })),
               sounds: { shown: 'とうきょう', reading: 'とうきょう', spoken: 'とうきょう' },
               item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],

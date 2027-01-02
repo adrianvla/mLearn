@@ -390,6 +390,54 @@ pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement
     proving
 }
 
+/// What one answer counts for, with the answers around it. The state and Progress judge it alike.
+struct Verdict {
+    id: EventId,
+    /// Whether it was right. None: it proves neither.
+    proof: Option<bool>,
+    /// The solution was there, or had been a moment ago.
+    helped: bool,
+}
+
+fn verdicts(told: &[Statement], proving: &[Statement]) -> Vec<Verdict> {
+    let proves: BTreeSet<_> = proving.iter().map(|statement| &statement.id).collect();
+    let verdict = |statement: &Statement| {
+        let is_proving = proves.contains(&statement.id);
+        let (clear, was_helped) = match &statement.finding {
+            Finding::Said(_) => return None,
+            Finding::Result { outcomes, clear } => {
+                let helped = outcomes.iter().all(|outcome| outcome.help.is_some());
+                (*clear, clear.is_none() && helped)
+            }
+            Finding::Joint(outcome) => (None, outcome.help.is_some()),
+            Finding::Given => (None, true),
+        };
+        Some(Verdict {
+            id: statement.id.clone(),
+            proof: clear
+                .filter(|_| is_proving)
+                .map(|(_, got)| got == Got::Right),
+            helped: was_helped || !is_proving,
+        })
+    };
+    told.iter().filter_map(verdict).collect()
+}
+
+fn keep(db: &Connection, link: &LinkEnd, verdicts: &[Verdict]) -> Result<(), StorageError> {
+    let link = link.to_string();
+    let mut save =
+        db.prepare_cached("UPDATE result SET proof=?3,helped=?4 WHERE id=?1 AND link=?2")?;
+    for verdict in verdicts {
+        save.execute(params![
+            verdict.id.as_str(),
+            link,
+            verdict.proof,
+            verdict.helped
+        ])?;
+    }
+    Ok(())
+}
+
 /// The newest event on a link needs only the row of that link, unless it is an answer that may
 /// have come soon after another one. Anything else is worked out from the events.
 pub(super) fn add_newest(
@@ -415,9 +463,11 @@ pub(super) fn add_newest(
             Some(row) => row.standing,
             None => Standing::default(),
         };
-        for statement in told(link, &names.links, &record) {
-            standing.take(&statement);
+        let told = told(link, &names.links, &record);
+        for statement in &told {
+            standing.take(statement);
         }
+        keep(db, link, &verdicts(&told, &told))?;
         write(
             db,
             link,
@@ -454,7 +504,10 @@ pub(super) fn refresh(db: &Connection, names: &Names, link: &LinkEnd) -> Result<
 
 fn work_out(db: &Connection, names: &Names, link: &LinkEnd) -> Result<(), StorageError> {
     match compute(db, names, link)? {
-        Some(row) => write(db, link, &row),
+        Some((row, verdicts)) => {
+            write(db, link, &row)?;
+            keep(db, link, &verdicts)
+        }
         None => forget(db, link),
     }
 }
@@ -493,7 +546,11 @@ pub(crate) fn abilities_sql(link: &str) -> String {
 }
 
 /// The state of a link from its events alone. `None`: nothing was ever recorded about it.
-fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
+fn compute(
+    db: &Connection,
+    names: &Names,
+    link: &LinkEnd,
+) -> Result<Option<(Row, Vec<Verdict>)>, StorageError> {
     let records = about_link(db, names, link)?;
     let counts = |record: &&Record| matches!(record.event, Event::Answer(_) | Event::Say(_));
     let moments = records
@@ -504,12 +561,13 @@ fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>
         return Ok(None);
     };
     let told = told(link, &names.links, &records);
-    let standing = Standing::of(&proving(told, &records));
-    Ok(Some(Row {
-        standing,
+    let proving = proving(told.clone(), &records);
+    let row = Row {
+        standing: Standing::of(&proving),
         last_at,
         stale: false,
-    }))
+    };
+    Ok(Some((row, verdicts(&told, &proving))))
 }
 
 /// Everything needed to read a link: the events that name it, what a correction that names it
@@ -566,7 +624,7 @@ pub(super) fn standing(
 ) -> Result<Standing, StorageError> {
     let link = names.links.same(link);
     let row = match row(db, link)? {
-        Some(row) if row.stale => compute(db, names, link)?,
+        Some(row) if row.stale => compute(db, names, link)?.map(|(row, _)| row),
         row => row,
     };
     Ok(row.map(|row| row.standing).unwrap_or_default())
@@ -631,8 +689,6 @@ pub(super) fn rebuild(db: &Connection, names: &Names) -> Result<(), StorageError
             }
         }
     }
-    for link in found {
-        work_out(db, names, &link)?;
-    }
-    super::answers::rebuild(db, names, &answers)
+    super::answers::rebuild(db, names, &answers)?;
+    found.iter().try_for_each(|link| work_out(db, names, link))
 }

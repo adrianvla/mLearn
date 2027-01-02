@@ -1610,6 +1610,7 @@ export interface Texts {
   readonly 'review.over.completeNamed': { readonly name: Values['text'] };
   readonly 'review.over.ended': Record<never, never>;
   readonly 'review.over.endedNamed': { readonly name: Values['text'] };
+  readonly 'review.over.missedWaits': Record<never, never>;
   readonly 'review.over.nothing': Record<never, never>;
   readonly 'review.over.nothingMore': Record<never, never>;
   readonly 'review.over.shared': { readonly institution: Values['text'] };

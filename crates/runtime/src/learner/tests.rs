@@ -287,6 +287,34 @@ fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
     assert_eq!(states, [mlearn_core::history::KnowledgeState::Unknown; 2]);
 }
 
+/// An answer makes a word known too, but there is nothing in it to take back.
+#[test]
+fn only_what_the_learner_said_can_be_taken_back() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let boat = link("boat", "idea");
+    let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
+    let known = || call(&app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let state = |item: &Value| {
+        let states = item["states"].as_array().unwrap().iter();
+        let mut states = states.filter(|state| state["link"] == json!(boat));
+        states.next().map(|state| state["state"].clone())
+    };
+    answered(profile.path(), "yesterday", &boat, now_ms() - DAY, "right");
+    let by_answer = known();
+    assert!(state(&by_answer).is_some());
+    assert_eq!(by_answer["said"], json!([]));
+    let tap = |command: &str, said: &str| {
+        call(&app, json!({"type": "tap", "tap": {"commandId": command, "met": met, "link": boat,
+            "said": said, "environment": "knowledge", "cue": [], "minutesEast": 0,
+            "thing": {"place": [0, 0], "candidates": [], "scaffolds": []}}}))["item"].clone()
+    };
+    let claimed = tap("known", "known");
+    assert_eq!((state(&claimed), &claimed["said"]), (Some(json!("known")), &json!([boat])));
+    let back = tap("back", "withdraw");
+    assert_eq!((state(&back), &back["said"]), (state(&by_answer), &json!([])));
+}
+
 /// It is read in the background. Review has something to ask meanwhile, but only for the second time.
 #[test]
 fn what_was_just_saved_is_waited_for_before_a_second_try() {
@@ -346,7 +374,9 @@ fn a_missed_card_alone_ends_the_review_and_comes_later() {
     review.answer("missed");
     review.send("next", json!({}));
     assert!(review.is_over(), "{}", review.session);
-    assert_eq!(review.session["end"], "missed_left");
+    assert_eq!(review.session["end"], "missed_waits");
+    // The next session missed nothing.
+    assert_eq!(Review::start(&app, "two").session["end"], "nothing_helps");
 }
 
 
@@ -828,7 +858,7 @@ fn what_an_answer_showed_is_known_on_every_device() {
         received(there.path(), here.path());
         learner(&app);
         let review = Review::start(&app, "here");
-        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
+        assert_eq!(review.session["end"], "nothing_helps", "{}", review.session);
 
         // Whoever practises it all the same was helped.
         let session = practise(&app, "practice", &boat);
@@ -920,7 +950,7 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     let mut review = Review::start(&app, "one");
     let asked = review.links().remove(0);
     review.answer("missed");
-    assert_eq!(Review::start(&app, "two").session["end"], "missed_left");
+    assert_eq!(Review::start(&app, "two").session["end"], "nothing_helps");
 
     let secret = [5; 32];
     let peer = format!("{:x}", Sha256::digest(secret));
@@ -1610,7 +1640,9 @@ fn what_is_missed_again_and_again_is_let_go_after_a_few_tries() {
             review.answer("missed");
             review.send("next", json!({}));
         }
-        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
+        let is_missed = review.session["completed"] != 0;
+        let end = if is_missed { "missed_rests" } else { "nothing_helps" };
+        assert_eq!(review.session["end"], end, "{}", review.session);
         asked.len()
     };
     assert!(miss_everything("again") > 0);
