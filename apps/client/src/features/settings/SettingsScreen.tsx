@@ -48,7 +48,7 @@ type Feedback = { target: FeedbackTarget; message: Said; error: boolean; detail?
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
 const sections: readonly { value: SectionId; label: Phrase; icon: IconName; terms: Phrase; developer?: true }[] = [
   { value: 'general', label: text('settings.general'), icon: 'settings', terms: text('settings.generalTerms') },
-  { value: 'reader', label: text('place.reader'), icon: 'book', terms: text('settings.readerTerms') },
+  { value: 'reader', label: text('settings.readingAids'), icon: 'book', terms: text('settings.readingTerms') },
   { value: 'ai', label: text('settings.ai'), icon: 'conversation', terms: text('settings.aiTerms') },
   { value: 'plugins', label: text('settings.languages'), icon: 'package', terms: text('settings.languagesTerms') },
   { value: 'components', label: text('settings.components'), icon: 'settings', terms: text('settings.componentsTerms') },
@@ -247,7 +247,7 @@ export function SettingsScreen() {
           <Switch label={text('developer.mode')} value={developerMode} onValueChange={setDeveloperMode} />
         </SettingRow>
       </Section> : null}
-      {section === 'reader' ? <Section title={text('settings.readingAids')}>
+      {section === 'reader' ? <Section title={text('settings.appearance')}>
         {!host.available ? unavailable : (snapshot
           ? <InlineLevelScaleSetting client={host.client} snapshot={snapshot} onSaved={refresh} />
           : <Text variant="detail" muted>{text('state.loading')}</Text>)}

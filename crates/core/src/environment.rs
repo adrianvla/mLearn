@@ -36,6 +36,8 @@ pub struct WordMarks {
     pub environment: Environment,
     pub level: bool,
     pub reading: bool,
+    /// What the learner can turn on and off there. Settings has a switch for each.
+    pub choices: Vec<WordMark>,
 }
 
 impl Environment {
@@ -54,17 +56,19 @@ impl Environment {
         })
     }
 
-    /// What is drawn around its words until the learner chooses. A level in the middle of a text
-    /// costs attention that belongs to the text, a subtitle leaves room for it. Nothing: no text is
-    /// drawn there word by word.
+    /// What is drawn around its words until the learner chooses, and what there is to choose. A
+    /// level in the middle of a text costs attention that belongs to the text, a subtitle leaves
+    /// room for it. Nothing: no text is drawn there word by word.
     #[must_use]
-    pub const fn marks(self) -> Option<WordMarks> {
-        let (level, reading) = match self {
-            Self::Reader => (false, true),
-            Self::Watch => (true, true),
+    pub fn marks(self) -> Option<WordMarks> {
+        use WordMark::{Level, Reading};
+        let (level, reading, choices) = match self {
+            Self::Reader => (false, true, vec![Level, Reading]),
+            Self::Watch => (true, true, vec![Level, Reading]),
             // Nothing is drawn around a message until the learner asks for it. Then this is.
-            Self::Messenger => (false, true),
-            Self::Knowledge => (false, true),
+            Self::Messenger => (false, true, vec![Level, Reading]),
+            // In a list the reading belongs to the name of the word.
+            Self::Knowledge => (false, true, vec![Level]),
             Self::Review | Self::Practice | Self::Assessment | Self::WordSync | Self::Outside => {
                 return None;
             }
@@ -73,6 +77,7 @@ impl Environment {
             environment: self,
             level,
             reading,
+            choices,
         })
     }
 }

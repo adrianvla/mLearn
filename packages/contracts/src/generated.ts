@@ -572,7 +572,11 @@ export type Environment = "review" | "practice" | "assessment" | "word_sync" | "
 
 export type WordMark = "level" | "reading";
 
-export type WordMarks = { environment: Environment, level: boolean, reading: boolean, };
+export type WordMarks = { environment: Environment, level: boolean, reading: boolean,
+/**
+ * What the learner can turn on and off there. Settings has a switch for each.
+ */
+choices: Array<WordMark>, };
 
 export type Way = "remembered" | "worked_out" | "lucky";
 

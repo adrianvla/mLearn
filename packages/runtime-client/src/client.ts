@@ -40,7 +40,7 @@ function isViewPreferences(view: ViewPreferences): boolean {
     && (view.interfaceLanguage === null || typeof view.interfaceLanguage === 'string' && view.interfaceLanguage.length > 0)
     && typeof view.pageRail === 'boolean'
     && Array.isArray(view.marks) && view.marks.every(marks => isEnvironment(marks.environment) && marks.environment !== null
-      && typeof marks.level === 'boolean' && typeof marks.reading === 'boolean');
+      && typeof marks.level === 'boolean' && typeof marks.reading === 'boolean' && Array.isArray(marks.choices));
 }
 
 export interface BoundedReadTransport {

@@ -1,6 +1,6 @@
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{Environment, StarCollapse, ViewPreferences, WordMark, WordMarks};
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
@@ -75,8 +75,9 @@ impl ProfileStore {
         mark: WordMark,
         shown: bool,
     ) -> Result<(), StorageError> {
-        if environment.marks().is_none() {
-            return Err(StorageError::Invalid("No words are drawn there".into()));
+        let can_be_chosen = |marks: WordMarks| marks.choices.contains(&mark);
+        if !environment.marks().is_some_and(can_be_chosen) {
+            return Err(StorageError::Invalid("There is no such choice".into()));
         }
         self.connection.execute(
             "INSERT INTO word_marks VALUES(?1,?2,?3)

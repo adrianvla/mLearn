@@ -26,6 +26,9 @@ for (const width of [390, 1280])
     const level = page.getByRole('switch', { name: 'Show level marks: Reader', exact: true });
     const inWatch = page.getByRole('switch', { name: 'Show level marks: Watch', exact: true });
     await expect(level).not.toBeChecked();
+    // In a list the reading belongs to the name of the word.
+    await expect(page.getByRole('switch', { name: /^Show level marks: / })).toHaveCount(4);
+    await expect(page.getByRole('switch', { name: /^Show readings: / })).toHaveCount(3);
     await expect(inWatch).toBeChecked();
     await level.click();
     await expect(level).toBeChecked();

@@ -1769,8 +1769,8 @@ export interface Texts {
   readonly 'settings.notRefreshed': Record<never, never>;
   readonly 'settings.notReloaded': Record<never, never>;
   readonly 'settings.nothingToSave': Record<never, never>;
-  readonly 'settings.readerTerms': Record<never, never>;
   readonly 'settings.readingAids': Record<never, never>;
+  readonly 'settings.readingTerms': Record<never, never>;
   readonly 'settings.reload': Record<never, never>;
   readonly 'settings.retry': Record<never, never>;
   readonly 'settings.search': Record<never, never>;

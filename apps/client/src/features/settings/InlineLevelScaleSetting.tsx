@@ -15,11 +15,6 @@ import { environmentLabel } from '../results';
 
 type Command = Extract<Request, { type: 'save_inline_level_scale' | 'save_star_collapse' }>;
 
-/** Where words are drawn, and what can be drawn around them there. */
-const places: { readonly [Mark in WordMark]: readonly Environment[] } = {
-  level: ['reader', 'watch', 'messenger', 'knowledge'], reading: ['reader', 'watch', 'messenger'],
-};
-
 export function WordMarkSettings({ client }: { readonly client: RuntimeClient }) {
   const { value } = useViewPreferences();
   const choose = useWordMarkChoice(client);
@@ -29,11 +24,12 @@ export function WordMarkSettings({ client }: { readonly client: RuntimeClient })
     void choose(environment, mark, shown).catch((cause: unknown) => setUnsaved({ mark,
       said: failure(cause, text('settings.changeNotSaved')), retry: () => show(environment, mark, shown) }));
   }
-  return <>{(['level', 'reading'] as const).map(mark => <Section key={mark} title={text(`marks.${mark}`)}>
+  const places = value?.marks ?? [];
+  return <>{[...new Set(places.flatMap(marks => marks.choices))].map(mark => <Section key={mark} title={text(`marks.${mark}`)}>
     <Text variant="detail" muted>{text(`marks.${mark}Help`)}</Text>
-    {places[mark].map(environment => <SettingRow key={environment} label={environmentLabel(environment)}>
-      <Switch label={text('marks.at', { mark: text(`marks.${mark}`), place: environmentLabel(environment) })} disabled={!value}
-        value={value?.marks.find(marks => marks.environment === environment)?.[mark] ?? false} onValueChange={on => show(environment, mark, on)} />
+    {places.filter(marks => marks.choices.includes(mark)).map(({ environment, ...shown }) => <SettingRow key={environment} label={environmentLabel(environment)}>
+      <Switch label={text('marks.at', { mark: text(`marks.${mark}`), place: environmentLabel(environment) })}
+        value={shown[mark]} onValueChange={on => show(environment, mark, on)} />
     </SettingRow>)}
     {unsaved?.mark === mark ? <FailureNotice message={unsaved.said.message} detail={unsaved.said.detail}>
       <Button label={text('action.retry')} variant="quiet" onPress={unsaved.retry} /></FailureNotice> : null}

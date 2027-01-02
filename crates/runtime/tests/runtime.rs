@@ -101,10 +101,10 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"interfaceLanguage":null,"pageRail":true,
             // Every place where words are drawn, and no other.
             "marks":[
-                {"environment":"reader","level":false,"reading":true},
-                {"environment":"watch","level":true,"reading":true},
-                {"environment":"messenger","level":false,"reading":true},
-                {"environment":"knowledge","level":false,"reading":true}
+                {"environment":"reader","level":false,"reading":true,"choices":["level","reading"]},
+                {"environment":"watch","level":true,"reading":true,"choices":["level","reading"]},
+                {"environment":"messenger","level":false,"reading":true,"choices":["level","reading"]},
+                {"environment":"knowledge","level":false,"reading":true,"choices":["level"]}
             ]})
     );
     after["snapshot"]["viewPreferences"] = before["snapshot"]["viewPreferences"].clone();
@@ -257,8 +257,10 @@ fn what_is_drawn_around_words_follows_the_place_and_then_the_learner() {
         let choice = serde_json::json!({"type":"show_word_mark","environment":environment,"mark":mark,"shown":shown});
         assert_eq!(ask(&mut runtime, choice)["type"], "view_preferences");
     }
-    let nowhere = serde_json::json!({"type":"show_word_mark","environment":"review","mark":"level","shown":true});
-    assert_eq!(ask(&mut runtime, nowhere)["failure"]["kind"], "declined");
+    for (environment, mark) in [("review", "level"), ("knowledge", "reading")] {
+        let none = serde_json::json!({"type":"show_word_mark","environment":environment,"mark":mark,"shown":true});
+        assert_eq!(ask(&mut runtime, none)["failure"]["kind"], "declined");
+    }
     drop(runtime);
     let kept = ask(&mut open(), serde_json::json!({"type":"snapshot"}));
     let kept = &kept["snapshot"]["viewPreferences"];

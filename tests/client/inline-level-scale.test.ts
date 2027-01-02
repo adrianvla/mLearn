@@ -15,7 +15,7 @@ test('the real cosmetic selector updates shared annotations without learning com
       import { TextEnvironment, ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
       import { LinguisticWord } from './apps/client/src/features/linguistic/LinguisticWord';
       import { createRuntimeClient } from './packages/runtime-client/src/client';
-      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto',learningLanguage:null,pageRail:true,interfaceLanguage:null,marks:[{environment:'watch',level:true,reading:true},{environment:'reader',level:false,reading:true}]}, next = 0, loseReply = true;
+      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto',learningLanguage:null,pageRail:true,interfaceLanguage:null,marks:[{environment:'watch',level:true,reading:true, choices: ["level", "reading"]},{environment:'reader',level:false,reading:true, choices: ["level", "reading"]}]}, next = 0, loseReply = true;
       const commands = [];
       const scales = [
         {id:'p:exam',label:'Exam',attribution:'Exam author'},
@@ -56,6 +56,10 @@ test('the real cosmetic selector updates shared annotations without learning com
             activation={{status:'known',onActivate:()=>{}}}/></div></TextEnvironment.Provider>
         </ViewPreferencesContext.Provider>;
       }
+      const early=createRoot(document.getElementById('early'));
+      early.render(<ViewPreferencesContext.Provider value={{value:null,publish:()=>{}}}><TextEnvironment.Provider value="watch">
+        <LinguisticWord text="early" presentation={{readings:[{start:0,end:5,text:'guessed'}],labels:[],contours:[],levels}}/>
+      </TextEnvironment.Provider></ViewPreferencesContext.Provider>);
       const root=createRoot(document.getElementById('root'));
       window.remountView=()=>{root.render(<App key={next}/>);};
       window.remountView();
@@ -98,10 +102,12 @@ test('the real cosmetic selector updates shared annotations without learning com
     const page = await browser.newPage();
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.setContent('<div id="root"></div>');
+    await page.setContent('<div id="early"></div><div id="root"></div>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
   const selector = page.getByRole('combobox', { name: 'Level marks' });
     await expect(selector).toBeEnabled();
+    // Nothing is drawn around a word before it is known what stands there.
+    await expect(page.locator('#early')).toHaveText('early');
     await expect(selector).toHaveValue('language');
     await expect(page.locator('[data-level-star]')).toHaveCount(4);
     await selector.selectOption('p:exam');

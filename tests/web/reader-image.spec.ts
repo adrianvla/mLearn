@@ -73,7 +73,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
     // Kept across a reload, as the runtime keeps it across a restart.
     const viewPreferences = () => ({ revision: 0, inlineLevelScale: null, inlineLevelScaleChosen: false, starCollapse: 'auto',
       learningLanguage: 'package', interfaceLanguage: null, pageRail: sessionStorage.getItem('fixture.pageRail') !== 'false',
-      marks: [{ environment: 'reader', level: false, reading: true }] });
+      marks: [{ environment: 'reader', level: false, reading: true, choices: ['level', 'reading'] }] });
     const originals = new Map<string, string>();
     const recognized = new Map<string, OcrPage>();
     const evidence = new Map<string, OcrEvidence>();

@@ -20,13 +20,14 @@ export function standsIn(environment: Environment, Screen: ComponentType) {
   };
 }
 
-/** What is drawn around words here: what the learner chose, else what Rust says of this environment. */
+/** What is drawn around words here: what the learner chose, else what Rust says of this environment.
+ * Nothing until Rust has answered. */
 export function useWordMarks(): Record<WordMark, boolean> {
   const environment = useContext(TextEnvironment);
   if (!environment) throw new Error('This page does not say where its text stands');
   const value = useContext(ViewPreferencesContext)?.value;
   const marks = value?.marks.find(marks => marks.environment === environment);
-  return { level: marks?.level ?? false, reading: marks?.reading ?? true };
+  return { level: marks?.level ?? false, reading: marks?.reading ?? false };
 }
 
 /** Until the learner chooses, the active language's own scale marks words. */
