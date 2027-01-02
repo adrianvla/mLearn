@@ -3,7 +3,7 @@ import { useTexts } from '@mlearn/texts/react';
 import { useEffect, useState, type RefObject } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchHit, DocumentWritingMode } from '@mlearn/contracts';
+import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchHit, DocumentWritingMode, PlaceName } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { CapsuleDivider, CapsuleLabel, ControlCapsule } from '@mlearn/ui/control-capsule';
@@ -339,6 +339,15 @@ export function ReaderAppearancePanel({ appearance, pages, layoutControls, disab
     </View>;
 }
 
+/** The words are the document's own; a page and an empty passage have none. */
+function placeName(name: PlaceName): Said {
+    switch (name.kind) {
+        case 'text': return name.text;
+        case 'page': return text('source.page', { page: name.number });
+        case 'empty': return text('reader.emptyPassage');
+    }
+}
+
 /** Less frequent source actions: search, contents, source language and the
  * PDF text/page view. Image sources show it above their recognized text.
  */
@@ -393,7 +402,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
             {reader.contentsError ? <Row><Text variant="caption" accessibilityRole="alert">{notices.contentsFailed.message}</Text>
                 <Button label={text('action.retry')} accessibilityLabel={text('reader.retryContents')} variant="secondary" size="compact" disabled={reader.contentsPending}
                     onPress={() => void reader.loadContents(after)} /></Row> : null}
-            {reader.contents?.items.map(item => <Button key={JSON.stringify(item.position)} label={item.label} variant="quiet" size="compact"
+            {reader.contents?.items.map(item => <Button key={JSON.stringify(item.position)} label={placeName(item.name)} variant="quiet" size="compact"
                 disabled={reader.pending} accessibilityState={{ selected: reader.position?.resource === item.position.resource
                     && reader.position.blockId === item.position.blockId }}
                 onPress={() => void reader.navigate(item.position)} />)}

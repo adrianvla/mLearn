@@ -67,7 +67,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       previous: null, next: null,
     };
     const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
-      availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK', reason: null };
+      availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK' };
     let settings: ImageReaderSettings = { paged: false, fit: 'height', paired: false, firstPageSingle: false, collate: true,
       direction: 'ltr', showOverlay: true, showAnnotations: true };
     // Kept across a reload, as the runtime keeps it across a restart.
@@ -323,7 +323,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             } }); }
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: source.source.id, parserRevision: source.source.parserRevision, nextOffset: null,
-              items: source.blocks.map(block => ({ label: `Page ${Number(block.page) + 1}`,
+              items: source.blocks.map(block => ({ name: { kind: 'page', number: Number(block.page) + 1 },
                 position: { parserRevision: source.source.parserRevision, resource: block.resource, blockId: block.id, offset: 0 } })),
             } });
             case 'document_window': {

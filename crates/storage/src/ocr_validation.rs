@@ -71,9 +71,6 @@ pub(crate) fn provider(value: &OcrProvider) -> Result<(), StorageError> {
     for item in value.languages.iter().chain(&value.scripts) {
         field(item)?;
     }
-    if let Some(reason) = &value.reason {
-        field(reason)?;
-    }
     if value.availability != OcrAvailability::Ready {
         return Err(invalid("The selected OCR provider is unavailable"));
     }

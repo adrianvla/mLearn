@@ -131,6 +131,7 @@ fn main() {
         DocumentImage::decl(),
         DocumentBlock::decl(),
         DocumentRecord::decl(),
+        PlaceName::decl(),
         DocumentNavigation::decl(),
         DocumentWindow::decl(),
         DocumentContentsPage::decl(),

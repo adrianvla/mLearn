@@ -426,7 +426,7 @@ export type OcrCandidate = { text: string, confidence: number | null, };
 
 export type OcrAvailability = "ready" | "unavailable";
 
-export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, reason: string | null, packageId?: string, };
+export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, packageId?: string, };
 
 export type OcrRegion = { id: string, text: string, quad: OcrQuad, candidates: Array<OcrCandidate>, language: string | null, orientation: string | null, readingOf: string | null, contextRegionIds?: Array<string> | null, };
 
@@ -476,7 +476,9 @@ export type DocumentBlock = { resource: string, id: string, kind: string, text: 
 
 export type DocumentRecord = { id: string, title: string, documentPath: string, contentRevision: string, parserRevision: string, format: DocumentFormat, packageId: string, packageVersion: string, position: DocumentPosition | null, appearance: DocumentAppearance, progression: string | null, totalBlocks: number, totalPages: number, fidelity: Array<string>, };
 
-export type DocumentNavigation = { label: string, position: DocumentPosition, };
+export type PlaceName = { "kind": "text", text: string, } | { "kind": "page", number: number, } | { "kind": "empty" };
+
+export type DocumentNavigation = { name: PlaceName, position: DocumentPosition, };
 
 export type DocumentWindow = { source: DocumentRecord, firstOrdinal: number, blocks: Array<DocumentBlock>, previous: DocumentPosition | null, next: DocumentPosition | null, };
 

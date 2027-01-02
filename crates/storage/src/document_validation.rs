@@ -1,7 +1,7 @@
 use crate::StorageError;
 use mlearn_core::{
     DOCUMENT_PICTURE_BYTES, DocumentBlock, DocumentFormat, DocumentNavigation, DocumentPosition,
-    DocumentRecord, DocumentResourceLocation,
+    DocumentRecord, DocumentResourceLocation, PlaceName,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -203,7 +203,10 @@ pub(crate) fn projection(
         validate_position(value)?;
     }
     for entry in contents {
-        bounded(&entry.label, 4096)?;
+        match &entry.name {
+            PlaceName::Text { text } => bounded(text, 4096)?,
+            PlaceName::Page { .. } | PlaceName::Empty => {}
+        }
         validate_position(&entry.position)?;
     }
     Ok(())

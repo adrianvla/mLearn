@@ -1390,6 +1390,7 @@ export interface Texts {
   readonly 'reader.documentText': Record<never, never>;
   readonly 'reader.doublePage': Record<never, never>;
   readonly 'reader.earlierVersion': Record<never, never>;
+  readonly 'reader.emptyPassage': Record<never, never>;
   readonly 'reader.entriesLost': Record<never, never>;
   readonly 'reader.firstContents': Record<never, never>;
   readonly 'reader.firstPage': Record<never, never>;

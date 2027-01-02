@@ -1549,6 +1549,7 @@
   "reader.documentText": "Document text",
   "reader.doublePage": "Double Page",
   "reader.earlierVersion": "Earlier version",
+  "reader.emptyPassage": "Empty passage",
   "reader.entriesLost": "Dictionary entries for these words couldn’t be loaded.",
   "reader.firstContents": "First contents",
   "reader.firstPage": "This is the first page.",

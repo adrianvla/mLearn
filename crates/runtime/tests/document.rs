@@ -540,7 +540,7 @@ fn ocr_result(id: &str) -> Value {
     json!({
         "requestId":id,
         "provider":{"id":"fixture-provider","label":"Test boundary","revision":"1","availability":"ready",
-            "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture","reason":null},
+            "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture"},
         "width":720,"height":300,"crop":null,
         "regions":[
             {"id":"0","text":"Children walked home.",
@@ -922,7 +922,9 @@ fn a_long_plain_text_book_opens_with_generated_contents_within_storage_bounds() 
         &mut runtime,
         json!({ "type": "document_contents", "sourceId": id, "after": null }),
     );
-    assert!(!contents["page"]["items"].as_array().unwrap().is_empty());
+    let named = contents["page"]["items"].as_array().unwrap();
+    assert!(!named.is_empty());
+    assert!(named.iter().all(|item| item["name"]["kind"] == "text"));
 }
 
 #[test]

@@ -361,7 +361,10 @@ fn provider_for(
     binding: &OcrPackageBinding,
     installed: Result<mlearn_runtime::native_ocr::NativeOcrProfile, String>,
 ) -> OcrProvider {
-    let reason = installed.as_ref().err().cloned();
+    let availability = match &installed {
+        Ok(_) => OcrAvailability::Ready,
+        Err(_) => OcrAvailability::Unavailable,
+    };
     let revision = match installed {
         Ok(profile) => profile
             .revision()
@@ -382,15 +385,10 @@ fn provider_for(
         id: binding.profile.provider_id.clone(),
         label: binding.profile.label.clone(),
         revision,
-        availability: if reason.is_none() {
-            OcrAvailability::Ready
-        } else {
-            OcrAvailability::Unavailable
-        },
+        availability,
         languages: binding.profile.languages.clone(),
         scripts: binding.profile.scripts.clone(),
         language_provenance: format!("Authenticated package {}", binding.package_id),
-        reason,
         package_id: Some(binding.package_id.clone()),
     }
 }
