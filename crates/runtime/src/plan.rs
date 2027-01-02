@@ -5,7 +5,7 @@ use crate::{
     review::now,
 };
 use mlearn_core::{
-    AssessmentDraw, AssessmentQuery, Failure as Told, Request, Response, ReviewMode,
+    AssessmentDraw, AssessmentQuery, Failure as Told, Request, Response, SessionMode,
 };
 
 impl Runtime {
@@ -33,7 +33,7 @@ impl Runtime {
         self.store
             .validate_assessment(query, sections)
             .map_err(declined)?;
-        self.validate_item_practice(&ReviewMode::assessment_items(sections), &[])
+        self.validate_item_practice(&SessionMode::assessment_items(sections), &[])
     }
 
     pub(crate) fn plan(&mut self, request: Request) -> Result<Response, Failure> {

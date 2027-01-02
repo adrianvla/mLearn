@@ -313,7 +313,7 @@ fn begin(
     store: &mut ProfileStore,
     id: &str,
     items: &[ReviewAdmission],
-    mode: ReviewMode,
+    mode: SessionMode,
     now: i64,
 ) -> ReviewSession {
     store
@@ -1737,7 +1737,7 @@ fn an_answer_corrected_by_a_newer_version_is_named_by_what_it_counts_as() {
 fn a_typed_text_reaches_the_other_device_also_after_its_word_was_taken_back() {
     let (dir, mut a, mut b, peer) = two();
     let item = admission_for(&mut a, "card", "card");
-    let review = || ReviewMode::Continuous { package_id: None };
+    let review = || SessionMode::Continuous { package_id: None };
     miss(&mut a, &item, "one", review());
     let (session, _) = miss(&mut a, &item, "two", review());
     let guess = MixUpGuess {

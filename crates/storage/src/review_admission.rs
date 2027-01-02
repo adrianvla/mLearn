@@ -201,15 +201,17 @@ pub(crate) fn admit(
             revealed: false,
             times_shown: 1,
             scaffolds: match &session.mode {
-                ReviewMode::ItemPractice { scaffolds, .. } => scaffolds.clone().unwrap_or_default(),
-                ReviewMode::CollectionPractice { .. } | ReviewMode::MaterialPractice { .. } => {
+                SessionMode::ItemPractice { scaffolds, .. } => {
+                    scaffolds.clone().unwrap_or_default()
+                }
+                SessionMode::CollectionPractice { .. } | SessionMode::MaterialPractice { .. } => {
                     vec![ScaffoldKind::Source]
                 }
-                ReviewMode::Continuous { .. }
-                | ReviewMode::Finite { .. }
-                | ReviewMode::Practice { .. }
-                | ReviewMode::WordSync { .. }
-                | ReviewMode::Assessment { .. } => vec![],
+                SessionMode::Continuous { .. }
+                | SessionMode::Finite { .. }
+                | SessionMode::Practice { .. }
+                | SessionMode::WordSync { .. }
+                | SessionMode::Assessment { .. } => vec![],
             },
             delivery: if value.question.required_media.is_some() {
                 ReviewDelivery::Pending
@@ -240,9 +242,9 @@ pub(crate) fn admit(
         if is_helped {
             conditions.scaffolds.push(ScaffoldKind::SolutionBefore);
         }
-        let is_own_card = session.mode.is_chosen() && value.subject.material().is_some();
+        let is_own_material = session.mode.is_chosen() && value.subject.material().is_some();
         let shown_task = value.task.as_ref().filter(|task| {
-            !is_own_card || !matches!(task.response_spec, mlearn_core::ResponseSpec::SelfReport)
+            !is_own_material || !matches!(task.response_spec, mlearn_core::ResponseSpec::SelfReport)
         });
         let encounter = ReviewEncounter {
             id: id.clone(),
@@ -264,7 +266,7 @@ pub(crate) fn admit(
             source: value.source.clone(),
             conditions,
             correction: false,
-            // The learner's own card needs no explanation, only a place for an answer that is checked.
+            // The learner's own Material needs no explanation, only a place for an answer that is checked.
             task: shown_task.map(|task| ReviewTask {
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
@@ -295,7 +297,7 @@ pub(crate) fn admit(
         session.state = ReviewSessionState::Active;
     } else {
         session.state = match &session.mode {
-            ReviewMode::CollectionPractice { .. } => {
+            SessionMode::CollectionPractice { .. } => {
                 if crate::review_collection_practice::exhausted(db, &session.id)? {
                     session.total = Some(session.completed);
                     ReviewSessionState::Complete
@@ -303,13 +305,13 @@ pub(crate) fn admit(
                     ReviewSessionState::Unavailable
                 }
             }
-            ReviewMode::Continuous { .. }
-            | ReviewMode::Finite { .. }
-            | ReviewMode::Practice { .. }
-            | ReviewMode::ItemPractice { .. }
-            | ReviewMode::WordSync { .. }
-            | ReviewMode::Assessment { .. }
-            | ReviewMode::MaterialPractice { .. } => ReviewSessionState::Complete,
+            SessionMode::Continuous { .. }
+            | SessionMode::Finite { .. }
+            | SessionMode::Practice { .. }
+            | SessionMode::ItemPractice { .. }
+            | SessionMode::WordSync { .. }
+            | SessionMode::Assessment { .. }
+            | SessionMode::MaterialPractice { .. } => ReviewSessionState::Complete,
         };
     }
     Ok(())

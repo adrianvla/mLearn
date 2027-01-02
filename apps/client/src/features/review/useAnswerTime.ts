@@ -4,8 +4,8 @@ import type { ReviewEncounter, ReviewEncounterId, Timing } from '@mlearn/contrac
 
 interface Watch { readonly id: ReviewEncounterId; readonly shown: number | null; readonly answered: number | null }
 
-/** How long the open card has been on screen, and when its answer was shown. Nothing after a pause or a moment away,
- * for an earlier answer or for a card that was open before: that time is not known. */
+/** How long the open question has been on screen, and when its answer was shown. Nothing after a pause or a moment away,
+ * for an earlier answer or for a question that was open before: that time is not known. */
 export function useAnswerTime(encounter: ReviewEncounter | null, active: boolean) {
   const watch = useRef<Watch | null>(null);
   const id = encounter?.id ?? null;

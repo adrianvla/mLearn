@@ -75,7 +75,7 @@ fn learner(app: &RuntimeExecutor) -> Learner {
     learner
 }
 
-/// Saves a card for a sign. Tide asks only about its own signs.
+/// Saves a sign. Tide asks only about its own signs.
 fn save(app: &RuntimeExecutor, sign: &str) -> String {
     save_as(app, sign, &format!("save-{sign}"))
 }
@@ -235,7 +235,7 @@ fn a_card_is_asked_in_one_direction_and_review_ends_when_nothing_helps() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     save(&app, "boat");
-    // Another card about the same sign.
+    // Another Material about the same sign.
     save_as(&app, "boat", "again");
     let mut review = Review::start(&app, "one");
     let first = review.links();
@@ -279,7 +279,7 @@ fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
     assert!(review.is_over(), "{asked:?}: {}", review.session);
     assert_ne!(asked[0], asked[1]);
     assert_eq!(asked[2..], asked[..2]);
-    // The card says itself that its answer was just seen.
+    // The question says itself that its answer was just seen.
     assert_eq!(helped, [false, false, true, true]);
     drop(app);
     let store = ProfileStore::open(&profile.path().join("profile.sqlite3")).unwrap();
@@ -380,7 +380,7 @@ fn what_was_just_saved_is_waited_for_before_a_second_try() {
 }
 
 /// Chance decides between equal questions, and the list of the best ones may be older than the last
-/// answer. Neither lets a missed card come back before every other one was asked.
+/// answer. Neither lets a missed word come back before every other one was asked.
 #[test]
 fn a_missed_card_waits_for_every_other_one_whatever_chance_decides() {
     for seed in 0..12 {

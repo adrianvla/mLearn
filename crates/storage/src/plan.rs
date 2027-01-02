@@ -231,13 +231,13 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
             unavailable_groups,
         });
     }
-    let (mut claimed, mut unmeasured) = (0, 0);
+    let (mut claimed, mut untracked) = (0, 0);
     if !keys.is_empty() {
         let state = listed_state_sql("?1", "k.item_id", "k.ability");
         let answer = listed_tested_sql("?1", "k.item_id", "k.ability");
-        (claimed, unmeasured) = db.query_row(
+        (claimed, untracked) = db.query_row(
             &format!(
-                "SELECT coalesce(sum({state}<>'untracked'),0),count(*)
+                "SELECT coalesce(sum({state}<>'untracked'),0),coalesce(sum({state}='untracked'),0)
                  FROM (SELECT DISTINCT item_id,ability FROM ({})) k
                  WHERE EXISTS(SELECT 1 FROM listed_abilities c WHERE c.package_id=?1
                    AND c.item_id=k.item_id AND c.ability=k.ability) AND {answer}=0",
@@ -280,8 +280,8 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
     if claimed > 0 {
         limits.push(EvidenceLimit::ClaimsAreNotMeasurements { count: claimed });
     }
-    if unmeasured > 0 {
-        limits.push(EvidenceLimit::Unmeasured { count: unmeasured });
+    if untracked > 0 {
+        limits.push(EvidenceLimit::Untracked { count: untracked });
     }
     limits.push(EvidenceLimit::PracticeOnly);
     Ok(ScopeCoverage {

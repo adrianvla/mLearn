@@ -21,8 +21,8 @@ pub(crate) struct Writing<'a> {
     pub now: i64,
 }
 
-/// The answer to a card. The name of the installation is part of it: a restored device can open
-/// the same card again, and its answer is another one.
+/// The answer to a question. The name of the installation is part of it: a restored device can open
+/// the same question again, and its answer is another one.
 fn new_answer_id(
     db: &Connection,
     session: &ReviewSessionId,
@@ -41,7 +41,7 @@ fn answer_id(db: &Connection, encounter: &ReviewEncounterId) -> Result<EventId, 
     Ok(EventId::parse(&id)?)
 }
 
-/// The session as the learner sees it: a card that is corrected says what its answer counts as now.
+/// The session as the learner sees it: a question that is corrected says what its answer counts as now.
 pub(crate) fn shown(
     db: &Connection,
     names: &Names,
@@ -73,7 +73,7 @@ pub(crate) fn shown(
     Ok(session)
 }
 
-/// What the card was like when its answer was shown.
+/// What the question was like when its answer was shown.
 fn before(db: &Connection, encounter: &ReviewEncounter) -> Result<ReviewConditions, StorageError> {
     let kept: Option<String> = db.query_row(
         "SELECT before FROM review_encounters WHERE id=?1",
@@ -95,15 +95,15 @@ fn text(value: &str) -> Shown {
     }
 }
 
-fn environment(mode: &ReviewMode) -> Environment {
+fn environment(mode: &SessionMode) -> Environment {
     match mode {
-        ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => Environment::Review,
-        ReviewMode::Assessment { .. } => Environment::Assessment,
-        ReviewMode::Practice { .. }
-        | ReviewMode::ItemPractice { .. }
-        | ReviewMode::CollectionPractice { .. }
-        | ReviewMode::MaterialPractice { .. } => Environment::Practice,
-        ReviewMode::WordSync { .. } => Environment::WordSync,
+        SessionMode::Continuous { .. } | SessionMode::Finite { .. } => Environment::Review,
+        SessionMode::Assessment { .. } => Environment::Assessment,
+        SessionMode::Practice { .. }
+        | SessionMode::ItemPractice { .. }
+        | SessionMode::CollectionPractice { .. }
+        | SessionMode::MaterialPractice { .. } => Environment::Practice,
+        SessionMode::WordSync { .. } => Environment::WordSync,
     }
 }
 
@@ -201,7 +201,7 @@ fn judged(
         .collect()
 }
 
-/// What the card was like when it was answered.
+/// What the question was like when it was answered.
 fn conditions<'a>(
     encounter: &'a ReviewEncounter,
     before: &'a ReviewConditions,
@@ -484,7 +484,7 @@ impl Writing<'_> {
     }
 
     /// What a typed text was taken for. It is an event of its own, so that taking it back leaves the
-    /// text. A question is asked about a card once.
+    /// text. It is asked once about an answer.
     fn taken_id(&self, encounter: &ReviewEncounterId) -> Result<EventId, StorageError> {
         let here: String = self.db.query_row("SELECT name FROM here", [], |r| r.get(0))?;
         Ok(EventId::of("typed", &[&here, &encounter.0]))

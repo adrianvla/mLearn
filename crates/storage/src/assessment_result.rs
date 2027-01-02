@@ -20,7 +20,7 @@ fn result(
     now: i64,
 ) -> Result<AssessmentResult, StorageError> {
     let session = review_read::session(db, session_id)?;
-    let ReviewMode::Assessment { query, sections } = &session.mode else {
+    let SessionMode::Assessment { query, sections } = &session.mode else {
         return Err(StorageError::Invalid(
             "This session is not an assessment".into(),
         ));

@@ -178,7 +178,7 @@ fn main() {
         ItemPracticeItem::decl(),
         SourceItem::decl(),
         WordSyncQuery::decl(),
-        ReviewMode::decl(),
+        SessionMode::decl(),
         ReviewSessionState::decl(),
         ReviewDelivery::decl(),
         history::ScaffoldKind::decl(),

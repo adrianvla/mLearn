@@ -1,4 +1,4 @@
-import type { WordSyncQuery, Request, ReviewCommand, ReviewMode, ReviewSession, SourceItem } from '@mlearn/contracts';
+import type { WordSyncQuery, Request, ReviewCommand, SessionMode, ReviewSession, SourceItem } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -70,7 +70,7 @@ export function createReviewClient(request: (command: Request, signal?: AbortSig
         throw malformed();
       return value.items;
     },
-    prepareReviewStart(mode: ReviewMode): ReviewCommand {
+    prepareReviewStart(mode: SessionMode): ReviewCommand {
       return prepared({ kind: 'start', start: { commandId: commandId(), sessionId: commandId(), mode } });
     },
     prepareReviewMutation(session: ReviewSession, action: ReviewAction): ReviewCommand {

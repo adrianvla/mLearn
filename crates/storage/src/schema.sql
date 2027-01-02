@@ -34,7 +34,7 @@ CREATE TABLE review_sessions(
 CREATE TABLE review_work(
             session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
             position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
-            -- The card it is about, and the recording it cannot be asked without.
+            -- The Material it is about, and the recording it cannot be asked without.
             material_id TEXT,media_id TEXT,
             PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
 CREATE TABLE review_encounters(

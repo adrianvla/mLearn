@@ -16,7 +16,7 @@ fn selected_practice_keeps_its_purpose_across_restart() {
         &mut store,
         "scheduled",
         std::slice::from_ref(&selected),
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let scheduled = reveal(&mut store, &scheduled, "scheduled-reveal");
     submit(&mut store, &scheduled, "scheduled-submit");
@@ -60,7 +60,7 @@ fn selected_practice_keeps_its_purpose_across_restart() {
         &mut store,
         "ordinary",
         std::slice::from_ref(&unrelated),
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     assert_eq!(ordinary.encounter.unwrap().subject, unrelated.subject);
 }
@@ -153,7 +153,7 @@ fn practice_admission_rejects_missing_duplicate_excluded_or_broadened_membership
         })
         .unwrap();
     let cases = [
-        (ReviewMode::Practice { items: vec![] }, vec![]),
+        (SessionMode::Practice { items: vec![] }, vec![]),
         (
             practice(&[selected.clone(), selected.clone()]),
             vec![selected.clone()],
@@ -162,7 +162,7 @@ fn practice_admission_rejects_missing_duplicate_excluded_or_broadened_membership
         (practice(std::slice::from_ref(&selected)), vec![]),
         (practice(std::slice::from_ref(&excluded)), vec![excluded]),
         (
-            ReviewMode::Practice {
+            SessionMode::Practice {
                 items: vec![PracticeItem {
                     material_id: MaterialId("missing".into()),
                     source: None,

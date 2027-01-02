@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, Way } from '@mlearn/contracts';
+import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, SessionMode, ReviewSession, SourceAnchor, TaskResponse, Way } from '@mlearn/contracts';
 import { failedAs, failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
@@ -38,7 +38,7 @@ import { verdict } from '../results';
 import { divider, surface } from '@mlearn/ui/surface';
 
 /** What a learner-chosen session draws from. Progress is counted once, by the session's own items. */
-function practiceScope(mode: ReviewMode): Phrase | null {
+function practiceScope(mode: SessionMode): Phrase | null {
   switch (mode.kind) {
     case 'practice': return text('review.scope.materials');
     case 'material_practice': return text('review.scope.ownMaterial');
@@ -81,7 +81,7 @@ function scaffoldLabel(kind: ScaffoldKind): Phrase | null {
   }
 }
 // Practice the learner chose is admitted as source-assisted: they picked it with its answer in view, before any source opens.
-function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): Phrase | null {
+function scaffoldReason(kind: ScaffoldKind, mode: SessionMode): Phrase | null {
   if (kind !== 'source') return scaffoldLabel(kind);
   switch (mode.kind) {
     case 'collection_practice': return text('review.help.chosen');
@@ -91,7 +91,7 @@ function scaffoldReason(kind: ScaffoldKind, mode: ReviewMode): Phrase | null {
   }
 }
 
-function assistance(scaffolds: readonly ScaffoldKind[], mode: ReviewMode): Phrase {
+function assistance(scaffolds: readonly ScaffoldKind[], mode: SessionMode): Phrase {
   // Asked once more after a miss. That is how it is meant to be, so it does not read like help that somebody took.
   const given = [...new Set(scaffolds)];
   if (given.every(kind => kind === 'solution_before' || !scaffoldReason(kind, mode)) && given.includes('solution_before')) return text('review.answerJustSeen');
@@ -100,7 +100,7 @@ function assistance(scaffolds: readonly ScaffoldKind[], mode: ReviewMode): Phras
 }
 
 /** Sessions without a fixed end go on until the learner ends them or nothing is left. */
-const endsAnytime = (mode: ReviewMode) => mode.kind === 'continuous' || mode.kind === 'finite' || mode.kind === 'collection_practice';
+const endsAnytime = (mode: SessionMode) => mode.kind === 'continuous' || mode.kind === 'finite' || mode.kind === 'collection_practice';
 
 export function ReviewScreen() {
   const host = useRuntime();
@@ -378,7 +378,7 @@ function ReviewWorkspace({ client, media, speech }: {
     }
     return false;
   }
-  async function startWordSync(mode: Extract<ReviewMode, { kind: 'word_sync' }>) {
+  async function startWordSync(mode: Extract<SessionMode, { kind: 'word_sync' }>) {
     const active = scope.current;
     if (!active || flight.current || failedCommand.current || loading || returnLock.current) return;
     const value = await execute(client.prepareReviewStart(mode));
@@ -420,7 +420,7 @@ function ReviewWorkspace({ client, media, speech }: {
   // After Reveal the item's target-language form can be heard through the shared speech
   // provider the Inspector uses, as far as the package says that a voice can say it.
   // It is looked up when the item opens, and the answer shows only once it has settled, so the
-  // revealed card appears whole and the rating below it never moves under a press.
+  // revealed panel appears whole and the rating below it never moves under a press.
   const [spoken, setSpoken] = useState<{ readonly id: string; readonly attempt: number; readonly text: string | null } | null>(null);
   const [spokenAttempt, setSpokenAttempt] = useState(0);
   const encounterId = encounter?.id ?? null;
@@ -574,7 +574,7 @@ function ReviewWorkspace({ client, media, speech }: {
     ? <Button label={session.state === 'unavailable' ? text('review.prepareNext') : text('action.next')} disabled={blocked}
       onPress={() => void mutate({ kind: 'next' })} /> : null;
   const sessionActions = [{ id: 'sessions', label: text('review.sessions.title'), disabled: blocked || !!audioPlaying, onPress: leaveSession }, ...endActions];
-  // Session controls open the session, above the card, so an open Adjust or a long answer never pushes them away.
+  // Session controls open the session, above the panel, so an open Adjust or a long answer never pushes them away.
   const sessionControls = session && !touch ? <View style={styles.sessionControls}>
     {session.state === 'active' ? <Button label={text('action.pause')} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} /> : null}
     {assessment || !unfinished && !session.canUndo ? null : <Button label={text('action.undo')} shortcut={viewport.width < keyCapWidth ? undefined : 'Z'} variant="quiet" size="compact" disabled={undoBlocked}
@@ -592,7 +592,7 @@ function ReviewWorkspace({ client, media, speech }: {
       });
     }} /> : null}</FailureNotice> : null;
   const saving = pending ? <Text accessibilityLiveRegion="polite" muted={gettingReady}>{gettingReady ? text('state.gettingReady') : text('review.savingNamed', { activity: purpose })}</Text> : null;
-  // Within an item, saving and its failure sit between the card and the rating that caused them; a mix-up has them below.
+  // Within an item, saving and its failure sit between the panel and the rating that caused them; a mix-up has them below.
   const besideItem = session?.state === 'active' && (!!encounter || !!session.mixUp);
   // What is asked, said from the start. A task with an answer field says it itself, and its labels may name the answer.
   const isAskedOpenly = !!encounter && (!requiresCapture || encounter.conditions.revealed);
@@ -667,7 +667,7 @@ function ReviewWorkspace({ client, media, speech }: {
           : session.state === 'unavailable' ? <Panel><Text>{text('review.nextUnprepared')}</Text>{nextItem}</Panel>
           : encounter ? <LanguageScope packageId={encounter.packageId}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
-              {/* At the top of the card, which stays where it is however long the answer makes the card. */}
+              {/* At the top of the panel, which stays where it is however long the answer makes the panel. */}
               {isAskedOpenly ? <Text variant="caption" muted>{encounter.parts.map(part => part.label).join(' · ')}</Text> : null}
               <View style={styles.faceBody}>
               <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'} writing={encounter.cueWriting}>{encounter.cue}</Text>
@@ -771,7 +771,7 @@ const styles = StyleSheet.create(theme => ({
     paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   sessionCopy: { flexGrow: 1, flexBasis: '50%', minWidth: 0, gap: theme.spacing.tiny },
   faceBody: { flexGrow: 1, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: theme.spacing.medium },
-  // The card never claims more than its share of a short window, so Pause, Undo and Sessions stay on screen.
+  // The panel never claims more than its share of a short window, so Pause, Undo and Sessions stay on screen.
   face: (tablet: boolean, windowHeight: number) => ({
     minHeight: tablet ? Math.min(440, Math.round(windowHeight * cardHeightShare)) : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
     padding: tablet ? theme.spacing.section : theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'tile'),

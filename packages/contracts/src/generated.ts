@@ -590,7 +590,7 @@ export type SourceItem = { itemId: string, source: SourceAnchor, };
 
 export type WordSyncQuery = { packageId: string, ability: string, filter: CollectionFilter, limit: number, };
 
-export type ReviewMode = { "kind": "continuous",
+export type SessionMode = { "kind": "continuous",
 /**
  * Only what belongs to this language. Missing: everything the learner has.
  */
@@ -607,13 +607,13 @@ export type ReviewConditions = { revealed: boolean, timesShown: number, scaffold
 export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, questionId: string, questionContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, parts: Array<AskedPart>, givenAway: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
- * every reply and never stored with the card.
+ * every reply and never stored with the question.
  */
 kept?: Array<ReviewGrade>, } & ({ materialId: MaterialId, materialRevision: number, } | { itemId: string, });
 
-export type ReviewSession = { id: ReviewSessionId, revision: number, mode: ReviewMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean,
+export type ReviewSession = { id: ReviewSessionId, revision: number, mode: SessionMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean,
 /**
- * Asked beside the next card, and gone once it is answered or passed over.
+ * Asked beside the next question, and gone once it is answered or passed over.
  */
 mixUp?: MixUpQuestion,
 /**
@@ -621,7 +621,7 @@ mixUp?: MixUpQuestion,
  */
 end?: ReviewEnd, };
 
-export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode: ReviewMode, };
+export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode: SessionMode, };
 
 export type ReviewMutation = { commandId: string, sessionId: ReviewSessionId, expectedRevision: number, };
 
@@ -1035,11 +1035,11 @@ export type ReviewEnd = "nothing_helps" | "missed_rests" | "missed_waits";
 
 export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
 /**
- * What stood on its card.
+ * What its question showed.
  */
 cue: string,
 /**
- * What the card showed as the answer, which stays in view beside the guesses.
+ * What was shown as the answer, which stays in view beside the guesses.
  */
 answer?: string, answerWriting?: Array<Written>,
 /**
@@ -1085,7 +1085,7 @@ export type AssessmentAvailability = { assessment: string, label: string, timeLi
  */
 checkedOptions: number | null, items: number, unavailable: AssessmentGap | null, };
 
-export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "practice_only" };
+export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "untracked", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "practice_only" };
 
 export type ScopeCoverage = { packageId: string, packageRevision: string, outcomeId: string, groups: Array<GroupCoverage>, distinctItems: number, overlappingItems: number, requirements: Array<RequirementCoverage>, assessments: Array<AssessmentAvailability>, limits: Array<EvidenceLimit>, };
 

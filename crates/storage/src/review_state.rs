@@ -30,7 +30,7 @@ pub(crate) fn apply(
             "Resume Review before changing it".into(),
         ));
     }
-    let assessment = matches!(session.mode, ReviewMode::Assessment { .. });
+    let assessment = matches!(session.mode, SessionMode::Assessment { .. });
     if assessment
         && matches!(
             command,
@@ -61,7 +61,7 @@ pub(crate) fn apply(
             let is_review = session.mode.is_chosen();
             if !assessment
                 && !is_review
-                && !matches!(session.mode, ReviewMode::CollectionPractice { .. })
+                && !matches!(session.mode, SessionMode::CollectionPractice { .. })
             {
                 return Err(StorageError::Invalid(
                     "This Practice goes on until its last item".into(),

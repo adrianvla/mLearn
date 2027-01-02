@@ -9,7 +9,7 @@ use crate::{
 };
 use mlearn_core::{
     Material, MaterialMediaKind, MixUpAnswer, MixUpQuestion, Response, ReviewAdmission, ReviewCommand,
-    ReviewMode, ReviewQuestion, ReviewSessionState, ReviewWorkId,
+    SessionMode, ReviewQuestion, ReviewSessionState, ReviewWorkId,
 };
 use mlearn_storage::{Chosen, ProfileStore, StorageError};
 use std::{
@@ -89,19 +89,19 @@ impl Runtime {
                 return self.prepare_review_capture(command, cancellation);
             }
             ReviewCommand::Start { start } => match &start.mode {
-                ReviewMode::Continuous { package_id } => language.clone_from(package_id),
-                ReviewMode::Finite { limit, package_id } if (1..=128).contains(limit) => {
+                SessionMode::Continuous { package_id } => language.clone_from(package_id),
+                SessionMode::Finite { limit, package_id } if (1..=128).contains(limit) => {
                     language.clone_from(package_id);
                 }
-                ReviewMode::Finite { .. } => {
+                SessionMode::Finite { .. } => {
                     return Err(Failure::Declined(
                         "Finite Review requires one to 128 encounters".into(),
                     ));
                 }
-                ReviewMode::Practice { items } => {
+                SessionMode::Practice { items } => {
                     self.validate_practice(items)?;
                 }
-                ReviewMode::MaterialPractice {
+                SessionMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
@@ -114,10 +114,10 @@ impl Runtime {
                         fingerprint,
                     )?;
                 }
-                ReviewMode::ItemPractice { items, scaffolds } => {
+                SessionMode::ItemPractice { items, scaffolds } => {
                     self.validate_item_practice(items, scaffolds.as_deref().unwrap_or_default())?;
                 }
-                ReviewMode::CollectionPractice {
+                SessionMode::CollectionPractice {
                     selection_id,
                     abilities,
                 } => {
@@ -125,13 +125,13 @@ impl Runtime {
                         .review_collection_first(selection_id, abilities)
                         .map_err(declined)?;
                 }
-                ReviewMode::WordSync { query, items } => {
+                SessionMode::WordSync { query, items } => {
                     self.store
                         .validate_word_sync(query, items)
                         .map_err(declined)?;
                     self.validate_item_practice(items, &[])?;
                 }
-                ReviewMode::Assessment { query, sections } => {
+                SessionMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
                 }
             },
@@ -162,9 +162,9 @@ impl Runtime {
                     ));
                 }
                 match session.mode {
-                    ReviewMode::Continuous { package_id }
-                    | ReviewMode::Finite { package_id, .. } => language = package_id,
-                    ReviewMode::CollectionPractice { .. } => {
+                    SessionMode::Continuous { package_id }
+                    | SessionMode::Finite { package_id, .. } => language = package_id,
+                    SessionMode::CollectionPractice { .. } => {
                         if self
                             .store
                             .review_collection_pending(&session.id)
@@ -175,11 +175,11 @@ impl Runtime {
                             return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                         }
                     }
-                    ReviewMode::Practice { .. }
-                    | ReviewMode::ItemPractice { .. }
-                    | ReviewMode::WordSync { .. }
-                    | ReviewMode::Assessment { .. }
-                    | ReviewMode::MaterialPractice { .. } => {
+                    SessionMode::Practice { .. }
+                    | SessionMode::ItemPractice { .. }
+                    | SessionMode::WordSync { .. }
+                    | SessionMode::Assessment { .. }
+                    | SessionMode::MaterialPractice { .. } => {
                         let commit = self.store.review_next(mutation, now).map_err(declined)?;
                         self.cancel_review_validation(&commit.session.id);
                         return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
@@ -260,8 +260,8 @@ impl Runtime {
         }
         if let ReviewCommand::Start { start } = &work.command {
             match &start.mode {
-                ReviewMode::Practice { items } => self.validate_practice(items)?,
-                ReviewMode::MaterialPractice {
+                SessionMode::Practice { items } => self.validate_practice(items)?,
+                SessionMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
@@ -274,10 +274,10 @@ impl Runtime {
                         fingerprint,
                     )?;
                 }
-                ReviewMode::ItemPractice { items, scaffolds } => {
+                SessionMode::ItemPractice { items, scaffolds } => {
                     self.validate_item_practice(items, scaffolds.as_deref().unwrap_or_default())?
                 }
-                ReviewMode::CollectionPractice {
+                SessionMode::CollectionPractice {
                     selection_id,
                     abilities,
                 } => {
@@ -285,16 +285,16 @@ impl Runtime {
                         .review_collection_first(selection_id, abilities)
                         .map_err(declined)?;
                 }
-                ReviewMode::WordSync { query, items } => {
+                SessionMode::WordSync { query, items } => {
                     self.store
                         .validate_word_sync(query, items)
                         .map_err(declined)?;
                     self.validate_item_practice(items, &[])?;
                 }
-                ReviewMode::Assessment { query, sections } => {
+                SessionMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
                 }
-                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
+                SessionMode::Continuous { .. } | SessionMode::Finite { .. } => {}
             }
         }
         let admissions = match ready {
@@ -396,10 +396,10 @@ impl ReviewWork {
         let store = ProfileStore::open(&self.profile).map_err(declined)?;
         if let ReviewCommand::Start { start } = &self.command {
             match &start.mode {
-                ReviewMode::Practice { items } => {
+                SessionMode::Practice { items } => {
                     return self.run_practice(&store, items).map(Some);
                 }
-                ReviewMode::MaterialPractice {
+                SessionMode::MaterialPractice {
                     material_id,
                     material_revision,
                     package_revision,
@@ -415,7 +415,7 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::ItemPractice { items, scaffolds } => {
+                SessionMode::ItemPractice { items, scaffolds } => {
                     return self
                         .run_item_practice(
                             &store,
@@ -425,7 +425,7 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::CollectionPractice {
+                SessionMode::CollectionPractice {
                     selection_id,
                     abilities,
                 } => {
@@ -441,7 +441,7 @@ impl ReviewWork {
                         )
                         .map(Some);
                 }
-                ReviewMode::WordSync { query, items } => {
+                SessionMode::WordSync { query, items } => {
                     store.validate_word_sync(query, items).map_err(declined)?;
                     let mut questions = self.run_item_practice(&store, items, &[], &[])?;
                     // It measures what the learner knows, so nothing is asked again after its
@@ -455,7 +455,7 @@ impl ReviewWork {
                     });
                     return Ok(Some(questions));
                 }
-                ReviewMode::Assessment { query, sections } => {
+                SessionMode::Assessment { query, sections } => {
                     store
                         .validate_assessment(query, sections)
                         .map_err(declined)?;
@@ -466,13 +466,13 @@ impl ReviewWork {
                     return self
                         .run_item_practice(
                             &store,
-                            &ReviewMode::assessment_items(sections),
+                            &SessionMode::assessment_items(sections),
                             &[],
                             &choices,
                         )
                         .map(Some);
                 }
-                ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {}
+                SessionMode::Continuous { .. } | SessionMode::Finite { .. } => {}
             }
         }
         let ReviewCommand::Next { mutation } = &self.command else {
@@ -480,7 +480,7 @@ impl ReviewWork {
         };
         let session = &mutation.session_id;
         let mode = store.review_session(session).map_err(declined)?.mode;
-        if !matches!(mode, ReviewMode::CollectionPractice { .. }) {
+        if !matches!(mode, SessionMode::CollectionPractice { .. }) {
             return Ok(None);
         }
         let item = store
@@ -658,7 +658,7 @@ mod tests {
                 let ReviewCommand::Start { start } = &mut command else {
                     unreachable!()
                 };
-                start.mode = ReviewMode::Practice {
+                start.mode = SessionMode::Practice {
                     items: vec![mlearn_core::PracticeItem {
                         material_id,
                         source: None,

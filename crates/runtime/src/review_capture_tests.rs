@@ -48,7 +48,7 @@ fn grammar_session(runtime: &mut Runtime) -> ReviewSession {
             start: ReviewStart {
                 command_id: "grammar-start".into(),
                 session_id: ReviewSessionId("grammar-session".into()),
-                mode: ReviewMode::Practice {
+                mode: SessionMode::Practice {
                     items: vec![PracticeItem {
                         material_id: material.id,
                         source: None,
@@ -142,7 +142,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
                 session_id: ReviewSessionId("canonical-practice".into()),
-                mode: ReviewMode::ItemPractice {
+                mode: SessionMode::ItemPractice {
                     scaffolds: None,
                     items: vec![ItemPracticeItem {
                         package_id: package_id.into(),
@@ -309,7 +309,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
             start: ReviewStart {
                 command_id: "canonical-grammar-start".into(),
                 session_id: ReviewSessionId("canonical-grammar".into()),
-                mode: ReviewMode::ItemPractice {
+                mode: SessionMode::ItemPractice {
                     scaffolds: None,
                     items: vec![ItemPracticeItem {
                         package_id: PACKAGE.into(),

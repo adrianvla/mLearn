@@ -14,7 +14,7 @@ use mlearn_core::{
 /// So many of the words that fit a text are looked up, the likeliest first.
 const LOOKED_UP: usize = 8;
 
-/// A miss that Review saw before, and the package its card is asked by.
+/// A miss that Review saw before, and the package that asks about it.
 pub(super) struct Missed {
     pub question: MixUpQuestion,
     pub package_id: String,
@@ -105,7 +105,7 @@ impl Typed {
         Ok((!guesses.is_empty()).then_some(TypedGuess::Offered { text, guesses }))
     }
 
-    /// What was asked about the card, asked about another word. The word of the card itself is no
+    /// What was asked, asked about another word. The word of the question itself is no
     /// mix-up, and neither is one that cannot be asked so.
     fn same_ability(&self, item: &Item) -> Option<LinkEnd> {
         let LinkEnd { link, end } = &self.asked.link;

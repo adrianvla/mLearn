@@ -210,7 +210,7 @@ pub(crate) fn validate(
     }
     if !is_allowed {
         return Err(StorageError::Invalid(
-            "Unmeasured Word Sync scope changed; prepare it again".into(),
+            "Word Sync scope changed; prepare it again".into(),
         ));
     }
     review_item_practice::validate(db, items, &[])

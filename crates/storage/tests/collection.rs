@@ -50,7 +50,7 @@ fn answer(store: &mut ProfileStore, index: u32, meaning: &str) {
         store,
         &id,
         &[item],
-        ReviewMode::Finite {
+        SessionMode::Finite {
             limit: 1,
             package_id: None,
         },
@@ -143,7 +143,7 @@ fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names()
             &mut store,
             entry,
             &[item],
-            ReviewMode::Finite {
+            SessionMode::Finite {
                 limit: 1,
                 package_id: None,
             },

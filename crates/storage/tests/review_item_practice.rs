@@ -49,7 +49,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             limit: mlearn_core::package::QuestionLimit::DictionaryFacts,
         }),
     };
-    let mode = ReviewMode::ItemPractice {
+    let mode = SessionMode::ItemPractice {
         scaffolds: Some(vec![ScaffoldKind::Inspector]),
         items: vec![ItemPracticeItem {
             package_id: "package".into(),

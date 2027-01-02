@@ -138,7 +138,7 @@ fn start_command(selection: &CollectionSelection, abilities: &[String]) -> Revie
     ReviewStart {
         command_id: "start-collection".into(),
         session_id: ReviewSessionId("collection".into()),
-        mode: ReviewMode::CollectionPractice {
+        mode: SessionMode::CollectionPractice {
             selection_id: selection.id.clone(),
             abilities: abilities.to_vec(),
         },
@@ -684,7 +684,7 @@ fn another_meaning_that_was_asked_can_be_asked_again_on_every_device_and_is_offe
     let start = ReviewStart {
         command_id: "sync".into(),
         session_id: ReviewSessionId("sync".into()),
-        mode: ReviewMode::WordSync {
+        mode: SessionMode::WordSync {
             query: query.clone(),
             items: items.clone(),
         },
@@ -784,7 +784,7 @@ fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
     let start = ReviewStart {
         command_id: "sync".into(),
         session_id: ReviewSessionId("word_sync".into()),
-        mode: ReviewMode::WordSync {
+        mode: SessionMode::WordSync {
             query: query.clone(),
             items: items.clone(),
         },
@@ -869,7 +869,7 @@ fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
 }
 
 #[test]
-fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_write() {
+fn word_sync_bounds_and_rechecks_the_scope_before_any_durable_write() {
     // Given a bounded preparation from a larger real catalog.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
@@ -919,7 +919,7 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
         let start = ReviewStart {
             command_id: "uncharged-word-sync".into(),
             session_id: ReviewSessionId("uncharged".into()),
-            mode: ReviewMode::WordSync {
+            mode: SessionMode::WordSync {
                 query: query.clone(),
                 items: selected,
             },
@@ -938,7 +938,7 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
 }
 
 #[test]
-fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
+fn a_helped_or_undone_answer_leaves_the_word_to_word_sync() {
     for assisted in [false, true] {
         // Given one word nobody said anything about.
         let directory = tempfile::tempdir().unwrap();
@@ -957,7 +957,7 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
                 &ReviewStart {
                     command_id: "start".into(),
                     session_id: ReviewSessionId("word_sync".into()),
-                    mode: ReviewMode::WordSync {
+                    mode: SessionMode::WordSync {
                         query: query.clone(),
                         items: items.clone(),
                     },

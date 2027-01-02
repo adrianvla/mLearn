@@ -291,7 +291,7 @@ pub(crate) fn record(
     encounter: &ReviewEncounterId,
     command: &str,
 ) -> Result<(), StorageError> {
-    let ReviewMode::Practice { items } = &session.mode else {
+    let SessionMode::Practice { items } = &session.mode else {
         return Ok(());
     };
     let [item] = items.as_slice() else {

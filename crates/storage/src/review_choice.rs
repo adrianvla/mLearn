@@ -10,7 +10,7 @@ use crate::{
 };
 use mlearn_core::{
     AttemptQuality, Environment, MixUpAnswer, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
-    ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionId, ReviewSessionState,
+    ReviewEnd, SessionMode, ReviewResponse, ReviewSession, ReviewSessionId, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -87,7 +87,7 @@ impl ProfileStore {
             ReviewCommand::Start { start } => {
                 let mut session = open_session(&tx, start)?;
                 session.total = match start.mode {
-                    ReviewMode::Finite { limit, .. } => Some(limit),
+                    SessionMode::Finite { limit, .. } => Some(limit),
                     _ => None,
                 };
                 session
@@ -109,8 +109,8 @@ impl ProfileStore {
             _ => return Err(StorageError::Invalid("Nothing is chosen for this".into())),
         };
         let is_open = match session.mode {
-            ReviewMode::Continuous { .. } => true,
-            ReviewMode::Finite { limit, .. } => (1..=128).contains(&limit),
+            SessionMode::Continuous { .. } => true,
+            SessionMode::Finite { limit, .. } => (1..=128).contains(&limit),
             _ => false,
         };
         if !is_open {
@@ -190,7 +190,7 @@ impl ProfileStore {
         Ok(None)
     }
 
-    /// Saves an answer, and asks beside the next card what the learner thought it was.
+    /// Saves an answer, and asks beside the next question what the learner thought it was.
     pub fn review_submit_asking(
         &mut self,
         command: &ReviewCommand,

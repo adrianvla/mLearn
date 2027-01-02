@@ -78,12 +78,12 @@ impl ProfileStore {
             return self.shown(value);
         }
         let maximum = match &start.mode {
-            ReviewMode::Continuous { .. } | ReviewMode::Finite { .. } => {
+            SessionMode::Continuous { .. } | SessionMode::Finite { .. } => {
                 return Err(StorageError::Invalid(
                     "Review asks what was chosen for it".into(),
                 ));
             }
-            ReviewMode::MaterialPractice {
+            SessionMode::MaterialPractice {
                 material_id,
                 material_revision,
                 package_revision,
@@ -115,7 +115,7 @@ impl ProfileStore {
                 }
                 admissions.len() as u32
             }
-            ReviewMode::Practice { items } => {
+            SessionMode::Practice { items } => {
                 review_admission::practice_items(items)?;
                 // Package admission supplies at most eight compatible questions per Material.
                 if admissions.len() > items.len() * 8 {
@@ -162,28 +162,28 @@ impl ProfileStore {
                 u32::try_from(admissions.len())
                     .map_err(|error| StorageError::Invalid(error.to_string()))?
             }
-            ReviewMode::ItemPractice { items, scaffolds } => crate::review_item_practice::admit(
+            SessionMode::ItemPractice { items, scaffolds } => crate::review_item_practice::admit(
                 &tx,
                 items,
                 scaffolds.as_deref().unwrap_or_default(),
                 admissions,
             )?,
-            ReviewMode::CollectionPractice { .. } => {
+            SessionMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::admit_start(&tx, &start.mode, admissions)?
             }
-            ReviewMode::WordSync { query, items } => {
+            SessionMode::WordSync { query, items } => {
                 crate::review_word_sync::admit(&tx, &self.names, query, items, admissions)?
             }
-            ReviewMode::Assessment { query, sections } => {
+            SessionMode::Assessment { query, sections } => {
                 crate::assessment::admit(&tx, query, sections, admissions)?
             }
         };
         let mut session = open_session(&tx, start)?;
         match &session.mode {
-            ReviewMode::CollectionPractice { .. } => {
+            SessionMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::start(&tx, &session)?;
             }
-            ReviewMode::Assessment { query, sections } => {
+            SessionMode::Assessment { query, sections } => {
                 crate::assessment::start(&tx, &session.id, query, sections, now)?;
             }
             _ => {}
@@ -200,7 +200,7 @@ impl ProfileStore {
         if count != maximum {
             return Err(StorageError::Invalid("Duplicate Word Practice work".into()));
         }
-        let grows = matches!(start.mode, ReviewMode::CollectionPractice { .. });
+        let grows = matches!(start.mode, SessionMode::CollectionPractice { .. });
         session.total = (!grows).then_some(count);
         review_admission::next(&tx, &self.names, &mut session, now)?;
         let result = commit(&tx, &command, &session)?;
@@ -299,7 +299,7 @@ impl ProfileStore {
         if session.revision != mutation.expected_revision {
             return Err(StorageError::Conflict);
         }
-        if matches!(session.mode, ReviewMode::CollectionPractice { .. })
+        if matches!(session.mode, SessionMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
             && !review_state::corrects(&session)
         {

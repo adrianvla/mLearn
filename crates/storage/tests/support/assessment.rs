@@ -173,7 +173,7 @@ pub fn goal(groups: &[&str]) -> PlanGoal {
 
 pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     let checked = sections.iter().any(|draw| !draw.choices.is_empty());
-    ReviewMode::assessment_items(sections)
+    SessionMode::assessment_items(sections)
         .iter()
         .map(|item| {
             let tested = link(&item.item_id, "meaning");
@@ -254,7 +254,7 @@ pub fn begin(
     let start = ReviewStart {
         command_id: format!("start-{name}"),
         session_id: ReviewSessionId(name.into()),
-        mode: ReviewMode::Assessment {
+        mode: SessionMode::Assessment {
             query,
             sections: sections.clone(),
         },

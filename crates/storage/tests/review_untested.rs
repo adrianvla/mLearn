@@ -15,7 +15,7 @@ fn wholly_untested_response_can_be_corrected_without_becoming_a_second_attempt()
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let session = reveal(&mut store, &session, "reveal");
     let session = store
