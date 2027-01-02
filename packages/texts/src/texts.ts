@@ -13,9 +13,9 @@ export type { Texts } from './keys.generated';
 export interface Quote { readonly text: string; readonly writing: WritingTag | null }
 export const quote = (text: string, writing: WritingTag | null): Quote => ({ text, writing });
 
-/** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
+/** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms, sizes bytes. */
 export interface Values {
-  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; hundredths: number; percent: number; duration: number; date: number; datetime: number;
+  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; hundredths: number; percent: number; size: number; filesize: number; duration: number; date: number; datetime: number;
   time: number; clock: number; day: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; facts: readonly (string | Phrase)[]; language: string; quote: Quote;
 }
 export type Key = keyof Texts;

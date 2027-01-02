@@ -669,7 +669,7 @@ export interface Texts {
   readonly 'file.notOpened': Record<never, never>;
   readonly 'file.notText': Record<never, never>;
   readonly 'file.sounds': Record<never, never>;
-  readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
+  readonly 'file.tooLarge': { readonly bytes: Values['size'] };
   readonly 'file.tooLong': Record<never, never>;
   readonly 'file.tooMany': { readonly most: Values['number'] };
   readonly 'file.unheard': Record<never, never>;
@@ -1901,14 +1901,10 @@ export interface Texts {
   readonly 'storage.conversationsHelp': Record<never, never>;
   readonly 'storage.documents': Record<never, never>;
   readonly 'storage.documentsHelp': Record<never, never>;
-  readonly 'storage.gigabytes': { readonly size: Values['number'] };
-  readonly 'storage.kilobytes': { readonly size: Values['number'] };
-  readonly 'storage.kilobytesExact': { readonly size: Values['tenths'] };
+  readonly 'storage.filesize': { readonly bytes: Values['filesize'] };
   readonly 'storage.knowledgeHelp': Record<never, never>;
   readonly 'storage.lost': Record<never, never>;
   readonly 'storage.materialHelp': Record<never, never>;
-  readonly 'storage.megabytes': { readonly size: Values['number'] };
-  readonly 'storage.megabytesExact': { readonly size: Values['tenths'] };
   readonly 'storage.ofLimit': { readonly used: Values['text']; readonly limit: Values['text'] };
   readonly 'storage.other': Record<never, never>;
   readonly 'storage.otherHelp': Record<never, never>;
@@ -1917,6 +1913,7 @@ export interface Texts {
   readonly 'storage.retry': Record<never, never>;
   readonly 'storage.reviews': Record<never, never>;
   readonly 'storage.reviewsHelp': Record<never, never>;
+  readonly 'storage.size': { readonly bytes: Values['size'] };
   readonly 'storage.traces': Record<never, never>;
   readonly 'storage.tracesHelp': Record<never, never>;
   readonly 'storage.used': Record<never, never>;

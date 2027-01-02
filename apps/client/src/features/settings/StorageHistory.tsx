@@ -21,13 +21,7 @@ const categories: Record<StorageCategory, { readonly label: Phrase; readonly des
   other: { label: text('storage.other'), description: text('storage.otherHelp') },
 };
 
-const units = ['storage.kilobytes', 'storage.megabytes', 'storage.gigabytes'] as const;
-function size(bytes: number): Phrase {
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  return text(units[unit]!, { size: value < 10 ? Math.round(value * 10) / 10 : Math.round(value) });
-}
+const size = (bytes: number): Phrase => text('storage.size', { bytes });
 
 export function StorageHistory({ client }: { readonly client: RuntimeClient }) {
   const [usage, setUsage] = useState<StorageUsage[] | null>(null);

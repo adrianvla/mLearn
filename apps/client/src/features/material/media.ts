@@ -50,10 +50,7 @@ export function releaseStaged(item: StagedMedia): void {
 /** Matches the attachments bound admitted by the Material content contract. */
 export const MAX_ATTACHMENTS = 8;
 
-export function formatBytes(byteLength: number): Phrase {
-  if (byteLength < 1024) return text('storage.bytes', { size: byteLength });
-  return byteLength < 1048576 ? text('storage.kilobytesExact', { size: byteLength / 1024 }) : text('storage.megabytesExact', { size: byteLength / 1048576 });
-}
+export const formatBytes = (bytes: number): Phrase => bytes < 1024 ? text('storage.bytes', { size: bytes }) : text('storage.filesize', { bytes });
 
 export const rangeOf = ({ startMs, endMs }: { readonly startMs: number; readonly endMs: number }): Phrase =>
   text('media.range', { from: startMs / 1000, to: endMs / 1000 });

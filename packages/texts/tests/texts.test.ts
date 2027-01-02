@@ -69,6 +69,15 @@ test('a text without a word of its own is written as the language that was asked
   assert.notEqual(fr(text('action.cancel')), fr(text('action.undo')));
 });
 
+test('a size is written with the unit as the language writes it, and has the digits it had', () => {
+  const plain = (written: string) => written.replace(/[\u00a0\u202f]/gu, ' ');
+  const MB = 1024 ** 2;
+  assert.deepEqual((['en', 'de', 'fr', 'ru'] as const).map(language => plain(format.size(language, 2.5 * MB))), ['2.5 MB', '2,5 MB', '2,5 Mo', '2,5 МБ']);
+  assert.deepEqual([2 * MB, 128 * MB, 1.25 * 1024 ** 3].map(bytes => format.size('en', bytes)), ['2 MB', '128 MB', '1.3 GB']);
+  assert.deepEqual([2 * MB, 12.34 * MB].map(bytes => format.filesize('en', bytes)), ['2.0 MB', '12.3 MB']);
+  assert.equal(plain(worded('fr', text('storage.ofLimit', { used: text('storage.size', { bytes: 2.5 * MB }), limit: text('storage.size', { bytes: 128 * MB }) })).text), '2,5 Mo sur 128 Mo');
+});
+
 test('a catalogue without its language, and a language without its catalogue, are refused', () => {
   assert.deepEqual(unlisted(['en.json', 'de.json'], ['en', 'de']), []);
   assert.deepEqual(unlisted(['en.json', 'de.json', 'zh.json'], ['en', 'de']), ['zh.json is no language of packages/texts/src/languages.ts.']);
