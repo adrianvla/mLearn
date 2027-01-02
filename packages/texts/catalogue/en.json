@@ -1815,7 +1815,7 @@
   "review.over.completeNamed": "{name:text} complete",
   "review.over.ended": "You ended Review.",
   "review.over.endedNamed": "{name:text} ended",
-  "review.over.missedWaits": "The word you missed comes back after other words.",
+  "review.over.missedWaits": "What you missed comes back later, after other words.",
   "review.over.nothing": "There is nothing to review right now.",
   "review.over.nothingMore": "There is nothing more to review right now.",
   "review.over.shared": "Shared with {institution:text}.",
