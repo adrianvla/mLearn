@@ -1,1 +1,1 @@
-export { cancelled, failure, unreachable, type Failure } from './failure';
+export { cancelled, explained, failure, isFinal, unreachable, type Failure } from './failure';

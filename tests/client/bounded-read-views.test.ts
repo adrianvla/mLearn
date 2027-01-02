@@ -112,7 +112,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
                     await page.evaluate(() => Reflect.get(window, 'fixture').started);
                     // When this view stops or dismisses the pending read.
                     const label = kind === 'evidence'
-                        ? action === 'stop' ? 'Stop loading evidence' : 'Back to entry'
+                        ? action === 'stop' ? 'Stop loading the history' : 'Back to entry'
                         : action === 'stop' ? 'Stop search' : 'Close search';
                     await page.getByRole('button', { name: label, exact: true }).click();
                     // Then exactly that read is aborted, with no further native quantum.

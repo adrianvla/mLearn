@@ -39,7 +39,10 @@ impl Trial {
 /// What an event adds to what is known about the learner.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Evidence {
+    /// When it began: an answer begins when its question appears.
     pub at: i64,
+    /// When it was over.
+    pub until: i64,
     pub trials: Vec<Trial>,
     /// Their solution was shown a moment before.
     pub shown: BTreeSet<LinkId>,
@@ -237,8 +240,11 @@ fn taken_as_it_is(
         .event
         .stamp()
         .map_or_else(|| record.event.moment(|_| false), |stamp| stamp.t);
+    let took = answer.ms.as_ref();
+    let took = took.map_or(0, |ms| ms.submitted.unwrap_or(ms.answered));
     let mut evidence = Evidence {
         at,
+        until: at + i64::from(took),
         ..Evidence::default()
     };
     if undone(&record.id, edits) {

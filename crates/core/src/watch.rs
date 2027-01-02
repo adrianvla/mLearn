@@ -158,7 +158,7 @@ pub enum DictionaryResult {
     Unavailable {
         #[serde(rename = "itemId")]
         item_id: String,
-        message: String,
+        failure: crate::Failure,
     },
 }
 model!(DictionaryBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,items:Vec<DictionaryResult> });

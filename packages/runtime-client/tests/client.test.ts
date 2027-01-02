@@ -78,7 +78,7 @@ test('install controls bypass a pending transfer and retain command identity', {
   let installs=0;
   let sourceCancels=0;
   const command={packageId:'example.hello',commandId:'install-once'};
-  const status={command,phase:'downloading',downloadedBytes:20,totalBytes:100,message:null};
+  const status={command,phase:'downloading',downloadedBytes:20,totalBytes:100,failure:null};
   const client=createRuntimeClient({
     commandId:()=>command.commandId,
     cancelSourceOpen:async()=>{sourceCancels++;},
@@ -117,9 +117,9 @@ test('install controls bypass a pending transfer and retain command identity', {
 test('package status rejects unbounded bytes and mismatched identities', async () => {
   const command={packageId:'p',commandId:'expected'};
   for(const status of [
-    {command,phase:'downloading',downloadedBytes:101,totalBytes:100,message:null},
-    {command,phase:'succeeded',downloadedBytes:20,totalBytes:100,message:null},
-    {command:{...command,commandId:'other'},phase:'downloading',downloadedBytes:20,totalBytes:100,message:null},
+    {command,phase:'downloading',downloadedBytes:101,totalBytes:100,failure:null},
+    {command,phase:'succeeded',downloadedBytes:20,totalBytes:100,failure:null},
+    {command:{...command,commandId:'other'},phase:'downloading',downloadedBytes:20,totalBytes:100,failure:null},
   ]){
     const client=createRuntimeClient({commandId:()=> 'unused',execute:async()=>JSON.stringify({type:'package_install_status',status})});
     await assert.rejects(client.packageInstallStatus('expected'),{ failure: { kind: 'bug', number: null } });

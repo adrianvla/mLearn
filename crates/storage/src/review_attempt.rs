@@ -116,7 +116,6 @@ pub(crate) fn back(db: &Connection, session: &mut ReviewSession) -> Result<(), S
     session.can_undo = earlier(db, &session.id, Some(&encounter.id))?.is_some();
     session.encounter = Some(encounter);
     session.state = ReviewSessionState::Active;
-    session.message = None;
     Ok(())
 }
 

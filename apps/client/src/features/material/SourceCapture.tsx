@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { MaterialCreate, SourceRecord } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import type { CaptureResult, RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { captureSourcePage } from './captureSource';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase } from '@mlearn/texts';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
+
+/** One reason stands for all of them: words of one video are refused for the same one. */
+function notSaved(results: readonly CaptureResult[]): Failure {
+  const first = results.find(result => result.state === 'failed');
+  return first ? explained(first.failure, text('capture.someNotSaved')) : { message: text('capture.someNotSaved'), detail: null };
+}
 
 /** A source-scoped operation; only its current native page stays in memory. */
 export function SourceCapture({ client, source, onChanged }: {
@@ -47,7 +53,7 @@ export function SourceCapture({ client, source, onChanged }: {
         setSaved(value => value + results.filter(result => result.state === 'saved').length);
         failures.current = commands.filter(command => results.some(result => result.commandId === command.commandId && result.state === 'failed'));
         if (failures.current.length) {
-          setError({ message: text('capture.someNotSaved'), detail: results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError(notSaved(results));
           setRetry(true); return;
         }
       }
@@ -58,7 +64,7 @@ export function SourceCapture({ client, source, onChanged }: {
         cursor.current = page.next;
         failures.current = page.failed;
         if (page.failed.length) {
-          setError({ message: text('capture.someNotSaved'), detail: page.results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError(notSaved(page.results));
           setRetry(true); return;
         }
         if (page.done) {

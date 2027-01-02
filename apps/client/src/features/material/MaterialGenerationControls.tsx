@@ -13,7 +13,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase } from '@mlearn/texts';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 
 const statuses: Record<GenerationStatus, Phrase> = {
   pending: text('generation.pending'), streaming: text('generation.streaming'), complete: text('generation.complete'), failed: text('generation.failed'),
@@ -201,8 +201,8 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
         <Text accessibilityLiveRegion="polite">{report.collected
           ? text('proposal.collected', { status: statuses[report.generation.status], kept: report.proposalIds.length, count: report.maximum })
           : statuses[report.generation.status]}</Text>
-        {report.generation.error ? <FailureNotice message={text('generation.hasFailed')} detail={report.generation.error} /> : null}
-        {report.errors.length ? <FailureNotice message={text('generation.someFailed')} detail={report.errors.join('\n')} /> : null}
+        {report.generation.failure ? <FailureNotice {...explained(report.generation.failure, text('generation.hasFailed'))} /> : null}
+        {report.unusable ? <FailureNotice message={text('generation.someFailed')} detail={null} /> : null}
         <Row>
           <Button label={text('generation.refresh')} variant="secondary" disabled={pending || controlling}
             onPress={() => void execute(() => client.materialGeneration(report.generation.id))} />

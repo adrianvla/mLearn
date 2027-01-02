@@ -66,7 +66,7 @@ delivery: SpeechDelivery | null, };
 
 export type ConversationMessagePage = { items: Array<ConversationMessage>, next: number | null, };
 
-export type ConversationGeneration = { id: GenerationId, conversationId: ConversationId, conversationRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, retryOf: GenerationId | null, status: GenerationStatus, startedAtMs: number | null, finishedAtMs: number | null, error: string | null, };
+export type ConversationGeneration = { id: GenerationId, conversationId: ConversationId, conversationRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, retryOf: GenerationId | null, status: GenerationStatus, startedAtMs: number | null, finishedAtMs: number | null, failure: Failure | null, };
 
 export type GenerationContext = { generation: ConversationGeneration, conversation: Conversation, participants: Array<Character>, messages: Array<ConversationMessage>, truncated: boolean, };
 
@@ -354,7 +354,7 @@ export type Thing = "saved" | "preview" | "file" | "package" | "word" | "watch_p
 
 export type SourcePart = "original" | "subtitles";
 
-export type Setup = "voice" | "anki_target" | "anki_notes" | "language";
+export type Setup = "voice" | "anki_target" | "anki_notes" | "language" | "clips" | "words";
 
 export type Service = "provider" | "anki" | "watch_together" | "voice";
 
@@ -392,7 +392,7 @@ export type GenerationRequestRecord = { commandId: string, generationId: Generat
 
 export type GenerationDelta = { commandId: string, generationId: GenerationId, sequence: number, text: string, atMs: number, };
 
-export type GenerationOutcome = { "kind": "complete", response: string, } | { "kind": "failed", error: string, } | { "kind": "cancelled" };
+export type GenerationOutcome = { "kind": "complete", response: string, } | { "kind": "failed", failure: Failure, } | { "kind": "cancelled" };
 
 export type GenerationFinish = { commandId: string, generationId: GenerationId, outcome: GenerationOutcome, finishedAtMs: number, };
 
@@ -605,7 +605,7 @@ export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, pac
  */
 kept?: Array<ReviewGrade>, } & ({ materialId: MaterialId, materialRevision: number, } | { itemId: string, });
 
-export type ReviewSession = { id: ReviewSessionId, revision: number, mode: ReviewMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean, message: string | null,
+export type ReviewSession = { id: ReviewSessionId, revision: number, mode: ReviewMode, state: ReviewSessionState, completed: number, total: number | null, encounter: ReviewEncounter | null, canUndo: boolean,
 /**
  * Asked beside the next card, and gone once it is answered or passed over.
  */
@@ -746,7 +746,11 @@ export type MaterialGenerationReport = { commandId: string, generation: Conversa
 /**
  * Collection is an explicit, atomic review admission, never learner evidence.
  */
-collected: boolean, proposalIds: Array<MaterialProposalId>, errors: Array<string>, };
+collected: boolean, proposalIds: Array<MaterialProposalId>,
+/**
+ * How many of what came back could not be used. The trace of the reply has all of it.
+ */
+unusable: number, };
 
 export type MaterialGenerationPage = { items: Array<MaterialGenerationReport>, next: GenerationId | null, };
 
@@ -762,9 +766,13 @@ export type MaterialBulkStatus = { command: MaterialBulkStart, phase: MaterialBu
 /**
  * Of a removal: how many items were brought back.
  */
-restored: number, resultsAvailable: boolean, message: string | null, };
+restored: number, resultsAvailable: boolean,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
-export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "restored", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", message: string, };
+export type MaterialBulkOutcome = { "state": "saved", materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "removed", materialId: MaterialId, committedRevision: number, } | { "state": "restored", materialId: MaterialId, committedRevision: number, } | { "state": "duplicate", materialIds: Array<MaterialId>, } | { "state": "failed", failure: Failure, };
 
 export type MaterialBulkItem = { entry: CollectionSelectionEntry, label: string, outcome: MaterialBulkOutcome | null, };
 
@@ -792,7 +800,7 @@ export type CaptureExclusion = { commandId: string, item: PackageItem, excluded:
 
 export type MaterialCaptureBatch = { packageId: string, commands: Array<MaterialCreate>, };
 
-export type MaterialCaptureResult = { "state": "saved", commandId: string, materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "duplicate", commandId: string, materialIds: Array<MaterialId>, } | { "state": "failed", commandId: string, message: string, };
+export type MaterialCaptureResult = { "state": "saved", commandId: string, materialId: MaterialId, committedRevision: number, reused: boolean, } | { "state": "duplicate", commandId: string, materialIds: Array<MaterialId>, } | { "state": "failed", commandId: string, failure: Failure, };
 
 export type ReadingSpan = { start: number, end: number, text: string, attribution: string, base?: string, };
 
@@ -814,7 +822,7 @@ export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Arr
 
 export type ItemSummary = { itemId: string, title: string, sound: string | null, reading: string | null, summary: string, presentation: LinguisticPresentation | null, };
 
-export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", itemId: string, message: string, };
+export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", itemId: string, failure: Failure, };
 
 export type DictionaryBatch = { sourceId: string, subtitleRevision: string, packageId: string, packageVersion: string, packageRevision: string, items: Array<DictionaryResult>, };
 
@@ -914,11 +922,17 @@ export type ProgressObservation = {
  */
 label: string | null, got: Got, };
 
+export type AnsweredWord = { "kind": "listed", packageId: string, summary: ItemSummary, } | { "kind": "saved", packageId: string, phrase: string, };
+
 export type HistoryEntry = { id: string, at: number,
 /**
  * Missing: a newer version of mLearn saved it somewhere this one does not know.
  */
-environment: Environment | null, materialId: MaterialId | null, observations: Array<ProgressObservation>, };
+environment: Environment | null, materialId: MaterialId | null,
+/**
+ * Missing: its language is gone, or never had a list with it.
+ */
+word: AnsweredWord | null, observations: Array<ProgressObservation>, };
 
 export type ProgressPage = { attempts: number,
 /**
@@ -1087,6 +1101,12 @@ export type AssessmentResult = { sessionId: ReviewSessionId, query: AssessmentQu
 
 export type CollectionLevelMembership = { scaleId: string, level: string, };
 
+export type Commonness = { perMillion: number | null,
+/**
+ * How many links and meanings it has. Common items have more of both.
+ */
+links: number, };
+
 export type ListedItem = { summary: ItemSummary, kind: string,
 /**
  * The link that stands for each ability the item has.
@@ -1099,7 +1119,7 @@ unasked: Array<string>, scopes: Array<string>,
 /**
  * Full source memberships, separate from the selected inline display level.
  */
-levels: Array<CollectionLevelMembership>, extensions: Record<string, unknown>, };
+levels: Array<CollectionLevelMembership>, common: Commonness, extensions: Record<string, unknown>, };
 
 export type CollectionList = "knowledge" | "material";
 
@@ -1135,13 +1155,17 @@ previous: string | null,
  */
 packageRevision: string | null, knowledgeRevision: number, materialRevision: number, };
 
-export type CollectionResult = { "state": "ready", page: CollectionPage, } | { "state": "preparing", processed: number, total: number, } | { "state": "unavailable", message: string, };
+export type CollectionResult = { "state": "ready", page: CollectionPage, } | { "state": "preparing", processed: number, total: number, } | { "state": "unavailable", failure: Failure, };
 
 export type CollectionPreparationCommand = { commandId: string, packageId: string, };
 
 export type CollectionPreparationPhase = "preparing" | "cancelling" | "succeeded" | "cancelled" | "failed";
 
-export type CollectionPreparationStatus = { command: CollectionPreparationCommand, phase: CollectionPreparationPhase, processed: number, total: number | null, message: string | null, };
+export type CollectionPreparationStatus = { command: CollectionPreparationCommand, phase: CollectionPreparationPhase, processed: number, total: number | null,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
 export type CollectionSelectionId = string;
 
@@ -1295,7 +1319,10 @@ more?: boolean, senses?: Array<Meaning>, presentation?: LinguisticPresentation |
  */
 notStudied?: boolean,
 /**
- * How often it is met: times per million words of running text. Missing: not known.
+ * How often it is met: times per million words of running text. Missing: not known, and no
+ * guess belongs here. Word Sync then asks what the learner met, saved or has on a goal
+ * first, after that items with more links and meanings before those with fewer, and mixes
+ * what is equal, the same way each time for the same learner.
  */
 perMillion?: number | null, attribution: string, };
 
@@ -1450,13 +1477,17 @@ export type PackageSummary = { id: string, displayName?: string | null,
  */
 writing?: WritingTag, version: string, capabilities: Array<string>, };
 
-export type PackageIssue = { packageId: string, message: string, };
+export type PackageIssue = { packageId: string, failure: Failure, };
 
 export type PackageInstallCommand = { packageId: string, commandId: string, };
 
 export type PackageInstallPhase = "downloading" | "validating" | "succeeded" | "failed" | "cancelled";
 
-export type PackageInstallStatus = { command: PackageInstallCommand, phase: PackageInstallPhase, downloadedBytes: number, totalBytes: number | null, message: string | null, };
+export type PackageInstallStatus = { command: PackageInstallCommand, phase: PackageInstallPhase, downloadedBytes: number, totalBytes: number | null,
+/**
+ * Why it did not get to its end.
+ */
+failure: Failure | null, };
 
 export type Topic = "answers" | "anki_notes" | "word_list" | "devices" | "files" | "recognition_models" | "package_install" | "watch_together";
 

@@ -29,7 +29,7 @@ import { Transcript } from './Transcript';
 import { NearbyWords } from './NearbyWords';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { failure, isFinal, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
@@ -1069,7 +1069,7 @@ function WatchWorkspace() {
                     {!window.source.subtitlePath ? <Text>{text('watch.noSubtitles')}</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text accessibilityLiveRegion="polite">{text('watch.analyzing')}</Text> : null}
                     {momentFailure ? <FailureNotice message={momentFailure.message} detail={momentFailure.detail}>
-                        <Button label={text('action.retry')} accessibilityLabel={readError ? undefined : text('watch.retryPlace')} variant="secondary" onPress={retryMoment} />
+                        {isFinal(momentFailure) ? null : <Button label={text('action.retry')} accessibilityLabel={readError ? undefined : text('watch.retryPlace')} variant="secondary" onPress={retryMoment} />}
                     </FailureNotice> : null}
                 </Surface> : null}
                 {!transcriptOpen ? inspector : null}

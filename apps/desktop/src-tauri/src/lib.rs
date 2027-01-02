@@ -1,3 +1,4 @@
+use told::Told;
 use mlearn_runtime::{BoundedReadError, Runtime, RuntimeExecutor, catalog::CatalogTrust};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -11,6 +12,7 @@ mod ocr;
 #[cfg(feature = "ocr-probe")]
 pub mod ocr_probe;
 mod startup;
+mod told;
 mod window_material;
 mod writing_font;
 
@@ -29,7 +31,7 @@ struct NativeState {
 }
 
 #[tauri::command]
-fn copy_text(state: tauri::State<'_, NativeState>, text: String) -> Result<(), String> {
+fn copy_text(state: tauri::State<'_, NativeState>, text: String) -> Result<(), Told> {
     if text.len() > 32_768 || text.contains('\0') {
         return Err("Clipboard text exceeds its supported size".into());
     }
@@ -39,11 +41,11 @@ fn copy_text(state: tauri::State<'_, NativeState>, text: String) -> Result<(), S
         .map_err(|_| "Clipboard owner lock poisoned")?;
     let mut clipboard = match slot.take() {
         Some(clipboard) => clipboard,
-        None => arboard::Clipboard::new().map_err(|_| "Clipboard is unavailable; retry Copy")?,
+        None => arboard::Clipboard::new().map_err(|_| "Clipboard is unavailable")?,
     };
     let result = clipboard
         .set_text(text)
-        .map_err(|_| "Copy failed; retry the action".into());
+        .map_err(|_| "Copy failed".into());
     // X11/Wayland serve the selected text from this live owner. Dropping a
     // temporary clipboard here would discard it before another app can paste.
     *slot = Some(clipboard);
@@ -65,7 +67,7 @@ async fn document_image_uri(
     state: tauri::State<'_, NativeState>,
     source_id: String,
     resource_id: String,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let resolver = state.documents.clone();
     let location = tauri::async_runtime::spawn_blocking(move || resolver(&source_id, &resource_id))
         .await
@@ -90,7 +92,7 @@ async fn runtime_execute(
     app: tauri::AppHandle,
     state: tauri::State<'_, NativeState>,
     request: String,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let started = std::time::Instant::now();
     // What this kind of request may be is checked where it is read.
     if request.len() > mlearn_core::SPEECH_MESSAGE_BYTES {
@@ -125,7 +127,7 @@ async fn runtime_execute(
 }
 
 #[tauri::command]
-fn window_material_active(state: tauri::State<'_, NativeState>) -> Result<bool, String> {
+fn window_material_active(state: tauri::State<'_, NativeState>) -> Result<bool, Told> {
     state
         .material
         .lock()
@@ -256,7 +258,7 @@ async fn cancel_review_validation(
 }
 
 #[tauri::command]
-async fn pick_local_file(subtitles: bool) -> Result<Option<String>, String> {
+async fn pick_local_file(subtitles: bool) -> Result<Option<String>, Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = rfd::FileDialog::new();
         let picker = if subtitles {
@@ -267,11 +269,11 @@ async fn pick_local_file(subtitles: bool) -> Result<Option<String>, String> {
         picker.pick_file().map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string().into())
 }
 
 #[tauri::command]
-async fn pick_exchange_source() -> Result<Option<String>, String> {
+async fn pick_exchange_source() -> Result<Option<String>, Told> {
     tauri::async_runtime::spawn_blocking(|| {
         rfd::FileDialog::new()
             .add_filter("mLearn or Anki export", &["zip", "apkg", "colpkg"])
@@ -279,11 +281,11 @@ async fn pick_exchange_source() -> Result<Option<String>, String> {
             .map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string().into())
 }
 
 #[tauri::command]
-async fn pick_exchange_destination(name: String) -> Result<Option<String>, String> {
+async fn pick_exchange_destination(name: String) -> Result<Option<String>, Told> {
     tauri::async_runtime::spawn_blocking(move || {
         rfd::FileDialog::new()
             .set_file_name(&name)
@@ -291,7 +293,7 @@ async fn pick_exchange_destination(name: String) -> Result<Option<String>, Strin
             .map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string().into())
 }
 
 pub fn run() {

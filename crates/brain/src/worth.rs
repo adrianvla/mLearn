@@ -16,11 +16,19 @@ pub(crate) struct Span {
     pub is_one_day: bool,
 }
 
+/// How much something is needed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Needed {
+    pub this: f64,
+    /// What an ordinary link of the same goals is needed, however often this one comes up.
+    pub usual: f64,
+}
+
 /// How much a link is wanted.
 #[derive(Clone, Debug)]
 pub(crate) struct Want {
     /// For each goal: for how long, and how often the link is needed in that time.
-    pub spans: Vec<(Span, f64)>,
+    pub spans: Vec<(Span, Needed)>,
     /// Drawn by chance, from 0 to 1: below the share of words that are tried again only to find out what
     /// that brings, this is one of them.
     pub draw: f64,
@@ -229,11 +237,12 @@ impl State {
                 let plan = plan * (1.0 - held);
                 let is_some = plan > CRUMB.max(held * want.least);
                 let later = if is_time && is_some { plan } else { 0.0 };
-                let again = own.map_or(0.0, |own| self.again(own, kind, since, want.draw, &parts));
-                let again = if again > want.least { again } else { 0.0 };
-                worth.saves += needed * later.max(again);
+                let again = own.map_or(0.0, |own| {
+                    self.again(own, kind, since, &want, (&parts, *needed))
+                });
+                worth.saves += (needed.this * later).max(again);
                 let waiting = (1.0 - held) * better(0, 0.5, unasked(0.5));
-                worth.waiting += needed / span.days * waiting;
+                worth.waiting += needed.this / span.days * waiting;
             }
             Some((*link, worth))
         });
@@ -242,7 +251,14 @@ impl State {
 
     /// What another try right after the last one adds on the days that count, whether the answers that
     /// follow on other days come or not. Much of it shows only in those, because they build on it.
-    fn again(&self, own: &Own, kind: usize, since: f64, draw: f64, parts: &[(f64, f64)]) -> f64 {
+    fn again(
+        &self,
+        own: &Own,
+        kind: usize,
+        since: f64,
+        want: &Want,
+        (parts, needed): (&[(f64, f64)], Needed),
+    ) -> f64 {
         let (soon, _) = own.sat(Grade::Good, since);
         let more = own.more(soon);
         let (helps, unsure) = self.habits.soon(kind, own.missed);
@@ -257,21 +273,27 @@ impl State {
         } else {
             changes
         };
-        let finds_out = own.missed && own.fresh < 0.5 && draw < often.min(0.999);
+        let finds_out = own.missed && own.fresh < 0.5 && want.draw < often.min(0.999);
         let hoped = if finds_out {
             helps + 2.0 * unsure
         } else {
             helps
         };
-        let by = hoped * more;
-        if by <= 0.0 {
+        let gain = |helps: f64| {
+            let gains = (0..=PLAN.len()).map(|steps| {
+                let held = |more: f64| self.held(own, more, kind, since, &PLAN[..steps], parts);
+                held(helps * more) - held(0.0)
+            });
+            gains.fold(0.0, f64::max)
+        };
+        let most = if hoped > 0.0 { gain(hoped) } else { 0.0 };
+        if most <= want.least {
             return 0.0;
         }
-        let gains = (0..=PLAN.len()).map(|steps| {
-            let held = |more: f64| self.held(own, more, kind, since, &PLAN[..steps], parts);
-            held(by) - held(0.0)
-        });
-        gains.fold(0.0, f64::max)
+        // What is found out is about the learner. So it counts no more for a word that comes up often, or its
+        // second try would come before a rarer word was asked at all.
+        let believed = needed.this * gain(helps.max(0.0));
+        believed.max(needed.this.min(needed.usual) * most)
     }
 
     /// What is held on the days that count, if the answers of a plan follow as likely right or wrong as

@@ -135,7 +135,6 @@ pub struct NativeOcrModelState {
     pub profile_revision: String,
     pub installed: bool,
     pub installed_revision: Option<String>,
-    pub reason: Option<String>,
 }
 pub struct NativeOcrModels {
     root: PathBuf,
@@ -270,15 +269,12 @@ impl NativeOcrModels {
         )?
         .into_iter()
         .map(|profile| {
-            let (installed_revision, reason) = match self.installed(&profile.id) {
-                Ok(installed) => (Some(installed.revision()?), None),
-                Err(reason) => (None, Some(reason)),
-            };
+            let installed = self.installed(&profile.id).ok();
+            let installed_revision = installed.map(|found| found.revision()).transpose()?;
             Ok(NativeOcrModelState {
                 profile_revision: profile.revision()?,
                 installed: installed_revision.is_some(),
                 installed_revision,
-                reason,
                 profile,
             })
         })
@@ -311,7 +307,6 @@ impl NativeOcrModels {
                             installed_revision: Some(self.installed(id)?.revision()?),
                             profile: self.installed(id)?,
                             installed: true,
-                            reason: None,
                         });
                     }
                 }

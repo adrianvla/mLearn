@@ -188,11 +188,9 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
         snapshot["snapshot"]["packageIssues"][0]["packageId"],
         damaged.id
     );
-    assert!(
-        !snapshot["snapshot"]["packageIssues"][0]["message"]
-            .as_str()
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        snapshot["snapshot"]["packageIssues"][0]["failure"]["kind"],
+        "bug"
     );
     let recents: serde_json::Value =
         serde_json::from_str(&runtime.execute(r#"{"type":"recent_sources"}"#)).unwrap();

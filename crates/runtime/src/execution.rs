@@ -830,10 +830,14 @@ pub(super) fn declined(error: mlearn_storage::StorageError) -> Failure {
         error => error.into(),
     }
 }
+pub(super) fn error_response(error: &Failure) -> Response {
+    let failure = told(error);
+    Response::Error { failure }
+}
 /// Every failure leaves through here. Only what somebody can act on goes to the screen with its values;
 /// the sentence of anything else stays in the log.
-pub(super) fn error_response(error: &Failure) -> Response {
-    let failure = match error {
+pub(super) fn told(error: &Failure) -> Told {
+    match error {
         Failure::Told(told) => told.clone(),
         Failure::Cancelled => Told::Cancelled,
         Failure::Busy => Told::Busy,
@@ -842,8 +846,7 @@ pub(super) fn error_response(error: &Failure) -> Response {
         },
         Failure::Operation(sentence) => logged("operation", sentence),
         Failure::Exhausted => logged("exhausted", &error.to_string()),
-    };
-    Response::Error { failure }
+    }
 }
 
 const TOO_MUCH: Told = Told::TooMuch {

@@ -1,5 +1,7 @@
 //! One warm Rust worker; the existing OCR admission remains the sole job owner.
+use crate::told::Told;
 use super::{OcrJobs, checked, frame, stop, write_frame};
+use mlearn_core::Failure;
 use mlearn_runtime::native_ocr::{NativeOcrLease, native_ocr_library};
 use serde_json::Value;
 use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
@@ -23,7 +25,7 @@ pub(super) struct Worker {
     _guard: super::JobGuard,
 }
 
-fn command(directory: &Path, scratch: &Path) -> Result<tokio::process::Command, String> {
+fn command(directory: &Path, scratch: &Path) -> Result<tokio::process::Command, Told> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
     #[cfg(target_os = "macos")]
     let mut command = {
@@ -59,7 +61,7 @@ fn command(directory: &Path, scratch: &Path) -> Result<tokio::process::Command, 
 }
 
 impl Worker {
-    pub(super) async fn spawn(owner: &Arc<OcrJobs>, lease: NativeOcrLease) -> Result<Self, String> {
+    pub(super) async fn spawn(owner: &Arc<OcrJobs>, lease: NativeOcrLease) -> Result<Self, Told> {
         let guard = owner.auxiliary()?;
         let directory = tempfile::Builder::new()
             .prefix("mlearn-native-ocr-")
@@ -124,16 +126,16 @@ impl Worker {
     pub(super) fn touch(&self) {
         self.idle.send_replace(Instant::now());
     }
-    pub(super) async fn send(&mut self, value: Value) -> Result<(), String> {
+    pub(super) async fn send(&mut self, value: Value) -> Result<(), Told> {
         write_frame(&mut self.input, value).await
     }
-    pub(super) async fn receive(&mut self) -> Result<Value, String> {
+    pub(super) async fn receive(&mut self) -> Result<Value, Told> {
         frame(&mut self.output).await
     }
-    pub(super) async fn close(mut self) -> Result<Vec<u8>, String> {
+    pub(super) async fn close(mut self) -> Result<Vec<u8>, Told> {
         // Keep the resource lease and scratch until kill AND reap and stderr EOF.
         stop(&mut self.child).await?;
-        self.errors.await.map_err(|error| error.to_string())?
+        Ok(self.errors.await.map_err(|error| error.to_string())??)
     }
 }
 
@@ -168,11 +170,11 @@ fn arm_idle(owner: Arc<OcrJobs>, identity: u64, mut idle: watch::Receiver<Instan
     });
 }
 
-pub(super) async fn unload(owner: &OcrJobs, except_profile: Option<&str>) -> Result<(), String> {
+pub(super) async fn unload(owner: &OcrJobs, except_profile: Option<&str>) -> Result<(), Told> {
     let mut slot = owner
         .inference
         .try_lock()
-        .map_err(|_| "Cancel active OCR before changing native resources")?;
+        .map_err(|_| Failure::Busy)?;
     if slot.as_ref().is_some_and(|worker| {
         Some(worker.lease.installation().profile.id.as_str()) == except_profile
     }) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Conversation, ConversationGeneration, ConversationMessage } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import type { RuntimeClient, Why } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Row } from '@mlearn/ui/layout';
@@ -15,7 +15,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { text as say, type Phrase } from '@mlearn/texts';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
-import type { Failure } from '../failure';
+import { explained, type Failure } from '../failure';
 
 type Actions = {
   readonly client: RuntimeClient; readonly busy: boolean; readonly error: Failure | null; readonly origin: string;
@@ -48,11 +48,11 @@ function retryResponse({ actions, message, conversation }: Reply) {
 }
 
 /** An unfinished reply says what happened and offers Retry beside it. */
-export function ReplyRecovery({ actions, message, conversation, detail }: Reply & { readonly detail: string | null }) {
+export function ReplyRecovery({ actions, message, conversation, why }: Reply & { readonly why: Why | null }) {
   const retry = <Button label={say('conversation.retryReply')} variant="secondary" size="compact" disabled={actions.busy}
     onPress={() => retryResponse({ actions, message, conversation })} />;
   return message.status === 'failed'
-    ? <FailureNotice message={say('conversation.replyFailed')} detail={detail}>{retry}</FailureNotice> : retry;
+    ? <FailureNotice {...why ? explained(why, say('conversation.replyFailed')) : { message: say('conversation.replyFailed'), detail: null }}>{retry}</FailureNotice> : retry;
 }
 
 export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, keepFree, sourceHeader, onReply, onTrace }: Reply & {

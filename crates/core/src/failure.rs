@@ -25,7 +25,7 @@ pub enum Failure {
     SourceMissing {
         part: SourcePart,
     },
-    /// mLearn is still working it out.
+    /// mLearn is still working it out, and gets there by itself.
     NotReady,
     NeedsSetup {
         what: Setup,
@@ -73,6 +73,8 @@ impl Failure {
     pub const NO_PACKAGE: Self = Self::NeedsSetup {
         what: Setup::Language,
     };
+    /// The words of this language are not prepared.
+    pub const NO_WORDS: Self = Self::NeedsSetup { what: Setup::Words };
     /// The package was replaced since the learner saw this.
     pub const PACKAGE_CHANGED: Self = Self::Changed {
         what: Thing::Package,
@@ -127,6 +129,11 @@ pub enum Setup {
     AnkiNotes,
     /// The language of this has no installed package.
     Language,
+    /// The program that takes pictures and clips out of a film. Only the Mac brings one.
+    Clips,
+    /// The list of the words of a language. It was never prepared, or that was stopped on the way, so it does not get
+    /// ready by waiting.
+    Words,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -81,7 +81,8 @@ pub struct MaterialBulkStatus {
     /// Of a removal: how many items were brought back.
     pub restored: u32,
     pub results_available: bool,
-    pub message: Option<String>,
+    /// Why it did not get to its end.
+    pub failure: Option<crate::Failure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,7 +114,7 @@ pub enum MaterialBulkOutcome {
         material_ids: Vec<MaterialId>,
     },
     Failed {
-        message: String,
+        failure: crate::Failure,
     },
 }
 

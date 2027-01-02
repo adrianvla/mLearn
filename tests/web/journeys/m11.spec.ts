@@ -31,7 +31,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   // Sync a different scope while the first task stays suspended.
   await page.goto(`/review?activity=word_sync&packageId=${packageId}`);
   await page.getByRole('button', { name: 'Which words', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Scope text', exact: true }).fill('The small bridge is quiet.');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('The small bridge is quiet.');
   await page.getByRole('button', { name: 'Start Word Sync', exact: true }).click();
   // Fresh words are not prepared yet: Word Sync says so in place and leads to preparation.
   await expect(page.getByTestId('word-sync-unprepared')).toBeVisible();
@@ -45,7 +45,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(prepare).toHaveCount(0);
   await page.goto(`/review?activity=word_sync&packageId=${packageId}`);
   await page.getByRole('button', { name: 'Which words', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Scope text', exact: true }).fill('bridge');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('bridge');
   await page.getByRole('button', { name: 'Start Word Sync', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
   await expect(page.getByTestId('review-cue')).toBeVisible();
@@ -96,8 +96,8 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-  await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).first().click();
+  await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+  await inspector.getByRole('button', { name: 'Show history', exact: true }).first().click();
   const listed = inspector.getByTestId('knowledge-evidence').getByTestId(/^evidence-/);
   await expect(listed).toHaveCount(1);
   await expect(listed).toContainText('You said Known');

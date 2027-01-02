@@ -1,5 +1,5 @@
 import {getCurrentWebview} from '@tauri-apps/api/webview';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { invoke as call, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { ThemeDocument } from '@mlearn/contracts';
 import { createRuntimeClient } from '@mlearn/runtime-client';
@@ -23,6 +23,11 @@ declare global {
     readonly __MLEARN_INITIAL_LANGUAGE__?: string | null;
     readonly __MLEARN_SCREEN_CAPTURE__?: boolean;
   }
+}
+
+/** Every call to the desktop goes through here, so that a refusal keeps its kind. */
+function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  return call<T>(command, args).catch(nativeControlFailure);
 }
 
 export function createHost(): Host {
@@ -109,14 +114,14 @@ export function createHost(): Host {
     media:{MediaPlayer,subscribeDrop:handler=>getCurrentWebview().onDragDropEvent(event=>{if(event.payload.type==='drop')handler(event.payload.paths);}),releasePicked:async()=>{},pick:(subtitles)=>invoke<string|null>('pick_local_file',{subtitles}),uri:(source)=>`${mediaBase}${encodeURIComponent(source.id)}`},
     client: createRuntimeClient({ execute: (request) => invoke<string>('runtime_execute', { request }),
       boundedReads: {
-        begin:()=>invoke<string>('begin_bounded_read').catch(nativeControlFailure),
-        execute:(id,request)=>invoke<string>('execute_bounded_read',{id,request}).catch(nativeControlFailure),
-        cancel:id=>invoke<void>('cancel_bounded_read',{id}).catch(nativeControlFailure),
+        begin:()=>invoke<string>('begin_bounded_read'),
+        execute:(id,request)=>invoke<string>('execute_bounded_read',{id,request}),
+        cancel:id=>invoke<void>('cancel_bounded_read',{id}),
       },
       reviewValidation: {
-        begin:request=>invoke<string>('begin_review_validation',{request}).catch(nativeControlFailure),
-        execute:(id,request)=>invoke<string>('execute_review_validation',{id,request}).catch(nativeControlFailure),
-        cancel:id=>invoke<void>('cancel_review_validation',{id}).catch(nativeControlFailure),
+        begin:request=>invoke<string>('begin_review_validation',{request}),
+        execute:(id,request)=>invoke<string>('execute_review_validation',{id,request}),
+        cancel:id=>invoke<void>('cancel_review_validation',{id}),
       },
       cancelSourceOpen:()=>invoke<void>('cancel_source_open'),commandId: () => crypto.randomUUID() }),
   };

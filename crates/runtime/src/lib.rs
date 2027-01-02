@@ -125,7 +125,7 @@ pub struct Runtime {
     installs: Arc<packages::InstallOwner>,
     changes: Changes,
     installed: BTreeMap<String, Installed>,
-    package_issues: BTreeMap<String, String>,
+    package_issues: BTreeMap<String, mlearn_core::Failure>,
     analysis_cache: std::collections::VecDeque<(String, Vec<Vec<mlearn_core::AnalyzedToken>>)>,
     passage_edges: std::collections::VecDeque<(String, analysis::PassageEdges)>,
     ocr_admission: Option<(String, u64)>,
@@ -206,7 +206,8 @@ impl Runtime {
                         runtime.installed.insert(id, installed);
                     }
                     Err(message) => {
-                        runtime.package_issues.insert(id, message);
+                        let failure = log::logged("package", &message);
+                        runtime.package_issues.insert(id, failure);
                     }
                 }
             }
@@ -236,7 +237,8 @@ impl Runtime {
                     runtime.installed.insert(id, installed);
                 }
                 Err(message) => {
-                    runtime.package_issues.insert(id, message);
+                    let failure = log::logged("package", &message);
+                        runtime.package_issues.insert(id, failure);
                 }
             }
         }
@@ -447,9 +449,9 @@ impl Runtime {
                         package_issues: self
                             .package_issues
                             .iter()
-                            .map(|(package_id, message)| PackageIssue {
+                            .map(|(package_id, failure)| PackageIssue {
                                 package_id: package_id.clone(),
-                                message: message.clone(),
+                                failure: failure.clone(),
                             })
                             .collect(),
                     },

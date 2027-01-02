@@ -6,11 +6,11 @@ import { createRuntimeClient } from '../src/client.ts';
 const generation: ConversationGeneration = {
   id: 'generation-one', conversationId: 'thread-one', conversationRevision: 2,
   userMessageId: 'user-one', assistantMessageId: 'answer-one', retryOf: null,
-  status: 'pending', startedAtMs: null, finishedAtMs: null, error: null,
+  status: 'pending', startedAtMs: null, finishedAtMs: null, failure: null,
 };
 const report: MaterialGenerationReport = {
   commandId: 'generate-one', generation, label: 'cat', maximum: 1,
-  collected: false, proposalIds: [], errors: [],
+  collected: false, proposalIds: [], unusable: 0,
 };
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -95,7 +95,7 @@ test('generation reports reject foreign start receipts, fabricated collection st
     { ...report, maximum: 2 },
     { ...report, proposalIds: ['not-collected'] },
     { ...report, collected: true, proposalIds: ['a', 'a'] },
-    { ...report, collected: true, errors: ['x'.repeat(1201)] },
+    { ...report, collected: true, unusable: -1 },
   ]) {
     packet = { type: 'material_generation', report: invalid };
     await assert.rejects(client.generateMaterial(command), { failure: { kind: 'bug', number: null } });

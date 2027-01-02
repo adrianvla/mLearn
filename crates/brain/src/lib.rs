@@ -23,7 +23,7 @@ mod view;
 mod worth;
 
 pub use brain::{Brain, Chance, Why, order};
-pub use choose::{Choice, NOTHING, RULE};
+pub use choose::{Choice, NOTHING, RULE, Unasked};
 pub use given::{AbilityFacts, Ask, Confusion, Counts, Goal, Inference, Map, Moment, Probe};
 pub use learning::{Habit, Learning, Trait};
 pub use leech::{Leech, LeechReason};

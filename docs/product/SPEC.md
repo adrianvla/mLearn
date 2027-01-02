@@ -54,7 +54,7 @@ Executable distribution is fixed: desktop downloads language code and data from 
 
 ## P03. Language structure and open extension semantics
 
-Language packages own their algorithms, language-specific dependencies, lexicons, graph content, analyses, feature schemas, curriculum/outcome definitions, task declarations and validators. Core must not acquire Japanese/Turkish/German branches or a closed list of grammatical or prosodic categories.
+Language packages own their algorithms, language-specific dependencies, lexicons, graph content, analyses, feature schemas, task declarations and validators. A curriculum says what to learn and by when; teachers, schools, exam lists or the learner make it, and it only points at links of a package. A package may bring ready ones. Core must not acquire Japanese/Turkish/German branches or a closed list of grammatical or prosodic categories.
 
 The core can standardize generic execution and interoperability contracts without standardizing every possible linguistic concept. Plugins may implement complete tokenizers and analyzers, not just select preinstalled language-specific kernels. The current execution path is the Rust SDK and Wasmi. JIT, native plugin AOT and additional interpreted languages are deferred, not requirements for initial delivery.
 
@@ -83,7 +83,7 @@ Keep these concepts distinct in storage, selection, displays and diagnostics:
 | Prediction | A model's uncertain estimate, with its assumptions and inputs |
 | Exclusion | A selection preference; not evidence of either knowledge or ignorance |
 
-Unmeasured/Untracked is different from measured weak/Unknown. Missing observations are not failures. Selecting a curriculum does not mark its contents learned. Merely moving a pointer over text is not a deliberate lookup or assessment. Passive familiarity must never silently become demonstrated knowledge.
+Untracked means that there is no data. It is different from Unknown, and from an ability that only was not tested yet. Missing observations are not failures. Selecting a curriculum does not mark its contents learned. Merely moving a pointer over text is not a deliberate lookup or assessment. Passive familiarity must never silently become demonstrated knowledge.
 
 Keep a state for each ability. Written recognition, reading, meaning, listening, orthographic recall, pronunciation/prosody and production illustrate distinct accesses; this is not a closed universal enum. A learner may know one direction but not its reverse. Packages determine which accesses and relations are meaningful.
 
@@ -99,7 +99,7 @@ An environment is the current context and resources for learning: Reader, Watch,
 
 A probe is a measurement/task contract, not a flashcard template. It declares which abilities the answer says something about, its cue, the required response, what it gives away, evidence interpretation, required resources and relevant limitations. Teaching, maintenance, Word Sync and assessment can reuse the same interaction components while producing different evidence.
 
-Generate useful candidate probes automatically from installed package capabilities, available material and learner state. Do not make users design Anki-style templates to obtain basic listening or reading coverage. Expert custom probes remain possible through supported authoring/extension contracts; they cannot bypass evidence conditions.
+Generate useful candidate probes automatically from installed package capabilities, available material and learner state. Do not make users design Anki-style templates to obtain basic listening or reading coverage. Nobody writes a probe by hand. What a learner writes as a question and its answer is Material: it can be practised, and it says something about an ability only where the package can check it.
 
 Prefer a holistic encounter that covers compatible targets with granular outcomes. Do not create one repetitive interaction per internal graph edge. Written-form to reading/meaning/prosody and audio to lexical/orthographic recognition must remain distinct when one cue reveals the other's answer. Combine only compatible demands; defer incompatible probes or classify the subsequent activity as assisted practice.
 
@@ -109,7 +109,7 @@ Compare actions against realistic alternatives under the same conditions. Respec
 
 Infer opportunities cautiously from observed active use rather than require a daily-minutes or intensity questionnaire. Idle, background, blocked or interrupted time is not automatically learning effort. Observed usage is not knowledge of the user's calendar. An explicit activity request and an admitted task take precedence over opportunistic replanning. Forecasting must not block ordinary reading or resumption, end an ordinary session at an arbitrary inferred limit, or continually interrupt conversation.
 
-Policy diagnostics expose the actual candidate, constraints, model version, assumptions, selected action and meaningful alternatives. These belong in inspection, not a paragraph of scientific commentary between each card.
+Policy diagnostics expose the actual candidate, constraints, model version, assumptions, selected action and meaningful alternatives. These belong in inspection, not a paragraph of scientific commentary between two questions.
 
 ## P06. Goals, scopes and assessments
 
@@ -215,7 +215,7 @@ Voice requires microphone permission and capture, VAD/turn handling, recognition
 
 Developer inspection exposes the actual prompt/context, model response, tool calls/results, memory sources, Sea/Thread visibility, scheduled/background runs, decisions, errors and timings. It must be accessible directly in developer mode, not as decorative summaries claiming to explain hidden behavior. Normal messenger UI does not display a permanent memory graph or operation log. Redact credentials and control export of private content.
 
-Do not fork this into a separate agent product. Media encounters can inform relevant practice and conversation; conversational performance can contribute appropriately qualified learner observations. Generated words, agent statements and simulated events are never automatically the learner's demonstrated skills.
+Do not fork this into a separate agent product. What the learner met in films and books can inform relevant practice and conversation; conversational performance can contribute appropriately qualified learner observations. Generated words, agent statements and simulated events are never automatically the learner's demonstrated skills.
 
 ## P12. Progress and ordinary navigation
 

@@ -21,6 +21,7 @@ import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
 import { failedAs, isFailure, RuntimeError } from './errors';
 export { failedAs, failureOf, isFailure, RuntimeError, type Why } from './errors';
+export type { CaptureResult } from './materialClient';
 export { follow } from './follow';
 export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';

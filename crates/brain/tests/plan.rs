@@ -204,6 +204,27 @@ fn tried(device: &mut Device, at: i64, word: &str, got: &str) {
     );
 }
 
+/// Word Sync goes through words nobody was asked about, most of them in no map.
+#[test]
+fn an_unasked_word_is_worth_more_the_more_often_it_comes_up() {
+    let device = studied(12);
+    let word = |name: &str, frequency| mlearn_brain::Unasked {
+        link: link(&format!("{name}/read>m")),
+        about: Dot::parse(name).unwrap(),
+        frequency,
+    };
+    let now = START + 13 * DAY;
+    let worth = |words: &[mlearn_brain::Unasked]| device.brain().worth_asking(words, now);
+    let common = worth(&[
+        word("new1", Some(1e-6)),
+        word("new2", Some(1e-3)),
+        word("new3", Some(1e-4)),
+    ]);
+    assert!(common[1] > common[2] && common[2] > common[0], "{common:?}");
+    let unknown = worth(&[word("new1", None), word("new2", None)]);
+    assert!(unknown[0] > 0.0 && unknown[0] == unknown[1], "{unknown:?}");
+}
+
 /// One part right and one missed: the question is not over.
 #[test]
 fn a_question_that_was_missed_in_part_comes_back_as_a_whole() {
@@ -377,6 +398,33 @@ fn a_new_word_that_was_just_looked_up_is_asked_and_interrupts_nobody() {
     assert_eq!(asked(&film), 0);
 }
 
+/// What a second try shows is about the learner, so finding it out counts no more for a word that was met
+/// often. What it is believed to bring does.
+#[test]
+fn finding_something_out_does_not_put_a_word_that_was_met_often_before_a_new_one() {
+    for met in [0, 3, 12] {
+        let mut device = Device::default();
+        for time in 0..met {
+            device.save(
+                START - DAY - time * MINUTE,
+                json!({"k": "meeting/1", "environment": "watch", "from": {"id": "film", "revision": "1"}, "rel": {"p": "1"},
+                    "occ": [{"dots": ["w1"], "places": [[0, 3]]}], "scaffolds": [], "acts": []}),
+            );
+        }
+        tried(&mut device, START, "w1", "wrong");
+        tried(&mut device, START + 5_000, "w9", "right");
+        let probes = [just_shown("w1/read>m", "w1"), probe("w2/read>m", "w2")];
+        let asks = |probes: &[Probe]| {
+            device
+                .brain()
+                .next(probes, &[], &review(), START + 10_000, 0)
+                .ask
+        };
+        assert_eq!(asks(&probes), [1], "met {met} times");
+        assert_eq!(asks(&probes[..1]), [0], "and then it does come");
+    }
+}
+
 /// Its answer would still be before the learner. Any other question between is enough.
 #[test]
 fn nothing_is_asked_twice_in_a_row() {
@@ -401,6 +449,24 @@ fn nothing_is_asked_twice_in_a_row() {
         alone.now += 1_000;
         assert_eq!(alone.next(), None, "ahead: {is_ahead}");
     }
+    // Nor where somebody quick thought about it for long: it is over when the answer is given.
+    let mut slow = Device::default();
+    slow.save(
+        START,
+        json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q", "cue": [{"ch": "t", "v": "cue"}],
+            "scaffolds": [], "ms": {"answered": 38_000, "submitted": 40_000},
+            "parts": [{"need": "w1/read>m", "got": "wrong", "judge": "self"}]}),
+    );
+    let mut word = just_shown("w1/read>m", "w1");
+    word.minutes = 1.0 / 60.0;
+    let asks = |after: i64| {
+        let now = START + 40_000 + after;
+        let choice = slow
+            .brain()
+            .next(std::slice::from_ref(&word), &[], &review(), now, 0);
+        choice.ask.len()
+    };
+    assert_eq!([asks(1_000), asks(MINUTE)], [0, 1]);
 }
 
 #[test]

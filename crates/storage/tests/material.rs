@@ -420,7 +420,7 @@ fn bulk_recovery_retries_only_failed_and_pending_frozen_identities() {
             .apply_material_bulk_item(&command.command_id, &first.0, None)
             .unwrap();
         store
-            .fail_material_bulk_item(&command.command_id, &second.0, "Temporary failure")
+            .fail_material_bulk_item(&command.command_id, &second.0, &Failure::Busy)
             .unwrap();
         if cancelled {
             store.cancel_material_bulk(&command.command_id).unwrap();
@@ -604,6 +604,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
                     .into(),
                     scopes: vec![],
                     levels: vec![],
+                    common: mlearn_core::Commonness::default(),
                     extensions: Default::default(),
                 }],
                 next: None,

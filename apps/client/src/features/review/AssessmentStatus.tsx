@@ -4,6 +4,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { text } from '@mlearn/texts';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -31,15 +32,15 @@ export function AssessmentStatus({ client, session, onResults }: {
     return () => clearInterval(timer);
   }, [running]);
   const finished = session.state === 'complete' || session.state === 'stopped';
-  if (finished) return <Button label="Show results" onPress={onResults} />;
-  if (unreadable) return <Text variant="caption">The time left couldn’t be read; your answers are still saved.</Text>;
-  if (!reading || limit === null) return <Text variant="caption" muted>Untimed · closed book</Text>;
+  if (finished) return <Button label={text('assessment.showResults')} onPress={onResults} />;
+  if (unreadable) return <Text variant="caption">{text('assessment.clockLost')}</Text>;
+  if (!reading || limit === null) return <Text variant="caption" muted>{text('assessment.closedBookUntimed')}</Text>;
   const elapsed = reading.result.elapsedSeconds + (running ? Math.max(0, Math.floor((now - reading.at) / 1000)) : 0);
   const left = limit - elapsed;
   return <Row>
     <Text accessibilityLiveRegion={left <= 0 ? 'polite' : 'none'} testID="assessment-clock">
-      {left > 0 ? `Time left ${clock(left)}` : 'Time is up · later answers aren’t scored'}
+      {left > 0 ? text('assessment.timeLeft', { time: clock(left) }) : text('assessment.timeUp')}
     </Text>
-    <Text variant="caption" muted>Closed book · pausing stops the clock</Text>
+    <Text variant="caption" muted>{text('assessment.closedBookTimed')}</Text>
   </Row>;
 }

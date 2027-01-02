@@ -200,7 +200,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
   const submissions: string[] = [];
   let attempts = 0;
   const command = { packageId: 'org.example', commandId: 'prepare-once' };
-  const progress = { command, phase: 'preparing', processed: 24, total: 100, message: null };
+  const progress = { command, phase: 'preparing', processed: 24, total: 100, failure: null };
   const completed = { ...progress, phase: 'succeeded', processed: 100 };
   const client = createRuntimeClient({
     commandId: () => command.commandId,
@@ -246,7 +246,7 @@ test('collection controls and reads bypass preparation and retain its replay ide
 
 test('collection preparation rejects impossible progress and foreign receipts', async () => {
   const command = { packageId: 'org.example', commandId: 'expected' };
-  const base = { command, phase: 'preparing', processed: 1, total: 2, message: null };
+  const base = { command, phase: 'preparing', processed: 1, total: 2, failure: null };
   for (const status of [
     { ...base, processed: 3 },
     { ...base, phase: 'succeeded' },

@@ -1,3 +1,4 @@
+import { isFinal } from '../failure';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { Surface } from '@mlearn/ui/ground';
@@ -305,7 +306,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : imageMode && imageReader.recognition === 'stopped' ? { ...notices.recognitionStopped, onAction: imageReader.retry }
         : imageLookup ? { ...imageLookup, onAction: imageReader.retryLookup }
         : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
-        : !imageMode && reader.analysisError ? { ...notices.lookupFailed, message: reader.analysisError, onAction: reader.retryAnalysis }
+        : !imageMode && reader.analysisError ? { message: reader.analysisError.message, action: isFinal(reader.analysisError) ? null : 'retry' as const, onAction: reader.retryAnalysis }
         : textLayout.failed ? { ...notices.settingsFailed, onAction: textLayout.failed.retry }
         : pictureUnshown ? { ...notices.pictureFailed, onAction: pictureUnshown.retry }
         : paged && reader.unread ? { ...notices.pageTurnFailed, onAction: () => void reader.extend(reader.unread ?? 'next') }
@@ -326,7 +327,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             status={imageMode && imageReader.recognition === 'working' && !words.length ? text('reader.recognizing')
                 : analyzing && !words.length ? text('reader.lookingUp')
                 // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
-                : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : reader.analysisError
+                : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : reader.analysisError.message
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
                     : imageLookup ? imageLookup.message
                     : text('reader.noWordsFound') : null}

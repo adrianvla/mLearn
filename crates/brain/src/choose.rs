@@ -5,10 +5,10 @@
 //! while anything still helps.
 use crate::brain::Brain;
 use crate::given::{Counts, Goal, Moment, Probe};
-use crate::index::LinkId;
+use crate::index::{LinkId, Tree, UNHEARD, usual};
 use crate::math::{DAY, days};
-use crate::worth::{Span, Want, Worth};
-use mlearn_core::history::{LinkEnd, Need, PickOption, ScaffoldKind};
+use crate::worth::{Needed, Span, Want, Worth};
+use mlearn_core::history::{Dot, LinkEnd, Need, PickOption, ScaffoldKind};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
@@ -23,6 +23,9 @@ const NEAR: f64 = 14.0;
 const LEAST: f64 = 0.06;
 /// Close to a test there is no other day for it, so less counts as well.
 const LEAST_NEAR: f64 = 0.002;
+/// The shortest time, in minutes, after which an answer is no longer before the learner, where nothing else
+/// was asked. The clock of Review only knows whole seconds, and some questions take no longer than one.
+const BREATH: f64 = 10.0 / 60.0;
 
 /// Which probes to ask together. Empty: ask nothing.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,7 +82,8 @@ impl Brain {
         now: i64,
         seed: u64,
     ) -> Choice {
-        let wanted = Wanted::new(self, goals, now);
+        let mut wanted = Wanted::new(self, goals, now);
+        wanted.ordinary = self.ordinary(probes, &wanted);
         let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (at, probe) in probes.iter().enumerate() {
             groups.entry(probe.about.as_str()).or_default().push(at);
@@ -122,7 +126,8 @@ impl Brain {
     /// Another question does, however quickly it was answered, and so does the time that one takes.
     fn is_echo(&self, probes: &[Probe], encounter: &Encounter, now: i64) -> bool {
         let (at, latest) = &self.state.latest;
-        let is_recent = |at: i64, probe: &Probe| days(at, now) * 24.0 * 60.0 < probe.minutes;
+        let is_recent =
+            |at: i64, probe: &Probe| days(at, now) * 24.0 * 60.0 < probe.minutes.max(BREATH);
         encounter.ask.iter().map(|&at| &probes[at]).any(|probe| {
             let links = uses(&probe.ask.need).into_iter();
             let mut links = links.filter_map(|link| self.index.find(link));
@@ -259,6 +264,28 @@ impl Brain {
         })
     }
 
+    /// How often a link comes up that is in the middle of all that can be asked now and is wanted.
+    fn ordinary(&self, probes: &[Probe], wanted: &Wanted) -> f64 {
+        let links = probes.iter().flat_map(|probe| uses(&probe.ask.need));
+        let links = links.filter(|link| wanted.is_wanted(self.index.names.same(link)));
+        let mut often: Vec<f64> = links
+            .filter_map(|link| Some(self.expected(self.index.find(link)?)))
+            .collect();
+        often.sort_by(f64::total_cmp);
+        often
+            .get(often.len().saturating_sub(1) / 2)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    /// How often a link will come up in as long as the learner has been learning.
+    fn expected(&self, link: LinkId) -> f64 {
+        let info = self.index.links.get(link);
+        let about = info.and_then(|info| info.about.as_ref());
+        let frequency = info.and_then(|info| info.frequency);
+        self.meetings.expected(about, frequency, self.index.usual)
+    }
+
     /// The minutes one probe saves for each of its links.
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         // That it was just shown is no help on the screen. What it means is weighed with the rest.
@@ -268,16 +295,12 @@ impl Brain {
         let unheard = self.index.unheard(&probe.ask);
         let name = |link: LinkId| self.index.name(link, &unheard);
         let want = |link: LinkId| {
-            let info = self.index.links.get(link);
-            let about = info.and_then(|info| info.about.as_ref());
-            let frequency = info.and_then(|info| info.frequency);
-            let expected = self.meetings.expected(about, frequency, self.index.usual);
             let name = name(link)?;
             let mut seen = probe.seen.iter();
             let seen = seen.find(|(of, _)| self.index.names.same(of) == name);
             Some(Want {
                 seen: seen.map(|(_, at)| days(*at, now)),
-                ..wanted.want(name, expected)?
+                ..wanted.want(name, self.expected(link))?
             })
         };
         let worth = self.state.worth(&self.index, &tree, now, &want);
@@ -338,6 +361,37 @@ fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
 }
 
+/// An item nobody was asked about, with how often its package says it comes up.
+#[derive(Clone, Debug)]
+pub struct Unasked {
+    pub link: LinkEnd,
+    pub about: Dot,
+    /// The share of all that is met. Missing: unknown.
+    pub frequency: Option<f64>,
+}
+
+impl Brain {
+    /// What one answer about each of these is worth, by the same measure as everything Review asks.
+    /// What was met often or comes up often is needed more, and what follows from something known
+    /// needs asking less. The answers stand in the order of `unasked`.
+    #[must_use]
+    pub fn worth_asking(&self, unasked: &[Unasked], now: i64) -> Vec<f64> {
+        let wanted = Wanted::new(self, &[], now);
+        let usual = usual(unasked.iter().filter_map(|one| one.frequency));
+        let each = unasked.iter().map(|one| {
+            let link = self.index.find(&one.link).unwrap_or(UNHEARD);
+            let tree = Tree::Leaf { link, help: None };
+            let expected = self
+                .meetings
+                .expected(Some(&one.about), one.frequency, usual);
+            let want = |_| wanted.want(&one.link, expected);
+            let worth = self.state.worth(&self.index, &tree, now, &want);
+            worth.iter().map(|(_, worth)| worth.saves).sum::<f64>()
+        });
+        each.collect()
+    }
+}
+
 /// Which links the goals want, and on which days.
 struct Wanted<'a> {
     /// Without a goal, everything is wanted.
@@ -347,6 +401,8 @@ struct Wanted<'a> {
     /// it will come up. And a goal without an end is wanted for as long again: nothing else says how long
     /// they will go on.
     learning: f64,
+    /// How often an ordinary link comes up in that time.
+    ordinary: f64,
 }
 
 impl<'a> Wanted<'a> {
@@ -362,7 +418,14 @@ impl<'a> Wanted<'a> {
             goals: (!goals.is_empty()).then_some(wanted),
             now,
             learning: brain.learning_for(now).max(1.0),
+            ordinary: 1.0,
         }
+    }
+
+    fn is_wanted(&self, link: &LinkEnd) -> bool {
+        self.goals
+            .as_ref()
+            .is_none_or(|goals| goals.contains_key(link))
     }
 
     /// `expected` is how often the link will come up in as long as the learner has been learning. A
@@ -373,7 +436,12 @@ impl<'a> Wanted<'a> {
                 days: end.max(1.0),
                 is_one_day: false,
             };
-            (span, needed + expected * span.days / self.learning)
+            let often = span.days / self.learning;
+            let needed = Needed {
+                this: needed + expected * often,
+                usual: needed + self.ordinary * often,
+            };
+            (span, needed)
         };
         let Some(goals) = &self.goals else {
             return Some(Want {
@@ -393,7 +461,13 @@ impl<'a> Wanted<'a> {
                         days: days.max(1.0),
                         is_one_day: true,
                     };
-                    (span, 1.0)
+                    (
+                        span,
+                        Needed {
+                            this: 1.0,
+                            usual: 1.0,
+                        },
+                    )
                 }
                 Counts::Until(end) => {
                     let end = days(self.now, end);
@@ -402,7 +476,14 @@ impl<'a> Wanted<'a> {
                 }
                 Counts::Lasting => lasting(1.0, self.learning),
             };
-            (span, goal.weight * needed)
+            let of = |needed: f64| goal.weight * needed;
+            (
+                span,
+                Needed {
+                    this: of(needed.this),
+                    usual: of(needed.usual),
+                },
+            )
         });
         let spans = spans.collect();
         Some(Want {

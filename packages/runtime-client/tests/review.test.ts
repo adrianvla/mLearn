@@ -18,7 +18,7 @@ const encounter: ReviewEncounter = {
 };
 const session: ReviewSession = {
   id: 'session', revision: 1, mode: { kind: 'continuous' }, state: 'active', completed: 0,
-  total: null, encounter, canUndo: false, message: null,
+  total: null, encounter, canUndo: false,
 };
 const revealed: ReviewSession = { ...session, revision: 2, encounter: {
   ...encounter, answer: 'answer', conditions: { ...encounter.conditions, revealed: true },

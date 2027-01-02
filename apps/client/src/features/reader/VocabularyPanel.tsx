@@ -1,3 +1,4 @@
+import { isFinal } from '../failure';
 import { isKnown } from '@mlearn/ui/word-color';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -128,12 +129,12 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
             <Button ref={close} label={text('reader.closeVocabulary')} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>
         <Row wrap={false}>
-            <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} variant="primary" size="compact"
+            <Button label={practice.retry ? text('practice.retry') : text('practice.start')} variant="primary" size="compact"
                 busy={practice.pending} disabled={!visible.length && !practice.retry} onPress={() => void practice.start()} />
         </Row>
         {practice.error ? <Text variant="caption" accessibilityRole="alert">{text('practice.didNotStart')}</Text> : null}
         {meanings.error ? <FailureNotice message={meanings.error.message} detail={meanings.error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('reader.retryEntries')} variant="secondary" size="compact" onPress={meanings.retry} />
+            {isFinal(meanings.error) ? null : <Button label={text('action.retry')} accessibilityLabel={text('reader.retryEntries')} variant="secondary" size="compact" onPress={meanings.retry} />}
         </FailureNotice> : null}
         <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}
             options={[{ value: 'reading', label: text('reader.inReadingOrder') }, { value: 'unknown', label: text('reader.unknownFirst') }]}

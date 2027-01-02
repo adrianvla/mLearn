@@ -204,6 +204,6 @@ pub enum MaterialCaptureResult {
     Failed {
         #[serde(rename = "commandId")]
         command_id: String,
-        message: String,
+        failure: crate::Failure,
     },
 }

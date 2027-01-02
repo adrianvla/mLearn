@@ -1,6 +1,7 @@
 //! One desktop inference owner, separate bounded display, Rust-owned publication.
+use crate::told::{self, Told};
 use mlearn_core::{
-    OcrAvailability, OcrCandidate, OcrNativeResult, OcrPlan, OcrProvider, OcrQuad, OcrRect,
+    Failure, OcrAvailability, OcrCandidate, OcrNativeResult, OcrPlan, OcrProvider, OcrQuad, OcrRect,
     OcrRegion, OcrRequest, OcrStageEvidence,
 };
 use mlearn_runtime::{
@@ -76,7 +77,7 @@ impl OcrJobs {
             recognizing: Notify::new(),
         }
     }
-    pub(crate) fn reserve(&self, id: String) -> Result<(), String> {
+    pub(crate) fn reserve(&self, id: String) -> Result<(), Told> {
         if id.is_empty() || id.len() > 128 {
             return Err("Invalid OCR job identity".into());
         }
@@ -85,7 +86,7 @@ impl OcrJobs {
             .lock()
             .map_err(|_| "OCR admission lock poisoned")?;
         if self.closed.load(Ordering::Acquire) || active.is_some() {
-            return Err("Desktop OCR is busy or closing".into());
+            return Err(Failure::Busy.into());
         }
         *active = Some(Active {
             id,
@@ -95,7 +96,7 @@ impl OcrJobs {
         });
         Ok(())
     }
-    fn auxiliary(self: &Arc<Self>) -> Result<JobGuard, String> {
+    fn auxiliary(self: &Arc<Self>) -> Result<JobGuard, Told> {
         let _active = self
             .active
             .lock()
@@ -109,7 +110,7 @@ impl OcrJobs {
             id: None,
         })
     }
-    fn start(self: &Arc<Self>, id: &str) -> Result<(JobGuard, watch::Receiver<bool>), String> {
+    fn start(self: &Arc<Self>, id: &str) -> Result<(JobGuard, watch::Receiver<bool>), Told> {
         let mut active = self
             .active
             .lock()
@@ -117,9 +118,12 @@ impl OcrJobs {
         let value = active
             .as_mut()
             .filter(|v| v.id == id)
-            .ok_or("OCR job was not reserved or was cancelled")?;
-        if value.running || self.closed.load(Ordering::Acquire) || *value.cancelled.borrow() {
-            return Err("OCR job is busy or cancelled".into());
+            .ok_or(Failure::Cancelled)?;
+        if value.running {
+            return Err(Failure::Busy.into());
+        }
+        if self.closed.load(Ordering::Acquire) || *value.cancelled.borrow() {
+            return Err(Failure::Cancelled.into());
         }
         value.running = true;
         self.workers.fetch_add(1, Ordering::AcqRel);
@@ -131,7 +135,7 @@ impl OcrJobs {
             value.cancelled.subscribe(),
         ))
     }
-    pub(crate) fn cancel(&self, id: &str) -> Result<(), String> {
+    pub(crate) fn cancel(&self, id: &str) -> Result<(), Told> {
         let mut active = self
             .active
             .lock()
@@ -145,7 +149,7 @@ impl OcrJobs {
         }
         Ok(())
     }
-    fn cancellation(&self, id: &str) -> Result<Arc<AtomicU64>, String> {
+    fn cancellation(&self, id: &str) -> Result<Arc<AtomicU64>, Told> {
         self.active
             .lock()
             .map_err(|_| "OCR admission lock poisoned")?
@@ -157,8 +161,8 @@ impl OcrJobs {
     fn publish(
         &self,
         id: &str,
-        publish: impl FnOnce() -> Result<String, String>,
-    ) -> Result<String, String> {
+        publish: impl FnOnce() -> Result<String, Told>,
+    ) -> Result<String, Told> {
         let active = self
             .active
             .lock()
@@ -168,7 +172,7 @@ impl OcrJobs {
             .filter(|v| v.id == id && v.running)
             .ok_or("OCR admission expired")?;
         if self.closed.load(Ordering::Acquire) || *value.cancelled.borrow() {
-            return Err("OCR cancelled before publication".into());
+            return Err(Failure::Cancelled.into());
         }
         // Cancellation and immutable SQLite publication have one linearization
         // point; neither inference nor subprocess waits hold this short lock.
@@ -205,9 +209,9 @@ impl OcrJobs {
         self.closed.load(Ordering::Acquire) && self.workers.load(Ordering::Acquire) == 0
     }
 }
-fn checked(cancelled: &watch::Receiver<bool>) -> Result<(), String> {
+fn checked(cancelled: &watch::Receiver<bool>) -> Result<(), Told> {
     if *cancelled.borrow() {
-        Err("OCR cancelled".into())
+        Err(Failure::Cancelled.into())
     } else {
         Ok(())
     }
@@ -221,16 +225,10 @@ async fn runtime(
     runtime: Arc<RuntimeExecutor>,
     request: Value,
     expected: &'static str,
-) -> Result<(String, Value), String> {
+) -> Result<(String, Value), Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let raw = runtime.execute(&request.to_string());
-        let value: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        if value["type"].as_str() != Some(expected) {
-            return Err(value["message"]
-                .as_str()
-                .unwrap_or("Unexpected runtime OCR response")
-                .into());
-        }
+        let value = told::answer(&raw, expected)?;
         Ok((raw, value))
     })
     .await
@@ -242,15 +240,15 @@ async fn package(
     capability: &'static str,
     input: Value,
     epoch: Arc<AtomicU64>,
-) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+) -> Result<Value, Told> {
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         runtime.ocr_source_stage(&source, capability, input, epoch)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??)
 }
 #[cfg(target_os = "macos")]
-fn helper_path() -> Result<PathBuf, String> {
+fn helper_path() -> Result<PathBuf, Told> {
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let bundled = executable
         .parent()
@@ -264,7 +262,7 @@ fn helper_path() -> Result<PathBuf, String> {
     };
     Ok(bundled)
 }
-async fn bounded<R: AsyncRead + Unpin>(reader: R, limit: usize) -> Result<Vec<u8>, String> {
+async fn bounded<R: AsyncRead + Unpin>(reader: R, limit: usize) -> Result<Vec<u8>, Told> {
     let mut bytes = Vec::new();
     reader
         .take(limit as u64 + 1)
@@ -276,7 +274,7 @@ async fn bounded<R: AsyncRead + Unpin>(reader: R, limit: usize) -> Result<Vec<u8
     }
     Ok(bytes)
 }
-async fn stop(child: &mut tokio::process::Child) -> Result<(), String> {
+async fn stop(child: &mut tokio::process::Child) -> Result<(), Told> {
     if child.try_wait().map_err(|e| e.to_string())?.is_none() {
         child.kill().await.map_err(|e| e.to_string())?;
     }
@@ -287,7 +285,7 @@ async fn helper(
     input: Value,
     limit: usize,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<Value, String> {
+) -> Result<Value, Told> {
     checked(cancelled)?;
     let bytes = serde_json::to_vec(&input).map_err(|e| e.to_string())?;
     if bytes.len() > 32768 {
@@ -309,7 +307,7 @@ async fn run_once(
     bytes: Vec<u8>,
     limit: usize,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<Value, String> {
+) -> Result<Value, Told> {
     checked(cancelled)?;
     let mut child = command
         .stdin(Stdio::piped())
@@ -330,27 +328,25 @@ async fn run_once(
                         // Unix ChildStdin::shutdown is a no-op. Drop the pipe
                         // so the helper sees EOF before we await its output.
                         drop(stdin);
-                        Ok::<_, String>(())
+                        Ok::<_, Told>(())
                     },
                     bounded(stdout, limit),
                     bounded(stderr, 65536)
                 )?;
-                Ok::<_, String>((output, error))
+                Ok::<_, Told>((output, error))
             },
-            async { child.wait().await.map_err(|e| e.to_string()) }
+            async { child.wait().await.map_err(|e| Told::from(e.to_string())) }
         )?;
         if !status.success() {
-            return Err(format!(
-                "OCR helper failed: {}",
-                String::from_utf8_lossy(&error)
-            ));
+            told::overheard(&error);
+            return Err(format!("OCR helper failed ({status})").into());
         }
-        serde_json::from_slice(&output).map_err(|e| e.to_string())
+        serde_json::from_slice(&output).map_err(|e| Told::from(e.to_string()))
     };
     let outcome = tokio::select! {
         biased;
-        () = self::cancelled(cancelled) => Err("OCR cancelled".into()),
-        outcome = tokio::time::timeout(Duration::from_secs(120),work) => outcome.map_err(|_|"OCR helper deadline exceeded".to_owned()).and_then(|v|v),
+        () = self::cancelled(cancelled) => Err(Failure::Cancelled.into()),
+        outcome = tokio::time::timeout(Duration::from_secs(120),work) => outcome.map_err(|_|Told::from("OCR helper deadline exceeded")).and_then(|v|v),
     };
     if outcome.is_err() {
         stop(&mut child).await?;
@@ -419,7 +415,7 @@ struct Recognition {
     confidences: Vec<Option<f64>>,
     metrics: Value,
 }
-async fn frame<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value, String> {
+async fn frame<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value, Told> {
     let mut output = Vec::new();
     loop {
         let data = reader.fill_buf().await.map_err(|e| e.to_string())?;
@@ -437,16 +433,16 @@ async fn frame<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value, String>
             break;
         }
     }
-    serde_json::from_slice(&output).map_err(|e| format!("Malformed OCR stage response: {e}"))
+    serde_json::from_slice(&output).map_err(|e| Told::from(format!("Malformed OCR stage response: {e}")))
 }
-async fn write_frame(writer: &mut tokio::process::ChildStdin, value: Value) -> Result<(), String> {
+async fn write_frame(writer: &mut tokio::process::ChildStdin, value: Value) -> Result<(), Told> {
     let mut bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
     if bytes.len() > 192 * 1024 - 1 {
         return Err("OCR stage input exceeds 192 KiB".into());
     }
     bytes.push(b'\n');
     writer.write_all(&bytes).await.map_err(|e| e.to_string())?;
-    writer.flush().await.map_err(|e| e.to_string())
+    writer.flush().await.map_err(|e| Told::from(e.to_string()))
 }
 async fn tuned(
     runtime: Arc<RuntimeExecutor>,
@@ -456,7 +452,7 @@ async fn tuned(
     binding: OcrPackageBinding,
     owner: Arc<OcrJobs>,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<OcrNativeResult, String> {
+) -> Result<OcrNativeResult, Told> {
     checked(cancelled)?;
     let epoch = owner.cancellation(&plan.request_id)?;
     let directory = tempfile::Builder::new()
@@ -550,7 +546,7 @@ async fn tuned(
             "desktop-ocr stages detector={} recognizer={}",
             detected.metrics, recognized.metrics
         );
-        Ok::<_, String>(OcrNativeResult {
+        Ok::<_, Told>(OcrNativeResult {
             request_id: plan.request_id.clone(),
             provider,
             width: detected.width,
@@ -572,8 +568,8 @@ async fn tuned(
     let mut cancellation = cancelled.clone();
     let result = tokio::select! {
         biased;
-        ()=self::cancelled(&mut cancellation)=>Err("OCR cancelled".into()),
-        value=outcome=>value.map_err(|_|"Neural OCR deadline exceeded".to_owned()).and_then(|v|v),
+        ()=self::cancelled(&mut cancellation)=>Err(Failure::Cancelled.into()),
+        value=outcome=>value.map_err(|_|Told::from("Neural OCR deadline exceeded")).and_then(|v|v),
     };
     let result = result.and_then(|result| checked(cancelled).map(|()| result));
     match result {
@@ -584,33 +580,27 @@ async fn tuned(
             Ok(result)
         }
         Err(error) => {
-            let errors = if let Some(worker) = slot.take() {
-                worker.close().await?
-            } else {
-                vec![]
-            };
-            if errors.is_empty() {
-                Err(error)
-            } else {
-                Err(format!("{error}: {}", String::from_utf8_lossy(&errors)))
+            if let Some(worker) = slot.take() {
+                told::overheard(&worker.close().await?);
             }
+            Err(error)
         }
     }
 }
 #[tauri::command]
 pub(crate) async fn ocr_providers(
     state: tauri::State<'_, super::NativeState>,
-) -> Result<Vec<OcrProvider>, String> {
+) -> Result<Vec<OcrProvider>, Told> {
     providers_owned(&state).await
 }
 pub(crate) async fn providers_owned(
     state: &super::NativeState,
-) -> Result<Vec<OcrProvider>, String> {
+) -> Result<Vec<OcrProvider>, Told> {
     let _permit = state
         .permits
         .clone()
         .try_acquire_owned()
-        .map_err(|_| "Native provider query is busy")?;
+        .map_err(|_| Failure::Busy)?;
     let _guard = state.ocr.auxiliary()?;
     #[cfg(target_os = "macos")]
     let mut cancel = state.ocr.shutdown.subscribe();
@@ -636,14 +626,14 @@ pub(crate) async fn providers_owned(
 pub(crate) fn reserve_ocr(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     state.ocr.reserve(job_id)
 }
 #[tauri::command]
 pub(crate) async fn cancel_ocr(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     state.ocr.cancel(&job_id)?;
     runtime(
         state.runtime.clone(),
@@ -658,14 +648,14 @@ pub(crate) async fn recognize_image(
     state: tauri::State<'_, super::NativeState>,
     job_id: String,
     request: OcrRequest,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     recognize_owned(&state, job_id, request).await
 }
 pub(crate) async fn recognize_owned(
     state: &super::NativeState,
     job_id: String,
     request: OcrRequest,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let (_guard, mut cancelled) = state.ocr.start(&job_id)?;
     let result = async {
         if request.request_id != job_id {
@@ -760,13 +750,7 @@ pub(crate) async fn recognize_owned(
             owner.publish(&id, || {
                 let raw =
                     runtime.complete_native_ocr(&plan.source_id, binding.as_ref(), &native)?;
-                let value: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-                if value["type"] != "ocr_page" {
-                    return Err(value["message"]
-                        .as_str()
-                        .unwrap_or("OCR publication failed")
-                        .into());
-                }
+                told::answer(&raw, "ocr_page")?;
                 Ok(raw)
             })
         })
@@ -794,7 +778,7 @@ pub(crate) async fn image_page_uri(
     source_id: String,
     resource_id: String,
     crop: Option<OcrRect>,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     display_owned(&state, source_id, resource_id, crop).await
 }
 pub(crate) async fn display_owned(
@@ -802,13 +786,13 @@ pub(crate) async fn display_owned(
     source_id: String,
     resource_id: String,
     crop: Option<OcrRect>,
-) -> Result<String, String> {
+) -> Result<String, Told> {
     let _permit = state
         .ocr
         .display
         .clone()
         .try_acquire_owned()
-        .map_err(|_| "Image display conversion is busy")?;
+        .map_err(|_| Failure::Busy)?;
     let _guard = state.ocr.auxiliary()?;
     let mut cancel = state.ocr.shutdown.subscribe();
     let (_, value) = runtime(
@@ -817,15 +801,15 @@ pub(crate) async fn display_owned(
         "image_page_location",
     )
     .await?;
-    serde_json::from_value(
+    let uri = serde_json::from_value(
         helper(
             json!({"operation":"display","location":value["location"],"crop":crop}),
             8 * 1024 * 1024,
             &mut cancel,
         )
         .await?,
-    )
-    .map_err(|e| e.to_string())
+    );
+    Ok(uri.map_err(|e| e.to_string())?)
 }
 #[derive(Serialize)]
 pub(crate) struct PickedImages {
@@ -833,7 +817,7 @@ pub(crate) struct PickedImages {
     title: String,
 }
 #[tauri::command]
-pub(crate) async fn pick_images(folder: bool) -> Result<Option<PickedImages>, String> {
+pub(crate) async fn pick_images(folder: bool) -> Result<Option<PickedImages>, Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = rfd::FileDialog::new();
         let paths = if folder {
@@ -847,7 +831,7 @@ pub(crate) async fn pick_images(folder: bool) -> Result<Option<PickedImages>, St
             return Ok(None);
         };
         if paths.is_empty() || paths.len() > 128 {
-            return Err("Select 1-128 ordered image pages".into());
+            return Err(Failure::TooMany { most: 128 }.into());
         }
         let title = paths
             .first()
@@ -868,17 +852,18 @@ pub(crate) async fn pick_images(folder: bool) -> Result<Option<PickedImages>, St
 #[tauri::command]
 pub(crate) async fn ocr_models(
     state: tauri::State<'_, super::NativeState>,
-) -> Result<Value, String> {
+) -> Result<Value, Told> {
     let models = state.ocr_models.clone();
     let permit = state
         .permits
         .clone()
         .try_acquire_owned()
-        .map_err(|_| "Native model query is busy")?;
+        .map_err(|_| Failure::Busy)?;
     let guard = state.ocr.auxiliary()?;
     tauri::async_runtime::spawn_blocking(move || {
         let (_permit, _guard) = (permit, guard);
         let (inventory, reason) = models.inventory()?;
+        let reason = reason.map(|sentence| mlearn_runtime::logged("models", &sentence));
         Ok(json!({"models":inventory,"catalogReason":reason,"installation":models.status()?}))
     })
     .await
@@ -888,70 +873,67 @@ pub(crate) async fn ocr_models(
 pub(crate) async fn install_ocr_model(
     state: tauri::State<'_, super::NativeState>,
     profile_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     inference::unload(&state.ocr, None).await?;
     let models = state.ocr_models.clone();
     let guard = state.ocr.auxiliary()?;
-    tauri::async_runtime::spawn_blocking(move || {
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         let _guard = guard;
         models.install(&profile_id)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??)
 }
 #[tauri::command]
 pub(crate) fn cancel_ocr_model_install(
     state: tauri::State<'_, super::NativeState>,
-) -> Result<Value, String> {
-    serde_json::to_value(state.ocr_models.cancel_install()?).map_err(|e| e.to_string())
+) -> Result<Value, Told> {
+    serde_json::to_value(state.ocr_models.cancel_install()?).map_err(|e| Told::from(e.to_string()))
 }
 #[tauri::command]
 pub(crate) fn ocr_model_install_status(
     state: tauri::State<'_, super::NativeState>,
-) -> Result<Value, String> {
-    serde_json::to_value(state.ocr_models.status()?).map_err(|e| e.to_string())
+) -> Result<Value, Told> {
+    serde_json::to_value(state.ocr_models.status()?).map_err(|e| Told::from(e.to_string()))
 }
 #[tauri::command]
 pub(crate) async fn remove_ocr_model(
     state: tauri::State<'_, super::NativeState>,
     profile_id: String,
-) -> Result<(), String> {
+) -> Result<(), Told> {
     inference::unload(&state.ocr, None).await?;
     let models = state.ocr_models.clone();
     let permit = state
         .permits
         .clone()
         .try_acquire_owned()
-        .map_err(|_| "Native model removal is busy")?;
+        .map_err(|_| Failure::Busy)?;
     let guard = state.ocr.auxiliary()?;
-    tauri::async_runtime::spawn_blocking(move || {
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         let (_permit, _guard) = (permit, guard);
         models.remove(&profile_id)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??)
 }
 #[tauri::command]
 pub(crate) async fn test_ocr_model(
     state: tauri::State<'_, super::NativeState>,
     profile_id: String,
-) -> Result<Value, String> {
+) -> Result<Value, Told> {
     test_owned(&state, profile_id).await
 }
-/// The line that the model was to read. Any other text means that it does not work. Some models put a blank after
-/// every character, so blanks prove nothing.
-fn as_expected<'a>(read: &'a [String], expected: &str) -> Result<&'a str, String> {
+/// The line that the model was to read, if it read that. Some models put a blank after every character, so blanks prove
+/// nothing.
+fn as_expected<'a>(read: &'a [String], expected: &str) -> Option<&'a str> {
     let letters = |text: &str| text.split_whitespace().collect::<String>();
     let mut lines = read.iter().map(|line| line.trim());
-    lines.find(|line| letters(line) == letters(expected)).ok_or_else(|| {
-        let read = read.join(" · ");
-        format!("The model was to read “{expected}” and read “{read}”")
-    })
+    lines.find(|line| letters(line) == letters(expected))
 }
 pub(crate) async fn test_owned(
     state: &super::NativeState,
     profile_id: String,
-) -> Result<Value, String> {
+) -> Result<Value, Told> {
     let id = format!("model-test:{}", uuid::Uuid::new_v4());
     state.ocr.reserve(id.clone())?;
     let (_guard, mut cancelled) = state.ocr.start(&id)?;
@@ -972,36 +954,32 @@ pub(crate) async fn test_owned(
             "path":sample.picture,"mimeType":"image/png","pageIndex":null,"crop":null},"rasterizedPdf":false})).await?;
         let detected: Detection =
             serde_json::from_value(worker.receive().await?).map_err(|error| error.to_string())?;
-        if detected.detections.is_empty() {
-            return Err("Model test detected no text in its known source".into());
+        let (mut read, mut recognizer) = (Vec::new(), None);
+        if !detected.detections.is_empty() {
+            let line = |(source, quad)| json!({"quad":quad,"sources":[source]});
+            let groups: Vec<_> = detected.detections.iter().enumerate().map(line).collect();
+            worker.send(json!({"groups":groups})).await?;
+            let recognized: Recognition = serde_json::from_value(worker.receive().await?)
+                .map_err(|error| error.to_string())?;
+            (read, recognizer) = (recognized.raw_recognition, Some(recognized.metrics));
         }
-        let line = |(source, quad)| json!({"quad":quad,"sources":[source]});
-        let groups: Vec<_> = detected.detections.iter().enumerate().map(line).collect();
-        worker.send(json!({"groups":groups})).await?;
-        let recognized: Recognition =
-            serde_json::from_value(worker.receive().await?).map_err(|error| error.to_string())?;
-        let text = as_expected(&recognized.raw_recognition, &sample.text)?;
-        Ok::<_, String>(
-            json!({"detectedRegions":detected.detections.len(),"rawRecognition":text,
+        let text = as_expected(&read, &sample.text);
+        Ok::<_, Told>(
+            json!({"isRight":text.is_some(),"detectedRegions":detected.detections.len(),
+            "rawRecognition":text.map_or_else(|| read.join(" · "), str::to_owned),
             "elapsedMs":started.elapsed().as_secs_f64()*1000.0,"profileRevision":profile_revision,
             "executorRevision":mlearn_desktop_ocr::executor_revision(),
-            "execution":{"detector":detected.metrics,"recognizer":recognized.metrics}}),
+            "execution":{"detector":detected.metrics,"recognizer":recognizer}}),
         )
     };
     let outcome = tokio::select! {
         biased;
-        () = self::cancelled(&mut cancelled) => Err("Native OCR model test cancelled".into()),
+        () = self::cancelled(&mut cancelled) => Err(Failure::Cancelled.into()),
         result = tokio::time::timeout(Duration::from_secs(180), work) =>
-            result.map_err(|_|"Native OCR model test deadline exceeded".to_owned()).and_then(|result| result),
+            result.map_err(|_|Told::from("Native OCR model test deadline exceeded")).and_then(|result| result),
     };
-    let errors = worker.close().await?;
-    outcome.map_err(|error| {
-        if errors.is_empty() {
-            error
-        } else {
-            format!("{error}: {}", String::from_utf8_lossy(&errors))
-        }
-    })
+    told::overheard(&worker.close().await?);
+    outcome
 }
 #[cfg(test)]
 mod tests;

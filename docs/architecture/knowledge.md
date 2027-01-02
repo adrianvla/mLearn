@@ -200,6 +200,7 @@ What stays fixed in the chooser, and why:
 | A question is judged with up to two more answers after it, one and three days later | It is a way to look ahead, not a plan: the choice is made anew after every answer |
 | Values closer than 1 in 100 are equal, and chance decides | Nobody can tell them apart |
 | After a right answer, half of what a soon try brings after a miss is expected | Only where the learning starts. Their own answers move it |
+| Nothing is asked twice in a row, unless ten seconds or the time of a question went by | Its answer is still before the learner. This is the only time that counts here, and it only matters when nothing else is left to ask |
 | For an hour after its solution, a right answer proves nothing | It says what an answer is worth, not when to ask. An answer that was kept in mind looks like any other |
 
 ## Characters

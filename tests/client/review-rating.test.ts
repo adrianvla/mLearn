@@ -41,7 +41,7 @@ test('explicit row actions submit once all parts have an intentional outcome', (
     state = result.state;
   }
 });
-test('closing Adjust preserves explicit grades and Untested for bulk clicks and shortcuts', () => {
+test('closing Adjust preserves explicit grades and skipped parts for bulk clicks and shortcuts', () => {
   let state = initialRating(true);
   state = ratePart(parts, state, ratingGrade('reading', ratingActions[0], 'remembered')).state;
   state = ratePart(parts, state, { partId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;

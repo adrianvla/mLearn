@@ -170,7 +170,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
               if (level) set({ ...predicate, scaleId: level.scaleId, level: level.level }); }} />;
         }
         case 'ability': return <>
-          <Select label={text('filter.skillOf', { place })} value={predicate.ability} size="compact"
+          <Select label={text('filter.abilityOf', { place })} value={predicate.ability} size="compact"
             options={catalog?.abilities.map(item => ({ value: item.id, label: item.label })) ?? []}
             onValueChange={ability => set({ ...predicate, ability })} />
           <Select label={text('filter.knowledgeStateOf', { place })} value={predicate.states[0]} options={states} size="compact"

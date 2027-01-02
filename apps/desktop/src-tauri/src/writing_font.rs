@@ -2,6 +2,7 @@
 //! of the text, Linux has to be told its name. Every system draws a text with another font if it has
 //! none for the language, so a font counts only if it says that it is for the language and has the
 //! letters the package names.
+use crate::told::Told;
 use crate::NativeState;
 use mlearn_core::history::WritingTag;
 use serde::{Deserialize, Serialize};
@@ -182,16 +183,15 @@ fn find(writing: &Writing, letters: &str) -> Result<SystemFont, String> {
 pub async fn writing_font(
     state: tauri::State<'_, NativeState>,
     writing: Writing,
-) -> Result<SystemFont, String> {
+) -> Result<SystemFont, Told> {
     let plain = |part: &str| (1..=8).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric());
     let parts = [Some(&writing.language), writing.script.as_ref(), writing.region.as_ref()];
     if !parts.into_iter().flatten().all(|part| plain(part)) {
         return Err("Not a language".into());
     }
     let runtime = state.runtime.clone();
-    tauri::async_runtime::spawn_blocking(move || find(&writing, &runtime.letters_of(&writing.tag)?))
-        .await
-        .map_err(|error| error.to_string())?
+    let found = tauri::async_runtime::spawn_blocking(move || find(&writing, &runtime.letters_of(&writing.tag)?));
+    Ok(found.await.map_err(|error| error.to_string())??)
 }
 
 #[cfg(test)]

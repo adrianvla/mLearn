@@ -1,4 +1,4 @@
-use crate::{CollectionQuery, Environment, MaterialId, history::Got};
+use crate::{CollectionQuery, Environment, ItemSummary, MaterialId, history::Got};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -20,6 +20,24 @@ pub struct ProgressObservation {
     pub got: Got,
 }
 
+/// The word that an answer was about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum AnsweredWord {
+    /// The list of the package has it, so it can be opened.
+    Listed {
+        package_id: String,
+        summary: ItemSummary,
+    },
+    /// Only the learner's Material names it.
+    Saved { package_id: String, phrase: String },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -30,6 +48,8 @@ pub struct HistoryEntry {
     /// Missing: a newer version of mLearn saved it somewhere this one does not know.
     pub environment: Option<Environment>,
     pub material_id: Option<MaterialId>,
+    /// Missing: its language is gone, or never had a list with it.
+    pub word: Option<AnsweredWord>,
     pub observations: Vec<ProgressObservation>,
 }
 

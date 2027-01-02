@@ -127,7 +127,7 @@ test('typed Practice preserves the actual package-validated response through res
   }
 });
 
-test('Stop validation drains its exact native registration before allowing recovery @practice @review', async ({ page }, info) => {
+test('Stop checking drains its exact native registration before allowing recovery @practice @review', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('stopped-practice-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -161,9 +161,9 @@ test('Stop validation drains its exact native registration before allowing recov
       && response.request().postDataJSON().args.id === ticket);
 
     // When Stop acknowledges the native ticket but execution delivery is still held.
-    await page.getByRole('button', { name: 'Stop validation', exact: true }).click();
+    await page.getByRole('button', { name: 'Stop checking', exact: true }).click();
     expect((await cancelled).ok()).toBe(true);
-    await expect(page.getByRole('button', { name: 'Stopping validation', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Stopping the check', exact: true })).toBeDisabled();
     await expect(input).not.toBeEditable();
     for (const width of [1080, 390]) {
       await page.setViewportSize({ width, height: 900 });

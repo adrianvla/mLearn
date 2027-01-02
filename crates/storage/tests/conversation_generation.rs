@@ -104,7 +104,7 @@ fn failed_generation_retry_and_exact_success_receipts_survive_reopen() {
             command_id: "failure".into(),
             generation_id: failed.id.clone(),
             outcome: GenerationOutcome::Failed {
-                error: "actual provider failure".into(),
+                failure: Failure::Busy,
             },
             finished_at_ms: 12.0,
         })
@@ -170,10 +170,7 @@ fn failed_generation_retry_and_exact_success_receipts_survive_reopen() {
         },
     ) {
         ConversationResult::Trace { page } => {
-            assert_eq!(
-                page.generation.error.as_deref(),
-                Some("actual provider failure")
-            );
+            assert_eq!(page.generation.failure, Some(Failure::Busy));
             assert!(
                 page.items
                     .iter()

@@ -1,5 +1,5 @@
-import type { MaterialCaptureResult, MaterialCreate, SourceRecord } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import type { MaterialCreate, SourceRecord } from '@mlearn/contracts';
+import { RuntimeError, type RuntimeClient, type CaptureResult } from '@mlearn/runtime-client';
 import { cueAnchor, displayedText, emptyMaterial } from './content';
 
 type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectItems' |
@@ -8,7 +8,7 @@ type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibil
 export type SourceCapturePage = {
   readonly saved: number;
   readonly failed: readonly MaterialCreate[];
-  readonly results: readonly MaterialCaptureResult[];
+  readonly results: readonly CaptureResult[];
   readonly next: number | null;
   readonly done: boolean;
 };

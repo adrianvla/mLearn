@@ -13,7 +13,7 @@ async function start(page: Page, offline = false) {
   await page.addInitScript(({ theme, offline, modelTest }) => {
     const state: Window['__ocrModelNative'] = { installed: offline, calls: [] };
     let status: null | { command: { commandId: string; packageId: string }; phase: string;
-      downloadedBytes: number; totalBytes: number; message: string | null } = null;
+      downloadedBytes: number; totalBytes: number; failure: { kind: string } | null } = null;
     let rejectInstall: ((cause: Error) => void) | undefined;
     let identity = 0;
     let count = 0;
@@ -34,12 +34,12 @@ async function start(page: Page, offline = false) {
             profile: { id: 'profile', label, target: 'macos-aarch64',
               runtime: { byteLength: 875274349 }, models: { byteLength: 453587427 } },
             profileRevision: 'a'.repeat(64), installed: state.installed,
-            installedRevision: state.installed ? 'a'.repeat(64) : null, reason: state.installed ? null : 'Resources are not installed.',
-          }], catalogReason: offline ? 'Catalog unavailable while offline; installed resources retained.' : null, installation: response() };
+            installedRevision: state.installed ? 'a'.repeat(64) : null,
+          }], catalogReason: offline ? { kind: 'bug', number: 4 } : null, installation: response() };
           if (command === 'ocr_model_install_status') return response();
           if (command === 'install_ocr_model') {
             status = { command: { commandId: `install-${++identity}`, packageId: 'profile' }, phase: 'downloading',
-              downloadedBytes: 800000000, totalBytes: 1328861776, message: null };
+              downloadedBytes: 800000000, totalBytes: 1328861776, failure: null };
             tell();
             return new Promise<null>((resolve, reject) => {
               rejectInstall = reject;
@@ -54,7 +54,7 @@ async function start(page: Page, offline = false) {
           }
           if (command === 'cancel_ocr_model_install') {
             if (!status || !rejectInstall) throw new Error('No native install to cancel');
-            status.phase = 'cancelled'; status.message = 'Installation cancelled';
+            status.phase = 'cancelled'; status.failure = { kind: 'cancelled' };
             tell();
             rejectInstall(new Error('Installation cancelled'));
             return response();
@@ -129,7 +129,7 @@ test('installed native OCR models stay usable when catalog discovery fails offli
   const offline = page.getByRole('alert');
   await expect(offline).toContainText('New models can’t be downloaded right now. Installed models still work.');
   await page.getByRole('button', { name: 'Details', exact: true }).click();
-  await expect(page.getByText(/Catalog unavailable while offline/)).toBeVisible();
+  await expect(page.getByText('Failure 4. The log has more under this number.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Test Text recognition model', exact: true }).click();
   await expect(page.getByText('日本語を読む', { exact: true })).toBeVisible();
 });

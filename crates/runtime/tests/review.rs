@@ -236,7 +236,6 @@ fn continuous_empty_session_finishes_and_a_new_start_admits_new_material() {
     );
     let session = &started["commit"]["session"];
     assert_eq!(session["state"], "complete");
-    assert!(session["message"].is_null());
     let material = create(&mut runtime, "material", "children", "young people");
 
     // When the learner starts Review again.

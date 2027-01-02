@@ -137,7 +137,8 @@ fn growing_selection_stops_at_limit_and_removes_partial_on_failure() {
     let result = copy_selection(&mut &source, &mut destination, &cancelled);
 
     // Then it never writes beyond the ceiling or publishes a failed lease.
-    assert!(result.unwrap_err().contains("128 MiB"));
+    let told = result.unwrap_err().0;
+    assert_eq!(told, Failure::TooLarge { megabytes: 128 });
     assert_eq!(destination.metadata().unwrap().len(), SELECTION_BYTES);
     drop(destination);
     drop(guard);
@@ -192,7 +193,7 @@ fn cancellation_during_copy_removes_partial_and_releases_job() {
     let result = copy_selection(&mut input, &mut output, &cancelled);
 
     // Then no later bytes or lease survive and the owner can admit another job.
-    assert!(result.unwrap_err().contains("cancelled"));
+    assert_eq!(result.unwrap_err().0, Failure::Cancelled);
     assert_eq!(output.metadata().unwrap().len(), 1);
     drop(output);
     drop(guard);

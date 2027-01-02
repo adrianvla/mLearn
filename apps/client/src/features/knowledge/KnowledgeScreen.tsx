@@ -23,7 +23,7 @@ import {
 import { ActivityCapsule, useActivityHeader } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { divider, surface } from '@mlearn/ui/surface';
 import { text, type Phrase } from '@mlearn/texts';
 import { ProgressView } from './ProgressView';
@@ -186,7 +186,7 @@ export function KnowledgeScreen() {
     const scope = owner.current;
     const command = host.client.prepareCollection(packageId);
     preparing.current = command;
-    setPreparation({ command, phase: 'preparing', processed: 0, total: null, message: null });
+    setPreparation({ command, phase: 'preparing', processed: 0, total: null, failure: null });
     setError(null);
     try {
       const status = await host.client.prepareItemList(command);
@@ -312,7 +312,7 @@ export function KnowledgeScreen() {
   const preparationNotice = <>
     {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
       {description?.catalog ? <Text>{text('knowledge.needsWords')}</Text>
-        : description ? <FailureNotice message={text('knowledge.unavailable')} detail={currentResult.message} /> : null}
+        : description ? <FailureNotice {...explained(currentResult.failure, text('knowledge.unavailable'))} /> : null}
       {description?.catalog ? <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId}
         onPress={() => void prepare()} /></Row> : null}
     </View> : null}
@@ -324,8 +324,7 @@ export function KnowledgeScreen() {
       <Text accessibilityLiveRegion="polite">{preparation.total === null
         ? text('knowledge.preparation', { phase: preparationLabel[preparation.phase], done: preparation.processed })
         : text('knowledge.preparationOf', { phase: preparationLabel[preparation.phase], done: preparation.processed, all: preparation.total })}</Text>
-      {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly')}
-        detail={preparation.message} /> : null}
+      {preparation.failure ? <FailureNotice {...explained(preparation.failure, preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly'))} /> : null}
       {activePreparation ? <Row>
         <Button label={text('knowledge.cancelPreparation')} variant="quiet" onPress={() => void cancelPreparation()} />
       </Row> : null}
@@ -386,8 +385,13 @@ export function KnowledgeScreen() {
             if (item.kind !== 'item') return null;
             const entry = item.item;
             // The first ability the item has, as in the Inspector: a grammar item has none of the usual ones.
-            const link = description?.abilities.map(ability => entry.main[ability.id]).find(Boolean);
-            const state = item.knowledge.find(value => value.link === link)?.state;
+            const asked = description?.abilities.flatMap(({ id, label }) => {
+              const link = entry.main[id];
+              return link ? [{ label, link, state: item.knowledge.find(value => value.link === link)?.state ?? 'untracked' }] : [];
+            }) ?? [];
+            const { link, state } = asked[0] ?? {};
+            // Without a state of the first one, another ability that has one is shown with its name.
+            const told = asked.find(one => one.state !== 'untracked') ?? asked[0];
             return <View key={entry.summary.itemId} testID={`knowledge-item-${entry.summary.itemId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
               <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={entry.summary.title} presentation={entry.summary.presentation}
@@ -421,7 +425,8 @@ export function KnowledgeScreen() {
                   accessibilityState={{ selected: selection.selected({ kind: 'item', itemId: entry.summary.itemId }) }}
                   onPress={() => selection.toggle({ kind: 'item', itemId: entry.summary.itemId })} /> : null}
                 {layout === 'list' ? <>
-                  {link ? (label => label ? <Badge label={label.label} state={label.tone} /> : null)(knowledgeState(state))
+                  {told ? (label => label ? <>{told === asked[0] ? null : <Text variant="caption" muted>{told.label}</Text>}
+                    <Badge label={label.label} state={label.tone} /></> : null)(knowledgeState(told.state))
                     : <Text variant="caption">—</Text>}
                 </> : null}
               </View> : null}

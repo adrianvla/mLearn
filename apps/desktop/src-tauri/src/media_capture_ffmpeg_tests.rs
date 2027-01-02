@@ -148,7 +148,7 @@ async fn cancellation_terminates_and_reaps_running_provider() {
         .await
         .unwrap();
     // Then completion includes the reap, not just a termination request.
-    assert!(result.unwrap_err().contains("cancelled"));
+    assert_eq!(result.unwrap_err().0, Failure::Cancelled);
     assert!(child.try_wait().unwrap().is_some());
     assert!(child.id().is_none());
 }
@@ -164,7 +164,7 @@ async fn excessive_diagnostics_fail_without_pipe_deadlock() {
             .await
             .unwrap();
         // Then the job fails and its writer is reaped.
-        assert!(result.unwrap_err().contains("output limit"));
+        assert!(matches!(result.unwrap_err().0, Failure::Bug { .. }));
         assert!(child.try_wait().unwrap().is_some());
     }
 }
@@ -176,12 +176,9 @@ async fn missing_provider_reports_unavailable() {
     let mut command = Command::new(directory.path().join("missing-ffmpeg"));
     let (_cancel, mut cancelled) = watch::channel(false);
     // When launching it, then fail explicitly instead of claiming readiness.
-    assert!(
-        run(&mut command, &mut cancelled)
-            .await
-            .unwrap_err()
-            .contains("unavailable")
-    );
+    let told = run(&mut command, &mut cancelled).await.unwrap_err().0;
+    let what = Setup::Clips;
+    assert_eq!(told, Failure::NeedsSetup { what });
 }
 
 #[tokio::test]

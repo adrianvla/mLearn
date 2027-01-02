@@ -75,8 +75,8 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   const ability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-  await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-  await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+  await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
   await closeInspector(page);
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
@@ -106,7 +106,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('button', { name: 'Group 1 add condition', exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 type/ }).click();
   await page.getByRole('option', { name: 'Knowledge', exact: true }).click();
-  await page.getByRole('combobox', { name: /^Condition 2 skill/ }).click();
+  await page.getByRole('combobox', { name: /^Condition 2: what is asked/ }).click();
   await page.getByRole('option', { name: ability.label, exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
   await page.getByRole('option', { name: 'Known', exact: true }).click();
@@ -159,8 +159,8 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto('/');
   await page.getByTestId('home-open-review').click();
   await page.getByRole('button', { name: 'Session size', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+  await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
   await expect(page.getByTestId('review-cue')).toBeVisible();
   const [reviewing] = await client.reviewSessions();
   const encounter = reviewing?.encounter;

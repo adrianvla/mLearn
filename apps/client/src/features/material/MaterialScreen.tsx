@@ -5,6 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import type { CollectionFilter, CollectionItemId, CollectionQuery, CollectionResult, CollectionSort, Material, MaterialContent, PackageSummary } from '@mlearn/contracts';
+import { RuntimeError } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -26,7 +27,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text } from '@mlearn/texts';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 import { LanguageScope, WritingNotice, languageOption, openingLanguage, useWritingOf } from '../linguistic';
 import { MissingSource, isSourceMissing } from '../source-entry';
 
@@ -177,7 +178,7 @@ export function MaterialScreen() {
         const value = await host.client.refreshMaterialCollection(step.query);
         switch (value.state) {
           case 'preparing': throw new Error(`Preparing collection: ${value.processed} of ${value.total}`);
-          case 'unavailable': throw new Error(value.message);
+          case 'unavailable': throw new RuntimeError(value.failure);
           case 'ready': {
             const materials = value.page.items.flatMap(item => item.kind === 'material' ? [item.material] : []);
             const selected = step.backwards ? materials.at(-1) : materials[0];
@@ -300,7 +301,7 @@ export function MaterialScreen() {
         setReload(value => value + 1);
       }} /></FailureNotice> : null}
     {result?.state === 'preparing' ? <Text accessibilityLiveRegion="polite">{text('collection.preparing', { done: result.processed, all: result.total })}</Text> : null}
-    {result?.state === 'unavailable' ? <Text accessibilityRole="alert">{result.message}</Text> : null}
+    {result?.state === 'unavailable' ? <Text accessibilityRole="alert">{explained(result.failure, text('knowledge.unavailable')).message}</Text> : null}
   </View> : null;
   const collectionLanguage = <Select label={text('material.listLanguage')} value={collectionPackageId ?? '*'} size="compact"
     options={[{ value: '*', label: text('language.all') }, ...packages.map(item => languageOption(item))]}

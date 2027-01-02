@@ -360,6 +360,8 @@ for (const width of [390, 1280])
     await installPackage(page, 'English');
     await read(page, nativeCore, info, english, '日本語の字幕です。\n');
     await expect(page.getByRole('alert')).toHaveText('This text isn’t in the language you chose (English). Choose another text, or the language it is in.');
+    // The same text never becomes English, so nobody is invited to try again.
+    await expect(page.getByRole('button', { name: /retry/i })).toHaveCount(0);
   });
 
 test('a word whose language could not be read says so, and Retry brings Known back @inspector @reader', async ({ page, nativeCore }, info) => {

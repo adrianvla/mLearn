@@ -817,6 +817,7 @@ fn item(index: u32) -> ListedItem {
             scale_id: format!("{PACKAGE}:stage"),
             level: if index < 35 { "first" } else { "second" }.into(),
         }],
+        common: mlearn_core::Commonness::default(),
         extensions: BTreeMap::from([(
             "org.future:properties".into(),
             serde_json::json!({"schemaVersion": 7, "values": ["unfamiliar", {"x": 3}]}),
@@ -1902,7 +1903,9 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
                 CollectionFilter::All { filters: vec![] },
             ))
             .unwrap(),
-        CollectionResult::Unavailable { .. }
+        CollectionResult::Unavailable {
+            failure: Failure::NO_WORDS
+        }
     ));
 }
 

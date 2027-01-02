@@ -1,7 +1,7 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
+    Failure, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
     history::{KnowledgeState, LinkEnd},
     package::Ability,
 };
@@ -113,6 +113,16 @@ pub struct CollectionLevelMembership {
     pub level: String,
 }
 
+/// What a package says about how common an item is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct Commonness {
+    pub per_million: Option<f64>,
+    /// How many links and meanings it has. Common items have more of both.
+    pub links: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -127,6 +137,8 @@ pub struct ListedItem {
     pub scopes: Vec<String>,
     /// Full source memberships, separate from the selected inline display level.
     pub levels: Vec<CollectionLevelMembership>,
+    #[serde(default)]
+    pub common: Commonness,
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(type = "Record<string, unknown>"))]
     pub extensions: BTreeMap<String, serde_json::Value>,
@@ -300,7 +312,7 @@ pub struct AssignmentBadge {
 pub enum CollectionResult {
     Ready { page: CollectionPage },
     Preparing { processed: u32, total: u32 },
-    Unavailable { message: String },
+    Unavailable { failure: Failure },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -330,7 +342,8 @@ pub struct CollectionPreparationStatus {
     pub phase: CollectionPreparationPhase,
     pub processed: u32,
     pub total: Option<u32>,
-    pub message: Option<String>,
+    /// Why it did not get to its end.
+    pub failure: Option<Failure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -73,13 +73,6 @@ pub(crate) fn apply(
             session.state = ReviewSessionState::Stopped;
             session.encounter = None;
             session.can_undo = false;
-            session.message = if assessment {
-                Some("Assessment ended; unanswered items are not scored".into())
-            } else if is_review {
-                None
-            } else {
-                Some("Practice ended; completed responses are retained".into())
-            };
             Ok(())
         }
         ReviewCommand::Pause { .. } => {

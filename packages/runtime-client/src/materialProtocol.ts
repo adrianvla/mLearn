@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import type { MaterialContent, Response } from '@mlearn/contracts';
 import { isWatchResponse } from './watchProtocol';
 import { isDocumentWindow } from './documentProtocol';
@@ -121,7 +122,7 @@ export function isMaterialResponse(value: unknown): value is MaterialResponse {
         case 'saved': return text(item.materialId) && uint(item.committedRevision) && item.committedRevision > 0 && typeof item.reused === 'boolean';
         case 'duplicate': return strings(item.materialIds, 3, 512) && Array.isArray(item.materialIds)
           && item.materialIds.length > 0 && item.materialIds.every(id => text(id));
-        case 'failed': return text(item.message, 32768);
+        case 'failed': return isFailure(item.failure);
         default: return false;
       }
     });

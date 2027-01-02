@@ -159,10 +159,10 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await openKnowledge(inspector);
     await page.screenshot({ path: info.outputPath('knowledge-ability-picker.png') });
     await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.screenshot({ path: info.outputPath('knowledge-claim-controls.png') });
-    await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Show history', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
     const events = evidence.getByTestId(/^evidence-/);
     await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Known$/);
@@ -194,20 +194,20 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await route.continue();
     });
     try {
-      await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
+      await evidence.getByRole('button', { name: 'Refresh history', exact: true }).click();
       await expect(evidence.getByRole('alert')).toBeVisible();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-read-error.png') });
-      await evidence.getByRole('button', { name: 'Retry evidence', exact: true }).click();
+      await evidence.getByRole('button', { name: 'Retry loading the history', exact: true }).click();
       await expect(evidence.getByRole('alert')).toHaveCount(0);
-      await expect(evidence.getByRole('button', { name: 'Refresh evidence', exact: true })).toBeEnabled();
+      await expect(evidence.getByRole('button', { name: 'Refresh history', exact: true })).toBeEnabled();
       holdEvidence = true;
-      await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
+      await evidence.getByRole('button', { name: 'Refresh history', exact: true }).click();
       await admitted;
-      await evidence.getByRole('button', { name: 'Stop loading evidence', exact: true }).click();
+      await evidence.getByRole('button', { name: 'Stop loading the history', exact: true }).click();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-stopped.png') });
       const word = named(packageId, claimed.summary.itemId);
       await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), ability.id), 'unknown', fromList));
-      await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
+      await evidence.getByRole('button', { name: 'Refresh history', exact: true }).click();
       await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
       await expect(events).toHaveCount(2);
       await expect(events.first()).toContainText('You said Unknown');
@@ -227,9 +227,9 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await page.unroute(`${backend.url}/invoke`);
     }
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
-    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(inspector.getByRole('button', { name: 'Show history', exact: true })).toBeFocused();
+    await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
@@ -243,8 +243,8 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(inspector.getByRole('button', { name: 'Explain', exact: true })).toHaveCount(0);
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: ability.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true }).click();
-    await expect(inspector.getByRole('button', { name: `Claim ${ability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true }).click();
+    await expect(inspector.getByRole('button', { name: `Mark ${ability.label} as known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Save ${target.summary.title}`, exact: true }).click();
     await openSaved(inspector);

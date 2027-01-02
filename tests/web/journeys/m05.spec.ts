@@ -67,8 +67,8 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Number of questions', exact: true }).fill('1');
+    await page.getByRole('button', { name: 'Start with this many', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sessions', exact: true })).toBeVisible();
     const [session] = await client.reviewSessions();
     if (!session?.encounter) await page.getByRole('button', { name: 'Next', exact: true }).click();
@@ -97,7 +97,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('button', { name: /^Children: / }).first().click();
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
-    await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
+    await inspector.getByRole('button', { name: `Mark ${annotated.label} as known`, exact: true }).click();
     await closeInspector(page);
     const readerWord = page.getByRole('button', { name: /^Children: / }).first();
     await expect(readerWord).not.toHaveAccessibleName(/untracked/, { timeout: 20_000 });

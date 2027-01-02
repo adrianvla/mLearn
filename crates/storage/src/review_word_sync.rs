@@ -1,15 +1,39 @@
-//! Bounded unmeasured keys, independent of claims and scheduled retention work.
+//! The words Word Sync may ask, and which of them come first.
 use crate::{
     collection::compile_collection, events::listed_tested_sql, material_validation::bounded,
     review_item_practice, ProfileStore, StorageError,
 };
-use mlearn_core::*;
+use mlearn_core::{history::{Dot, LinkEnd}, *};
 use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
+use std::collections::BTreeSet;
 
-pub(crate) fn candidates(
-    db: &Connection,
-    query: &WordSyncQuery,
-) -> Result<Vec<ItemPracticeItem>, StorageError> {
+/// So many are compared before the first few are taken.
+const COMPARED: u32 = 256;
+
+/// A word nobody was asked about yet.
+pub struct SyncWord {
+    pub item: ItemPracticeItem,
+    pub link: LinkEnd,
+    pub about: Dot,
+    /// Times per million words. Missing: its package does not know.
+    pub per_million: Option<f64>,
+    /// The learner met it, saved it or has it on a goal.
+    pub is_near: bool,
+}
+
+/// Says what an answer about each of these words is worth. Nothing: nobody can say yet.
+pub type Worth<'a> = &'a dyn Fn(&[SyncWord]) -> Option<Vec<f64>>;
+
+/// What may be asked: a condition on `listed_items t`, with the values it names.
+struct Scope {
+    revision: String,
+    /// The place of the ability among the values.
+    ability: String,
+    from: String,
+    values: Vec<Value>,
+}
+
+fn scope(db: &Connection, query: &WordSyncQuery) -> Result<Scope, StorageError> {
     bounded(&query.package_id, 512)?;
     bounded(&query.ability, 512)?;
     if !(1..=32).contains(&query.limit) {
@@ -55,37 +79,95 @@ pub(crate) fn candidates(
     // A claim is not an assessment. Both claimed-known and claimed-unknown keys
     // remain eligible until an active independent observation measures this key.
     let assessed = listed_tested_sql("t.package_id", "t.item_id", &ability);
-    let mut statement = db.prepare(&format!(
-        "SELECT t.item_id {} AND {assessed}=0
+    let from = format!(
+        "{} AND {assessed}=0
          AND EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=t.package_id
              AND f.item_id=t.item_id AND f.ability={ability} AND f.asked=1)
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
-             AND e.item_id=t.item_id AND e.excluded=1)
-         ORDER BY t.item_id LIMIT {}",
-        compiled.membership, query.limit,
-    ))?;
-    statement
-        .query_map(params_from_iter(&compiled.values), |row| {
-            row.get::<_, String>(0)
-        })?
-        .map(|item_id| {
-            Ok(ItemPracticeItem {
-                package_id: query.package_id.clone(),
-                package_revision: revision.clone(),
-                item_id: item_id?,
-                abilities: vec![query.ability.clone()],
-                source: None,
-            })
-        })
-        .collect()
+             AND e.item_id=t.item_id AND e.excluded=1)",
+        compiled.membership
+    );
+    Ok(Scope {
+        revision,
+        ability,
+        from,
+        values: compiled.values,
+    })
 }
 
+/// What the learner has to do with comes first, then what its package calls common. Where it does
+/// not say, items with more links and meanings come first. What is equal is mixed, always the
+/// same way, so that it does not follow the alphabet.
+fn nearest(
+    db: &Connection,
+    query: &WordSyncQuery,
+    planned: &BTreeSet<String>,
+) -> Result<Vec<SyncWord>, StorageError> {
+    let mut scope = scope(db, query)?;
+    scope.values.push(Value::Text(serde_json::to_string(planned)?));
+    let mut statement = db.prepare(&format!(
+        "SELECT t.item_id,t.per_million,
+            (SELECT l.link FROM listed_abilities l WHERE l.package_id=t.package_id
+                AND l.item_id=t.item_id AND l.ability={}),
+            EXISTS(SELECT 1 FROM about a WHERE a.key='dot:'||t.item_id)
+                OR EXISTS(SELECT 1 FROM materials m WHERE m.package_id=t.package_id AND m.item_id=t.item_id)
+                OR t.item_id IN (SELECT value FROM json_each(?{})) AS near
+         {} ORDER BY near DESC,t.per_million IS NULL,t.per_million DESC,t.links DESC,
+            (t.ordinal*2654435761)%4294967296,t.ordinal LIMIT {COMPARED}",
+        scope.ability,
+        scope.values.len(),
+        scope.from,
+    ))?;
+    let mut rows = statement.query(params_from_iter(&scope.values))?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let item_id: String = row.get(0)?;
+        found.push(SyncWord {
+            about: Dot::parse(&item_id)?,
+            link: LinkEnd::parse(&row.get::<_, String>(2)?)?,
+            per_million: row.get(1)?,
+            is_near: row.get(3)?,
+            item: ItemPracticeItem {
+                package_id: query.package_id.clone(),
+                package_revision: scope.revision.clone(),
+                item_id,
+                abilities: vec![query.ability.clone()],
+                source: None,
+            },
+        });
+    }
+    Ok(found)
+}
+
+/// Each of them may be asked, and once. Their order is not checked: what an answer is worth may
+/// have changed since they were chosen.
 pub(crate) fn validate(
     db: &Connection,
     query: &WordSyncQuery,
     items: &[ItemPracticeItem],
 ) -> Result<(), StorageError> {
-    if items.is_empty() || items != candidates(db, query)? {
+    let mut scope = scope(db, query)?;
+    let named: BTreeSet<&str> = items.iter().map(|item| item.item_id.as_str()).collect();
+    let fits = |item: &ItemPracticeItem| {
+        item.package_id == query.package_id
+            && item.package_revision == scope.revision
+            && item.abilities == [query.ability.as_str()]
+            && item.source.is_none()
+    };
+    let is_allowed = (1..=query.limit as usize).contains(&items.len())
+        && named.len() == items.len()
+        && items.iter().all(fits);
+    scope.values.push(Value::Text(serde_json::to_string(&named)?));
+    let found: usize = db.query_row(
+        &format!(
+            "SELECT count(*) {} AND t.item_id IN (SELECT value FROM json_each(?{}))",
+            scope.from,
+            scope.values.len()
+        ),
+        params_from_iter(&scope.values),
+        |row| row.get(0),
+    )?;
+    if !is_allowed || found != items.len() {
         return Err(StorageError::Invalid(
             "Unmeasured Word Sync scope changed; prepare it again".into(),
         ));
@@ -104,14 +186,26 @@ pub(crate) fn admit(
 }
 
 impl ProfileStore {
+    /// The words to begin with. What the learner has to do with stays before the rest.
     pub fn word_sync_candidates(
         &self,
         query: &WordSyncQuery,
+        worth: Worth<'_>,
     ) -> Result<Vec<ItemPracticeItem>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
-        let items = candidates(&tx, query)?;
+        let planned = self.planned()?.into_iter();
+        let planned = planned.filter(|plan| plan.package_id == query.package_id);
+        let words = nearest(&tx, query, &planned.flat_map(|plan| plan.items).collect())?;
         tx.commit()?;
-        Ok(items)
+        let worth = worth(&words).unwrap_or_default();
+        let mut words: Vec<_> = words.into_iter().enumerate().collect();
+        let of = |at: usize| worth.get(at).copied().unwrap_or_default();
+        words.sort_by(|(a, one), (b, other)| {
+            let near = other.is_near.cmp(&one.is_near);
+            near.then_with(|| of(*b).total_cmp(&of(*a)))
+        });
+        let words = words.into_iter().take(query.limit as usize);
+        Ok(words.map(|(_, word)| word.item).collect())
     }
 
     pub fn validate_word_sync(

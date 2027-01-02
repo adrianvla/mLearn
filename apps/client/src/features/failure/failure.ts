@@ -29,6 +29,8 @@ function needed(what: Setup): Phrase | null {
     case 'anki_target': return text('anki.unconfigured');
     case 'anki_notes': return text('anki.typeUnknown');
     case 'language': return text('failure.noLanguage');
+    case 'clips': return text('failure.noClips');
+    case 'words': return text('failure.noWords');
     case 'voice': return null;
   }
 }
@@ -83,7 +85,7 @@ function advice(why: Why): Phrase | null {
     case 'no_permission': case 'refused': case 'declined': case 'bug': return null;
   }
 }
-const explained = (why: Why, tried: Said): Said => {
+const sentence = (why: Why, tried: Said): Said => {
   const next = advice(why);
   return describe(why) ?? (next ? text('failure.withAdvice', { tried, next }) : tried);
 };
@@ -94,10 +96,17 @@ const explained = (why: Why, tried: Said): Said => {
  */
 export function failure(error: unknown, message: Said): Failure {
   const why = failureOf(error);
-  if (why) return { message: explained(why, message), why,
-    detail: (why.kind === 'bug' || why.kind === 'declined') && why.number !== null ? text('failure.number', { number: why.number }) : null };
+  if (why) return explained(why, message);
   return { message, detail: error instanceof Error ? error.message : typeof error === 'string' ? error : null };
 }
+
+/** The same for what the runtime tells beside an answer, such as the end of an installation. */
+export const explained = (why: Why, message: Said): Failure => ({ message: sentence(why, message), why,
+  detail: (why.kind === 'bug' || why.kind === 'declined') && why.number !== null ? text('failure.number', { number: why.number }) : null });
+
+/** Whether the same request would fail the same way for ever, so that a screen offers no second try. */
+export const isFinal = (failed: Failure | null): boolean =>
+  failed?.why?.kind === 'other_language' || failed?.why?.kind === 'missing' && failed.why.what === 'word';
 
 export const cancelled = (error: unknown): boolean => failedAs(error, 'cancelled')
   || typeof error === 'object' && error !== null && 'code' in error && error.code === 'cancelled';

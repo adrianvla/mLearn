@@ -195,7 +195,6 @@ pub(crate) fn admit(
     chosen: Option<(&EventId, &[LinkEnd])>,
     now: i64,
 ) -> Result<(), StorageError> {
-    session.message = None;
     if let Some(value) = admission {
         let id = ReviewEncounterId(format!(
             "encounter-{:x}",
@@ -320,18 +319,6 @@ pub(crate) fn admit(
             | ReviewMode::WordSync { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::MaterialPractice { .. } => ReviewSessionState::Complete,
-        };
-        session.message = match &session.mode {
-            ReviewMode::CollectionPractice { .. } => (session.state
-                != ReviewSessionState::Complete)
-                .then(|| "Selected Practice work requires preparation".into()),
-            ReviewMode::Continuous { .. }
-            | ReviewMode::Finite { .. }
-            | ReviewMode::Practice { .. }
-            | ReviewMode::ItemPractice { .. }
-            | ReviewMode::WordSync { .. }
-            | ReviewMode::Assessment { .. }
-            | ReviewMode::MaterialPractice { .. } => None,
         };
     }
     Ok(())

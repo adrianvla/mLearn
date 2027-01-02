@@ -3,6 +3,8 @@ import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { expect, installPackage, test } from './journeys/fixture';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { englishCatalog } from './native-profiles';
+import type { ReviewSession } from '@mlearn/contracts';
+import { named } from './words';
 
 // Real Rust runtime and SQLite profile: 24 answered practice sessions, one a month in 2021-2022.
 test('Progress lists every answer page by page @knowledge', async ({ page, nativeCore }) => {
@@ -51,7 +53,7 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
   const shown = await results.innerText();
   const [correct, almost, incorrect] = (shown.match(/\d+/g) ?? []).map(Number);
   const checks = correct + almost + incorrect;
-  await expect(totals.getByLabel(`${checks} skill checks`, { exact: true })).toBeVisible();
+  await expect(totals.getByLabel(`${checks} parts checked`, { exact: true })).toBeVisible();
   await expect(totals.getByLabel(`${Math.round(correct / checks * 100)}% correct`, { exact: true })).toBeVisible();
   expect((await results.getByTestId('proportion').nth(1).boundingBox())?.width).toBeGreaterThanOrEqual(10);
   // One shape: the parts touch with straight edges, and only the whole bar has round ends.
@@ -66,6 +68,50 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
   await expect(page.getByTestId('progress-entry')).toHaveCount(11);
   expect(await results.innerText()).toBe(shown);
 });
+
+for (const width of [390, 1280])
+  test(`each row of Progress names its word, and a press opens it, at ${width}px @knowledge @inspector`, async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    const client = createRuntimeBrowserClient(nativeCore);
+    await nativeCore.offerTide();
+    await installPackage(page, 'Tide');
+    await installPackage(page, 'English');
+    await page.goto('/knowledge?packageId=example.tide');
+    await page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click();
+    await expect(page.getByTestId(/^knowledge-item-/).first()).toBeVisible({ timeout: 30_000 });
+    const miss = async ({ id }: ReviewSession) => {
+      const session = await client.reviewSession(id), encounter = session.encounter;
+      if (!encounter) throw new Error('Nothing is asked');
+      const { session: shown } = await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }));
+      await client.review(client.prepareReviewMutation(shown, { kind: 'submit', response: { encounterId: encounter.id,
+        grades: encounter.parts.map(part => ({ partId: part.id, quality: 'missed' as const, way: 'remembered' as const, easy: false })) } }));
+    };
+    // One word stands in the list of its language, the other only in what the learner saved.
+    const boat = await client.lookUp(named('example.tide', 'tide:sign/boat'));
+    await miss((await client.review(client.prepareReviewStart({ kind: 'item_practice', items: [{ packageId: 'example.tide', itemId: boat.item.item,
+      packageRevision: boat.packageRevision, abilities: ['example.tide:understand'], source: null }] }))).session);
+    const written = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase: 'invented harbour', meaning: 'invented' }));
+    if (written.status !== 'saved') throw new Error('Material was not saved');
+    await miss((await client.review(client.prepareReviewStart({ kind: 'finite', limit: 1 }))).session);
+    const { items } = await client.progress({ scope: null, ability: null, after: null });
+    // Both are given within one second, and answers are kept to the second.
+    expect(items.map(({ word }) => word?.kind).sort()).toEqual(['listed', 'saved']);
+    await page.goto('/knowledge?view=progress');
+    await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
+    await page.getByRole('option', { name: 'All languages', exact: true }).click();
+    const rows = page.getByTestId('progress-entry');
+    await expect(rows).toHaveCount(items.length);
+    for (const [at, { word }] of items.entries()) {
+      if (!word) throw new Error('An answer does not know its word');
+      await expect(rows.nth(at)).toContainText(word.kind === 'listed' ? word.summary.title : word.phrase);
+    }
+    const at = items.findIndex(({ word }) => word?.kind === 'listed');
+    const word = items[at]?.word;
+    if (word?.kind !== 'listed') throw new Error('No answer is about a listed word');
+    await rows.nth(at).getByRole('button', { name: word.summary.title, exact: true }).click();
+    await expect(page.getByTestId('inspector-panel')).toContainText(word.summary.title);
+  });
 
 test('Progress without an answer leads to Review @knowledge @review', async ({ page, nativeCore }) => {
   void nativeCore;
@@ -83,7 +129,7 @@ test('a Progress view narrowed to a skill without answers leads back to all answ
     await attachRuntimeBrowserQa(page, backend.url);
     await page.goto('/knowledge?packageId=org.mlearn.english&view=progress');
     await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: /^Progress skill/ }).click();
+    await page.getByRole('combobox', { name: /^What to show/ }).click();
     await page.getByRole('option').nth(1).click();
     await expect(page.getByText('No answers match this view.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Show all answers', exact: true }).click();

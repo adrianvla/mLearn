@@ -45,16 +45,6 @@ fn poisoned() -> Failure {
     Failure::Operation("Bulk management lock poisoned".into())
 }
 
-fn message(error: &Failure) -> String {
-    let mut message = error.to_string();
-    let mut end = message.len().min(2048);
-    while !message.is_char_boundary(end) {
-        end -= 1;
-    }
-    message.truncate(end);
-    message
-}
-
 impl MaterialBulkOwner {
     #[cfg(test)]
     pub(super) fn observe(
@@ -227,7 +217,7 @@ impl MaterialBulkOwner {
         drop(current);
         let result = transfer.run();
         let cancelled = matches!(result, Err(Failure::Cancelled));
-        let error = result.err().map(|error| message(&error));
+        let failure = result.err().map(|error| crate::execution::told(&error));
         let completion = {
             let mut runtime = runtime.lock().map_err(|_| poisoned())?;
             if cancelled {
@@ -237,7 +227,7 @@ impl MaterialBulkOwner {
             } else {
                 runtime
                     .store
-                    .finish_material_bulk(&transfer.command.command_id, error.as_deref())
+                    .finish_material_bulk(&transfer.command.command_id, failure.as_ref())
             }
         };
         let status = completion.map_err(declined)?;
@@ -358,7 +348,11 @@ impl Transfer<'_> {
             Err(error) => {
                 runtime
                     .store
-                    .fail_material_bulk_item(&self.command.command_id, entry_id, &message(&error))
+                    .fail_material_bulk_item(
+                        &self.command.command_id,
+                        entry_id,
+                        &crate::execution::told(&error),
+                    )
                     .map_err(declined)?;
                 Ok(())
             }
@@ -407,10 +401,9 @@ impl Drop for Transfer<'_> {
         if !self.finished {
             match self.runtime.lock() {
                 Ok(mut runtime) => {
-                    if let Err(error) = runtime.store.finish_material_bulk(
-                        &self.command.command_id,
-                        Some("Bulk work interrupted"),
-                    ) {
+                    let failure = crate::log::logged("operation", "Bulk work interrupted");
+                    let id = &self.command.command_id;
+                    if let Err(error) = runtime.store.finish_material_bulk(id, Some(&failure)) {
                         eprintln!("Bulk interruption checkpoint: {error}");
                     }
                 }

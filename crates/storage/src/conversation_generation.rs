@@ -59,7 +59,7 @@ fn create_generation(
         status: GenerationStatus::Pending,
         started_at_ms: None,
         finished_at_ms: None,
-        error: None,
+        failure: None,
     };
     let provisional = ConversationMessage {
         id: assistant.clone(),
@@ -647,18 +647,17 @@ impl ProfileStore {
                 response.status = ConversationContentStatus::Complete;
                 value.status = GenerationStatus::Complete;
             }
-            GenerationOutcome::Failed { error } => {
-                text(error, 2048)?;
+            GenerationOutcome::Failed { failure } => {
                 append_trace(
                     &tx,
                     &value.id,
                     ConversationTraceKind::Error,
-                    error,
+                    &serde_json::to_string(failure)?,
                     finish.finished_at_ms,
                 )?;
                 response.status = ConversationContentStatus::Failed;
                 value.status = GenerationStatus::Failed;
-                value.error = Some(error.clone());
+                value.failure = Some(failure.clone());
             }
             GenerationOutcome::Cancelled => {
                 response.status = ConversationContentStatus::Cancelled;

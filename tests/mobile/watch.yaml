@@ -72,33 +72,33 @@ name: Watch Inspector Knowledge and native source resume
 - tapOn: Adjust knowledge
 - tapOn: Meaning
 - scrollUntilVisible:
-    element: 'Claim Meaning unknown'
+    element: 'Mark Meaning as unknown'
     direction: DOWN
-- tapOn: 'Claim Meaning unknown'
+- tapOn: 'Mark Meaning as unknown'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning unknown'
+      text: 'Mark Meaning as unknown'
       selected: true
     timeout: 15000
-- tapOn: 'Claim Meaning known'
+- tapOn: 'Mark Meaning as known'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning known'
+      text: 'Mark Meaning as known'
       selected: true
     timeout: 15000
-- tapOn: 'Withdraw Meaning claim'
+- tapOn: 'Withdraw what you said about Meaning'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning known'
+      text: 'Mark Meaning as known'
       selected: false
     timeout: 15000
 - assertVisible:
-    text: 'Claim Meaning unknown'
+    text: 'Mark Meaning as unknown'
     selected: false
-- tapOn: 'Claim Meaning known'
+- tapOn: 'Mark Meaning as known'
 - extendedWaitUntil:
     visible:
-      text: 'Claim Meaning known'
+      text: 'Mark Meaning as known'
       selected: true
     timeout: 15000
 - takeScreenshot: claimed-meaning

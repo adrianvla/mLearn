@@ -35,7 +35,7 @@ import { OneWritingNotice, languageOption } from '../linguistic';
 import { InterfaceLanguageSetting, InterfaceTexts } from './InterfaceLanguage';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, type Failure } from '../failure';
 
 type FeedbackTarget = 'runtime' | 'plugin' | 'theme';
 const failedAction: Record<FeedbackTarget, Phrase> = {
@@ -253,8 +253,7 @@ export function SettingsScreen() {
       {section === 'plugins' ? <Section title={text('package.many')}>
         {!host.available ? unavailable : <>
           {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label={text('package.unavailable')} description={
-              <FailureNotice message={text('package.unusable')} detail={developerMode
-                ? `${issue.packageId}: ${issue.message}` : issue.message} />} />)}
+              <FailureNotice {...explained(issue.failure, text('package.unusable'))} />} />)}
           {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPackages.filter(item => item.capabilities.includes('read')).map(item =>
             <WritingScope.Provider key={item.id} value={item.writing ?? null}><SettingRow label={item.displayName ?? text('package.one')} description={
                 <Text variant="detail" muted>{text('package.version', { version: releaseVersion(item.version) ?? '' })}</Text>

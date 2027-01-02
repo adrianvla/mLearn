@@ -348,7 +348,10 @@ record!(
         /// looked up, but no list, count, goal or question is about it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         not_studied: bool,
-        /// How often it is met: times per million words of running text. Missing: not known.
+        /// How often it is met: times per million words of running text. Missing: not known, and no
+        /// guess belongs here. Word Sync then asks what the learner met, saved or has on a goal
+        /// first, after that items with more links and meanings before those with fewer, and mixes
+        /// what is equal, the same way each time for the same learner.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         per_million: Option<f64>,
         attribution: String,

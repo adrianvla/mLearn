@@ -64,7 +64,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
     const all = structuredClone(source.blocks);
     const review: ReviewSession = {
       id: 'book-review', revision: 1, mode: { kind: 'finite', limit: 1 }, state: 'active',
-      completed: 0, total: 1, canUndo: false, message: null,
+      completed: 0, total: 1, canUndo: false,
       encounter: {
         id: 'book-encounter', workId: 'book-work', materialId: material.id, materialRevision: material.revision,
         packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),

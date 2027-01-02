@@ -72,13 +72,14 @@ pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PackageSummary, Response, ThemeDocument, Topic};
 pub use review_admission::SOLUTION_HELPS;
 pub use review_choice::Chosen;
+pub use review_word_sync::SyncWord;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 79;
+const SCHEMA: u32 = 83;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

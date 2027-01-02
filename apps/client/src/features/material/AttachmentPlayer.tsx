@@ -1,3 +1,5 @@
+import type { Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform } from 'react-native';
@@ -10,11 +12,12 @@ export type AttachmentPlaybackEvent =
 
 export function AttachmentPlayer({ uri, label, height, disabled = false, onPlaybackEvent }: {
   readonly uri: string;
-  readonly label: string;
+  readonly label: Said;
   readonly height: number;
   readonly disabled?: boolean;
   readonly onPlaybackEvent?: (event: AttachmentPlaybackEvent) => void;
 }) {
+  const read = useTexts();
   const player = useVideoPlayer({ uri });
   const callback = useRef(onPlaybackEvent);
   callback.current = onPlaybackEvent;
@@ -39,7 +42,7 @@ export function AttachmentPlayer({ uri, label, height, disabled = false, onPlayb
   }, [player]);
   // AVKit hides its controls in the compact audio height, leaving an inert preview.
   return <VideoView player={player} nativeControls={!disabled} contentFit="contain"
-    style={styles.player(Platform.OS === 'ios' ? 200 : height)} accessibilityLabel={label} />;
+    style={styles.player(Platform.OS === 'ios' ? 200 : height)} accessibilityLabel={read(label)} />;
 }
 
 const styles = StyleSheet.create(theme => ({

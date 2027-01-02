@@ -227,7 +227,7 @@ pub struct Snapshot {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PackageIssue {
     pub package_id: String,
-    pub message: String,
+    pub failure: Failure,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -257,5 +257,6 @@ pub struct PackageInstallStatus {
     pub phase: PackageInstallPhase,
     pub downloaded_bytes: u32,
     pub total_bytes: Option<u32>,
-    pub message: Option<String>,
+    /// Why it did not get to its end.
+    pub failure: Option<Failure>,
 }

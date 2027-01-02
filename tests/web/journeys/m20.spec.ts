@@ -52,7 +52,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
       await expect(tile.getByText('Managed by North College')).toBeVisible();
       await expect(page.getByText('my private note')).toHaveCount(0);
       await page.screenshot({ path: info.outputPath('m20-material-assignments.png') });
-      await tile.getByRole('button', { name: 'Practice assignment', exact: true }).click();
+      await tile.getByRole('button', { name: 'Practise assignment', exact: true }).click();
       await expect(page.getByTestId('review-cue')).toBeVisible();
       const sessionId = new URL(page.url()).searchParams.get('sessionId') ?? '';
       const { total } = await client.reviewSession(sessionId);

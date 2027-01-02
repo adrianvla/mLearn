@@ -31,7 +31,7 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
         await expect(options).toHaveAttribute('aria-expanded', 'false');
         await page.screenshot({ path: info.outputPath(`compact-setup-${theme.id}-${width}.png`) });
         await options.click();
-        const scope = page.getByRole('textbox', { name: 'Scope text', exact: true });
+        const scope = page.getByRole('textbox', { name: 'Search', exact: true });
         const limit = page.getByRole('textbox', { name: 'How many words', exact: true });
         await scope.fill('Past simple negative');
         await limit.fill('3');
@@ -113,7 +113,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await page.getByRole('combobox', { name: /^What to check:/ }).click();
     await page.getByRole('option', { name: 'Grammar formation', exact: true }).click();
     await page.getByRole('button', { name: 'Which words', exact: true }).click();
-    const scope = page.getByRole('textbox', { name: 'Scope text', exact: true });
+    const scope = page.getByRole('textbox', { name: 'Search', exact: true });
     const bound = page.getByRole('textbox', { name: 'How many words', exact: true });
     const start = page.getByRole('button', { name: 'Start Word Sync', exact: true });
     await bound.fill('0');
@@ -221,7 +221,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await search.press('Enter');
     await page.getByTestId(`knowledge-item-${itemId}`).getByText('Past simple negative', { exact: true }).click();
     await openKnowledge(page);
-    await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
+    await page.getByRole('button', { name: 'Show history', exact: true }).click();
     const evidence = page.getByTestId('knowledge-evidence');
     await expect(evidence).toBeVisible();
     const listed = evidence.getByTestId(`evidence-${answer.id}`);

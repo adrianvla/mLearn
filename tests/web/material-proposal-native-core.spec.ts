@@ -486,11 +486,11 @@ test('generation cancellation bypasses a held admission and retained retry expos
     await expect(dialog.getByTestId('material-generation-report')).toContainText('1 of up to 4 proposals retained');
     const report = dialog.getByTestId('material-generation-report');
     await expect(report.getByRole('alert')).toHaveText('Some proposals couldn’t be generated.');
-    await report.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(report).toContainText('Candidate 2');
+    await expect(report.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
     const generated = (await client.materialGenerations()).items.find(item => item.generation.retryOf === cancelled.generation.id);
     if (!generated) throw new Error('Native generation retry is not retained');
     expect(generated.proposalIds).toHaveLength(1);
+    expect(generated.unusable).toBeGreaterThan(0);
     await expect(dialog.getByText('No proposals in this view.', { exact: true })).toHaveCount(0);
     expect((await client.material(material.material.id)).content.notes).toBe('');
     await page.screenshot({ path: info.outputPath('generation-partial-desktop.png') });

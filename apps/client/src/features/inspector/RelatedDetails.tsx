@@ -9,7 +9,7 @@ import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { failure, isFinal, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
 import { knowledgeState } from './knowledgeState';
 import { meaningLine } from '../linguistic';
@@ -97,8 +97,8 @@ function RelatedDetailsBody({ client, packageId, itemId, packageRevision, onInsp
         {pending ? <Text accessibilityLiveRegion="polite">{text('state.loading')}</Text> : null}
         {stopped ? <Text accessibilityLiveRegion="polite">{text('state.stopped')}</Text> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail}>
-            <Button label={text('action.retry')} accessibilityLabel={text('related.retry')} variant="secondary" size="compact" disabled={pending}
-                onPress={() => void load(retry.current)} />
+            {isFinal(error) ? null : <Button label={text('action.retry')} accessibilityLabel={text('related.retry')} variant="secondary" size="compact" disabled={pending}
+                onPress={() => void load(retry.current)} />}
         </FailureNotice> : null}
         <Row>
             {pending ? <Button label={text('action.stop')} variant="secondary" size="compact" onPress={() => {

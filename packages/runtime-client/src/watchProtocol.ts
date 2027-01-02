@@ -1,3 +1,4 @@
+import { isFailure } from './errors';
 import { isPlaybackRate } from './sourceProtocol';
 import type { AnalyzedToken, CollectionDescription, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
@@ -47,7 +48,7 @@ function packageSummary(v: unknown): boolean { return object(v) && string(v.id) 
 export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v is PackageInstallStatus {
  const bytes = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximumBytes;
  if(!object(v)||!object(v.command)||!string(v.command.commandId)||v.command.commandId.length<1||v.command.commandId.length>128||!string(v.command.packageId)||v.command.packageId.length<1||v.command.packageId.length>128)return false;
- if(!bytes(v.downloadedBytes)||!optionalString(v.message)||(typeof v.message==='string'&&v.message.length>2048))return false;
+ if(!bytes(v.downloadedBytes)||v.failure!==null&&!isFailure(v.failure))return false;
  if(v.totalBytes===null){if(v.downloadedBytes!==0)return false;}
  else if(!bytes(v.totalBytes)||v.downloadedBytes>v.totalBytes)return false;
  switch(v.phase){
@@ -79,7 +80,7 @@ function presentation(v: unknown, text: string): boolean {
    &&Array.isArray(c.units)&&c.units.length>0);
 }
 function dictionaryItem(item: unknown): boolean {
-  return object(item) && (item.state === 'unavailable' && string(item.itemId) && string(item.message)
+  return object(item) && (item.state === 'unavailable' && string(item.itemId) && isFailure(item.failure)
     || item.state === 'available' && isItemSummary(item.summary));
 }
 export function isItemSummary(v: unknown): v is ItemSummary {

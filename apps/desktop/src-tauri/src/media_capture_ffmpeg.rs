@@ -1,5 +1,6 @@
 //! Local desktop provider. Requires ffmpeg and ffprobe on PATH; never downloads tools.
-use mlearn_core::{CapturedMediaFile, MaterialMediaKind, MediaCapturePlan, MediaSegment};
+use crate::told::{self, Told};
+use mlearn_core::{CapturedMediaFile, Failure, MaterialMediaKind, MediaCapturePlan, MediaSegment, Setup};
 use std::{
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
@@ -139,7 +140,7 @@ fn command(plan: &MediaCapturePlan, input: &Path, output: &Path) -> Command {
     command
 }
 
-async fn read_bounded(reader: impl AsyncRead + Unpin, limit: u64) -> Result<Vec<u8>, String> {
+async fn read_bounded(reader: impl AsyncRead + Unpin, limit: u64) -> Result<Vec<u8>, Told> {
     let mut bytes = Vec::new();
     reader
         .take(limit + 1)
@@ -155,7 +156,7 @@ async fn read_bounded(reader: impl AsyncRead + Unpin, limit: u64) -> Result<Vec<
 async fn wait(
     child: &mut Child,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), String> {
+) -> Result<(ExitStatus, Vec<u8>, Vec<u8>), Told> {
     let stdout = child
         .stdout
         .take()
@@ -166,11 +167,11 @@ async fn wait(
         .ok_or("Media provider stderr unavailable")?;
     let result = tokio::select! {
         biased;
-        _ = cancelled.wait_for(|value| *value) => Err("Media capture cancelled".into()),
+        _ = cancelled.wait_for(|value| *value) => Err(Failure::Cancelled.into()),
         _ = tokio::time::sleep(PROCESS_TIMEOUT) => Err("Media provider timed out".into()),
         result = async {
             tokio::try_join!(
-                async { child.wait().await.map_err(|e| e.to_string()) },
+                async { child.wait().await.map_err(|e| Told::from(e.to_string())) },
                 read_bounded(stdout, STDOUT_BYTES),
                 read_bounded(stderr, STDERR_BYTES),
             )
@@ -190,9 +191,9 @@ async fn wait(
 async fn run(
     command: &mut Command,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<(Vec<u8>, Vec<u8>), String> {
+) -> Result<(Vec<u8>, Vec<u8>), Told> {
     if *cancelled.borrow() {
-        return Err("Media capture cancelled".into());
+        return Err(Failure::Cancelled.into());
     }
     let mut child = command
         .stdin(Stdio::null())
@@ -200,20 +201,20 @@ async fn run(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| {
-            format!("Local media provider unavailable (install ffmpeg with ffprobe on PATH): {e}")
+        .map_err(|e| match e.kind() {
+            // The learner installs it. Only the Mac brings a program for this.
+            std::io::ErrorKind::NotFound => Told::from(Failure::NeedsSetup { what: Setup::Clips }),
+            _ => format!("Local media provider unavailable: {e}").into(),
         })?;
     let (status, stdout, stderr) = wait(&mut child, cancelled).await?;
     if !status.success() {
-        return Err(format!(
-            "Local media provider failed ({status}): {}",
-            String::from_utf8_lossy(&stderr)
-        ));
+        told::overheard(&stderr);
+        return Err(format!("Local media provider failed ({status})").into());
     }
     Ok((stdout, stderr))
 }
 
-fn milliseconds(value: &str) -> Result<u32, String> {
+fn milliseconds(value: &str) -> Result<u32, Told> {
     // ffprobe and showinfo emit seconds (sometimes in scientific notation).
     // Round at the contract's millisecond boundary, rejecting nonfinite/overflow.
     let ms = value.parse::<f64>().map_err(|e| e.to_string())? * 1000.0;
@@ -223,10 +224,10 @@ fn milliseconds(value: &str) -> Result<u32, String> {
     // Parse the rounded decimal rather than silently saturating a numeric cast.
     format!("{ms:.0}")
         .parse()
-        .map_err(|e: std::num::ParseIntError| e.to_string())
+        .map_err(|e: std::num::ParseIntError| Told::from(e.to_string()))
 }
 
-fn frame_time(stderr: &[u8]) -> Result<u32, String> {
+fn frame_time(stderr: &[u8]) -> Result<u32, Told> {
     let text = std::str::from_utf8(stderr).map_err(|e| e.to_string())?;
     let timestamp = text
         .lines()
@@ -243,7 +244,7 @@ pub(crate) async fn extract(
     plan: &MediaCapturePlan,
     directory: &Path,
     cancelled: &mut watch::Receiver<bool>,
-) -> Result<CapturedMediaFile, String> {
+) -> Result<CapturedMediaFile, Told> {
     let name = match plan.kind {
         MaterialMediaKind::Image => "frame.png",
         MaterialMediaKind::Audio => "audio.m4a",
@@ -302,7 +303,7 @@ pub(crate) async fn extract(
         }
     };
     if *cancelled.borrow() {
-        return Err("Media capture cancelled".into());
+        return Err(Failure::Cancelled.into());
     }
     let file = CapturedMediaFile {
         path: output

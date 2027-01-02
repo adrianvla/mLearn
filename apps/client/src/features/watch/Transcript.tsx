@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SourceRecord, TranscriptPage, AnalysisBatch, AnalyzedToken, Cue } from '@mlearn/contracts';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
@@ -13,7 +13,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { failure, type Failure } from '../failure';
+import { explained, failure, isFinal, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { InspectedWord } from '../inspector';
 import { around, reads, type Help } from '../meeting';
@@ -208,19 +208,19 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {pending ? <Text accessibilityLiveRegion="polite">{text('transcript.loading')}</Text> : null}
     {analysisPending ? <Text accessibilityLiveRegion="polite">{text('transcript.analyzing')}</Text> : null}
     {sourceError ? <FailureNotice message={sourceError.message} detail={sourceError.detail}>
-      <Button label={text('action.retry')} accessibilityLabel={text('transcript.retry')} onPress={() => { onRetry(); setReload(value => value + 1); }} /></FailureNotice> : null}
+      {isFinal(sourceError) ? null : <Button label={text('action.retry')} accessibilityLabel={text('transcript.retry')} onPress={() => { onRetry(); setReload(value => value + 1); }} />}</FailureNotice> : null}
     {!pending && !error && page?.cues.length === 0 ? <Text>{text('transcript.noMatch')}</Text> : null}
   </>;
   const dictionaryFeedback = <>
     {dictionaryPending ? <Text variant="caption" accessibilityLiveRegion="polite">{text('transcript.loadingEntries')}</Text> : null}
     {dictionaryError && !sourceError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
-      <Button label={text('action.retry')} accessibilityLabel={text('transcript.retryEntries')} size="compact" onPress={() => { onRetry(); meanings.retry(); }} /></FailureNotice> : null}
+      {isFinal(dictionaryError) ? null : <Button label={text('action.retry')} accessibilityLabel={text('transcript.retryEntries')} size="compact" onPress={() => { onRetry(); meanings.retry(); }} />}</FailureNotice> : null}
     {dictionaryItems.map(item => item.state === 'unavailable'
-      ? <Text key={item.itemId} variant="caption">{item.message}</Text> : null)}
+      ? <Text key={item.itemId} variant="caption">{explained(item.failure, text('reader.entriesLost')).message}</Text> : null)}
   </>;
   const vocabularyControls = <>
     <Row>
-      <Button label={practice.retry ? text('practice.retryStart') : text('practice.start')} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
+      <Button label={practice.retry ? text('practice.retry') : text('practice.start')} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
         onPress={() => void practice.start()} />
     </Row>
     <View style={styles.order}><Select label={text('reader.wordOrder')} size="compact" value={order}

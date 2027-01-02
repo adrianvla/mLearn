@@ -39,7 +39,6 @@ pub(crate) fn open_session(
         total: None,
         encounter: None,
         can_undo: false,
-        message: None,
         mix_up: None,
         end: None,
     };

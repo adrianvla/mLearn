@@ -114,11 +114,9 @@ pub(crate) fn compile_selection(
     let revision = match read_collection(db, query)? {
         CollectionResult::Ready { page } => page.package_revision,
         CollectionResult::Preparing { .. } => {
-            return Err(StorageError::Invalid(
-                "Collection is still preparing".into(),
-            ));
+            return Err(StorageError::Told(Failure::NO_WORDS));
         }
-        CollectionResult::Unavailable { message } => return Err(StorageError::Invalid(message)),
+        CollectionResult::Unavailable { failure } => return Err(StorageError::Told(failure)),
     };
     let metadata = match &query.package_id {
         Some(package_id) => db

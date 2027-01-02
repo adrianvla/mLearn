@@ -1,5 +1,5 @@
 import type { AuthoredMediaId, ReviewDelivery, ReviewEncounterId } from '@mlearn/contracts';
-import type { Said } from '@mlearn/texts';
+import { text, type Said } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 export type PlaybackEvent =
@@ -45,7 +45,7 @@ export function createReviewAudioDelivery({
       if (!writeFailed) await onDelivery(encounterId, delivery);
     }).catch((cause: unknown) => {
       writeFailed = true;
-      show({ kind: 'failed', failure: failure(cause, 'This audio’s playback state wasn’t saved.') });
+      show({ kind: 'failed', failure: failure(cause, text('review.audio.notSaved')) });
     });
     return writes;
   };
@@ -56,7 +56,7 @@ export function createReviewAudioDelivery({
     await commit(delivery);
     if (!writeFailed) {
       show(delivery === 'failed'
-        ? { kind: 'failed', failure: { message: 'This audio couldn’t be played.', detail } }
+        ? { kind: 'failed', failure: { message: text('review.audio.notPlayed'), detail } }
         : { kind: 'settled', delivery });
     }
   }
@@ -72,7 +72,7 @@ export function createReviewAudioDelivery({
           return;
         case 'failed':
           terminal = true;
-          show({ kind: 'failed', failure: { message: 'This audio didn’t play last time.', detail: null } });
+          show({ kind: 'failed', failure: { message: text('review.audio.notPlayedLast'), detail: null } });
           return;
         case 'started':
           await finish('interrupted');

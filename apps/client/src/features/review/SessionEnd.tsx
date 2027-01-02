@@ -4,15 +4,16 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Panel } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { text, type Phrase } from '@mlearn/texts';
 
 type Sharing = { readonly title: string; readonly institution: string; readonly queued: boolean; readonly shared: boolean };
 
 /** Why Review is over: the learner ended it, or there is nothing left to ask. Neither is a failure. */
-function reason({ mode, state, end, completed }: ReviewSession): string | null {
+function reason({ mode, state, end, completed }: ReviewSession): Phrase | null {
   if (mode.kind !== 'continuous' && mode.kind !== 'finite') return null;
-  if (state === 'stopped') return 'You ended Review.';
+  if (state === 'stopped') return text('review.over.ended');
   switch (end) {
-    case 'nothing_helps': return completed ? 'There is nothing more to review right now.' : 'There is nothing to review right now.';
+    case 'nothing_helps': return completed ? text('review.over.nothingMore') : text('review.over.nothing');
     case undefined: return null;
   }
 }
@@ -20,18 +21,18 @@ function reason({ mode, state, end, completed }: ReviewSession): string | null {
 export function SessionEnd({ client, session, purpose, onDone }: {
   readonly client: RuntimeClient;
   readonly session: ReviewSession;
-  readonly purpose: string;
+  readonly purpose: Phrase;
   readonly onDone: () => void;
 }) {
   const sharing = useAssignment(client, session);
   const why = reason(session);
-  const ended = session.state === 'stopped' ? 'ended' : 'complete';
+  const name = sharing?.title ?? purpose;
   return <Panel>
-    <Text variant="listTitle">{why ?? (sharing ? `${sharing.title} ${ended}` : `${purpose} ${ended}`)}</Text>
+    <Text variant="listTitle">{why ?? (session.state === 'stopped' ? text('review.over.endedNamed', { name }) : text('review.over.completeNamed', { name }))}</Text>
     {sharing?.shared ? <Text variant="caption" muted testID="assignment-sharing">
-      {sharing.queued ? `${sharing.institution} gets this when you’re back online.` : `Shared with ${sharing.institution}.`}
+      {sharing.queued ? text('review.over.sharedLater', { institution: sharing.institution }) : text('review.over.shared', { institution: sharing.institution })}
     </Text> : null}
-    <Button label="Done" onPress={onDone} />
+    <Button label={text('action.done')} onPress={onDone} />
   </Panel>;
 }
 

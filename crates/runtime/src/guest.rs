@@ -83,7 +83,7 @@ pub(super) enum GuestOutput {
     Validation(mlearn_core::package::CheckResult),
     Review(Box<crate::review::ReviewReady>),
     Learner(Box<Response>),
-    Capture(Vec<Result<(), String>>),
+    Capture(Vec<Result<(), mlearn_core::Failure>>),
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
     Description(Arc<mlearn_core::package::Description>),
@@ -185,7 +185,7 @@ impl GuestWork {
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
                                     item_id: one.item.to_string(),
-                                    message: error.to_string().chars().take(256).collect(),
+                                    failure: crate::execution::told(&error),
                                 },
                             });
                         }

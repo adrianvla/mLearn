@@ -60,10 +60,9 @@ fn continuous_review_with_nothing_to_ask_finishes_instead_of_lingering_unavailab
     let session = reveal(&mut store, &session, "reveal");
     let session = submit(&mut store, &session, "submit");
     let ran_out = next(&mut store, &session, "next", None, 103);
-    // Then both finish without a failure message, so neither stays a session to continue.
+    // Then both finish, so neither stays a session to continue.
     for finished in [&empty, &ran_out] {
         assert_eq!(finished.state, ReviewSessionState::Complete);
-        assert_eq!(finished.message, None);
         assert!(finished.encounter.is_none());
     }
     assert_eq!(ran_out.completed, 1);

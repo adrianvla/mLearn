@@ -73,6 +73,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                                 vec![]
                             },
                             levels: vec![],
+                            common: mlearn_core::Commonness::default(),
                             extensions: BTreeMap::new(),
                         })
                         .collect(),
