@@ -271,7 +271,7 @@ pub(crate) fn admit(
     if draw(db, query)? != sections {
         return Err(changed());
     }
-    let items = ReviewMode::assessment_items(sections);
+    let items = SessionMode::assessment_items(sections);
     let count = review_item_practice::admit(db, &items, &[], admissions)?;
     if count as usize != items.len() {
         return Err(StorageError::Invalid(
@@ -350,7 +350,7 @@ impl ProfileStore {
     ) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
         held(&tx, query, sections)?;
-        review_item_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
+        review_item_practice::validate(&tx, &SessionMode::assessment_items(sections), &[])?;
         tx.commit()?;
         Ok(())
     }

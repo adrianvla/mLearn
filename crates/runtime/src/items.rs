@@ -1,5 +1,5 @@
 //! Items of a language package that were just looked up. A page asks for the same items again and
-//! again, for its colours, its cards and the Inspector. The store goes with its package.
+//! again, for its colours, its questions and the Inspector. The store goes with its package.
 use crate::{Runtime, execution::Failure, guest::LanguageWork, ocr_package::OcrPackageProfile};
 use mlearn_core::{
     history::{Dot, Link, LinkEnd},

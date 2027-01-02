@@ -15,7 +15,7 @@ export function limitRow(limit: EvidenceLimit): { readonly label: Said; readonly
     case 'unavailable_group': return { label: limit.label, value: text('plan.notInPackage') };
     case 'claims_are_not_measurements':
       return { label: text('plan.markedByYou'), value: text('plan.notMeasured', { count: limit.count }) };
-    case 'unmeasured': return { label: text('plan.withoutData'), value: text('plan.stateOpen', { count: limit.count }) };
+    case 'untracked': return { label: text('plan.withoutData'), value: text('plan.stateOpen', { count: limit.count }) };
     case 'self_graded': return { label: text('assessment.grading'), value: text('assessment.selfGradedAfter') };
     case 'sample': return { label: limit.section,
       value: text('plan.sample', { drawn: limit.drawn, pool: limit.pool, untested: limit.pool - limit.drawn }) };

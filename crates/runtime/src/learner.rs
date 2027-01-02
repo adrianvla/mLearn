@@ -977,7 +977,7 @@ impl Learner {
                 let _slot = self.0.guest.lock()?;
                 questions::admission(store, packages, &subject, question, &links)
             };
-            // One card that cannot be asked does not hold up the others.
+            // One word that cannot be asked does not hold up the others.
             if let Ok(Some(admission)) = made {
                 let releases = [(
                     admission.package_id.clone(),

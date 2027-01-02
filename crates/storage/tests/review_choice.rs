@@ -33,7 +33,7 @@ fn every_choice_is_saved_once_with_the_question_it_leads_to() {
         start: ReviewStart {
             command_id: "start".into(),
             session_id: ReviewSessionId("s".into()),
-            mode: ReviewMode::Continuous { package_id: None },
+            mode: SessionMode::Continuous { package_id: None },
         },
     };
     let db = rusqlite::Connection::open(&path).unwrap();
@@ -76,7 +76,7 @@ fn a_finite_review_ends_when_nothing_helps() {
         &mut store,
         "s",
         &[item],
-        ReviewMode::Finite {
+        SessionMode::Finite {
             limit: 5,
             package_id: None,
         },
@@ -103,7 +103,7 @@ fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
             &mut store,
             name,
             &[item],
-            ReviewMode::Continuous { package_id: None },
+            SessionMode::Continuous { package_id: None },
         );
         let session = reveal(&mut store, &session, &format!("{name}-reveal"));
         let command = ReviewCommand::Submit {
@@ -137,7 +137,7 @@ fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
         &mut store,
         "s",
         &[item],
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let open = |store: &ProfileStore, now| store.review_open_cues(now).unwrap();
     assert_eq!(open(&store, 100 + 3_599), [cue]);
@@ -152,7 +152,7 @@ fn a_mix_up_is_asked_after_a_second_miss_in_review_and_never_twice_in_a_row() {
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let item = admission_for(&mut store, "card", "card");
     let other = admission_for(&mut store, "else", "else");
-    let review = || ReviewMode::Continuous { package_id: None };
+    let review = || SessionMode::Continuous { package_id: None };
     let practised = practice(std::slice::from_ref(&item));
     let asked = [
         miss(&mut store, &item, "practice-1", practised.clone()).1,
@@ -193,13 +193,13 @@ fn only_a_guess_or_words_are_saved_about_a_mix_up() {
             &mut store,
             &item,
             &format!("{name}-1"),
-            ReviewMode::Continuous { package_id: None },
+            SessionMode::Continuous { package_id: None },
         );
         let (session, asked) = miss(
             &mut store,
             &item,
             &format!("{name}-2"),
-            ReviewMode::Continuous { package_id: None },
+            SessionMode::Continuous { package_id: None },
         );
         assert!(asked);
         let say = |id: &str, answer| ReviewCommand::MixUp {
@@ -243,7 +243,7 @@ fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
         start: ReviewStart {
             command_id: format!("{id}-start"),
             session_id: ReviewSessionId(id.into()),
-            mode: ReviewMode::Continuous { package_id: None },
+            mode: SessionMode::Continuous { package_id: None },
         },
     };
     let mut nothing = chosen(None);
@@ -291,7 +291,7 @@ fn a_typed_text_stays_whatever_becomes_of_the_word_it_was_taken_for() {
         let path = dir.path().join("profile");
         let mut store = ProfileStore::open(&path).unwrap();
         let item = admission_for(&mut store, "card", "card");
-        let review = || ReviewMode::Continuous { package_id: None };
+        let review = || SessionMode::Continuous { package_id: None };
         miss(&mut store, &item, "one", review());
         let (session, _) = miss(&mut store, &item, "two", review());
         let say = |session: &ReviewSession, id: &str, answer| ReviewCommand::MixUp {

@@ -124,7 +124,7 @@ fn asked(
 }
 
 impl LanguageWork {
-    /// Everything that can be asked about a saved card, in the learner's own words.
+    /// Everything that can be asked about a Material, in the learner's own words.
     pub(crate) fn material_questions(&self, material: &Material) -> Result<Vec<Asked>, Failure> {
         let recording = material
             .files()

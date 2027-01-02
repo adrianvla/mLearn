@@ -1,11 +1,11 @@
 import type { ReviewGrade, AskedPart, Way } from '@mlearn/contracts';
 import { text, type Phrase } from '@mlearn/texts';
 
-/** Width from which the card and its controls scale up. */
+/** Width from which the panel and its controls scale up. */
 export const tabletWidth = 768;
 /** Below this window width controls drop their key caps, so that they stay on one row. */
 export const keyCapWidth = 500;
-/** Largest share of the window height the Review card may claim as its minimum. */
+/** Largest share of the window height the question panel may claim as its minimum. */
 export const cardHeightShare = 0.4;
 
 /** Grades share one tonal family from the theme's pill tones; Easy is the info tone, never an inverted block. */

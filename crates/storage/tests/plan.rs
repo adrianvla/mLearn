@@ -173,7 +173,7 @@ fn goal(groups: &[&str]) -> PlanGoal {
 
 fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     let checked = sections.iter().any(|draw| !draw.choices.is_empty());
-    ReviewMode::assessment_items(sections)
+    SessionMode::assessment_items(sections)
         .iter()
         .map(|item| {
             let tested = link(&item.item_id, "meaning");
@@ -249,7 +249,7 @@ fn begin(store: &mut ProfileStore, query: AssessmentQuery, name: &str, now: i64)
     let start = ReviewStart {
         command_id: format!("start-{name}"),
         session_id: ReviewSessionId(name.into()),
-        mode: ReviewMode::Assessment {
+        mode: SessionMode::Assessment {
             query,
             sections: sections.clone(),
         },
@@ -373,7 +373,8 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         },
         EvidenceLimit::ClaimsAreNotMeasurements { count: 1 },
         // Twenty distinct keys, although the two requirements list group two's twelve twice.
-        EvidenceLimit::Unmeasured { count: 20 },
+        // The one the learner spoke about is not among them.
+        EvidenceLimit::Untracked { count: 19 },
     ] {
         assert!(coverage.limits.contains(&limit), "{limit:?}");
     }
@@ -427,7 +428,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     let (_directory, mut store) = open();
     let mut session = start(&mut store, "fixed", 100);
     assert_eq!(session.total, Some(3));
-    let ReviewMode::Assessment { sections, .. } = session.mode.clone() else {
+    let SessionMode::Assessment { sections, .. } = session.mode.clone() else {
         unreachable!()
     };
     let drawn: Vec<_> = sections[0]
@@ -489,7 +490,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     let stale = ReviewStart {
         command_id: "stale".into(),
         session_id: ReviewSessionId("stale".into()),
-        mode: ReviewMode::Assessment {
+        mode: SessionMode::Assessment {
             query: query.clone(),
             sections: sections.clone(),
         },

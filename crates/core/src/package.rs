@@ -131,7 +131,8 @@ record!(
     }
 );
 record!(
-    /// Something that can be known about many items: a kind of link, asked at one end.
+    /// What a list calls an ability: one kind of link, asked from the same end for every item. What
+    /// a learner has of one item is the link itself, with its end.
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Ability {
         id: String,
@@ -605,9 +606,9 @@ impl ReadPage {
 // ask
 
 record!(
-    /// The learner's own card. The package adds no meaning to it.
+    /// The learner's own Material. The package adds no meaning to it.
     OwnContent {
-        /// The card. Its links are named by it, so that an edit keeps the history.
+        /// The Material. Its links are named by it, so that an edit keeps the history.
         id: String,
         form: String,
         sound: String,

@@ -184,9 +184,9 @@ record!(
     MixUpQuestion {
         encounter_id: ReviewEncounterId,
         link: LinkEnd,
-        /// What stood on its card.
+        /// What its question showed.
         cue: String,
-        /// What the card showed as the answer, which stays in view beside the guesses.
+        /// What was shown as the answer, which stays in view beside the guesses.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         answer: Option<String>,

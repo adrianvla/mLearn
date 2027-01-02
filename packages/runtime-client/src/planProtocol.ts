@@ -80,7 +80,7 @@ function limit(value: unknown): value is EvidenceLimit {
     case 'not_official': return record(value, ['kind', 'provenance']) && member(value.provenance, provenance);
     case 'no_success_condition': case 'self_graded': case 'practice_only': return record(value, ['kind']);
     case 'unavailable_group': return record(value, ['kind', 'group', 'label']) && text(value.group) && text(value.label, 256);
-    case 'claims_are_not_measurements': case 'unmeasured': case 'late_not_scored': case 'unanswered':
+    case 'claims_are_not_measurements': case 'untracked': case 'late_not_scored': case 'unanswered':
       return record(value, ['kind', 'count']) && uint(value.count);
     case 'sample': return record(value, ['kind', 'drawn', 'pool', 'section'])
       && uint(value.drawn) && uint(value.pool) && value.drawn <= value.pool && text(value.section, 256);

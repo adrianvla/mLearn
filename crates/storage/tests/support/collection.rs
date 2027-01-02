@@ -112,7 +112,7 @@ pub fn start_command(selection: &CollectionSelection, abilities: &[String]) -> R
     ReviewStart {
         command_id: "start-collection".into(),
         session_id: ReviewSessionId("collection".into()),
-        mode: ReviewMode::CollectionPractice {
+        mode: SessionMode::CollectionPractice {
             selection_id: selection.id.clone(),
             abilities: abilities.to_vec(),
         },

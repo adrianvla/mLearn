@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
-import type { ReviewMode, ReviewSession } from '@mlearn/contracts';
+import type { SessionMode, ReviewSession } from '@mlearn/contracts';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector } from './inspector-knowledge';
@@ -127,7 +127,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     let tested: ReturnType<typeof testedLink> | null = null;
     let latest: ReviewSession | null = null;
     for (let index = 0; index < 17; index++) {
-      let mode: ReviewMode = {
+      let mode: SessionMode = {
         kind: 'practice', items: [{ materialId: material.id, source: null }],
       };
       // Mix genuine canonical evidence with the existing authored attempts.

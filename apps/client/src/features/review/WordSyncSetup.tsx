@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { CollectionFilter, Description, PackageSummary, ReviewMode } from '@mlearn/contracts';
+import type { CollectionFilter, Description, PackageSummary, SessionMode } from '@mlearn/contracts';
 import { failedAs, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, SettingRow, Stack } from '@mlearn/ui/layout';
@@ -11,7 +11,7 @@ import { text as phrase } from '@mlearn/texts';
 import { CollectionFilters } from '../collection';
 import { LanguageScope, languageOption, openingLanguage } from '../linguistic';
 
-type WordSyncMode = Extract<ReviewMode, { kind: 'word_sync' }>;
+type WordSyncMode = Extract<SessionMode, { kind: 'word_sync' }>;
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 

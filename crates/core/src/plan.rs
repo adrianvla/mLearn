@@ -147,7 +147,8 @@ pub enum EvidenceLimit {
     NoSuccessCondition,
     UnavailableGroup { group: String, label: String },
     ClaimsAreNotMeasurements { count: u32 },
-    Unmeasured { count: u32 },
+    /// Nobody said anything about them, and no answer did.
+    Untracked { count: u32 },
     SelfGraded,
     Sample { drawn: u32, pool: u32, section: String },
     NoPassMark { section: String },

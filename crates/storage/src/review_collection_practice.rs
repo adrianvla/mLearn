@@ -8,19 +8,19 @@ use mlearn_core::history::ScaffoldKind;
 use mlearn_core::*;
 use rusqlite::{params, Connection, OptionalExtension};
 
-fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), StorageError> {
+fn mode(mode: &SessionMode) -> Result<(&CollectionSelectionId, &[String]), StorageError> {
     match mode {
-        ReviewMode::CollectionPractice {
+        SessionMode::CollectionPractice {
             selection_id,
             abilities,
         } => Ok((selection_id, abilities)),
-        ReviewMode::Continuous { .. }
-        | ReviewMode::Finite { .. }
-        | ReviewMode::Practice { .. }
-        | ReviewMode::ItemPractice { .. }
-        | ReviewMode::WordSync { .. }
-        | ReviewMode::Assessment { .. }
-        | ReviewMode::MaterialPractice { .. } => {
+        SessionMode::Continuous { .. }
+        | SessionMode::Finite { .. }
+        | SessionMode::Practice { .. }
+        | SessionMode::ItemPractice { .. }
+        | SessionMode::WordSync { .. }
+        | SessionMode::Assessment { .. }
+        | SessionMode::MaterialPractice { .. } => {
             Err(StorageError::Invalid("Expected collection Practice".into()))
         }
     }
@@ -171,7 +171,7 @@ pub(crate) fn candidate(
 
 pub(crate) fn admit_start(
     db: &Connection,
-    mode_value: &ReviewMode,
+    mode_value: &SessionMode,
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
     let (selection_id, abilities) = mode(mode_value)?;

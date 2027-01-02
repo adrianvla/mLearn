@@ -270,10 +270,11 @@ record!(WordSyncQuery {
     limit: u32
 });
 
+/// Who chooses what a session asks. Only the first two are Review, where the app does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ReviewMode {
+pub enum SessionMode {
     Continuous {
         /// Only what belongs to this language. Missing: everything the learner has.
         #[serde(default, rename = "packageId", skip_serializing_if = "Option::is_none")]
@@ -320,7 +321,7 @@ pub enum ReviewMode {
     },
 }
 
-impl ReviewMode {
+impl SessionMode {
     #[must_use]
     pub const fn is_chosen(&self) -> bool {
         match self {
@@ -424,7 +425,7 @@ record!(ReviewEncounter {
     #[cfg_attr(feature = "typescript", ts(optional))]
     capture: Option<ReviewCapture>,
     /// While an answer is corrected: what it counts as now. It is read from the history for
-    /// every reply and never stored with the card.
+    /// every reply and never stored with the question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     kept: Option<Vec<ReviewGrade>>
@@ -445,13 +446,13 @@ pub enum ReviewEnd {
 record!(ReviewSession {
     id: ReviewSessionId,
     revision: u32,
-    mode: ReviewMode,
+    mode: SessionMode,
     state: ReviewSessionState,
     completed: u32,
     total: Option<u32>,
     encounter: Option<ReviewEncounter>,
     can_undo: bool,
-    /// Asked beside the next card, and gone once it is answered or passed over.
+    /// Asked beside the next question, and gone once it is answered or passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     mix_up: Option<crate::MixUpQuestion>,
@@ -464,7 +465,7 @@ record!(ReviewSession {
 record!(ReviewStart {
     command_id: String,
     session_id: ReviewSessionId,
-    mode: ReviewMode
+    mode: SessionMode
 });
 
 record!(ReviewMutation {

@@ -66,7 +66,7 @@ name!(
     Dot
 );
 name!(
-    /// One ability between two or more dots.
+    /// Two or more dots that belong together. It can be asked from each of its ends.
     Link
 );
 name!(
@@ -123,7 +123,8 @@ impl fmt::Display for WritingTag {
 }
 textual!(WritingTag);
 
-/// A link with the end that was asked for. This is the only thing knowledge is about.
+/// A link asked from one of its ends: what a learner has or does not have. This is the only thing
+/// knowledge is about.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]

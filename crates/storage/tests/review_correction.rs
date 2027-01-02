@@ -72,7 +72,7 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Finite {
+        SessionMode::Finite {
             limit: 1,
             package_id: None,
         },
@@ -216,7 +216,7 @@ fn going_back_says_what_the_answer_counts_as_and_stores_nothing_of_it() {
         &mut store,
         "s",
         &[item],
-        ReviewMode::Finite {
+        SessionMode::Finite {
             limit: 1,
             package_id: None,
         },

@@ -39,7 +39,7 @@ fn validate(response: &ReviewResponse, encounter: &ReviewEncounter) -> Result<()
     Ok(())
 }
 
-/// The answered card before `current`, or the last one.
+/// The answered question before `current`, or the last one.
 fn earlier(
     db: &Connection,
     session: &ReviewSessionId,
@@ -91,7 +91,7 @@ pub(crate) fn submit(
     Ok(())
 }
 
-/// Goes back to the answered card before the one that is shown. Nothing changes yet: only an
+/// Goes back to the answered question before the one that is shown. Nothing changes yet: only an
 /// answer that is corrected counts differently, and the ones passed on the way stay.
 pub(crate) fn back(db: &Connection, session: &mut ReviewSession) -> Result<(), StorageError> {
     let shown = session.encounter.as_ref();

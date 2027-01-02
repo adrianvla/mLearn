@@ -1,4 +1,4 @@
-import type { AskedPart, AssessmentDraw, AssessmentQuery, MaterialPracticePreview, WordSyncQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewQuestion, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, ItemPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
+import type { AskedPart, AssessmentDraw, AssessmentQuery, MaterialPracticePreview, WordSyncQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, SessionMode, ReviewQuestion, ReviewSession, ReviewSubject, ReviewTask, ScaffoldKind, ItemPracticeItem, TaskResponse, CheckResult, Written, TypedGuess } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -171,7 +171,7 @@ function responseMatchesTask(specification: ResponseSpec, response: TaskResponse
   }
 }
 const language = (value: object) => 'packageId' in value && text(value.packageId) ? ['packageId'] : [];
-function mode(value: unknown): value is ReviewMode {
+function mode(value: unknown): value is SessionMode {
   if (!object(value)) return false;
   switch (value.kind) {
     case 'continuous': return record(value, ['kind', ...language(value)]);

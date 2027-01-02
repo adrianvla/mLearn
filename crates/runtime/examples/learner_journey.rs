@@ -129,7 +129,7 @@ fn study(store: &mut ProfileStore, device: &str, items: &[ReviewAdmission], at: 
         store,
         device,
         items,
-        ReviewMode::Finite {
+        SessionMode::Finite {
             limit,
             package_id: None,
         },
@@ -141,7 +141,7 @@ fn answer(
     store: &mut ProfileStore,
     device: &str,
     items: &[ReviewAdmission],
-    mode: ReviewMode,
+    mode: SessionMode,
     at: i64,
 ) {
     let start = ReviewStart {

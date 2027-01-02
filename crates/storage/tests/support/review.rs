@@ -27,8 +27,8 @@ pub fn tested(entry: &str, ability: &str) -> history::LinkEnd {
     history::LinkEnd::parse(&format!("x:{entry}/{ability}>end")).unwrap()
 }
 
-pub fn practice(items: &[ReviewAdmission]) -> ReviewMode {
-    ReviewMode::Practice {
+pub fn practice(items: &[ReviewAdmission]) -> SessionMode {
+    SessionMode::Practice {
         items: items
             .iter()
             .map(|item| PracticeItem {
@@ -191,7 +191,7 @@ pub fn start(
     store: &mut ProfileStore,
     id: &str,
     items: &[ReviewAdmission],
-    mode: ReviewMode,
+    mode: SessionMode,
 ) -> ReviewSession {
     let start = ReviewStart {
         command_id: format!("start-{id}"),
@@ -312,7 +312,7 @@ pub fn miss(
     store: &mut ProfileStore,
     item: &ReviewAdmission,
     id: &str,
-    mode: ReviewMode,
+    mode: SessionMode,
 ) -> (ReviewSession, bool) {
     let session = start(store, id, std::slice::from_ref(item), mode);
     let session = reveal(store, &session, &format!("{id}-reveal"));

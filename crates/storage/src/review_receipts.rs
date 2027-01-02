@@ -83,7 +83,7 @@ pub(crate) fn commit(
     session: &ReviewSession,
 ) -> Result<ReviewCommit, StorageError> {
     save(db, session)?;
-    // A card keeps its state from the moment it was answered while the answer is corrected.
+    // A question keeps its state from the moment it was answered while the answer is corrected.
     let shown = session.encounter.as_ref();
     if let Some(encounter) = shown.filter(|encounter| !encounter.correction) {
         db.execute(

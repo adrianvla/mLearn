@@ -11,7 +11,7 @@ fn authored_admission_rejects_changed_private_content_and_keeps_its_scaffolds() 
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let mut item = admission(&mut store, "authored");
     item.source = None;
-    let mode = ReviewMode::MaterialPractice {
+    let mode = SessionMode::MaterialPractice {
         material_id: material_id(&item),
         material_revision: 1,
         package_revision: item.package_revision.clone(),
@@ -48,14 +48,14 @@ fn continuous_review_with_nothing_to_ask_finishes_instead_of_lingering_unavailab
         &mut store,
         "empty",
         &[],
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let item = admission(&mut store, "one");
     let session = start(
         &mut store,
         "ran-out",
         &[item],
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let session = reveal(&mut store, &session, "reveal");
     let session = submit(&mut store, &session, "submit");
@@ -89,7 +89,7 @@ fn sessions_list_the_last_touched_first_within_one_clock_second() {
             store,
             id,
             &[item],
-            ReviewMode::Continuous { package_id: None },
+            SessionMode::Continuous { package_id: None },
         );
         store
             .review_apply(
@@ -184,7 +184,7 @@ fn receipts_replay_original_revision_with_current_projection_and_atomic_recovery
         &mut store,
         "s",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous { package_id: None },
+        SessionMode::Continuous { package_id: None },
     );
     let session = reveal(&mut store, &session, "reveal");
     let command = ReviewCommand::Submit {
@@ -242,7 +242,7 @@ fn an_answer_keeps_how_long_it_took_and_begins_when_its_question_appeared() {
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
     let item = admission(&mut store, "timed");
-    let mode = ReviewMode::Finite {
+    let mode = SessionMode::Finite {
         limit: 1,
         package_id: None,
     };
@@ -360,7 +360,7 @@ fn an_open_review_is_unfinished_in_the_language_it_is_about() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     let item = admission(&mut store, "one");
-    let review = |package_id: Option<&str>| ReviewMode::Continuous {
+    let review = |package_id: Option<&str>| SessionMode::Continuous {
         package_id: package_id.map(str::to_owned),
     };
     let found = |store: &ProfileStore, package: &str| store.unfinished_review(package).unwrap();
