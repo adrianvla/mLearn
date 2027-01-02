@@ -18,6 +18,65 @@ pub enum Environment {
     Outside,
 }
 
+/// What can be drawn around every word of a text. The learner turns it on and off for each
+/// environment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum WordMark {
+    Level,
+    Reading,
+}
+
+/// What an environment draws around words now: what the learner chose, else its own default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct WordMarks {
+    pub environment: Environment,
+    pub level: bool,
+    pub reading: bool,
+}
+
+impl Environment {
+    /// All of them. A new one does not compile until it stands in this order.
+    pub fn every() -> impl Iterator<Item = Self> {
+        std::iter::successors(Some(Self::Review), |one| match one {
+            Self::Review => Some(Self::Practice),
+            Self::Practice => Some(Self::Assessment),
+            Self::Assessment => Some(Self::WordSync),
+            Self::WordSync => Some(Self::Reader),
+            Self::Reader => Some(Self::Watch),
+            Self::Watch => Some(Self::Messenger),
+            Self::Messenger => Some(Self::Knowledge),
+            Self::Knowledge => Some(Self::Outside),
+            Self::Outside => None,
+        })
+    }
+
+    /// What is drawn around its words until the learner chooses. A level in the middle of a text
+    /// costs attention that belongs to the text, a subtitle leaves room for it. Nothing: no text is
+    /// drawn there word by word.
+    #[must_use]
+    pub const fn marks(self) -> Option<WordMarks> {
+        let (level, reading) = match self {
+            Self::Reader => (false, true),
+            Self::Watch => (true, true),
+            // Nothing is drawn around a message until the learner asks for it. Then this is.
+            Self::Messenger => (false, true),
+            Self::Knowledge => (false, true),
+            Self::Review | Self::Practice | Self::Assessment | Self::WordSync | Self::Outside => {
+                return None;
+            }
+        };
+        Some(WordMarks {
+            environment: self,
+            level,
+            reading,
+        })
+    }
+}
+
 /// The environment an event names. An event is read and passed on also if a newer version of
 /// mLearn saved it somewhere this one does not know.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

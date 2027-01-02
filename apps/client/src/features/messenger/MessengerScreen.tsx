@@ -21,6 +21,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { isFinal } from '../failure';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useWordMarks } from '../../bootstrap/ViewPreferences';
 import { PronunciationPlayback } from '../inspector';
 import { around, lookUpMetText, messageMetText, reads, useMeetings } from '../meeting';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
@@ -172,15 +173,16 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const [inView, setInView] = useState<readonly string[]>([]);
   const meetings = useMeetings(client);
   const writing = useDrawnWriting(useLanguageLook(messenger.conversation?.packageId).writing);
+  const readings = useWordMarks().reading;
   useEffect(() => {
     const { id, analysis, messages } = messenger;
     meetings.show(!focused || !id || analysis?.conversationId !== id ? [] : messages.flatMap(message => {
       // What the learner wrote themselves was not put in front of them.
       if (message.role === 'user' || message.status !== 'complete' || !inView.includes(message.id)) return [];
       const found = analysis.messages.find(value => value.messageId === message.id && value.messageRevision === message.revision);
-      return found ? [messageMetText(message, id, analysis.packageId, writing, found.tokens, shownAnalysis.has(message.id))] : [];
+      return found ? [messageMetText(message, id, analysis.packageId, writing, found.tokens, readings && shownAnalysis.has(message.id))] : [];
     }));
-  }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis, writing]);
+  }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis, writing, readings]);
   const chat = messenger.conversation;
   const pictureIds = new Map([...messenger.pictures.map(item => [item.characterId, item.picture] as const),
     ...[...messenger.characters, ...messenger.participants].map(character => [character.id, character.picture] as const)]);
@@ -550,7 +552,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
                     const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor,
-                      ...around({ sound: reads(token) }) };
+                      ...around({ sound: readings && reads(token) }) };
                     const openedAt = meetings.opened(lookUpMetText('messenger', messenger.analysis.packageId, writing, word));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ ...word, openedAt,

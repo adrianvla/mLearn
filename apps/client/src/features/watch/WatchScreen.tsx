@@ -21,6 +21,7 @@ import { candidatesOf, failedAs, failureOf, isWord, type RuntimeClient } from '@
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useWordMarks } from '../../bootstrap/ViewPreferences';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
@@ -140,6 +141,7 @@ function WatchWorkspace() {
     }
     const meetings = useMeetings(host.available ? host.client : null);
     const writing = useDrawnWriting(useLanguageLook(window?.source.packageId).writing);
+    const readings = useWordMarks().reading;
     const [meanings, setMeanings] = useState<ReadonlySet<string>>(new Set());
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
@@ -222,7 +224,7 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
+            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor: returnedSelection, ...cueHelp(token, meanings, readings) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
                 packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpMetText('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
@@ -380,9 +382,9 @@ function WatchWorkspace() {
             && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
         meetings.show(inView.flatMap(cue => {
             const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
-            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, meanings)] : [];
+            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, meanings, readings)] : [];
         }));
-    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing]);
+    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing, readings]);
     useEffect(() => {
         if (!host.available || !ready || !window || !subtitleRevision || sourceCovered)
             return;
@@ -1051,7 +1053,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ ...cueHelp(token, meanings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: candidatesOf(token), anchor,
+                                        inspect({ ...cueHelp(token, meanings, readings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: candidatesOf(token), anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, placeIn(window.source, cue, latest.current.position)),
                                             packageRevision: batch?.packageRevision });
                                     }} />

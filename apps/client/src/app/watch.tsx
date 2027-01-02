@@ -1,1 +1,4 @@
-export {WatchScreen as default} from '../features/watch';
+import { standsIn } from '../bootstrap/ViewPreferences';
+import { WatchScreen } from '../features/watch';
+
+export default standsIn('watch', WatchScreen);

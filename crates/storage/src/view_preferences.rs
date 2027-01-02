@@ -1,5 +1,5 @@
 use crate::{ProfileStore, StorageError};
-use mlearn_core::{StarCollapse, ViewPreferences};
+use mlearn_core::{Environment, StarCollapse, ViewPreferences, WordMark, WordMarks};
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
 
@@ -15,6 +15,12 @@ fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
         ));
     }
     Ok(())
+}
+
+/// An enum without fields, as its contract writes it.
+fn name(value: &impl serde::Serialize) -> Result<String, StorageError> {
+    let name = serde_json::from_value(serde_json::to_value(value)?);
+    Ok(name?)
 }
 
 impl ProfileStore {
@@ -33,13 +39,51 @@ impl ProfileStore {
                         learning_language: row.get(3)?,
                         page_rail: row.get(4)?,
                         interface_language: row.get(6)?,
+                        marks: Vec::new(),
                     },
                 ))
             },
         )?;
         value.star_collapse = serde_json::from_value(serde_json::Value::String(collapse))?;
         validate_scale(value.inline_level_scale.as_deref())?;
+        value.marks = Environment::every()
+            .filter_map(Environment::marks)
+            .map(|marks| self.chosen(marks))
+            .collect::<Result<_, _>>()?;
         Ok(value)
+    }
+
+    /// What the learner chose, over what the environment draws by itself.
+    fn chosen(&self, mut marks: WordMarks) -> Result<WordMarks, StorageError> {
+        let mut chosen = self
+            .connection
+            .prepare_cached("SELECT mark,shown FROM word_marks WHERE environment=?1")?;
+        let mut rows = chosen.query([name(&marks.environment)?])?;
+        while let Some(row) = rows.next()? {
+            let shown = row.get(1)?;
+            match serde_json::from_value(serde_json::Value::String(row.get(0)?))? {
+                WordMark::Level => marks.level = shown,
+                WordMark::Reading => marks.reading = shown,
+            }
+        }
+        Ok(marks)
+    }
+
+    pub fn save_word_mark(
+        &mut self,
+        environment: Environment,
+        mark: WordMark,
+        shown: bool,
+    ) -> Result<(), StorageError> {
+        if environment.marks().is_none() {
+            return Err(StorageError::Invalid("No words are drawn there".into()));
+        }
+        self.connection.execute(
+            "INSERT INTO word_marks VALUES(?1,?2,?3)
+             ON CONFLICT(environment,mark) DO UPDATE SET shown=excluded.shown",
+            params![name(&environment)?, name(&mark)?, shown],
+        )?;
+        Ok(())
     }
 
     /// Setting the same value again changes nothing, so neither this nor the page rail needs a

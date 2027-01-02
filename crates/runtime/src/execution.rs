@@ -254,7 +254,8 @@ impl RuntimeExecutor {
     pub fn begin_bounded_read(&self) -> Result<String, BoundedReadError> {
         self.operations.begin(&self.cancellation, Instant::now())
     }
-    /// Signal host teardown without claiming drainage; running leases remain charged.
+    /// The app goes away. Everybody who works or waits for long hears of it; what runs is still
+    /// waited for.
     ///
     /// # Errors
     /// Returns a poisoned operation-registry error.
@@ -263,6 +264,8 @@ impl RuntimeExecutor {
             self.guest.notify_operation(&lease.wake);
             self.admitted.look_again();
         }
+        self.learner.close();
+        self.collections.stop();
         self.changes.release();
         Ok(())
     }
@@ -780,6 +783,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::ChooseLearningLanguage { .. }
         | Request::ChooseInterfaceLanguage { .. }
         | Request::ShowPageRail { .. }
+        | Request::ShowWordMark { .. }
         | Request::KeepFailure { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall

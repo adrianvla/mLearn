@@ -7,6 +7,9 @@ use crate::{
 use mlearn_core::history::{Change, Event, Record, Releases};
 use mlearn_storage::{OwnHistory, ProfileStore};
 
+/// Fails once the app is closing.
+pub(super) type GoOn<'a> = &'a dyn Fn() -> Result<(), Failure>;
+
 /// The next events for a brain that is in use. One that has `room` for so many takes everything if it
 /// is no more than that. Otherwise it gets what the learner did here, and the rest is only counted.
 pub(super) fn next(store: &ProfileStore, from: i64, room: usize) -> Result<OwnHistory, Failure> {
@@ -44,9 +47,11 @@ pub(super) fn definitions(
     store: &ProfileStore,
     mut from: i64,
     until: i64,
+    go_on: GoOn<'_>,
 ) -> Result<Vec<Record>, Failure> {
     let mut all = Vec::new();
     while from < until {
+        go_on()?;
         let (to, records) = store.history_after(from, 4_096).map_err(declined)?;
         if to == from {
             break;
@@ -59,9 +64,14 @@ pub(super) fn definitions(
 }
 
 /// The next events in the order they were saved, up to the newest.
-pub(super) fn read(store: &ProfileStore, mut from: i64) -> Result<(i64, Vec<Record>), Failure> {
+pub(super) fn read(
+    store: &ProfileStore,
+    mut from: i64,
+    go_on: GoOn<'_>,
+) -> Result<(i64, Vec<Record>), Failure> {
     let mut all = Vec::new();
     loop {
+        go_on()?;
         let (to, records) = store.history_after(from, 4_096).map_err(declined)?;
         if to == from {
             return Ok((from, all));

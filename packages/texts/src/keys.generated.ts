@@ -957,6 +957,11 @@ export interface Texts {
   readonly 'managed.thisDevice': Record<never, never>;
   readonly 'managed.token': Record<never, never>;
   readonly 'managed.unreachable': Record<never, never>;
+  readonly 'marks.at': { readonly mark: Values['text']; readonly place: Values['text'] };
+  readonly 'marks.level': Record<never, never>;
+  readonly 'marks.levelHelp': Record<never, never>;
+  readonly 'marks.reading': Record<never, never>;
+  readonly 'marks.readingHelp': Record<never, never>;
   readonly 'material.add': Record<never, never>;
   readonly 'material.addExample': Record<never, never>;
   readonly 'material.addFirst': Record<never, never>;
@@ -1138,6 +1143,7 @@ export interface Texts {
   readonly 'ownQuestions.loading': Record<never, never>;
   readonly 'ownQuestions.lost': Record<never, never>;
   readonly 'ownQuestions.materialLost': Record<never, never>;
+  readonly 'ownQuestions.notCounted': { readonly part: Values['text'] };
   readonly 'ownQuestions.practise': Record<never, never>;
   readonly 'ownQuestions.recall.audio': Record<never, never>;
   readonly 'ownQuestions.recall.focused': Record<never, never>;
@@ -1147,7 +1153,6 @@ export interface Texts {
   readonly 'ownQuestions.stop': Record<never, never>;
   readonly 'ownQuestions.stopped': Record<never, never>;
   readonly 'ownQuestions.title': Record<never, never>;
-  readonly 'ownQuestions.unmeasured': { readonly part: Values['text'] };
   readonly 'package.cancel': Record<never, never>;
   readonly 'package.cancelNotConfirmed': Record<never, never>;
   readonly 'package.check': Record<never, never>;

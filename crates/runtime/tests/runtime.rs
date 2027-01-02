@@ -49,11 +49,9 @@ fn mobile_does_not_attempt_executable_downloads() {
     let directory = tempfile::tempdir().unwrap();
     let mut runtime =
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
-    let reply: serde_json::Value = serde_json::from_str(
-        &runtime.execute(
-            r#"{"type":"install_package","command":{"packageId":"anything","commandId":"install"}}"#,
-        ),
-    )
+    let reply: serde_json::Value = serde_json::from_str(&runtime.execute(
+        r#"{"type":"install_package","command":{"packageId":"anything","commandId":"install"}}"#,
+    ))
     .unwrap();
     assert_eq!(reply["type"], "error");
     assert_eq!(reply["failure"]["kind"], "bug");
@@ -100,7 +98,14 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         serde_json::from_str(&runtime.execute(r#"{"type":"snapshot"}"#)).unwrap();
     assert_eq!(
         after["snapshot"]["viewPreferences"],
-        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"interfaceLanguage":null,"pageRail":true})
+        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always","learningLanguage":null,"interfaceLanguage":null,"pageRail":true,
+            // Every place where words are drawn, and no other.
+            "marks":[
+                {"environment":"reader","level":false,"reading":true},
+                {"environment":"watch","level":true,"reading":true},
+                {"environment":"messenger","level":false,"reading":true},
+                {"environment":"knowledge","level":false,"reading":true}
+            ]})
     );
     after["snapshot"]["viewPreferences"] = before["snapshot"]["viewPreferences"].clone();
     assert_eq!(after, before);
@@ -220,6 +225,50 @@ fn install(profile: &std::path::Path, id: &str) {
         .unwrap()
         .activate_package(id, &serde_json::to_string(manifest).unwrap())
         .unwrap();
+}
+
+#[test]
+fn what_is_drawn_around_words_follows_the_place_and_then_the_learner() {
+    let directory = tempfile::tempdir().unwrap();
+    let open = || {
+        let path = directory.path();
+        Runtime::open(path, CodePolicy::DesktopDownloaded, None, vec![]).unwrap()
+    };
+    let ask = |runtime: &mut Runtime, request: serde_json::Value| -> serde_json::Value {
+        serde_json::from_str(&runtime.execute(&request.to_string())).unwrap()
+    };
+    let marks = |view: &serde_json::Value, environment: &str| {
+        let all = view["marks"].as_array().unwrap();
+        let one = all.iter().find(|one| one["environment"] == environment);
+        let one = one.unwrap();
+        (one["level"] == true, one["reading"] == true)
+    };
+    let mut runtime = open();
+    let new = ask(&mut runtime, serde_json::json!({"type":"snapshot"}));
+    let new = &new["snapshot"]["viewPreferences"];
+    assert_eq!(marks(new, "watch"), (true, true));
+    assert_eq!(marks(new, "reader"), (false, true));
+    for (environment, mark, shown) in [
+        ("reader", "level", true),
+        ("reader", "reading", false),
+        ("watch", "level", false),
+        ("watch", "level", true),
+    ] {
+        let choice = serde_json::json!({"type":"show_word_mark","environment":environment,"mark":mark,"shown":shown});
+        assert_eq!(ask(&mut runtime, choice)["type"], "view_preferences");
+    }
+    let nowhere = serde_json::json!({"type":"show_word_mark","environment":"review","mark":"level","shown":true});
+    assert_eq!(ask(&mut runtime, nowhere)["failure"]["kind"], "declined");
+    drop(runtime);
+    let kept = ask(&mut open(), serde_json::json!({"type":"snapshot"}));
+    let kept = &kept["snapshot"]["viewPreferences"];
+    assert_eq!(marks(kept, "reader"), (true, false));
+    assert_eq!(marks(kept, "watch"), (true, true));
+    assert_eq!(
+        marks(kept, "messenger"),
+        (false, true),
+        "nobody chose there"
+    );
 }
 
 #[test]

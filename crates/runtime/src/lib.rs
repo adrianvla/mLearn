@@ -521,6 +521,16 @@ impl Runtime {
                 self.view_preferences()
             }
             Request::KeepFailure { sentence } => Err(log::logged("client", &sentence).into()),
+            Request::ShowWordMark {
+                environment,
+                mark,
+                shown,
+            } => {
+                self.store
+                    .save_word_mark(environment, mark, shown)
+                    .map_err(execution::declined)?;
+                self.view_preferences()
+            }
             Request::ShowPageRail { shown } => {
                 self.store
                     .save_page_rail(shown)

@@ -33,6 +33,7 @@ export const notices = {
     languageUpdated: { message: text('reader.languageUpdated'), action: 'update' },
     saveFailed: { message: text('reader.positionNotSaved'), action: 'retry' },
     railFailed: { message: text('reader.railNotSaved'), action: 'retry' },
+    markFailed: { message: text('settings.changeNotSaved'), action: 'retry' },
     contentsFailed: { message: text('reader.contentsLost'), action: 'retry' },
     correctionFailed: { message: text('reader.correctionNotSaved'), action: 'retry' },
 } as const satisfies Record<string, ReaderNotice>;

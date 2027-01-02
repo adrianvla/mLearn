@@ -38,7 +38,7 @@ pub use conversation::*;
 pub use decision::*;
 pub use devices::*;
 pub use document::*;
-pub use environment::{Environment, SavedEnvironment};
+pub use environment::{Environment, SavedEnvironment, WordMark, WordMarks};
 pub use exchange::*;
 pub use failure::{Failure, FileProblem, Limit, Reach, Service, Setup, SourcePart, Thing};
 pub use file_kind::FileKind;
@@ -97,6 +97,8 @@ pub struct ViewPreferences {
     pub page_rail: bool,
     /// The language of the interface, as its tag. `None` follows the system. It belongs to this device.
     pub interface_language: Option<String>,
+    /// What every environment draws around words.
+    pub marks: Vec<WordMarks>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -19,7 +19,7 @@ import type { InspectionMode } from '@mlearn/ui/inline-word';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
-import { usePageRail } from '../../bootstrap/ViewPreferences';
+import { usePageRail, useWordMarkChoice, useWordMarks } from '../../bootstrap/ViewPreferences';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
 import { around, lookUpMetText, passageHelp, passageMetText, reads, regionMetText, useMeetings } from '../meeting';
 import { blockKey, blockPosition, documentAnchor } from './documentFlow';
@@ -99,7 +99,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const uncoverPage = () => { if (!explaining.current) setInspection(null); };
     const [highlighted, setHighlighted] = useState<SourceAnchor | null>(null);
     const [inspectionMode, setInspectionMode] = useState<InspectionMode>('modifier');
-    const [annotations, setAnnotations] = useState(true);
+    const annotations = useWordMarks().reading;
+    const chooseMark = useWordMarkChoice(client);
+    /** The choice about readings that could not be saved. */
+    const [markUnsaved, setMarkUnsaved] = useState<boolean | null>(null);
+    const showReadings = (shown: boolean) => { setMarkUnsaved(null); void chooseMark('reader', 'reading', shown).catch(() => setMarkUnsaved(shown)); };
     const [hovered, setHovered] = useState<ReadonlySet<string>>(new Set());
     const [recognized, setRecognized] = useState<ReadonlySet<string>>(new Set());
     useFocusEffect(useCallback(() => {
@@ -311,6 +315,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : textLayout.failed ? { ...notices.settingsFailed, onAction: textLayout.failed.retry }
         : pictureUnshown ? { ...notices.pictureFailed, onAction: pictureUnshown.retry }
         : paged && reader.unread ? { ...notices.pageTurnFailed, onAction: () => void reader.extend(reader.unread ?? 'next') }
+        : markUnsaved !== null ? { ...notices.markFailed, onAction: () => showReadings(markUnsaved) }
         : railUnsaved !== null ? { ...notices.railFailed, onAction: () => showPages(railUnsaved) }
         : null;
     // A failure stays until it is resolved, so what is read keeps clear of it.
@@ -388,7 +393,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         on: imageMode ? imageReader.settings?.showOverlay ?? true : annotations, disabled: controlsDisabled,
         onToggle: () => {
             setInspection(null);
-            if (!imageMode) setAnnotations(value => !value);
+            if (!imageMode) showReadings(!annotations);
             else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
         },
     };
