@@ -90,7 +90,7 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
       }
       case 'images': {
         if (needsLanguage()) return;
-        const opened = await client.importImages(paths, title ?? read(text('source.imageCollection')), packageId);
+        const opened = await client.importImages(paths, title ?? '', packageId);
         if (current()) router.push({ pathname: '/reader', params: { id: opened.source.id } });
         return;
       }

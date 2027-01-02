@@ -93,3 +93,19 @@ export interface Texts {
 ${Object.entries(english).map(([key, entry]) => `  readonly '${key}': ${typed(variables(wordingOf(entry)))};`).join('\n')}
 }
 `;
+
+/** What macOS says when it asks for the microphone. */
+export const permissionsOf = (english: Catalogue): string => {
+  const wording = wordingOf(english['permission.microphone']!);
+  if (typeof wording !== 'string' || /[<>&]/u.test(wording)) throw new Error('permission.microphone has to be one plain sentence.');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Made from packages/texts/catalogue/en.json by \`npm run texts\`. -->
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>${wording}</string>
+</dict>
+</plist>
+`;
+};

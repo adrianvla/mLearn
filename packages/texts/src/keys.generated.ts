@@ -1196,6 +1196,8 @@ export interface Texts {
   readonly 'package.waitForOther': Record<never, never>;
   readonly 'panel.close': { readonly panel: Values['text'] };
   readonly 'pdf.originalPage': { readonly page: Values['numeral'] };
+  readonly 'permission.localNetwork': Record<never, never>;
+  readonly 'permission.microphone': Record<never, never>;
   readonly 'place.all': Record<never, never>;
   readonly 'place.backHome': Record<never, never>;
   readonly 'place.conversation': Record<never, never>;
@@ -1798,7 +1800,6 @@ export interface Texts {
   readonly 'source.facts': { readonly detail: Values['text']; readonly more: Values['text'] };
   readonly 'source.fileNotOpened': Record<never, never>;
   readonly 'source.imageCollection': Record<never, never>;
-  readonly 'source.images': { readonly count: Values['numeral'] };
   readonly 'source.importToRead': Record<never, never>;
   readonly 'source.inDocument': { readonly resource: Values['text']; readonly block: Values['text']; readonly from: Values['numeral']; readonly to: Values['numeral'] };
   readonly 'source.inImage': { readonly resource: Values['text']; readonly region: Values['text']; readonly recognition: Values['numeral'] };

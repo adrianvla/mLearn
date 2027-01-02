@@ -17,6 +17,7 @@ function applyAppConfig(properties, projectBuildGradle) {
     require(specifier) {
       if (specifier === '@expo/config-plugins/build/utils/generateCode')
         return createRequire(import.meta.url)(specifier);
+      if (specifier.startsWith('../../packages/texts/catalogue/')) return createRequire(configPath)(specifier);
       assert.equal(specifier, 'expo/config-plugins');
       return {
         withGradleProperties: (value, action) => action(value),
@@ -45,6 +46,12 @@ test('Android prebuild only advertises ABIs supplied by the Rust bridge', () => 
   ]);
   assert.deepEqual(properties.filter(item => item.key !== 'reactNativeArchitectures'), original.slice(0, 2));
   assert.deepEqual(JSON.parse(JSON.stringify(applyAppConfig(properties).modResults)), properties);
+});
+
+test('the phone asks for the local network in the words of the catalogue', () => {
+  const catalogue = JSON.parse(readFileSync(new URL('../../packages/texts/catalogue/en.json', import.meta.url), 'utf8'));
+  const { ios } = applyAppConfig([]);
+  assert.equal(ios.infoPlist.NSLocalNetworkUsageDescription, catalogue['permission.localNetwork'].text);
 });
 
 test('Android toolchain generation preserves the project and is stable across repeated prebuilds', () => {

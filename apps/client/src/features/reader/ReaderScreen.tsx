@@ -30,7 +30,7 @@ import { usePageLayout } from './usePageLayout';
 import { ImageViewport } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
-import { SourceEntryScreen } from '../source-entry';
+import { SourceEntryScreen, documentTitle } from '../source-entry';
 import { ImagePageTools, ReaderAppearancePanel, ReaderCapsule, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
 import { ImageLayoutControls } from './ImageReaderControls';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
@@ -382,11 +382,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             setPanel(null); requestAnimationFrame(() => optionsToggle.current?.focus());
         }}>{touch ? <Row><ImageLayoutControls reader={imageReader} onBeforeAction={() => setInspection(null)} /></Row> : null}{pageTools}{languageControls}</ImageRecognition>
     </View> : null;
-    // An image collection has no title of its own (only the picked folder's
-    // name), so it is named by what it is.
-    // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
-    const title = !source ? '' : source.title.trim() || (source.format === 'images'
-        ? text('source.images', { count: source.totalPages }) : '');
+    const title = source ? documentTitle(source) : '';
     const controlsDisabled = !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving));
     const readingAnnotations = {
         on: imageMode ? imageReader.settings?.showOverlay ?? true : annotations, disabled: controlsDisabled,

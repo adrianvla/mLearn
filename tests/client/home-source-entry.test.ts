@@ -62,7 +62,8 @@ function bundleHomeScreen() {
             case '../../bootstrap/tabBar':
               contents = `export const nativeTabBar = false;`; break;
             case '../source-entry':
-              contents = `
+              contents = `export { documentTitle } from './apps/client/src/features/source-entry/documentTitle';
+                
                 window.picks = [];
                 export function useSourceImport(packageId) {
                   return { busy: false, opening: null, error: null, cancel() {},

@@ -80,7 +80,7 @@ pub(super) fn prepare_images(
     if selected.len() > PICTURES_AT_ONCE {
         return Err(too_many_pictures());
     }
-    if selected.is_empty() || title.trim().is_empty() || title.len() > 4096 {
+    if selected.is_empty() || title.len() > 4096 {
         return Err(Failure::Operation(
             "Select 1–128 images and a bounded collection title".into(),
         ));

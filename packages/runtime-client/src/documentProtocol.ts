@@ -36,7 +36,7 @@ export function isDocumentPosition(value: unknown): value is DocumentPosition {
   return object(value) && text(value.parserRevision) && text(value.resource) && text(value.blockId) && uint(value.offset);
 }
 export function isDocumentRecord(value: unknown): value is DocumentRecord {
-  return object(value) && text(value.id) && text(value.title, 4096) && text(value.documentPath, 4096)
+  return object(value) && text(value.id) && text(value.title, 4096, value.format !== 'images') && text(value.documentPath, 4096)
     && text(value.contentRevision) && text(value.parserRevision) && text(value.packageId) && text(value.packageVersion)
     && typeof value.format === 'string' && ['text', 'epub', 'pdf', 'images'].includes(value.format) && uint(value.totalBlocks) && value.totalBlocks <= MAX_DOCUMENT_BLOCKS
     && uint(value.totalPages) && value.totalPages <= 1024

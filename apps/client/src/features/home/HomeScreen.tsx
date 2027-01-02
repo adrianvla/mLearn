@@ -20,7 +20,7 @@ import { text, type Phrase, type Said } from '@mlearn/texts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { nativeTabBar } from '../../bootstrap/tabBar';
-import { useSourceImport } from '../source-entry';
+import { documentTitle, useSourceImport } from '../source-entry';
 import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
@@ -114,7 +114,7 @@ export function HomeScreen() {
   const opener = (label: Said, onPress: () => void, disabled = false, testID?: string) => <Button testID={testID} label={label}
     icon="chevronRight" iconOnly variant="quiet" size="compact" disabled={disabled} onPress={onPress} />;
   function documentRow(source: DocumentRecord) {
-    return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="book" disabled={busy}
+    return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={documentTitle(source)} icon="book" disabled={busy}
       detail={text('source.documentFacts', { format: formats[source.format],
         language: languages.find(language => language.id === source.packageId)?.displayName ?? text('language.packageUnavailable') })}
       onPress={() => router.push({ pathname: '/reader', params: { id: source.id } })} /></LanguageScope>;

@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -76,6 +76,7 @@ export function SettingsScreen() {
   const host = useRuntime();
   const viewPreferences = useViewPreferences();
   const router = useRouter();
+  const navigation = useNavigation();
   const params = useLocalSearchParams<{ section?: string }>();
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
@@ -178,11 +179,16 @@ export function SettingsScreen() {
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
   const leave = () => router.canGoBack() ? router.back() : router.replace('/');
+  // The button leads to the page before this one and says so, unless that is Home.
+  const state = navigation.getState();
+  const before = state?.routes[state.index - 1], within = before?.state;
+  const leadsHome = !before || before.name === '(management)' && (within?.routes[within.index ?? 0]?.name ?? 'index') === 'index';
+  const leaveLabel = leadsHome ? text('place.home') : text('action.back');
   return <AppShell capsule={touch ? <ControlCapsule label={text('place.settings')}>
-    <Button label={text('place.home')} icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
+    <Button label={leaveLabel} icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
   </ControlCapsule> : undefined} header={{ title: section === 'general' ? text('place.settings') : current.label, icon: current.icon,
     ...(section === 'general' ? { note: text('settings.subtitle') } : {}),
-    ...(touch ? {} : { actions: <Button label={text('place.home')} icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary" onPress={leave} /> }) }} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
+    ...(touch ? {} : { actions: <Button label={leaveLabel} icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary" onPress={leave} /> }) }} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
     <View style={styles.compactRow}>
       <View style={styles.compactItem}>{searchField}</View>
       <View style={styles.compactItem}><Select label={text('settings.section')} value={section}

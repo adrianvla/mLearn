@@ -51,7 +51,7 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.equal(format.number('de', 13108), '13.108');
   assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
   assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
-  assert.equal(worded('en', text('watch.textOnly', { missing: ['styling', 'positioning', 'effects'] })).text, 'Only the text and timing of these subtitles are shown; their styling, positioning and effects aren’t.');
+  assert.equal(worded('en', text('watch.textOnly', { missing: ['styling', 'positioning', 'effects'] })).text, 'Only the text and timing of these subtitles are shown, without styling, positioning and effects.');
   assert.deepEqual([format.language('en', 'ja'), format.language('de', 'ja'), format.language('en', 'not a code')], ['Japanese', 'Japanisch', 'not a code']);
   assert.deepEqual([format.tenths('en', 2), format.tenths('de', 1234.56)], ['2.0', '1234,6']);
   assert.deepEqual([845.2719, 1234].map(value => format.numeral('en', value)), ['845.2719', '1234']);
