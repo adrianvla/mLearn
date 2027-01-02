@@ -1,1 +1,607 @@
-{}
+{
+  "action.back": {
+    "text": "Zurück",
+    "en": "Back",
+    "origin": "v2.9"
+  },
+  "action.cancel": {
+    "text": "Abbrechen",
+    "en": "Cancel",
+    "origin": "v2.9"
+  },
+  "action.edit": {
+    "text": "Bearbeiten",
+    "en": "Edit",
+    "origin": "v2.9"
+  },
+  "action.install": {
+    "text": "Installieren",
+    "en": "Install",
+    "origin": "v2.9"
+  },
+  "action.next": {
+    "text": "Weiter",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "action.no": {
+    "text": "Nein",
+    "en": "No",
+    "origin": "v2.9"
+  },
+  "action.pause": {
+    "text": "Pause",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "action.search": {
+    "text": "Suchen",
+    "en": "Search",
+    "origin": "v2.9"
+  },
+  "action.start": {
+    "text": "Starten",
+    "en": "Start",
+    "origin": "v2.9"
+  },
+  "action.stop": {
+    "text": "Stopp",
+    "en": "Stop",
+    "origin": "v2.9"
+  },
+  "action.tryAgain": {
+    "text": "Erneut versuchen",
+    "en": "Try again",
+    "origin": "v2.9"
+  },
+  "action.undo": {
+    "text": "Rückgängig",
+    "en": "Undo",
+    "origin": "v2.9"
+  },
+  "action.yes": {
+    "text": "Ja",
+    "en": "Yes",
+    "origin": "v2.9"
+  },
+  "activity.wordSync": {
+    "text": "Wort-Sync",
+    "en": "Word Sync",
+    "origin": "v2.9"
+  },
+  "app.name": {
+    "text": "mLearn",
+    "en": "mLearn",
+    "origin": "v2.9"
+  },
+  "call.end": {
+    "text": "Anruf beenden",
+    "en": "End call",
+    "origin": "v2.9"
+  },
+  "call.interrupt": {
+    "text": "Unterbrechung",
+    "en": "Interrupt",
+    "origin": "v2.9"
+  },
+  "call.listening": {
+    "text": "Höre zu…",
+    "en": "Listening…",
+    "origin": "v2.9"
+  },
+  "card.word": {
+    "text": "Wort",
+    "en": "Word",
+    "origin": "v2.9"
+  },
+  "cards.advanced": {
+    "text": "Erweitert",
+    "en": "Advanced",
+    "origin": "v2.9"
+  },
+  "contact.defaultVoice": {
+    "text": "Standardstimme",
+    "en": "Default voice",
+    "origin": "v2.9"
+  },
+  "contact.voice": {
+    "text": "Stimme",
+    "en": "Voice",
+    "origin": "v2.9"
+  },
+  "conversation.aiNotice": {
+    "text": "Dies ist KI und kann Fehler machen. Bitte Antworten überprüfen.",
+    "en": "This is AI and can make mistakes. Please double-check responses.",
+    "origin": "v2.9"
+  },
+  "conversation.start": {
+    "text": "Gespräch beginnen",
+    "en": "Start a conversation",
+    "origin": "v2.9"
+  },
+  "coverage.title": {
+    "text": "Abdeckung",
+    "en": "Coverage",
+    "origin": "v2.9"
+  },
+  "developer.mode": {
+    "text": "Entwicklermodus",
+    "en": "Developer Mode",
+    "origin": "v2.9"
+  },
+  "developer.modeHelp": {
+    "text": "Entwicklertools und Debug-Funktionen aktivieren",
+    "en": "Enable developer tools and debugging features",
+    "origin": "v2.9"
+  },
+  "developer.yourName": {
+    "text": "Dein Name",
+    "en": "Your name",
+    "origin": "v2.9"
+  },
+  "dialog.close": {
+    "text": "Schließen",
+    "en": "Close",
+    "origin": "v2.9"
+  },
+  "exchange.anki": {
+    "text": "Anki",
+    "en": "Anki",
+    "origin": "v2.9"
+  },
+  "exchange.export": {
+    "text": "Exportieren",
+    "en": "Export",
+    "origin": "v2.9"
+  },
+  "exchange.import": {
+    "text": "Importieren",
+    "en": "Import",
+    "origin": "v2.9"
+  },
+  "explanation.explain": {
+    "text": "Erklären",
+    "en": "Explain",
+    "origin": "v2.9"
+  },
+  "explanation.name": {
+    "text": "Erklärung",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.title": {
+    "text": "Erklärung",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.translation": {
+    "text": "Übersetzung",
+    "en": "Translation",
+    "origin": "v2.9"
+  },
+  "filter.clear": {
+    "text": "Filter leeren",
+    "en": "Clear filters",
+    "origin": "v2.9"
+  },
+  "key.enter": {
+    "text": "Eingabe",
+    "en": "Enter",
+    "origin": "v2.9"
+  },
+  "key.space": {
+    "text": "Leertaste",
+    "en": "Space",
+    "origin": "v2.9"
+  },
+  "knowledge.meaning": {
+    "text": "Bedeutung",
+    "en": "Meaning",
+    "origin": "v2.9"
+  },
+  "knowledge.view": {
+    "text": "Ansicht",
+    "en": "View",
+    "origin": "v2.9"
+  },
+  "knowledge.words": {
+    "text": "Wörter",
+    "en": "Words",
+    "origin": "v2.9"
+  },
+  "language.app": {
+    "text": "App-Sprache",
+    "en": "App Language",
+    "origin": "v2.9"
+  },
+  "language.appHelp": {
+    "text": "Sprache der Benutzeroberfläche auswählen",
+    "en": "Select the language for the user interface",
+    "origin": "v2.9"
+  },
+  "language.installed": {
+    "text": "Sprachdaten installiert",
+    "en": "Language data installed",
+    "origin": "v2.9"
+  },
+  "language.learning": {
+    "text": "Lernsprache",
+    "en": "Learning Language",
+    "origin": "v2.9"
+  },
+  "language.learningHelp": {
+    "text": "Wählen Sie die Sprache, die Sie lernen",
+    "en": "Select the language you are learning",
+    "origin": "v2.9"
+  },
+  "language.title": {
+    "text": "Sprache",
+    "en": "Language",
+    "origin": "v2.9"
+  },
+  "levels.languageDefault": {
+    "text": "Sprachstandard",
+    "en": "Language default",
+    "origin": "v2.9"
+  },
+  "managed.disconnect": {
+    "text": "Trennen",
+    "en": "Disconnect",
+    "origin": "v2.9"
+  },
+  "managed.provider": {
+    "text": "Anbieter",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "material.context": {
+    "text": "Kontext",
+    "en": "Context",
+    "origin": "v2.9"
+  },
+  "material.managedBy": {
+    "text": "Verwaltet von {institution:text}",
+    "en": "Managed by {institution:text}",
+    "origin": "v2.9"
+  },
+  "material.save": {
+    "text": "Speichern",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "material.saved": {
+    "text": "Gespeichert",
+    "en": "Saved",
+    "origin": "v2.9"
+  },
+  "media.title": {
+    "text": "Medien",
+    "en": "Media",
+    "origin": "v2.9"
+  },
+  "package.failed": {
+    "text": "Installation fehlgeschlagen",
+    "en": "Installation failed",
+    "origin": "v2.9"
+  },
+  "package.installed": {
+    "text": "Installiert",
+    "en": "Installed",
+    "origin": "v2.9"
+  },
+  "package.version": {
+    "text": "Version {version:text}",
+    "en": "Version {version:text}",
+    "origin": "v2.9"
+  },
+  "place.backHome": {
+    "text": "Zur Startseite",
+    "en": "Back to Home",
+    "origin": "v2.9"
+  },
+  "place.settings": {
+    "text": "Einstellungen",
+    "en": "Settings",
+    "origin": "v2.9"
+  },
+  "player.fullscreen": {
+    "text": "Vollbild",
+    "en": "Fullscreen",
+    "origin": "v2.9"
+  },
+  "player.leaveFullscreen": {
+    "text": "Vollbild beenden",
+    "en": "Exit fullscreen",
+    "origin": "v2.9"
+  },
+  "player.mute": {
+    "text": "Stummschalten",
+    "en": "Mute",
+    "origin": "v2.9"
+  },
+  "player.pause": {
+    "text": "Pause",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "player.picture": {
+    "text": "Bild-in-Bild",
+    "en": "Picture in picture",
+    "origin": "v2.9"
+  },
+  "player.play": {
+    "text": "Wiedergabe",
+    "en": "Play",
+    "origin": "v2.9"
+  },
+  "player.positionOf": {
+    "text": "{at:text} von {length:text}",
+    "en": "{at:text} of {length:text}",
+    "origin": "v2.9"
+  },
+  "player.unmute": {
+    "text": "Ton einschalten",
+    "en": "Unmute",
+    "origin": "v2.9"
+  },
+  "provider.connected": {
+    "text": "Verbunden",
+    "en": "Connected",
+    "origin": "v2.9"
+  },
+  "provider.model": {
+    "text": "Modell",
+    "en": "Model",
+    "origin": "v2.9"
+  },
+  "provider.one": {
+    "text": "Anbieter",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "reader.annotations": {
+    "text": "Leseannotationen",
+    "en": "Reading annotations",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOff": {
+    "text": "Leseannotationen: Aus",
+    "en": "Reading annotations: Off",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOn": {
+    "text": "Leseannotationen: Ein",
+    "en": "Reading annotations: On",
+    "origin": "v2.9"
+  },
+  "reader.appearance": {
+    "text": "Design & Einstellungen",
+    "en": "Themes & Settings",
+    "origin": "v2.9"
+  },
+  "reader.automatic": {
+    "text": "Automatisch",
+    "en": "Automatic",
+    "origin": "v2.9"
+  },
+  "reader.cropOff": {
+    "text": "Crop: Aus",
+    "en": "Crop: Off",
+    "origin": "v2.9"
+  },
+  "reader.cropOn": {
+    "text": "Crop: Ein",
+    "en": "Crop: On",
+    "origin": "v2.9"
+  },
+  "reader.dictionaryOnly": {
+    "text": "Nur im Wörterbuch",
+    "en": "Dictionary only",
+    "origin": "v2.9"
+  },
+  "reader.doublePage": {
+    "text": "Doppelseite",
+    "en": "Double Page",
+    "origin": "v2.9"
+  },
+  "reader.fitHeight": {
+    "text": "An Höhe anpassen ↕",
+    "en": "Fit Height ↕",
+    "origin": "v2.9"
+  },
+  "reader.fitWidth": {
+    "text": "An Breite anpassen ↔",
+    "en": "Fit Width ↔",
+    "origin": "v2.9"
+  },
+  "reader.font": {
+    "text": "Schriftart",
+    "en": "Font",
+    "origin": "v2.9"
+  },
+  "reader.inReadingOrder": {
+    "text": "Lesereihenfolge",
+    "en": "Reading order",
+    "origin": "v2.9"
+  },
+  "reader.leftToRight": {
+    "text": "Seiten L→R",
+    "en": "Pages L→R",
+    "origin": "v2.9"
+  },
+  "reader.lineHeight": {
+    "text": "Zeilenhöhe",
+    "en": "Line height",
+    "origin": "v2.9"
+  },
+  "reader.onHover": {
+    "text": "Hover",
+    "en": "Hover",
+    "origin": "v2.9"
+  },
+  "reader.pages": {
+    "text": "Seiten",
+    "en": "Pages",
+    "origin": "v2.9"
+  },
+  "reader.processing": {
+    "text": "Verarbeitung {done:numeral}/{all:numeral}",
+    "en": "Processing {done:numeral}/{all:numeral}",
+    "origin": "v2.9"
+  },
+  "reader.rightToLeft": {
+    "text": "Seiten R→L",
+    "en": "Pages R→L",
+    "origin": "v2.9"
+  },
+  "reader.serif": {
+    "text": "Serif",
+    "en": "Serif",
+    "origin": "v2.9"
+  },
+  "reader.showOn": {
+    "text": "Tooltip bei:",
+    "en": "Show Tooltip On:",
+    "origin": "v2.9"
+  },
+  "reader.singlePage": {
+    "text": "Einzelseite",
+    "en": "Single Page",
+    "origin": "v2.9"
+  },
+  "reader.textSize": {
+    "text": "Textgröße",
+    "en": "Text size",
+    "origin": "v2.9"
+  },
+  "review.from.image": {
+    "text": "Bild",
+    "en": "Image",
+    "origin": "v2.9"
+  },
+  "review.from.video": {
+    "text": "Video",
+    "en": "Video",
+    "origin": "v2.9"
+  },
+  "review.grade.easy": {
+    "text": "Leicht",
+    "en": "Easy",
+    "origin": "v2.9"
+  },
+  "review.mixUp.save": {
+    "text": "Speichern",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "review.sessions.title": {
+    "text": "Sitzungen",
+    "en": "Sessions",
+    "origin": "v2.9"
+  },
+  "review.typed.next": {
+    "text": "Weiter",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "settings.ai": {
+    "text": "KI",
+    "en": "AI",
+    "origin": "v2.9"
+  },
+  "settings.components": {
+    "text": "Komponenten",
+    "en": "Components",
+    "origin": "v2.9"
+  },
+  "settings.data": {
+    "text": "Daten",
+    "en": "Data",
+    "origin": "v2.9"
+  },
+  "settings.general": {
+    "text": "Allgemein",
+    "en": "General",
+    "origin": "v2.9"
+  },
+  "settings.subtitle": {
+    "text": "mLearn anpassen",
+    "en": "Configure mLearn to your preferences",
+    "origin": "v2.9"
+  },
+  "settings.voiceSection": {
+    "text": "Stimme",
+    "en": "Voice",
+    "origin": "v2.9"
+  },
+  "source.subtitles": {
+    "text": "Untertitel",
+    "en": "Subtitles",
+    "origin": "v2.9"
+  },
+  "start.quit": {
+    "text": "Beenden",
+    "en": "Quit",
+    "origin": "v2.9"
+  },
+  "state.ready": {
+    "text": "Bereit",
+    "en": "Ready",
+    "origin": "v2.9"
+  },
+  "state.updating": {
+    "text": "Wird aktualisiert…",
+    "en": "Updating…",
+    "origin": "v2.9"
+  },
+  "storage.ofLimit": {
+    "text": "{used:text} von {limit:text}",
+    "en": "{used:text} of {limit:text}",
+    "origin": "v2.9"
+  },
+  "theme.help": {
+    "text": "Visuelles Theme der Anwendung wählen",
+    "en": "Select the visual theme for the application",
+    "origin": "v2.9"
+  },
+  "theme.title": {
+    "text": "Theme",
+    "en": "Theme",
+    "origin": "v2.9"
+  },
+  "time.daysShort": {
+    "text": "{days:numeral}T",
+    "en": "{days:numeral}d",
+    "origin": "v2.9"
+  },
+  "together.join": {
+    "text": "Beitreten",
+    "en": "Join",
+    "origin": "v2.9"
+  },
+  "together.title": {
+    "text": "Gemeinsam ansehen",
+    "en": "Watch together",
+    "origin": "v2.9"
+  },
+  "track.audio": {
+    "text": "Audiospur",
+    "en": "Audio track",
+    "origin": "v2.9"
+  },
+  "transcript.inSubtitleOrder": {
+    "text": "Untertitelreihenfolge",
+    "en": "Subtitle order",
+    "origin": "v2.9"
+  },
+  "voice.default": {
+    "text": "Standardstimme",
+    "en": "Default voice",
+    "origin": "v2.9"
+  },
+  "wordSync.find": {
+    "text": "Suchen",
+    "en": "Search",
+    "origin": "v2.9"
+  }
+}
