@@ -523,3 +523,32 @@ fn mixed(seed: u64) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a try shows is seen days later, so close to a test it would cost and bring nothing.
+    #[test]
+    fn nothing_is_tried_out_close_to_the_end_of_a_goal() {
+        let brain = Brain::new(&crate::Map::default());
+        let link = LinkEnd::parse("w1/read>m").expect("a link");
+        let day = |days: i64| days * DAY as i64;
+        let draw = |counts: Counts| {
+            let goals = [Goal {
+                name: "class".to_owned(),
+                links: vec![link.clone()],
+                weight: 1.0,
+                counts,
+            }];
+            let wanted = Wanted::new(&brain, &goals, 0);
+            wanted.want(&link, 1.0).expect("it is wanted").draw
+        };
+        for near in [1, 2, 13] {
+            assert!(draw(Counts::At(day(near))) >= 1.0);
+            assert!(draw(Counts::Until(day(near))) >= 1.0);
+        }
+        assert!(draw(Counts::At(day(15))) < 1.0);
+        assert!(draw(Counts::Lasting) < 1.0);
+    }
+}
