@@ -657,7 +657,10 @@ mod tests {
                     query: query.clone()
                 }
             ),
-            Response::Error { .. }
+            Response::Error {
+                failure: mlearn_core::Failure::NO_WORDS,
+                ..
+            }
         ));
         executor
             .runtime

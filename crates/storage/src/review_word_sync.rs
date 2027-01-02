@@ -51,13 +51,10 @@ fn scope(db: &Connection, query: &WordSyncQuery) -> Result<Scope, StorageError> 
         [&query.package_id],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     ).optional()?;
-    let (revision, description, processed, total) = catalog.ok_or_else(|| {
-        StorageError::Invalid("Prepare this package's Knowledge catalog before Word Sync".into())
-    })?;
+    let (revision, description, processed, total) =
+        catalog.ok_or(StorageError::Told(Failure::NO_WORDS))?;
     if processed != total {
-        return Err(StorageError::Invalid(
-            "Knowledge catalog preparation is incomplete".into(),
-        ));
+        return Err(StorageError::Told(Failure::NO_WORDS));
     }
     let description: CollectionDescription = serde_json::from_str(&description)?;
     if !description

@@ -264,9 +264,7 @@ impl Runtime {
                     .as_deref()
                     != Some(revision.as_str())
                 {
-                    return Err(Failure::Operation(
-                        "Language package changed; prepare its current Knowledge catalog".into(),
-                    ));
+                    return Err(mlearn_core::Failure::NO_WORDS.into());
                 }
                 let words = self.store.word_sync_words(&query).map_err(declined)?;
                 let package_id = query.package_id.clone();
