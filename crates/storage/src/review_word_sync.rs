@@ -1,6 +1,6 @@
 //! The words Word Sync may ask, and which of them come first.
 use crate::{
-    collection::compile_collection, events::listed_tested_sql, material_validation::bounded,
+    collection::compile_collection, events::{listed_state_sql, listed_tested_sql}, material_validation::bounded,
     review_item_practice, ProfileStore, StorageError,
 };
 use mlearn_core::{history::{Dot, LinkEnd}, *};
@@ -76,11 +76,12 @@ fn scope(db: &Connection, query: &WordSyncQuery) -> Result<Scope, StorageError> 
     )?;
     compiled.values.push(Value::Text(query.ability.clone()));
     let ability = format!("?{}", compiled.values.len());
-    // A claim is not an assessment. Both claimed-known and claimed-unknown keys
-    // remain eligible until an active independent observation measures this key.
+    // Only what has no state: what the learner said about it is one. A near miss sets none, and
+    // the word was asked all the same.
+    let state = listed_state_sql("t.package_id", "t.item_id", &ability);
     let assessed = listed_tested_sql("t.package_id", "t.item_id", &ability);
     let from = format!(
-        "{} AND {assessed}=0
+        "{} AND {state}='untracked' AND {assessed}=0
          AND EXISTS(SELECT 1 FROM listed_abilities f WHERE f.package_id=t.package_id
              AND f.item_id=t.item_id AND f.ability={ability} AND f.asked=1)
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
