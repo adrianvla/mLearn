@@ -13,6 +13,7 @@ import { UIProvider } from '@mlearn/ui/provider';
 import { findWritingFontsWith } from '@mlearn/ui/writing';
 import type { ViewPreferences } from '@mlearn/contracts';
 import { ViewPreferencesContext } from './ViewPreferences';
+import { keepFailuresIn } from '../features/failure';
 
 const RuntimeContext = createContext<Host | null>(null);
 const WindowControlsContext = createContext(0);
@@ -44,6 +45,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
   useLayoutEffect(() => {
     applyTheme((host.available ? host.initialTheme : undefined) ?? systemTheme(Appearance.getColorScheme()));
   }, [host]);
+  useEffect(() => { if (host.available) keepFailuresIn(host.client.keepFailure); }, [host]);
   useEffect(() => {
     if (!host.available || !host.subscribeWindowBackdrop) return;
     let active = true;

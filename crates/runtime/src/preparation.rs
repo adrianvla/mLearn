@@ -568,7 +568,8 @@ impl Runtime {
             | Request::SaveStarCollapse { .. }
             | Request::ChooseLearningLanguage { .. }
             | Request::ChooseInterfaceLanguage { .. }
-            | Request::ShowPageRail { .. }) => {
+            | Request::ShowPageRail { .. }
+            | Request::KeepFailure { .. }) => {
                 Ok(Prepared::Immediate(Box::new(self.metadata(request)?)))
             }
         }

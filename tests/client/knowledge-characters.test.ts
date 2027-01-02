@@ -322,7 +322,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       } finally {
         await page.evaluate('window.rejectHeldCollection()');
       }
-      await expectFailure(page, 'Your Knowledge list couldn’t be loaded.', 'Collection fixture unavailable');
+      await expectFailure(page, 'Your Knowledge list couldn’t be loaded.', null);
       await page.getByLabel('Kind').selectOption('');
       await expect(page.getByTestId('knowledge-item-opaque-a')).toBeVisible();
       await expect(page.getByLabel('Kind')).toHaveValue('');

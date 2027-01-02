@@ -103,7 +103,7 @@ test(`an explanation keeps its place while written, stopped, finished, failed an
     };
     await view.route(`${nativeCore.url}/invoke`, lose);
     await panel(view).getByRole('button', { name: 'Explain again', exact: true }).click();
-    await settled('This explanation didn’t finish.', ['Try again', 'Details']);
+    await settled('This explanation didn’t finish.', ['Try again']);
     await view.unroute(`${nativeCore.url}/invoke`, lose);
     nativeCore.providerText(`${answer}\n${grammar}`);
     await status(view).getByRole('button', { name: 'Try again', exact: true }).click();

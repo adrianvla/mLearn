@@ -246,7 +246,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.evaluate(() => Reflect.set(window, 'failClaim', true));
             await page.getByRole('button', { name: 'Known', exact: true }).click();
             // then the failure and its retry show beside the footer, and Retry saves the same claim.
-            await expectFailure(page, 'Your knowledge change wasn’t saved.', 'claim refused');
+            await expectFailure(page, 'Your knowledge change wasn’t saved.', null);
             await page.getByRole('button', { name: 'Save again', exact: true }).click();
             await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
             await expect(page.getByRole('alert')).toHaveCount(0);
@@ -355,7 +355,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).itemId, 'alternative');
             await page.getByRole('button', { name: 'Graph: failed', exact: true }).click();
-            await expectFailure(page, 'This entry couldn’t be looked up.', 'lookup failed');
+            await expectFailure(page, 'This entry couldn’t be looked up.', null);
             await page.getByRole('button', { name: 'Retry lookup', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword failed');
           } else if (scenario === 'bounded') {

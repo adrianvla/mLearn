@@ -238,7 +238,7 @@ impl Runtime {
                 }
                 Err(message) => {
                     let failure = log::logged("package", &message);
-                        runtime.package_issues.insert(id, failure);
+                    runtime.package_issues.insert(id, failure);
                 }
             }
         }
@@ -509,6 +509,7 @@ impl Runtime {
                     .map_err(|e| Failure::Operation(e.to_string()))?;
                 self.view_preferences()
             }
+            Request::KeepFailure { sentence } => Err(log::logged("client", &sentence).into()),
             Request::ShowPageRail { shown } => {
                 self.store
                     .save_page_rail(shown)

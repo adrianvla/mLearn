@@ -1447,10 +1447,7 @@ test(`a failed Copy reports below the Inspector footer actions without moving th
   expect(await layout()).toEqual(before);
   const bottom = Math.max(...(await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().bottom))).slice(0, before.length));
   expect((await message.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bottom - 1);
-  const details = footer.getByRole('button', { name: 'Details', exact: true });
-  await expect(details).toHaveAttribute('aria-expanded', 'false');
-  await details.click();
-  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await expect(footer.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
   // The failure offers its one recovery beside it.
   await page.evaluate(() => Reflect.set(window, '__copyFails', false));
   await footer.getByRole('button', { name: 'Copy again', exact: true }).click();
