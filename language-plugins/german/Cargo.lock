@@ -103,7 +103,6 @@ dependencies = [
 name = "mlearn-german"
 version = "0.1.0"
 dependencies = [
- "miniz_oxide",
  "mlearn-core",
  "mlearn-language-sdk",
  "serde",
@@ -114,6 +113,7 @@ dependencies = [
 name = "mlearn-language-sdk"
 version = "3.0.0-dev.0"
 dependencies = [
+ "miniz_oxide",
  "mlearn-core",
  "serde",
  "serde_json",

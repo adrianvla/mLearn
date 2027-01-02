@@ -7,14 +7,15 @@ changed or removed without a new language package, and one language can have man
 This document is all you need to make a pack. Check it before you pass it on:
 
 ```sh
-python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version of the pack>] [--names <folder>]
+python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version of the pack>] [--reviewed <list>]
 ```
 
 Exit code 0 means valid. Exit code 1 comes with one sentence for each fault. `--words` takes the word file of the
 language package and also compares the names: an anchor that it does not have is a fault, a word that it does not have is
 only counted. **Use `--before` for every new version:** a name that moved to another meaning, or that is gone although its text
 is still there, cannot be seen in one file alone, and learners would keep the damage. It also refuses a file that has other content
-under the same `version`. `--names` is only for the packs that follow an older dictionary (see "Names stay"). The tests of the checker:
+under the same `version`, and it prints every anchor that moved: read each of them, because an anchor says what a learner already
+knows. `--reviewed` names the texts with a semicolon that you have read (see "A text"). The tests of the checker:
 
 ```sh
 python3 -I -B -m unittest discover -s dictionary-packs/tests
@@ -28,13 +29,14 @@ A pack from German to French with four words. Save it as `make.py`, run `python3
 import json, sqlite3, sys, zlib
 
 items = {
-    # The meaning has an anchor: every other pack with this anchor means exactly the same.
+    # The meaning has an anchor: every other pack with this anchor means exactly the same. Its name stays yours.
     "de:word/Tisch/noun/der": {"meanings": [
-        {"anchor": "k7q2mx", "texts": [{"text": "table", "article": "la"}], "source": "me"}]},
+        {"name": "table", "anchor": "k7q2mx", "texts": [{"text": "table", "article": "la"}], "source": "me"}]},
     # Two meanings without an anchor: each has a name of its own. The usual one comes first.
     "de:word/Schloss/noun/das": {"meanings": [
         {"name": "chateau", "texts": [{"text": "château", "article": "le"}], "source": "me"},
-        {"name": "serrure", "texts": [{"text": "serrure", "article": "la"}], "source": "me"}]},
+        {"name": "serrure", "texts": [{"text": "serrure", "article": "la"}], "source": "me",
+         "examples": [{"text": "Das Schloss klemmt.", "word": [[4, 11]], "means": "La serrure est bloquée."}]}]},
     # A word that French speakers misread.
     "de:word/Figur/noun/die": {
         "meanings": [
@@ -47,7 +49,7 @@ items = {
          "labels": ["colloquial"], "regions": ["CH"]}]},
 }
 metadata = {
-    "schema": "org.mlearn.dictionary-pack", "schemaVersion": 1,
+    "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2,
     "id": "org.example.de-fr", "version": "1.0", "name": "Allemand – français",
     "language": "de", "meaningLanguage": "fr", "meaningLanguageName": "français",
     "words": {"package": "org.mlearn.german", "release": "1"},
@@ -119,7 +121,7 @@ Every field is needed.
 | Field | |
 |---|---|
 | `schema` | `org.mlearn.dictionary-pack` |
-| `schemaVersion` | `1`, a whole number: not `1.0`, not `true` |
+| `schemaVersion` | `2`, a whole number: not `2.0`, not `true` |
 | `id` | the pack's own name for ever: 3 to 64 small letters, digits, dots and hyphens, with a letter or digit at both ends. Begin with a domain or a name that is yours |
 | `version` | 1 to 64 letters, digits and `. _ + -`; another one for every file with other content that you pass on, so that a teacher can tell which one a learner has |
 | `name` | what a learner sees when choosing, at most 800 bytes |
@@ -159,12 +161,14 @@ English one.
 
 | Field | |
 |---|---|
-| `anchor` **or** `name` | needed, exactly one of them: 1 to 32 small letters `a` to `z`, digits and hyphens |
+| `name` | what your pack calls this meaning: 1 to 32 small letters `a` to `z`, digits and hyphens. Without it, the meaning is called by its anchor |
+| `anchor` | the place in the language package that means exactly the same, in the same signs. One of the two is needed |
 | `texts` | needed: 1 to 12 words that say this one meaning, the best first |
 | `source` | needed: the `id` of the source it comes from. A meaning whose source `metadata` does not have is not shown |
 | `labels` | how it is used, from the list below |
 | `regions` | where it is said, if not everywhere: `CH`, `AT`, or a part of a country such as `DE-S`. Two capital letters, and if needed a hyphen and 1 to 3 capital letters or digits |
 | `asks` | the patterns in which the word has this meaning: 1 to 8 codes from the README of the language package, such as `auf+acc`. Codes and not words, because a learner sees them in the language of the pack |
+| `examples` | 1 to 4 sentences that show the word in this meaning, see below |
 | `notes` | 1 to 4 short texts of at most 1200 bytes that keep it apart from the others |
 | `was`, `splitFrom` | older names of this meaning, see "Names stay" |
 
@@ -178,53 +182,65 @@ English one.
 
 It is shown as *la table* and *l'école (f)*: no blank after an apostrophe.
 
+**One text says one thing.** Sources often write several things into one: *peanuts; a low, minuscule price*, or a translation with its
+example behind it. Take that apart when you build the pack: two words are two texts, an explanation is a note, a sentence is an
+example. The checker refuses a text with a semicolon. If one is a single text all the same, put it on a list, on each line the item, a
+tab and the text, and give that list with `--reviewed`.
+
+**An example** is a sentence in the language that is learned:
+
+| Field | |
+|---|---|
+| `text` | needed: the sentence, at most 800 bytes, without quotation marks around it |
+| `word` | needed: where the word stands in it, as `[[from, to]]` in bytes of UTF-8, 1 to 8 places, one after the other. `to` is the first byte behind it |
+| `means` | the sentence in the language of the meanings, at most 800 bytes |
+| `by` | who wrote it, at most 240 bytes |
+
+An example in which you cannot find the word does not belong in the pack.
+
 **Labels:** `colloquial` `slang` `vulgar` `derogatory` `humorous` `ironic` `euphemistic` `childish` `formal` `literary`
 `jargon` `dated` `archaic` `obsolete` `historical` `rare` `regional` `dialectal` `nonstandard` `figurative` `idiomatic`,
 and for grammar `transitive` `intransitive` `reflexive` `impersonal` `singular-only` `plural-only` `uncountable`.
 They are codes; the learner sees them in words. Put anything else in `notes`.
 
-## Anchor or own name
+## Names and anchors
 
-What a learner knows is kept under the name of a meaning. So the name decides what happens when the learner changes packs.
+What a learner knows is kept under the name that your pack gives a meaning. An anchor says that it means the same as a meaning in
+another pack, and decides what happens when the learner changes packs.
 
 - **An anchor** is a place that the language package owns: one numbered meaning of a word, without a text in another
   language. Two packs that name the same anchor say that they mean the same thing, and *known* in one is *known* in the other.
-- **An own name** belongs to your pack alone. In any other pack this meaning is untracked.
+- **Without an anchor** the meaning belongs to your pack alone. In any other pack it is untracked.
 
 Use an anchor **only** if the source itself says which meaning it translates, as the translations in German Wiktionary
-do, or if a person compared the two. These are not enough, and such a meaning gets an own name:
+do, or if a person compared the two. These are not enough, and such a meaning gets no anchor:
 
 - the word has only one anchor and you have only one meaning,
 - a text looks alike in both, when more than one anchor has that text,
 - your meaning is wider or narrower than the anchor, or covers two of them.
 
-A missing match costs the learner one more tap. A wrong one says *known* about something the learner never saw. It
-cannot be taken back, because mLearn remembers for ever that two names meant the same.
+A missing match costs the learner one more tap. A wrong one says *known* about something the learner never saw.
 
-An own name is chosen by you, such as `chateau`. A short word is easier to keep than a number, because numbers move.
+**A wrong match is taken back** with the next version of your pack: the meaning keeps its name and loses the anchor, or gets the right
+one. If it had no name of its own, its name was the anchor, so `{"anchor": "k7q2mx"}` becomes `{"name": "k7q2mx"}`. What the learner
+said about your meaning stays; what only the match made known goes.
+
+You choose the names, such as `chateau`. A short word is easier to keep than a number, because numbers move.
 
 ## Names stay
 
 1. **A name is given once.** Correct a spelling, add a text, change the order: the name stays.
 2. **Never use a name again** for another meaning, not even after the first one is gone.
-3. **Renamed:** the meaning gets the new name, and `"was": ["old"]`. The learner's history counts fully. The same goes
-   for a meaning that had an own name and now has an anchor.
+3. **Renamed:** the meaning gets the new name, and `"was": ["old"]`. The learner's history counts fully. An anchor that is added,
+   changed or taken away renames nothing, if the name stays.
 4. **Divided:** each part gets a new name and `"splitFrom": ["old"]`. The parts start untracked, and the old one keeps
    its history. The same goes for a meaning whose sense really changed.
 5. **Joined:** the new, wider meaning gets a new name and `splitFrom` with all the old ones. Never `was`, because who knew
    one half does not know both.
 
-`was` and `splitFrom` hold 1 to 16 own names that this pack once gave **under the same item**. One old name can stand in the `was` of only
-one meaning, and never in `splitFrom` as well. You cannot name anchors or the names of other packs there. Keep
+`was` and `splitFrom` hold 1 to 16 names that this pack once gave **under the same item**. One old name can stand in the `was` of only
+one meaning, and never in `splitFrom` as well. You cannot give the names of other packs there. Keep
 the entries in every later version. Start each version from the one before it, not from the source, so that no name is lost.
-
-An entry such as `=1f2e3d4c5b6a` (an equals sign and 12 hexadecimal digits) is a name from the time before packs, when meanings were
-named by their text. It does not say which pack gave it, so a wrong one would give a learner's history to another meaning. **Only the pack that
-followed a built-in dictionary may use such names, and the language package says which pack that is.** For German it is
-`org.mlearn.de-en` and no other. The language package keeps the list, `names/de-en.tsv.xz`, and the checker accepts such a name only if
-that list leads it from this item to this very meaning. It finds the list beside this folder, or in the folder that `--names` gives. The reader in the
-app knows the pack only by its `id`, because the list is too long for it: in any other pack it ignores these names. So
-nobody else may give a pack that `id`.
 
 ## Texts and labels: `texts`
 
@@ -272,21 +288,22 @@ A language package reads up to three files with these names. Each may be missing
 | `school.sqlite` | a school's own pack, at most 8 MiB |
 
 **Which meanings are shown.** Those of the first pack. If it does not have the item: those of the second, marked with
-`meaningLanguageName`. If neither has it: mLearn says that the meaning is missing, and gender, forms and sound work as
+their language. If neither has it: mLearn says that the meaning is missing, and gender, forms and sound work as
 always. The two are never mixed within one word. A language that was not chosen is never shown. The meanings of the school's
 pack come after them, marked with its `name`; if it is the only one that has the word, they stand alone.
 
-**Under which name knowledge is kept.** The name of a link ends in `~<anchor>`, or in `<id of the pack>~<own name>`:
+**Under which name knowledge is kept.** The name of a link ends in `<id of the pack>~<name of the meaning>`. An anchor adds that this
+link is the same as `~<anchor>`:
 
 ```text
-de:written/Tisch/noun/der/~k7q2mx
+de:written/Tisch/noun/der/org.example.de-fr~table     the same as de:written/Tisch/noun/der/~k7q2mx
 de:written/Schloss/noun/das/org.example.de-fr~serrure
 ```
 
 **Changing packs, step by step.** A learner with the French pack knows the gender of *Schloss*, *la table* (anchor
-`k7q2mx`) and *la serrure* (own name).
+`k7q2mx`) and *la serrure* (no anchor).
 
-| | Gender of *Schloss* | *Tisch*, `~k7q2mx` | *Schloss*, `…de-fr~serrure` |
+| | Gender of *Schloss* | *Tisch*, anchor `k7q2mx` | *Schloss*, `…de-fr~serrure` |
 |---|---|---|---|
 | 1. French pack | Known | Known | Known |
 | 2. changes to English | Known | Known: *table* is the same anchor | *lock* is untracked |

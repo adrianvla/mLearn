@@ -1,21 +1,13 @@
 //! Dictionary packs: what the words mean in another language, as `dictionary-packs/FORMAT.md` says.
 //! Which packs there are is found out once, when the guest starts: later a missing file and a used-up
 //! budget would look the same.
-use crate::{
-    lexicon::{Source, unpack},
-    texts::Texts,
-};
-use mlearn_language_sdk::serde_json::{self, Value};
+use miniz_oxide::inflate::decompress_slice_iter_to_slice;
 use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 const SCHEMA: &str = "org.mlearn.dictionary-pack";
-const SCHEMA_VERSION: u64 = 1;
-/// The package whose names a pack must use.
-const PACKAGE: &str = "org.mlearn.german";
-/// The one pack that may give the names from before there were packs. Which name leads where is in `names/`,
-/// too long a list for the guest; `check.py` compares each one with it.
-const BEFORE_PACKS: &str = "org.mlearn.de-en";
+const SCHEMA_VERSION: u64 = 2;
 /// The longest value a pack may hold once it is unpacked.
 const MAX_VALUE: usize = 16 * 1024;
 const MAX_MEANINGS: usize = 24;
@@ -33,6 +25,7 @@ mod most {
     pub const TEXT: usize = 800;
     pub const ARTICLE: usize = 64;
     pub const NOTE: usize = 1200;
+    pub const WRITER: usize = 240;
     pub const CODE: usize = 400;
     /// These two become part of a name, and the core takes names of 512. That of a false friend also has the German
     /// word and the pack.
@@ -43,10 +36,9 @@ mod most {
     pub const ITEM: usize = 251;
 }
 
-/// The files this package reads.
+/// The places for packs that a package has.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum File {
-    Words,
+pub enum Slot {
     /// The pack the learner chose.
     First,
     /// A second one, for words the first does not have.
@@ -54,17 +46,28 @@ pub enum File {
     School,
 }
 
-impl File {
-    pub const PACKS: [Self; 3] = [Self::First, Self::Second, Self::School];
+impl Slot {
+    pub const ALL: [Self; 3] = [Self::First, Self::Second, Self::School];
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Words => "lexicon.sqlite",
             Self::First => "meanings.sqlite",
             Self::Second => "meanings-2.sqlite",
             Self::School => "school.sqlite",
         }
     }
+}
+
+/// Where the packs come from: the host, or a fixture in tests.
+pub trait PackFiles {
+    fn pack_value(&self, slot: Slot, key: &str) -> Result<Option<Vec<u8>>, String>;
+}
+
+/// The package that reads the packs. They must use its names and be about its language.
+#[derive(Clone, Copy, Debug)]
+pub struct Reader {
+    pub package: &'static str,
+    pub language: &'static str,
 }
 
 #[derive(Debug, Deserialize)]
@@ -107,7 +110,7 @@ pub enum State {
 }
 
 impl State {
-    fn read(metadata: &[u8]) -> Self {
+    fn read(metadata: &[u8], reader: Reader) -> Self {
         let Ok(all) = serde_json::from_slice::<Value>(metadata) else {
             return Self::Damaged;
         };
@@ -120,8 +123,8 @@ impl State {
             _ => return Self::Damaged,
         }
         match serde_json::from_value::<Pack>(all) {
-            Ok(pack) if !pack.sound() => Self::Damaged,
-            Ok(pack) if pack.words.package != PACKAGE => Self::OtherWords,
+            Ok(pack) if !pack.sound(reader.language) => Self::Damaged,
+            Ok(pack) if pack.words.package != reader.package => Self::OtherWords,
             Ok(pack) => Self::Ready(pack),
             Err(_) => Self::Damaged,
         }
@@ -129,18 +132,13 @@ impl State {
 }
 
 impl Pack {
-    fn sound(&self) -> bool {
+    fn sound(&self, language: &str) -> bool {
         is_id(&self.id)
             && is_tag(&self.meaning_language)
-            && self.language.split('-').next() == Some("de")
+            && self.language.split('-').next() == Some(language)
             && is_text(&self.name, most::NAME)
             && is_text(&self.meaning_language_name, most::LANGUAGE)
             && is_text(&self.attribution, most::ATTRIBUTION)
-    }
-
-    /// Whether this pack can know that a meaning was called this.
-    pub fn knows(&self, older: &str) -> bool {
-        !older.starts_with('=') || self.id == BEFORE_PACKS
     }
 }
 
@@ -170,20 +168,21 @@ fn is_word(text: &str, most: usize) -> bool {
 #[derive(Debug)]
 pub struct Packs {
     states: [State; 3],
-    pub texts: Texts,
+    /// What the first of them calls cases, regions and the like, by the name of each text.
+    pub texts: BTreeMap<String, String>,
 }
 
 impl Packs {
-    pub fn open(source: &dyn Source) -> Self {
-        let mut states = File::PACKS.map(|file| match source.get(file, "metadata") {
+    pub fn open(files: &dyn PackFiles, reader: Reader) -> Self {
+        let mut states = Slot::ALL.map(|slot| match files.pack_value(slot, "metadata") {
             Err(_) => State::Missing,
             Ok(None) => State::Damaged,
-            Ok(Some(metadata)) => State::read(&metadata),
+            Ok(Some(metadata)) => State::read(&metadata, reader),
         });
         let mut texts = BTreeMap::new();
-        for (file, state) in [File::First, File::Second].into_iter().zip(&mut states) {
+        for (slot, state) in [Slot::First, Slot::Second].into_iter().zip(&mut states) {
             let State::Ready(pack) = state else { continue };
-            match source.get(file, "texts") {
+            match files.pack_value(slot, "texts") {
                 Ok(None) => {}
                 Ok(Some(value)) => match serde_json::from_slice(&plain(value)) {
                     Ok(known) => {
@@ -196,27 +195,45 @@ impl Packs {
             }
             break;
         }
-        Self {
-            states,
-            texts: Texts::new(texts),
-        }
+        Self { states, texts }
     }
 
-    pub fn state(&self, file: File) -> &State {
-        let at = File::PACKS.iter().position(|pack| *pack == file);
+    #[must_use]
+    pub fn state(&self, slot: Slot) -> &State {
+        let at = Slot::ALL.iter().position(|one| *one == slot);
         at.map_or(&State::Missing, |at| &self.states[at])
     }
 
-    pub fn ready(&self, file: File) -> Option<&Pack> {
-        match self.state(file) {
+    #[must_use]
+    pub fn ready(&self, slot: Slot) -> Option<&Pack> {
+        match self.state(slot) {
             State::Ready(pack) => Some(pack),
             _ => None,
         }
     }
 
     pub fn all_ready(&self) -> impl Iterator<Item = &Pack> {
-        File::PACKS.into_iter().filter_map(|file| self.ready(file))
+        Slot::ALL.into_iter().filter_map(|slot| self.ready(slot))
     }
+}
+
+/// How many times longer nearly every value is once it is unpacked, at most.
+const UNPACKED: usize = 8;
+
+/// Unpacks a value in one go. With a vector that grows, every step costs as much as the first, and clearing
+/// the most room a value can need costs more than unpacking a short one.
+#[inline(never)]
+#[must_use]
+pub fn unpack(packed: &[u8], limit: usize) -> Vec<u8> {
+    for room in [limit.min(packed.len() * UNPACKED), limit] {
+        let mut out = vec![0; room];
+        let whole = std::iter::once(packed);
+        if let Ok(size) = decompress_slice_iter_to_slice(&mut out, whole, true, false) {
+            out.truncate(size);
+            return out;
+        }
+    }
+    Vec::new()
 }
 
 /// A value as plain JSON. One that is damaged or too long is empty, which is no JSON either.
@@ -253,16 +270,39 @@ pub struct PackMeaning {
     pub labels: Vec<String>,
     pub regions: Vec<String>,
     pub asks: Vec<String>,
+    pub examples: Vec<PackExample>,
     pub notes: Vec<String>,
     pub was: Vec<String>,
     pub split_from: Vec<String>,
 }
 
-/// The name of a meaning: a place all packs share, or a name of this pack alone.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Named<'a> {
-    Anchor(&'a str),
-    Own(&'a str),
+/// A sentence in which the word has this meaning.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PackExample {
+    pub text: String,
+    pub word: Vec<(u32, u32)>,
+    pub means: Option<String>,
+    pub by: Option<String>,
+}
+
+impl PackExample {
+    /// Whether it can be shown, with its word where it says.
+    fn sound(&self) -> bool {
+        let short =
+            |text: &Option<String>, most| text.as_ref().is_none_or(|text| is_text(text, most));
+        let mut end = 0;
+        let in_order = self.word.iter().all(|&(from, to)| {
+            let (from, to) = (from as usize, to as usize);
+            let fits = end <= from && from < to && self.text.get(from..to).is_some();
+            end = to;
+            fits
+        });
+        is_text(&self.text, most::TEXT)
+            && in_order
+            && !self.word.is_empty()
+            && short(&self.means, most::TEXT)
+            && short(&self.by, most::WRITER)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -305,26 +345,18 @@ fn is_name(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(sign)
 }
 
-fn is_old_name(name: &str) -> bool {
-    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-    is_name(name)
-        || name
-            .strip_prefix('=')
-            .is_some_and(|hash| hash.len() == 12 && hash.bytes().all(hex))
-}
-
 impl PackMeaning {
-    pub fn named(&self) -> Option<Named<'_>> {
-        match (&self.anchor, &self.name) {
-            (Some(anchor), None) if is_name(anchor) => Some(Named::Anchor(anchor)),
-            (None, Some(name)) if is_name(name) => Some(Named::Own(name)),
-            _ => None,
-        }
+    /// What its pack calls it. Without a name of its own that is the text of its anchor.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        let name = self.name.as_ref().or(self.anchor.as_ref());
+        name.map(String::as_str).filter(|name| is_name(name))
     }
 
     fn sound(&self) -> bool {
         let older = [&self.was, &self.split_from];
-        self.named().is_some()
+        self.name().is_some()
+            && self.anchor.as_ref().is_none_or(|anchor| is_name(anchor))
             && !self.texts.is_empty()
             && self
                 .texts
@@ -332,7 +364,7 @@ impl PackMeaning {
                 .all(|text| is_text(&text.text, most::TEXT))
             && older
                 .iter()
-                .all(|names| names.len() <= MAX_OLDER && names.iter().all(|name| is_old_name(name)))
+                .all(|names| names.len() <= MAX_OLDER && names.iter().all(|name| is_name(name)))
     }
 
     /// Leaves out what cannot be shown and is not needed to understand the meaning.
@@ -346,6 +378,7 @@ impl PackMeaning {
         ] {
             all &= only(codes, |text| is_text(text, most));
         }
+        all &= only(&mut self.examples, PackExample::sound);
         for text in &mut self.texts {
             for part in [&mut text.article, &mut text.gender] {
                 let bad = |part: &mut String| !is_text(part, most::ARTICLE);
@@ -391,6 +424,7 @@ impl PackItem {
             for field in ["labels", "regions", "asks", "notes"] {
                 only_shaped::<String>(meaning, field);
             }
+            only_shaped::<PackExample>(meaning, "examples");
             for text in meaning.get_mut("texts")?.as_array_mut()? {
                 for part in ["article", "gender"] {
                     if text.get(part).is_some_and(|part| !part.is_string()) {
@@ -413,12 +447,10 @@ impl PackItem {
         let item = serde_json::from_slice(plain).ok();
         let mut item: Self = item.or_else(|| Self::readable_part(plain))?;
         let fits = (1..=MAX_MEANINGS).contains(&item.meanings.len());
-        let names: BTreeSet<_> = item
-            .meanings
-            .iter()
-            .filter_map(PackMeaning::named)
-            .collect();
-        let own = names.len() == item.meanings.len();
+        let names: BTreeSet<_> = item.meanings.iter().filter_map(PackMeaning::name).collect();
+        let anchored = item.meanings.iter().filter_map(|one| one.anchor.as_ref());
+        let places: BTreeSet<_> = anchored.clone().collect();
+        let own = names.len() == item.meanings.len() && places.len() == anchored.count();
         let older = item.meanings.iter();
         let older: usize = older.map(|one| one.was.len() + one.split_from.len()).sum();
         let few = (1 + item.was.len()) * (item.meanings.len() + older) <= MAX_NAMES;
@@ -451,4 +483,73 @@ impl PackItem {
         }
         all
     }
+}
+
+/// The last part of the name of a link about a meaning, `org.example.de-fr~serrure`, or of the place
+/// that an anchor names, `~k7q2mx`. None has a sign that must be escaped.
+pub type Key = String;
+
+/// The name a meaning has in its pack, what it is the same as, and the names it had.
+pub struct MeaningName {
+    pub now: Key,
+    /// The place in the language package that means the same.
+    pub anchor: Option<Key>,
+    /// The word itself says that the anchor is its own, so it stays the same when the word is divided.
+    pub is_sure: bool,
+    pub same: Vec<Key>,
+    pub split: Vec<Key>,
+}
+
+impl MeaningName {
+    fn of(pack: &Pack, meaning: &PackMeaning, anchors: &[String]) -> Option<Self> {
+        let key = |name: &str| [&pack.id, "~", name].concat();
+        let keys = |names: &[String]| {
+            let keys: BTreeSet<Key> = names.iter().map(|name| key(name)).collect();
+            keys.into_iter().collect()
+        };
+        let anchor = meaning.anchor.as_ref();
+        Some(Self {
+            now: key(meaning.name()?),
+            anchor: anchor.map(|anchor| ["~", anchor].concat()),
+            is_sure: anchor.is_some_and(|anchor| anchors.contains(anchor)),
+            same: keys(&meaning.was),
+            split: keys(&meaning.split_from),
+        })
+    }
+
+    #[must_use]
+    pub fn is_only_now(&self) -> bool {
+        self.anchor.is_none() && self.same.is_empty() && self.split.is_empty()
+    }
+}
+
+/// The names of all meanings of an item. A name that one of them has now is no older name of another, and
+/// one that two claim belongs to neither. This is settled here, on the short keys, because comparing whole
+/// names costs a lot of fuel.
+pub fn of_meanings<'a>(
+    meanings: impl Iterator<Item = (&'a Pack, &'a PackMeaning)>,
+    anchors: &[String],
+) -> Vec<Option<MeaningName>> {
+    let mut names: Vec<Option<MeaningName>> = meanings
+        .map(|(pack, meaning)| MeaningName::of(pack, meaning, anchors))
+        .collect();
+    let every = || names.iter().flatten();
+    if every().all(|name| name.same.is_empty() && name.split.is_empty()) {
+        return names;
+    }
+    let now: BTreeSet<Key> = every().map(|name| name.now.clone()).collect();
+    let mut claims: BTreeMap<Key, usize> = BTreeMap::new();
+    for key in every().flat_map(|name| &name.same) {
+        *claims.entry(key.clone()).or_default() += 1;
+    }
+    for name in names.iter_mut().flatten() {
+        let same = std::mem::take(&mut name.same);
+        let (sure, shared): (Vec<Key>, Vec<Key>) =
+            same.into_iter().partition(|key| claims[key] == 1);
+        name.same = sure;
+        name.split.extend(shared);
+        name.same.retain(|key| !now.contains(key));
+        name.split.retain(|key| !now.contains(key));
+    }
+    names
 }

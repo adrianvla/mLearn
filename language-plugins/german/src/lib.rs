@@ -16,7 +16,6 @@ mod links;
 mod memory;
 mod names;
 mod notes;
-mod packs;
 mod proper;
 mod read;
 mod texts;
@@ -32,7 +31,7 @@ use mlearn_language_sdk::{
     CallError, Output, output,
     serde_json::{self, Value},
 };
-pub use packs::{File, Packs};
+pub use texts::Packs;
 
 fn input<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
@@ -65,8 +64,11 @@ pub fn answer(
 
 #[cfg(target_arch = "wasm32")]
 mod host {
-    use super::{File, Packs, Source, answer, lexicon};
-    use mlearn_language_sdk::{Call, CallError, Output, ResourceKeyPage};
+    use super::{Packs, Source, answer, lexicon};
+    use mlearn_language_sdk::{
+        Call, CallError, Output, ResourceKeyPage,
+        packs::{PackFiles, Slot},
+    };
     use std::sync::OnceLock;
 
     struct Host;
@@ -74,9 +76,17 @@ mod host {
     /// What the guest found when it started. It lives as long as its files do.
     static PACKS: OnceLock<Packs> = OnceLock::new();
 
+    const WORDS: &str = "lexicon.sqlite";
+
+    impl PackFiles for Host {
+        fn pack_value(&self, slot: Slot, key: &str) -> Result<Option<Vec<u8>>, String> {
+            mlearn_language_sdk::resource_get(slot.name(), key)
+        }
+    }
+
     impl Source for Host {
-        fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String> {
-            mlearn_language_sdk::resource_get(file.name(), key)
+        fn word_value(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+            mlearn_language_sdk::resource_get(WORDS, key)
         }
         fn keys(
             &self,
@@ -84,7 +94,7 @@ mod host {
             after: Option<&str>,
             limit: usize,
         ) -> Result<ResourceKeyPage, String> {
-            mlearn_language_sdk::resource_keys(File::Words.name(), prefix, after, limit)
+            mlearn_language_sdk::resource_keys(WORDS, prefix, after, limit)
         }
     }
 

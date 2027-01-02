@@ -772,7 +772,7 @@
   "failure.chooseLess": "It was too much at once. Choose less, then try again.",
   "failure.details": "Details",
   "failure.noClips": "Pictures and clips from a film need the program ffmpeg. Install it on this computer, then try again.",
-  "failure.noEntry": "The dictionary you use doesn’t have this word. Look up another one.",
+  "failure.noEntry": "The dictionary you use doesn’t have this word.",
   "failure.noLanguage": "The package for this language isn’t installed. Install it in Settings under Languages, then try again.",
   "failure.noPermission": "The system doesn’t let mLearn do this. Allow it in the system settings, then try again.",
   "failure.noSpace": "This device has no free space left. Make some, then try again.",

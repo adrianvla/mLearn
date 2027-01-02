@@ -3510,6 +3510,7 @@ dependencies = [
 name = "mlearn-language-sdk"
 version = "3.0.0-dev.0"
 dependencies = [
+ "miniz_oxide 0.8.9",
  "mlearn-core",
  "serde",
  "serde_json",

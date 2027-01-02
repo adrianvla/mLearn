@@ -4,6 +4,11 @@
 to keep, so they are read as a stream and only their German lines are written, and with `translatedFrom`
 also the lines of that language with a German translation. A source that is not the pinned one is
 refused, also when it is already there. `acquire --pin` records the identity of a source that has none yet.
+
+The publisher of the Wiktionary extracts replaces them, so a pin holds only for a while. `acquire --newest` takes the extracts that are there
+now, without the sources that only measure or compare, and writes what they were into `state.json` beside them. `build` and `pack` take that
+file as MLEARN_GERMAN_PIN. `counts` then compares what came out with language-plugins/german/counts.json, which says more than a hash could;
+`counts --pin` writes that file. A release is never built like this: its names have to be in language-plugins/german/names.
 MLEARN_GERMAN_PIN and MLEARN_GERMAN_SOURCES name another pin file and folder, for a second version.
 
 `build` turns the pinned sources into lexicon.sqlite and its report, offline. `pack [fr en ru]` then makes the dictionary
@@ -11,6 +16,8 @@ packs. `release` keeps the names that both gave in language-plugins/german/names
 Their parts are the modules in language-plugins/german/prepare.
 """
 from pathlib import Path
+import datetime
+import email.utils
 import gzip
 import hashlib
 import io
@@ -31,6 +38,8 @@ MAX_UNPACKED = 64 * 1024 * 1024 * 1024
 # A connection may drop during a long download. This many drops in a row without a new byte end it.
 MAX_DROPS = 5
 GERMAN = b'"lang_code": "de"'
+# An extract may have so much less or more German than the pinned one.
+LEAST, MOST = 0.95, 1.25
 
 
 class Download(io.RawIOBase):
@@ -172,16 +181,62 @@ def acquire(source: dict, may_pin: bool) -> None:
     print(f"{source['file']} is complete", flush=True)
 
 
+def published(url: str) -> dict:
+    """Which state of a file the publisher has now, without fetching it."""
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "mlearn-prepare-german"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        changed = email.utils.parsedate_to_datetime(response.headers["Last-Modified"])
+        return {"etag": response.headers["ETag"], "modified": changed.date().isoformat()}
+
+
+def check_lines(name: str, found: int, pinned: int) -> None:
+    if not LEAST * pinned <= found <= MOST * pinned:
+        raise SystemExit(f"{name} has {found} German lines now, and the pinned state has {pinned}. Look at it before you build from it.")
+
+
+def newest(pin: dict, today: str) -> None:
+    """What is there already is fetched again only if the publisher has another state."""
+    state_path = CACHE / "state.json"
+    last = json.loads(state_path.read_text())["sources"] if state_path.exists() else []
+    had = {source["file"]: source for source in [*pin["sources"], *last]}
+    sources = []
+    for source in pin["sources"]:
+        if source["use"].endswith(" only"):
+            continue
+        if source["keep"] == "german-lines":
+            pinned = source["kept"]["lines"]
+            now = published(source["url"])
+            known = had[source["file"]]
+            if known.get("etag") == now["etag"]:
+                source = known
+            else:
+                (CACHE / source["file"]).unlink(missing_ok=True)
+                source = {**{k: v for k, v in source.items() if k not in ("kept", "byteLength", "sha256")}, **now, "retrieved": today}
+            acquire(source, True)
+            check_lines(source["file"], source["kept"]["lines"], pinned)
+        else:
+            acquire(source, False)
+        sources.append(source)
+        state_path.write_text(json.dumps({**pin, "sources": sources}, ensure_ascii=False, indent=2) + "\n")
+    print(f"the newest state is in {state_path}")
+
+
 def main(arguments: list[str]) -> None:
-    if arguments[:1] in (["build"], ["pack"], ["release"]):
+    if arguments[:1] in (["build"], ["pack"], ["release"], ["counts"]):
         sys.path.insert(0, str(ROOT / "language-plugins/german/prepare"))
+        import counts
         import lexicon
         import pack
 
-        {"build": lexicon.main, "pack": pack.main, "release": pack.release}[arguments[0]](arguments[1:])
+        {"build": lexicon.main, "pack": pack.main, "release": pack.release, "counts": counts.main}[arguments[0]](arguments[1:])
         return
     if not arguments or arguments[0] != "acquire":
-        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...] | build | pack [fr en ru] | release")
+        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...] | acquire --newest | build | pack [fr en ru] | counts [--pin] | release")
+    if "--newest" in arguments:
+        if arguments != ["acquire", "--newest"]:
+            raise SystemExit("--newest stands alone: it knows which sources are needed")
+        newest(json.loads(PIN_PATH.read_text()), datetime.date.today().isoformat())
+        return
     may_pin = "--pin" in arguments
     wanted = {name for name in arguments[1:] if name != "--pin"}
     pin = json.loads(PIN_PATH.read_text())

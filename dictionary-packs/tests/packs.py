@@ -7,7 +7,7 @@ from pathlib import Path
 TABLE = "CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID"
 TISCH, SCHLOSS, OWN = "de:word/Tisch/noun/der", "de:word/Schloss/noun/das", "pack:org.example.de-fr/Znüni"
 METADATA = {
-    "schema": "org.mlearn.dictionary-pack", "schemaVersion": 1, "id": "org.example.de-fr", "version": "1.0",
+    "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": "org.example.de-fr", "version": "1.0",
     "name": "Allemand – français", "language": "de", "meaningLanguage": "fr", "meaningLanguageName": "français",
     "words": {"package": "org.mlearn.german", "release": "1"}, "license": "CC0-1.0", "attribution": "Example",
     "sources": [{"id": "me", "name": "Example", "license": "CC0-1.0", "attribution": "Example"}], "items": 3}
@@ -18,7 +18,8 @@ VALID = {
     "item/" + SCHLOSS: {
         "meanings": [
             {"name": "chateau", "texts": [{"text": "château", "article": "le"}], "source": "me", "was": ["palais"]},
-            {"name": "serrure", "texts": [{"text": "serrure", "article": "la"}], "source": "me", "labels": ["rare"]}],
+            {"name": "serrure", "texts": [{"text": "serrure", "article": "la"}], "source": "me", "labels": ["rare"],
+             "examples": [{"text": "Das Schloß klemmt.", "word": [[4, 11]], "means": "La serrure est bloquée."}]}],
         "falseFriends": [{"word": "chose", "means": "Sache"}]},
     "item/" + OWN: {
         "meanings": [{"name": "pause", "texts": [{"text": "dix-heures"}], "source": "me", "regions": ["CH"]}],

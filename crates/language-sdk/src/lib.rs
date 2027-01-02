@@ -7,6 +7,8 @@ pub const ABI_VERSION: u32 = 8;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
 pub mod links;
 pub mod notes;
+#[cfg(feature = "packs")]
+pub mod packs;
 pub mod slips;
 
 #[derive(Serialize, Deserialize)]

@@ -73,7 +73,9 @@
         "sha256": "0616f489a22ad529375119c3253787c92ee56b2bb09676e8afefd0916b75b3c9"
       },
       "byteLength": 313595390,
-      "sha256": "509e57bd4a92ae2ff7723634bb38d988d3ca86f7d490495b9ffe241aed27a474"
+      "sha256": "509e57bd4a92ae2ff7723634bb38d988d3ca86f7d490495b9ffe241aed27a474",
+      "modified": "2026-12-18",
+      "retrieved": "2026-12-25"
     },
     {
       "file": "enwiktionary-german.jsonl.gz",
@@ -88,7 +90,9 @@
         "sha256": "308124579326ba058aa93406ede36162e422e2985710d00def89eb10b517eca6"
       },
       "byteLength": 3082476978,
-      "sha256": "5ff2c072f8099f2d2ce484bd6957bf179f046d2ad37bc36555edf8bb84cb5291"
+      "sha256": "5ff2c072f8099f2d2ce484bd6957bf179f046d2ad37bc36555edf8bb84cb5291",
+      "modified": "2026-10-30",
+      "retrieved": "2026-12-25"
     },
     {
       "file": "frwiktionary-german.jsonl.gz",
@@ -104,7 +108,9 @@
         "sha256": "0e9a0cdd724df94cc4bfcab2d5ef9e8060fc6858af76dd4e12dedd8ebd33e020"
       },
       "byteLength": 755477046,
-      "sha256": "ae220d95994abb63b7d74746af3cf17533c1286ddb8e51dc743b699b3bc66951"
+      "sha256": "ae220d95994abb63b7d74746af3cf17533c1286ddb8e51dc743b699b3bc66951",
+      "modified": "2026-12-18",
+      "retrieved": "2026-12-27"
     },
     {
       "file": "ruwiktionary-german.jsonl.gz",
@@ -120,7 +126,9 @@
         "sha256": "0c8f4751efdcd5e201108b2dd0574fd6041b6a36cdd1c105a5f71d784c478f09"
       },
       "byteLength": 314088078,
-      "sha256": "27f3424d94d37a7103b7704e265b3e6bc1f39909cfe5903b855886ad5c2226e9"
+      "sha256": "27f3424d94d37a7103b7704e265b3e6bc1f39909cfe5903b855886ad5c2226e9",
+      "modified": "2026-12-18",
+      "retrieved": "2026-12-27"
     },
     {
       "file": "freedict-deu-fra.tar.xz",

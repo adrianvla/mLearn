@@ -1,0 +1,27 @@
+{
+  "words": {
+    "entries": 202420,
+    "anchors": 216788
+  },
+  "de-en": {
+    "items": 125450,
+    "meanings": 172838,
+    "anchored": 75641,
+    "texts": 217158,
+    "frequent": 2973
+  },
+  "de-fr": {
+    "items": 87012,
+    "meanings": 109113,
+    "anchored": 64841,
+    "texts": 147016,
+    "frequent": 2931
+  },
+  "de-ru": {
+    "items": 76431,
+    "meanings": 102865,
+    "anchored": 28323,
+    "texts": 154469,
+    "frequent": 2860
+  }
+}

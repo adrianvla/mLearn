@@ -4,12 +4,12 @@ use crate::{
     choose::holds_article,
     expressions::open_case,
     links,
-    packs::{self, File, PackItem, Packs},
+    texts::Packs,
 };
-use miniz_oxide::inflate::decompress_slice_iter_to_slice;
 use mlearn_core::history::Dot;
 use mlearn_language_sdk::{
     RESOURCE_KEYS_MAX_PAGE_SIZE, ResourceKeyPage,
+    packs::{self, PackFiles, PackItem, Slot, unpack},
     serde_json::{self, Map, Value},
 };
 use serde::Deserialize;
@@ -79,8 +79,8 @@ const MAX_UNPACKED: usize = 64 * 1024;
 const SCHEMA: &str = "org.mlearn.german.lexicon";
 
 /// Where the files come from: the host, or a fixture in tests. Only the words are ever listed.
-pub trait Source {
-    fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String>;
+pub trait Source: PackFiles {
+    fn word_value(&self, key: &str) -> Result<Option<Vec<u8>>, String>;
     fn keys(
         &self,
         prefix: &str,
@@ -640,24 +640,6 @@ pub struct Metadata {
     pub entries: u32,
 }
 
-/// How many times longer nearly every value is once it is unpacked, at most.
-const UNPACKED: usize = 8;
-
-/// Unpacks a value in one go. With a vector that grows, every step costs as much as the first, and clearing
-/// the most room a value can need costs more than unpacking a short one.
-#[inline(never)]
-pub fn unpack(packed: &[u8], limit: usize) -> Vec<u8> {
-    for room in [limit.min(packed.len() * UNPACKED), limit] {
-        let mut out = vec![0; room];
-        let whole = std::iter::once(packed);
-        if let Ok(size) = decompress_slice_iter_to_slice(&mut out, whole, true, false) {
-            out.truncate(size);
-            return out;
-        }
-    }
-    Vec::new()
-}
-
 /// Every field of an entry that can be decoded by itself.
 fn readable_part(text: &str) -> Entry {
     let mut fields: Map<String, Value> = serde_json::from_str(text).unwrap_or_default();
@@ -773,7 +755,7 @@ impl<'a> Lexicon<'a> {
             return Ok(None);
         }
         self.spend()?;
-        self.source.get(File::Words, key)
+        self.source.word_value(key)
     }
 
     /// A value that several calls ask for, read once.
@@ -937,13 +919,13 @@ impl<'a> Lexicon<'a> {
     }
 
     /// What this pack says about an item. A value that cannot be read costs only itself.
-    pub fn meant(&self, file: File, item: &str) -> Result<Meant, String> {
+    pub fn meant(&self, slot: Slot, item: &str) -> Result<Meant, String> {
         let key = ["item/", item].concat();
-        let Some(pack) = self.packs.ready(file).filter(|_| key.len() <= 256) else {
+        let Some(pack) = self.packs.given.ready(slot).filter(|_| key.len() <= 256) else {
             return Ok(Meant::Nothing);
         };
         self.spend()?;
-        let Ok(value) = self.source.get(file, &key) else {
+        let Ok(value) = self.source.pack_value(slot, &key) else {
             return Ok(Meant::Damaged);
         };
         let Some(value) = value else {
@@ -957,7 +939,7 @@ impl<'a> Lexicon<'a> {
 
     /// Whether the pack says itself, under `older/`, that its own word `old` is only `now` today. A name that
     /// is still a word, or that a second word claims, is no older name.
-    pub fn was_renamed(&self, file: File, old: &str, now: &str) -> Result<bool, String> {
+    pub fn was_renamed(&self, slot: Slot, old: &str, now: &str) -> Result<bool, String> {
         self.work(work::OLDER)?;
         let [live, leads] = ["item/", OLDER].map(|kind| [kind, old].concat());
         if live.len().max(leads.len()) > 256 {
@@ -965,7 +947,7 @@ impl<'a> Lexicon<'a> {
         }
         self.spend()?;
         self.spend()?;
-        let found = |key: &str| self.source.get(file, key).ok().flatten();
+        let found = |key: &str| self.source.pack_value(slot, key).ok().flatten();
         let names = found(&leads).map(packs::plain);
         let names = names.and_then(|names| serde_json::from_slice::<Vec<String>>(&names).ok());
         Ok(names.is_some_and(|names| names == [now]) && found(&live).is_none())

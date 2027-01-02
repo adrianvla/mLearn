@@ -86,7 +86,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 test(`native OCR models install, cancel, test and remove through their genuine host owner on ${viewport.name} @ocr @settings`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
-  const install = page.getByRole('button', { name: 'Install Text recognition model', exact: true });
+  const install = page.getByRole('button', { name: 'Install model: Install Text recognition model', exact: true });
   await install.click();
   await expect(page.getByRole('progressbar', { name: 'Model installation', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel OCR model installation', exact: true }).click();
@@ -98,7 +98,7 @@ test(`native OCR models install, cancel, test and remove through their genuine h
     if (!window.__ocrModelNative.complete) throw new Error('Native installation was not admitted');
     window.__ocrModelNative.complete();
   });
-  await expect(page.getByRole('button', { name: 'Test Text recognition model', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Test model: Test Text recognition model', exact: true })).toBeVisible();
   // Engine diagnostics are a Developer-mode surface; the recognized text is not.
   // Narrow Settings switch sections with one selector beside the search field.
   const openSection = async (name: string) => {
@@ -109,17 +109,17 @@ test(`native OCR models install, cancel, test and remove through their genuine h
   await openSection('General');
   await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await openSection('Components');
-  await page.getByRole('button', { name: 'Test Native detector and recognizer', exact: true }).click();
+  await page.getByRole('button', { name: 'Test model: Test Native detector and recognizer', exact: true }).click();
   await expect(page.getByText('3 detected regions · 845.2719 ms engine work', { exact: true })).toBeVisible();
   await expect(page.getByText('日本語を読む', { exact: true })).toBeVisible();
-  const removal = await page.getByRole('button', { name: 'Remove Native detector and recognizer', exact: true }).boundingBox();
+  const removal = await page.getByRole('button', { name: 'Remove model: Remove Native detector and recognizer', exact: true }).boundingBox();
   expect(removal).not.toBeNull();
   expect(removal!.x + removal!.width).toBeLessThanOrEqual(viewport.width);
   await page.screenshot({ path: testInfo.outputPath('native-model-settings.png') });
-  await page.getByRole('button', { name: 'Remove Native detector and recognizer', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove model: Remove Native detector and recognizer', exact: true }).click();
   await page.getByRole('button', { name: 'Remove model resources', exact: true }).click();
   // Developer mode is on here, so the row names the engine again.
-  await expect(page.getByRole('button', { name: 'Install Native detector and recognizer', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Install model: Install Native detector and recognizer', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__ocrModelNative.installed)).toBe(false);
 });
 }
@@ -130,6 +130,6 @@ test('installed native OCR models stay usable when catalog discovery fails offli
   await expect(offline).toContainText('New models can’t be downloaded right now. Installed models still work.');
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByText('Failure 4. The log has more under this number.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Test Text recognition model', exact: true }).click();
+  await page.getByRole('button', { name: 'Test model: Test Text recognition model', exact: true }).click();
   await expect(page.getByText('日本語を読む', { exact: true })).toBeVisible();
 });

@@ -5,11 +5,26 @@ import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { appendFile, cp, readFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { EventEmitter, once } from 'node:events';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startCatalog } from './catalog-server.mjs';
+
+/** The entries of a dictionary as the file that a language package reads. */
+function keyValueFile(entries) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'mlearn-dictionary-')), file = path.join(folder, 'entries.sqlite');
+  try {
+    const db = new DatabaseSync(file);
+    db.exec('CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID');
+    const add = db.prepare('INSERT INTO resource_entries VALUES(?,?)');
+    for (const [key, value] of Object.entries(entries)) add.run(key, Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
+    db.close();
+    return readFileSync(file);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
 
 async function closeServer(server) {
   server.closeAllConnections();
@@ -147,7 +162,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       const envelope = JSON.parse(await readFile(path.resolve('target/plugin-cdn/catalog.json'), 'utf8'));
       const payload = JSON.parse(Buffer.from(envelope.payload, 'base64'));
       for (const manifest of payload.plugins) if (manifest.id === release?.packageId) manifest.version = release.version;
-      payload.plugins.push(...standIns);
+      // The small German of the tests takes the place of the whole one, if that has been built here.
+      payload.plugins = [...payload.plugins.filter(({ id }) => !standIns.some(offered => offered.id === id)), ...standIns];
       const bytes = Buffer.from(JSON.stringify(payload));
       const key = createPrivateKey(await readFile('.mlearn/dev-publisher.pem'));
       const body = JSON.stringify({ payload: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64') });
@@ -279,7 +295,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
   } catch (error) { await core.stop(); await closeServer(catalog); throw error; }
   const url = `http://127.0.0.1:${server.address().port}`;
   /** Puts a package that no catalog on disk names beside the real ones. */
-  const offer = async (manifest, module, assets) => {
+  const offer = async (manifest, module, assets, extension = 'json') => {
     const directory = path.resolve('target/plugin-cdn');
     const artifact = async (bytes, folder, extension) => {
       const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -287,7 +303,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       await writeFile(path.join(directory, relative), bytes);
       return { path: relative, sha256, byteLength: bytes.length };
     };
-    const files = await Promise.all(Object.entries(assets).map(async ([name, text]) => [name, await artifact(Buffer.from(text), 'data', 'json')]));
+    const files = await Promise.all(Object.entries(assets).map(async ([name, text]) => [name, await artifact(Buffer.from(text), 'data', extension)]));
     standIns.push({ ...manifest, code: await artifact(await readFile(`target/wasm32-unknown-unknown/release/${module}.wasm`), 'modules', 'wasm'),
       assets: Object.fromEntries(files) });
   };
@@ -312,6 +328,17 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     /** Offers language-plugins/tide, a sign language without a script, a sound or a word. */
     offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 8,
       capabilities: ['describe', 'links', 'read', 'ask', 'check'] }, 'mlearn_example_tide', {}),
+    /** Offers language-plugins/german itself with the small dictionary of its own tests. `packs`: which of its packs are chosen
+     * as the first, the second and a school's, by their names in tests/packs.json. */
+    offerGerman: async packs => {
+      const read = async file => JSON.parse(await readFile(path.join('language-plugins/german', file), 'utf8'));
+      const [identity, words, small] = await Promise.all(['plugin.json', 'tests/fixture.json', 'tests/packs.json'].map(read));
+      const chosen = ['meanings.sqlite', 'meanings-2.sqlite', 'school.sqlite'].flatMap((file, at) => packs[at] ? [[file, small[packs[at]]]] : []);
+      const assets = Object.fromEntries([['lexicon.sqlite', words], ...chosen].map(([file, entries]) => [file, keyValueFile(entries)]));
+      // A package names exactly the resources it brings.
+      const resources = Object.fromEntries(Object.keys(assets).map(file => [file, identity.resources[file]]));
+      await offer({ ...identity, resources }, 'mlearn_german', assets, 'sqlite');
+    },
     pickNext(file) { nextPick = path.resolve(file); },
     releasedPicks,
     pluginCalls: () => core.calls,

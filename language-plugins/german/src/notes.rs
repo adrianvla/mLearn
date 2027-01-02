@@ -166,7 +166,7 @@ pub fn sample(request: &SampleRequest, lexicon: &Lexicon<'_>) -> Result<SamplePa
 
 /// The words that lead a meaning and say nothing, in the languages of the dictionaries.
 fn idle(lexicon: &Lexicon<'_>) -> Vec<&'static str> {
-    let packs = lexicon.packs.all_ready();
+    let packs = lexicon.packs.given.all_ready();
     let each = packs.flat_map(|pack| match pack.meaning_language.as_str() {
         "en" => &["to", "a", "an", "the", "be"][..],
         "fr" => &["l'", "le", "la", "les", "un", "une", "des", "se"][..],
