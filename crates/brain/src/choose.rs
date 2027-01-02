@@ -7,6 +7,7 @@ use crate::brain::Brain;
 use crate::given::{Counts, Goal, Moment, Probe};
 use crate::index::{LinkId, Tree, UNHEARD, usual};
 use crate::math::{DAY, days};
+use crate::state::Given;
 use crate::worth::{Needed, Span, Want, Worth};
 use mlearn_core::history::{Dot, LinkEnd, Need, PickOption, ScaffoldKind};
 use std::collections::{BTreeMap, HashMap};
@@ -133,16 +134,18 @@ impl Brain {
     /// Another question does, however quickly it was answered, and so does the time that one takes.
     fn is_echo(&self, probes: &[Probe], encounter: &Encounter, now: i64) -> bool {
         let minutes = |from: i64, to: i64| days(from, to) * 24.0 * 60.0;
-        let between = |mine: i64| {
+        let between = |mine: Given| {
             let mut given = self.state.given.iter().flatten();
-            given.any(|other| mine < other.until && other.until <= now)
+            given.any(|other| {
+                (mine.until, mine.turn) < (other.until, other.turn) && other.until <= now
+            })
         };
         encounter.ask.iter().map(|&at| &probes[at]).any(|probe| {
             let links = uses(&probe.ask.need).into_iter();
             let mut given = links.filter_map(|link| self.state.given(self.index.find(link)?));
             given.any(|given| {
                 let is_recent = minutes(given.until, now) < probe.minutes.max(BREATH);
-                is_recent && !between(given.until)
+                is_recent && !between(given)
             })
         })
     }

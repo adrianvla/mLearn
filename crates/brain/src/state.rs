@@ -185,12 +185,15 @@ pub(crate) struct State {
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
     /// How each link that was asked was last left.
     pub given: Vec<Option<Given>>,
+    turns: usize,
 }
 
 /// How a question about a link was last left.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Given {
     pub until: i64,
+    /// Its place among all answers. Two of them can end in the same second.
+    pub turn: usize,
     pub is_passed: bool,
 }
 
@@ -207,6 +210,7 @@ impl State {
             swaps: BTreeMap::new(),
             told_mixed: BTreeSet::new(),
             given: Vec::new(),
+            turns: 0,
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -255,11 +259,17 @@ impl State {
             self.try_again(link, evidence.at);
         }
         let until = evidence.until;
+        self.turns += 1;
+        let turn = self.turns;
         for &(link, is_passed) in &evidence.asked {
             if self.given.len() <= link {
                 self.given.resize(link + 1, None);
             }
-            self.given[link] = Some(Given { until, is_passed });
+            self.given[link] = Some(Given {
+                until,
+                turn,
+                is_passed,
+            });
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {

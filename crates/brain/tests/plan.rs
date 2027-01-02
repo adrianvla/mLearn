@@ -455,6 +455,28 @@ fn nothing_is_asked_twice_in_a_row_whatever_another_device_did() {
     }
 }
 
+/// The clock of Review only knows whole seconds, so quick answers can end at the same moment.
+#[test]
+fn a_missed_word_comes_back_where_another_was_answered_within_the_same_second() {
+    let mut device = Device::default();
+    for (word, took) in [("w1", 900), ("w2", 600), ("w3", 300)] {
+        device.save(
+            START + 1_000 - took,
+            json!({"k": "answer/1", "environment": "review", "rel": {"p": "1"}, "task": "q", "cue": [{"ch": "t", "v": "cue"}],
+                "scaffolds": [], "ms": {"answered": took, "submitted": took},
+                "parts": [{"need": format!("{word}/read>m"), "got": "wrong", "judge": "self"}]}),
+        );
+    }
+    let asks = |word: &str| {
+        let probes = [just_shown(&format!("{word}/read>m"), word)];
+        let choice = device
+            .brain()
+            .next(&probes, &[], &review(), START + 1_200, 0);
+        choice.ask.len()
+    };
+    assert_eq!(["w1", "w2", "w3"].map(asks), [1, 1, 0]);
+}
+
 #[test]
 fn a_word_that_was_passed_over_is_left_alone() {
     let mut device = Device::default();
