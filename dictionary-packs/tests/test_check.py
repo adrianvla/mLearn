@@ -1,5 +1,4 @@
 import json
-import lzma
 import re
 import sqlite3
 import subprocess
@@ -71,8 +70,8 @@ class Check(unittest.TestCase):
         self.refused(change("metadata", lambda m: without(m, "license")), '"license"')
         self.refused(change("metadata", lambda m: without(m["sources"][0], "license")), "Source 1", '"license"')
         self.refused(change("metadata", lambda m: m.update(items=4)), "promises 4 items")
-        self.refused(change("metadata", lambda m: m.update(schemaVersion=2)), "version 2")
-        for wrong in (True, 1.0):
+        self.refused(change("metadata", lambda m: m.update(schemaVersion=3)), "version 3")
+        for wrong in (True, 2.0):
             self.refused(change("metadata", lambda m: m.update(schemaVersion=wrong)), '"schemaVersion"', "whole number")
 
     def test_limits_count_bytes(self):
@@ -100,13 +99,45 @@ class Check(unittest.TestCase):
                 self.refused(entries, "is not the name of an item")
 
     def test_a_name_belongs_to_one_meaning(self):
-        for field, name in (("name", "chateau"), ("anchor", "k7q2mx")):
-            with self.subTest(field):
+        for kind, names in (("name", ({"name": "chateau"}, {"name": "chateau"})), ("anchor", ({"name": "a", "anchor": "k7q2mx"}, {"name": "b", "anchor": "k7q2mx"})),
+                            # Without a name of its own, a meaning is called by its anchor.
+                            ("name", ({"name": "k7q2mx"}, {"anchor": "k7q2mx"}))):
+            with self.subTest(names):
                 entries = valid()
-                for meaning in meanings(entries, SCHLOSS):
+                for meaning, called in zip(meanings(entries, SCHLOSS), names):
                     meaning.pop("name")
-                    meaning[field] = name
-                self.refused(entries, SCHLOSS, "2 meanings", name)
+                    meaning.update(called)
+                self.refused(entries, SCHLOSS, "2 meanings", kind, *set(called.values()) & {"chateau", "k7q2mx"})
+
+    def test_an_anchored_meaning_can_have_a_name_of_its_own(self):
+        entries = valid()
+        meanings(entries, SCHLOSS)[0]["anchor"] = "p3ndw8"
+        code, out = self.run_check(write(self.folder / "pack.sqlite", entries))
+        self.assertEqual(code, 0, out)
+        del meanings(entries, SCHLOSS)[0]["anchor"], meanings(entries, SCHLOSS)[0]["name"]
+        self.refused(entries, SCHLOSS, "a name or an anchor")
+
+    def test_one_text_says_one_thing(self):
+        entries = valid()
+        meanings(entries, SCHLOSS)[0]["texts"][0]["text"] = "château ; palais"
+        self.refused(entries, SCHLOSS, "semicolon", "--reviewed")
+        for line, fits in ((f"{SCHLOSS}\tchâteau ; palais", True), (f"{TISCH}\tchâteau ; palais", False)):
+            listed = self.folder / "reviewed.tsv"
+            listed.write_text(line + "\n", encoding="utf-8")
+            code, out = self.run_check(self.folder / "pack.sqlite", "--reviewed", str(listed))
+            self.assertEqual(code, 0 if fits else 1, out)
+
+    def test_an_example_says_where_its_word_stands(self):
+        for word in ([[4, 99]], [[11, 4]], [[4, 9], [8, 11]], [[4, 10]], [[4]], [[True, 3]]):
+            with self.subTest(word):
+                entries = valid()
+                # The ß has two bytes, 9 and 10, and is never cut.
+                meanings(entries, SCHLOSS)[1]["examples"][0]["word"] = word
+                self.refused(entries, SCHLOSS, "An example of meaning 2", "bytes of UTF-8")
+        for field in ("text", "word"):
+            entries = valid()
+            del meanings(entries, SCHLOSS)[1]["examples"][0][field]
+            self.refused(entries, SCHLOSS, "An example of meaning 2", f'"{field}"')
 
     def test_an_older_name_leads_to_one_meaning(self):
         entries = valid()
@@ -125,7 +156,6 @@ class Check(unittest.TestCase):
             (lambda m: m.update(texts=[]), '"texts"'),
             (lambda m: m["texts"][0].update(text=""), '"text"'),
             (lambda m: m["texts"][0].update(text="cha\u0302teau"), "composed"),
-            (lambda m: m.update(anchor="k7q2mx"), "either an anchor or a name"),
             (lambda m: m.update(source="x"), 'the source "x"'),
             (lambda m: m.update(lables=["rare"]), 'unknown field "lables"'),
             (lambda m: m.update(was=5), '5 as "was"'),
@@ -211,21 +241,6 @@ class Check(unittest.TestCase):
             del meaning["was"]
         self.refused(entries, OWN, "136 names")
 
-    def test_a_name_from_before_the_packs_needs_the_list_of_the_language_package(self):
-        entries = change("item/" + SCHLOSS, lambda r: r["meanings"][1].update(was=["=9eb473b0b2d8"]))
-        self.refused(entries, SCHLOSS, "=9eb473b0b2d8", "no list")
-        entries["metadata"].update(id="org.mlearn.de-fr", items=2)
-        del entries["item/" + OWN], entries["form/znüni"]
-        pack = write(self.folder / "pack.sqlite", entries)
-        for line, fits in (("=9eb473b0b2d8\t>serrure\t", True), ("=9eb473b0b2d8\t>chateau\t", False),
-                           ("=9eb473b0b2d8\t<serrure\t", False), ("=000000000000\t>serrure\t", False)):
-            with self.subTest(line):
-                with lzma.open(self.folder / "de-fr.tsv.xz", "wt", encoding="utf-8") as out:
-                    out.write(f"{SCHLOSS}\t{line}\n")
-                code, said = self.run_check(pack, "--names", str(self.folder))
-                self.assertEqual(code, 0 if fits else 1, said)
-                self.assertEqual("did not record" in said, not fits)
-
     def test_a_pack_cannot_rename_a_word_of_the_language_package(self):
         self.refused(change("item/" + TISCH, lambda r: r.update(was=["de:word/Bank/noun/die"])), TISCH, "only that package")
 
@@ -291,6 +306,36 @@ class Check(unittest.TestCase):
                 code, out = self.since(how)
                 self.assertEqual(code, 1, out)
                 self.assertIn(said, out)
+
+    def test_every_anchor_that_moved_is_told_to_a_person(self):
+        def match(found):
+            found[0]["anchor"], found[1]["anchor"] = "p3ndw8", "a2b3c4"
+
+        def take_back(found):
+            match(found)
+            del found[1]["anchor"]
+
+        def exchange(found):
+            match(found)
+            found[0]["anchor"], found[1]["anchor"] = found[1]["anchor"], found[0]["anchor"]
+
+        def give_to_another(found):
+            match(found)
+            found[1].update(name="verrou", splitFrom=["serrure"])
+        before = valid()
+        match(meanings(before, SCHLOSS))
+        old = str(write(self.folder / "old.sqlite", before))
+        for how, moved in ((match, []), (take_back, ['"serrure": a2b3c4 -> none']), (give_to_another, ['a2b3c4: "serrure" -> "verrou"']),
+                           (exchange, ['"chateau": p3ndw8 -> a2b3c4', '"serrure": a2b3c4 -> p3ndw8'])):
+            with self.subTest(how.__name__):
+                entries = valid()
+                entries["metadata"]["version"] = "1.1"
+                how(meanings(entries, SCHLOSS))
+                code, out = self.run_check(write(self.folder / "new.sqlite", entries), "--before", old)
+                self.assertEqual(code, 0, out)
+                self.assertEqual("Anchors that moved" in out, bool(moved))
+                for line in moved:
+                    self.assertIn(line, out)
 
     def test_other_content_needs_another_version(self):
         old = str(write(self.folder / "old.sqlite", valid()))

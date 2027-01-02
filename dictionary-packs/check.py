@@ -1,6 +1,6 @@
 """Checks a dictionary pack against FORMAT.md.
 
-python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version>] [--names <folder>]
+python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version>] [--reviewed <list>]
 
 Exit 0 and a summary for a valid pack; exit 1 and one sentence for each fault. The file is never trusted.
 """
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import lzma
 import re
 import sqlite3
 import sys
@@ -19,7 +18,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 SCHEMA = "org.mlearn.dictionary-pack"
-VERSION = 1
+VERSION = 2
 MAX_FILE = 64 * 1024 * 1024
 MAX_WORDS_FILE = 128 * 1024 * 1024
 MAX_ENTRIES = 1_000_000
@@ -30,8 +29,6 @@ MAX_WORDS_UNPACKED = 64 * 1024
 MAX_FAULTS = 50
 # Every meaning and each of its older names, times the word and each of its older names.
 MAX_NAMES = 128
-MAX_LIST_LINE = 4096
-PACKAGES = Path(__file__).resolve().parent.parent / "language-plugins"
 # Steps of the SQLite machine for the whole check. A pack of the largest size needs far fewer.
 MAX_STEPS = 2_000_000_000
 STEPS = 1_000_000
@@ -47,15 +44,12 @@ PACK_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 LANGUAGE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 SOURCE_ID = re.compile(r"[a-z0-9-]{1,16}")
 MEANING_NAME = re.compile(r"[a-z0-9-]{1,32}")
-OLD_NAME = re.compile(r"[a-z0-9-]{1,32}|=[0-9a-f]{12}")
 REGION = re.compile(r"[A-Z]{2}(?:-[A-Z0-9]{1,3})?")
 TEXT_ID = re.compile(r"[a-z][a-z0-9-]*(?:\.[A-Za-z0-9-]+)+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ITEM = re.compile(r"[a-z][a-z0-9-]*:[^\s/:](?:.*\S)?")
 ESCAPE = re.compile(r"%(?!25|2F|3E|23)")
-# How the first German dictionary, which does not say it itself, keeps its words.
-GERMAN_1 = {"de:word/": "entry/"}
 
 
 class Fault(Exception):
@@ -235,14 +229,21 @@ MEANING: Fields = {
     "labels": (listing(lambda v: isinstance(v, str) and v in LABELS, 8), "a list of different labels from FORMAT.md"),
     "regions": (listing(shape(REGION), 8), "a list of different regions such as CH"),
     "asks": (listing(text(400), 8), "a list of 1 to 8 different codes"),
+    "examples": (lambda v: isinstance(v, list) and 0 < len(v) <= 4 and all(map(is_object, v)), "a list of 1 to 4 objects"),
     "notes": (listing(text(1200), 4), "a list of 1 to 4 different texts of at most 1200 bytes"),
-    "was": (listing(shape(OLD_NAME), 16), "a list of 1 to 16 different older names of this pack"),
-    "splitFrom": (listing(shape(OLD_NAME), 16), "a list of 1 to 16 different older names of this pack"),
+    "was": (listing(shape(MEANING_NAME), 16), "a list of 1 to 16 different older names of this pack"),
+    "splitFrom": (listing(shape(MEANING_NAME), 16), "a list of 1 to 16 different older names of this pack"),
 }
 WRITTEN: Fields = {
     "text": (text(800), "a text of 1 to 800 bytes"),
     "article": (text(64), "a text of at most 64 bytes"),
     "gender": (text(64), "a text of at most 64 bytes"),
+}
+EXAMPLE: Fields = {
+    "text": (text(800), "a text of 1 to 800 bytes"),
+    "word": (lambda v: isinstance(v, list) and 0 < len(v) <= 8, "a list of 1 to 8 places"),
+    "means": (text(800), "a text of at most 800 bytes"),
+    "by": (text(240), "a text of at most 240 bytes"),
 }
 FALSE_FRIEND: Fields = {
     "word": (word(100), "a text of at most 100 bytes, where / % > # count as three"),
@@ -289,9 +290,29 @@ def strings(found: dict, name: str) -> list[str]:
     return of_kind(found, name, str)
 
 
+def name_of(meaning: dict) -> str | None:
+    """What the pack calls a meaning. Without a name of its own that is the text of its anchor."""
+    name = meaning.get("name", meaning.get("anchor"))
+    return name if isinstance(name, str) else None
+
+
+def are_places(places, sentence: str) -> bool:
+    """Whether each [from, to) is a stretch of the sentence in bytes of UTF-8, one after the other."""
+    plain, end = sentence.encode(), 0
+    for place in places if isinstance(places, list) else [None]:
+        if not (isinstance(place, list) and len(place) == 2 and all(map(is_count, place)) and end <= place[0] < place[1] <= len(plain)):
+            return False
+        end = place[1]
+        # A letter of more than one byte is never cut: its later bytes all begin with the bits 10.
+        if any(at < len(plain) and plain[at] & 0xC0 == 0x80 for at in place):
+            return False
+    return True
+
+
 class Pack:
-    def __init__(self, db: sqlite3.Connection):
+    def __init__(self, db: sqlite3.Connection, reviewed: frozenset[tuple[str, str]] = frozenset()):
         self.db = db
+        self.reviewed = reviewed
         self.faults: list[str] = []
         self.hidden = 0
         self.metadata: dict = {}
@@ -303,8 +324,6 @@ class Pack:
         # An older name of an own word, and the words that claim it; and what the keys older/ say.
         self.renamed: dict[str, list[str]] = {}
         self.leads: dict[str, list[str]] = {}
-        # Names from before there were packs: item, name, and where it leads as the list of the package writes it.
-        self.before_packs: list[tuple[str, str, str]] = []
 
     def fault(self, *sentences: str) -> None:
         for sentence in sentences:
@@ -481,22 +500,30 @@ class Pack:
                 self.renamed.setdefault(old, []).append(name)
 
     def meanings(self, item: str, meanings: list[dict], item_text: str) -> None:
-        names, older, split = Counter(), Counter(), set()
+        names, anchors, older, split = Counter(), Counter(), Counter(), set()
         for at, meaning in enumerate(meanings, 1):
             where = f"Meaning {at} of {item_text}"
             self.counts["meanings"] += 1
             self.fault(*fields(meaning, MEANING, ("texts", "source"), where))
-            if ("anchor" in meaning) == ("name" in meaning):
-                self.fault(f"{where} must have either an anchor or a name of its own.")
+            if "anchor" not in meaning and "name" not in meaning:
+                self.fault(f"{where} must have a name or an anchor.")
             if isinstance(anchor := meaning.get("anchor"), str):
-                names["~" + anchor] += 1
+                anchors[anchor] += 1
                 self.counts["anchored"] += 1
                 self.anchors.setdefault(item, []).append(anchor)
-            if isinstance(name := meaning.get("name"), str):
+            if name := name_of(meaning):
                 names[name] += 1
             written = objects(meaning, "texts")
             for one in written:
                 self.fault(*fields(one, WRITTEN, ("text",), f"A text of meaning {at} of {item_text}"))
+                if ";" in str(one.get("text")) and (item, one["text"]) not in self.reviewed:
+                    self.fault(f"{where} has the text {quote(one['text'])} with a semicolon. Write two texts, or an explanation as a note; "
+                               "if it is one text, put it on the list of --reviewed.")
+            for one in objects(meaning, "examples"):
+                example = f"An example of meaning {at} of {item_text}"
+                self.fault(*fields(one, EXAMPLE, ("text", "word"), example))
+                if isinstance(one.get("text"), str) and isinstance(one.get("word"), list) and not are_places(one["word"], one["text"]):
+                    self.fault(f"{example} must say where the word stands in it as [[from, to], ...], in bytes of UTF-8.")
             shown = [json.dumps(one, sort_keys=True) for one in written]
             if len(set(shown)) != len(shown):
                 self.fault(f"{where} has the same text twice.")
@@ -506,15 +533,14 @@ class Pack:
             was = strings(meaning, "was")
             if name in was:
                 self.fault(f"{where} gives its own name {quote(name)} as an older one.")
-            now = f"~{anchor}" if anchor else name
-            self.before_packs += [(item, one, sign + str(now)) for sign, field in ((">", "was"), ("<", "splitFrom"))
-                                  for one in strings(meaning, field) if one[:1] == "="]
             older.update(one for one in was if one != name)
             split.update(strings(meaning, "splitFrom"))
         for name, count in names.items():
             if count > 1:
-                kind = "anchor " + quote(name[1:]) if name[0] == "~" else "name " + quote(name)
-                self.fault(f"{item_text} has {count} meanings with the {kind}.")
+                self.fault(f"{item_text} has {count} meanings with the name {quote(name)}.")
+        for anchor, count in anchors.items():
+            if count > 1 and names[anchor] < 2:
+                self.fault(f"{item_text} has {count} meanings with the anchor {quote(anchor)}.")
         for name, count in older.items():
             if name in split:
                 self.fault(f"{item_text} has the older name {quote(name)} in \"was\" and in \"splitFrom\"; if a meaning was "
@@ -522,46 +548,6 @@ class Pack:
             elif count > 1 or name in names:
                 self.fault(f"{item_text} gives the older name {quote(name)} to more than one meaning; if a meaning was "
                            "divided, its parts name it in \"splitFrom\".")
-
-
-def list_of_names(pack: Pack, folder: Path | None) -> Path | None:
-    """The list in which the language package says what the meanings of this pack were called before there were packs:
-    names/de-en.tsv.xz of org.mlearn.german for the pack org.mlearn.de-en."""
-    package = pack.metadata["words"]["package"]
-    owner = package.rpartition(".")[0] + "."
-    if not pack.metadata["id"].startswith(owner):
-        return None
-    if folder is None:
-        plugins = (path for path in sorted(PACKAGES.glob("*/plugin.json")) if json.loads(path.read_bytes()).get("id") == package)
-        folder = next((path.parent / "names" for path in plugins), None)
-    path = folder / f"{pack.metadata['id'].removeprefix(owner)}.tsv.xz" if folder else None
-    return path if path and path.is_file() else None
-
-
-def check_before_packs(pack: Pack, folder: Path | None) -> None:
-    """A name such as =1f2e3d4c5b6a says nothing about the pack that gave it, so only the language package can vouch for it:
-    for this item, this name and the meaning it leads to."""
-    if not pack.before_packs:
-        return
-    path = list_of_names(pack, folder)
-    if path is None:
-        item, name, _ = pack.before_packs[0]
-        pack.fault(f"{quote(item)} has the older name {quote(name)} from before there were packs, and the language package has no "
-                   "list of such names for this pack.")
-        return
-    known = set()
-    try:
-        with lzma.open(path, "rt", encoding="utf-8") as lines:
-            while line := lines.readline(MAX_LIST_LINE):
-                item, name, state, *_ = [*line.rstrip("\n").split("\t"), "", ""]
-                if name[:1] == "=":
-                    known.add((item, name, state))
-    except (lzma.LZMAError, UnicodeDecodeError, EOFError):
-        raise Fault(f"The list of names {quote(path.name)} is damaged.") from None
-    for item, name, leads in pack.before_packs:
-        if (item, name, leads) not in known:
-            pack.fault(f"{quote(item)} gives the older name {quote(name)} to {quote(leads[1:])}, and the language package did not "
-                       "record that.")
 
 
 class Words:
@@ -574,8 +560,6 @@ class Words:
             raise Fault("The word list has no metadata.")
         said = found.get("itemKeys")
         self.has_anchors = is_object(said)
-        if not self.has_anchors and found.get("schema") == "org.mlearn.german.lexicon":
-            said = GERMAN_1
         if not is_object(said) or not all(isinstance(v, str) for v in said.values()):
             raise Fault("The word list does not say where its items are (field \"itemKeys\").")
         self.places: dict[str, str] = said
@@ -646,12 +630,11 @@ def compare(pack: Pack, words: Words) -> list[str]:
 
 
 def named(db: sqlite3.Connection) -> dict[str, dict[str, dict]]:
-    """The meanings of every item by their name; an anchor begins with ~."""
+    """The meanings of every item by their name."""
     items = {}
     for key, value in db.execute("SELECT key, value FROM resource_entries WHERE key >= 'item/' AND key < 'item0'"):
         meanings = objects(decode(value), "meanings")
-        items[key.decode("utf-8")[len("item/"):]] = {
-            "~" + one["anchor"] if "anchor" in one else one["name"]: one for one in meanings}
+        items[key.decode("utf-8")[len("item/"):]] = {name_of(one): one for one in meanings}
     return items
 
 
@@ -675,7 +658,7 @@ def compare_versions(pack: Pack, before: sqlite3.Connection) -> list[str]:
     if old.get("version") == pack.metadata["version"] and not same_content(pack.db, before):
         pack.fault(f"The version before is also {quote(old['version'])}, but has other content; every file that is passed on needs a "
                    "version of its own.")
-    counts, unlike = Counter(), []
+    counts, unlike, moved = Counter(), [], []
     now = named(pack.db)
     for item, olds in named(before).items():
         if item not in now:
@@ -683,9 +666,16 @@ def compare_versions(pack: Pack, before: sqlite3.Connection) -> list[str]:
             continue
         news, where = now[item], quote(item)
         said = {name: words_of(one) for name, one in olds.items()}
+        place = {one["anchor"]: name for name, one in olds.items() if "anchor" in one}
         claimed = {older for one in news.values() for older in [*strings(one, "was"), *strings(one, "splitFrom")]}
         for name, meaning in news.items():
             claims = [one for one in (name, *strings(meaning, "was")) if one in olds]
+            anchor = meaning.get("anchor")
+            for claim in claims:
+                if olds[claim].get("anchor") != anchor:
+                    moved.append(f"  {where} {quote(claim)}: {olds[claim].get('anchor', 'none')} -> {anchor or 'none'}")
+            if not claims and anchor in place:
+                moved.append(f"  {where} {anchor}: {quote(place[anchor])} -> {quote(name)}")
             words = words_of(meaning)
             others = [one for one in olds if one not in claims and words & said[one]]
             for claim in claims:
@@ -715,7 +705,7 @@ def compare_versions(pack: Pack, before: sqlite3.Connection) -> list[str]:
             if name in news or name in claimed:
                 continue
             heir = next((one for one, new in news.items() if one not in olds and words_of(new) & said[name]), None)
-            if heir and name[0] != "~":
+            if heir:
                 pack.fault(f"{where}: {quote(name)} is gone, and the new {quote(heir)} has its text; it needs "
                            f"{quote(name)} in \"was\" or \"splitFrom\".")
             else:
@@ -723,6 +713,8 @@ def compare_versions(pack: Pack, before: sqlite3.Connection) -> list[str]:
     lines = [f"Since the version before: {counts['items']} items and {counts['gone']} meanings are gone."]
     if counts["unlike"]:
         lines.append(f"Names whose texts are all new, to be read by a person: {counts['unlike']}, such as {', '.join(unlike)}.")
+    if moved:
+        lines += [f"Anchors that moved, each to be read by a person: {len(moved)}.", *moved]
     return lines
 
 
@@ -733,17 +725,21 @@ def summary(pack: Pack) -> list[str]:
             f"with an anchor: {counts['anchored']}. False friends: {counts['falseFriends']}. Texts: {counts['texts']}."]
 
 
-def run(path: Path, words: Path | None, before: Path | None = None, names: Path | None = None) -> tuple[list[str], bool]:
+def texts_of(reviewed: Path | None) -> frozenset[tuple[str, str]]:
+    """Texts that somebody has read and that are one text although they have a semicolon: an item, a tab and the text on each line."""
+    lines = reviewed.read_text(encoding="utf-8").splitlines() if reviewed else []
+    return frozenset((item, said) for item, tab, said in (line.partition("\t") for line in lines) if tab)
+
+
+def run(path: Path, words: Path | None, before: Path | None = None, reviewed: Path | None = None) -> tuple[list[str], bool]:
     """The lines to print, and whether the pack is valid."""
     pack = None
     try:
-        pack = Pack(open_table(path, MAX_FILE, "pack"))
+        pack = Pack(open_table(path, MAX_FILE, "pack"), texts_of(reviewed))
         broken = pack.db.execute("PRAGMA integrity_check(1)").fetchone()
         if broken != (b"ok",):
             raise Fault("The pack is damaged: SQLite cannot read all of it.")
         pack.check()
-        if not pack.faults:
-            check_before_packs(pack, names)
         lines = compare(pack, Words(words)) if words and not pack.faults else []
         if before and not pack.faults:
             lines += compare_versions(pack, open_table(before, MAX_FILE, "version before"))
@@ -764,9 +760,9 @@ def main() -> int:
     parser.add_argument("pack", type=Path)
     parser.add_argument("--words", type=Path, help="the lexicon.sqlite of the language package")
     parser.add_argument("--before", type=Path, help="the version of this pack that learners have now")
-    parser.add_argument("--names", type=Path, help="the folder names/ of the language package, if it is not the one beside this folder")
+    parser.add_argument("--reviewed", type=Path, help="texts with a semicolon that are one text all the same: an item, a tab and the text on each line")
     asked = parser.parse_args()
-    lines, valid = run(asked.pack, asked.words, asked.before, asked.names)
+    lines, valid = run(asked.pack, asked.words, asked.before, asked.reviewed)
     print("\n".join(lines))
     return 0 if valid else 1
 
