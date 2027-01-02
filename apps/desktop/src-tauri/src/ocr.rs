@@ -817,14 +817,14 @@ pub(crate) struct PickedImages {
     title: String,
 }
 #[tauri::command]
-pub(crate) async fn pick_images(folder: bool) -> Result<Option<PickedImages>, Told> {
+pub(crate) async fn pick_images(folder: bool, name: String) -> Result<Option<PickedImages>, Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = rfd::FileDialog::new();
         let paths = if folder {
             picker.pick_folder().map(|p| vec![p])
         } else {
             picker
-                .add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp"])
+                .add_filter(name, &["png", "jpg", "jpeg", "gif", "webp"])
                 .pick_files()
         };
         let Some(paths) = paths else {

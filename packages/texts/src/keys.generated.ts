@@ -655,11 +655,14 @@ export interface Texts {
   readonly 'failure.stillPreparing': Record<never, never>;
   readonly 'failure.withAdvice': { readonly tried: Values['text']; readonly next: Values['text'] };
   readonly 'file.choose': Record<never, never>;
+  readonly 'file.exports': Record<never, never>;
+  readonly 'file.images': Record<never, never>;
   readonly 'file.locked': Record<never, never>;
   readonly 'file.noLines': Record<never, never>;
   readonly 'file.noPlace': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;
   readonly 'file.notText': Record<never, never>;
+  readonly 'file.sounds': Record<never, never>;
   readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
   readonly 'file.tooLong': Record<never, never>;
   readonly 'file.tooMany': { readonly most: Values['number'] };
