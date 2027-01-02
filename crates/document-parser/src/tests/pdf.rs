@@ -37,6 +37,15 @@ fn pdf_fixture_extracts_real_text_pages_without_claiming_glyph_rectangles() {
         .all(|block| block.original_container_bytes.is_none()));
 }
 
+/// Made with a password by an invented teacher; the pages stay closed without it.
+const LOCKED: &[u8] = include_bytes!("../../../../tests/fixtures/reader/locked.pdf");
+
+#[test]
+fn a_pdf_with_a_password_is_told_apart_from_a_damaged_one() {
+    let result = parse(LOCKED, Format::Pdf, Limits::default());
+    assert!(matches!(result, Err(Error::Locked)), "{result:?}");
+}
+
 /// A chapter of a school book: every page has forty lines of text in a font of its own.
 fn book(pages: usize) -> Vec<u8> {
     let mut pdf = Pdf::with_version("1.5");
