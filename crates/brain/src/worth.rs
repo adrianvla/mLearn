@@ -295,6 +295,13 @@ impl State {
         } else {
             helps
         };
+        // A chance moves by at most a quarter of what is added to its log-odds, here and with every answer of the
+        // plan. Most words were asked long ago, so this alone says that another try cannot be worth it.
+        #[expect(clippy::cast_precision_loss, reason = "a few steps")]
+        let most = (1 + PLAN.len()) as f64 / 4.0 * hoped * more;
+        if most <= want.least {
+            return 0.0;
+        }
         let gain = |helps: f64| {
             let steps = (0..=PLAN.len()).filter(|steps| span.has_room(*steps));
             let gains = steps.map(|steps| {

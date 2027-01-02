@@ -187,6 +187,9 @@ pub(crate) struct State {
     pub latest: (i64, BTreeSet<LinkId>),
     /// The same for everything that was asked lately.
     pub given: HashMap<LinkId, Given>,
+    /// When old ones were last left out of it. Once a day is enough, and doing it with every answer makes
+    /// a start with a long history noticeably slower.
+    swept: i64,
 }
 
 /// So long it is remembered how a question was left. It matters for minutes, and the clock of another device can
@@ -214,6 +217,7 @@ impl State {
             told_mixed: BTreeSet::new(),
             latest: (i64::MIN, BTreeSet::new()),
             given: HashMap::new(),
+            swept: 0,
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -261,8 +265,11 @@ impl State {
             let until = evidence.until;
             let asked = evidence.asked.iter().map(|(link, _)| *link);
             self.latest = (until, asked.collect());
-            self.given
-                .retain(|_, given| days(given.until, until) < KEPT_DAYS);
+            if days(self.swept, until) >= 1.0 {
+                let is_recent = |given: &Given| days(given.until, until) < KEPT_DAYS;
+                self.given.retain(|_, given| is_recent(given));
+                self.swept = until;
+            }
             let given = evidence.asked.iter();
             let given = given.map(|&(link, is_passed)| (link, Given { until, is_passed }));
             self.given.extend(given);
