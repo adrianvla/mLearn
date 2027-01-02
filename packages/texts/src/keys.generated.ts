@@ -91,9 +91,11 @@ export interface Texts {
   readonly 'assessment.late': Record<never, never>;
   readonly 'assessment.limits': Record<never, never>;
   readonly 'assessment.missed': Record<never, never>;
+  readonly 'assessment.noGroup': Record<never, never>;
   readonly 'assessment.noPassMark': Record<never, never>;
   readonly 'assessment.notStarted': Record<never, never>;
   readonly 'assessment.one': Record<never, never>;
+  readonly 'assessment.outsideGoal': Record<never, never>;
   readonly 'assessment.paused': { readonly summary: Values['text']; readonly paused: Values['text'] };
   readonly 'assessment.practiseMissed': { readonly count: Values['numeral'] };
   readonly 'assessment.result': Record<never, never>;
@@ -111,6 +113,7 @@ export interface Texts {
   readonly 'assessment.timeUp': Record<never, never>;
   readonly 'assessment.timed': { readonly count: Values['numeral']; readonly limit: Values['text'] };
   readonly 'assessment.title': Record<never, never>;
+  readonly 'assessment.tooFew': { readonly section: Values['text'] };
   readonly 'assessment.unanswered': Record<never, never>;
   readonly 'assessment.untimed': { readonly count: Values['numeral'] };
   readonly 'backup.answers': { readonly count: Values['number'] };

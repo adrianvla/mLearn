@@ -1057,6 +1057,8 @@ export type GroupAvailability = { "state": "available" } | { "state": "unavailab
 
 export type GroupUnavailable = { "kind": "unsupplied" } | { "kind": "not_in_catalog" };
 
+export type AssessmentGap = { "kind": "outside_goal" } | { "kind": "no_group" } | { "kind": "too_few", section: string, };
+
 export type GroupCoverage = { group: string, label: string, availability: GroupAvailability, items: number,
 /**
  * Members also in another selected group, counted once in the distinct total.
@@ -1071,7 +1073,7 @@ export type AssessmentAvailability = { assessment: string, label: string, timeLi
 /**
  * Options per item of the package's checked choice form, where it offers one.
  */
-checkedOptions: number | null, items: number, unavailable: string | null, };
+checkedOptions: number | null, items: number, unavailable: AssessmentGap | null, };
 
 export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "practice_only" };
 

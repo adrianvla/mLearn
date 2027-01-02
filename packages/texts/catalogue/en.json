@@ -97,9 +97,11 @@
   "assessment.late": "After time",
   "assessment.limits": "What this result can’t tell you",
   "assessment.missed": "Missed",
+  "assessment.noGroup": "This language package doesn’t have all the words that this asks about.",
   "assessment.noPassMark": "No pass mark, not a pass or a fail",
   "assessment.notStarted": "The assessment couldn’t be started.",
   "assessment.one": "Assessment",
+  "assessment.outsideGoal": "This also asks about words that aren’t part of your goal. Add them to your goal to take it.",
   "assessment.paused": "{summary:text} · {paused:text} paused",
   "assessment.practiseMissed": {
     "one": "Practise {count:numeral} missed item",
@@ -123,6 +125,7 @@
     "other": "{count:numeral} items · {limit:text} limit"
   },
   "assessment.title": "Assessments",
+  "assessment.tooFew": "{section:text} has too few words for this.",
   "assessment.unanswered": "Unanswered",
   "assessment.untimed": {
     "one": "{count:numeral} items · untimed",

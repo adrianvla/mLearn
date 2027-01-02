@@ -309,6 +309,7 @@ fn main() {
         PlanGoalSave::decl(),
         GroupAvailability::decl(),
         GroupUnavailable::decl(),
+        AssessmentGap::decl(),
         GroupCoverage::decl(),
         CoverageCounts::decl(),
         RequirementCoverage::decl(),
