@@ -136,11 +136,15 @@ impl Runtime {
             .collect();
         let states = self.store.link_states(&links).map_err(Failure::from)?;
         let states = links.into_iter().zip(states);
+        let language = package.items.described()?;
+        let meant = item.senses.iter();
+        let meant = meant.map(|sense| item.meant_by(&sense.dot, language));
         Ok(KnownItem {
+            meant: meant.collect(),
             package_id: package.manifest.id.clone(),
             package_version: package.manifest.version.clone(),
             package_revision: package.revision()?,
-            sounds: item.sounds(package.items.described()?),
+            sounds: item.sounds(language),
             item: item.clone(),
             states: states
                 .filter(|(_, state)| *state != KnowledgeState::Untracked)

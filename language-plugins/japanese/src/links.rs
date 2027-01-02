@@ -329,8 +329,8 @@ pub(super) fn senses_of<'a>(entry: &'a DictionaryEntry, form: &str) -> Vec<&'a D
         .collect()
 }
 
-pub(super) fn sense_dot(entry: &DictionaryEntry, sense: &DictionarySense) -> Result<Dot, String> {
-    let owner = entry.item_id.trim_start_matches("jmdict:");
+pub(super) fn sense_dot(item_id: &str, sense: &DictionarySense) -> Result<Dot, String> {
+    let owner = item_id.trim_start_matches("jmdict:");
     dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])
 }
 
@@ -631,16 +631,20 @@ fn build(
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
     if target.as_str().starts_with("kanjidic:") {
         let (character, facts) = characters::links(target.as_str(), &plain)?;
-        let senses = character.meanings.iter().map(|definitions| Meaning {
-            heading: String::new(),
-            labels: Vec::new(),
-            definitions: definitions.clone(),
-            notes: Vec::new(),
+        let owner = format!("character-{}", character.codepoint);
+        let senses = character.meanings.iter().map(|definitions| {
+            Ok::<_, String>(Meaning {
+                dot: dot(&["sense", &owner, &meaning_id(&[], definitions)])?,
+                heading: String::new(),
+                labels: Vec::new(),
+                definitions: definitions.clone(),
+                notes: Vec::new(),
+            })
         });
         let page = Page {
             headword: character.literal.clone(),
             label: String::new(),
-            senses: senses.collect(),
+            senses: senses.collect::<Result<_, _>>()?,
             presentation: None,
         };
         let character = item(

@@ -179,7 +179,7 @@ fn capture_of_an_item_rejects_fabricated_senses_and_replays_without_its_language
     let mut forged = command.clone();
     forged["commandId"] = json!("forged");
     forged["content"]["sense"] = json!({
-        "heading":"fabricated","labels":[],"definitions":["not a package-produced sense"],"notes":[]
+        "dot":"sense:fabricated","heading":"fabricated","labels":[],"definitions":["not a package-produced sense"],"notes":[]
     });
     assert_eq!(
         execute(

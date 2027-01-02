@@ -1135,7 +1135,7 @@ fn unknown_resource_compatibility_and_unbounded_manifest_are_rejected() {
     use mlearn_runtime::catalog::Manifest;
     let artifact =
         serde_json::json!({"path":"objects/data.bin","sha256":"a".repeat(64),"byteLength":32});
-    let mut value = serde_json::json!({"id":"test.package","version":"1","abiVersion":5,"capabilities":["test"],"code":artifact,"assets":{"dict":artifact},"resources":{"dict":"bytes-v1"},"execution":"persistent-v1"});
+    let mut value = serde_json::json!({"id":"test.package","version":"1","abiVersion":6,"capabilities":["test"],"code":artifact,"assets":{"dict":artifact},"resources":{"dict":"bytes-v1"},"execution":"persistent-v1"});
     assert!(
         serde_json::from_value::<Manifest>(value.clone())
             .unwrap()
@@ -1163,7 +1163,7 @@ fn a_plain_manifest_gets_a_fresh_host_and_small_budgets() {
     let assets = (0..32)
         .map(|i| (format!("asset-{i}.json"), artifact.clone()))
         .collect::<serde_json::Map<_, _>>();
-    let value = serde_json::json!({"id":"existing.package","version":"1","abiVersion":5,"capabilities":["existing"],"code":artifact,"assets":assets});
+    let value = serde_json::json!({"id":"existing.package","version":"1","abiVersion":6,"capabilities":["existing"],"code":artifact,"assets":assets});
     let manifest: Manifest = serde_json::from_value(value.clone()).unwrap();
     assert_eq!(manifest.execution, ExecutionPolicy::Fresh);
     assert!(manifest.resources.is_empty());

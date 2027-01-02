@@ -641,6 +641,7 @@ impl Meanings<'_> {
         let asks = meaning.asks.iter().map(|code| pattern_text(code, texts));
         let label = |label: &String| texts.say(&["label.", label].concat());
         out.senses.push(Meaning {
+            dot: sense,
             heading: group,
             labels: meaning.labels.iter().map(label).collect(),
             definitions,

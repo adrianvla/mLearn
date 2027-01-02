@@ -22,11 +22,15 @@ fn target() -> PathBuf {
 }
 
 fn japanese() -> BundledPackage {
+    packaged(JAPANESE)
+}
+
+fn packaged(id: &str) -> BundledPackage {
     let artifacts = target().join("plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&std::fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
     let mut manifests = manifests.into_iter();
-    let manifest = manifests.find(|item| item.id == JAPANESE).unwrap();
+    let manifest = manifests.find(|item| item.id == id).unwrap();
     let assets = manifest.assets.iter().map(|(key, artifact)| {
         let bytes = std::fs::read(artifacts.join(&artifact.path)).unwrap();
         (key.clone(), bytes.into())
@@ -42,7 +46,7 @@ fn tide() -> BundledPackage {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
-        "id": TIDE, "version": "1", "abiVersion": 5, "assets": {},
+        "id": TIDE, "version": "1", "abiVersion": 6, "assets": {},
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
@@ -273,4 +277,92 @@ fn review_passes_over_a_card_for_a_particle_and_practice_by_hand_does_not() {
     let items = json!([{"materialId": topic, "source": null}]);
     let practised = start("by hand", json!({"kind": "practice", "items": items}));
     assert_eq!(practised["encounter"]["materialId"], topic);
+}
+
+/// Whoever chooses the sports bat must not be told that they know the animal. And all meanings that
+/// the open entry shows have helped, not only the first one.
+#[test]
+fn a_chosen_meaning_is_the_known_one_and_every_meaning_that_was_shown_has_helped() {
+    for (package, text) in [("org.mlearn.english", "bat"), (JAPANESE, "甘い")] {
+        let app = App::new(package, packaged(package));
+        let file = app.folder.path().join("word.txt");
+        std::fs::write(&file, text).unwrap();
+        let opened =
+            app.call(&json!({"type": "open_document", "path": file, "packageId": package}));
+        let source = &opened["window"]["source"]["id"];
+        let read = json!({"type": "analyze_document", "sourceId": source, "position": null});
+        let word = app.call(&read)["batch"]["blocks"][0]["tokens"][0]["candidates"][0].clone();
+        let language = app.call(&json!({"type": "describe_language", "packageId": package}));
+        let ability = language["description"]["abilities"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let known = || app.call(&words::look_up(package, &word))["item"].clone();
+        let found = known();
+        let first = found["item"]["main"][&ability].clone();
+        let meant = found["meant"].as_array().unwrap();
+        let senses = found["item"]["senses"].as_array().unwrap();
+        assert_eq!(meant.len(), senses.len(), "{package}");
+        let mut others = meant.iter().zip(senses).skip(1);
+        let (chosen, sense) = others
+            .find_map(|(links, sense)| {
+                let link = links.get(&ability).filter(|link| **link != first)?;
+                Some((link.as_str().unwrap().to_owned(), sense))
+            })
+            .unwrap_or_else(|| panic!("{package}: {text} has one meaning only"));
+        let links = found["item"]["links"].as_array().unwrap();
+        let link = links.iter().find(|link| {
+            let name = link["link"].as_str().unwrap();
+            chosen
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('>'))
+        });
+        let ends = link.unwrap()["ends"].as_object().unwrap();
+        assert!(
+            ends.values().any(|end| end["dot"] == sense["dot"]),
+            "{chosen}: {sense}"
+        );
+
+        let mut met = meeting(package, &json!([0, text.len()]), &word);
+        met["meeting"]["environment"] = json!("reader");
+        met["meeting"]["played"] = json!(null);
+        app.call(&met);
+        let tap = json!({"type": "tap", "tap": {"commandId": "known", "link": chosen, "said": "known",
+            "met": {"packageId": package, "expectedRevision": null, "item": word["item"], "seen": []},
+            "environment": "reader", "cue": [], "minutesEast": 60,
+            "thing": {"place": [0, text.len()], "candidates": [word], "scaffolds": []}}});
+        app.call(&tap);
+        let states = known()["states"].clone();
+        let of = |link: &str| {
+            let mut all = states.as_array().unwrap().iter();
+            all.find(|state| state["link"] == link)
+                .map(|state| state["state"].clone())
+        };
+        assert_eq!(of(&chosen), Some(json!("known")), "{package}");
+        assert_eq!(
+            of(first.as_str().unwrap()),
+            None,
+            "{package}: the first meaning was not meant"
+        );
+
+        let profile = app.folder.path().join("profile/profile.sqlite3");
+        drop(app.runtime);
+        let db = rusqlite::Connection::open(profile).unwrap();
+        let body: String = db
+            .query_row(
+                "SELECT body FROM event WHERE body->>'$.k'='meeting/1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let body: Value = serde_json::from_str(&body).unwrap();
+        let helps = body["scaffolds"].as_array().unwrap();
+        let entry = helps
+            .iter()
+            .find(|help| help["scaffold"]["kind"] == "inspector")
+            .unwrap();
+        for link in [&chosen, first.as_str().unwrap()] {
+            assert_eq!(entry["scaffold"]["gives"][link], "all", "{package}: {link}");
+        }
+    }
 }

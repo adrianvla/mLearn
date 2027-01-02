@@ -10,12 +10,12 @@ import { expectFailure, failureNoticeStub } from './failure-notice-stub';
 const packageId = 'example.language';
 const revision = 'a'.repeat(64);
 const looked = (name: string, extra: Partial<Item> = {}, states: KnownItem['states'] = []): KnownItem => ({
-    packageId, packageVersion: '1', packageRevision: revision, states, sounds: { shown: null, reading: null, spoken: null },
+    packageId, packageVersion: '1', packageRevision: revision, states, meant: (extra.senses ?? []).map(() => ({})), sounds: { shown: null, reading: null, spoken: null },
     item: { item: `item:${name}`, label: 'Package kind', shown: [{ ch: 'text', v: name }], attribution: 'Item source',
         links: ['meaning', 'sound'].map(kind => ({ link: `${name}/${kind}`, kind, ends: {} })), main: {}, ...extra },
 });
 const root = looked('Root', { facts: [{ label: 'Strokes', values: ['16', '17'], attribution: 'Fact source' }] });
-const bound = looked('Bound', { senses: [{ heading: '', labels: [], definitions: ['Ordinary gloss'], notes: [] }] },
+const bound = looked('Bound', { senses: [{ dot: 'sense:one', heading: '', labels: [], definitions: ['Ordinary gloss'], notes: [] }] },
     [{ link: 'Bound/sound>sound', state: 'inferred_known' }]);
 const plain = looked('Plain');
 const first: RelatedPage = {

@@ -211,7 +211,7 @@ fn linked_item(
         "commandId": "capture", "distinct": true, "mediaImports": imports,
         "content": {
             "packageId": ENGLISH, "itemId": target, "packageRevision": "package-one",
-            "sense": {"heading": "noun", "labels": ["water"], "definitions": ["a large natural stream"], "notes": []},
+            "sense": {"dot": "sense:one", "heading": "noun", "labels": ["water"], "definitions": ["a large natural stream"], "notes": []},
             "phrase": "river", "sound": "riv-er", "meaning": "a stream",
             "context": "They crossed the river.", "notes": "written here", "examples": ["The river froze."],
             "source": {"sourceId": "video", "contentRevision": "one", "packageId": ENGLISH, "packageVersion": "1", "text": "They crossed the river.",

@@ -267,10 +267,12 @@ fn page(
         presentation::entry(&title, &entry, lookup)?
     };
     let label = parts::labels(entry.senses.iter().flat_map(|sense| &sense.pos)).join("; ");
+    let item_id = entry.item_id;
     let senses = entry
         .senses
         .into_iter()
         .map(|sense| {
+            let dot = links::sense_dot(&item_id, &sense)?;
             let mut labels = parts::labels(&sense.pos);
             let heading = labels.join(", ");
             if sense.kana {
@@ -287,14 +289,15 @@ fn page(
             notes.extend(sense.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
             notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
-            Meaning {
+            Ok(Meaning {
+                dot,
                 heading,
                 labels,
                 definitions: sense.glosses,
                 notes,
-            }
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, String>>()?;
     let presentation = presentation.map(serde_json::from_value).transpose();
     let page = Page {
         headword: title.form,

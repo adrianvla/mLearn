@@ -1195,7 +1195,7 @@ export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 
 export type AnalysisBatch = { sourceId: string, subtitleRevision: string, packageId: string, packageVersion: string, packageRevision: string, cues: Array<CueAnalysis>, annotations: Array<OccurrenceKnowledge>, };
 
-export type Meaning = { heading: string, labels: Array<string>, definitions: Array<string>, notes: Array<string>, };
+export type Meaning = { dot: Dot, heading: string, labels: Array<string>, definitions: Array<string>, notes: Array<string>, };
 
 export type Dot = string;
 
@@ -1346,7 +1346,11 @@ export type KnownItem = { packageId: string, packageVersion: string, packageRevi
 /**
  * Every end of every link that is not untracked.
  */
-states: Array<LinkState>, };
+states: Array<LinkState>,
+/**
+ * For each of its meanings, the link that stands for each ability if that one is meant.
+ */
+meant: Array<{ [key in string]?: LinkEnd }>, };
 
 export type RelatedQuery = { met: MetItem, after: string | null, };
 

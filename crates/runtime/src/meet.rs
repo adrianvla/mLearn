@@ -124,10 +124,9 @@ pub(super) fn written_around(
     Ok(all.into_iter().flatten().collect())
 }
 
-/// The open Inspector shows the whole item.
+/// The open Inspector shows the whole item, every meaning of it.
 pub(super) fn inspector(item: &Item, ms: i64) -> Option<ShownScaffold> {
-    let links = main_links(item);
-    let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
+    let gives = item.links.iter().flat_map(|link| ends(link, |_| true)).collect();
     shown(ScaffoldKind::Inspector, ms, gives)
 }
 
@@ -348,7 +347,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 5,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 6,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
