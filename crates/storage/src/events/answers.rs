@@ -18,7 +18,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
             environment TEXT NOT NULL, session TEXT, item TEXT, question TEXT, quality INTEGER,
             checked INTEGER NOT NULL) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS answered_card ON answered(item,question,at);
-         CREATE INDEX IF NOT EXISTS answered_t ON answered(t,id);
+         CREATE INDEX IF NOT EXISTS answered_at ON answered(at,id);
          CREATE TABLE IF NOT EXISTS result(
             id TEXT NOT NULL, link TEXT NOT NULL, got TEXT NOT NULL, right INTEGER,
             PRIMARY KEY(id,link)) WITHOUT ROWID;

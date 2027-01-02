@@ -95,7 +95,7 @@ for (const width of [390, 1280])
     if (written.status !== 'saved') throw new Error('Material was not saved');
     await miss((await client.review(client.prepareReviewStart({ kind: 'finite', limit: 1 }))).session);
     const { items } = await client.progress({ scope: null, ability: null, after: null });
-    // Both are given within one second, and answers are kept to the second.
+    // Two Reviews within one second have no order; answers of one Review do.
     expect(items.map(({ word }) => word?.kind).sort()).toEqual(['listed', 'saved']);
     await page.goto('/knowledge?view=progress');
     await page.getByRole('combobox', { name: /^Knowledge language: / }).click();

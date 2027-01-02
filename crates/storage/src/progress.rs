@@ -123,34 +123,36 @@ fn word(db: &Connection, entry: &HistoryEntry) -> Result<Option<AnsweredWord>, S
 fn items(
     db: &Connection,
     scope: &Scope,
-    (t, id): (i64, String),
-) -> Result<(Vec<HistoryEntry>, bool), StorageError> {
+    (until, id): (i64, String),
+) -> Result<(Vec<(HistoryEntry, i64)>, bool), StorageError> {
+    // By when they count, which is exact. What is shown is only the second.
     let filter = scope.filter.as_deref();
     let matching = filter.map_or_else(String::new, |filter| {
         format!(" AND EXISTS(SELECT 1 FROM result res WHERE res.id=ans.id AND {filter})")
     });
     let at = scope.values.len();
     let mut values = scope.values.clone();
-    values.extend([Value::Integer(t), Value::Text(id)]);
+    values.extend([Value::Integer(until), Value::Text(id)]);
     let mut entries = db
         .prepare(&format!(
-            "SELECT ans.id,ans.t,ans.environment,ans.item FROM answered ans
-             WHERE (ans.t,ans.id)<(?{},?{}){matching} ORDER BY ans.t DESC,ans.id DESC LIMIT {}",
+            "SELECT ans.id,ans.t,ans.environment,ans.item,ans.at FROM answered ans
+             WHERE (ans.at,ans.id)<(?{},?{}){matching} ORDER BY ans.at DESC,ans.id DESC LIMIT {}",
             at + 1,
             at + 2,
             PAGE + 1,
         ))?
         .query_map(params_from_iter(&values), |r| {
-            Ok(HistoryEntry {
+            let entry = HistoryEntry {
                 id: r.get(0)?,
                 at: r.get(1)?,
                 environment: environment(r, 2)?,
                 material_id: r.get::<_, Option<String>>(3)?.map(MaterialId),
                 word: None,
                 observations: Vec::new(),
-            })
+            };
+            Ok((entry, r.get(4)?))
         })?
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<(HistoryEntry, i64)>, _>>()?;
     let more = entries.len() > PAGE;
     entries.truncate(PAGE);
     let mut results = db.prepare(&format!(
@@ -161,7 +163,7 @@ fn items(
         at + 1,
         filter.unwrap_or("1"),
     ))?;
-    for entry in &mut entries {
+    for (entry, _) in &mut entries {
         entry.word = word(db, entry)?;
         values.truncate(at);
         values.push(Value::Text(entry.id.clone()));
@@ -204,14 +206,14 @@ impl ProfileStore {
             })?;
         let (items, more) = items(&tx, &scope, before)?;
         let next = items.last().filter(|_| more);
-        let next = next.map(|last| serde_json::to_string(&(&scope.identity, last.at, &last.id)));
+        let next = next.map(|(last, at)| serde_json::to_string(&(&scope.identity, at, &last.id)));
         Ok(ProgressPage {
             attempts,
             assessed,
             fluent,
             almost,
             next: next.transpose()?,
-            items,
+            items: items.into_iter().map(|(entry, _)| entry).collect(),
         })
     }
 }
