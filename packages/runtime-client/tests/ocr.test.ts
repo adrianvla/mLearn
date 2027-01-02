@@ -18,8 +18,7 @@ const source: DocumentWindow = {
 };
 const page: OcrPage = {
   sourceId: source.source.id, contentRevision: source.source.contentRevision, resourceId: 'image-0', ocrRevision: 1,
-  provider: { id: 'provider', label: 'Provider', revision: '1', availability: 'ready', languages: [], scripts: [],
-    languageProvenance: 'test SDK' },
+  provider: { id: 'provider', label: 'Provider', revision: '1', availability: 'ready', languages: [], scripts: [] },
   width: 400, height: 800, crop: null, regions: [{ id: 'original-region', text: '🌱 東京へ。',
     quad: { topLeft: { x: 0.1, y: 0.1 }, topRight: { x: 0.8, y: 0.1 },
       bottomRight: { x: 0.8, y: 0.3 }, bottomLeft: { x: 0.1, y: 0.3 } },

@@ -114,7 +114,7 @@ fn compact_image_practice_override_returns_original_ocr_after_correction_and_res
         &mut runtime,
         json!({"type":"complete_ocr","result":{
             "requestId":"ocr","provider":{"id":"fixture","label":"Boundary fixture","revision":"1","availability":"ready",
-                "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture"},
+                "languages":["en"],"scripts":["Latn"]},
             "width":720,"height":300,"crop":null,"regions":[{
                 "id":"0","text":"A😀 bridge","quad":{"topLeft":{"x":0.1,"y":0.1},"topRight":{"x":0.8,"y":0.1},
                     "bottomRight":{"x":0.8,"y":0.5},"bottomLeft":{"x":0.1,"y":0.5}},

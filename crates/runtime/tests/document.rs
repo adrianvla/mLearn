@@ -559,7 +559,7 @@ fn ocr_result(id: &str) -> Value {
     json!({
         "requestId":id,
         "provider":{"id":"fixture-provider","label":"Test boundary","revision":"1","availability":"ready",
-            "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture"},
+            "languages":["en"],"scripts":["Latn"]},
         "width":720,"height":300,"crop":null,
         "regions":[
             {"id":"0","text":"Children walked home.",

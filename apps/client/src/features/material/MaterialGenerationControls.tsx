@@ -15,7 +15,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase } from '@mlearn/texts';
 import { explained, failure, type Failure } from '../failure';
 
-const statuses: Record<GenerationStatus, Phrase> = {
+export const generationStatuses: Record<GenerationStatus, Phrase> = {
   pending: text('generation.pending'), streaming: text('generation.streaming'), complete: text('generation.complete'), failed: text('generation.failed'),
   cancelled: text('generation.cancelled'), interrupted: text('generation.interrupted'), invalidated: text('generation.invalidated'),
 };
@@ -199,8 +199,8 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
       {report ? <View style={styles.stack} testID="material-generation-report">
         <Text variant="section">{report.label}</Text>
         <Text accessibilityLiveRegion="polite">{report.collected
-          ? text('proposal.collected', { status: statuses[report.generation.status], kept: report.proposalIds.length, count: report.maximum })
-          : statuses[report.generation.status]}</Text>
+          ? text('proposal.collected', { status: generationStatuses[report.generation.status], kept: report.proposalIds.length, count: report.maximum })
+          : generationStatuses[report.generation.status]}</Text>
         {report.generation.failure ? <FailureNotice {...explained(report.generation.failure, text('generation.hasFailed'))} /> : null}
         {report.unusable ? <FailureNotice message={text('generation.someFailed')} detail={null} /> : null}
         <Row>
@@ -237,7 +237,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
       </FailureNotice> : null}
       {!loading && page?.items.length === 0 ? <Text>{text('generation.none')}</Text> : null}
       {page?.items.map(item => <Button key={item.generation.id} label={item.label}
-        detail={statuses[item.generation.status]} variant="secondary" disabled={pending || controlling}
+        detail={generationStatuses[item.generation.status]} variant="secondary" disabled={pending || controlling}
         onPress={() => void execute(() => client.materialGeneration(item.generation.id))} />)}
       <Row>
         <Button label={text('generation.firstPage')} variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />

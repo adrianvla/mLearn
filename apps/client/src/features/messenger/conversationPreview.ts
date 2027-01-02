@@ -22,9 +22,14 @@ export function conversationPreviewText({ status, text: reply }: ConversationPre
   return reply ? text('conversation.unfinished', { state: unfinished[status], reply }) : unfinished[status];
 }
 
+/** Only the Assistant, who explains texts, can be without a name: nobody has given it one yet. */
+export const characterName = ({ name }: Pick<Character, 'name'>): Said => name || text('conversation.assistant');
+export const characterDescription = ({ name, description }: Pick<Character, 'name' | 'description'>): Said => name ? description : text('conversation.assistantHelp');
+
 /** The name of someone in a conversation, never their id. A direct conversation carries the name of its one person. */
 export function personName(id: string, known: readonly Pick<Character, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): Said {
-  return known.find(person => person.id === id)?.name ?? (chat?.kind === 'direct' ? chat.title : text('contact.one'));
+  const person = known.find(person => person.id === id);
+  return person ? characterName(person) : (chat?.kind === 'direct' ? chat.title : text('contact.one'));
 }
 
 /** The languages to choose from by name; a conversation keeps its place when its own language is gone. */

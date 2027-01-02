@@ -37,12 +37,13 @@ import { ConversationSource } from './ConversationSource';
 import { CallPanel } from './CallPanel';
 import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
-import { conversationPreviewText, languageOptions, messageStatusLabel, personName } from './conversationPreview';
+import { characterDescription, characterName, conversationPreviewText, languageOptions, messageStatusLabel, personName } from './conversationPreview';
 import { divider, surface } from '@mlearn/ui/surface';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { text, type Phrase } from '@mlearn/texts';
 import { candidatesOf } from '@mlearn/runtime-client';
+import { useTexts } from '@mlearn/texts/react';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 // The docked chat list's width in a wide window.
@@ -97,6 +98,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   readonly materialId?: string; readonly proposalId?: string; readonly reviewSessionId?: string; readonly reviewEncounterId?: string;
   readonly speech?: SpeechHost;
 }) {
+  const read = useTexts();
   const [calling, setCalling] = useState(false);
   const [developerMode] = useDeveloperMode();
   const focused = useIsFocused();
@@ -244,7 +246,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const directPackage = directLanguage || messenger.startLanguage;
   function messagePerson(character: Character) {
     if (!directPackage) return;
-    const command = client.prepareConversation({ kind: 'direct', title: character.name, purpose: '',
+    const command = client.prepareConversation({ kind: 'direct', title: read(characterName(character)), purpose: '',
       packageId: directPackage, participants: [character.id] });
     void messenger.act({ origin: 'people', run: async () => {
       const owned = selected.current;
@@ -395,11 +397,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           {characters.map(character => <View key={character.id} style={styles.person}>
             <View style={styles.grow}><CharacterEditor key={`${character.id}:${character.revision}`} actions={actions} character={character} onSaved={messenger.characterChanged}
               picture={pictureOf(character.id)} media={media}
-              trigger={<Button label={character.name} leading={<Avatar pictures={[pictureOf(character.id)]} />} detail={character.description} variant="navigation" size="row" disabled={messenger.busy} />} /></View>
+              trigger={<Button label={characterName(character)} leading={<Avatar pictures={[pictureOf(character.id)]} />} detail={characterDescription(character)} variant="navigation" size="row" disabled={messenger.busy} />} /></View>
             <Row>
               {!character.archived ? <Dialog open={directPerson?.id === character.id}
                 onOpenChange={value => { if (!messenger.busy) { setDirectPerson(value ? character : null); if (value) setDirectLanguage(''); } }}
-                title={text('conversation.messagePerson', { person: character.name })}
+                title={text('conversation.messagePerson', { person: characterName(character) })}
                 trigger={<Button label={text('conversation.message')} icon="conversation" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />}>
                 {languageNotice(() => setDirectPerson(null)) ?? <>
                   <Select label={text('conversation.directLanguage')} value={directPackage} onValueChange={setDirectLanguage} options={languageOptions(languages)} />
@@ -407,7 +409,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 </>}
                 <ActionFeedback actions={actions} origin="people" />
               </Dialog> : null}
-              <Menu label={text('conversation.moreFor', { person: character.name })} icon="more" variant="quiet" disabled={messenger.busy}
+              <Menu label={text('conversation.moreFor', { person: characterName(character) })} icon="more" variant="quiet" disabled={messenger.busy}
                 actions={[{ id: 'archive', label: character.archived ? text('contact.restore') : text('contact.archive'), onPress: () => archive(character) }]} />
             </Row>
           </View>)}

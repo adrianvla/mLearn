@@ -61,7 +61,6 @@ pub(crate) fn provider(value: &OcrProvider) -> Result<(), StorageError> {
         &value.id,
         &value.label,
         &value.revision,
-        &value.language_provenance,
     ] {
         field(item)?;
     }
