@@ -21,7 +21,7 @@ import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
 import { failedAs, isFailure, RuntimeError } from './errors';
 import { places } from './places';
-export { candidatesOf } from './tokens';
+export { candidatesOf, isWord } from './tokens';
 export { failedAs, failureOf, isFailure, RuntimeError, type Why } from './errors';
 export type { CaptureResult } from './materialClient';
 export { follow } from './follow';

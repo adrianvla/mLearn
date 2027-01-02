@@ -5,7 +5,7 @@ import { type InspectionMode, type TextAnchor, type TextBounds } from '@mlearn/u
 import { Text } from '@mlearn/ui/text';
 import type { CueAnalysis, OccurrenceKnowledge, AnalyzedToken } from '@mlearn/contracts';
 import { LinguisticWord, LanguageScope } from '../linguistic';
-import { candidatesOf } from '@mlearn/runtime-client';
+import { candidatesOf, isWord } from '@mlearn/runtime-client';
 /** Presentation only. One native batch owns analysis and all target projections. */
 export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspectionMode, variant = 'subtitle', packageId, marked }: {
     analysis: (Pick<CueAnalysis, 'tokens'> & { readonly cue?: Pick<CueAnalysis['cue'], 'index'> }) | null;
@@ -39,6 +39,7 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
         measure(bounds => onInspect?.(token, { ...bounds, measure, subscribe: anchor.subscribe, restoreFocus: anchor.restoreFocus }));
     }
     function segment(token: AnalyzedToken, text: string, key: string) {
+        // Nothing is known about a word without an entry, so it has no state and no colour.
         const status = candidatesOf(token).length ? annotations.find(a => (a.cueIndex === undefined || a.cueIndex === analysis?.cue?.index)
             && a.tokenStart === token.start)?.status ?? 'untracked' : undefined;
         return <LinguisticWord
@@ -48,7 +49,7 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
     variant={variant}
     status={status}
     marked={!!marked && token.start < marked.end && token.end > marked.start}
-    activation={onInspect && status !== undefined ? {
+    activation={onInspect && isWord(token) ? {
         inspectionMode, status,
         onActivate: anchor => inspect(token, anchor),
     } : undefined} />;

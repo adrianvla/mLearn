@@ -62,11 +62,19 @@ const knowledgeUnread = text('knowledge.lost');
 
 export function Inspector(props: InspectorProps) {
     const { inspection, packageId } = props;
+    if (!inspection.words.length) return <LanguageScope packageId={packageId}><UnlistedWord inspection={inspection} onClose={props.onClose} /></LanguageScope>;
     // Source/package replacement ends the navigation and pending request lifetime,
     // including callers that do not key Inspector themselves.
     return <LanguageScope packageId={packageId}><InspectorSession key={JSON.stringify([packageId, inspection.packageRevision,
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
         inspection.initialItemId])} {...props} /></LanguageScope>;
+}
+/** A word that the dictionary does not have. There is nothing to say about it, to save or to ask. */
+function UnlistedWord({ inspection, onClose }: Pick<InspectorProps, 'inspection' | 'onClose'>) {
+    return <ContextPanel headerAction={null} title={inspection.sourceForm} anchor={inspection.anchor} onClose={onClose} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
+        opaque={inspection.sourceAnchor?.locator.kind === 'image'}>
+        <Text selectable variant="inspectionBody" testID="inspector-no-entry">{text('failure.noEntry')}</Text>
+    </ContextPanel>;
 }
 function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason, onProviderChanged }: InspectorProps) {
     const router = useRouter();

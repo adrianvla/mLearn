@@ -38,7 +38,7 @@ import { notices } from './readerNotice';
 import { PageRail, type RailEntry } from './PageRail';
 import { text } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
-import { candidatesOf } from '@mlearn/runtime-client';
+import { candidatesOf, isWord } from '@mlearn/runtime-client';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -472,7 +472,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         const region = item?.page?.regions.find(value => value.id === regionId);
                         const analyzed = item?.batch?.regions.find(value => value.regionId === regionId);
                         const token = analyzed?.tokens.find(value => value.start === start);
-                        if (!item?.page || !item.batch || !region || !token || !candidatesOf(token).length || reader.pending
+                        if (!item?.page || !item.batch || !region || !isWord(token) || reader.pending
                             || item.batch.packageId !== sourceWindow.source.packageId
                             || item.batch.packageVersion !== sourceWindow.source.packageVersion) return;
                         reader.onPosition(item.descriptor.position, true);
@@ -497,7 +497,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         const block = batch?.blocks.find(item => item.resource === resource && item.blockId === blockId
                             && item.tokens.some(token => token.start === start));
                         const token = block?.tokens.find(item => item.start === start);
-                        if (!batch || !block || !token || !candidatesOf(token).length || reader.pending) return;
+                        if (!batch || !block || !isWord(token) || reader.pending) return;
                         const authored = sourceWindow.blocks.find(item => item.resource === resource && item.id === blockId)?.readings ?? [];
                         inspect({ ...passageHelp(token, authored, annotations), sourceForm: token.displayText ?? token.text, context: block.text, words: candidatesOf(token), anchor,
                             sourceAnchor: documentAnchor(sourceWindow.source, block, token), packageRevision: batch.packageRevision });

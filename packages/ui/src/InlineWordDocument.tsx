@@ -24,7 +24,8 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
     readonly label?: string;
     readonly presentation?: LinguisticPresentation | null;
     readonly display: InlineDocumentFlow;
-    readonly status: string;
+    /** Left out for a word nothing is known about. */
+    readonly status: string | undefined;
     readonly sourceStart: number;
     readonly highlighted: boolean;
     readonly hiddenText?: boolean;
