@@ -126,7 +126,7 @@ pub struct Runtime {
     installs: Arc<packages::InstallOwner>,
     changes: Changes,
     installed: BTreeMap<String, Installed>,
-    package_issues: BTreeMap<String, mlearn_core::Failure>,
+    package_issues: BTreeMap<String, PackageIssue>,
     analysis_cache: std::collections::VecDeque<(String, Vec<Vec<mlearn_core::AnalyzedToken>>)>,
     passage_edges: std::collections::VecDeque<(String, analysis::PassageEdges)>,
     ocr_admission: Option<(String, u64)>,
@@ -208,7 +208,17 @@ impl Runtime {
                     }
                     Err(message) => {
                         let failure = log::logged("package", &message);
-                        runtime.package_issues.insert(id, failure);
+                        let stored = serde_json::from_str::<serde_json::Value>(&stored);
+                        let name = stored.ok().and_then(|manifest| {
+                            manifest["displayName"].as_str().map(str::to_owned)
+                        });
+                        let package_id = id.clone();
+                        let issue = PackageIssue {
+                            package_id,
+                            name,
+                            failure,
+                        };
+                        runtime.package_issues.insert(id, issue);
                     }
                 }
             }
@@ -216,6 +226,7 @@ impl Runtime {
         let mut bundled_ids = std::collections::BTreeSet::new();
         for plugin in bundled {
             let id = plugin.manifest.id.clone();
+            let name = plugin.manifest.display_name.clone();
             if !bundled_ids.insert(id.clone()) {
                 return Err("Duplicate bundled plugin id".into());
             }
@@ -239,7 +250,13 @@ impl Runtime {
                 }
                 Err(message) => {
                     let failure = log::logged("package", &message);
-                    runtime.package_issues.insert(id, failure);
+                    let package_id = id.clone();
+                    let issue = PackageIssue {
+                        package_id,
+                        name,
+                        failure,
+                    };
+                    runtime.package_issues.insert(id, issue);
                 }
             }
         }
@@ -447,14 +464,7 @@ impl Runtime {
                             .values()
                             .map(|p| summary(&p.manifest))
                             .collect(),
-                        package_issues: self
-                            .package_issues
-                            .iter()
-                            .map(|(package_id, failure)| PackageIssue {
-                                package_id: package_id.clone(),
-                                failure: failure.clone(),
-                            })
-                            .collect(),
+                        package_issues: self.package_issues.values().cloned().collect(),
                     },
                 })
             }

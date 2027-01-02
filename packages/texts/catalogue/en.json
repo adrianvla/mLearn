@@ -1338,7 +1338,6 @@
     "text": "this language package",
     "note": "Stands inside \"Remove this language package from this device?\"."
   },
-  "package.unavailable": "Package unavailable",
   "package.unnamed": "Unnamed language package",
   "package.unusable": "This language package can’t be used.",
   "package.updateNamed": "Update {package:text}",
@@ -2007,6 +2006,10 @@
   "settings.voiceSection": "Voice",
   "sheet.collapse": "Collapse {panel:text}",
   "sheet.expand": "Expand {panel:text}",
+  "source.aboutFile": {
+    "text": "“{file:text}”: {problem:text}",
+    "note": "The name of a file, and the sentence that says what is wrong with it."
+  },
   "source.atCue": "cue {cue:numeral}",
   "source.atFrame": "frame at {seconds:tenths}s",
   "source.bookMissing": "Book not found on this device",

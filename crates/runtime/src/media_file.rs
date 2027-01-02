@@ -1,4 +1,4 @@
-use crate::{execution::Failure, media_import::io_failure};
+use crate::{execution::Failure, media_import::io_failure, source_file::unopened};
 use mlearn_core::{
     AuthoredMedia, AuthoredMediaId, Failure as Told, FileProblem, MaterialMediaImport,
 };
@@ -23,7 +23,7 @@ pub(super) fn same_bytes(first: &Path, second: &Path) -> Result<bool, Failure> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(io_failure(e)),
     };
-    let mut first = fs::File::open(first).map_err(io_failure)?;
+    let mut first = fs::File::open(first).map_err(unopened)?;
     let mut second = second;
     let mut a = [0; 65536];
     let mut b = [0; 65536];
@@ -43,7 +43,7 @@ pub(super) fn copy_asset(
     import: &MaterialMediaImport,
     destination: &Path,
 ) -> Result<(AuthoredMedia, u64), Failure> {
-    let mut input = fs::File::open(&import.path).map_err(io_failure)?;
+    let mut input = fs::File::open(&import.path).map_err(unopened)?;
     let before = input.metadata().map_err(io_failure)?;
     if !before.is_file() || before.len() == 0 || before.len() > ASSET_BYTES {
         return Err(if before.len() > ASSET_BYTES {

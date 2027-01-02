@@ -1,6 +1,6 @@
 //! Reads an exchange archive within fixed bounds and stages what an import
 //! needs into a private directory. The source itself is only ever opened for reading.
-use crate::{execution::Failure, log::because, media_format};
+use crate::{execution::Failure, log::because, media_format, source_file::unopened};
 use mlearn_core::{
     EXCHANGE_ARCHIVE_BYTES, EXCHANGE_ENTRIES, EXCHANGE_ENTRY_BYTES, EXCHANGE_EXPANDED_BYTES,
     EXCHANGE_RATIO, ExchangeFormat, ExchangeIssue, ExchangeIssueReason, Failure as Told,
@@ -117,14 +117,14 @@ pub(crate) struct Source {
 
 impl Source {
     pub fn open(path: &Path) -> Result<Self, Failure> {
-        let metadata = fs::metadata(path).map_err(|_| rejected("The file can't be opened"))?;
+        let metadata = fs::metadata(path).map_err(unopened)?;
         if !metadata.is_file() {
             return Err(rejected("This file is not a supported export"));
         }
         if metadata.len() > EXCHANGE_ARCHIVE_BYTES {
             return Err(rejected("The file is too large to import"));
         }
-        let file = fs::File::open(path).map_err(|_| rejected("The file can't be opened"))?;
+        let file = fs::File::open(path).map_err(unopened)?;
         let archive = zip::ZipArchive::new(file)
             .map_err(|_| rejected("This file is not a supported export"))?;
         if archive.len() > EXCHANGE_ENTRIES {
@@ -257,7 +257,7 @@ pub(crate) fn io(error: std::io::Error) -> Failure {
 
 /// Stable identity of a source by its canonical location, size and change time.
 pub(crate) fn source_id(path: &Path) -> Result<String, Failure> {
-    let canonical = fs::canonicalize(path).map_err(|_| rejected("The file can't be opened"))?;
+    let canonical = fs::canonicalize(path).map_err(unopened)?;
     let metadata = fs::metadata(&canonical).map_err(io)?;
     let modified = metadata
         .modified()

@@ -478,7 +478,7 @@ impl RuntimeExecutor {
             }
             Request::WhatIs { paths } => {
                 return Ok(Response::FileKind {
-                    kind: crate::files::what_is(&paths),
+                    kind: crate::files::what_is(&paths)?,
                 });
             }
             Request::Exchange { command } => {

@@ -252,8 +252,11 @@ export function SettingsScreen() {
       </Section> : null}
       {section === 'plugins' ? <Section title={text('package.many')}>
         {!host.available ? unavailable : <>
-          {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label={text('package.unavailable')} description={
-              <FailureNotice {...explained(issue.failure, text('package.unusable'))} />} />)}
+          {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label={issue.name ?? issue.packageId} description={
+              <FailureNotice {...explained(issue.failure, text('package.unusable'))} />}>
+            {snapshot.codePolicy === 'desktop-downloaded' ? <Button label={text('package.installNamed', { package: issue.name ?? text('package.oneInside') })} variant="secondary"
+              disabled={!snapshot.catalogConfigured || !packageInstall.canStart} onPress={() => packageInstall.start(issue.packageId)} /> : null}
+          </SettingRow>)}
           {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPackages.filter(item => item.capabilities.includes('read')).map(item =>
             <WritingScope.Provider key={item.id} value={item.writing ?? null}><SettingRow label={item.displayName ?? text('package.one')} description={
                 <Text variant="detail" muted>{text('package.version', { version: releaseVersion(item.version) ?? '' })}</Text>

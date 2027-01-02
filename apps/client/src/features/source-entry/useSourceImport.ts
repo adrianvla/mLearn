@@ -23,6 +23,8 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<ImportKind | null>(null);
   const [error, setError] = useState<Failure | null>(null);
+  /** What the file that is being opened is called. */
+  const file = useRef<string | null>(null);
   // Dropping is offered only once the window accepts drops; screens say so in their own instruction.
   const [droppable, setDroppable] = useState(false);
   const cancel = useCallback(() => {
@@ -32,7 +34,8 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
       setError(failure(cause, text('source.openingNotStopped')));
     });
   }, []);
-  useFocusEffect(useCallback(() => () => cancel(), [cancel, host, packageId]));
+  // What went wrong with a file is over once the learner goes on with something else.
+  useFocusEffect(useCallback(() => () => { cancel(); setError(null); }, [cancel, host, packageId]));
 
   async function run(kind: ImportKind, operation: (current: () => boolean) => Promise<void>) {
     if (!host.available || busyRef.current) return;
@@ -45,11 +48,12 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
     setBusy(true);
     setOpening(kind);
     setError(null);
+    file.current = null;
     try {
       await ownedSession.ready;
       if (current()) await operation(current);
     } catch (cause: unknown) {
-      if (current()) setError(failure(cause, text('source.notOpened')));
+      if (current()) setError(aboutFile(failure(cause, text('source.notOpened'))));
     } finally {
       if (intent.current === ownedIntent) intent.current = null;
       if (session.current === ownedSession) session.current = null;
@@ -59,15 +63,18 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
     }
   }
 
-  const refuse = (message: Phrase) => setError({ message, detail: null });
+  const aboutFile = (problem: Failure): Failure => file.current === null ? problem
+    : { ...problem, message: text('source.aboutFile', { file: file.current, problem: problem.message }) };
+  const refuse = (message: Phrase) => setError(aboutFile({ message, detail: null }));
   /** Opens files wherever they belong. Whatever they are is said by Rust, for every way in alike. */
   async function open(paths: string[], current: () => boolean, title: string | null = null) {
     if (!host.available) return;
     const { client } = host;
+    file.current = title ?? (paths.length === 1 ? paths[0].split(/[\\/]/).at(-1) ?? null : null);
     const kind = await client.whatIs(paths);
     if (!current()) return;
     const [path] = paths;
-    const needsLanguage = () => { if (!packageId) refuse(text('source.needsLanguage')); return !packageId; };
+    const needsLanguage = () => { if (!packageId) setError({ message: text('source.needsLanguage'), detail: null }); return !packageId; };
     switch (kind) {
       case 'video': {
         if (needsLanguage()) return;

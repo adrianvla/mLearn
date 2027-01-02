@@ -1188,7 +1188,6 @@ export interface Texts {
   readonly 'package.retryStatus': Record<never, never>;
   readonly 'package.revision': { readonly revision: Values['text'] };
   readonly 'package.thisOne': Record<never, never>;
-  readonly 'package.unavailable': Record<never, never>;
   readonly 'package.unnamed': Record<never, never>;
   readonly 'package.unusable': Record<never, never>;
   readonly 'package.updateNamed': { readonly package: Values['text'] };
@@ -1773,6 +1772,7 @@ export interface Texts {
   readonly 'settings.voiceSection': Record<never, never>;
   readonly 'sheet.collapse': { readonly panel: Values['text'] };
   readonly 'sheet.expand': { readonly panel: Values['text'] };
+  readonly 'source.aboutFile': { readonly file: Values['text']; readonly problem: Values['text'] };
   readonly 'source.atCue': { readonly cue: Values['numeral'] };
   readonly 'source.atFrame': { readonly seconds: Values['tenths'] };
   readonly 'source.bookMissing': Record<never, never>;

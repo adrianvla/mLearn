@@ -5,6 +5,7 @@ use crate::{
     files,
     log::because,
     source_file,
+    source_file::unopened,
 };
 use mlearn_core::{
     DocumentAppearance, DocumentBlock, DocumentFormat, DocumentImage, DocumentNavigation,
@@ -93,7 +94,7 @@ pub(super) fn prepare_images(
                 "Image path exceeds admission bounds".into(),
             ));
         }
-        let path = fs::canonicalize(selected).map_err(io_error)?;
+        let path = fs::canonicalize(selected).map_err(unopened)?;
         if path.is_dir() {
             if selection_count != 1 {
                 return Err(Failure::Operation(
@@ -137,13 +138,13 @@ pub(super) fn prepare_images(
     let mut total = 0usize;
     for path in paths {
         cancellation.check()?;
-        let metadata = fs::metadata(&path).map_err(io_error)?;
+        let metadata = fs::metadata(&path).map_err(unopened)?;
         if !metadata.is_file() || metadata.len() > u64::try_from(INPUT_BYTES)? {
             return Err(too_large(INPUT_BYTES));
         }
         let mut bytes = Vec::new();
         fs::File::open(&path)
-            .map_err(io_error)?
+            .map_err(unopened)?
             .take(u64::try_from(INPUT_BYTES + 1)?)
             .read_to_end(&mut bytes)
             .map_err(io_error)?;
@@ -275,7 +276,7 @@ pub(super) fn prepare(
             "Document path exceeds admission bounds".into(),
         ));
     }
-    let path = fs::canonicalize(selected).map_err(io_error)?;
+    let path = fs::canonicalize(selected).map_err(unopened)?;
     let (format, extension) = match path
         .extension()
         .and_then(|value| value.to_str())
@@ -293,11 +294,11 @@ pub(super) fn prepare(
         parser::Format::Pdf => INPUT_BYTES,
         parser::Format::Text | parser::Format::Epub => REFLOWABLE_BYTES,
     };
-    let metadata = fs::metadata(&path).map_err(io_error)?;
+    let metadata = fs::metadata(&path).map_err(unopened)?;
     if !metadata.is_file() || metadata.len() > u64::try_from(limit)? {
         return Err(too_large(limit));
     }
-    let mut file = fs::File::open(&path).map_err(io_error)?;
+    let mut file = fs::File::open(&path).map_err(unopened)?;
     let mut bytes = Vec::new();
     let mut buffer = [0; 65536];
     loop {

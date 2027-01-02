@@ -1,8 +1,7 @@
 use crate::Runtime;
 use crate::execution::Failure;
-use crate::log::because;
 use crate::media_tracks;
-use crate::source_file::revision as hash;
+use crate::source_file::{revision as hash, unopened};
 use mlearn_core::{Failure as Told, *};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
@@ -24,14 +23,7 @@ fn local(path: &str, extensions: &[&str]) -> Result<PathBuf, Failure> {
     if path.len() > 4096 {
         return Err("Path is too long".into());
     }
-    let path = fs::canonicalize(path).map_err(|error| {
-        because(
-            Told::SourceMissing {
-                part: SourcePart::Original,
-            },
-            &format!("A file could not be found: {error}"),
-        )
-    })?;
+    let path = fs::canonicalize(path).map_err(unopened)?;
     if !path.is_file() {
         return Err("Select an ordinary file".into());
     }

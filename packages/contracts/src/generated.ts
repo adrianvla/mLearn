@@ -1497,7 +1497,11 @@ export type PackageSummary = { id: string, displayName?: string | null,
  */
 writing?: WritingTag, version: string, capabilities: Array<string>, };
 
-export type PackageIssue = { packageId: string, failure: Failure, };
+export type PackageIssue = { packageId: string,
+/**
+ * What it was called when it was installed, if that can still be read.
+ */
+name: string | null, failure: Failure, };
 
 export type PackageInstallCommand = { packageId: string, commandId: string, };
 

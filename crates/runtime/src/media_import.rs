@@ -1,4 +1,4 @@
-use crate::{Runtime, execution::Failure, material_media::asset_path};
+use crate::{Runtime, execution::Failure, material_media::asset_path, source_file::unopened};
 use crate::{
     media_file::{copy_asset, same_bytes},
     media_recovery::MediaJournal,
@@ -31,7 +31,7 @@ pub(super) fn fitting(
                 continue 'files;
             }
         }
-        let bytes = fs::metadata(path).map_err(io_failure)?.len();
+        let bytes = fs::metadata(path).map_err(unopened)?.len();
         if bytes > IMPORT_BYTES - total {
             left_out.push(import.name);
             continue;

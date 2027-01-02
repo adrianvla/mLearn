@@ -3,7 +3,7 @@
 //! current profile changes only in the single transaction that replaces its database.
 use crate::{
     Runtime, exchange::ExchangeOwner, exchange_write::now_ms, execution::Failure,
-    material_media::asset_path,
+    material_media::asset_path, source_file::unopened,
 };
 use mlearn_core::{
     BackupCommand, BackupCounts, BackupResult, Failure as Told, FileProblem, Response,
@@ -312,7 +312,7 @@ fn allowed(path: &str) -> bool {
 
 /// Unpacks a backup and checks every byte of it. Nothing outside the staging folder is touched.
 fn unpack(path: &Path, staging: &Path) -> Result<Manifest, Failure> {
-    let mut file = fs::File::open(path).map_err(disk)?;
+    let mut file = fs::File::open(path).map_err(unopened)?;
     let mut start = Vec::new();
     Read::by_ref(&mut file)
         .take(4)
