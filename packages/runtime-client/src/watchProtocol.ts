@@ -92,7 +92,7 @@ export const isKnowledgeState=(v:unknown):v is KnowledgeState=>typeof v==='strin
 export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&isKnowledgeState(v.state);}
 function shown(v:unknown):boolean{return object(v)&&string(v.ch)&&string(v.v);}
 function sense(v: unknown): boolean {
- return object(v) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
+ return object(v) && string(v.dot) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
   && list(v.definitions,128,string) && Array.isArray(v.definitions) && v.definitions.length>0;
 }
 function knownItem(v:unknown):boolean{
@@ -100,7 +100,8 @@ function knownItem(v:unknown):boolean{
   &&Array.isArray(v.item.shown)&&v.item.shown.length>0&&list(v.item.shown,8,shown)&&list(v.item.links,256,link=>object(link)&&string(link.link)&&string(link.kind)&&object(link.ends))
   &&object(v.item.main)&&Object.values(v.item.main).every(string)&&string(v.item.attribution)
   &&(v.item.senses===undefined||list(v.item.senses,128,sense))&&presentation(v.item.presentation,String((v.item.shown[0] as RecordValue).v))
-  &&object(v.sounds)&&[v.sounds.shown,v.sounds.reading,v.sounds.spoken].every(optionalString)&&list(v.states,1024,isLinkState);
+  &&object(v.sounds)&&[v.sounds.shown,v.sounds.reading,v.sounds.spoken].every(optionalString)&&list(v.states,1024,isLinkState)
+  &&list(v.meant,128,links=>object(links)&&Object.values(links).every(string))&&(v.meant as unknown[]).length===(Array.isArray(v.item.senses)?v.item.senses.length:0);
 }
 function fact(v:unknown):boolean{return object(v)&&string(v.label)&&string(v.attribution)&&list(v.values,256,string);}
 export function isRelatedPage(v:unknown):v is RelatedPage{

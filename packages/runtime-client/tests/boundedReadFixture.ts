@@ -9,6 +9,7 @@ export const knownItem: KnownItem = {
     main: { 'package:meaning': 'target>meaning' }, attribution: 'Fixture' },
   sounds: { shown: null, reading: null, spoken: 'word' },
   states: [{ link: 'target>meaning', state: 'known' }],
+  meant: [],
 };
 
 /** In-memory ticket owner for wire fixtures; ordinary and bounded lanes stay independent. */

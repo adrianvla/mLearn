@@ -443,6 +443,37 @@ impl LinksPage {
 }
 
 impl Item {
+    /// The link that stands for each ability if this meaning is the one that is meant. A link that
+    /// names no meaning, such as how a form is read, holds for all of them. One that names another
+    /// meaning is never taken, so an ability can have none.
+    #[must_use]
+    pub fn meant_by(&self, meaning: &Dot, language: &Description) -> BTreeMap<String, LinkEnd> {
+        let meanings: BTreeSet<&Dot> = self.senses.iter().map(|sense| &sense.dot).collect();
+        let names = |link: &ItemLink, dot: &Dot| link.ends.values().any(|end| end.dot == *dot);
+        let names_other = |link: &ItemLink| {
+            let mut dots = link.ends.values().map(|end| &end.dot);
+            dots.any(|dot| dot != meaning && meanings.contains(dot))
+        };
+        let meant = language.abilities.iter().filter_map(|ability| {
+            let main = self.main.get(&ability.id)?;
+            let main = self.links.iter().find(|link| link.link == main.link)?;
+            let fits = self.links.iter().filter(|link| link.kind == ability.kind);
+            // The form that was met stays, if this meaning goes with it. Else the first one.
+            let met = |link: &ItemLink| {
+                let ends = main.ends.values();
+                ends.filter(|end| names(link, &end.dot)).count()
+            };
+            let best = fits.filter(|link| !names_other(link)).rev();
+            let best = best.max_by_key(|link| (names(link, meaning), met(link)))?;
+            let end = LinkEnd {
+                link: best.link.clone(),
+                end: ability.end.clone(),
+            };
+            Some((ability.id.clone(), end))
+        });
+        meant.collect()
+    }
+
     /// An entry of the whole list may name its main links without explaining them.
     fn check(&self, language: &Description, in_list: bool) -> Result<(), Refused> {
         rule(!self.shown.is_empty(), "an item can be shown")?;

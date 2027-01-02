@@ -45,6 +45,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           signed: { shown: [['hands', 'WAVE']], sounds: { shown: null, reading: null, spoken: null } },
         }[scenario];
         const lookup = item => ({
+          meant: Array.from({ length: scenario === 'senses' ? 2 : 1 }, () => ({ written: item + '-written>text', meaning: item + '-meaning>meaning' })),
           sounds: heard?.sounds ?? { shown: null, reading: null, spoken: 'headword ' + item },
           packageId: 'package', packageVersion: '1', packageRevision: revision,
           item: { item, label: 'word', shown: heard ? heard.shown.map(([ch, v]) => ({ ch, v })) : [{ ch: 'text', v: 'headword ' + item }],
@@ -52,9 +53,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // The ability that colours words is deliberately not the first one of the item.
             main: { written: item + '-written>text', meaning: item + '-meaning>meaning' },
             senses: scenario === 'senses' ? [
-              { heading: '', labels: ['adverb'], definitions: ['that is to say'], notes: [] },
-              { heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }]
-              : [{ heading: '', labels: [], definitions: ['meaning ' + item], notes: [] }],
+              { dot: 'sense:one', heading: '', labels: ['adverb'], definitions: ['that is to say'], notes: [] },
+              { dot: 'sense:two', heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }]
+              : [{ dot: 'sense:one', heading: '', labels: [], definitions: ['meaning ' + item], notes: [] }],
             attribution: 'fixture' },
           states: stateOf(item) === 'untracked' ? [] : [{ link: item + '-meaning>meaning', state: stateOf(item) }]
         });

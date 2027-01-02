@@ -146,7 +146,7 @@ pub(super) fn senses(
     };
     let dots = senses
         .into_iter()
-        .map(|sense| links::sense_dot(&entry, sense));
+        .map(|sense| links::sense_dot(&entry.item_id, sense));
     Ok((dots.collect::<Result<_, _>>()?, is_fitting))
 }
 

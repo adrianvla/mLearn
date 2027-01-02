@@ -61,6 +61,7 @@ pub(super) fn item() -> Result<Item, String> {
             unasked: Vec::new(),
         }),
         senses: vec![Meaning {
+            dot: shared::dot(links::NAME, &["grammar", "past-simple-negative", "sense"])?,
             heading: "Grammar".into(),
             labels: Vec::new(),
             definitions: vec![DETAIL.into()],

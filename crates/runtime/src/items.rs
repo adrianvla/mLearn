@@ -209,7 +209,11 @@ impl LanguageWork {
                     "The language package answered about other items".into(),
                 ));
             }
-            for (met, item) in now.iter().zip(page.items) {
+            for (met, mut item) in now.iter().zip(page.items) {
+                let is_meaning = |dot: &&Dot| item.senses.iter().any(|sense| sense.dot == **dot);
+                if let Some(meaning) = met.seen.iter().find(is_meaning) {
+                    item.main = item.meant_by(meaning, &language);
+                }
                 let item = Arc::new(item);
                 store.keep((*met).clone(), item.clone())?;
                 found.insert(met, item);
@@ -239,7 +243,7 @@ pub(crate) mod tests {
         let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
         let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
         let manifest = serde_json::json!({
-            "id": "example.tide", "version": "1", "abiVersion": 5, "assets": {},
+            "id": "example.tide", "version": "1", "abiVersion": 6, "assets": {},
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": {"path": "tide.wasm", "byteLength": code.len(),
                 "sha256": format!("{:x}", sha2::Sha256::digest(&code))},

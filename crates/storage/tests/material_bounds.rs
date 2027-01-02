@@ -159,6 +159,7 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
         },
         |c| {
             c.content.sense = Some(Meaning {
+                dot: mlearn_core::history::Dot::parse("sense:one").unwrap(),
                 heading: "x".repeat(65536),
                 labels: vec![],
                 definitions: vec![],

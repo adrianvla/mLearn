@@ -143,12 +143,29 @@ impl Language {
     }
 
     fn item(&self, dot: &Dot) -> Result<Item, CallError> {
-        for (word, meaning) in &self.words {
+        for (word, _) in &self.words {
             if self.dot(word)? == *dot {
-                let sense = links::dot(&self.name, &["sense", word])?;
                 let form = ("form", links::dot(&self.name, &["form", word])?, self.shown(word));
-                let ends = [form.clone(), ("sense", sense, links::shown(TEXT, meaning))];
-                let mut links = vec![links::link(&self.name, &["written", word], "written", ends, None)?];
+                let (mut links, mut senses) = (Vec::new(), Vec::new());
+                // A word that is listed again has another meaning.
+                let meanings = self.words.iter().filter(|(other, _)| other == word);
+                for (at, (_, meaning)) in meanings.enumerate() {
+                    let number = at.to_string();
+                    let name = |first| {
+                        let all = [first, word.as_str(), number.as_str()];
+                        if at == 0 { all[..2].to_vec() } else { all.to_vec() }
+                    };
+                    let sense = links::dot(&self.name, &name("sense"))?;
+                    let ends = [form.clone(), ("sense", sense.clone(), links::shown(TEXT, meaning))];
+                    links.push(links::link(&self.name, &name("written"), "written", ends, None)?);
+                    senses.push(mlearn_core::Meaning {
+                        dot: sense,
+                        heading: "Word".into(),
+                        labels: Vec::new(),
+                        definitions: vec![meaning.clone()],
+                        notes: Vec::new(),
+                    });
+                }
                 if let Some(sounds) = &self.sounds
                     && let Some(reading) = sounds.readings.get(word)
                 {
@@ -169,12 +186,7 @@ impl Language {
                         levels: Vec::new(),
                         unasked: Vec::new(),
                     }),
-                    senses: vec![mlearn_core::Meaning {
-                        heading: "Word".into(),
-                        labels: Vec::new(),
-                        definitions: vec![meaning.clone()],
-                        notes: Vec::new(),
-                    }],
+                    senses,
                     presentation: None,
                     facts: Vec::new(),
                     not_studied: false,
@@ -190,8 +202,9 @@ impl Language {
         let (items, total) = match request {
             LinksRequest::Items { items, .. } => (items, None),
             LinksRequest::Page { .. } => {
-                let all = self.words.iter().map(|(word, _)| self.dot(word));
-                let total = u32::try_from(self.words.len()).map_err(|error| error.to_string())?;
+                let names: std::collections::BTreeSet<_> = self.words.iter().map(|(word, _)| word).collect();
+                let total = u32::try_from(names.len()).map_err(|error| error.to_string())?;
+                let all = names.into_iter().map(|word| self.dot(word));
                 (all.collect::<Result<_, _>>()?, Some(total))
             }
             LinksRequest::Around { .. } => (Vec::new(), None),
