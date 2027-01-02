@@ -1,6 +1,6 @@
 //! What the chosen dictionary packs say about a word or a character, joined with what this package's own
 //! dictionary knows about each meaning: its class, its spellings and its name.
-use super::{DictionarySense, PACKAGE};
+use super::{parts, DictionarySense, PACKAGE};
 use mlearn_core::{history::Dot, package::Fact, Example};
 use mlearn_language_sdk::{
     notes,
@@ -9,6 +9,38 @@ use mlearn_language_sdk::{
     },
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+
+/// What a pack can say in its own language, beside the word classes (`part.<class>`) and the labels of a
+/// meaning (`label.<label>`). In the order of the names; README.md lists them.
+pub(super) const TEXTS: [(&str, &str); 14] = [
+    ("fact.dictionaries", "The chosen dictionaries"),
+    ("fact.meaning", "Meaning"),
+    ("group.other", "Other"),
+    ("note.forms", "Written forms: {}"),
+    ("note.from", "From {} ({})"),
+    ("note.readings", "Readings: {}"),
+    ("usage.kana", "kana"),
+    ("value.entry-damaged", "A part of this entry could not be read"),
+    ("value.missing", "Not in the chosen dictionary"),
+    ("value.no-pack", "No dictionary is chosen"),
+    ("value.pack-damaged", "A chosen dictionary cannot be read"),
+    ("value.pack-item-damaged", "This entry cannot be read in {}"),
+    ("value.pack-new", "A chosen dictionary needs a newer version of mLearn"),
+    ("value.pack-other", "A chosen dictionary is for another language package"),
+];
+
+/// The name of the text for a word class: *na-adjective* for な adjective.
+pub(super) fn part_key(label: &str) -> String {
+    let latin = label.replace('な', "na").replace('の', "no").replace("たる", "taru");
+    format!("part.{}", latin.replace(' ', "-"))
+}
+
+/// The name of the text for a note on use of JMdict: *usage.rare-term*. They are a fixed list there.
+fn usage_key(phrase: &str) -> String {
+    let words = phrase.split(|sign: char| !sign.is_ascii_alphanumeric());
+    let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
+    format!("usage.{}", words.join("-").to_ascii_lowercase())
+}
 
 pub(super) fn open(files: &dyn PackFiles) -> Packs {
     let reader = Reader {
@@ -61,6 +93,33 @@ impl<'a> Meanings<'a> {
         let packs = self.packs.all_ready();
         let each = packs.map(|pack| format!("\n{}: {}", pack.name, pack.attribution));
         each.collect()
+    }
+
+    /// A text in the language of the first pack, or in English.
+    pub fn say(&self, name: &str, english: &str) -> String {
+        let text = self.packs.texts.get(name).map(String::as_str);
+        text.unwrap_or(english).to_owned()
+    }
+
+    fn text(&self, name: &str) -> String {
+        let english = TEXTS.iter().find(|(known, _)| *known == name);
+        self.say(name, english.map_or(name, |(_, english)| *english))
+    }
+
+    /// A text with these values in its gaps.
+    pub fn fill(&self, name: &str, values: &[&str]) -> String {
+        let gaps = |text: String, value: &&str| text.replacen("{}", value, 1);
+        values.iter().fold(self.text(name), gaps)
+    }
+
+    /// The word classes of these phrases, as the learner reads them.
+    pub fn parts<'b>(&self, phrases: impl IntoIterator<Item = &'b String>) -> Vec<String> {
+        let labels = parts::labels(phrases).into_iter();
+        labels.map(|label| self.say(&part_key(&label), &label)).collect()
+    }
+
+    pub fn usage(&self, phrase: &str) -> String {
+        self.say(&usage_key(phrase), phrase)
     }
 
     /// Whether a meaning in these letters can be compared with what a chosen pack says.
@@ -138,7 +197,11 @@ impl<'a> Meanings<'a> {
                     name: name.clone(),
                     sense,
                     texts: meaning.texts.iter().map(PackText::said).collect(),
-                    labels: meaning.labels.clone(),
+                    labels: meaning
+                        .labels
+                        .iter()
+                        .map(|label| self.say(&format!("label.{label}"), label))
+                        .collect(),
                     examples: meaning.examples.iter().map(Example::from).collect(),
                     notes: meaning.notes.clone(),
                     language: pack.meaning_language.clone(),
@@ -147,21 +210,36 @@ impl<'a> Meanings<'a> {
                 });
             }
         }
-        let troubles: Vec<_> = told.troubles.iter().map(explained).collect();
+        let troubles: Vec<_> = told.troubles.iter().map(|one| self.explained(one)).collect();
+        let fact = |values| Fact {
+            label: self.text("fact.meaning"),
+            values,
+            attribution: self.text("fact.dictionaries"),
+        };
         let facts = if !troubles.is_empty() {
             vec![fact(troubles)]
         } else if !said.is_empty() {
             Vec::new()
         } else if self.packs.are_missing() {
-            vec![fact(vec!["No dictionary is chosen".into()])]
+            vec![fact(vec![self.text("value.no-pack")])]
         } else {
-            vec![fact(vec!["Not in the chosen dictionary".into()])]
+            vec![fact(vec![self.text("value.missing")])]
         };
         Ok(Found {
             said,
             facts,
             sources: packs::sources(&told.by),
         })
+    }
+
+    fn explained(&self, trouble: &Trouble) -> String {
+        match trouble {
+            Trouble::Damaged => self.text("value.pack-damaged"),
+            Trouble::TooNew => self.text("value.pack-new"),
+            Trouble::OtherWords => self.text("value.pack-other"),
+            Trouble::Incomplete => self.text("value.entry-damaged"),
+            Trouble::ItemDamaged(pack) => self.fill("value.pack-item-damaged", &[pack]),
+        }
     }
 }
 
@@ -174,24 +252,6 @@ fn shared_by(senses: &[DictionarySense]) -> DictionarySense {
             .unwrap_or_default(),
         kana: !senses.is_empty() && senses.iter().all(|sense| sense.kana),
         ..DictionarySense::default()
-    }
-}
-
-fn explained(trouble: &Trouble) -> String {
-    match trouble {
-        Trouble::Damaged => "A chosen dictionary cannot be read".into(),
-        Trouble::TooNew => "A chosen dictionary needs a newer version of mLearn".into(),
-        Trouble::OtherWords => "A chosen dictionary is for another language package".into(),
-        Trouble::Incomplete => "A part of this entry could not be read".into(),
-        Trouble::ItemDamaged(pack) => format!("This entry cannot be read in {pack}"),
-    }
-}
-
-fn fact(values: Vec<String>) -> Fact {
-    Fact {
-        label: "Meaning".into(),
-        values,
-        attribution: "The chosen dictionaries".into(),
     }
 }
 
@@ -261,6 +321,11 @@ pub(super) mod fixture {
             match key {
                 _ if slot != Slot::First => Err("no such file".into()),
                 "metadata" => Ok(Some(metadata("fr", "français"))),
+                "texts" => Ok(Some(
+                    json!({"part.5-dan": "godan", "label.colloquial": "familier", "usage.honorific-or-respectful-sonkeigo-language": "langage respectueux"})
+                        .to_string()
+                        .into_bytes(),
+                )),
                 _ => Ok((key.strip_prefix("item/") == Some(self.0))
                     .then(|| json!({"meanings": self.1}).to_string().into_bytes())),
             }

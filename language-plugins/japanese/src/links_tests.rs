@@ -30,7 +30,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "senses": [
                 {"name": "meet", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to meet", "to see"]},
                 {"name": "acci", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to have an accident"],
-                 "only": "遭う", "kana": true, "notes": ["esp. 遭う when in kanji"]}]
+                 "only": "遭う", "kana": true, "usage": ["honorific or respectful (sonkeigo) language"], "notes": ["esp. 遭う when in kanji"]}]
         })),
         "entry/1012980" => Some(json!({
             "targetId": "jmdict:1012980", "headword": "遣る", "rare": ["遣る"],
@@ -253,22 +253,43 @@ fn a_meaning_that_is_matched_has_its_spelling_and_one_that_is_not_has_all() {
     let french = fixture::french(
         "jmdict:1198180",
         json!([
-            {"name": "rencontrer", "texts": text("rencontrer"), "source": "made-up"},
+            {"name": "rencontrer", "texts": text("rencontrer"), "labels": ["colloquial"], "source": "made-up"},
             {"name": "subir", "anchor": "acci", "texts": text("avoir un accident"), "source": "made-up"},
         ]),
     );
     let target = Dot::parse("jmdict:1198180").unwrap();
     let item = inspect(&target, &[], &[], &lookup, &french).unwrap();
-    let written = |means: &str| {
-        let said = said(&item).into_iter();
-        said.filter(|line| line.starts_with("written") && line.ends_with(means)).count()
-    };
-    assert_eq!(written("avoir un accident"), 1, "only 遭う");
-    assert!(written("rencontrer") > 1);
-    let accident = item.links.iter().find(|link| link.kind == "written" && link.link.as_str().ends_with("~subir"));
-    let accident = accident.unwrap();
-    assert_eq!(accident.link.as_str(), "ja:written/1198180/遭う/org.example.ja-fr~subir");
+    let written: Vec<_> = said(&item).into_iter().filter(|line| line.starts_with("written")).collect();
+    assert_eq!(
+        written,
+        [
+            "written あう = avoir un accident",
+            "written あう = rencontrer",
+            "written 会う = rencontrer",
+            "written 逢う = rencontrer",
+            "written 遭う = avoir un accident",
+            "written 遭う = rencontrer",
+        ]
+    );
+    let name = "ja:written/1198180/遭う/org.example.ja-fr~subir";
+    let accident = item.links.iter().find(|link| link.link.as_str() == name).unwrap();
     assert_eq!(accident.same_as[0].as_str(), "ja:written/1198180/遭う/~acci");
     assert!(item.senses.iter().all(|sense| sense.language == "fr"));
     assert!(item.attribution.starts_with("Meanings: Made up, CC0-1.0."));
+    // What is said about the word is in the language of the dictionary too.
+    assert_eq!(item.label, "godan");
+    assert_eq!(item.senses[0].labels, ["godan", "familier"]);
+    assert_eq!(item.senses[1].notes, ["langage respectueux"]);
+    assert_eq!(item.links.iter().find_map(|link| link.group.as_deref()), Some("godan"));
+}
+
+#[test]
+fn the_readme_lists_every_text_that_a_pack_can_bring() {
+    use super::super::{meanings::{part_key, TEXTS}, parts::PARTS};
+    let readme = include_str!("../README.md");
+    let parts = PARTS.iter().map(|(_, label, _)| (part_key(label), *label));
+    let texts = TEXTS.iter().map(|(name, english)| ((*name).to_owned(), *english));
+    for (name, english) in parts.chain(texts) {
+        assert!(readme.contains(&format!("| `{name}` | {english} |")), "{name}");
+    }
 }

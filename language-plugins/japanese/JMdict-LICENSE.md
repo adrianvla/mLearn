@@ -65,3 +65,9 @@ these frozen inputs offline. Publishing dictionary updates requires a regular
 source-update procedure under the publisher's terms: review a current
 snapshot, change its explicit pin, regenerate and verify, then publish a new
 authenticated package. Freezing a snapshot does not replace that procedure.
+
+## Translations that JMdict also has
+
+The licence covers the Japanese and the English of JMdict. Its translations into other languages belong to those who made them, and EDRDG asks everybody
+to get their approval before passing them on (licence statement, parts 2 and 6, read on 2 January 2027). mLearn uses none of them. The French pack is made
+from the French Wiktionary under CC-BY-SA-4.0 (`packs-pin.json`).

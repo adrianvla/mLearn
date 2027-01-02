@@ -1,0 +1,230 @@
+"""Fetches the sources that a pin file names, and keeps of a Wiktionary extract only the lines of one language.
+
+The extracts are far too large to keep, so they are read as a stream. With `translatedFrom` the lines of that language with a translation
+are kept too. A source that is not the pinned one is refused, also when it is already there.
+
+The publisher of the extracts replaces them, so a pin holds only for a while. `newest` takes the extracts that are there now, without the
+sources that only measure or compare, and writes what they were into `state.json` beside them. Whoever builds from that checks what comes out
+against counts of its own, which say more than a hash could."""
+from pathlib import Path
+import datetime
+import email.utils
+import gzip
+import hashlib
+import io
+import json
+import time
+import urllib.error
+import urllib.request
+import zlib
+
+CHUNK = 1024 * 1024
+MAX_LINE = 64 * 1024 * 1024
+MAX_UNPACKED = 64 * 1024 * 1024 * 1024
+# A connection may drop during a long download. This many drops in a row without a new byte end it.
+MAX_DROPS = 5
+# An extract may have so much less or more of its language than the pinned one.
+LEAST, MOST = 0.95, 1.25
+AGENT = {"User-Agent": "mlearn-prepare-language-data"}
+
+
+class Download(io.RawIOBase):
+    """One exact remote file as a stream. It goes on where a dropped connection stopped."""
+
+    def __init__(self, url: str, etag: str | None):
+        self.url, self.etag = url, etag
+        self.offset, self.drops = 0, 0
+        self.hash = hashlib.sha256()
+        self.response = None
+        self.length = None
+
+    def readable(self) -> bool:
+        return True
+
+    def open(self) -> None:
+        headers = {**AGENT, "Accept-Encoding": "identity"}
+        if self.offset:
+            headers["Range"] = f"bytes={self.offset}-"
+        request = urllib.request.Request(self.url, headers=headers)
+        self.response = urllib.request.urlopen(request, timeout=60)
+        if self.offset and self.response.status != 206:
+            raise RuntimeError(f"{self.url} cannot be continued")
+        etag = self.response.headers.get("ETag")
+        if self.etag is None:
+            self.etag = etag
+        if etag != self.etag:
+            raise RuntimeError(f"{self.url} is another file now: {etag} instead of {self.etag}")
+        if self.length is None:
+            self.length = int(self.response.headers["Content-Length"])
+
+    def readinto(self, buffer) -> int:
+        while self.length is None or self.offset < self.length:
+            try:
+                if self.response is None:
+                    self.open()
+                count = self.response.readinto(buffer)
+            except OSError as error:
+                if isinstance(error, urllib.error.HTTPError) and error.code < 500:
+                    raise
+                count = 0
+            if count:
+                self.drops = 0
+                self.offset += count
+                self.hash.update(memoryview(buffer)[:count])
+                return count
+            self.response = None
+            self.drops += 1
+            if self.drops > MAX_DROPS:
+                raise RuntimeError(f"{self.url} stopped at byte {self.offset}")
+            print(f"continuing at byte {self.offset}", flush=True)
+            time.sleep(2**self.drops)
+        return 0
+
+
+def is_needed(entry: dict, language: str, translated_from: str | None) -> bool:
+    if entry.get("lang_code") == language:
+        return True
+    return (translated_from is not None and entry.get("lang_code") == translated_from
+            and any(t.get("lang_code") == language and t.get("word") for t in entry.get("translations", ())))
+
+
+def own_lines(stream, out, language: str, translated_from: str | None) -> dict:
+    """Writes the lines of this language, and those of `translated_from` with a translation into it. The marker stands in both."""
+    marker = f'"lang_code": "{language}"'.encode()
+    digest = hashlib.sha256()
+    unpacked = lines = seen = 0
+    while line := stream.readline(MAX_LINE + 1):
+        if len(line) > MAX_LINE:
+            raise RuntimeError("A line of the extract is too long")
+        unpacked += len(line)
+        if unpacked > MAX_UNPACKED:
+            raise RuntimeError("The extract is larger than expected")
+        seen += 1
+        if seen % 1_000_000 == 0:
+            print(f"{seen} lines read, {lines} kept", flush=True)
+        if marker in line and is_needed(json.loads(line), language, translated_from):
+            out.write(line)
+            digest.update(line)
+            lines += 1
+    return {"lines": lines, "sha256": digest.hexdigest()}
+
+
+def whole(stream, out) -> None:
+    while chunk := stream.read(CHUNK):
+        out.write(chunk)
+
+
+def verify(name: str, pinned: dict, found: dict, may_pin: bool) -> None:
+    for field, value in found.items():
+        if pinned.get(field) is None and may_pin:
+            pinned[field] = value
+        elif pinned.get(field) != value:
+            raise RuntimeError(f"{name}: {field} is {value}, pinned is {pinned.get(field)}")
+
+
+def identity(path: Path, keep: str) -> dict:
+    """What a file that is already there is, in the fields of its pin. An extract is known by its kept lines."""
+    digest = hashlib.sha256()
+    if keep != "own-lines":
+        with path.open("rb") as stream:
+            while chunk := stream.read(CHUNK):
+                digest.update(chunk)
+        return {"byteLength": path.stat().st_size, "sha256": digest.hexdigest()}
+    lines = 0
+    try:
+        with gzip.open(path, "rb") as stream:
+            while chunk := stream.read(CHUNK):
+                lines += chunk.count(b"\n")
+                digest.update(chunk)
+    except (OSError, EOFError, zlib.error) as error:
+        raise RuntimeError(f"{path.name} is damaged: {error}") from error
+    return {"lines": lines, "sha256": digest.hexdigest()}
+
+
+def published(url: str) -> dict:
+    """Which state of a file the publisher has now, without fetching it."""
+    request = urllib.request.Request(url, method="HEAD", headers=AGENT)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        changed = email.utils.parsedate_to_datetime(response.headers["Last-Modified"])
+        return {"etag": response.headers["ETag"], "modified": changed.date().isoformat()}
+
+
+class Sources:
+    """The sources of one package: its pin file, the folder they are kept in, and the language whose lines are kept."""
+
+    def __init__(self, pin_path: Path, cache: Path, language: str):
+        self.pin_path, self.cache, self.language = pin_path, cache, language
+
+    def acquire(self, source: dict, may_pin: bool) -> None:
+        path = self.cache / source["file"]
+        if path.exists():
+            pinned = source.get("kept", {}) if source["keep"] == "own-lines" else source
+            verify(source["file"], pinned, identity(path, source["keep"]), False)
+            print(f"{source['file']} is there and matches its pin", flush=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        download = Download(source["url"], source.get("etag"))
+        stream = io.BufferedReader(download, CHUNK)
+        with part.open("wb") as raw:
+            if source["keep"] == "own-lines":
+                with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as out:
+                    kept = own_lines(io.BufferedReader(gzip.GzipFile(fileobj=stream), CHUNK), out, self.language, source.get("translatedFrom"))
+                verify(source["file"], source.setdefault("kept", {}), kept, may_pin)
+            else:
+                whole(stream, raw)
+        whole(stream, io.BytesIO())
+        found = {"byteLength": download.offset, "sha256": download.hash.hexdigest()}
+        verify(source["file"], source, found, may_pin)
+        part.rename(path)
+        print(f"{source['file']} is complete", flush=True)
+
+    def check_lines(self, name: str, found: int, pinned: int) -> None:
+        if not LEAST * pinned <= found <= MOST * pinned:
+            raise SystemExit(f"{name} has {found} lines of its language now, and the pinned state has {pinned}. Look at it before you build from it.")
+
+    def newest(self, pin: dict, today: str) -> None:
+        """What is there already is fetched again only if the publisher has another state."""
+        state_path = self.cache / "state.json"
+        last = json.loads(state_path.read_text())["sources"] if state_path.exists() else []
+        had = {source["file"]: source for source in [*pin["sources"], *last]}
+        sources = []
+        for source in pin["sources"]:
+            if source["use"].endswith(" only"):
+                continue
+            if source["keep"] == "own-lines":
+                pinned = source["kept"]["lines"]
+                now = published(source["url"])
+                known = had[source["file"]]
+                if known.get("etag") == now["etag"]:
+                    source = known
+                else:
+                    (self.cache / source["file"]).unlink(missing_ok=True)
+                    source = {**{k: v for k, v in source.items() if k not in ("kept", "byteLength", "sha256")}, **now, "retrieved": today}
+                self.acquire(source, True)
+                self.check_lines(source["file"], source["kept"]["lines"], pinned)
+            else:
+                self.acquire(source, False)
+            sources.append(source)
+            state_path.write_text(json.dumps({**pin, "sources": sources}, ensure_ascii=False, indent=2) + "\n")
+        print(f"the newest state is in {state_path}")
+
+    def command(self, arguments: list[str]) -> None:
+        """`[--pin] [FILE ...]` takes the pinned files and records the identity of one that has none yet; `--newest` takes what is there now."""
+        pin = json.loads(self.pin_path.read_text())
+        if "--newest" in arguments:
+            if arguments != ["--newest"]:
+                raise SystemExit("--newest stands alone: it knows which sources are needed")
+            self.newest(pin, datetime.date.today().isoformat())
+            return
+        may_pin = "--pin" in arguments
+        wanted = {name for name in arguments if name != "--pin"}
+        if unknown := wanted - {source["file"] for source in pin["sources"]}:
+            raise SystemExit(f"not a pinned source: {', '.join(sorted(unknown))}")
+        for source in pin["sources"]:
+            if wanted and source["file"] not in wanted:
+                continue
+            self.acquire(source, may_pin)
+            if may_pin:
+                self.pin_path.write_text(json.dumps(pin, ensure_ascii=False, indent=2) + "\n")
+        print("every file matches its pin")

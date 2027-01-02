@@ -283,6 +283,7 @@ fn page(
     said: Vec<Said>,
     title: Title,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<(Page, BTreeSet<u32>), String> {
     let about_the_file = entry.item_id == SOURCE_METADATA_TARGET;
     let (presentation, levels) = if about_the_file {
@@ -290,30 +291,30 @@ fn page(
     } else {
         presentation::entry(&title, &entry, lookup)?
     };
-    let label = parts::labels(entry.senses.iter().flat_map(|sense| &sense.pos)).join("; ");
+    let label = meanings.parts(entry.senses.iter().flat_map(|sense| &sense.pos)).join("; ");
     let owner = entry.item_id.trim_start_matches("jmdict:");
     let senses = said
         .into_iter()
         .map(|said| {
             let dot = said.dot(owner)?;
             let sense = said.sense;
-            let mut labels = parts::labels(&sense.pos);
+            let mut labels = meanings.parts(&sense.pos);
             let heading = said.group.unwrap_or_else(|| labels.join(", "));
             labels.extend(said.labels);
             if sense.kana {
-                labels.push(presentation::KANA.to_owned());
+                labels.push(meanings.say("usage.kana", presentation::KANA));
             }
             let mut notes = Vec::new();
             if !sense.forms.is_empty() {
-                notes.push(format!("Written forms: {}", sense.forms.join(", ")));
+                notes.push(meanings.fill("note.forms", &[&sense.forms.join(", ")]));
             }
             if !sense.readings.is_empty() {
-                notes.push(format!("Readings: {}", sense.readings.join(", ")));
+                notes.push(meanings.fill("note.readings", &[&sense.readings.join(", ")]));
             }
-            notes.extend(sense.usage);
+            notes.extend(sense.usage.iter().map(|phrase| meanings.usage(phrase)));
             notes.extend(said.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
-            notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
+            notes.extend(origins.map(|(language, word)| meanings.fill("note.from", &[word, language])));
             Ok(Meaning {
                 dot,
                 heading,
@@ -486,7 +487,7 @@ mod tests {
 
         // When the existing Inspector projects its actual source entry.
         let entry = validate_entry(target, &source).unwrap();
-        let (page, levels) = page(entry, said(source), title("ＪＭｄｉｃｔ"), &|_| Ok(None)).unwrap();
+        let (page, levels) = page(entry, said(source), title("ＪＭｄｉｃｔ"), &|_| Ok(None), &meanings::fixture::none()).unwrap();
 
         // Then metadata is retained without manufacturing lexical knowledge or levels.
         assert_eq!(page.presentation, None);
@@ -536,7 +537,7 @@ mod tests {
         });
         let entry = validate_entry("jmdict:1", &source).unwrap();
         let said = said(source.clone());
-        let (page, levels) = page(entry, said, title("語"), &|_| Ok(None)).unwrap();
+        let (page, levels) = page(entry, said, title("語"), &|_| Ok(None), &meanings::fixture::none()).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
             page.senses[0].texts,

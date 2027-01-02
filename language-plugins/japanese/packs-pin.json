@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "file": "frwiktionary-japanese.jsonl.gz",
+      "url": "https://kaikki.org/frwiktionary/raw-wiktextract-data.jsonl.gz",
+      "keep": "own-lines",
+      "translatedFrom": "fr",
+      "use": "French dictionary",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "French Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 53590,
+        "sha256": "db266446a481ab4a729d2b01e31dad0f667fdea17733586f7ba3b6c3f732edf6"
+      },
+      "byteLength": 755477046,
+      "sha256": "ae220d95994abb63b7d74746af3cf17533c1286ddb8e51dc743b699b3bc66951",
+      "modified": "2026-12-18",
+      "retrieved": "2027-01-02"
+    }
+  ]
+}

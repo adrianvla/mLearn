@@ -342,6 +342,7 @@ fn word_links(
     seen: &[Dot],
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Links, String> {
     let owner = entry.item_id.trim_start_matches("jmdict:");
     let mut more = false;
@@ -435,7 +436,7 @@ fn word_links(
             more = true;
             break;
         }
-        let heading = parts::labels(sense.pos.first());
+        let heading = meanings.parts(sense.pos.first());
         let heading = heading.first().map_or("", String::as_str);
         if !groups.iter().any(|group| group == heading) {
             groups.push(heading.into());
@@ -449,7 +450,7 @@ fn word_links(
         } else if at < OWN_GROUPS {
             heading.into()
         } else {
-            "Other".to_owned()
+            meanings.fill("group.other", &[])
         });
         // Where kana is usual, it leads, unless another spelling was just seen.
         let mut order: Vec<_> = forms.iter().collect();
@@ -671,9 +672,9 @@ fn build(
             more: false,
         }
     } else {
-        word_links(&entry, &said, title.class, seen, brief, lookup)?
+        word_links(&entry, &said, title.class, seen, brief, lookup, meanings)?
     };
-    let (page, levels) = page(entry, said, title, lookup)?;
+    let (page, levels) = page(entry, said, title, lookup, meanings)?;
     let word = item(
         target,
         page,

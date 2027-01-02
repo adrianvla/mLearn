@@ -1,7 +1,6 @@
 """The newest state of the sources, from a small server that replaces its file as the publisher does."""
 import contextlib
 import gzip
-import importlib.util
 import io
 import json
 import sys
@@ -10,16 +9,13 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+
 import counts  # noqa: E402
-
-spec = importlib.util.spec_from_file_location("prepare_german", Path(__file__).resolve().parents[4] / "tools/prepare-german.py")
-german = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(german)
-
+from extracts import Sources  # noqa: E402
 
 def extract(lines: int) -> bytes:
     entries = [{"word": f"w{at}", "lang_code": "de"} for at in range(lines)] + [{"word": "other", "lang_code": "fr"}]
@@ -54,23 +50,20 @@ class Newest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.url = f"http://127.0.0.1:{server.server_port}"
-        cache = mock.patch.object(german, "CACHE", self.folder)
-        cache.start()
-        self.addCleanup(cache.stop)
 
     def serve(self, lines: int, etag: str, changed: str) -> None:
         self.body, self.etag, self.changed = extract(lines), etag, changed
 
     def pin(self) -> dict:
         return {"sources": [
-            {"file": "de.jsonl.gz", "url": f"{self.url}/de", "etag": '"older"', "keep": "german-lines", "use": "building",
+            {"file": "de.jsonl.gz", "url": f"{self.url}/de", "etag": '"older"', "keep": "own-lines", "use": "building",
              "kept": {"lines": 100, "sha256": "0" * 64}, "byteLength": 1, "sha256": "1" * 64, "modified": "2026-11-01"},
             {"file": "text.conllu", "url": f"{self.url}/hdt", "keep": "whole", "use": "measuring only", "sha256": "2" * 64}]}
 
     def take(self) -> dict:
         self.asked.clear()
         with contextlib.redirect_stdout(io.StringIO()):
-            german.newest(self.pin(), "2027-01-02")
+            Sources(self.folder / "none", self.folder, "de").newest(self.pin(), "2027-01-02")
         return json.loads((self.folder / "state.json").read_text())["sources"][0]
 
     def test_a_replaced_extract_is_taken_and_says_which_state_it_is(self):
@@ -87,7 +80,7 @@ class Newest(unittest.TestCase):
         for lines in (94, 126):
             with self.subTest(lines):
                 self.serve(lines, f'"{lines}"', "Fri, 25 Dec 2026 04:11:57 GMT")
-                with self.assertRaisesRegex(SystemExit, f"de.jsonl.gz has {lines} German lines"):
+                with self.assertRaisesRegex(SystemExit, f"de.jsonl.gz has {lines} lines of its language"):
                     self.take()
                 # It stays refused when it is tried again.
                 with self.assertRaises(SystemExit):

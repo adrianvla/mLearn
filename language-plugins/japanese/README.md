@@ -21,6 +21,70 @@ path does not repeat SHA-256 inside the interpreter: the redundant pass made
 native debug initialization take minutes without adding another trust boundary.
 Wrong authenticated dictionary identities remain rejected before parsing.
 
+## Dictionary packs
+
+What a word means is no part of this package. It stands in a dictionary pack (`dictionary-packs/FORMAT.md`), under `item/jmdict:<number>` and
+`item/kanjidic:<code point>`. This package knows which meanings a word has in JMdict, each with a name that stays; a pack gives it as `anchor`
+only where it says the same. A meaning without an anchor belongs to every spelling of its word.
+
+- `org.mlearn.ja-en`: JMdict and KANJIDIC2, made by `tools/prepare-japanese.py` together with the words.
+- `org.mlearn.ja-fr`: the French Wiktionary, made by `tools/prepare-japanese-packs.py`. The French in JMdict has another copyright than JMdict and
+  is not used.
+
+A pack can say these texts in its language (`texts`), beside `label.<label>` for the labels of the format and `usage.<note>` for the 51 notes on
+use of JMdict, in small letters with hyphens: `usage.rare-term`. `dictionary-packs/japanese/fr-texts.json` has them all.
+
+| Name | English |
+|---|---|
+| `part.suru` | suru |
+| `part.prenominal` | prenominal |
+| `part.prefix` | prefix |
+| `part.suffix` | suffix |
+| `part.no-adjective` | の adjective |
+| `part.noun` | noun |
+| `part.proper-noun` | proper noun |
+| `part.pronoun` | pronoun |
+| `part.number` | number |
+| `part.counter` | counter |
+| `part.na-adjective` | な adjective |
+| `part.adjective` | adjective |
+| `part.taru-adjective` | たる adjective |
+| `part.old-adjective` | old adjective |
+| `part.adverbial-noun` | adverbial noun |
+| `part.adverb` | adverb |
+| `part.auxiliary-adjective` | auxiliary adjective |
+| `part.auxiliary-verb` | auxiliary verb |
+| `part.auxiliary` | auxiliary |
+| `part.copula` | copula |
+| `part.conjunction` | conjunction |
+| `part.interjection` | interjection |
+| `part.particle` | particle |
+| `part.expression` | expression |
+| `part.transitive` | transitive |
+| `part.intransitive` | intransitive |
+| `part.5-dan` | 5-dan |
+| `part.1-dan` | 1-dan |
+| `part.old-verb` | old verb |
+| `part.kuru-verb` | kuru verb |
+| `part.suru-verb` | suru verb |
+| `part.irregular-verb` | irregular verb |
+| `part.verb` | verb |
+| `part.unclassified` | unclassified |
+| `fact.dictionaries` | The chosen dictionaries |
+| `fact.meaning` | Meaning |
+| `group.other` | Other |
+| `note.forms` | Written forms: {} |
+| `note.from` | From {} ({}) |
+| `note.readings` | Readings: {} |
+| `usage.kana` | kana |
+| `value.entry-damaged` | A part of this entry could not be read |
+| `value.missing` | Not in the chosen dictionary |
+| `value.no-pack` | No dictionary is chosen |
+| `value.pack-damaged` | A chosen dictionary cannot be read |
+| `value.pack-item-damaged` | This entry cannot be read in {} |
+| `value.pack-new` | A chosen dictionary needs a newer version of mLearn |
+| `value.pack-other` | A chosen dictionary is for another language package |
+
 ## Data preparation
 
 ### Conversion boundary and package format

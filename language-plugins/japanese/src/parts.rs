@@ -5,7 +5,7 @@ use crate::Token;
 use std::collections::BTreeSet;
 
 /// How a phrase of the dictionary begins, its short label, and its class. The first match counts.
-const PARTS: [(&str, &str, &str); 43] = [
+pub(super) const PARTS: [(&str, &str, &str); 43] = [
     ("noun or participle which takes", "suru", "noun"),
     (
         "noun or verb acting prenominally",

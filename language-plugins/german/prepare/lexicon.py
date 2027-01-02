@@ -64,7 +64,7 @@ def check_sources(pin: dict) -> list[dict]:
         source, path = by_file[name], SOURCES / name
         if not path.exists():
             raise SystemExit(f"{name} is missing; run: python3 -I tools/prepare-german.py acquire")
-        if source["keep"] == "german-lines":
+        if source["keep"] == "own-lines":
             expected = source.get("kept", {})
             if not expected.get("sha256"):
                 raise SystemExit(f"{name} has no pinned identity; run: python3 -I tools/prepare-german.py acquire --pin")
