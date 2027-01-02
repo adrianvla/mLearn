@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Character, Conversation, ConversationTracePage, PackageSummary } from '@mlearn/contracts';
+import type { Character, Conversation, ConversationTraceKind, ConversationTracePage, PackageSummary } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Avatar } from '@mlearn/ui/avatar';
@@ -15,9 +15,14 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { LanguageScope } from '../linguistic';
 import { languageOptions, personName } from './conversationPreview';
-import { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
+import { generationStatuses, mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
-import { text, type Said } from '@mlearn/texts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
+
+const traceKinds: Record<ConversationTraceKind, Phrase> = {
+  prompt: text('trace.kind.prompt'), request: text('trace.kind.request'), delta: text('trace.kind.delta'), response: text('trace.kind.response'),
+  tool_call: text('trace.kind.toolCall'), tool_result: text('trace.kind.toolResult'), error: text('trace.kind.error'),
+};
 
 type Action = { readonly origin: string; readonly refused?: Said; readonly run: () => Promise<void> };
 type Actions = {
@@ -256,7 +261,7 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
     {!generationId ? <Text muted>{text('trace.needsMessage')}</Text> : null}
     {busy ? <Text accessibilityLiveRegion="polite">{text('trace.loading')}</Text> : null}
     {page ? <>
-      <Text selectable>{page.generation.id} · {page.generation.status}</Text>
+      <Text selectable>{page.generation.id} · {generationStatuses[page.generation.status]}</Text>
       <Text variant="caption" selectable>{text('trace.times', {
         started: page.generation.startedAtMs === null ? text('trace.notStarted') : text('trace.startedAt', { at: page.generation.startedAtMs }),
         finished: page.generation.finishedAtMs === null ? text('trace.notFinished') : text('trace.finishedAt', { at: page.generation.finishedAtMs }) })}</Text>
@@ -264,7 +269,7 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
       <Text variant="caption" selectable>{page.inputs.length
         ? text('trace.inputs', { inputs: page.inputs.map(input => `${input.id}@${input.revision}`) }) : text('trace.noInputs')}</Text>
       {page.items.map(row => <View key={row.sequence} style={styles.trace}>
-        <Text variant="caption" muted>{text('trace.row', { number: row.sequence, kind: row.kind, at: row.atMs })}</Text>
+        <Text variant="caption" muted>{text('trace.row', { number: row.sequence, kind: traceKinds[row.kind], at: row.atMs })}</Text>
         <Text selectable>{row.content}</Text>
       </View>)}
       {!page.items.length ? <Text muted>{text('trace.none')}</Text> : null}

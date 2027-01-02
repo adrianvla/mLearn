@@ -5,6 +5,7 @@ export { AttachmentPlayer } from './AttachmentPlayer';
 export { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
 export { CaptureList, UnavailableSave, tileHelp, type CaptureCandidate } from './CaptureList';
 export { SavedPanel, samePlace, type SavedPlace } from './SavedPanel';
+export { generationStatuses } from './MaterialGenerationControls';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';
 export { cueAnchor, displayedText, emptyMaterial } from './content';

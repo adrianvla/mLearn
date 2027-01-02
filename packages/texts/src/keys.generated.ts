@@ -711,6 +711,10 @@ export interface Texts {
   readonly 'filter.typeOf': { readonly place: Values['text'] };
   readonly 'filter.untracked': Record<never, never>;
   readonly 'filter.valueOf': { readonly place: Values['text'] };
+  readonly 'format.epub': Record<never, never>;
+  readonly 'format.images': Record<never, never>;
+  readonly 'format.pdf': Record<never, never>;
+  readonly 'format.text': Record<never, never>;
   readonly 'generation.cancel': Record<never, never>;
   readonly 'generation.cancelled': Record<never, never>;
   readonly 'generation.checking': Record<never, never>;
@@ -1959,6 +1963,13 @@ export interface Texts {
   readonly 'trace.finishedAt': { readonly at: Values['clock'] };
   readonly 'trace.firstPage': Record<never, never>;
   readonly 'trace.inputs': { readonly inputs: Values['series'] };
+  readonly 'trace.kind.delta': Record<never, never>;
+  readonly 'trace.kind.error': Record<never, never>;
+  readonly 'trace.kind.prompt': Record<never, never>;
+  readonly 'trace.kind.request': Record<never, never>;
+  readonly 'trace.kind.response': Record<never, never>;
+  readonly 'trace.kind.toolCall': Record<never, never>;
+  readonly 'trace.kind.toolResult': Record<never, never>;
   readonly 'trace.loading': Record<never, never>;
   readonly 'trace.lost': Record<never, never>;
   readonly 'trace.needsMessage': Record<never, never>;

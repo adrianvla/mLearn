@@ -16,7 +16,7 @@ import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
 import type { DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { text, type Said } from '@mlearn/texts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { nativeTabBar } from '../../bootstrap/tabBar';
@@ -34,6 +34,8 @@ async function readSources(client: RuntimeClient, signal?: AbortSignal) {
   const sources = await client.recentSources(signal);
   return { snapshot, sources, documents: await client.recentDocuments(signal) };
 }
+
+const formats: Record<DocumentRecord['format'], Phrase> = { text: text('format.text'), epub: text('format.epub'), pdf: text('format.pdf'), images: text('format.images') };
 
 export function HomeScreen() {
   const read = useTexts();
@@ -113,7 +115,7 @@ export function HomeScreen() {
     icon="chevronRight" iconOnly variant="quiet" size="compact" disabled={disabled} onPress={onPress} />;
   function documentRow(source: DocumentRecord) {
     return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="book" disabled={busy}
-      detail={text('source.documentFacts', { format: source.format.toUpperCase(),
+      detail={text('source.documentFacts', { format: formats[source.format],
         language: languages.find(language => language.id === source.packageId)?.displayName ?? text('language.packageUnavailable') })}
       onPress={() => router.push({ pathname: '/reader', params: { id: source.id } })} /></LanguageScope>;
   }
