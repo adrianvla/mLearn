@@ -28,7 +28,7 @@ test('in the smallest window with the largest text a header scrolls and leaves a
 });
 
 /** By its English, or as the long language has it, once its folder has moved. */
-const words = (english: string) => new RegExp(`^(?:${english}$|${lengthened(english).replace(/~*⟧$/, '')})`);
+const words = (english: string) => new RegExp(`^(?:${english}$|⟦?${lengthened(english).replace(/~*⟧$/, '')})`);
 test('with long words the bar that acts on a selection stays in view, and the rows above it give way @knowledge', async ({ page }, info) => {
   test.setTimeout(300_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('profile'), template: englishCatalog() });
@@ -42,7 +42,7 @@ test('with long words the bar that acts on a selection stays in view, and the ro
     await page.getByRole('button', { name: words('Select items') }).click();
     await entry.getByRole('button', { name: /^(?:Select |⟦Šéléćt )/ }).click();
     const practise = page.getByRole('button', { name: words('Practise selected') });
-    const bar = [page.getByRole('button', { name: words('Add selected to Material') }), page.getByRole('button', { name: words('Selection actions') }),
+    const bar = [page.getByRole('button', { name: words('Add to Material') }), page.getByRole('button', { name: words('Selection actions') }),
       page.getByRole('combobox', { name: new RegExp(lengthened('Practice').replace(/~*⟧$/, '')) }), practise];
     for (const control of bar) await expect(control).toBeInViewport({ ratio: 1 });
     expect((await regions(page)).contentHasHalf).toBe(true);

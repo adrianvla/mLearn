@@ -51,7 +51,7 @@ test('Knowledge keeps search and language visible in compact source controls @kn
       }
       await page.screenshot({ path: info.outputPath(`knowledge-selection-${width}.png`) });
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Close selection controls', exact: true }).click();
+      await page.getByRole('button', { name: 'Done: Close selection controls', exact: true }).click();
     }
   } finally {
     await backend.close();
@@ -514,7 +514,7 @@ test('an unavailable explicit package requires a replacement choice instead of c
     await expect(page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByRole('button', { name: 'Select items', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Add selected to Material', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Add to Material: Add selected to Material', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Edit selected', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Selection actions', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: 'Remove selected', exact: true })).toHaveCount(0);

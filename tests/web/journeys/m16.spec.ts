@@ -72,7 +72,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(origins.getByText(/^2 past reviews there, last /)).toBeVisible();
     await expect(origins.getByText(/^Also kept: .*\bHint\b/)).toBeVisible();
     await expect(origins.getByText('Hint', { exact: true })).toHaveCount(0);
-    await origins.getByRole('button', { name: 'Source field details', exact: true }).click();
+    await origins.getByRole('button', { name: 'Details: Source field details', exact: true }).click();
     await expect(origins.getByText('Hint', { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('m16-origins.png') });
 

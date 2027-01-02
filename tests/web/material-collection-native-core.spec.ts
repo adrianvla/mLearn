@@ -44,7 +44,7 @@ test('Material collections preserve exact counts and native order through paging
     await page.getByRole('textbox', { name: 'Condition 4 text', exact: true }).fill('entry-1');
     await page.getByRole('button', { name: 'Group 3 add condition', exact: true }).click();
     await page.getByRole('textbox', { name: 'Condition 5 text', exact: true }).fill('entry-19');
-    await page.getByRole('button', { name: 'Condition 5 negated', exact: true }).click();
+    await page.getByRole('button', { name: 'Not: Condition 5 negated', exact: true }).click();
     await page.getByRole('combobox', { name: /^Group 1 matching:/ }).click();
     await page.getByRole('option', { name: 'Match any', exact: true }).click();
     await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
@@ -264,7 +264,7 @@ test('Material collections preserve exact counts and native order through paging
     await expect(page.getByText('1 of 1 item', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit entry-24', exact: true })).toBeAttached();
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
-    await page.getByRole('button', { name: 'Condition 2 negated', exact: true }).click();
+    await page.getByRole('button', { name: 'Not: Condition 2 negated', exact: true }).click();
     await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
     await expect(page.getByText('24 of 51 items', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit entry-24', exact: true })).toHaveCount(0);

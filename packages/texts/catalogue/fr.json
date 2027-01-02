@@ -64,11 +64,6 @@
     "en": "Try again",
     "origin": "v2.9"
   },
-  "action.undo": {
-    "text": "Annuler",
-    "en": "Undo",
-    "origin": "v2.9"
-  },
   "action.yes": {
     "text": "Oui",
     "en": "Yes",
@@ -97,11 +92,6 @@
   "call.listening": {
     "text": "Écoute…",
     "en": "Listening…",
-    "origin": "v2.9"
-  },
-  "card.reading": {
-    "text": "Lecture",
-    "en": "Reading",
     "origin": "v2.9"
   },
   "card.word": {

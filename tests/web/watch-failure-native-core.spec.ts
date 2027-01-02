@@ -344,7 +344,7 @@ test('Transcript names its actions as Vocabulary does @watch @material', async (
   const sidebar = page.getByRole('dialog', { name: 'Transcript', exact: true });
   await expect(sidebar.getByRole('button', { name: 'Save cat', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('button', { name: 'Save cat', exact: true })).toHaveText('Save');
-  await expect(sidebar.getByRole('button', { name: 'Exclude capture cat', exact: true })).toHaveText('Exclude from study');
+  await expect(sidebar.getByRole('button', { name: 'Exclude from study: Exclude capture cat', exact: true })).toHaveText('Exclude from study');
   await expect(sidebar.getByText('Save all for review', { exact: true })).toBeVisible();
   await expect(sidebar.getByText(/eligible|^Capture|^Exclude capture/i)).toHaveCount(0);
 });

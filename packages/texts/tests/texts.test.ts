@@ -60,6 +60,15 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.deepEqual([65_000, 3_725_000].map(ms => format.duration('en', ms)), ['1:05', '1:02:05']);
 });
 
+test('a text without a word of its own is written as the language that was asked for writes it, and a sentence that is missing is English as a whole', () => {
+  const fr = (phrase: Phrase) => worded('fr', phrase).text.replaceAll('\u202f', ' ').replaceAll('\u00a0', ' ');
+  assert.equal(fr(text('number.plain', { value: 147307 })), '147 307');
+  assert.equal(fr(text('control.valued', { name: text('language.app'), value: text('action.cancel') })), 'Langue de l\'application: Annuler');
+  assert.equal(fr(text('knowledge.wordsNotReady', { done: 1, all: 147307 })), 'Words need to be prepared · 1 of 147,307');
+  // Two different words of ours are never the same word beside each other.
+  assert.notEqual(fr(text('action.cancel')), fr(text('action.undo')));
+});
+
 test('a catalogue without its language, and a language without its catalogue, are refused', () => {
   assert.deepEqual(unlisted(['en.json', 'de.json'], ['en', 'de']), []);
   assert.deepEqual(unlisted(['en.json', 'de.json', 'zh.json'], ['en', 'de']), ['zh.json is no language of packages/texts/src/languages.ts.']);

@@ -125,7 +125,7 @@ test('no asks for the next best, leaving out is taken back in Advanced, and a fi
     await pickThrough(page, nativeCore.url, { source, destination: '' });
     const drop = await dropper(page, nativeCore.url);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Bring in cards', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose file: Bring in cards', exact: true }).click();
     const question = page.getByTestId('card-question');
     await expect(question).toContainText('Is “school” the word to learn?', { timeout: 60_000 });
     await page.getByRole('button', { name: 'No', exact: true }).click();

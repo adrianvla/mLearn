@@ -91,9 +91,9 @@ test('M07 contacts, conversation, capture, stop/retry, history, offline reopen, 
   await tools(page);
   await page.getByRole('button', { name: 'Provider', exact: true }).click();
   const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
-  await provider.getByRole('textbox', { name: 'Session-only API key', exact: true }).fill('sk-journey-secret-7781');
+  await provider.getByRole('textbox', { name: 'API key', exact: true }).fill('sk-journey-secret-7781');
   await provider.getByRole('button', { name: 'Set session key', exact: true }).click();
-  await expect(provider.getByText('Session credential set', { exact: true })).toBeVisible();
+  await expect(provider.getByText('Key entered', { exact: true })).toBeVisible();
   await provider.getByRole('button', { name: 'Close', exact: true }).click();
   await composer.fill('Inspect this request.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();

@@ -22,7 +22,7 @@ export function ProviderDialog({ client, open, onOpenChange, onChanged, focusTar
   const [endpoint, setEndpoint] = useState('');
   const [model, setModel] = useState('');
   const [credential, setCredential] = useState('');
-  // Each failure shows beside the action that caused it: endpoint and model, or the session key.
+  // Each failure shows beside the action that caused it: address and model, or the key.
   const [error, setError] = useState<Failure | null>(null);
   const [keyError, setKeyError] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,9 @@ export function ProviderDialog({ client, open, onOpenChange, onChanged, focusTar
         // These native validation failures precede admission. Unknown transport
         // or receipt outcomes must retain their original command instead.
         if (failedAs(cause, 'unreachable', 'declined')) {
-          pending.current = null; setError(failure(cause, text('provider.refused')));
+          pending.current = null;
+          setError(failure(cause, !model.trim() ? text('provider.needsModel') : failedAs(cause, 'unreachable')
+            ? text('provider.needsAddress', { example: text('provider.addressExample') }) : text('provider.refused')));
         } else setError(failure(cause, text('provider.notSaved')));
       }
     }

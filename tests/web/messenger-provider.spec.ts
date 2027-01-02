@@ -8,7 +8,7 @@ test('an explicitly rejected provider endpoint can be corrected in the same dial
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('button', { name: 'Provider', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
-  const endpoint = dialog.getByRole('textbox', { name: 'Chat completions endpoint', exact: true });
+  const endpoint = dialog.getByRole('textbox', { name: 'Provider address', exact: true });
   await endpoint.fill('file:///not-a-provider');
   const rejected = page.waitForResponse(response => {
     if (response.url() !== `${nativeCore.url}/invoke` || response.request().method() !== 'POST') return false;
@@ -16,24 +16,24 @@ test('an explicitly rejected provider endpoint can be corrected in the same dial
     return typeof payload.args?.request === 'string'
       && JSON.parse(payload.args.request).command?.action === 'save_provider_settings';
   });
-  await dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save address and model', exact: true }).click();
   expect(JSON.parse((await (await rejected).json()).value)).toMatchObject({
     type: 'error', failure: { kind: 'unreachable', service: 'provider', why: 'no_address' },
   });
   await expect(dialog.getByRole('alert')).toBeVisible();
   // The rejection sits with the endpoint and model it names, above the session key section.
   const [save, alert, key] = await Promise.all([
-    dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).boundingBox(),
+    dialog.getByRole('button', { name: 'Save address and model', exact: true }).boundingBox(),
     dialog.getByRole('alert').boundingBox(),
-    dialog.getByRole('textbox', { name: 'Session-only API key', exact: true }).boundingBox(),
+    dialog.getByRole('textbox', { name: 'API key', exact: true }).boundingBox(),
   ]);
   expect(alert!.y).toBeLessThan(key!.y);
   expect(Math.abs(alert!.y - (save!.y + save!.height))).toBeLessThan(48);
   await expect(endpoint).toBeEditable();
   await endpoint.fill(`${nativeCore.url}/v1`);
-  await dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save address and model', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Save endpoint and model', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Save address and model', exact: true })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -64,7 +64,7 @@ test('a lost provider receipt keeps its exact configuration until acknowledged r
     });
     await route.abort('failed');
   });
-  await dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save address and model', exact: true }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(model).not.toBeEditable();
   const acknowledged = page.waitForResponse(response => {

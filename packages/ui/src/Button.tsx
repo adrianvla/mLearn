@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, View, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import { useTexts } from '@mlearn/texts/react';
+import { spokenName } from './primitives/spokenName';
 import { text, type Said } from '@mlearn/texts';
 import styles, { buttonForeground, drawnAs, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize } from './Button.styles';
 import { BulletList } from './BulletList';
@@ -72,6 +73,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   // Such a trigger stays set in while what it opened is showing, also when a list under the pointer took the pointer away.
   const open = state.expanded === true && (variant === 'select' || variant === 'glyph' || variant === 'status' || variant === 'pill');
   const row = variant === 'navigation' && size === 'row';
+  const valued = Platform.OS === 'web' && accessibilityValue?.text;
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'adjust' || variant === 'dismiss' ? 20 : !iconOnly && (variant === 'select' || variant === 'glyph' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
   const muted = (recessive || variant === 'status' || variant === 'glyph' && tone === 'neutral') && !hovered && !pressed && !open && !selected;
@@ -84,7 +86,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
     <Pressable {...props} {...hint.handlers}
       {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
       ref={target} accessibilityRole={accessibilityRole} {...handlers}
-      accessibilityLabel={read(Platform.OS === 'web' && accessibilityValue?.text ? text('control.valued', { name, value: accessibilityValue.text }) : name)}
+      accessibilityLabel={valued ? read(text('control.valued', { name, value: valued })) : iconOnly ? read(name) : spokenName(read, label, name)}
       accessibilityHint={read(props.accessibilityHint)}
       accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue && { text: read(accessibilityValue.text) }}
       accessibilityState={state}

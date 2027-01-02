@@ -1344,6 +1344,7 @@ export interface Texts {
   readonly 'proposal.sourceNotOpened': Record<never, never>;
   readonly 'proposal.title': Record<never, never>;
   readonly 'proposal.wasRejected': Record<never, never>;
+  readonly 'provider.addressExample': Record<never, never>;
   readonly 'provider.check': Record<never, never>;
   readonly 'provider.checkShort': Record<never, never>;
   readonly 'provider.connected': Record<never, never>;
@@ -1355,6 +1356,8 @@ export interface Texts {
   readonly 'provider.lost': Record<never, never>;
   readonly 'provider.missing': Record<never, never>;
   readonly 'provider.model': Record<never, never>;
+  readonly 'provider.needsAddress': { readonly example: Values['text'] };
+  readonly 'provider.needsModel': Record<never, never>;
   readonly 'provider.notConnected': Record<never, never>;
   readonly 'provider.notSaved': Record<never, never>;
   readonly 'provider.one': Record<never, never>;
