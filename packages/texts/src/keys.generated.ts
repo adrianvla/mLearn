@@ -658,6 +658,7 @@ export interface Texts {
   readonly 'failure.stillPreparing': Record<never, never>;
   readonly 'failure.withAdvice': { readonly tried: Values['text']; readonly next: Values['text'] };
   readonly 'file.choose': Record<never, never>;
+  readonly 'file.empty': Record<never, never>;
   readonly 'file.exports': Record<never, never>;
   readonly 'file.images': Record<never, never>;
   readonly 'file.locked': Record<never, never>;
@@ -1599,7 +1600,6 @@ export interface Texts {
   readonly 'review.notLeft': Record<never, never>;
   readonly 'review.notSaved': Record<never, never>;
   readonly 'review.notStarted': Record<never, never>;
-  readonly 'review.ongoing': Record<never, never>;
   readonly 'review.open': Record<never, never>;
   readonly 'review.over.anotherDay': Record<never, never>;
   readonly 'review.over.completeNamed': { readonly name: Values['text'] };
@@ -1637,7 +1637,7 @@ export interface Texts {
   readonly 'review.sessions.needed': Record<never, never>;
   readonly 'review.sessions.one': Record<never, never>;
   readonly 'review.sessions.open': Record<never, never>;
-  readonly 'review.sessions.openThis': { readonly action: Values['text']; readonly activity: Values['text']; readonly about: Values['text']; readonly state: Values['text']; readonly progress: Values['text']; readonly number: Values['numeral'] };
+  readonly 'review.sessions.openThis': { readonly action: Values['text']; readonly about: Values['facts']; readonly state: Values['text']; readonly progress: Values['text']; readonly number: Values['numeral'] };
   readonly 'review.sessions.recent': Record<never, never>;
   readonly 'review.sessions.retry': Record<never, never>;
   readonly 'review.sessions.standing': { readonly state: Values['text']; readonly progress: Values['text'] };

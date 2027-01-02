@@ -48,6 +48,25 @@ fn fixture(extension: &str) -> PathBuf {
 }
 
 #[test]
+fn a_file_without_a_word_is_refused_and_never_becomes_a_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut runtime = open(&directory.path().join("profile"));
+    for (name, bytes) in [("Empty.txt", ""), ("Blank.txt", " \n\n\t\n")] {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let request = json!({"type":"open_document","path":path,"packageId":"org.mlearn.english"});
+        let reply: Value = serde_json::from_str(&runtime.execute(&request.to_string())).unwrap();
+        assert_eq!(
+            reply["failure"],
+            json!({"kind":"refused","why":"empty"}),
+            "{name}: {reply}"
+        );
+    }
+    let sources = call(&mut runtime, json!({"type":"recent_documents"}));
+    assert_eq!(sources["sources"], json!([]), "{sources}");
+}
+
+#[test]
 fn native_source_search_returns_the_exact_original_span_without_material_or_provider_admission() {
     // Given: real imported bytes, including text the selected analyzer cannot interpret.
     let directory = tempfile::tempdir().unwrap();
