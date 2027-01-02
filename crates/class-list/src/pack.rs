@@ -12,6 +12,8 @@ use std::{
     path::Path,
 };
 
+pub const SCHEMA: &str = "org.mlearn.dictionary-pack";
+pub const SCHEMA_VERSION: u32 = 2;
 const MAX_VALUE: u64 = 16 * 1024;
 /// So many items may share one meaning before the rest is left out.
 const MAX_ALIKE: usize = 200;
@@ -58,6 +60,8 @@ struct Metadata {
     language: String,
     meaning_language: String,
     meaning_language_name: String,
+    #[serde(default)]
+    leading_words: Vec<String>,
     words: Words,
 }
 
@@ -85,7 +89,8 @@ struct Text {
 
 #[derive(Debug)]
 pub struct Meaning {
-    /// How the name of a link about it ends, without the `~`.
+    /// How the name of a link about it ends, without the `~`. The anchor if it has one, because every
+    /// pack that means the same says so.
     pub name: String,
     pub shown: String,
     texts: Vec<Text>,
@@ -154,6 +159,8 @@ pub struct Pack {
     pub language: String,
     pub meaning_language: String,
     pub meaning_language_name: String,
+    /// Words that lead a meaning in this language and say nothing. Empty: nobody has listed them.
+    pub leading_words: Vec<String>,
     pub words: Words,
     notation: Notation,
     /// Every article that the pack itself uses, the longest first.
@@ -181,8 +188,17 @@ impl Pack {
         let metadata = entries.iter().find(|(key, _)| key == "metadata");
         let metadata = metadata.and_then(|(_, value)| serde_json::from_slice(value).ok());
         let metadata: Metadata = metadata.ok_or("The dictionary pack does not say what it is.")?;
-        if metadata.schema != "org.mlearn.dictionary-pack" || metadata.schema_version != 1 {
-            return Err("The dictionary pack needs a newer version of this program.".into());
+        if metadata.schema != SCHEMA {
+            return Err("The file is not a dictionary pack.".into());
+        }
+        match metadata.schema_version.cmp(&SCHEMA_VERSION) {
+            std::cmp::Ordering::Equal => {}
+            std::cmp::Ordering::Greater => {
+                return Err("The dictionary pack needs a newer version of this program.".into());
+            }
+            std::cmp::Ordering::Less => {
+                return Err("The dictionary pack has an older format. Build it again.".into());
+            }
         }
         // A damaged entry costs only itself.
         let records: Vec<(String, Record)> = entries
@@ -207,6 +223,7 @@ impl Pack {
             language: metadata.language,
             meaning_language: metadata.meaning_language,
             meaning_language_name: metadata.meaning_language_name,
+            leading_words: metadata.leading_words,
             words: metadata.words,
             notation,
             articles,
@@ -497,7 +514,10 @@ impl Pack {
     /// The article and the rest as the teacher wrote them.
     pub fn with_article(&self, text: &str) -> (Option<String>, String) {
         // Folding changes how long a text is, so the article ends where the folded texts are equal.
-        let ends = || text.char_indices().map(|(at, letter)| at + letter.len_utf8());
+        let ends = || {
+            text.char_indices()
+                .map(|(at, letter)| at + letter.len_utf8())
+        };
         for article in &self.articles {
             let Some(end) = ends().find(|end| fold(&text[..*end]) == *article) else {
                 continue;

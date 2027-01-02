@@ -11,6 +11,7 @@ use mlearn_class_list::{
     school,
     table::{HowToRead, table},
 };
+use mlearn_language_sdk::packs::{PackFiles, PackItem, Packs, Reader, Slot};
 use serde_json::{Value, json};
 
 /// Item, title, listed texts, and the texts that are read as it.
@@ -93,8 +94,9 @@ impl Language for Invented {
 }
 
 fn pack() -> Pack {
-    let metadata = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 1, "id": "org.example.inv-en",
+    let metadata = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": "org.example.inv-en",
         "version": "1", "language": "inv", "meaningLanguage": "en", "meaningLanguageName": "English",
+        "leadingWords": ["the", "a", "to"],
         "words": {"package": "org.example.invented", "release": "1"}});
     let text = |article: Option<&str>, text: &str| match article {
         Some(article) => json!({"text": text, "article": article}),
@@ -598,7 +600,7 @@ fn without_a_pack_two_meanings_of_one_word_are_not_certain() {
 
 #[test]
 fn an_article_is_found_however_its_apostrophe_is_written() {
-    let metadata = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 1, "id": "org.example.inv-fr",
+    let metadata = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": "org.example.inv-fr",
         "version": "1", "language": "inv", "meaningLanguage": "fr", "meaningLanguageName": "français",
         "words": {"package": "org.example.invented", "release": "1"}});
     let item = json!({"meanings": [{"name": "m0", "texts": [{"text": "école", "article": "l'"}]},
@@ -615,7 +617,11 @@ fn an_article_is_found_however_its_apostrophe_is_written() {
         ("le", None, "le"),
     ] {
         let found = pack.with_article(text);
-        assert_eq!((found.0.as_deref(), found.1.as_str()), (article, rest), "{text}");
+        assert_eq!(
+            (found.0.as_deref(), found.1.as_str()),
+            (article, rest),
+            "{text}"
+        );
     }
 }
 
@@ -651,4 +657,58 @@ fn own_words_go_into_a_pack_of_the_school() {
     let own = Pack::open(&path, Notation::default()).unwrap();
     assert_eq!(own.meanings("inv:mirade")[0].shown, "the desk");
     assert!(school::check_id("Ch 2a").is_err());
+}
+
+/// A pack of a school that lies in the app, and nothing else.
+struct InTheApp(rusqlite::Connection);
+
+impl PackFiles for InTheApp {
+    fn pack_value(&self, slot: Slot, key: &str) -> Result<Option<Vec<u8>>> {
+        if slot != Slot::School {
+            return Err("no such file".into());
+        }
+        let select = "SELECT value FROM resource_entries WHERE key=?1";
+        let mut query = self.0.prepare(select).unwrap();
+        let mut rows = query.query([key]).unwrap();
+        Ok(rows.next().unwrap().map(|row| row.get(0).unwrap()))
+    }
+}
+
+#[test]
+fn the_app_reads_the_pack_of_a_school() {
+    let big = pack();
+    let list = read(
+        "ka mirade;\"the table, the  desk\n, the desk\"\nka zuzu;thing\n",
+        Some(&big),
+        None,
+    );
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("school.sqlite");
+    let about = school::About {
+        name: "Class 2a",
+        license: "LicenseRef-School-List",
+    };
+    school::write(&path, &list, &big, &about).unwrap();
+    let files = InTheApp(rusqlite::Connection::open(&path).unwrap());
+    let reader = Reader {
+        package: "org.example.invented",
+        language: "inv",
+    };
+    let packs = Packs::open(&files, reader);
+    let school = packs
+        .ready(Slot::School)
+        .expect("a pack that the app takes");
+    assert_eq!(packs.leading_words(), ["the", "a", "to"]);
+    for (item, texts) in [
+        ("inv:mirade", vec!["desk"]),
+        ("pack:ch.example.2a/zuzu", vec!["thing"]),
+    ] {
+        let value = files.pack_value(Slot::School, &format!("item/{item}"));
+        let found = PackItem::read(&value.unwrap().expect(item), school).expect(item);
+        let said = found.meanings.iter().flat_map(|meaning| &meaning.texts);
+        assert_eq!(
+            said.map(|text| text.text.as_str()).collect::<Vec<_>>(),
+            texts
+        );
+    }
 }

@@ -28,6 +28,7 @@ unicode-normalization = "0.1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
+mlearn-language-sdk = { path = "../language-sdk", features = ["packs"] }
 tempfile = "3"
 
 # The interpreter runs the language package; unoptimized it is too slow to use.

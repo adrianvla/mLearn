@@ -2,7 +2,7 @@
 use crate::{
     Result,
     curriculum::{Curriculum, Entry},
-    pack::{Pack, split},
+    pack::{Pack, SCHEMA, SCHEMA_VERSION, split},
     text::fold,
 };
 use rusqlite::Connection;
@@ -32,8 +32,11 @@ pub struct About<'a> {
     pub license: &'a str,
 }
 
+/// As a pack holds it: in one line, whatever a cell of a table had.
 fn short(text: &str, limit: usize) -> String {
-    text.nfc().take(limit).collect::<String>().trim().to_owned()
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let line = words.join(" ");
+    line.nfc().take(limit).collect::<String>().trim().to_owned()
 }
 
 fn meaning(entry: &Entry, pack: &Pack) -> Option<(String, Value)> {
@@ -42,14 +45,18 @@ fn meaning(entry: &Entry, pack: &Pack) -> Option<(String, Value)> {
     } else {
         entry.own_meanings.join("; ")
     };
-    let texts: Vec<Value> = split(&own)
+    let each = split(&own)
         .into_iter()
-        .take(12)
         .map(|text| match pack.with_article(text) {
             (Some(article), text) => json!({"text": short(&text, MAX_TEXT), "article": article}),
             (None, text) => json!({"text": short(&text, MAX_TEXT)}),
-        })
-        .collect();
+        });
+    let mut texts = Vec::<Value>::new();
+    for text in each {
+        if texts.len() < 12 && !texts.contains(&text) {
+            texts.push(text);
+        }
+    }
     if texts.is_empty() {
         return None;
     }
@@ -112,14 +119,17 @@ pub fn write(path: &Path, list: &Curriculum, pack: &Pack, about: &About) -> Resu
     }
     let digest = format!("{:x}", Sha256::digest(json!(entries).to_string()));
     let source = json!({"id": "list", "name": about.name, "license": about.license, "attribution": about.name});
-    let metadata = json!({
-        "schema": "org.mlearn.dictionary-pack", "schemaVersion": 1,
+    let mut metadata = json!({
+        "schema": SCHEMA, "schemaVersion": SCHEMA_VERSION,
         "id": id, "version": format!("1-{}", &digest[..12]), "name": about.name,
         "language": pack.language, "meaningLanguage": pack.meaning_language,
         "meaningLanguageName": pack.meaning_language_name,
         "words": {"package": pack.words.package, "release": pack.words.release},
         "license": about.license, "attribution": about.name, "sources": [source], "items": count,
     });
+    if !pack.leading_words.is_empty() {
+        metadata["leadingWords"] = json!(pack.leading_words);
+    }
     entries.insert("metadata".into(), metadata);
     save(path, &entries).map_err(|error| format!("The pack cannot be written: {error}"))?;
     Ok(count)
