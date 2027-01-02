@@ -23,7 +23,7 @@ import { useViewPreferences } from '../../bootstrap/ViewPreferences';
 import { LanguagePackageInstall, releaseVersion } from './LanguagePackageInstall';
 import { usePackageInstall } from './usePackageInstall';
 import { OcrModels } from './OcrModels';
-import { InlineLevelScaleSetting } from './InlineLevelScaleSetting';
+import { InlineLevelScaleSetting, WordMarkSettings } from './InlineLevelScaleSetting';
 import { VoiceSettings } from './VoiceSettings';
 import { Backup } from './Backup';
 import { Devices } from './Devices';
@@ -252,6 +252,7 @@ export function SettingsScreen() {
           ? <InlineLevelScaleSetting client={host.client} snapshot={snapshot} onSaved={refresh} />
           : <Text variant="detail" muted>{text('state.loading')}</Text>)}
       </Section> : null}
+      {section === 'reader' && host.available ? <WordMarkSettings client={host.client} /> : null}
       {section === 'managed' ? host.available ? <ManagedAccounts client={host.client} /> : unavailable : null}
       {section === 'ai' ? <Section title={text('settings.voiceSection')}>
         {!host.available ? unavailable : <VoiceSettings client={host.client} speech={host.speech} />}

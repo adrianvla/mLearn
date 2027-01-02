@@ -1,16 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LevelScale, Request, Snapshot } from '@mlearn/contracts';
+import type { Environment, LevelScale, Request, Snapshot, WordMark } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { failedAs } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
-import { SettingRow } from '@mlearn/ui/layout';
+import { Section, SettingRow } from '@mlearn/ui/layout';
+import { Switch } from '@mlearn/ui/switch';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Said } from '@mlearn/texts';
+import { useViewPreferences, useWordMarkChoice } from '../../bootstrap/ViewPreferences';
 import { failure, type Failure } from '../failure';
+import { environmentLabel } from '../results';
 
 type Command = Extract<Request, { type: 'save_inline_level_scale' | 'save_star_collapse' }>;
+
+/** Where words are drawn, and what can be drawn around them there. */
+const places: { readonly [Mark in WordMark]: readonly Environment[] } = {
+  level: ['reader', 'watch', 'messenger', 'knowledge'], reading: ['reader', 'watch', 'messenger'],
+};
+
+export function WordMarkSettings({ client }: { readonly client: RuntimeClient }) {
+  const { value } = useViewPreferences();
+  const choose = useWordMarkChoice(client);
+  const [unsaved, setUnsaved] = useState<{ readonly mark: WordMark; readonly said: Failure; readonly retry: () => void } | null>(null);
+  function show(environment: Environment, mark: WordMark, shown: boolean) {
+    setUnsaved(null);
+    void choose(environment, mark, shown).catch((cause: unknown) => setUnsaved({ mark,
+      said: failure(cause, text('settings.changeNotSaved')), retry: () => show(environment, mark, shown) }));
+  }
+  return <>{(['level', 'reading'] as const).map(mark => <Section key={mark} title={text(`marks.${mark}`)}>
+    <Text variant="detail" muted>{text(`marks.${mark}Help`)}</Text>
+    {places[mark].map(environment => <SettingRow key={environment} label={environmentLabel(environment)}>
+      <Switch label={text('marks.at', { mark: text(`marks.${mark}`), place: environmentLabel(environment) })} disabled={!value}
+        value={value?.marks.find(marks => marks.environment === environment)?.[mark] ?? false} onValueChange={on => show(environment, mark, on)} />
+    </SettingRow>)}
+    {unsaved?.mark === mark ? <FailureNotice message={unsaved.said.message} detail={unsaved.said.detail}>
+      <Button label={text('action.retry')} variant="quiet" onPress={unsaved.retry} /></FailureNotice> : null}
+  </Section>)}</>;
+}
 
 export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
   readonly client: RuntimeClient;

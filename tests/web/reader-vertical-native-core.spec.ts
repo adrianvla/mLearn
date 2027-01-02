@@ -12,6 +12,7 @@ test(`vertical text keeps its level stars off letters and readings, and the Insp
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
   await installPackage(page, /Japanese/);
+  await client.showWordMark('reader', 'level', true);
   // A real letter with printed readings beside readings the language package adds.
   const opened = await client.openDocument(path.resolve('tests/fixtures/reader/aozora-missing-resources.epub'), 'org.mlearn.japanese');
   await page.goto(`/reader?id=${opened.source.id}`);

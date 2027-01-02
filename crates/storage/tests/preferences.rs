@@ -146,6 +146,9 @@ fn inline_scale_is_durable_idempotent_and_changes_no_learner_or_theme_tables() {
             learning_language: None,
             page_rail: true,
             interface_language: None,
+            marks: mlearn_core::Environment::every()
+                .filter_map(mlearn_core::Environment::marks)
+                .collect(),
         }
     );
     assert_eq!(

@@ -1,5 +1,5 @@
-import { createContext, useContext, useRef } from 'react';
-import type { ViewPreferences } from '@mlearn/contracts';
+import { createContext, useContext, useRef, type ComponentType } from 'react';
+import type { Environment, ViewPreferences, WordMark } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import type { LevelScaleChoice } from '@mlearn/ui/inline-word';
 
@@ -9,9 +9,30 @@ export const ViewPreferencesContext = createContext<{
   publish: (value: ViewPreferences | null) => void;
 } | null>(null);
 
+/** Where the text of this page stands. */
+export const TextEnvironment = createContext<Environment | null>(null);
+
+/** A page that draws words. Everything on it takes what is drawn around them from its environment. */
+export function standsIn(environment: Environment, Screen: ComponentType) {
+  return function Page() {
+    return <TextEnvironment.Provider value={environment}><Screen /></TextEnvironment.Provider>;
+  };
+}
+
+/** What is drawn around words here: what the learner chose, else what Rust says of this environment. */
+export function useWordMarks(): Record<WordMark, boolean> {
+  const environment = useContext(TextEnvironment);
+  if (!environment) throw new Error('This page does not say where its text stands');
+  const value = useContext(ViewPreferencesContext)?.value;
+  const marks = value?.marks.find(marks => marks.environment === environment);
+  return { level: marks?.level ?? false, reading: marks?.reading ?? true };
+}
+
 /** Until the learner chooses, the active language's own scale marks words. */
 export function useInlineLevelScale(): LevelScaleChoice {
+  const { level } = useWordMarks();
   const value = useContext(ViewPreferencesContext)?.value;
+  if (!level) return null;
   return value?.inlineLevelScaleChosen ? value.inlineLevelScale : undefined;
 }
 export function useStarCollapse() {
@@ -38,6 +59,14 @@ export function useViewChoice() {
       throw cause;
     }
   };
+}
+
+export function useWordMarkChoice(client: RuntimeClient) {
+  const { value } = useViewPreferences();
+  const choose = useViewChoice();
+  return (environment: Environment, mark: WordMark, shown: boolean) => choose({
+    marks: value?.marks.map(marks => marks.environment === environment ? { ...marks, [mark]: shown } : marks) ?? [],
+  }, () => client.showWordMark(environment, mark, shown));
 }
 
 /** Whether a wide Reader shows its pages beside the source; open until the learner closes it. */

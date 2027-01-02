@@ -28,7 +28,8 @@ export { follow } from './follow';
 export type { NextChange } from './follow';
 export { isPackageInstallStatus } from './watchProtocol';
 export { isOcrPage, isOcrProvider, isOcrRect, isOcrResponse } from './ocrProtocol';
-import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, Topic, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord, ViewPreferences } from '@mlearn/contracts';
+import { isEnvironment } from './knowledgeProtocol';
+import type { Environment, WordMark, Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, Topic, EvidenceQuery, RelatedQuery, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord, ViewPreferences } from '@mlearn/contracts';
 
 function isViewPreferences(view: ViewPreferences): boolean {
   return Number.isInteger(view.revision) && view.revision >= 0 && view.revision <= 4294967295
@@ -37,7 +38,9 @@ function isViewPreferences(view: ViewPreferences): boolean {
       && view.inlineLevelScale.length <= 512 && view.inlineLevelScale.includes(':'))
     && (view.learningLanguage === null || typeof view.learningLanguage === 'string' && view.learningLanguage.length > 0)
     && (view.interfaceLanguage === null || typeof view.interfaceLanguage === 'string' && view.interfaceLanguage.length > 0)
-    && typeof view.pageRail === 'boolean';
+    && typeof view.pageRail === 'boolean'
+    && Array.isArray(view.marks) && view.marks.every(marks => isEnvironment(marks.environment) && marks.environment !== null
+      && typeof marks.level === 'boolean' && typeof marks.reading === 'boolean');
 }
 
 export interface BoundedReadTransport {
@@ -458,6 +461,13 @@ export function createRuntimeClient(transport: Transport, patienceMs = PATIENCE_
     /** What a library said goes into the log beside the profile. If that does not work, the line is lost and nothing else. */
     keepFailure(sentence:string):void {
       void request({type:'keep_failure',sentence:sentence.slice(0,1000)}).catch(()=>{/* It is always answered with a failure. */});
+    },
+    async showWordMark(environment:Environment,mark:WordMark,shown:boolean):Promise<ViewPreferences> {
+      const response=await request({type:'show_word_mark',environment,mark,shown});
+      if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)
+        ||response.preferences.marks.find(marks=>marks.environment===environment)?.[mark]!==shown)
+        throw new RuntimeError('bug','Missing word mark receipt.');
+      return response.preferences;
     },
     async showPageRail(shown:boolean):Promise<ViewPreferences> {
       const response=await request({type:'show_page_rail',shown});

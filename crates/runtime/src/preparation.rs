@@ -564,6 +564,7 @@ impl Runtime {
             | Request::ChooseLearningLanguage { .. }
             | Request::ChooseInterfaceLanguage { .. }
             | Request::ShowPageRail { .. }
+            | Request::ShowWordMark { .. }
             | Request::KeepFailure { .. }) => {
                 Ok(Prepared::Immediate(Box::new(self.metadata(request)?)))
             }

@@ -15,6 +15,7 @@ test('an analyzed message keeps its words on one line, and its level stars clear
     const client = createRuntimeClient({ commandId: randomUUID, execute: request => native.invoke('runtime_execute', { request }) });
     await attachNativeCore(page, native);
     await installPackage(page, /Japanese/);
+    await client.showWordMark('messenger', 'level', true);
     const settings = await client.conversationProvider();
     await client.saveConversationProvider(client.prepareConversationProvider(settings.revision, `${native.url}/v1`, 'fixture-local'));
     const person = await client.saveCharacter(client.prepareCharacter(

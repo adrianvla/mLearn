@@ -526,6 +526,11 @@ pub enum Request {
     ShowPageRail {
         shown: bool,
     },
+    ShowWordMark {
+        environment: crate::Environment,
+        mark: crate::WordMark,
+        shown: bool,
+    },
     /// What went wrong outside Rust, for the log. It is answered with a failure and its number.
     KeepFailure {
         sentence: String,

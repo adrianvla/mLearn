@@ -367,6 +367,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
       import { createRoot } from 'react-dom/client';
       import { CaptureList } from './apps/client/src/features/material/CaptureList';
       import { Transcript } from './apps/client/src/features/watch/Transcript';
+      import { TextEnvironment } from './apps/client/src/bootstrap/ViewPreferences';
       import { emptyMaterial, cueAnchor } from './apps/client/src/features/material/content';
       import { createRuntimeClient } from './packages/runtime-client/src/client';
       const source = ${JSON.stringify(source)};
@@ -443,14 +444,13 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
               window.dispatchEvent(new Event('source-inspected'));
             }} />;
           }
-          createRoot(document.getElementById('root')).render(<SourceTranscript />);
+          createRoot(document.getElementById('root')).render(<TextEnvironment.Provider value="watch"><SourceTranscript /></TextEnvironment.Provider>);
           return;
         }
-        createRoot(document.getElementById('root')).render(React.createElement(CaptureList, {
-          client, candidates: mode === 'actions' ? candidates.slice(0, 1) : candidates,
-          presentation: mode === 'tiles' ? 'tiles' : mode === 'actions' ? 'actions' : 'rows',
-          onOpenMaterial: id => { openedMaterialId = id; }
-        }));
+        createRoot(document.getElementById('root')).render(<TextEnvironment.Provider value="reader"><CaptureList client={client}
+          candidates={mode === 'actions' ? candidates.slice(0, 1) : candidates}
+          presentation={mode === 'tiles' ? 'tiles' : mode === 'actions' ? 'actions' : 'rows'}
+          onOpenMaterial={id => { openedMaterialId = id; }} /></TextEnvironment.Provider>);
       };
     `, resolveDir: resolve('.') , loader: 'tsx' },
     bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', jsxImportSource: resolve('tests/client/worded'),

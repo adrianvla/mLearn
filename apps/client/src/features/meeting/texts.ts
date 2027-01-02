@@ -35,18 +35,18 @@ export const reads = ({ presentation }: { readonly presentation?: AnalyzedToken[
 const plain = (tokens: readonly AnalyzedToken[], readings: boolean): MetWord[] =>
     tokens.map(token => ({ token, ...around({ sound: readings && reads(token) }) }));
 /** A word of a subtitle, with the items whose meaning is shown beside the film. */
-export const cueHelp = (token: AnalyzedToken, meanings: ReadonlySet<string>): Help =>
-    around({ sound: reads(token), meaning: candidatesOf(token).some(found => meanings.has(found.item)) });
+export const cueHelp = (token: AnalyzedToken, meanings: ReadonlySet<string>, readings: boolean): Help =>
+    around({ sound: readings && reads(token), meaning: candidatesOf(token).some(found => meanings.has(found.item)) });
 /** A word of a page, where the author can have written the reading. */
 export const passageHelp = (token: AnalyzedToken, authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Help =>
     around({ sound: readings && (reads(token) || authored.some(reading => reading.start < token.end && reading.end > token.start)) });
 
 /** A subtitle, with the items whose meaning is shown beside the film. */
-export function cueMetText(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>): MetText {
+export function cueMetText(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>, readings: boolean): MetText {
     const film = (ms: number) => Math.max(0, Math.round(ms - source.subtitleOffsetMs));
     return { packageId, environment: 'watch', ...drawnIn(writing), source: text.cue(source.id, source.subtitleRevision, cue.index),
         played: [film(cue.startMs), film(cue.endMs)],
-        words: tokens.map(token => ({ token, ...cueHelp(token, meanings) })) };
+        words: tokens.map(token => ({ token, ...cueHelp(token, meanings, readings) })) };
 }
 
 /** The words of a passage between two places. */

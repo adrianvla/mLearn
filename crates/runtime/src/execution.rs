@@ -783,6 +783,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::ChooseLearningLanguage { .. }
         | Request::ChooseInterfaceLanguage { .. }
         | Request::ShowPageRail { .. }
+        | Request::ShowWordMark { .. }
         | Request::KeepFailure { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall

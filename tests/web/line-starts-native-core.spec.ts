@@ -35,7 +35,9 @@ test('no line of an analyzed page or subtitle begins with a closing mark @reader
     await installPackage(page, /Japanese/);
     const book = path.join(directory, 'Letters.txt');
     await writeFile(book, words);
-    const { source } = await createRuntimeBrowserClient(nativeCore).openDocument(book, japanese);
+    const client = createRuntimeBrowserClient(nativeCore);
+    await client.showWordMark('reader', 'level', true);
+    const { source } = await client.openDocument(book, japanese);
     await page.goto(`/reader?id=${source.id}`);
     const text = page.getByRole('document', { name: 'Document text', includeHidden: true });
     await expect(text.locator('[data-level-stars]').first()).toBeVisible();
@@ -60,6 +62,7 @@ test('no line of an analyzed message or its explained sentence begins with a clo
   page.setDefaultTimeout(30_000);
   await installPackage(page, /Japanese/);
   const client = createRuntimeBrowserClient(nativeCore);
+  await client.showWordMark('messenger', 'level', true);
   const { revision } = await client.conversationProvider();
   await client.saveConversationProvider(client.prepareConversationProvider(revision, `${nativeCore.url}/v1`, 'fixture-local'));
   const person = await client.saveCharacter(client.prepareCharacter(

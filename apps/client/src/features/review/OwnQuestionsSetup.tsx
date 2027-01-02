@@ -104,7 +104,7 @@ export function OwnQuestionsSetup({ client, materialId, disabled, onStart, onEdi
         <Text variant="caption" muted>{text('ownQuestions.cue')}</Text><Text selectable writing={question.cueWriting}>{question.cue}</Text>
         <Text variant="caption" muted>{text('ownQuestions.answer')}</Text><Text selectable written={question.answerWriting}>{question.answer}</Text>
         <Text variant="caption" muted>{text('ownQuestions.asked')}</Text>
-        {question.parts.map(part => <Text key={part.id} selectable>{part.ability ? part.label : text('ownQuestions.unmeasured', { part: part.label })}</Text>)}
+        {question.parts.map(part => <Text key={part.id} selectable>{part.ability ? part.label : text('ownQuestions.notCounted', { part: part.label })}</Text>)}
       </Panel>)}
     </Stack></View> : null}
   </Stack></LanguageScope>;

@@ -170,6 +170,8 @@ fn main() {
         history::Got::decl(),
         history::Judge::decl(),
         Environment::decl(),
+        WordMark::decl(),
+        WordMarks::decl(),
         history::Way::decl(),
         package::QuestionLimit::decl(),
         package::CheckedPart::decl(),

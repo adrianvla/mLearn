@@ -162,7 +162,7 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 |---|---|---|---|
 | POL-01 | Select a meaningful curriculum/outcome and subset | Stable package/group membership, overlap handling and provenance; unknown groups never broaden the target | M12 |
 | POL-02 | Add deadline and genuine constraints | Preserve actual success conditions, conjunctions/section minima and available task resources; no arbitrary goal-name/status questionnaire | M12 |
-| POL-03 | Inspect coverage and unsupported requirements | Distinguish unmeasured, weak, supported and unavailable; practice percentages do not become official exam scores/readiness | M12 |
+| POL-03 | Inspect coverage and unsupported requirements | Distinguish untracked, weak, supported and unavailable; practice percentages do not become official exam scores/readiness | M12 |
 | POL-04 | Receive a worthwhile next action or continue current activity | Native policy compares teaching, maintenance, diagnosis and deferral against the same realistic alternative and respects admitted work | M13 |
 | POL-05 | Account for effort, interruption, uncertainty and information value | Do not turn usage time into a calendar, double-count actions or learning/information, or present engineering priors as observed causal effects | M13 |
 | POL-06 | Update learner predictions over time | The inputs and state of the learner model have a version and distinguish claims/meetings/scaffolds and task direction; a new model reads the full history again | M13 |

@@ -12,10 +12,10 @@ test('the real cosmetic selector updates shared annotations without learning com
       import React, { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import { InlineLevelScaleSetting } from './apps/client/src/features/settings/InlineLevelScaleSetting';
-      import { ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
+      import { TextEnvironment, ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
       import { LinguisticWord } from './apps/client/src/features/linguistic/LinguisticWord';
       import { createRuntimeClient } from './packages/runtime-client/src/client';
-      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto',learningLanguage:null,pageRail:true,interfaceLanguage:null}, next = 0, loseReply = true;
+      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto',learningLanguage:null,pageRail:true,interfaceLanguage:null,marks:[{environment:'watch',level:true,reading:true},{environment:'reader',level:false,reading:true}]}, next = 0, loseReply = true;
       const commands = [];
       const scales = [
         {id:'p:exam',label:'Exam',attribution:'Exam author'},
@@ -50,8 +50,10 @@ test('the real cosmetic selector updates shared annotations without learning com
           installedPackages:[{id:'p',version:'1',capabilities:['describe']}],viewPreferences:view};
         return <ViewPreferencesContext.Provider value={{value:view,publish:setView}}>
           <InlineLevelScaleSetting client={client} snapshot={snapshot} onSaved={async()=>setView({...saved})}/>
-          <div><LinguisticWord text="word" presentation={{readings:[],labels:[],contours:[],levels}}
-            activation={{status:'known',onActivate:()=>{}}}/></div>
+          <TextEnvironment.Provider value="watch"><div><LinguisticWord text="word" presentation={{readings:[],labels:[],contours:[],levels}}
+            activation={{status:'known',onActivate:()=>{}}}/></div></TextEnvironment.Provider>
+          <TextEnvironment.Provider value="reader"><div><LinguisticWord text="other" presentation={{readings:[],labels:[],contours:[],levels}}
+            activation={{status:'known',onActivate:()=>{}}}/></div></TextEnvironment.Provider>
         </ViewPreferencesContext.Provider>;
       }
       const root=createRoot(document.getElementById('root'));
@@ -63,7 +65,7 @@ test('the real cosmetic selector updates shared annotations without learning com
     plugins: [{
       name: 'native-control-adapters',
       setup(builder) {
-        builder.onResolve({ filter: /^@mlearn\/ui\/(button|failure-notice|layout|select|text|inline-word)$/ },
+        builder.onResolve({ filter: /^@mlearn\/ui\/(button|failure-notice|layout|select|switch|text|inline-word)$/ },
           args => ({ path: args.path, namespace: 'controls' }));
         builder.onLoad({ filter: /.*/, namespace: 'controls' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
@@ -76,6 +78,8 @@ test('the real cosmetic selector updates shared annotations without learning com
             export const InlineWordContent=DocumentWordContent;
             export { levelFor } from './packages/ui/src/levelFor';
             ${failureNoticeStub}
+            export const Section=({children})=><section>{children}</section>;
+            export const Switch=({label,value,disabled,onValueChange})=><button role="switch" aria-label={label} aria-checked={value} disabled={disabled} onClick={()=>onValueChange(!value)}/>;
             export const SettingRow=({children})=><section>{children}</section>;
             export const Text=({children,accessibilityRole})=><span role={accessibilityRole}>{children}</span>;
             export const Button=({label,disabled,onPress})=><button disabled={disabled} onClick={onPress}>{label}</button>;
