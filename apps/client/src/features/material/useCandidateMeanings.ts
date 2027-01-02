@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Candidate, DictionaryResult } from '@mlearn/contracts';
+import { meaningLine } from '../linguistic';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import type { CaptureCandidate } from './CaptureList';
@@ -57,8 +58,8 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     resolve(candidate: CaptureCandidate): CaptureCandidate | null {
       const entry = items.find(item => item.state === 'available' && item.summary.itemId === candidate.key);
       if (entry?.state !== 'available') return null;
-      const { title, presentation, reading, summary } = entry.summary;
-      return { ...candidate, content: { ...candidate.content, sound: reading ?? '', meaning: summary },
+      const { title, presentation, reading, meaning } = entry.summary;
+      return { ...candidate, content: { ...candidate.content, sound: reading ?? '', meaning: meaningLine(meaning) },
         ...(title && title !== candidate.content.phrase ? { headword: { text: title, presentation } } : {}) };
     },
   };

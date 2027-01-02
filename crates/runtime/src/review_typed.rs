@@ -90,12 +90,12 @@ impl Typed {
         let items = work.items(&met)?;
         let mut guesses = items.iter().filter_map(|item| {
             let link = self.same_ability(item)?;
-            let ItemSummary { title, sound, summary, .. } = ItemSummary::new(item, &language);
+            let ItemSummary { title, sound, meaning, .. } = ItemSummary::new(item, &language);
             Some(MixUpGuess {
                 link,
                 shown: title,
                 sound,
-                meaning: Some(summary).filter(|meaning| !meaning.is_empty()),
+                meaning: Some(meaning.join("; ")).filter(|meaning| !meaning.is_empty()),
             })
         });
         if is_one {

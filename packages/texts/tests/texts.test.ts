@@ -51,13 +51,31 @@ test('numbers, lists, plurals and moments follow the language of the interface',
   assert.equal(format.number('de', 13108), '13.108');
   assert.deepEqual([1, 3, 5].map(count => format.plural('ru', count)), ['one', 'few', 'many']);
   assert.equal(format.list('de', ['A', 'B']).map(part => part.value).join(''), 'A und B');
-  assert.equal(worded('en', text('watch.textOnly', { missing: ['styling', 'positioning', 'effects'] })).text, 'Only the text and timing of these subtitles are shown; their styling, positioning and effects aren’t.');
+  assert.equal(worded('en', text('watch.textOnly', { missing: ['styling', 'positioning', 'effects'] })).text, 'Only the text and timing of these subtitles are shown, without styling, positioning and effects.');
   assert.deepEqual([format.language('en', 'ja'), format.language('de', 'ja'), format.language('en', 'not a code')], ['Japanese', 'Japanisch', 'not a code']);
   assert.deepEqual([format.tenths('en', 2), format.tenths('de', 1234.56)], ['2.0', '1234,6']);
   assert.deepEqual([845.2719, 1234].map(value => format.numeral('en', value)), ['845.2719', '1234']);
   assert.equal(worded('en', text('reader.words', { count: 1234 })).text, '1234 words');
   assert.equal(format.series('en', ['walk', 'run', 'go']).map(part => part.value).join(''), 'walk, run, go');
   assert.deepEqual([65_000, 3_725_000].map(ms => format.duration('en', ms)), ['1:05', '1:02:05']);
+});
+
+test('a text without a word of its own is written as the language that was asked for writes it, and a sentence that is missing is English as a whole', () => {
+  const fr = (phrase: Phrase) => worded('fr', phrase).text.replaceAll('\u202f', ' ').replaceAll('\u00a0', ' ');
+  assert.equal(fr(text('number.plain', { value: 147307 })), '147 307');
+  assert.equal(fr(text('control.valued', { name: text('language.app'), value: text('action.cancel') })), 'Langue de l\'application: Annuler');
+  assert.equal(fr(text('knowledge.wordsNotReady', { done: 1, all: 147307 })), 'Words need to be prepared · 1 of 147,307');
+  // Two different words of ours are never the same word beside each other.
+  assert.notEqual(fr(text('action.cancel')), fr(text('action.undo')));
+});
+
+test('a size is written with the unit as the language writes it, and has the digits it had', () => {
+  const plain = (written: string) => written.replace(/[\u00a0\u202f]/gu, ' ');
+  const MB = 1024 ** 2;
+  assert.deepEqual((['en', 'de', 'fr', 'ru'] as const).map(language => plain(format.size(language, 2.5 * MB))), ['2.5 MB', '2,5 MB', '2,5 Mo', '2,5 МБ']);
+  assert.deepEqual([2 * MB, 128 * MB, 1.25 * 1024 ** 3].map(bytes => format.size('en', bytes)), ['2 MB', '128 MB', '1.3 GB']);
+  assert.deepEqual([2 * MB, 12.34 * MB].map(bytes => format.filesize('en', bytes)), ['2.0 MB', '12.3 MB']);
+  assert.equal(plain(worded('fr', text('storage.ofLimit', { used: text('storage.size', { bytes: 2.5 * MB }), limit: text('storage.size', { bytes: 128 * MB }) })).text), '2,5 Mo sur 128 Mo');
 });
 
 test('a catalogue without its language, and a language without its catalogue, are refused', () => {

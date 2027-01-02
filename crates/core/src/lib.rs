@@ -227,6 +227,8 @@ pub struct Snapshot {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PackageIssue {
     pub package_id: String,
+    /// What it was called when it was installed, if that can still be read.
+    pub name: Option<String>,
     pub failure: Failure,
 }
 

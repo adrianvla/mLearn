@@ -415,14 +415,14 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'line-0/reading', kind: 'spoken', ends: {} }], main: { reading: 'line-0/reading>sound' },
                 senses: withSenses === 'one' ? [
-                  { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+                  { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
                 ] : withSenses ? [
-                  { dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
-                  { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
-                ] : [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
+                  { dot: 'sense:noun', heading: 'noun', labels: ['noun'], texts: ['Tokyo'], examples: [], notes: [], language: 'en', from: null },
+                  { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
+                ] : [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], texts: ['Tokyo'], examples: [], notes: [], language: 'en', from: null }], attribution: 'Fixture dictionary' } } });
             case 'item_summaries': return JSON.stringify({ type: 'item_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: itemId }) => ({ state: 'available',
-                summary: { itemId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+                summary: { itemId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', meaning: ['Tokyo'], presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
               if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');
@@ -509,7 +509,7 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   if (!toolbar) throw new Error('Reader toolbar geometry is unavailable');
   // Narrow windows keep one toolbar row: the layout choices are in More.
   const layout = width >= 900 ? [page.getByRole('combobox', { name: /^Image fit:/ }), page.getByRole('combobox', { name: /^Page layout:/ }),
-    page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First page alone', exact: true })]
+    page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First solo: First page alone', exact: true })]
     : [page.getByRole('button', { name: 'More reader controls', exact: true })];
   const turns = [page.getByRole('button', { name: 'Previous page', exact: true }), page.getByRole('button', { name: 'Next page', exact: true })];
   // Narrow windows turn pages beside the position in the status strip, so the title keeps the toolbar's width.
@@ -1033,7 +1033,7 @@ test('a double page opens although one of its pictures cannot be delivered, and 
   await start(page, false, null, false, false, darkQuartz());
   await page.getByRole('combobox', { name: /^Page layout:/ }).click();
   await page.getByRole('option', { name: 'Double Page', exact: true }).click();
-  await page.getByRole('button', { name: 'First page alone', exact: true }).click();
+  await page.getByRole('button', { name: 'First solo: First page alone', exact: true }).click();
   await expect(page.getByRole('img', { name: /^Page \d$/ })).toHaveCount(1);
   const readable = page.getByRole('img', { name: 'Page 3', exact: true });
   const said = page.getByRole('alert').filter({ hasText: 'This page couldn’t be shown.' });
@@ -1244,7 +1244,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await expect.poll(async () => (await sent()).length).toBe(1);
   const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
-    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
     meaning: 'Tokyo metropolitan area',
     source: { sourceId: 'scan-book' },
   } }] } });
@@ -1270,7 +1270,7 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   await expect.poll(async () => (await sent()).length).toBe(1);
   const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
-    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
     meaning: 'Tokyo metropolitan area',
   } }] } });
 });
@@ -1641,7 +1641,7 @@ test('pending availability leaves a short source word on one readable line @read
   } finally {
     await page.evaluate(() => { window.__imageEligibilityControl.hold = false; window.__imageEligibilityControl.release?.(); });
   }
-  await expect(words.getByRole('button', { name: 'Open saved 東京', exact: true })).toBeVisible();
+  await expect(words.getByRole('button', { name: /: Open saved 東京$/ })).toBeVisible();
 });
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
@@ -1649,7 +1649,7 @@ test(`page word operations reuse shared capture and Inspector and locate the exa
   await page.setViewportSize(viewport);
   await start(page);
   const words = await openVocabulary(page);
-  await expect(words.getByRole('button', { name: 'Open saved 東京', exact: true })).toBeVisible();
+  await expect(words.getByRole('button', { name: /: Open saved 東京$/ })).toBeVisible();
   if (viewport.name === 'desktop') {
     const source = page.getByRole('document', { name: 'Image pages' });
     await expect(source).toBeVisible();
@@ -1667,7 +1667,7 @@ test(`page word operations reuse shared capture and Inspector and locate the exa
   await page.keyboard.press('Escape');
   await expect(words).toBeVisible();
   await expect(token).toBeFocused();
-  await words.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  await words.getByRole('button', { name: 'Recapture: Capture this context: 東京', exact: true }).click();
   const receipt = words.getByTestId('capture-receipt');
   await expect(receipt).toHaveText('Saved for review');
   await expect(receipt).toBeVisible();

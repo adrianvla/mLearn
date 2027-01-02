@@ -55,7 +55,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                                 title: format!("word {index}"),
                                 sound: None,
                                 reading: None,
-                                summary: "Original fixture".into(),
+                                meaning: vec!["Original fixture".into()],
                                 presentation: None,
                             },
                             kind: ability("lexeme"),

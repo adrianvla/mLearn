@@ -15,7 +15,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Said } from '@mlearn/texts';
-import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
+import { ExampleSentence, LanguageScope, Pronunciation, WritingNotice, meaningLine, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import type { Help, OpenedAt } from '../meeting';
 import { CaptureList, SavedPanel, MaterialEditor, UnavailableSave, emptyMaterial, samePlace, type SavedPlace } from '../material';
@@ -62,11 +62,19 @@ const knowledgeUnread = text('knowledge.lost');
 
 export function Inspector(props: InspectorProps) {
     const { inspection, packageId } = props;
+    if (!inspection.words.length) return <LanguageScope packageId={packageId}><UnlistedWord inspection={inspection} onClose={props.onClose} /></LanguageScope>;
     // Source/package replacement ends the navigation and pending request lifetime,
     // including callers that do not key Inspector themselves.
     return <LanguageScope packageId={packageId}><InspectorSession key={JSON.stringify([packageId, inspection.packageRevision,
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
         inspection.initialItemId])} {...props} /></LanguageScope>;
+}
+/** A word that the dictionary does not have. There is nothing to say about it, to save or to ask. */
+function UnlistedWord({ inspection, onClose }: Pick<InspectorProps, 'inspection' | 'onClose'>) {
+    return <ContextPanel headerAction={null} title={inspection.sourceForm} anchor={inspection.anchor} onClose={onClose} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
+        opaque={inspection.sourceAnchor?.locator.kind === 'image'}>
+        <Text selectable variant="inspectionBody" testID="inspector-no-entry">{text('failure.noEntry')}</Text>
+    </ContextPanel>;
 }
 function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason, onProviderChanged }: InspectorProps) {
     const router = useRouter();
@@ -300,14 +308,17 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const stateOf = (link: string | undefined) => result?.states.find(value => value.link === link)?.state ?? 'untracked';
     const activeLink = linkOf(activeAbility?.id);
     const activeState = stateOf(activeLink);
+    // What the learner said about a link. An answer can lead to the same state, but there is nothing in it to take back.
+    const saidOf = (link: string | undefined) => link && result?.said.includes(link) ? stateOf(link) : undefined;
+    const activeSaid = saidOf(activeLink);
     // The state below it is about this one.
-    const shownMeaning = selectedSense?.definitions.join('; ') ?? (entry ? meaning(entry) : '');
+    const shownMeaning = selectedSense?.texts ?? (entry ? meaning(entry) : []);
     // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
         ...emptyMaterial(packageId), itemId: entry.item, packageRevision: result.packageRevision,
         sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, sound: result.sounds.reading ?? '',
-        meaning: capturedSense?.definitions.join('; ') ?? meaning(entry),
+        meaning: meaningLine(capturedSense?.texts ?? meaning(entry)),
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
     // The state label reports the link behind the word's colour in text.
@@ -359,7 +370,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     };
     // Known is an action, never the word's state, so it looks the same whether the word is known or not. Once that is
     // said, a press takes it back; only the hint and assistive technology tell. The label above alone shows the state.
-    const claimedKnown = stateOf(wordLink) === 'known';
+    const claimedKnown = saidOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
         label={text('claim.known')} icon="arrowRight" accessibilityState={{ selected: claimedKnown }}
@@ -401,15 +412,15 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Row>
                         <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="positive" disabled={busy}
-                            accessibilityState={{ selected: activeState === 'known' }}
+                            accessibilityState={{ selected: activeSaid === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
                         <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="negative" disabled={busy}
-                            accessibilityState={{ selected: activeState === 'unknown' }}
+                            accessibilityState={{ selected: activeSaid === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
                         <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawAbility', { ability: activeAbility.label })}
-                            accessibilityHint={activeState !== 'known' && activeState !== 'unknown' ? text('claim.none') : undefined}
-                            variant="secondary" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
+                            accessibilityHint={activeSaid ? undefined : text('claim.none')}
+                            variant="secondary" disabled={busy || !activeSaid}
                             onPress={() => say(activeLink, 'withdraw')} />
                     </Row>
                     <Row>
@@ -462,7 +473,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 }} /> : entry ? <>
                 {inspection.sourceForm !== title(entry)
                     ? <Text muted variant="caption" selectable>{text('inspector.inText', { word: inspection.sourceForm })}</Text> : null}
-                {shownMeaning ? <Text selectable variant="inspectionBody" testID="inspector-meaning">{meaningLine(shownMeaning)}</Text> : null}
+                {shownMeaning.length ? <Text selectable variant="inspectionBody" testID="inspector-meaning">{meaningLine(shownMeaning)}</Text> : null}
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={result?.sounds.shown} title={title(entry)} expanded={showPronunciation} />
                 {result && wordLink ? <StateLabel key={wordLink} client={client} word={result} link={wordLink} state={stateOf(wordLink)} /> : null}
@@ -493,18 +504,20 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {entry.senses?.length ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const tags = sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [];
-                        const meanings = sense.definitions.map(readable);
-                        const line = meanings.join(', ');
+                        const line = meaningLine(sense.texts);
                         return <View key={senseIndex} style={styles.sense}>
-                            {tags.length ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} selectable
-                                color={entry.presentation?.properties?.find(property => property.label === tag)?.color} />)}</Row> : null}
+                            {tags.length || sense.from ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} selectable
+                                color={entry.presentation?.properties?.find(property => property.label === tag)?.color} />)}
+                                {/* The first dictionary says nothing here. */}
+                                {sense.from ? <Badge label={text('inspector.meaningLanguage', { language: sense.language })} selectable /> : null}</Row> : null}
                             {/* A word with one single meaning has said it on top already. */}
-                            {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" label={line} items={meanings}
+                            {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" label={line} items={sense.texts}
                                 accessibilityLabel={text('inspector.sense', { number: senseIndex + 1, meaning: line })}
                                 accessibilityState={{ selected: selectedSense?.dot === sense.dot }}
                                 onPress={() => setSelectedSense(sense)} />
-                                : meanings.length > 1 ? <BulletList items={meanings} variant="inspectionBody" /> : null}
-                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} muted variant="caption" selectable>{readable(note)}</Text>)}
+                                : sense.texts.length > 1 ? <BulletList items={sense.texts} variant="inspectionBody" /> : null}
+                            {sense.examples.map((example, at) => <ExampleSentence key={at} example={example} />)}
+                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} muted variant="caption" selectable>{note}</Text>)}
                         </View>;
                     })}
                 </View> : entry.label ? <Row><Badge label={entry.label} selectable /></Row> : null}

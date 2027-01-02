@@ -160,7 +160,7 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                 {visible.size ? text('watch.noWordsInLine') : text('watch.noLine')}</Text></Surface> : null}
             {shown.map(nearby => nearby.result.state === 'available' ?
                 <View key={nearby.id} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
-                    <WordPreview meaning={meaningLine(nearby.result.summary.summary)}
+                    <WordPreview meaning={meaningLine(nearby.result.summary.meaning)}
                         focusFallback={focusFallback}
                         reading={nearby.result.summary.sound ?? nearby.result.summary.title}
                         onActivate={anchor => void inspect(nearby, anchor)} />

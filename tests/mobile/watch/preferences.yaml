@@ -25,10 +25,10 @@ appId: net.kikan.mlearn.v3dev
       enabled: true
     timeout: 15000
 - scrollUntilVisible:
-    element: 'Playback rate 1\.25'
+    element: '.*Playback rate 1\.25'
     direction: UP
     centerElement: true
-- tapOn: 'Playback rate 1\.25'
+- tapOn: '.*Playback rate 1\.25'
 - extendedWaitUntil:
     visible: 'Playback rate · 1\.25×'
     timeout: 15000
@@ -254,12 +254,12 @@ appId: net.kikan.mlearn.v3dev
       enabled: true
     timeout: 15000
 - scrollUntilVisible:
-    element: 'Playback rate 1'
+    element: '.*Playback rate 1'
     direction: UP
     # iOS AX can expose this button behind the dialog's fixed header.
     # Center the actual hit target, as for Reset above; keep the saved-rate check.
     centerElement: true
-- tapOn: 'Playback rate 1'
+- tapOn: '.*Playback rate 1'
 - extendedWaitUntil:
     visible: 'Playback rate · 1×'
     timeout: 15000

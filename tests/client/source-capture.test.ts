@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AnalysisBatch, Candidate, MaterialCreate, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import { meaningLine } from '../../apps/client/src/features/linguistic/meaning';
 import { captureSourcePage } from '../../apps/client/src/features/material/captureSource';
 import { cueAnchor, emptyMaterial } from '../../apps/client/src/features/material/content';
 import { prepareSourcePractice } from '../../apps/client/src/features/material/sourcePractice';
@@ -35,6 +36,7 @@ function fixture(count: number) {
   const dictionary: Candidate[][] = [];
   let id = 0;
   const client: Parameters<typeof captureSourcePage>[0] = {
+    meaningLine,
     async analyzeTranscript() { return batch; },
     async materialEligibility(items) {
       return items.map(item => ({ item, availability: { state: 'eligible' }, externalStorage: [] }));
@@ -43,7 +45,7 @@ function fixture(count: number) {
       dictionary.push(words);
       return { sourceId, subtitleRevision, packageRevision, packageId: source.packageId, packageVersion: '1',
         items: words.map(({ item: itemId }) => ({ state: 'available', summary: {
-          itemId, title: itemId, sound: null, reading: null, summary: `meaning of ${itemId}`, presentation: null,
+          itemId, title: itemId, sound: null, reading: null, meaning: [`meaning of ${itemId}`], presentation: null,
         } })) };
     },
     prepareMaterial(content, distinct = false) {
@@ -391,7 +393,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
               sourceId: source.id, subtitleRevision: source.subtitleRevision, packageId: source.packageId,
               packageVersion: source.packageVersion, packageRevision: analysis.packageRevision,
               items: request.words.map(({ item: itemId }) => ({ state: 'available', summary: {
-                itemId, title: itemId, sound: 'notation ' + itemId, reading: 'reading ' + itemId, summary: 'meaning ' + itemId, presentation: null
+                itemId, title: itemId, sound: 'notation ' + itemId, reading: 'reading ' + itemId, meaning: ['meaning ' + itemId], presentation: null
               } }))
               } });
             }
@@ -479,6 +481,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             import React from 'react';
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
             export * from './packages/ui/src/primitives/Surface';
+            export { writtenParts } from './packages/ui/src/primitives/writingParts';
             export const View = ({ children }) => <div>{children}</div>;
             export const Row = View;
             export const Panel = View;

@@ -265,7 +265,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
   const item = {
     kind: 'item',
     item: {
-      summary: { itemId: 'entry-1', title: 'word', sound: null, reading: null, summary: 'meaning', presentation: null },
+      summary: { itemId: 'entry-1', title: 'word', sound: null, reading: null, meaning: ['meaning'], presentation: null },
       kind: 'org.example:lexeme', main: { 'org.example:meaning': 'target>meaning' }, scopes: [], levels: [],
       extensions: { 'org.future:data': { schemaVersion: 2, value: 'preserved' } },
     },

@@ -17,10 +17,10 @@ test('sending with no provider names the missing provider and opens its setup in
   await expect(page.getByRole('button', { name: 'Retry action', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Set up provider', exact: true }).click();
   const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
-  await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${nativeCore.url}/v1`);
+  await provider.getByRole('textbox', { name: 'Provider address', exact: true }).fill(`${nativeCore.url}/v1`);
   await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
-  await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
-  await expect(provider.getByRole('button', { name: 'Save endpoint and model', exact: true })).toBeEnabled();
+  await provider.getByRole('button', { name: 'Save address and model', exact: true }).click();
+  await expect(provider.getByRole('button', { name: 'Save address and model', exact: true })).toBeEnabled();
   await expect(provider.getByRole('alert')).toHaveCount(0);
   await provider.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('No AI provider is set up.', { exact: true })).toHaveCount(0);
@@ -394,9 +394,9 @@ test('Set up provider beside Explain opens the provider in place, and the conver
   const inspector = page.getByTestId('inspector-panel');
   await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
   await inspector.getByRole('button', { name: 'Set up provider', exact: true }).click();
-  await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${nativeCore.url}/v1`);
+  await provider.getByRole('textbox', { name: 'Provider address', exact: true }).fill(`${nativeCore.url}/v1`);
   await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
-  await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+  await provider.getByRole('button', { name: 'Save address and model', exact: true }).click();
   // Once there is a provider, nothing asks for one any more.
   await expect(page.getByText('Explanations need a text provider, and none is set up.', { exact: true })).toHaveCount(0);
   await provider.getByRole('button', { name: 'Close', exact: true }).click();

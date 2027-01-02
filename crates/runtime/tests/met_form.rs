@@ -125,7 +125,7 @@ fn a_kana_word_is_called_as_it_stands_in_the_text() {
     assert_eq!(word["presentation"]["labels"][0]["label"], "JLPT N3");
 
     let first = &word["senses"][0];
-    assert_eq!(first["definitions"][0], "that is to say");
+    assert_eq!(first["texts"][0], "that is to say");
     assert_eq!(first["labels"], json!(["adverb", "kana"]));
     assert_eq!(first["notes"], json!([]));
     let mut properties = word["presentation"]["properties"]
@@ -149,7 +149,7 @@ fn an_old_spelling_stays_on_top_of_the_entry_it_belongs_to() {
     let old = japanese.first("庭に犬がゐる。", "ゐる");
     assert_eq!(old["item"], "jmdict:1577980");
     assert_eq!(shown(&old), ["ゐる", "いる"]);
-    assert_eq!(old["senses"][0]["definitions"][1], "to exist");
+    assert_eq!(old["senses"][0]["texts"][1], "to exist");
     assert_eq!(
         old["senses"][0]["labels"],
         json!(["1-dan", "intransitive", "kana"])
@@ -222,7 +222,7 @@ fn a_word_with_one_meaning_says_it_once() {
             panic!("one meaning: {item}")
         };
         assert_eq!(sense["heading"], "noun");
-        assert_eq!(sense["definitions"][0], tapped(item, package).1);
+        assert_eq!(sense["texts"][0], tapped(item, package).1);
     }
 }
 
@@ -278,7 +278,7 @@ fn one_melody_is_shown_when_it_is_known_and_otherwise_all() {
 #[test]
 fn only_a_class_that_the_text_decided_changes_the_order_of_the_meanings() {
     let mut japanese = Package::new(JAPANESE);
-    let first = |item: &Value| item["senses"][0]["definitions"][0].clone();
+    let first = |item: &Value| item["senses"][0]["texts"][0].clone();
     let best = japanese.first("今日は一番だ。", "一番");
     assert_eq!(first(&best), "number one");
     assert_eq!(

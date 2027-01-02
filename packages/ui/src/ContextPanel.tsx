@@ -41,7 +41,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     handsOver?: () => boolean;
     anchor: TextAnchor;
     onClose: () => void;
-    headerAction?: ReactElement;
+    /** Null: there is nothing to do in the header, and nothing stands there. */
+    headerAction?: ReactElement | null;
     footer?: ReactNode;
     popover?: ReactNode;
     /** The control that opened the popover: beside a word the popover stands over it, inside the panel. */
@@ -317,7 +318,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         </View>
                                         <View style={[styles.headerActions, floating && styles.floatingActions]}>
                                             {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
-                                            {isFolded ? null : (floating || Platform.OS !== 'web') && headerAction ? headerAction :
+                                            {isFolded || headerAction === null ? null : (floating || Platform.OS !== 'web') && headerAction ? headerAction :
                                                 <Primitive.Description asChild>
                                                     {headerAction ?? <Text muted variant="caption">{text('inspector.open')}</Text>}
                                                 </Primitive.Description>}

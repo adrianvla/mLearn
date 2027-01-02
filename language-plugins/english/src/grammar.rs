@@ -3,7 +3,7 @@
 use super::PACKAGE;
 use super::links::{self, WRITING};
 use mlearn_core::{
-    ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
+    ChoiceOption, Example, LinguisticLabel, Meaning, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Scaffold, ScaffoldKind, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
@@ -26,6 +26,15 @@ pub(super) fn kind() -> LinguisticLabel {
         label: "Grammar".into(),
         color: None,
         attribution: ATTRIBUTION.into(),
+    }
+}
+
+fn example(text: &str, construction: (u32, u32)) -> Example {
+    Example {
+        text: text.to_owned(),
+        word: vec![construction],
+        means: None,
+        by: None,
     }
 }
 
@@ -64,13 +73,14 @@ pub(super) fn item() -> Result<Item, String> {
             dot: shared::dot(links::NAME, &["grammar", "past-simple-negative", "sense"])?,
             heading: "Grammar".into(),
             labels: Vec::new(),
-            definitions: vec![DETAIL.into()],
-            notes: vec![
-                format!("Formation: {FORMATION}"),
-                "Mira did not fold the map yesterday.".into(),
-                "We didn't move the desk on Monday.".into(),
-                LIMITATIONS.into(),
+            texts: vec![DETAIL.into()],
+            examples: vec![
+                example("Mira did not fold the map yesterday.", (5, 17)),
+                example("We didn't move the desk on Monday.", (3, 14)),
             ],
+            notes: vec![format!("Formation: {FORMATION}"), LIMITATIONS.into()],
+            language: WRITING.to_owned(),
+            from: None,
         }],
         presentation: None,
         facts: vec![Fact {

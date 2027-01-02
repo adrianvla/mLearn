@@ -6,6 +6,7 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { captureSourcePage } from './captureSource';
+import { meaningLine } from '../linguistic';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { text, type Phrase } from '@mlearn/texts';
 import { explained, failure, type Failure } from '../failure';
@@ -58,7 +59,7 @@ export function SourceCapture({ client, source, onChanged }: {
         }
       }
       while (!controller.signal.aborted) {
-        const page = await captureSourcePage(client, source, cursor.current, controller.signal,
+        const page = await captureSourcePage({ ...client, meaningLine }, source, cursor.current, controller.signal,
           count => { if (active()) setSaved(value => value + count); });
         if (!active()) return;
         cursor.current = page.next;

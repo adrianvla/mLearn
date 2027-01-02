@@ -65,7 +65,7 @@ function describe(why: Why): Phrase | null {
     case 'needs_setup': return needed(why.what);
     case 'unreachable': return unreachable(why);
     case 'refused': return refusedFile(why.why);
-    case 'too_large': return text('file.tooLarge', { megabytes: why.megabytes });
+    case 'too_large': return text('file.tooLarge', { bytes: why.megabytes * 1024 ** 2 });
     case 'too_many': return text('file.tooMany', { most: why.most });
     case 'other_language': return text('failure.otherLanguage', { language: why.language });
     case 'no_space': return text('failure.noSpace');

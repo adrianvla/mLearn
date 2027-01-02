@@ -13,21 +13,19 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
         "frequency/walk" => Some(json!(312.0)),
         "alike/walk" => Some(json!([["step", 0.24], ["may", 0.2]])),
         "lemma/step" => Some(json!(["wn30:n:0005:step"])),
-        "sense/n:0005" => Some(
-            json!({"pos": "noun", "definition": "the act of taking a step", "words": ["step"]}),
-        ),
+        "sense/n:0005" => {
+            Some(json!({"pos": "noun", "means": "the act of taking a step", "words": ["step"]}))
+        }
         "lemma/may" => Some(json!(["wn30:n:0003:May", "wn30:n:0004:may"])),
         "lemma/stroll" => Some(json!(["wn30:n:0002:stroll"])),
         "sense/n:0002" => Some(
-            json!({"pos": "noun", "definition": "the act of going on foot", "words": ["walk", "stroll"]}),
+            json!({"pos": "noun", "means": "the act of going on foot", "words": ["walk", "stroll"]}),
         ),
         "sense/v:0001" => Some(
-            json!({"pos": "verb", "definition": "use one's feet; \"Walk, don't run!\"", "words": ["walk"]}),
+            json!({"pos": "verb", "means": "use one's feet", "examples": [{"text": "Walk, don't run!", "at": {"walk": [[0, 4]]}}, {"text": "They strolled along", "at": {"stroll": [[5, 13]]}}], "words": ["walk", "stroll"]}),
         ),
-        "sense/n:0003" => Some(json!({"pos": "noun", "definition": "a month", "words": ["May"]})),
-        "sense/n:0004" => {
-            Some(json!({"pos": "noun", "definition": "a thorny shrub", "words": ["may"]}))
-        }
+        "sense/n:0003" => Some(json!({"pos": "noun", "means": "a month", "words": ["May"]})),
+        "sense/n:0004" => Some(json!({"pos": "noun", "means": "a thorny shrub", "words": ["may"]})),
         _ => None,
     })
 }
@@ -83,7 +81,13 @@ fn asked(value: Value) -> AskPage {
 #[test]
 fn a_word_is_one_item_and_every_meaning_has_its_own_links() {
     let page = found(json!({"of": "items", "items": ["wordnet:walk"], "seen": []}));
-    assert_eq!(page.items[0].senses[1].notes, ["Walk, don't run!"]);
+    let walking = &page.items[0].senses[1];
+    assert_eq!(walking.texts, ["use one's feet"]);
+    assert!(walking.notes.is_empty());
+    assert_eq!(walking.examples[0].text, "Walk, don't run!");
+    assert_eq!(walking.examples[0].word, [(0, 4)]);
+    // "They strolled along" shows how to use "stroll".
+    assert_eq!(walking.examples.len(), 1);
     let names: Vec<_> = page.items[0]
         .links
         .iter()
@@ -188,7 +192,7 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         walk.listed.as_ref().unwrap().scopes,
         [catalog::scope_id("noun"), catalog::scope_id("verb")]
     );
-    assert_eq!(walk.senses[0].definitions, ["the act of going on foot"]);
+    assert_eq!(walk.senses[0].texts, ["the act of going on foot"]);
     assert!(
         handle(
             "links",
@@ -276,7 +280,7 @@ fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
 #[test]
 fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     let revealing = |key: &str| match key {
-        "sense/n:0002" => Ok(Some(json!({"pos":"noun","definition":"a WALK on foot"}))),
+        "sense/n:0002" => Ok(Some(json!({"pos":"noun","means":"a WALK on foot"}))),
         _ => lookup(key),
     };
     let spelling = "en:written/walk/n0002>form";
@@ -342,14 +346,14 @@ fn a_word_with_many_meanings_shows_the_frequent_ones_and_any_that_was_just_met()
                 let senses = (0..30).map(|n| format!("wn30:v:{n:04}:break"));
                 Some(json!(senses.collect::<Vec<_>>()))
             }
-            _ => Some(json!({"pos": "verb", "definition": key, "words": ["break"]})),
+            _ => Some(json!({"pos": "verb", "means": key, "words": ["break"]})),
         })
     };
     let item = mlearn_core::history::Dot::parse("wordnet:break").unwrap();
     let first = |seen: &[mlearn_core::history::Dot]| {
         let item = links::inspect(&item, seen, &[], links::MEANINGS, &many).unwrap();
         assert!(item.more && item.senses.len() == 24);
-        item.senses[0].definitions[0].clone()
+        item.senses[0].texts[0].clone()
     };
     assert_eq!(first(&[]), "sense/v:0000");
     let met = mlearn_core::history::Dot::parse("en:sense/v0029").unwrap();

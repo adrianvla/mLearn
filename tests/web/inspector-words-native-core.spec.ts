@@ -65,7 +65,7 @@ test('the form in the text names the word, and its first sense is told whole @in
   await walk.getByRole('button', { name: 'walked: untracked', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'walk', exact: true })).toHaveCount(1);
   await expect.soft(shows('In text: walked')).toBeVisible();
-  await expect.soft(shows('use one\'s feet to advance, advance by steps').first()).toBeVisible();
+  await expect.soft(shows('use one\'s feet to advance; advance by steps').first()).toBeVisible();
   await expect.soft(shows('verb').first()).toBeVisible();
   // Known is said about exactly the meaning on top.
   await inspector.getByRole('button', { name: 'Known', exact: true }).click();
@@ -86,7 +86,7 @@ test('a word tile gives the meaning of the form in the text, as the Inspector do
   page.setDefaultTimeout(30_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   const vocabulary = page.getByTestId('reader-side-panel');
-  const verb = 'use one\'s feet to advance, advance by steps';
+  const verb = 'use one\'s feet to advance; advance by steps';
   await installPackage(page, 'Japanese');
   const showVocabulary = page.getByRole('button', { name: 'Show vocabulary', exact: true });
   await read(page, nativeCore, info, japanese, 'つまり明日は学校です。\n');

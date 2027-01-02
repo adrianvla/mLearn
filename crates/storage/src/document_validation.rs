@@ -61,7 +61,10 @@ pub(crate) fn projection(
     resources: &[DocumentResourceLocation],
 ) -> Result<(), StorageError> {
     bounded(&record.id, 512)?;
-    bounded(&record.title, 4096)?;
+    // Pictures that were chosen one by one have no name of their own.
+    if record.format != DocumentFormat::Images || !record.title.is_empty() {
+        bounded(&record.title, 4096)?;
+    }
     bounded(&record.document_path, 4096)?;
     bounded(&record.content_revision, 512)?;
     bounded(&record.parser_revision, 512)?;

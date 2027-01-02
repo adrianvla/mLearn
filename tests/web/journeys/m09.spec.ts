@@ -42,7 +42,7 @@ test('M09 Rooms keep shared history, witness-limited memory and the canon bounda
   await expect(details.getByRole('button', { name: 'Ben is away', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await details.getByRole('button', { name: 'Save conversation', exact: true }).click();
   await expect(details).toBeHidden();
-  await page.getByRole('combobox', { name: /^Responding participant/ }).click();
+  await page.getByRole('combobox', { name: /^Who answers next/ }).click();
   await expect(page.getByRole('option', { name: 'Ben', exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: 'Whoever the scene calls for', exact: true }).click();
   await sendMessage(page, 'Ana, how is the cafe today?');

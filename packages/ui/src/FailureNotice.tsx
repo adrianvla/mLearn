@@ -5,6 +5,7 @@ import { text, type Said } from '@mlearn/texts';
 import { Button } from './Button';
 import { Text } from './primitives/Text';
 import { useKeptFromHints } from './primitives/Tooltip';
+import { useBroughtIntoView } from './primitives/broughtIntoView';
 
 export interface FailureNoticeProps {
   /** One plain sentence naming what did not happen. */
@@ -22,10 +23,11 @@ export function FailureNotice({ message, detail, size = 'default', children, tes
   const [open, setOpen] = useState(false);
   const sentence = useRef<NativeText>(null);
   const recovery = useRef<View>(null);
+  useBroughtIntoView(sentence);
   useKeptFromHints(sentence, 'sentence');
   useKeptFromHints(recovery, 'always');
   return <View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
-    <Text ref={sentence} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
+    <Text ref={sentence} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert" tabIndex={-1}>{message}</Text>
     {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
       {detail ? <Button label={text('failure.details')} variant="disclosure" size="compact" iconPosition="leading"

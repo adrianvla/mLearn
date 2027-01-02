@@ -111,6 +111,8 @@ export class MeetingRecorder {
      * also one that comes back with its text. */
     opened(look: LookUp): () => OpenedAt {
         const { word, ...text } = look;
+        // A word without an entry teaches nothing, so looking it up is no meeting.
+        if (!candidatesOf(word.token).length) return () => ({ environment: look.environment, thing: thingOf(word) });
         const start = word.token.start;
         const open = this.open.get(keyOf(text));
         if (open) {

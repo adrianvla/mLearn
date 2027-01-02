@@ -46,7 +46,7 @@ fn tide() -> BundledPackage {
     let path = target().join("wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
     let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
     let manifest = json!({
-        "id": TIDE, "version": "1", "abiVersion": 6, "assets": {},
+        "id": TIDE, "version": "1", "abiVersion": 8, "assets": {},
         "capabilities": ["describe", "links", "read", "ask", "check"],
         "code": {"path": "tide.wasm", "byteLength": code.len(),
             "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
@@ -214,10 +214,7 @@ fn particles_and_endings_stay_in_the_text_and_are_no_words_to_study() {
         .map(|token| {
             let item = app.item(&words::first(token));
             assert_eq!(item["notStudied"], true, "{item}");
-            item["senses"][0]["definitions"][0]
-                .as_str()
-                .unwrap()
-                .to_owned()
+            item["senses"][0]["texts"][0].as_str().unwrap().to_owned()
         })
         .collect();
     // で stands after a place, and then after a verb, where it is another particle.

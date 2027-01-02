@@ -10,6 +10,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { documentTitle } from '../source-entry';
 import { failure, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
 import { text, type Phrase, type Said } from '@mlearn/texts';
@@ -112,7 +113,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
     ]).then(([language, videos, documents]) => {
       if (!active) return;
       setCatalog(language?.catalog ?? null);
-      const options = new Map<string, Option>([...videos, ...documents].map(source => [source.id, { value: source.id, label: source.title }]));
+      const options = new Map<string, Option>([...videos.map(source => ({ value: source.id, label: source.title })), ...documents.map(source => ({ value: source.id, label: documentTitle(source) }))].map(option => [option.value, option]));
       if (sourceId && !options.has(sourceId)) options.set(sourceId, { value: sourceId, label: text('filter.currentSource') });
       setSources([...options.values()]);
     }).catch((cause: unknown) => {

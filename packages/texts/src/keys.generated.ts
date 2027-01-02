@@ -573,6 +573,7 @@ export interface Texts {
   readonly 'evidence.withHelp': Record<never, never>;
   readonly 'evidence.withdrew': Record<never, never>;
   readonly 'evidence.workedOut': Record<never, never>;
+  readonly 'example.by': { readonly name: Values['text'] };
   readonly 'exchange.added': { readonly count: Values['numeral'] };
   readonly 'exchange.alreadyHere': { readonly count: Values['numeral'] };
   readonly 'exchange.alsoKept': { readonly fields: Values['series'] };
@@ -668,7 +669,7 @@ export interface Texts {
   readonly 'file.notOpened': Record<never, never>;
   readonly 'file.notText': Record<never, never>;
   readonly 'file.sounds': Record<never, never>;
-  readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
+  readonly 'file.tooLarge': { readonly bytes: Values['size'] };
   readonly 'file.tooLong': Record<never, never>;
   readonly 'file.tooMany': { readonly most: Values['number'] };
   readonly 'file.unheard': Record<never, never>;
@@ -785,6 +786,7 @@ export interface Texts {
   readonly 'inspector.backToEntry': Record<never, never>;
   readonly 'inspector.inText': { readonly word: Values['text'] };
   readonly 'inspector.loading': Record<never, never>;
+  readonly 'inspector.meaningLanguage': { readonly language: Values['language'] };
   readonly 'inspector.name': Record<never, never>;
   readonly 'inspector.notLookedUp': Record<never, never>;
   readonly 'inspector.open': Record<never, never>;
@@ -1186,7 +1188,6 @@ export interface Texts {
   readonly 'package.retryStatus': Record<never, never>;
   readonly 'package.revision': { readonly revision: Values['text'] };
   readonly 'package.thisOne': Record<never, never>;
-  readonly 'package.unavailable': Record<never, never>;
   readonly 'package.unnamed': Record<never, never>;
   readonly 'package.unusable': Record<never, never>;
   readonly 'package.updateNamed': { readonly package: Values['text'] };
@@ -1195,6 +1196,8 @@ export interface Texts {
   readonly 'package.waitForOther': Record<never, never>;
   readonly 'panel.close': { readonly panel: Values['text'] };
   readonly 'pdf.originalPage': { readonly page: Values['numeral'] };
+  readonly 'permission.localNetwork': Record<never, never>;
+  readonly 'permission.microphone': Record<never, never>;
   readonly 'place.all': Record<never, never>;
   readonly 'place.backHome': Record<never, never>;
   readonly 'place.conversation': Record<never, never>;
@@ -1283,6 +1286,7 @@ export interface Texts {
   readonly 'progress.lost': Record<never, never>;
   readonly 'progress.matchingWords': { readonly language: Values['text'] };
   readonly 'progress.noMatch': Record<never, never>;
+  readonly 'progress.notCounted': Record<never, never>;
   readonly 'progress.outcome': { readonly ability: Values['text']; readonly result: Values['text'] };
   readonly 'progress.part': { readonly name: Values['text']; readonly count: Values['number'] };
   readonly 'progress.partsChecked': { readonly count: Values['plural'] };
@@ -1343,6 +1347,7 @@ export interface Texts {
   readonly 'proposal.sourceNotOpened': Record<never, never>;
   readonly 'proposal.title': Record<never, never>;
   readonly 'proposal.wasRejected': Record<never, never>;
+  readonly 'provider.addressExample': Record<never, never>;
   readonly 'provider.check': Record<never, never>;
   readonly 'provider.checkShort': Record<never, never>;
   readonly 'provider.connected': Record<never, never>;
@@ -1354,6 +1359,8 @@ export interface Texts {
   readonly 'provider.lost': Record<never, never>;
   readonly 'provider.missing': Record<never, never>;
   readonly 'provider.model': Record<never, never>;
+  readonly 'provider.needsAddress': { readonly example: Values['text'] };
+  readonly 'provider.needsModel': Record<never, never>;
   readonly 'provider.notConnected': Record<never, never>;
   readonly 'provider.notSaved': Record<never, never>;
   readonly 'provider.one': Record<never, never>;
@@ -1771,6 +1778,7 @@ export interface Texts {
   readonly 'settings.voiceSection': Record<never, never>;
   readonly 'sheet.collapse': { readonly panel: Values['text'] };
   readonly 'sheet.expand': { readonly panel: Values['text'] };
+  readonly 'source.aboutFile': { readonly file: Values['text']; readonly problem: Values['text'] };
   readonly 'source.atCue': { readonly cue: Values['numeral'] };
   readonly 'source.atFrame': { readonly seconds: Values['tenths'] };
   readonly 'source.bookMissing': Record<never, never>;
@@ -1793,7 +1801,6 @@ export interface Texts {
   readonly 'source.facts': { readonly detail: Values['text']; readonly more: Values['text'] };
   readonly 'source.fileNotOpened': Record<never, never>;
   readonly 'source.imageCollection': Record<never, never>;
-  readonly 'source.images': { readonly count: Values['numeral'] };
   readonly 'source.importToRead': Record<never, never>;
   readonly 'source.inDocument': { readonly resource: Values['text']; readonly block: Values['text']; readonly from: Values['numeral']; readonly to: Values['numeral'] };
   readonly 'source.inImage': { readonly resource: Values['text']; readonly region: Values['text']; readonly recognition: Values['numeral'] };
@@ -1895,14 +1902,10 @@ export interface Texts {
   readonly 'storage.conversationsHelp': Record<never, never>;
   readonly 'storage.documents': Record<never, never>;
   readonly 'storage.documentsHelp': Record<never, never>;
-  readonly 'storage.gigabytes': { readonly size: Values['number'] };
-  readonly 'storage.kilobytes': { readonly size: Values['number'] };
-  readonly 'storage.kilobytesExact': { readonly size: Values['tenths'] };
+  readonly 'storage.filesize': { readonly bytes: Values['filesize'] };
   readonly 'storage.knowledgeHelp': Record<never, never>;
   readonly 'storage.lost': Record<never, never>;
   readonly 'storage.materialHelp': Record<never, never>;
-  readonly 'storage.megabytes': { readonly size: Values['number'] };
-  readonly 'storage.megabytesExact': { readonly size: Values['tenths'] };
   readonly 'storage.ofLimit': { readonly used: Values['text']; readonly limit: Values['text'] };
   readonly 'storage.other': Record<never, never>;
   readonly 'storage.otherHelp': Record<never, never>;
@@ -1911,6 +1914,7 @@ export interface Texts {
   readonly 'storage.retry': Record<never, never>;
   readonly 'storage.reviews': Record<never, never>;
   readonly 'storage.reviewsHelp': Record<never, never>;
+  readonly 'storage.size': { readonly bytes: Values['size'] };
   readonly 'storage.traces': Record<never, never>;
   readonly 'storage.tracesHelp': Record<never, never>;
   readonly 'storage.used': Record<never, never>;

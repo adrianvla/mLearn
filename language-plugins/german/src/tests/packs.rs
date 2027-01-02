@@ -106,7 +106,7 @@ fn the_first_pack_speaks_its_language_and_shows_articles() {
     let fixture = Fixture::with(FRENCH);
     let court = item(&fixture, COURT);
     assert_eq!(court.label, "Nom");
-    assert_eq!(court.senses[0].definitions, ["le tribunal", "l'école (f)"]);
+    assert_eq!(court.senses[0].texts, ["le tribunal", "l'école (f)"]);
     assert_eq!(court.senses[0].labels, ["vieilli"]);
     assert_eq!(court.senses[0].heading, "Vieilli");
     assert_eq!(court.senses[0].notes, ["sich auf + accusatif"]);
@@ -128,18 +128,19 @@ fn the_second_pack_only_fills_and_says_its_language() {
     let meanings: Vec<_> = tisch
         .senses
         .iter()
-        .map(|s| (&*s.heading, &*s.definitions[0]))
+        .map(|s| (&*s.heading, &*s.texts[0]))
         .collect();
     assert_eq!(
         meanings,
         [("Sens", "la table"), ("Classe 2a", "le pupitre")]
     );
     let baum = item(&fixture, "de:word/Baum/noun/der");
-    assert_eq!(baum.senses[0].heading, "Sens (English)");
-    assert_eq!(
-        of_kind(&baum, "written")[0].group.as_deref(),
-        Some("Sens (English)")
-    );
+    let [filled] = &baum.senses[..] else {
+        panic!("one meaning")
+    };
+    assert_eq!((&*filled.heading, &*filled.language), ("Sens", "en"));
+    assert!(filled.from.is_some() && tisch.senses[0].from.is_none());
+    assert_eq!(of_kind(&baum, "written")[0].group.as_deref(), Some("Sens"));
     assert_eq!(baum.senses.len(), 1);
 }
 
@@ -350,11 +351,7 @@ fn a_pack_that_cannot_be_used_is_said_and_the_rest_works() {
         let mut fixture = Fixture::with(BOTH);
         change_pack(fixture.first());
         let tisch = item(&fixture, TISCH);
-        assert_eq!(
-            tisch.senses[0].definitions,
-            ["table"],
-            "the second pack fills"
-        );
+        assert_eq!(tisch.senses[0].texts, ["table"], "the second pack fills");
         assert_eq!(of_kind(&tisch, "gender").len(), 1);
         fixture.packs[1] = None;
         let alone = item(&fixture, TISCH);
@@ -476,7 +473,7 @@ fn a_bad_optional_part_is_left_out_alone_and_that_is_said() {
             at[field] = wrong;
         });
         let tisch = item(&fixture, TISCH);
-        assert_eq!(tisch.senses[0].definitions, ["la table"], "{field}");
+        assert_eq!(tisch.senses[0].texts, ["la table"], "{field}");
         let said =
             fact(&tisch, "Dictionary").is_some_and(|said| said == ["Some of it cannot be read"]);
         let friends = fact(&tisch, "Do not confuse with").map_or(0, <[String]>::len);
@@ -583,7 +580,7 @@ fn a_word_of_a_school_is_an_item_with_its_facts() {
     let fixture = Fixture::with(ALL);
     let own = item(&fixture, "pack:ch.school.2a/Znüni");
     assert_eq!(own.shown[0].v, "Znüni");
-    assert_eq!(own.senses[0].definitions, ["les dix-heures (m pl)"]);
+    assert_eq!(own.senses[0].texts, ["les dix-heures (m pl)"]);
     assert_eq!(fact(&own, "Pluriel").unwrap(), ["Znüni"]);
     let link = of_kind(&own, "written")[0];
     let name = |word: &str| format!("de:written/pack/ch.school.2a/{word}/ch.school.2a~dix-heures");
@@ -745,7 +742,7 @@ fn a_contraction_says_what_it_is_made_of_and_borrows_the_meaning_of_its_preposit
     };
     add("in/preposition", IN);
     let ins = item(&fixture, "de:word/ins/contraction");
-    assert_eq!(ins.senses[0].definitions, ["dans"]);
+    assert_eq!(ins.senses[0].texts, ["dans"]);
     assert_eq!(ins.senses[0].heading, "in");
     assert!(ins.links.is_empty(), "it is known under the name of *in*");
     assert!(fact(&ins, "Sens").is_none());
@@ -758,7 +755,7 @@ fn a_contraction_says_what_it_is_made_of_and_borrows_the_meaning_of_its_preposit
         &IN.replace("\"text\":\"dans", "\"text\":\"dans le"),
     );
     let own = item(&fixture, "de:word/ins/contraction");
-    assert_eq!(own.senses[0].definitions, ["dans le"]);
+    assert_eq!(own.senses[0].texts, ["dans le"]);
     assert_eq!(of_kind(&own, "written").len(), 1);
 }
 
@@ -778,7 +775,7 @@ fn an_expression_without_a_meaning_shows_the_one_its_verb_has_with_sich() {
     let senses: Vec<_> = borrowed
         .senses
         .iter()
-        .map(|sense| (&*sense.heading, &*sense.definitions[0]))
+        .map(|sense| (&*sense.heading, &*sense.texts[0]))
         .collect();
     assert_eq!(senses, [("freuen", "se réjouir")]);
     assert!(borrowed.links.is_empty());
@@ -943,11 +940,11 @@ fn a_small_word_shows_what_it_says_in_its_sentence() {
         fixture.first().insert(key, value.to_string().into_bytes());
     }
     let (zu, der) = ("de:word/zu/particle", "de:word/der/article");
-    assert_eq!(item(&fixture, zu).senses[0].definitions, ["trop"]);
+    assert_eq!(item(&fixture, zu).senses[0].texts, ["trop"]);
     let before_verb = met(&fixture, zu, "said/zu/particle/zu-infinitive");
     assert!(before_verb.senses.is_empty());
     assert!(fact(&before_verb, "Sens").is_none(), "nothing is missing");
-    let shown = |hint: &str| met(&fixture, der, hint).senses[0].definitions.clone();
+    let shown = |hint: &str| met(&fixture, der, hint).senses[0].texts.clone();
     assert_eq!(shown("seen/der/article/p-np"), ["les (pl)", "le", "la"]);
     assert_eq!(shown("seen/der/article/f-ns"), ["le", "la", "les (pl)"]);
 }

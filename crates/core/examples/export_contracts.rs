@@ -356,6 +356,7 @@ fn main() {
         CueAnalysis::decl(),
         AnalysisBatch::decl(),
         Meaning::decl(),
+        Example::decl(),
         history::Dot::decl(),
         history::Link::decl(),
         history::End::decl(),

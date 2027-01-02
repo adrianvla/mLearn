@@ -17,7 +17,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PackageSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { candidatesOf, failedAs, failureOf, type RuntimeClient } from '@mlearn/runtime-client';
+import { candidatesOf, failedAs, failureOf, isWord, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -215,7 +215,7 @@ function WatchWorkspace() {
             || batch.packageId !== returnedSelection.packageId || batch.packageVersion !== returnedSelection.packageVersion) return;
         const cue = batch.cues.find(item => item.cue.index === returnedSelection.locator.cueIndex && item.cue.text === returnedSelection.text);
         const token = cue?.tokens.find(item => item.start === returnedSelection.locator.selectionStart && item.end === returnedSelection.locator.selectionEnd);
-        if (!token || !candidatesOf(token).length) return;
+        if (!isWord(token)) return;
         const current = session.current;
         const measure = (publish: (bounds: TextBounds) => void) => node.measureInWindow((x, y, width, height) => {
             if (selectedSource.current === returnedSelection && current?.isCurrent() && returnedCue.current === node) publish({ x, y, width, height });

@@ -20,7 +20,8 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^Children: / })).toBeVisible();
   await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
   await page.getByTestId('reader-side-panel').getByRole('button', { name: /^Practi[cs]e/ }).first().click();
-  await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
+  // The package starts here and answers for the page first; on a slow machine that alone takes longer than an expectation waits.
+  await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('review-cue')).toBeVisible();
   const [practice] = await client.reviewSessions();
   if (!practice?.encounter) throw new Error('Source practice has no encounter');

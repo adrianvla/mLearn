@@ -41,6 +41,6 @@ export async function meetWord(client: RuntimeClient, file: string, packageId: s
 /** A card of such a word. */
 export async function saveWord(client: RuntimeClient, packageId: string, { item, packageRevision }: KnownItem) {
   const saved = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial(packageId), phrase: item.shown[0]?.v ?? '', itemId: item.item,
-    packageRevision, meaning: item.senses?.[0]?.definitions[0] ?? 'meaning' }));
+    packageRevision, meaning: item.senses?.[0]?.texts[0] ?? 'meaning' }));
   if (saved.status !== 'saved') throw new Error(`${item.item} was not saved`);
 }

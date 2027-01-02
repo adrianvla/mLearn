@@ -231,9 +231,9 @@ test('an explanation in Watch ends above the subtitle it is about while the film
     await inspector(page).getByRole('button', { name: 'Explain', exact: true }).click();
     await inspector(page).getByRole('button', { name: 'Set up provider', exact: true }).click();
     const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
-    await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${nativeCore.url}/v1`);
+    await provider.getByRole('textbox', { name: 'Provider address', exact: true }).fill(`${nativeCore.url}/v1`);
     await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
-    await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+    await provider.getByRole('button', { name: 'Save address and model', exact: true }).click();
     await expect(inspector(page).getByRole('button', { name: 'Set up provider', exact: true, includeHidden: true })).toHaveCount(0);
     await provider.getByRole('button', { name: 'Close', exact: true }).click();
     await explain(page);

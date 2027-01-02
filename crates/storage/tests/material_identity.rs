@@ -14,8 +14,11 @@ fn capture(command: &str) -> MaterialCreate {
                 dot: mlearn_core::history::Dot::parse("sense:one").unwrap(),
                 heading: "sense".into(),
                 labels: vec![],
-                definitions: vec!["selected definition".into()],
+                texts: vec!["selected definition".into()],
+                examples: vec![],
                 notes: vec![],
+                language: "en".into(),
+                from: None,
             }),
             phrase: "語".into(),
             sound: "".into(),
@@ -217,8 +220,7 @@ fn manual_content_and_targeted_sense_snapshots_have_separate_identities() {
     let mut other_target = capture("other-target");
     other_target.content.item_id = Some("target-two".into());
     let mut other_sense = capture("other-sense");
-    other_sense.content.sense.as_mut().unwrap().definitions =
-        vec!["another selected definition".into()];
+    other_sense.content.sense.as_mut().unwrap().texts = vec!["another selected definition".into()];
     // Then each is its own item; no phrase-only merging occurs.
     assert_ne!(
         saved(store.create_material(&manual).unwrap()).id,

@@ -149,10 +149,10 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               sounds: { shown: 'とうきょう', reading: 'とうきょう', spoken: 'とうきょう' },
               item: { item: 'tokyo', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'tokyo/reading', kind: 'spoken', ends: {} }], main: { reading: 'tokyo/reading>sound' },
-                senses: [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
+                senses: [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], texts: ['Tokyo'], examples: [], notes: [], language: 'en', from: null }], attribution: 'Fixture dictionary' } } });
             case 'item_summaries': return JSON.stringify({ type: 'item_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: itemId }) => ({ state: 'available',
-                summary: { itemId, title: itemId, sound: null, reading: null, summary: 'Fixture meaning', presentation: null } })) });
+                summary: { itemId, title: itemId, sound: null, reading: null, meaning: ['Fixture meaning'], presentation: null } })) });
             case 'material_eligibility': return JSON.stringify({ type: 'material_eligibility',
               items: [{ item: { packageId: 'package', itemId: 'tokyo' },
                 availability: { state: 'existing', materialId: material.id, excluded: false }, externalStorage: [] }] });

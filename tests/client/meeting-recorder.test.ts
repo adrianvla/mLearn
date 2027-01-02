@@ -34,6 +34,15 @@ test('a word without an entry is never met, because nothing could be remembered 
     assert.deepEqual(sent[0]?.things.map(thing => thing.place), [[0, 1]]);
 });
 
+test('looking up a word without an entry is no meeting, in a text that is in view or not', () => {
+    const { sent, kept, value, pass } = recorder();
+    const unknown = { scaffolds: [], token: { start: 2, end: 3, text: 'y', content: { kind: 'no_entry' as const } } };
+    const { words: _, ...shown } = text('a');
+    value.opened({ ...shown, word: unknown })();
+    pass(2_000);
+    assert.deepEqual([sent, kept], [[], []]);
+});
+
 test('a text is one meeting with every word that came into view and what was done meanwhile', () => {
     const { sent, clock, value } = recorder();
     value.show([text('a', [])]);

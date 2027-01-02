@@ -1,5 +1,8 @@
 //! What a file is that the learner chose or dropped.
-use crate::{backup, exchange_anki, exchange_archive, exchange_source::Source};
+use crate::{
+    backup, exchange_anki, exchange_archive, exchange_source::Source, execution::Failure,
+    source_file::unopened,
+};
 use mlearn_core::FileKind;
 use std::path::Path;
 
@@ -29,7 +32,15 @@ fn packed(path: &Path, extension: &str) -> FileKind {
     })
 }
 
-pub(crate) fn what_is(paths: &[String]) -> FileKind {
+pub(crate) fn what_is(paths: &[String]) -> Result<FileKind, Failure> {
+    // A file that is gone has no kind, whatever it was called.
+    for path in paths {
+        std::fs::metadata(path).map_err(unopened)?;
+    }
+    Ok(kind_of(paths))
+}
+
+fn kind_of(paths: &[String]) -> FileKind {
     let is_picture = |path: &String| PICTURES.contains(&extension(Path::new(path)).as_str());
     let path = match paths {
         [] => return FileKind::Unknown,
@@ -95,7 +106,26 @@ mod tests {
             ),
             (Vec::new(), FileKind::Unknown),
         ] {
-            assert_eq!(what_is(&paths), kind, "{paths:?}");
+            assert_eq!(what_is(&paths).unwrap(), kind, "{paths:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_gone_is_said_to_be_gone_whatever_it_was() {
+        let directory = tempfile::tempdir().unwrap();
+        for name in [
+            "Gone.txt",
+            "Gone.apkg",
+            "Gone.mkv",
+            "Gone.srt",
+            "Gone.png",
+            "Gone",
+        ] {
+            let path = directory.path().join(name).to_str().unwrap().to_owned();
+            let Err(Failure::Told(told)) = what_is(&[path]) else {
+                panic!("{name} is not there")
+            };
+            assert_eq!(told, mlearn_core::Failure::NO_SOURCE, "{name}");
         }
     }
 }

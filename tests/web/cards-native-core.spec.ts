@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -125,7 +125,7 @@ test('no asks for the next best, leaving out is taken back in Advanced, and a fi
     await pickThrough(page, nativeCore.url, { source, destination: '' });
     const drop = await dropper(page, nativeCore.url);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Bring in cards', exact: true }).click();
+    await page.getByRole('button', { name: 'Choose file: Bring in cards', exact: true }).click();
     const question = page.getByTestId('card-question');
     await expect(question).toContainText('Is “school” the word to learn?', { timeout: 60_000 });
     await page.getByRole('button', { name: 'No', exact: true }).click();
@@ -140,6 +140,7 @@ test('no asks for the next best, leaving out is taken back in Advanced, and a fi
     await expect(question).toBeVisible();
 
     await page.goto('/');
+    for (const name of ['notes.docx', 'film.srt']) await writeFile(path.join(work, name), 'no cards');
     await drop(path.join(work, 'notes.docx'));
     await expect(page.getByRole('alert')).toContainText('mLearn can’t open this kind of file.');
     await drop(path.join(work, 'film.srt'));

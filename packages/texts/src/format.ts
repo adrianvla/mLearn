@@ -22,6 +22,17 @@ const measured = (name: string, digits: number) => (language: Language, value: n
 export const tenths = measured('tenths', 1), hundredths = measured('hundredths', 2);
 /** `value` is a share: 0.5 is 50 %. */
 export const percent = (language: Language, value: number) => numbers(language, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value);
+const units = ['kilobyte', 'megabyte', 'gigabyte'] as const;
+/** So many bytes in the largest unit they fill, as this language writes it: 2.5 MB, 2,5 Mo. */
+const sized = (name: string, digits: (value: number) => Intl.NumberFormatOptions) => (language: Language, bytes: number): string => {
+  const step = bytes < 1024 ** 2 ? 0 : bytes < 1024 ** 3 ? 1 : 2;
+  const value = bytes / 1024 ** (step + 1), shown = digits(value);
+  return numbers(language, `${name} ${step} ${shown.maximumFractionDigits}`, { style: 'unit', unit: units[step], ...shown }).format(value);
+};
+/** With one digit after the point where there is only one before it. */
+export const size = sized('size', value => ({ maximumFractionDigits: value < 10 ? 1 : 0 }));
+/** The size of one file, always with one digit after the point. */
+export const filesize = sized('filesize', () => ({ minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 /** A length of time in ms, as a player shows it: 1:05 or 1:02:05. */
 export function duration(language: Language, value: number): string {
   const whole = Math.max(0, Math.floor(value / 1000));

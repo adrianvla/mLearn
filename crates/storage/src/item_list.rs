@@ -23,7 +23,7 @@ fn target(
     bounded(&entry.summary.title, 2048)?;
     // Metadata-only targets remain browsable without creating learner keys.
     // Ability membership, not catalog membership, controls their projections.
-    if entry.summary.summary.len() > 4096
+    if entry.summary.meaning.iter().map(String::len).sum::<usize>() > 4096
         || entry.main.len() > 32
         || entry.scopes.len() > 128
         || entry.levels.len() > 256
@@ -221,7 +221,7 @@ impl ProfileStore {
                 "{}\n{}\n{}",
                 entry.summary.title,
                 entry.summary.sound.as_deref().unwrap_or(""),
-                entry.summary.summary
+                entry.summary.meaning.join("\n")
             )
             .to_lowercase();
             let ordinal = offset

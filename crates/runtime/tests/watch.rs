@@ -205,8 +205,8 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
     assert_eq!(dictionary["batch"]["items"][0]["summary"]["itemId"], target);
     assert_eq!(dictionary["batch"]["items"][0]["summary"]["title"], "child");
     assert!(
-        !dictionary["batch"]["items"][0]["summary"]["summary"]
-            .as_str()
+        !dictionary["batch"]["items"][0]["summary"]["meaning"]
+            .as_array()
             .unwrap()
             .is_empty()
     );

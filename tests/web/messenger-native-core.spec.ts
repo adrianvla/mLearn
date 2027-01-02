@@ -161,7 +161,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
     await page.getByRole('button', { name: 'Provider', exact: true }).click();
     const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
-    await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${backend.url}/v1`);
+    await provider.getByRole('textbox', { name: 'Provider address', exact: true }).fill(`${backend.url}/v1`);
     await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
     const savedProvider = page.waitForResponse(response => {
       if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;
@@ -169,14 +169,14 @@ test('normal Messenger UI consumes actual native content and prepared language o
       return typeof payload.args?.request === 'string'
         && JSON.parse(payload.args.request).command?.action === 'save_provider_settings';
     });
-    await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+    await provider.getByRole('button', { name: 'Save address and model', exact: true }).click();
     const saved = await (await savedProvider).json();
     expect(JSON.parse(saved.value)).toMatchObject({
       type: 'conversation', result: { kind: 'provider_settings', settings: {
         endpoint: `${backend.url}/v1`, model: 'fixture-local',
       } },
     });
-    await expect(provider.getByRole('button', { name: 'Save endpoint and model', exact: true })).toBeEnabled();
+    await expect(provider.getByRole('button', { name: 'Save address and model', exact: true })).toBeEnabled();
     await provider.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });

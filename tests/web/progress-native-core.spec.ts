@@ -119,6 +119,39 @@ for (const width of [390, 1280])
     await expect(page.getByTestId('inspector-panel')).toContainText(word.summary.title);
   });
 
+for (const width of [390, 1280])
+  test(`a result that is not in the totals says why in its row, at ${width}px @knowledge`, async ({ page, nativeCore }, info) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    const client = createRuntimeBrowserClient(nativeCore);
+    await nativeCore.offerTide();
+    await installPackage(page, 'Tide');
+    const boat = await client.lookUp(named('example.tide', 'tide:sign/boat'));
+    // The second time, the solution of the first was shown a moment ago.
+    for (let time = 0; time < 2; time += 1) {
+      const { session } = await client.review(client.prepareReviewStart({ kind: 'item_practice', items: [{ packageId: 'example.tide', itemId: boat.item.item,
+        packageRevision: boat.packageRevision, abilities: ['example.tide:understand'], source: null }] }));
+      const encounter = session.encounter;
+      if (!encounter) throw new Error('Nothing is asked');
+      const { session: shown } = await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }));
+      await client.review(client.prepareReviewMutation(shown, { kind: 'submit', response: { encounterId: encounter.id,
+        grades: encounter.parts.map(part => ({ partId: part.id, quality: 'fluent' as const, way: 'remembered' as const, easy: false })) } }));
+    }
+    const { items } = await client.progress({ scope: null, ability: null, after: null });
+    expect(items.map(({ observations }) => observations.some(({ helped }) => helped))).toContain(true);
+    await page.goto('/knowledge?view=progress');
+    await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
+    await page.getByRole('option', { name: 'All languages', exact: true }).click();
+    const rows = page.getByTestId('progress-entry');
+    await expect(rows).toHaveCount(items.length);
+    for (const [at, { observations }] of items.entries()) await expect(rows.nth(at).getByText('Doesn’t count: there was help, or the answer had just been shown.', { exact: true }))
+      .toHaveCount(observations.some(({ helped }) => helped) ? 1 : 0);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: info.outputPath(`not-counted-${width}-${colorScheme}.png`), animations: 'disabled' });
+    }
+  });
+
 test('Progress without an answer leads to Review @knowledge @review', async ({ page, nativeCore }) => {
   void nativeCore;
   await page.goto('/knowledge');

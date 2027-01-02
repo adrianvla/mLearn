@@ -72,7 +72,9 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
 
   // A failed job is reported once with Retry beside it; the submit error is the same failure.
   const failedHere = status?.phase === 'failed' && status.command.commandId === install.command?.commandId;
-  const listed = [...installedLanguages, ...catalog.filter(item => !installedLanguages.some(value => value.id === item.id))];
+  // A damaged one has its own row above, with the press that installs it again.
+  const isDamaged = (id: string) => snapshot.packageIssues?.some(issue => issue.packageId === id);
+  const listed = [...installedLanguages, ...catalog.filter(item => !isDamaged(item.id) && !installedLanguages.some(value => value.id === item.id))];
   // A failed or cancelled job of a listed package is shown in that package's row, Retry in place of Install.
   const retryIn = retryable && status && listed.some(item => item.id === status.command.packageId) ? status.command.packageId : null;
   const busyReason = active || install.submitting ? text('package.waitForOther') : undefined;

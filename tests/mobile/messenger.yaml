@@ -56,7 +56,7 @@ name: Native Messenger persists content and copies the actual generated message
 - tapOn: Provider
 - extendedWaitUntil:
     visible:
-      text: Save endpoint and model
+      text: Save address and model
       enabled: true
     timeout: 15000
 - runFlow:
@@ -77,10 +77,10 @@ name: Native Messenger persists content and copies the actual generated message
     env:
       FIELD: conversation-provider-model
       VALUE: qa
-- tapOn: Save endpoint and model
+- tapOn: Save address and model
 - extendedWaitUntil:
     visible:
-      text: Save endpoint and model
+      text: Save address and model
       enabled: true
     timeout: 15000
 - tapOn: Close

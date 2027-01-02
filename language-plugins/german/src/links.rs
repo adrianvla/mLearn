@@ -575,17 +575,13 @@ impl Meanings<'_> {
                     return Ok(());
                 }
                 lexicon.work(work::MEANING)?;
-                let in_words = |group: String| match file {
-                    File::Second => format!("{group} ({})", pack.meaning_language_name),
-                    _ => group,
-                };
                 let group = if *file == File::School {
                     pack.name.clone()
                 } else {
-                    let mut group = in_words(group_of(meaning, texts));
+                    let mut group = group_of(meaning, texts);
                     if !groups.contains(&group) {
                         if groups.len() + 1 >= most {
-                            group = in_words(texts.say("group.other"));
+                            group = texts.say("group.other");
                         }
                         if !groups.contains(&group) {
                             groups.push(group.clone());
@@ -594,7 +590,7 @@ impl Meanings<'_> {
                     group
                 };
                 if let Some(Some(name)) = names.next() {
-                    self.add(&name, meaning, group, lexicon, out)?;
+                    self.add(&name, meaning, group, (*file, pack), lexicon, out)?;
                 }
             }
         }
@@ -606,6 +602,7 @@ impl Meanings<'_> {
         name: &MeaningName,
         meaning: &PackMeaning,
         group: String,
+        (file, pack): (File, &Pack),
         lexicon: &Lexicon<'_>,
         out: &mut Built,
     ) -> Result<(), String> {
@@ -614,8 +611,8 @@ impl Meanings<'_> {
         let regions = regions(if own { &meaning.regions } else { self.region }, texts);
         let place = (!regions.is_empty()).then(|| regions.join(", "));
         let sense = dot(&name.parts("sense", self.owners))?;
-        let definitions: Vec<String> = meaning.texts.iter().map(with_article).collect();
-        let first: Vec<&str> = definitions.iter().take(3).map(String::as_str).collect();
+        let said: Vec<String> = meaning.texts.iter().map(with_article).collect();
+        let first: Vec<&str> = said.iter().take(3).map(String::as_str).collect();
         let text = first.join("; ");
         let form = (
             "form",
@@ -644,12 +641,15 @@ impl Meanings<'_> {
             dot: sense,
             heading: group,
             labels: meaning.labels.iter().map(label).collect(),
-            definitions,
+            texts: said,
+            examples: Vec::new(),
             notes: regions
                 .into_iter()
                 .chain(asks)
                 .chain(meaning.notes.iter().cloned())
                 .collect(),
+            language: pack.meaning_language.clone(),
+            from: (file == File::Second).then(|| pack.id.clone()),
         });
         Ok(())
     }

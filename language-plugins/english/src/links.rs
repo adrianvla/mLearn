@@ -2,6 +2,7 @@
 //! WordNet gives no pronunciation, so nothing links a form to its sound.
 use super::{PACKAGE, catalog, grammar};
 use mlearn_core::{
+    Example,
     history::{Dot, LinkEnd},
     package::{
         Ability, Channel, EndKind, Heard, Item, ItemLink, LinkKind, Listed, Situation, Unit,
@@ -10,8 +11,9 @@ use mlearn_core::{
 use mlearn_language_sdk::{
     CallError, NoAnswer,
     links::{self as shared, SOUND, TEXT, end},
-    serde_json::Value,
+    serde_json::{self, Value},
 };
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const NAME: &str = "en";
@@ -141,21 +143,29 @@ pub(super) fn word_of(sense: &str) -> Result<(Dot, String), String> {
     ))
 }
 
-/// The definition without its example sentences, which often contain the word itself.
-fn plain(definition: &str) -> &str {
-    let end = definition.find("; \"").unwrap_or(definition.len());
-    definition[..end].trim()
-}
-
 /// Some words have more than seventy meanings. One answer names this many.
 pub(super) const MEANINGS: usize = 24;
 
-/// The example sentences of a definition.
-fn examples(definition: &str) -> Vec<String> {
-    let quoted = definition.split("; \"").skip(1);
-    quoted
-        .map(|text| text.trim_end_matches('"').to_owned())
-        .collect()
+/// A sentence of WordNet, with the places of each word of the meaning that stands in it.
+#[derive(Deserialize)]
+struct Sentence {
+    text: String,
+    means: Option<String>,
+    by: Option<String>,
+    at: BTreeMap<String, Vec<(u32, u32)>>,
+}
+
+/// A meaning as `prepare-wordnet.py` writes it.
+#[derive(Deserialize)]
+struct Record {
+    pos: String,
+    means: String,
+    #[serde(default)]
+    words: Vec<String>,
+    #[serde(default)]
+    examples: Vec<Sentence>,
+    #[serde(default)]
+    notes: Vec<String>,
 }
 
 pub(super) struct Meaning {
@@ -163,7 +173,9 @@ pub(super) struct Meaning {
     id: String,
     form: String,
     group: String,
-    definition: String,
+    text: String,
+    examples: Vec<Example>,
+    notes: Vec<String>,
     words: Vec<String>,
 }
 
@@ -226,25 +238,36 @@ pub(super) fn meanings(
     let mut out = Vec::with_capacity(found.len().min(limit));
     for (_, tag, number, form) in found.into_iter().take(limit) {
         let record = lookup(&format!("sense/{tag}:{number}"))?.ok_or("A sense is missing")?;
-        let text = |key: &str| record[key].as_str().map(str::to_owned);
-        let words = record["words"].as_array().into_iter().flatten();
+        let record: Record = serde_json::from_value(record).map_err(|error| error.to_string())?;
+        // An example that only has another word of this meaning shows how to use that one.
+        let own = |mut sentence: Sentence| {
+            let word = sentence.at.remove(&form.replace(' ', "_"))?;
+            let Sentence {
+                text, means, by, ..
+            } = sentence;
+            Some(Example {
+                text,
+                word,
+                means,
+                by,
+            })
+        };
         out.push(Meaning {
             id: format!("{tag}{number}"),
+            examples: record.examples.into_iter().filter_map(own).collect(),
             form,
-            group: text("pos").ok_or("A sense has no part of speech")?,
-            definition: text("definition").ok_or("A sense has no definition")?,
-            words: words
-                .filter_map(|word| word.as_str().map(str::to_owned))
-                .collect(),
+            group: record.pos,
+            text: record.means,
+            notes: record.notes,
+            words: record.words,
         });
     }
     Ok((out, more))
 }
 
 impl Meaning {
-    /// Its definition without the examples.
-    pub(super) fn plain(&self) -> &str {
-        plain(&self.definition)
+    pub(super) fn text(&self) -> &str {
+        &self.text
     }
 
     pub(super) fn dot(&self) -> Result<Dot, String> {
@@ -266,7 +289,7 @@ fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, Strin
     let mut links = Vec::with_capacity(meanings.len() * 2);
     for meaning in meanings {
         let sense = shared::dot(NAME, &["sense", &meaning.id])?;
-        let text = shared::written(WRITING, TEXT, plain(&meaning.definition));
+        let text = shared::written(WRITING, TEXT, &meaning.text);
         for (kind, from, dot, channel) in [
             ("written", "form", form_dot(&meaning.form)?, TEXT),
             ("heard", "sound", sound_dot(&meaning.form)?, SOUND),
@@ -378,8 +401,11 @@ fn build(
                     dot: shared::dot(NAME, &["sense", &meaning.id])?,
                     heading: part_of_speech(&meaning.group).to_owned(),
                     labels: Vec::new(),
-                    definitions: vec![plain(&meaning.definition).to_owned()],
-                    notes: examples(&meaning.definition),
+                    texts: vec![meaning.text.clone()],
+                    examples: meaning.examples.clone(),
+                    notes: meaning.notes.clone(),
+                    language: WRITING.to_owned(),
+                    from: None,
                 })
             })
             .collect::<Result<_, String>>()?,

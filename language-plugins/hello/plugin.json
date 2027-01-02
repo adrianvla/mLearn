@@ -1,7 +1,7 @@
 {
   "id": "example.hello",
   "version": "0.1.0",
-  "abiVersion": 6,
+  "abiVersion": 8,
   "capabilities": ["example::hello"],
   "fixture": true
 }

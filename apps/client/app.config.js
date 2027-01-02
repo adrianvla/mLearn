@@ -1,9 +1,20 @@
 const { withGradleProperties, withProjectBuildGradle } = require('expo/config-plugins');
 const { mergeContents } = require('@expo/config-plugins/build/utils/generateCode');
 
+// What the phone says when it asks for a permission, in each language that has it.
+const catalogues = {
+  en: require('../../packages/texts/catalogue/en.json'), de: require('../../packages/texts/catalogue/de.json'), fr: require('../../packages/texts/catalogue/fr.json'),
+  ja: require('../../packages/texts/catalogue/ja.json'), ru: require('../../packages/texts/catalogue/ru.json'),
+};
+const permissions = Object.entries(catalogues).flatMap(([language, { 'permission.localNetwork': entry }]) =>
+  entry ? [[language, { NSLocalNetworkUsageDescription: entry.text }]] : []);
+
 // The Rust bridge ships these two ABIs. Do not produce APKs that advertise
 // 32-bit runtimes without the corresponding native library.
 module.exports = ({ config }) => {
+  const [[, english], ...translated] = permissions;
+  config = { ...config, ios: { ...config.ios, infoPlist: { ...config.ios?.infoPlist, ...english } },
+    locales: Object.fromEntries(translated.map(([language, ios]) => [language, { ios }])) };
   config = withGradleProperties(config, (mod) => {
     mod.modResults = mod.modResults.filter((entry) => entry.key !== 'reactNativeArchitectures');
     mod.modResults.push({

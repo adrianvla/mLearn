@@ -115,7 +115,7 @@ test('a text book gets pages where it is read, keeps them after a restart, and s
     await expect(page.getByTestId('reader-document-ready')).toBeVisible();
     const controls = [/^Image fit/, /^Page layout/, /^Page order/].map(name => page.getByRole('combobox', { name }));
     for (const control of controls) await expect(control).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'First page alone', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'First solo: First page alone', exact: true })).toHaveCount(0);
 
     // Somewhere inside a long paragraph, away from the start of the book.
     await page.getByTestId('reader-page-rail').getByText(/Rain fell/).first().click();

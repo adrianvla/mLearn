@@ -1,4 +1,4 @@
-import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Children, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -13,6 +13,7 @@ import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
 import { OnSurface, useGround } from './primitives/Ground';
 import { RowHeight } from './primitives/RowHeight';
+import { PageScroll } from './primitives/broughtIntoView';
 import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 import { PageHeader, type PageHeaderProps } from './PageHeader';
 
@@ -40,6 +41,8 @@ export function AppShell({ header, headerActions, navigation, capsule, contentIn
   // The content keeps clear of a capsule only while one is mounted: a screen may hand over an element that renders nothing.
   const [docked, setDocked] = useState(false);
   const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
+  const scroll = useRef<ScrollView>(null), frame = useRef<View>(null), content = useRef<View>(null);
+  const page = useMemo(() => ({ scroll, frame, content }), []);
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowBackdrop)}>
     <BackdropLayer style={styles.backdrop(windowBackdrop)} />
     {navigation ? <ScrollView
@@ -55,10 +58,10 @@ export function AppShell({ header, headerActions, navigation, capsule, contentIn
         {headerActions ? <ScrollView scrollEnabled={compact} style={styles.headerActions(compact)}
           contentContainerStyle={styles.shellHeaderActions(!!navigation && !compact, touch)} keyboardShouldPersistTaps="handled">{headerActions}</ScrollView> : null}
       </View>
-      <View style={styles.shellScroll}>
-        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), docked ? { paddingBottom: clearance } : null]}
+      <View ref={frame} style={styles.shellScroll}>
+        <ScrollView ref={scroll} testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), docked ? { paddingBottom: clearance } : null]}
           keyboardShouldPersistTaps="handled">
-          <View style={styles.shellContent(contentInset)}>{children}</View>
+          <PageScroll.Provider value={page}><View ref={content} style={styles.shellContent(contentInset)}>{children}</View></PageScroll.Provider>
         </ScrollView>
         {/* Content scrolling under the header fades out instead of meeting a hard edge. */}
         <BackdropLayer style={styles.headerFade(!!navigation, windowBackdrop)} />

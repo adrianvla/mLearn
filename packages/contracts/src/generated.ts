@@ -822,7 +822,7 @@ export type PronunciationContour = { id: string, reading: string, units: Array<C
 
 export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Array<LinguisticLabel>, contours: Array<PronunciationContour>, levels?: Array<InlineLevel>, properties?: Array<LinguisticLabel>, };
 
-export type ItemSummary = { itemId: string, title: string, sound: string | null, reading: string | null, summary: string, presentation: LinguisticPresentation | null, };
+export type ItemSummary = { itemId: string, title: string, sound: string | null, reading: string | null, meaning: Array<string>, presentation: LinguisticPresentation | null, };
 
 export type DictionaryResult = { "state": "available", summary: ItemSummary, } | { "state": "unavailable", itemId: string, failure: Failure, };
 
@@ -1201,7 +1201,9 @@ export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 
 export type AnalysisBatch = { sourceId: string, subtitleRevision: string, packageId: string, packageVersion: string, packageRevision: string, cues: Array<CueAnalysis>, annotations: Array<OccurrenceKnowledge>, };
 
-export type Meaning = { dot: Dot, heading: string, labels: Array<string>, definitions: Array<string>, notes: Array<string>, };
+export type Meaning = { dot: Dot, heading: string, labels: Array<string>, texts: Array<string>, examples: Array<Example>, notes: Array<string>, language: string, from: string | null, };
+
+export type Example = { text: string, word: Array<[number, number]>, means: string | null, by: string | null, };
 
 export type Dot = string;
 
@@ -1495,7 +1497,11 @@ export type PackageSummary = { id: string, displayName?: string | null,
  */
 writing?: WritingTag, version: string, capabilities: Array<string>, };
 
-export type PackageIssue = { packageId: string, failure: Failure, };
+export type PackageIssue = { packageId: string,
+/**
+ * What it was called when it was installed, if that can still be read.
+ */
+name: string | null, failure: Failure, };
 
 export type PackageInstallCommand = { packageId: string, commandId: string, };
 

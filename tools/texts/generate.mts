@@ -1,9 +1,9 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { english, translated } from '../../packages/texts/src/languages';
-import { keysOf, problems, startTextsOf, unlisted, type Catalogue } from './catalogue';
+import { keysOf, permissionsOf, problems, startTextsOf, unlisted, type Catalogue } from './catalogue';
 
 const source = english as Catalogue;
-const outputs = [['packages/texts/src/keys.generated.ts', keysOf], ['apps/desktop/src-tauri/src/startup/texts.rs',
+const outputs = [['packages/texts/src/keys.generated.ts', keysOf], ['apps/desktop/src-tauri/Info.plist', permissionsOf], ['apps/desktop/src-tauri/src/startup/texts.rs',
   (catalogue: Catalogue) => startTextsOf(catalogue, translated as Record<string, Catalogue>)]] as const;
 const wrong = [...unlisted(await readdir('packages/texts/catalogue'), ['en', ...Object.keys(translated)]), ...problems(source, translated as Record<string, Catalogue>)];
 if (!wrong.length) for (const [output, made] of outputs) {

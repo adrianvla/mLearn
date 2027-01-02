@@ -30,7 +30,7 @@ import { usePageLayout } from './usePageLayout';
 import { ImageViewport } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
-import { SourceEntryScreen } from '../source-entry';
+import { SourceEntryScreen, documentTitle } from '../source-entry';
 import { ImagePageTools, ReaderAppearancePanel, ReaderCapsule, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
 import { ImageLayoutControls } from './ImageReaderControls';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
@@ -38,7 +38,7 @@ import { notices } from './readerNotice';
 import { PageRail, type RailEntry } from './PageRail';
 import { text } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
-import { candidatesOf } from '@mlearn/runtime-client';
+import { candidatesOf, isWord } from '@mlearn/runtime-client';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -382,11 +382,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             setPanel(null); requestAnimationFrame(() => optionsToggle.current?.focus());
         }}>{touch ? <Row><ImageLayoutControls reader={imageReader} onBeforeAction={() => setInspection(null)} /></Row> : null}{pageTools}{languageControls}</ImageRecognition>
     </View> : null;
-    // An image collection has no title of its own (only the picked folder's
-    // name), so it is named by what it is.
-    // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
-    const title = !source ? '' : source.title.trim() || (source.format === 'images'
-        ? text('source.images', { count: source.totalPages }) : '');
+    const title = source ? documentTitle(source) : '';
     const controlsDisabled = !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving));
     const readingAnnotations = {
         on: imageMode ? imageReader.settings?.showOverlay ?? true : annotations, disabled: controlsDisabled,
@@ -476,7 +472,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         const region = item?.page?.regions.find(value => value.id === regionId);
                         const analyzed = item?.batch?.regions.find(value => value.regionId === regionId);
                         const token = analyzed?.tokens.find(value => value.start === start);
-                        if (!item?.page || !item.batch || !region || !token || !candidatesOf(token).length || reader.pending
+                        if (!item?.page || !item.batch || !region || !isWord(token) || reader.pending
                             || item.batch.packageId !== sourceWindow.source.packageId
                             || item.batch.packageVersion !== sourceWindow.source.packageVersion) return;
                         reader.onPosition(item.descriptor.position, true);
@@ -501,7 +497,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         const block = batch?.blocks.find(item => item.resource === resource && item.blockId === blockId
                             && item.tokens.some(token => token.start === start));
                         const token = block?.tokens.find(item => item.start === start);
-                        if (!batch || !block || !token || !candidatesOf(token).length || reader.pending) return;
+                        if (!batch || !block || !isWord(token) || reader.pending) return;
                         const authored = sourceWindow.blocks.find(item => item.resource === resource && item.id === blockId)?.readings ?? [];
                         inspect({ ...passageHelp(token, authored, annotations), sourceForm: token.displayText ?? token.text, context: block.text, words: candidatesOf(token), anchor,
                             sourceAnchor: documentAnchor(sourceWindow.source, block, token), packageRevision: batch.packageRevision });

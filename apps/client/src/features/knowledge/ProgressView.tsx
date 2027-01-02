@@ -27,9 +27,9 @@ export interface ProgressLanguage {
   readonly abilities: readonly Ability[];
 }
 
-function outcomes(entry: HistoryEntry) {
+function outcomes(observations: HistoryEntry['observations']) {
   const counts = new Map<string, { id: string; label: Phrase; state: BadgeState; count: number }>();
-  for (const { label: ability, got } of entry.observations) {
+  for (const { label: ability, got } of observations) {
     const { label, state } = verdict[got];
     const id = `${ability ?? ''} ${got}`;
     const current = counts.get(id);
@@ -37,6 +37,18 @@ function outcomes(entry: HistoryEntry) {
     else counts.set(id, { id, label: ability ? text('progress.outcome', { ability, result: label }) : label, state, count: 1 });
   }
   return [...counts.values()];
+}
+
+/** What an answer said, and apart from it what is not in the totals because something helped. */
+function Results({ observations }: Pick<HistoryEntry, 'observations'>) {
+  return [false, true].map(isHelped => {
+    const found = outcomes(observations.filter(({ helped }) => helped === isHelped));
+    return found.length ? <View key={String(isHelped)} style={styles.outcomes}>
+      {found.map(outcome => <Badge key={outcome.id} size="compact" state={outcome.state}
+        label={outcome.count > 1 ? text('progress.times', { result: outcome.label, times: outcome.count }) : outcome.label} />)}
+      {isHelped ? <Text variant="caption" muted>{text('progress.notCounted')}</Text> : null}
+    </View> : null;
+  });
 }
 
 /** The checked parts the percentage is worked out from, so its share is the first part of the bar. */
@@ -112,10 +124,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
         <View style={styles.what}>
           {entry.word ? <View style={styles.word}><AnsweredWord word={entry.word} meetings={meetings} onOpen={setOpened} /></View> : null}
           <Text variant={entry.word ? 'caption' : 'listTitle'} muted={!!entry.word}>{environmentLabel(entry.environment)}</Text>
-          <View style={styles.outcomes}>
-            {outcomes(entry).map(outcome => <Badge key={outcome.id} size="compact" state={outcome.state}
-              label={outcome.count > 1 ? text('progress.times', { result: outcome.label, times: outcome.count }) : outcome.label} />)}
-          </View>
+          <Results observations={entry.observations} />
         </View>
       </View>)}
       {!page.items.length ? <View style={styles.notice}>

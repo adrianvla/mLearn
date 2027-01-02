@@ -766,7 +766,7 @@ mod tests {
                         sense: None,
                         phrase: entry.title,
                         sound: entry.sound.unwrap_or_default(),
-                        meaning: entry.summary,
+                        meaning: entry.meaning.join("; "),
                         context: String::new(),
                         notes: "Authored content survives metadata eviction".into(),
                         examples: vec![],

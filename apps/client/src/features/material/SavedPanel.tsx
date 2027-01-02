@@ -10,7 +10,6 @@ import { divider } from '@mlearn/ui/surface';
 import { Text } from '@mlearn/ui/text';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
-import { meaningLine } from '../linguistic';
 
 /** One place where a word is saved: mLearn itself, or a connected store. */
 export type SavedPlace = { readonly materialId: string; readonly storage: ExternalStorageRef | null };
@@ -51,7 +50,7 @@ export function SavedPanel({ client, place, disabled, onOpen }: {
       <View style={styles.word}><View style={styles.facts}><Facts facts={[
         { label: text('card.word'), value: shown.content.phrase, writing: true, testID: 'card-word' },
         ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: text('card.reading'), value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
-        ...shown.content.meaning ? [{ label: text('knowledge.meaning'), value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
+        ...shown.content.meaning ? [{ label: text('knowledge.meaning'), value: shown.content.meaning, testID: 'card-meaning' }] : [],
       ]} /></View>
       {place.storage ? null : <Button label={text('action.open')} accessibilityLabel={text('material.openSaved', { word: shown.content.phrase })} size="compact" variant="secondary"
         disabled={disabled} onPress={() => onOpen(place.materialId)} />}</View>

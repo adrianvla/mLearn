@@ -2,7 +2,7 @@ import type { WritingTag } from '@mlearn/contracts';
 import * as format from './format';
 import type { Texts } from './keys.generated';
 import { wordingIn, type Language } from './languages';
-import { counted, pieces, type Kind } from './pattern';
+import { counted, pieces, type Kind, type Wording } from './pattern';
 
 export { endonym, systemLanguages } from './format';
 export { coverage, interfaceLanguage, languages, lengthened, type Language } from './languages';
@@ -13,9 +13,9 @@ export type { Texts } from './keys.generated';
 export interface Quote { readonly text: string; readonly writing: WritingTag | null }
 export const quote = (text: string, writing: WritingTag | null): Quote => ({ text, writing });
 
-/** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms. */
+/** What the catalogue calls a type of variable, in TypeScript. Moments are ms since 1970, lengths of time ms, sizes bytes. */
 export interface Values {
-  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; hundredths: number; percent: number; duration: number; date: number; datetime: number;
+  text: string | Phrase; number: number; plural: number; numeral: number; tenths: number; hundredths: number; percent: number; size: number; filesize: number; duration: number; date: number; datetime: number;
   time: number; clock: number; day: number; month: number; ago: number; list: readonly (string | Phrase)[]; series: readonly (string | Phrase)[]; facts: readonly (string | Phrase)[]; language: string; quote: Quote;
 }
 export type Key = keyof Texts;
@@ -55,8 +55,13 @@ function value(language: Language, kind: Kind, filled: Values[Kind] | undefined,
     default: return plain(format[kind](language, filled as number));
   }
 }
+/** "{at:date}" or "{name:text}: {value:text}" says nothing by itself, so nobody has to translate it. */
+const hasWords = (wording: Wording) => (typeof wording === 'string' ? [wording] : Object.values(wording))
+  .some(form => pieces(form).some(piece => typeof piece === 'string' && /\p{L}/u.test(piece)));
 function parts(asked: Language, { phrase, vars = {} }: Phrase, now: number): readonly Part[] {
-  const { wording, language } = wordingIn(asked, phrase);
+  const { wording, language: found } = wordingIn(asked, phrase);
+  // A sentence that is missing is English as a whole, with its numbers: half of one would be worse.
+  const language = hasWords(wording) ? found : asked;
   const form = typeof wording === 'string' ? wording : wording[format.plural(language, vars[counted(wording)] as number)] ?? wording.other;
   const all = pieces(form).flatMap(piece => typeof piece === 'string' ? plain(piece) : value(language, piece.kind, vars[piece.name], now));
   return language === asked ? all : all.map(part => part.writing || part.given ? part : { ...part, english: true });

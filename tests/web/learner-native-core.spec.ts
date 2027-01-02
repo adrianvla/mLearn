@@ -90,7 +90,7 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   expect(mixed(nativeCore.profile)).toHaveLength(3);
 });
 
-test('Review says whether the learner ended it or a missed word comes later @review', async ({ page, nativeCore }) => {
+test('Review says whether the learner ended it or a missed word comes later @review', async ({ page, nativeCore }, info) => {
   test.setTimeout(120_000);
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
@@ -109,7 +109,11 @@ test('Review says whether the learner ended it or a missed word comes later @rev
   // It was just looked up and is asked all the same. Missed and alone, it is not asked twice in a row.
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
-  await expect(page.getByText('The word you missed comes back after other words.', { exact: true })).toBeVisible();
+  await expect(page.getByText('What you missed comes back later, after other words.', { exact: true })).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.screenshot({ path: info.outputPath(`end-one-missed-${width}.png`), animations: 'disabled' });
+  }
   await expect(page.getByRole('alert')).toHaveCount(0);
   // A Review that is over is listed as such, never as one that goes on.
   await page.getByRole('button', { name: 'Done', exact: true }).click();

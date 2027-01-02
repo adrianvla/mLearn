@@ -309,24 +309,28 @@ export function KnowledgeScreen() {
   const collectionError = error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>
     <Button label={text('knowledge.retry')} variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null;
   // Words and one language's Progress both need its prepared list; while it is prepared, the live progress is the only status shown.
+  const job = preparation?.command.packageId === packageId ? preparation : null;
+  // One thing is said about the words: what the last preparation says, or else what the list does.
   const preparationNotice = <>
-    {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
+    {currentResult?.state === 'unavailable' && !job ? <View style={styles.notice}>
       {description?.catalog ? <Text>{text('knowledge.needsWords')}</Text>
         : description ? <FailureNotice {...explained(currentResult.failure, text('knowledge.unavailable'))} /> : null}
       {description?.catalog ? <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId}
         onPress={() => void prepare()} /></Row> : null}
     </View> : null}
-    {currentResult?.state === 'preparing' && !activePreparation ? <View style={styles.notice}>
+    {currentResult?.state === 'preparing' && !job ? <View style={styles.notice}>
       <Text>{text('knowledge.wordsNotReady', { done: currentResult.processed, all: currentResult.total })}</Text>
       <Row><Button label={text('knowledge.prepare')} disabled={activePreparation || !packageId} onPress={() => void prepare()} /></Row>
     </View> : null}
-    {preparation?.command.packageId === packageId && !page ? <View style={styles.notice}>
-      <Text accessibilityLiveRegion="polite">{preparation.total === null
-        ? text('knowledge.preparation', { phase: preparationLabel[preparation.phase], done: preparation.processed })
-        : text('knowledge.preparationOf', { phase: preparationLabel[preparation.phase], done: preparation.processed, all: preparation.total })}</Text>
-      {preparation.failure ? <FailureNotice {...explained(preparation.failure, preparation.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly'))} /> : null}
+    {job && !page ? <View style={styles.notice}>
+      <Text accessibilityLiveRegion="polite">{job.total === null
+        ? text('knowledge.preparation', { phase: preparationLabel[job.phase], done: job.processed })
+        : text('knowledge.preparationOf', { phase: preparationLabel[job.phase], done: job.processed, all: job.total })}</Text>
+      {job.failure ? <FailureNotice {...explained(job.failure, job.phase === 'failed' ? text('knowledge.wordsNotPrepared') : text('knowledge.stoppedEarly'))} /> : null}
       {activePreparation ? <Row>
         <Button label={text('knowledge.cancelPreparation')} variant="quiet" onPress={() => void cancelPreparation()} />
+      </Row> : job.phase !== 'succeeded' ? <Row>
+        <Button label={text('knowledge.prepare')} onPress={() => void prepare()} />
       </Row> : null}
     </View> : null}
   </>;
@@ -400,7 +404,7 @@ export function KnowledgeScreen() {
                   inspectionChanged.current = false;
                   const listed = layout === 'list';
                   const word = { sourceForm: entry.summary.title, words: [{ item: entry.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
-                    ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && !!entry.summary.summary }) };
+                    ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && entry.summary.meaning.length > 0 }) };
                   setInspection({
                   ...word, context: '', openedAt: meetings.opened(lookUpMetText('knowledge', packageId, writing, word)),
                   anchor: { ...anchor, restoreFocus: () => {
@@ -416,7 +420,7 @@ export function KnowledgeScreen() {
                   ? <Text variant="caption" muted writing>{entry.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
-                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{entry.summary.summary === null ? null : meaningLine(entry.summary.summary)}</Text></View>
+                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{meaningLine(entry.summary.meaning)}</Text></View>
                 {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{entry.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>

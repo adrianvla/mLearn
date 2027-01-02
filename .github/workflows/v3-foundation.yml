@@ -65,7 +65,7 @@ jobs:
             .mlearn/package-sources
             target/wordnet
             target/japanese
-          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/wordnet_glosses.py', 'tools/wordnet_alike.py', 'tools/alike.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
       - name: Prepare authenticated native browser fixtures
         timeout-minutes: 15
         shell: bash
@@ -215,7 +215,7 @@ jobs:
             .mlearn/package-sources
             target/wordnet
             target/japanese
-          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/wordnet_glosses.py', 'tools/wordnet_alike.py', 'tools/alike.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
       - name: Acquire and verify pinned language data
         timeout-minutes: 15
         shell: bash
@@ -266,7 +266,7 @@ jobs:
             .mlearn/package-sources
             target/wordnet
             target/japanese
-          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/wordnet_glosses.py', 'tools/wordnet_alike.py', 'tools/alike.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'tools/japanese_frequency.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
       - run: mkdir -p verification
       - name: Acquire and verify pinned language data
         timeout-minutes: 15
