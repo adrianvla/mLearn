@@ -21,8 +21,9 @@ pub struct SyncWord {
     pub is_near: bool,
 }
 
-/// Says what an answer about each of these words is worth. Nothing: nobody can say yet.
-pub type Worth<'a> = &'a dyn Fn(&[SyncWord]) -> Option<Vec<f64>>;
+/// Says what an answer about each of these words is worth, or that it is not to be asked now.
+/// Nothing at all: nobody can say yet.
+pub type Worth<'a> = &'a dyn Fn(&[SyncWord]) -> Option<Vec<Option<f64>>>;
 
 /// What may be asked: a condition on `listed_items t`, with the values it names.
 struct Scope {
@@ -198,12 +199,13 @@ impl ProfileStore {
         let planned = planned.filter(|plan| plan.package_id == query.package_id);
         let words = nearest(&tx, query, &planned.flat_map(|plan| plan.items).collect())?;
         tx.commit()?;
-        let worth = worth(&words).unwrap_or_default();
-        let mut words: Vec<_> = words.into_iter().enumerate().collect();
-        let of = |at: usize| worth.get(at).copied().unwrap_or_default();
+        let worth = worth(&words).unwrap_or_else(|| vec![Some(0.0); words.len()]);
+        let words = words.into_iter().zip(worth);
+        let words = words.filter_map(|(word, worth)| Some((worth?, word)));
+        let mut words: Vec<_> = words.collect();
         words.sort_by(|(a, one), (b, other)| {
             let near = other.is_near.cmp(&one.is_near);
-            near.then_with(|| of(*b).total_cmp(&of(*a)))
+            near.then_with(|| b.total_cmp(a))
         });
         let words = words.into_iter().take(query.limit as usize);
         Ok(words.map(|(_, word)| word.item).collect())

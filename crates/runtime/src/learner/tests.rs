@@ -287,6 +287,42 @@ fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
     assert_eq!(states, [mlearn_core::history::KnowledgeState::Unknown; 2]);
 }
 
+/// Else it asks the same word all lesson long, and every answer was helped.
+#[test]
+fn word_sync_leaves_out_what_was_tried_or_shown_a_moment_ago() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    let words = ["boat", "wave"].map(|sign| mlearn_storage::SyncWord {
+        item: mlearn_core::ItemPracticeItem {
+            package_id: TIDE.into(),
+            package_revision: String::new(),
+            item_id: format!("tide:sign/{sign}"),
+            abilities: Vec::new(),
+            source: None,
+        },
+        link: link(sign, "idea"),
+        about: mlearn_core::history::Dot::parse(&format!("tide:sign/{sign}")).unwrap(),
+        per_million: None,
+        is_near: false,
+    });
+    let offered = || {
+        let settled = learner(&app);
+        settled.refresh().unwrap();
+        let worth = settled.worth_asking(&words, now_ms()).unwrap();
+        worth.iter().flatten().count()
+    };
+    let mut review = Review::start(&app, "one");
+    assert_eq!(offered(), 2);
+    review.answer("fluent");
+    assert_eq!(offered(), 1, "the answered one");
+    review.send("next", json!({}));
+    let encounter = review.session["encounter"]["id"].clone();
+    review.send("reveal", json!({"encounterId": encounter}));
+    assert_eq!(offered(), 0, "the one whose solution was looked at");
+}
+
 /// An answer makes a word known too, but there is nothing in it to take back.
 #[test]
 fn only_what_the_learner_said_can_be_taken_back() {

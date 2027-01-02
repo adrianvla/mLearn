@@ -71,6 +71,13 @@ for (const width of [390, 1280])
       expect(asked.slice(1).sort()).toEqual(synced.slice(0, 2).map(one => one.item).sort());
       await expect(page.getByText('There is nothing more to review right now.', { exact: true })).toBeVisible();
 
+      // Word Sync, asked as its screen asks, offers nothing of this again. The saved word would come first.
+      const ability = (await client.describeLanguage(packageId)).catalog!.wordSyncAbilities![0]!;
+      const offered = await client.wordSyncCandidates({ packageId, ability, limit: 8,
+        filter: { kind: 'all', filters: [{ kind: 'text', text: '' }, { kind: 'all', filters: [] }] } });
+      expect(offered).toHaveLength(8);
+      for (const { item } of [...synced, { item: 'wordnet:harbour' }]) expect(offered.map(one => one.itemId)).not.toContain(item);
+
       // The list shows what was said about the meaning, which is its first ability.
       await page.goto(`/knowledge?packageId=${packageId}`);
       const word = synced[2]!;

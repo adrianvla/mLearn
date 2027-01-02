@@ -931,16 +931,17 @@ fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
         filter: CollectionFilter::All { filters: vec![] },
         limit: 8,
     };
-    let order = |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<f64>>| -> Vec<String> {
-        let items = store.word_sync_candidates(&query, worth).unwrap();
-        store
-            .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
-            .unwrap();
-        items
-            .into_iter()
-            .map(|item| item.item_id[8..].to_owned())
-            .collect()
-    };
+    let order =
+        |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<Option<f64>>>| -> Vec<String> {
+            let items = store.word_sync_candidates(&query, worth).unwrap();
+            store
+                .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
+                .unwrap();
+            items
+                .into_iter()
+                .map(|item| item.item_id[8..].to_owned())
+                .collect()
+        };
     // Common first, then what has more links and meanings.
     assert_eq!(order(&|_| None), ["4", "1", "2", "3", "0", "5"]);
     // What the learner met comes before all that, and the brain decides among the others.
@@ -949,10 +950,19 @@ fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
     let fifth = |words: &[mlearn_storage::SyncWord]| {
         let each = words
             .iter()
-            .map(|word| f64::from(u8::from(word.about.as_str() == "entry-005")));
+            .map(|word| Some(f64::from(u8::from(word.about.as_str() == "entry-005"))));
         Some(each.collect())
     };
     assert_eq!(order(&fifth), ["3", "5", "4", "1", "2", "0"]);
+    // What was asked or shown a moment ago is left out, however near it is.
+    let rested = |words: &[mlearn_storage::SyncWord]| {
+        let each = words.iter();
+        Some(
+            each.map(|word| (word.about.as_str() != "entry-003").then_some(0.0))
+                .collect(),
+        )
+    };
+    assert_eq!(order(&rested), ["4", "1", "2", "0", "5"]);
 }
 
 #[test]

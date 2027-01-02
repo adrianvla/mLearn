@@ -268,6 +268,7 @@ impl Runtime {
                         "Language package changed; prepare its current Knowledge catalog".into(),
                     ));
                 }
+                self.learner.learner.refresh()?;
                 let items = self.store.word_sync_candidates(&query, &|words| {
                         self.learner.learner.worth_asking(words, crate::exchange_write::now_ms())
                     }).map_err(declined)?;
