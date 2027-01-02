@@ -89,7 +89,8 @@ test('a quotation keeps its place and its writing, also inside another text, and
   assert.deepEqual(quoted(text('source.continue', { title: 'Война и мир' })), [['Война и мир', 'as it is']]);
 });
 test('a text without a translation is in English, and the long language shows every text it knows', () => {
-  assert.equal(worded('ru', text('dialog.close')).text, 'Close');
+  assert.equal(worded('ru', text('dialog.close')).text, 'Закрыть');
+  assert.equal(worded('ru', text('review.reveal')).text, 'Reveal');
   assert.equal(worded('xx-long', text('dialog.close')).text, '⟦Ćlöšé~~⟧');
   assert.equal(worded('xx-long', text('source.page', { page: 1200 })).text, '⟦Påĝé 1200~~⟧');
   assert.ok(lengthened('Reveal reading annotation').length >= 25 * 1.4);

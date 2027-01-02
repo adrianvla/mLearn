@@ -111,6 +111,9 @@ test('Review says whether the learner ended it or a missed word comes later @rev
   await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
   await expect(page.getByText('The words that didn’t stick come again another day.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  // A Review that is over is listed as such, never as one that goes on.
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Open session: Review, Finished, / })).toBeVisible();
 });
 
 /** German words, long ones too, in the package that takes any words. */

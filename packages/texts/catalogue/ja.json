@@ -1,1 +1,597 @@
-{}
+{
+  "action.back": {
+    "text": "戻る",
+    "en": "Back",
+    "origin": "v2.9"
+  },
+  "action.cancel": {
+    "text": "キャンセル",
+    "en": "Cancel",
+    "origin": "v2.9"
+  },
+  "action.edit": {
+    "text": "編集",
+    "en": "Edit",
+    "origin": "v2.9"
+  },
+  "action.install": {
+    "text": "インストール",
+    "en": "Install",
+    "origin": "v2.9"
+  },
+  "action.next": {
+    "text": "次へ",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "action.no": {
+    "text": "いいえ",
+    "en": "No",
+    "origin": "v2.9"
+  },
+  "action.pause": {
+    "text": "一時停止",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "action.retry": {
+    "text": "再試行",
+    "en": "Retry",
+    "origin": "v2.9"
+  },
+  "action.search": {
+    "text": "検索",
+    "en": "Search",
+    "origin": "v2.9"
+  },
+  "action.start": {
+    "text": "開始",
+    "en": "Start",
+    "origin": "v2.9"
+  },
+  "action.stop": {
+    "text": "停止",
+    "en": "Stop",
+    "origin": "v2.9"
+  },
+  "action.tryAgain": {
+    "text": "再試行",
+    "en": "Try again",
+    "origin": "v2.9"
+  },
+  "action.undo": {
+    "text": "元に戻す",
+    "en": "Undo",
+    "origin": "v2.9"
+  },
+  "action.yes": {
+    "text": "はい",
+    "en": "Yes",
+    "origin": "v2.9"
+  },
+  "activity.wordSync": {
+    "text": "単語シンク",
+    "en": "Word Sync",
+    "origin": "v2.9"
+  },
+  "app.name": {
+    "text": "mLearn",
+    "en": "mLearn",
+    "origin": "v2.9"
+  },
+  "call.end": {
+    "text": "通話を終了",
+    "en": "End call",
+    "origin": "v2.9"
+  },
+  "call.interrupt": {
+    "text": "中断",
+    "en": "Interrupt",
+    "origin": "v2.9"
+  },
+  "call.listening": {
+    "text": "聞いています…",
+    "en": "Listening…",
+    "origin": "v2.9"
+  },
+  "card.word": {
+    "text": "単語",
+    "en": "Word",
+    "origin": "v2.9"
+  },
+  "conversation.aiNotice": {
+    "text": "AIは間違えることがあります。回答を再確認してください。",
+    "en": "This is AI and can make mistakes. Please double-check responses.",
+    "origin": "v2.9"
+  },
+  "conversation.start": {
+    "text": "会話を始める",
+    "en": "Start a conversation",
+    "origin": "v2.9"
+  },
+  "coverage.title": {
+    "text": "カバー率",
+    "en": "Coverage",
+    "origin": "v2.9"
+  },
+  "developer.mode": {
+    "text": "開発者モード",
+    "en": "Developer Mode",
+    "origin": "v2.9"
+  },
+  "developer.modeHelp": {
+    "text": "開発者ツールとデバッグ機能を有効にする",
+    "en": "Enable developer tools and debugging features",
+    "origin": "v2.9"
+  },
+  "developer.yourName": {
+    "text": "あなたの名前",
+    "en": "Your name",
+    "origin": "v2.9"
+  },
+  "dialog.close": {
+    "text": "閉じる",
+    "en": "Close",
+    "origin": "v2.9"
+  },
+  "exchange.anki": {
+    "text": "Anki",
+    "en": "Anki",
+    "origin": "v2.9"
+  },
+  "exchange.export": {
+    "text": "エクスポート",
+    "en": "Export",
+    "origin": "v2.9"
+  },
+  "exchange.import": {
+    "text": "インポート",
+    "en": "Import",
+    "origin": "v2.9"
+  },
+  "explanation.explain": {
+    "text": "解説",
+    "en": "Explain",
+    "origin": "v2.9"
+  },
+  "explanation.name": {
+    "text": "解説",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.title": {
+    "text": "解説",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.translation": {
+    "text": "翻訳",
+    "en": "Translation",
+    "origin": "v2.9"
+  },
+  "filter.clear": {
+    "text": "フィルターをクリア",
+    "en": "Clear filters",
+    "origin": "v2.9"
+  },
+  "filter.untracked": {
+    "text": "未追跡",
+    "en": "Untracked",
+    "origin": "v2.9"
+  },
+  "key.enter": {
+    "text": "Enter",
+    "en": "Enter",
+    "origin": "v2.9"
+  },
+  "key.space": {
+    "text": "スペース",
+    "en": "Space",
+    "origin": "v2.9"
+  },
+  "knowledge.meaning": {
+    "text": "意味",
+    "en": "Meaning",
+    "origin": "v2.9"
+  },
+  "knowledge.view": {
+    "text": "表示",
+    "en": "View",
+    "origin": "v2.9"
+  },
+  "knowledge.words": {
+    "text": "単語",
+    "en": "Words",
+    "origin": "v2.9"
+  },
+  "language.app": {
+    "text": "アプリの言語",
+    "en": "App Language",
+    "origin": "v2.9"
+  },
+  "language.appHelp": {
+    "text": "ユーザーインターフェースの言語を選択",
+    "en": "Select the language for the user interface",
+    "origin": "v2.9"
+  },
+  "language.installed": {
+    "text": "言語データはインストール済み",
+    "en": "Language data installed",
+    "origin": "v2.9"
+  },
+  "language.learning": {
+    "text": "学習言語",
+    "en": "Learning Language",
+    "origin": "v2.9"
+  },
+  "language.learningHelp": {
+    "text": "学習する言語を選択",
+    "en": "Select the language you are learning",
+    "origin": "v2.9"
+  },
+  "language.title": {
+    "text": "言語",
+    "en": "Language",
+    "origin": "v2.9"
+  },
+  "levels.languageDefault": {
+    "text": "言語の既定",
+    "en": "Language default",
+    "origin": "v2.9"
+  },
+  "managed.disconnect": {
+    "text": "切断",
+    "en": "Disconnect",
+    "origin": "v2.9"
+  },
+  "managed.provider": {
+    "text": "プロバイダー",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "material.context": {
+    "text": "コンテキスト",
+    "en": "Context",
+    "origin": "v2.9"
+  },
+  "material.managedBy": {
+    "text": "{institution:text} が管理",
+    "en": "Managed by {institution:text}",
+    "origin": "v2.9"
+  },
+  "material.save": {
+    "text": "保存",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "material.saved": {
+    "text": "保存済み",
+    "en": "Saved",
+    "origin": "v2.9"
+  },
+  "media.title": {
+    "text": "メディア",
+    "en": "Media",
+    "origin": "v2.9"
+  },
+  "package.failed": {
+    "text": "インストールに失敗しました",
+    "en": "Installation failed",
+    "origin": "v2.9"
+  },
+  "package.installed": {
+    "text": "インストール済み",
+    "en": "Installed",
+    "origin": "v2.9"
+  },
+  "package.version": {
+    "text": "バージョン {version:text}",
+    "en": "Version {version:text}",
+    "origin": "v2.9"
+  },
+  "place.backHome": {
+    "text": "ホームに戻る",
+    "en": "Back to Home",
+    "origin": "v2.9"
+  },
+  "place.reader": {
+    "text": "リーダー",
+    "en": "Reader",
+    "origin": "v2.9"
+  },
+  "place.review": {
+    "text": "復習",
+    "en": "Review",
+    "origin": "v2.9"
+  },
+  "place.settings": {
+    "text": "設定",
+    "en": "Settings",
+    "origin": "v2.9"
+  },
+  "player.fullscreen": {
+    "text": "全画面表示",
+    "en": "Fullscreen",
+    "origin": "v2.9"
+  },
+  "player.leaveFullscreen": {
+    "text": "全画面表示を終了",
+    "en": "Exit fullscreen",
+    "origin": "v2.9"
+  },
+  "player.mute": {
+    "text": "ミュート",
+    "en": "Mute",
+    "origin": "v2.9"
+  },
+  "player.pause": {
+    "text": "一時停止",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "player.picture": {
+    "text": "ピクチャインピクチャ",
+    "en": "Picture in picture",
+    "origin": "v2.9"
+  },
+  "player.play": {
+    "text": "再生",
+    "en": "Play",
+    "origin": "v2.9"
+  },
+  "player.positionOf": {
+    "text": "{at:text} / {length:text}",
+    "en": "{at:text} of {length:text}",
+    "origin": "v2.9"
+  },
+  "player.unmute": {
+    "text": "ミュート解除",
+    "en": "Unmute",
+    "origin": "v2.9"
+  },
+  "provider.connected": {
+    "text": "接続済み",
+    "en": "Connected",
+    "origin": "v2.9"
+  },
+  "provider.model": {
+    "text": "モデル",
+    "en": "Model",
+    "origin": "v2.9"
+  },
+  "provider.one": {
+    "text": "プロバイダー",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "reader.annotations": {
+    "text": "読み注釈",
+    "en": "Reading annotations",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOff": {
+    "text": "読み注釈: オフ",
+    "en": "Reading annotations: Off",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOn": {
+    "text": "読み注釈: オン",
+    "en": "Reading annotations: On",
+    "origin": "v2.9"
+  },
+  "reader.appearance": {
+    "text": "テーマと設定",
+    "en": "Themes & Settings",
+    "origin": "v2.9"
+  },
+  "reader.automatic": {
+    "text": "自動",
+    "en": "Automatic",
+    "origin": "v2.9"
+  },
+  "reader.cropOff": {
+    "text": "クロップ: オフ",
+    "en": "Crop: Off",
+    "origin": "v2.9"
+  },
+  "reader.cropOn": {
+    "text": "クロップ: オン",
+    "en": "Crop: On",
+    "origin": "v2.9"
+  },
+  "reader.dictionaryOnly": {
+    "text": "辞書のみ",
+    "en": "Dictionary only",
+    "origin": "v2.9"
+  },
+  "reader.doublePage": {
+    "text": "見開き",
+    "en": "Double Page",
+    "origin": "v2.9"
+  },
+  "reader.fitHeight": {
+    "text": "高さに合わせる ↕",
+    "en": "Fit Height ↕",
+    "origin": "v2.9"
+  },
+  "reader.fitWidth": {
+    "text": "幅に合わせる ↔",
+    "en": "Fit Width ↔",
+    "origin": "v2.9"
+  },
+  "reader.font": {
+    "text": "フォント",
+    "en": "Font",
+    "origin": "v2.9"
+  },
+  "reader.inReadingOrder": {
+    "text": "読み順",
+    "en": "Reading order",
+    "origin": "v2.9"
+  },
+  "reader.leftToRight": {
+    "text": "ページ 左→右",
+    "en": "Pages L→R",
+    "origin": "v2.9"
+  },
+  "reader.lineHeight": {
+    "text": "行の高さ",
+    "en": "Line height",
+    "origin": "v2.9"
+  },
+  "reader.onHover": {
+    "text": "ホバー",
+    "en": "Hover",
+    "origin": "v2.9"
+  },
+  "reader.pages": {
+    "text": "ページ",
+    "en": "Pages",
+    "origin": "v2.9"
+  },
+  "reader.processing": {
+    "text": "処理中 {done:numeral}/{all:numeral}",
+    "en": "Processing {done:numeral}/{all:numeral}",
+    "origin": "v2.9"
+  },
+  "reader.rightToLeft": {
+    "text": "ページ 右→左",
+    "en": "Pages R→L",
+    "origin": "v2.9"
+  },
+  "reader.serif": {
+    "text": "Serif",
+    "en": "Serif",
+    "origin": "v2.9"
+  },
+  "reader.showOn": {
+    "text": "ツールチップ表示方法:",
+    "en": "Show Tooltip On:",
+    "origin": "v2.9"
+  },
+  "reader.singlePage": {
+    "text": "単一ページ",
+    "en": "Single Page",
+    "origin": "v2.9"
+  },
+  "reader.textSize": {
+    "text": "文字サイズ",
+    "en": "Text size",
+    "origin": "v2.9"
+  },
+  "review.from.image": {
+    "text": "画像",
+    "en": "Image",
+    "origin": "v2.9"
+  },
+  "review.grade.easy": {
+    "text": "簡単",
+    "en": "Easy",
+    "origin": "v2.9"
+  },
+  "review.mixUp.save": {
+    "text": "保存",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "review.sessions.title": {
+    "text": "セッション",
+    "en": "Sessions",
+    "origin": "v2.9"
+  },
+  "review.typed.next": {
+    "text": "次へ",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "settings.ai": {
+    "text": "AI",
+    "en": "AI",
+    "origin": "v2.9"
+  },
+  "settings.appearance": {
+    "text": "外観",
+    "en": "Appearance",
+    "origin": "v2.9"
+  },
+  "settings.components": {
+    "text": "コンポーネント",
+    "en": "Components",
+    "origin": "v2.9"
+  },
+  "settings.data": {
+    "text": "データ",
+    "en": "Data",
+    "origin": "v2.9"
+  },
+  "settings.general": {
+    "text": "一般",
+    "en": "General",
+    "origin": "v2.9"
+  },
+  "settings.subtitle": {
+    "text": "mLearnをカスタマイズ",
+    "en": "Configure mLearn to your preferences",
+    "origin": "v2.9"
+  },
+  "source.subtitles": {
+    "text": "字幕",
+    "en": "Subtitles",
+    "origin": "v2.9"
+  },
+  "start.quit": {
+    "text": "終了",
+    "en": "Quit",
+    "origin": "v2.9"
+  },
+  "state.ready": {
+    "text": "準備完了",
+    "en": "Ready",
+    "origin": "v2.9"
+  },
+  "state.updating": {
+    "text": "更新中…",
+    "en": "Updating…",
+    "origin": "v2.9"
+  },
+  "storage.ofLimit": {
+    "text": "{used:text} / {limit:text}",
+    "en": "{used:text} of {limit:text}",
+    "origin": "v2.9"
+  },
+  "theme.help": {
+    "text": "アプリケーションのビジュアルテーマを選択",
+    "en": "Select the visual theme for the application",
+    "origin": "v2.9"
+  },
+  "theme.title": {
+    "text": "テーマ",
+    "en": "Theme",
+    "origin": "v2.9"
+  },
+  "time.daysShort": {
+    "text": "{days:numeral}日",
+    "en": "{days:numeral}d",
+    "origin": "v2.9"
+  },
+  "together.join": {
+    "text": "参加",
+    "en": "Join",
+    "origin": "v2.9"
+  },
+  "track.audio": {
+    "text": "音声トラック",
+    "en": "Audio track",
+    "origin": "v2.9"
+  },
+  "transcript.inSubtitleOrder": {
+    "text": "字幕順",
+    "en": "Subtitle order",
+    "origin": "v2.9"
+  },
+  "wordSync.find": {
+    "text": "検索",
+    "en": "Search",
+    "origin": "v2.9"
+  }
+}

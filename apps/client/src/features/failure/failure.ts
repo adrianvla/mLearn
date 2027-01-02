@@ -42,6 +42,7 @@ function refusedFile(why: FileProblem): Phrase | null {
     case 'locked': return text('file.locked');
     case 'too_long': return text('file.tooLong');
     case 'no_lines': return text('file.noLines');
+    case 'empty': return text('file.empty');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
     case 'damaged': return text('backup.damaged');

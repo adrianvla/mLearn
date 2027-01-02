@@ -191,6 +191,8 @@ pub enum FileProblem {
     TooLong,
     /// Subtitles without a line.
     NoLines,
+    /// A text or a book without a word and without a picture.
+    Empty,
     /// It holds nothing that can be taken in.
     NotImportable,
     NewerAnki,

@@ -59,7 +59,7 @@ const sessionStateLabel: Record<ReviewSession['state'], Phrase> = {
 function savedScope(value: ReviewSession): Phrase {
   const { mode } = value;
   if (mode.kind === 'finite') return text('review.sized', { count: mode.limit });
-  return practiceScope(mode) ?? text('review.ongoing');
+  return practiceScope(mode) ?? text('place.review');
 }
 
 const sourceKindLabel = {
@@ -545,7 +545,7 @@ function ReviewWorkspace({ client, media, speech }: {
           {detail ? <Text variant="caption" muted>{detail}</Text> : null}
         </View>
         <Button label={action} accessibilityLabel={continuing ? text('review.sessions.continueThis', { action, about: context, state, progress })
-            : text('review.sessions.openThis', { action, activity: savedPurpose, about: context, state, progress, number: index + 1 })}
+            : text('review.sessions.openThis', { action, about: [savedPurpose, ...value.mode.kind === 'continuous' ? [] : [savedScopeLabel], ...sourceLabel ? [sourceLabel] : []], state, progress, number: index + 1 })}
           variant={continuing ? 'primary' : 'quiet'} disabled={blocked} onPress={() => void open(value.id, continuing)} />
       </View>;
     })}

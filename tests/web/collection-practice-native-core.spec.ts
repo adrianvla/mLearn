@@ -159,7 +159,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await page.getByRole('button', { name: 'Fluent', exact: true }).click();
     // The answer is saved. Only the next card is missing.
-    await expect(page.getByText('The next card couldn’t be loaded.', { exact: true })).toBeVisible();
+    await expect(page.getByText('The next question couldn’t be loaded.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
     const afterLoss = await client.reviewSession(session.id);
     expect(afterLoss.completed).toBe(2);

@@ -336,6 +336,15 @@ pub(super) fn prepare(
             &error.to_string(),
         ),
     })?;
+    // A scanned PDF has pages without text that can be read with text recognition; a text without words has nothing.
+    let has_nothing = parsed
+        .blocks
+        .iter()
+        .all(|block| block.text.trim().is_empty())
+        && parsed.images.is_empty();
+    if has_nothing && !matches!(format, parser::Format::Pdf) {
+        return Err(refused(FileProblem::Empty));
+    }
     cancellation.check()?;
     for warning in &parsed.warnings {
         eprintln!("document-import warning: {warning}");
