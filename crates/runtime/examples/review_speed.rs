@@ -7,8 +7,10 @@
 //!   review_speed invent <folder> [answers] [cards]
 //!   review_speed new <folder>              opens it as on a new device
 //!   review_speed again <folder> [answers] [seconds]  opens it again and answers that often, each
-//!                                          after so many seconds
+//!                                          after so many seconds. Without `new` before it the
+//!                                          words are still being read, and it says so
 //!   review_speed end <folder>              everything was answered a moment ago, so Review ends
+//!   review_speed quit <folder>             quits 0 to 10 seconds after opening
 use mlearn_core::{history::*, *};
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPackage, Runtime, RuntimeExecutor, catalog::Manifest};
@@ -270,24 +272,29 @@ fn opened(root: &Path) -> (RuntimeExecutor, Instant) {
     (app, since)
 }
 
+fn cards(root: &Path) -> usize {
+    let db = Connection::open(root.join("profile.sqlite3")).unwrap();
+    let sql = "SELECT count(*) FROM materials";
+    db.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+/// How many cards the packages have said this about.
+fn told(root: &Path, kind: &str) -> usize {
+    let cache = Connection::open(root.join("brain-cache.sqlite3")).unwrap();
+    let sql = "SELECT count(*) FROM said WHERE kind=?1";
+    cache.query_row(sql, [kind], |row| row.get(0)).unwrap()
+}
+
 fn new_device(root: &Path) {
     for end in ["", "-wal", "-shm"] {
         let file = root.join(format!("brain-cache.sqlite3{end}"));
         assert!(!file.exists() || fs::remove_file(file).is_ok());
     }
-    let cards: usize = Connection::open(root.join("profile.sqlite3"))
-        .unwrap()
-        .query_row("SELECT count(*) FROM materials", [], |row| row.get(0))
-        .unwrap();
+    let cards = cards(root);
     let (app, since) = opened(root);
     first_question(&app, "new", since).send("stop", json!({}));
-    let cache = Connection::open(root.join("brain-cache.sqlite3")).unwrap();
-    let told = |kind: &str| -> usize {
-        let sql = "SELECT count(*) FROM said WHERE kind=?1";
-        cache.query_row(sql, [kind], |row| row.get(0)).unwrap()
-    };
     for (kind, what) in [("subject", "every card"), ("near", "every neighbour")] {
-        while told(kind) < cards {
+        while told(root, kind) < cards {
             assert!(since.elapsed() < Duration::from_secs(900), "it got stuck");
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -344,10 +351,13 @@ fn again(root: &Path, row: usize, pause: Duration) {
     let (app, since) = opened(root);
     let id = format!("again-{}", now());
     let mut review = first_question(&app, &id, since);
-    let (mut waits, mut nexts) = (Vec::new(), Vec::new());
+    let cards = cards(root);
+    let (mut waits, mut nexts, mut first) = (Vec::new(), Vec::new(), Vec::new());
     let mut dice = Dice(11);
     for _ in 0..row {
         std::thread::sleep(pause);
+        // Only once on a device: who answers faster than the words are read has to wait for them.
+        let is_read = told(root, "subject") >= cards;
         let shown = review.session["encounter"].clone();
         assert!(shown.is_object(), "Review ended early: {}", review.session);
         review.send("reveal", json!({"encounterId": shown["id"]}));
@@ -363,20 +373,58 @@ fn again(root: &Path, row: usize, pause: Duration) {
             "ms": {"answered": 2_000, "submitted": 2_500}});
         let submit = review.send("submit", json!({"response": response}));
         let next = review.send("next", json!({}));
-        waits.push(submit + next);
-        nexts.push(next);
+        if is_read {
+            waits.push(submit + next);
+            nexts.push(next);
+        } else {
+            first.push(submit + next);
+        }
     }
-    report("answer to next question", waits);
-    report("  of it, choosing", nexts);
+    if !first.is_empty() {
+        report("while the words are read for the first time", first);
+    }
+    if !waits.is_empty() {
+        report("answer to next question", waits);
+        report("  of it, choosing", nexts);
+    }
     // An unfinished Review comes first on Home, so it is ended.
     review.send("stop", json!({}));
     home(&app, "something helps", "review");
     println!("memory at the end {}", memory());
 }
 
+/// How long it takes to quit so soon after the start, with a brain that was there before and as on a
+/// new device.
+fn quit(root: &Path) {
+    for is_new in [false, true] {
+        for wait in [0, 300, 800, 1_500, 4_000, 10_000] {
+            if is_new {
+                for end in ["", "-wal", "-shm"] {
+                    let _ = fs::remove_file(root.join(format!("brain-cache.sqlite3{end}")));
+                }
+            }
+            let (app, _) = opened(root);
+            let start = json!({"type": "learner_ready"});
+            let app = std::sync::Arc::new(app);
+            let asking = app.clone();
+            let asked = std::thread::spawn(move || ask(&asking, &start));
+            std::thread::sleep(Duration::from_millis(wait));
+            let since = Instant::now();
+            app.cancel_scoped_operations().unwrap();
+            asked.join().unwrap();
+            let waited = since.elapsed().as_secs_f64() * 1e3;
+            drop(app);
+            println!(
+                "quit {wait} ms after opening, new device {is_new}: {:.0} ms, of it {waited:.0} ms for a request that waits for the brain",
+                since.elapsed().as_secs_f64() * 1e3
+            );
+        }
+    }
+}
+
 fn main() {
     let mut arguments = std::env::args().skip(1);
-    let step = arguments.next().expect("invent, new, again or end");
+    let step = arguments.next().expect("invent, new, again, end or quit");
     let root = arguments.next().expect("a folder");
     let root = Path::new(&root);
     let mut number = |usual| arguments.next().map_or(usual, |n| n.parse().unwrap());
@@ -388,6 +436,7 @@ fn main() {
             again(root, row, Duration::from_secs(number(0) as u64));
         }
         "end" => end(root),
-        _ => panic!("invent, new, again or end"),
+        "quit" => quit(root),
+        _ => panic!("invent, new, again, end or quit"),
     }
 }
