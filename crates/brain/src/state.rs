@@ -10,7 +10,7 @@ use crate::proof::Proof;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share, Way};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
 };
 
@@ -185,6 +185,19 @@ pub(crate) struct State {
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
     /// What the last answer was about, and when it was given.
     pub latest: (i64, BTreeSet<LinkId>),
+    /// The same for everything that was asked lately.
+    pub given: HashMap<LinkId, Given>,
+}
+
+/// So long it is remembered how a question was left. It matters for minutes, and the clock of another device can
+/// be days ahead.
+const KEPT_DAYS: f64 = 30.0;
+
+/// How a question about a link was last left.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Given {
+    pub until: i64,
+    pub is_passed: bool,
 }
 
 impl State {
@@ -200,6 +213,7 @@ impl State {
             swaps: BTreeMap::new(),
             told_mixed: BTreeSet::new(),
             latest: (i64::MIN, BTreeSet::new()),
+            given: HashMap::new(),
             tasks: BTreeMap::new(),
             bad_tasks: BTreeSet::new(),
             last_task: BTreeMap::new(),
@@ -243,10 +257,15 @@ impl State {
         for &link in &evidence.tried {
             self.try_again(link, evidence.at);
         }
-        let asked = evidence.trials.iter().flat_map(|trial| trial.tree.open());
-        let asked: BTreeSet<_> = asked.chain(evidence.tried.iter().copied()).collect();
-        if !asked.is_empty() {
-            self.latest = (evidence.until, asked);
+        if !evidence.asked.is_empty() {
+            let until = evidence.until;
+            let asked = evidence.asked.iter().map(|(link, _)| *link);
+            self.latest = (until, asked.collect());
+            self.given
+                .retain(|_, given| days(given.until, until) < KEPT_DAYS);
+            let given = evidence.asked.iter();
+            let given = given.map(|&(link, is_passed)| (link, Given { until, is_passed }));
+            self.given.extend(given);
         }
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {

@@ -48,6 +48,8 @@ pub(crate) struct Evidence {
     pub shown: BTreeSet<LinkId>,
     /// Of those, what was right. It proves nothing, and it was one more try.
     pub tried: BTreeSet<LinkId>,
+    /// Everything that was asked, and whether the learner passed it over.
+    pub asked: Vec<(LinkId, bool)>,
     /// The learner took this back later, so it counts no more.
     pub is_void: bool,
     /// Takes back what the learner said about the link before.
@@ -267,6 +269,10 @@ fn taken_as_it_is(
     let mut single = BTreeSet::new();
     let is_mixed = parts.len() > 1 && answer.is_helped(None);
     for (number, part) in parts.iter().enumerate() {
+        for link in part.need.uses() {
+            let is_passed = part.got == Got::Skip;
+            evidence.asked.push((index.id(&link.of), is_passed));
+        }
         let Some((grade, right)) = graded(part.got) else {
             continue;
         };

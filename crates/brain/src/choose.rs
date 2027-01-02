@@ -84,6 +84,7 @@ impl Brain {
     ) -> Choice {
         let mut wanted = Wanted::new(self, goals, now);
         wanted.ordinary = self.ordinary(probes, &wanted);
+        wanted.question = middle(probes.iter().map(|probe| probe.minutes)).unwrap_or(1.0);
         let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (at, probe) in probes.iter().enumerate() {
             groups.entry(probe.about.as_str()).or_default().push(at);
@@ -133,8 +134,8 @@ impl Brain {
             let mut links = links.filter_map(|link| self.index.find(link));
             if *at > now {
                 // A device whose clock runs ahead has the last word, so what came between is not known.
-                let last = |link| self.state.record(link).map(|own| own.last);
-                return links.any(|link| last(link).is_some_and(|last| is_recent(last, probe)));
+                let given = |link| self.state.given.get(&link).map(|given| given.until);
+                return links.any(|link| given(link).is_some_and(|until| is_recent(until, probe)));
             }
             is_recent(*at, probe) && links.any(|link| latest.contains(&link))
         })
@@ -268,14 +269,7 @@ impl Brain {
     fn ordinary(&self, probes: &[Probe], wanted: &Wanted) -> f64 {
         let links = probes.iter().flat_map(|probe| uses(&probe.ask.need));
         let links = links.filter(|link| wanted.is_wanted(self.index.names.same(link)));
-        let mut often: Vec<f64> = links
-            .filter_map(|link| Some(self.expected(self.index.find(link)?)))
-            .collect();
-        often.sort_by(f64::total_cmp);
-        often
-            .get(often.len().saturating_sub(1) / 2)
-            .copied()
-            .unwrap_or(1.0)
+        middle(links.filter_map(|link| Some(self.expected(self.index.find(link)?)))).unwrap_or(1.0)
     }
 
     /// How often a link will come up in as long as the learner has been learning.
@@ -286,7 +280,8 @@ impl Brain {
         self.meetings.expected(about, frequency, self.index.usual)
     }
 
-    /// The minutes one probe saves for each of its links.
+    /// What one probe brings for each of its links, in minutes of an ordinary question: what is held does not
+    /// become more by taking longer to ask.
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         // That it was just shown is no help on the screen. What it means is weighed with the rest.
         let mut ask = probe.ask.clone();
@@ -305,8 +300,8 @@ impl Brain {
         };
         let worth = self.state.worth(&self.index, &tree, now, &want);
         let minutes = |worth: Worth| Worth {
-            saves: worth.saves * probe.minutes,
-            waiting: worth.waiting * probe.minutes,
+            saves: worth.saves * wanted.question,
+            waiting: worth.waiting * wanted.question,
         };
         worth
             .into_iter()
@@ -357,6 +352,13 @@ fn was_seen(probe: &Probe) -> bool {
     before.any(|one| links.iter().any(|link| one.gives.contains_key(*link)))
 }
 
+/// The lower one where there are two.
+fn middle(values: impl Iterator<Item = f64>) -> Option<f64> {
+    let mut values: Vec<f64> = values.collect();
+    values.sort_by(f64::total_cmp);
+    values.get(values.len().saturating_sub(1) / 2).copied()
+}
+
 fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
 }
@@ -403,6 +405,8 @@ struct Wanted<'a> {
     learning: f64,
     /// How often an ordinary link comes up in that time.
     ordinary: f64,
+    /// How many minutes an ordinary question takes.
+    question: f64,
 }
 
 impl<'a> Wanted<'a> {
@@ -419,6 +423,7 @@ impl<'a> Wanted<'a> {
             now,
             learning: brain.learning_for(now).max(1.0),
             ordinary: 1.0,
+            question: 1.0,
         }
     }
 
@@ -431,10 +436,11 @@ impl<'a> Wanted<'a> {
     /// `expected` is how often the link will come up in as long as the learner has been learning. A
     /// goal says that each of its links must work, however rarely it comes up: that is once more.
     fn want(&self, link: &LinkEnd, expected: f64) -> Option<Want> {
-        let lasting = |needed: f64, end: f64| {
+        let lasting = |needed: f64, end: f64, is_over: bool| {
             let span = Span {
                 days: end.max(1.0),
                 is_one_day: false,
+                is_over,
             };
             let often = span.days / self.learning;
             let needed = Needed {
@@ -445,7 +451,7 @@ impl<'a> Wanted<'a> {
         };
         let Some(goals) = &self.goals else {
             return Some(Want {
-                spans: vec![lasting(0.0, self.learning)],
+                spans: vec![lasting(0.0, self.learning, false)],
                 draw: self.draw(link),
                 least: LEAST,
                 seen: None,
@@ -460,6 +466,7 @@ impl<'a> Wanted<'a> {
                     let span = Span {
                         days: days.max(1.0),
                         is_one_day: true,
+                        is_over: true,
                     };
                     (
                         span,
@@ -472,9 +479,9 @@ impl<'a> Wanted<'a> {
                 Counts::Until(end) => {
                     let end = days(self.now, end);
                     is_near |= end < NEAR;
-                    lasting(1.0, end)
+                    lasting(1.0, end, true)
                 }
-                Counts::Lasting => lasting(1.0, self.learning),
+                Counts::Lasting => lasting(1.0, self.learning, false),
             };
             let of = |needed: f64| goal.weight * needed;
             (

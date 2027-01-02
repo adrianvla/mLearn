@@ -146,7 +146,7 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
             Aim::OneKind | Aim::Months => Counts::Lasting,
         },
     }];
-    let menu: Vec<Probe> = links.iter().map(|link| probes::typed(&map, link)).collect();
+    let mut menu: Vec<Probe> = links.iter().map(|link| probes::typed(&map, link)).collect();
     let review = Moment {
         environment: Environment::Review,
         interruption: 0.0,
@@ -176,6 +176,12 @@ pub fn held(planner: &Planner, again: Again, aim: Aim, seed: u64) -> Held {
             let stretch = day / STRETCH;
             let (mut record, took) = seat.learner.answer(&probes, &review, now);
             label(&mut record, &mut shown, now);
+            for (link, _) in results(&record) {
+                let same = menu
+                    .iter_mut()
+                    .filter(|probe| probe.ask.need.uses().iter().any(|of| of.of == link));
+                same.for_each(|probe| drop(probe.seen.insert(link.clone(), now)));
+            }
             for (link, right) in results(&record) {
                 answers += 1.0;
                 if sat.insert(link.clone(), right >= 0.5) == Some(true) {

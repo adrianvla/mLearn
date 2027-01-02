@@ -128,12 +128,14 @@ for (const width of [390, 1280])
     await page.getByRole('button', { name: 'Start Review', exact: true }).click();
     const reveal = page.getByRole('button', { name: 'Reveal', exact: true }), done = page.getByRole('button', { name: 'Done', exact: true });
     const cue = page.getByTestId('review-cue'), asked: string[] = [];
+    let isRestarted = false;
     for (;;) {
       await expect(reveal.or(done)).toBeVisible();
       if (await done.isVisible()) break;
       const word = (await cue.innerText()).split('\n').map(line => line.trim()).find(line => words.includes(line))!;
       const isBack = asked.includes(word);
-      if (isBack && asked.length === words.length) {
+      if (isBack && !isRestarted) {
+        isRestarted = true;
         await page.screenshot({ path: info.outputPath('back.png') });
         await nativeCore.crashRestart();
         await page.reload();
@@ -147,7 +149,7 @@ for (const width of [390, 1280])
     }
     await page.screenshot({ path: info.outputPath('end.png') });
     expect(new Set(asked).size, 'every word has its turn').toBe(words.length);
-    expect(asked.length, asked.join(' ')).toBeGreaterThan(words.length);
+    expect(isRestarted, 'a missed word came back').toBe(true);
     await expect(page.getByText('There is nothing more to review right now.', { exact: true })).toBeVisible();
   });
 

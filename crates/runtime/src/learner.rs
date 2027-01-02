@@ -18,7 +18,7 @@ use mlearn_brain::{Brain, Choice, Learning, Map, Moment, Probe, RULE, Trait, ord
 use mlearn_core::{
     ChanceBasis, Environment, LearningLine, LearningPause, LearningPoint, LearningReport,
     LearningTrait, LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
-    history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
+    history::{Answer, Change, End, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{
     BrainCache, Chosen, HistoryMark, OwnHistory, ProfileStore, SOLUTION_HELPS, SyncWord,
@@ -60,33 +60,58 @@ const AT_ONCE: usize = 512;
 /// as is known. Then a long import costs few new brains.
 const QUIET: Duration = Duration::from_secs(1);
 
-/// How long one part of an answer usually takes this learner. Counted, so the order in which
-/// answers arrive changes nothing.
+/// How long one part of an answer usually takes this learner, for each end that is asked for. Counted, so the
+/// order in which answers arrive changes nothing.
+#[derive(Clone, Debug, Default)]
 struct Pace {
-    seconds: [u32; 121],
+    all: Times,
+    each: BTreeMap<End, Times>,
+}
+
+/// How many answers took so many seconds.
+#[derive(Clone, Debug, Default)]
+struct Times(BTreeMap<u8, u32>);
+
+impl Times {
+    /// Before the first answer that was timed.
+    const START: f64 = 10.0;
+
+    fn count(&self) -> u32 {
+        self.0.values().sum()
+    }
+
+    fn minutes(&self) -> f64 {
+        let (all, mut passed) = (self.count(), 0);
+        let middle = self.0.iter().find(|(_, count)| {
+            passed += **count;
+            passed * 2 > all
+        });
+        middle.map_or(Self::START, |(seconds, _)| f64::from(*seconds)) / 60.0
+    }
 }
 
 impl Pace {
-    /// Before the first answer that was timed.
-    const START: f64 = 10.0;
+    /// So many answers say how long one kind takes. Until then all of them do.
+    const ENOUGH: u32 = 10;
 
     fn take(&mut self, answer: &Answer) {
         let Some(ms) = answer.ms.as_ref() else { return };
         let ms = ms.submitted.unwrap_or(ms.answered);
-        let parts = answer.parts.len().max(1);
-        let seconds = usize::try_from(ms).unwrap_or(usize::MAX) / 1000 / parts;
-        self.seconds[seconds.clamp(1, 120)] += 1;
+        let parts = u32::try_from(answer.parts.len().max(1)).unwrap_or(u32::MAX);
+        let seconds = u8::try_from((ms / 1_000 / parts).clamp(1, 120)).unwrap_or(120);
+        *self.all.0.entry(seconds).or_default() += 1;
+        // Together nobody can say which part took how long.
+        if let [part] = answer.parts.as_slice()
+            && let [link] = part.need.uses().as_slice()
+        {
+            let own = self.each.entry(link.of.end.clone()).or_default();
+            *own.0.entry(seconds).or_default() += 1;
+        }
     }
 
-    fn minutes(&self) -> f64 {
-        let all: u32 = self.seconds.iter().sum();
-        let mut passed = 0;
-        let middle = self.seconds.iter().position(|count| {
-            passed += count;
-            passed * 2 > all
-        });
-        let seconds = middle.map_or(Self::START, |at| at as f64);
-        seconds / 60.0
+    fn minutes(&self, link: &LinkEnd) -> f64 {
+        let own = self.each.get(&link.end);
+        own.filter(|own| own.count() >= Self::ENOUGH).unwrap_or(&self.all).minutes()
     }
 }
 
@@ -307,7 +332,7 @@ impl Mind {
             seen: position,
             behind: Behind::nothing(),
             size: 0,
-            pace: Pace { seconds: [0; 121] },
+            pace: Pace::default(),
             shown: Vec::new(),
             answers: HashSet::new(),
             has_new: false,
@@ -784,10 +809,10 @@ impl Learner {
         if !is_new && self.is_swept(seen, now) {
             return Ok(());
         }
-        let (shown, minutes) = self.around(store, now)?;
+        let (shown, pace) = self.around(store, now)?;
         let everything = (0..askable.all.len()).collect();
         if self
-            .shorten(askable, everything, &shown, minutes, now)
+            .shorten(askable, everything, &shown, &pace, now)
             .is_some()
         {
             *held(&self.0.swept) = (now, seen);
@@ -808,7 +833,7 @@ impl Learner {
         askable: &Arc<Askable>,
         questions: Vec<usize>,
         seen: &Seen,
-        minutes: f64,
+        pace: &Pace,
         now: i64,
     ) -> Option<Arc<Askable>> {
         let moment = review();
@@ -821,7 +846,7 @@ impl Learner {
                 if self.is_closed() {
                     return None;
                 }
-                let (probes, places) = askable.probes(block.iter().copied(), seen, minutes);
+                let (probes, places) = askable.probes(block.iter().copied(), seen, pace);
                 let choice = self.next(askable, &probes, &moment, now, 0)?;
                 Some(shortlist::named(&choice, &probes, &places))
             })?;
@@ -842,17 +867,17 @@ impl Learner {
     }
 
     /// What was seen not long ago, and how long one part of a question takes.
-    fn around(&self, store: &ProfileStore, now: i64) -> Result<(Seen, f64), Failure> {
+    fn around(&self, store: &ProfileStore, now: i64) -> Result<(Seen, Pace), Failure> {
         let cues = store.review_open_cues(now / 1_000).map_err(declined)?;
         let mind = self.mind();
-        let (mut seen, minutes) = match mind.as_ref() {
-            Some(mind) => (mind.seen(now), mind.pace.minutes()),
-            None => (Seen::new(now), Pace::START / 60.0),
+        let (mut seen, pace) = match mind.as_ref() {
+            Some(mind) => (mind.seen(now), mind.pace.clone()),
+            None => (Seen::new(now), Pace::default()),
         };
         for (link, at) in &cues {
             seen.add(link, at * 1_000, How::OpenCue);
         }
-        Ok((seen, minutes))
+        Ok((seen, pace))
     }
 
     fn problem(&self) -> Result<(), Failure> {
@@ -906,12 +931,12 @@ impl Learner {
             || askable.mark != mark
             || !askable.is_open(now)
             || !askable.is_about(packages)?;
-        let (seen, minutes) = self.around(store, now)?;
+        let (seen, pace) = self.around(store, now)?;
         let (mut is_spare, mut is_whole) = (false, false);
         loop {
             let first = askable.short.first.iter().copied();
             let first = first.filter(|at| askable.is_of(*at, language));
-            let (probes, places) = askable.probes(first, &seen, minutes);
+            let (probes, places) = askable.probes(first, &seen, &pace);
             let Some(choice) = self.next(&askable, &probes, &review(), now, seed) else {
                 return Ok(None);
             };
@@ -934,7 +959,7 @@ impl Learner {
                     }
                 }
                 if let Some(wider) = wider {
-                    let Some(shorter) = self.shorten(&askable, wider, &seen, minutes, now) else {
+                    let Some(shorter) = self.shorten(&askable, wider, &seen, &pace, now) else {
                         return Ok(None);
                     };
                     askable = shorter;

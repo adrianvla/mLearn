@@ -14,6 +14,8 @@ pub(crate) struct Span {
     pub days: f64,
     /// Whether only the last of them counts, such as the day of a test.
     pub is_one_day: bool,
+    /// Whether nothing counts after them.
+    pub is_over: bool,
 }
 
 /// How much something is needed.
@@ -151,6 +153,11 @@ const CRUMB: f64 = 0.001;
 const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
 
 impl Span {
+    /// Whether so many answers of the plan come before nothing counts any more.
+    fn has_room(self, steps: usize) -> bool {
+        !self.is_over || PLAN[..steps].iter().sum::<f64>() < self.days
+    }
+
     /// The days that count, each with its share.
     fn parts(self) -> Vec<(f64, f64)> {
         if self.is_one_day {
@@ -225,9 +232,12 @@ impl State {
                         .sum()
                 };
                 let first = after(0);
+                let steps = (1..=PLAN.len()).filter(|step| span.has_room(*step));
                 // The later answers of the plan do not need this one if it adds nothing itself.
                 let plan = if first > 0.0 {
-                    first.max(after(1) / 2.0).max(after(2) / 3.0)
+                    #[expect(clippy::cast_precision_loss, reason = "a few steps")]
+                    let each = steps.map(|step| after(step) / (step + 1) as f64);
+                    each.fold(first, f64::max)
                 } else {
                     0.0
                 };
@@ -237,8 +247,13 @@ impl State {
                 let plan = plan * (1.0 - held);
                 let is_some = plan > CRUMB.max(held * want.least);
                 let later = if is_time && is_some { plan } else { 0.0 };
-                let again = own.map_or(0.0, |own| {
-                    self.again(own, kind, since, &want, (&parts, *needed))
+                // What was passed over is not asked again until it was answered once more.
+                let is_passed = |own: &Own| {
+                    let given = self.given.get(link);
+                    given.is_some_and(|given| given.is_passed && given.until > own.last)
+                };
+                let again = own.filter(|own| !is_passed(own)).map_or(0.0, |own| {
+                    self.again(own, kind, since, &want, (*span, *needed))
                 });
                 worth.saves += (needed.this * later).max(again);
                 let waiting = (1.0 - held) * better(0, 0.5, unasked(0.5));
@@ -257,8 +272,9 @@ impl State {
         kind: usize,
         since: f64,
         want: &Want,
-        (parts, needed): (&[(f64, f64)], Needed),
+        (span, needed): (Span, Needed),
     ) -> f64 {
+        let parts = &span.parts();
         let (soon, _) = own.sat(Grade::Good, since);
         let more = own.more(soon);
         let (helps, unsure) = self.habits.soon(kind, own.missed);
@@ -280,7 +296,8 @@ impl State {
             helps
         };
         let gain = |helps: f64| {
-            let gains = (0..=PLAN.len()).map(|steps| {
+            let steps = (0..=PLAN.len()).filter(|steps| span.has_room(*steps));
+            let gains = steps.map(|steps| {
                 let held = |more: f64| self.held(own, more, kind, since, &PLAN[..steps], parts);
                 held(helps * more) - held(0.0)
             });

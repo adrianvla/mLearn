@@ -1076,7 +1076,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
     let profile = NativeTestProfile::new();
     let app = open_with_grammar(profile.path());
     let askable = learner(&app).askable();
-    let (probes, places) = askable.probes(0..askable.all.len(), &Seen::default(), 1.0);
+    let (probes, places) = askable.probes(0..askable.all.len(), &Seen::default(), &Pace::default());
     let told = |cue: &str| {
         let is_it = |(at, _): &(usize, usize)| askable.question(*at).cue.starts_with(cue);
         &probes[places.iter().position(is_it).expect(cue)]
@@ -1097,7 +1097,7 @@ fn the_brain_is_told_which_options_there_are_and_what_the_answer_shows() {
         all: Arc::new(vec![(Arc::new(one), 0)]),
         ..Askable::default()
     };
-    let (probes, _) = askable.probes([0], &Seen::default(), 1.0);
+    let (probes, _) = askable.probes([0], &Seen::default(), &Pace::default());
     assert_eq!(probes[0].ask.lures, [other]);
 }
 
@@ -1783,7 +1783,7 @@ fn a_word_without_a_number_is_not_put_behind_rare_words() {
     };
     let askable = askable.complete(&[], &Askable::default());
     let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
-    let (probes, _) = askable.probes(0..4, &Seen::default(), 0.1);
+    let (probes, _) = askable.probes(0..4, &Seen::default(), &Pace::default());
     let choice = brain.next(&probes, &[], &review(), 0, 0);
     let value = |name: &str| {
         let mut options = choice.options.iter();
@@ -1811,7 +1811,7 @@ fn very_many_new_questions_wait_until_they_are_compared() {
     let possible = |askable: &Askable| {
         let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
         let first = askable.short.first.iter().copied();
-        let (probes, _) = askable.probes(first, &Seen::default(), 0.1);
+        let (probes, _) = askable.probes(first, &Seen::default(), &Pace::default());
         // "Nothing" is always possible too.
         brain.next(&probes, &[], &review(), 0, 0).options.len() - 1
     };

@@ -398,6 +398,41 @@ fn a_new_word_that_was_just_looked_up_is_asked_and_interrupts_nobody() {
     assert_eq!(asked(&film), 0);
 }
 
+#[test]
+fn of_two_that_bring_the_same_the_shorter_one_is_asked() {
+    let brain = Device::default().brain();
+    let mut probes = [probe("w1/read>m", "w1"), probe("w2/read>m", "w2")];
+    for (short, long) in [(0, 1), (1, 0)] {
+        probes[short].minutes = 0.1;
+        probes[long].minutes = 1.0;
+        for seed in 0..8 {
+            assert_eq!(
+                brain.next(&probes, &[], &review(), START, seed).ask,
+                [short]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_word_that_was_passed_over_is_left_alone() {
+    let mut device = Device::default();
+    tried(&mut device, START, "w1", "wrong");
+    tried(&mut device, START + MINUTE, "w9", "right");
+    let asks = |device: &Device, at: i64| {
+        let word = [just_shown("w1/read>m", "w1")];
+        let choice = device
+            .brain()
+            .next(&word, &[], &review(), START + at * MINUTE, 0);
+        choice.ask.len()
+    };
+    assert_eq!(asks(&device, 2), 1);
+    tried(&mut device, START + 2 * MINUTE, "w1", "skip");
+    assert_eq!(asks(&device, 3), 0);
+    tried(&mut device, START + 4 * MINUTE, "w8", "right");
+    assert_eq!(asks(&device, 5), 0);
+}
+
 /// What a second try shows is about the learner, so finding it out counts no more for a word that was met
 /// often. What it is believed to bring does.
 #[test]
@@ -467,6 +502,13 @@ fn nothing_is_asked_twice_in_a_row() {
         choice.ask.len()
     };
     assert_eq!([asks(1_000), asks(MINUTE)], [0, 1]);
+    // Both at once.
+    slow.answer(START + DAY, &json!("w9/read>m"), "right");
+    let now = START + 41_000;
+    let choice = slow
+        .brain()
+        .next(std::slice::from_ref(&word), &[], &review(), now, 0);
+    assert!(choice.ask.is_empty());
 }
 
 #[test]
@@ -1126,7 +1168,7 @@ fn a_part_that_comes_along_costs_its_minutes() {
         );
         (choice.ask.len(), choice.options[0].value)
     };
-    let (short, long) = (value(0.1), value(0.3));
+    let (short, long) = (value(0.3), value(0.5));
     assert_eq!((short.0, long.0), (2, 2));
     assert!((short.1 - long.1 - 0.2).abs() < 1e-9);
 }

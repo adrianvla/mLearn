@@ -1,5 +1,5 @@
 //! What can be asked, as the packages say it, in the words of the brain.
-use super::{SOLUTION_HELPS_MS, shortlist::{MOST, Short}};
+use super::{Pace, SOLUTION_HELPS_MS, shortlist::{MOST, Short}};
 use crate::{
     Installed,
     execution::{Cancellation, Failure, declined},
@@ -442,7 +442,7 @@ impl Askable {
         &self,
         questions: impl IntoIterator<Item = usize>,
         seen: &Seen,
-        minutes: f64,
+        pace: &Pace,
     ) -> (Vec<Probe>, Vec<(usize, usize)>) {
         let (mut probes, mut places) = (Vec::new(), Vec::new());
         for at in questions {
@@ -495,7 +495,7 @@ impl Askable {
                     },
                     shows: question.shows.clone(),
                     seen: solutions.clone(),
-                    minutes,
+                    minutes: pace.minutes(&part.link),
                 });
                 places.push((at, place));
             }
