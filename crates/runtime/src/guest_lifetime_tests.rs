@@ -179,7 +179,7 @@ fn a_tap_is_saved_once_although_its_source_was_closed() {
 }
 
 #[test]
-fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() {
+fn what_fills_in_the_page_waits_for_the_guest_and_metadata_bypasses_it() {
     // Given occupied guest admission, independent foreground work still succeeds.
     let (_directory, executor, source) = fixture();
     let admission = executor.guest.lock().unwrap();
@@ -201,7 +201,7 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
         assert_eq!(response["type"], expected);
     }
     let runtime = executor.runtime.lock().unwrap();
-    // When another guest request arrives while even Runtime is unavailable.
+    // When words of the page are asked for meanwhile, while even Runtime is unavailable.
     let (before_release, worker, response) = foreground_attempt(
         &executor,
         json!({"type":"item_summaries","packageId":source.package_id,"packageRevision":"","words":[]}),
@@ -210,9 +210,19 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
     drop(admission);
     let eventual = worker.join().unwrap();
     drop(response);
-    // Then busy is returned without waiting for either occupied owner.
-    assert_eq!(eventual["failure"]["kind"], "busy");
-    assert_eq!(before_release.unwrap()["failure"]["kind"], "busy");
+    // Then they are not refused, and get their own answer once it is their turn.
+    assert!(before_release.is_err(), "refused: {before_release:?}");
+    assert_ne!(eventual["failure"]["kind"], "busy", "{eventual}");
+}
+
+#[test]
+fn what_fills_in_the_page_is_told_that_the_core_is_busy_once_its_time_is_up() {
+    let (_directory, mut executor, source) = fixture();
+    Arc::get_mut(&mut executor).unwrap().patience = std::time::Duration::ZERO;
+    let _admission = executor.guest.lock().unwrap();
+    let asked = json!({"type":"item_summaries","packageId":source.package_id,"packageRevision":"","words":[]});
+    let answer: Value = serde_json::from_str(&executor.execute(&asked.to_string())).unwrap();
+    assert_eq!(answer["failure"]["kind"], "busy");
 }
 
 #[test]
@@ -266,7 +276,7 @@ fn foreground_lookup_waits_for_guest_capacity_without_holding_runtime() {
 }
 
 #[test]
-fn total_admission_rejects_a_fourth_call_and_recovers_after_release_and_errors() {
+fn a_fourth_call_waits_for_a_place_and_every_way_out_gives_one_back() {
     // Given all three call permits occupied and Runtime unavailable.
     let (_directory, executor, source) = fixture();
     let mut permits = (0..3)
@@ -277,12 +287,12 @@ fn total_admission_rejects_a_fourth_call_and_recovers_after_release_and_errors()
     let (before_release, worker, response) =
         foreground_attempt(&executor, json!({"type":"snapshot"}));
     drop(runtime);
+    drop(permits.pop());
     let eventual = worker.join().unwrap();
     drop(response);
-    // Then it is rejected before Runtime, and releasing capacity works on every exit path.
-    assert_eq!(eventual["failure"]["kind"], "busy");
-    assert_eq!(before_release.unwrap()["failure"]["kind"], "busy");
-    drop(permits.pop());
+    // Then it waits, is served once a place is free, and every way out gives its place back.
+    assert!(before_release.is_err(), "refused: {before_release:?}");
+    assert_eq!(eventual["type"], "snapshot", "{eventual}");
     for (request, expected) in [
         ("not-json".to_owned(), "declined"),
         (

@@ -1,6 +1,7 @@
 //! One logical guest slot shared by foreground, background and management work.
 use crate::execution::{Cancellation, Failure};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 #[derive(Default)]
 struct State {
@@ -49,18 +50,13 @@ impl GuestGate {
         Ok(GuestGuard(self))
     }
 
-    pub fn try_lock(&self) -> Result<GuestGuard<'_>, Failure> {
-        let mut state = self.state.try_lock().map_err(|error| match error {
-            TryLockError::WouldBlock => Failure::Busy,
-            TryLockError::Poisoned(_) => poisoned(),
-        })?;
-        // Work nobody waits for ends after one short call, so it is no reason to refuse.
-        state.wanted += 1;
-        while state.occupied && state.is_behind {
-            state = self.available.wait(state).map_err(|_| poisoned())?;
-        }
-        state.wanted -= 1;
-        if state.occupied {
+    /// For what only fills in the page: everybody else goes first, and after a while it gives up.
+    pub fn lock_within(&self, patience: Duration) -> Result<GuestGuard<'_>, Failure> {
+        let state = self.state.lock().map_err(|_| poisoned())?;
+        let is_waiting = |state: &mut State| state.occupied || state.wanted > 0;
+        let waited = self.available.wait_timeout_while(state, patience, is_waiting);
+        let (mut state, over) = waited.map_err(|_| poisoned())?;
+        if over.timed_out() {
             return Err(Failure::Busy);
         }
         state.occupied = true;

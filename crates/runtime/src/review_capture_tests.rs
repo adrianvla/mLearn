@@ -583,7 +583,9 @@ fn validation_cancel_drains_actual_guest_result_before_capacity_and_retry() {
     let mut runtime = super::tests::runtime_with_package(directory.path());
     let session = grammar_session(&mut runtime);
     let raw = json!({"type":"review","command":capture(&session,"drained-capture")}).to_string();
-    let executor = Arc::new(crate::RuntimeExecutor::new(runtime));
+    let mut executor = crate::RuntimeExecutor::new(runtime);
+    executor.patience = Duration::ZERO;
+    let executor = Arc::new(executor);
     let id = executor.begin_review_validation(&raw).unwrap();
     let read = executor.begin_bounded_read().unwrap();
     thread::scope(|scope| {

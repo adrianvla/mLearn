@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Candidate, DictionaryResult } from '@mlearn/contracts';
-import { failedAs } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 import type { CaptureCandidate } from './CaptureList';
@@ -11,28 +10,11 @@ export type TextCandidate = CaptureCandidate & { readonly word: Candidate };
 /** Looks up at most six words; each source supplies its own scoped native read. */
 export type MeaningLookup = (words: Candidate[]) => Promise<readonly DictionaryResult[]>;
 
-/** How long a read waits before it asks again, each time the runtime is still busy with something else. */
-const waits = [200, 400, 800, 1600, 2000];
-async function whenFree<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  for (const wait of waits) {
-    try { return await read(); } catch (cause) {
-      if (!(failedAs(cause, 'busy'))) throw cause;
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, wait);
-        signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-      });
-      if (signal.aborted) throw cause;
-    }
-  }
-  return read();
-}
-
 /**
  * Nearby meanings for a view's capture candidates, read in bounded batches. A changed scope replaces
  * the previous result rather than mixing entries from another view; within one scope the last entries
  * stay shown while a grown candidate set waits for its read. A null lookup defers reading (the owner
- * is still analysing with the same native guest) without discarding what was loaded. A runtime that is
- * busy all the same is asked again a few times before that is a failure.
+ * is still analysing with the same native guest) without discarding what was loaded.
  */
 export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string, candidates: readonly TextCandidate[]) {
   const identity = JSON.stringify([scope, candidates.map(candidate => candidate.word)]);
@@ -55,7 +37,7 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
       const items: DictionaryResult[] = [];
       const words = selected.map(candidate => candidate.word);
       for (let offset = 0; offset < words.length; offset += 6) {
-        const batch = await whenFree(() => load(words.slice(offset, offset + 6)), signal);
+        const batch = await load(words.slice(offset, offset + 6));
         if (signal.aborted) return;
         items.push(...batch);
       }

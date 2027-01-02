@@ -1023,7 +1023,7 @@ sound?: string, meaning?: string, };
 
 export type TypedGuess = { "kind": "taken", text: string, guess: MixUpGuess, } | { "kind": "offered", text: string, guesses: Array<MixUpGuess>, };
 
-export type ReviewEnd = "nothing_helps" | "just_seen";
+export type ReviewEnd = "nothing_helps" | "missed_left";
 
 export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
 /**

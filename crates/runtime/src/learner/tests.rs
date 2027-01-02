@@ -346,7 +346,7 @@ fn a_missed_card_alone_ends_the_review_and_comes_later() {
     review.answer("missed");
     review.send("next", json!({}));
     assert!(review.is_over(), "{}", review.session);
-    assert_eq!(review.session["end"], "just_seen");
+    assert_eq!(review.session["end"], "missed_left");
 }
 
 
@@ -828,7 +828,7 @@ fn what_an_answer_showed_is_known_on_every_device() {
         received(there.path(), here.path());
         learner(&app);
         let review = Review::start(&app, "here");
-        assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
 
         // Whoever practises it all the same was helped.
         let session = practise(&app, "practice", &boat);
@@ -920,7 +920,7 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     let mut review = Review::start(&app, "one");
     let asked = review.links().remove(0);
     review.answer("missed");
-    assert_eq!(Review::start(&app, "two").session["end"], "just_seen");
+    assert_eq!(Review::start(&app, "two").session["end"], "missed_left");
 
     let secret = [5; 32];
     let peer = format!("{:x}", Sha256::digest(secret));
@@ -1420,7 +1420,8 @@ fn home_leaves_looking_at_everything_to_the_worker() {
 #[test]
 fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
     let profile = NativeTestProfile::new();
-    let app = open(profile.path());
+    let mut app = open(profile.path());
+    app.patience = Duration::ZERO;
     let _working = [(); 3].map(|()| app.admit().unwrap());
     assert_eq!(
         ask(&app, json!({"type": "snapshot"}))["failure"]["kind"],
@@ -1609,7 +1610,7 @@ fn what_is_missed_again_and_again_is_let_go_after_a_few_tries() {
             review.answer("missed");
             review.send("next", json!({}));
         }
-        assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
         asked.len()
     };
     assert!(miss_everything("again") > 0);

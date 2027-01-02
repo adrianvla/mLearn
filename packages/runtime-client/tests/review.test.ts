@@ -285,7 +285,7 @@ test('registration abort retains its shared operation slot until native acknowle
       execute: async () => { readEntered.release(); return read.promise; },
       cancel: async () => { assert.fail('Stopping a response must not stop the source read.'); },
     },
-  });
+  }, 0);
   const command = client.prepareReviewMutation(typedSession, {
     kind: 'capture_response', encounterId: 'encounter', response: { kind: 'typed_text', text: '  RAW  ' },
   });
