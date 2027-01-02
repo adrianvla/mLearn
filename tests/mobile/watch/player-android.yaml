@@ -26,11 +26,16 @@ appId: net.kikan.mlearn.v3dev
       text: '00:(0[1-9]|[12][0-9]|30)'
     timeout: 15000
 # Inspection keeps the actual native player playing (e4b8106b); pausing stays the learner's own action.
-- tapOn: 'Children: known'
+# A playing picture never settles, and waiting for it used up the 30 seconds of the fixture on a slow machine (run 53248217558).
+- tapOn:
+    text: 'Children: known'
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: child
     timeout: 15000
-- tapOn: Close Inspector
+- tapOn:
+    text: Close Inspector
+    waitToSettleTimeoutMs: 500
 # The controls hide during playback, sooner than Maestro's settle wait, so a transient
 # "Pause" cannot be asserted. Pause at once: the stable "Play" below only follows if
 # the player was still playing; had inspection paused it, this tap would resume it.

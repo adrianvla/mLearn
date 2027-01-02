@@ -42,8 +42,8 @@ import { divider, surface } from '@mlearn/ui/surface';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { text, type Phrase } from '@mlearn/texts';
-import { candidatesOf } from '@mlearn/runtime-client';
 import { useTexts } from '@mlearn/texts/react';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 // The docked chat list's width in a wide window.

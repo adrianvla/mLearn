@@ -109,7 +109,7 @@ export function OcrModels({ client, models }: { readonly client: NextChange; rea
             </Text>
             {result?.id === model.id ? <>
                 {developerMode ? <Text variant="caption" accessibilityLiveRegion="polite">
-                    {text('ocr.testResult', { regions: result.value.detectedRegions, time: result.value.elapsedMs })}
+                    {text('ocr.testResult', { count: result.value.detectedRegions, time: result.value.elapsedMs })}
                 </Text> : null}
                 {result.value.isRight ? null : <FailureNotice message={text('ocr.readsWrong')} />}
                 {result.value.rawRecognition ? <Text selectable>{result.value.rawRecognition}</Text> : null}

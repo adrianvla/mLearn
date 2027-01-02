@@ -115,7 +115,7 @@ export function ReaderSearch({ client, source, scope, position, disabled, onLoca
             {error && retry.current ? <Button label={say('search.retry')} disabled={pending || disabled}
                 onPress={() => { const held = retry.current; if (held) void search(held.text, held.after); }} /> : null}
             {page ? <>
-                {pending && !navigating ? <Text variant="caption" muted>{say(scope === 'text' ? 'search.blocksScanned' : 'search.pagesScanned', { done: page.scanned, all: page.total })}</Text>
+                {pending && !navigating ? <Text variant="caption" muted>{say(scope === 'text' ? 'search.blocksScanned' : 'search.pagesScanned', { done: page.scanned, count: page.total })}</Text>
                     : page.hits.length ? <Text variant="caption" muted>{say('search.matches', { count: page.hits.length })}</Text> : null}
                 {page.unavailable ? <Text variant="caption" muted>{say(scope === 'text' ? 'search.blocksWithoutText' : 'search.pagesWithoutText',
                     { count: page.unavailable })}</Text> : null}

@@ -106,7 +106,7 @@ export function CollectionBulkStatus({ bulk }: { readonly bulk: CollectionBulkAc
     </FailureNotice> : null}
     {current ? <Stack>
       <Text testID={`bulk-status-${current.command.commandId}`} accessibilityLiveRegion="polite">{text('bulk.status', { phase: phases[current.phase],
-        done: current.processed, all: current.total, succeeded: current.succeeded, duplicates: current.duplicates, failed: current.failed })}</Text>
+        done: current.processed, all: current.total, succeeded: current.succeeded, count: current.duplicates, failed: current.failed })}</Text>
       {current.failure ? <FailureNotice {...explained(current.failure, text('bulk.stoppedEarly'))} /> : null}
       <Row>{current.phase === 'running' ? submission?.pending && submission.command.commandId === current.command.commandId
         ? null : <Button label={text('bulk.cancel')} variant="secondary" size="compact"

@@ -30,6 +30,7 @@ export function AnkiConnection({ client, packages, onImported }: {
   const [form, setForm] = useState<Form | null>(null);
   const [status, setStatus] = useState<AnkiStatus | null>(null);
   const [busy, setBusy] = useState<Busy>('load');
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<{ target: Busy; failure: Failure } | null>(null);
   const [pulled, setPulled] = useState<{ processed: number; total: number; source: string | null } | null>(null);
   const [sent, setSent] = useState<{ sent: number; issues: ExchangeIssue[] } | null>(null);
@@ -48,7 +49,7 @@ export function AnkiConnection({ client, packages, onImported }: {
     catch (cause) { if (alive.current) setError({ target, failure: failure(cause, message) }); }
     finally { if (alive.current) setBusy(null); }
   }
-  const check = () => act('check', async () => { const value = await client.checkAnki(); if (alive.current) setStatus(value); },
+  const check = () => act('check', async () => { const value = await client.checkAnki(); if (alive.current) { setStatus(value); setAsked(true); } },
     text('anki.notChecked'));
   const load = (left?: AbortSignal) => act('load', async () => {
     const value = await client.ankiSettings(left);
@@ -101,8 +102,9 @@ export function AnkiConnection({ client, packages, onImported }: {
   const ready = canRead && !!settings?.deck && !!settings.noteType;
   const choices = (key: keyof Form) => !connected || key === 'endpoint' ? [] : key === 'deck' ? peer.decks : peer.noteTypes;
   const notice = (target: Busy) => error?.target === target ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
-  // Why Anki is unreachable, and what stays usable, is said in place with the check beside it.
-  const reach = peer?.state === 'unavailable' && peer.why !== 'no_address' ? peer.why : null;
+  // Why Anki is unreachable, and what stays usable, is said in place with the check beside it. Without an address nothing is
+  // wrong as long as nobody asks.
+  const reach = peer?.state === 'unavailable' ? peer.why : peer?.state === 'not_configured' && asked ? 'no_address' : null;
   const why = reach ? unreachableText({ service: 'anki', why: reach }) : null;
   const unreachable = reach !== null;
   const said = why && status?.linked
