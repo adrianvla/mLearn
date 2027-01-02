@@ -1189,7 +1189,9 @@ export type CollectionSelectionMembership = { item: CollectionItemId, selected: 
 
 export type Candidate = { item: Dot, seen: Array<Dot>, hints?: Array<string>, link: LinkEnd | null, };
 
-export type AnalyzedToken = { start: number, end: number, text: string, candidates: Array<Candidate>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, notStudied?: boolean, };
+export type TokenContent = { "kind": "text" } | { "kind": "word", candidates: Array<Candidate>, } | { "kind": "no_entry" };
+
+export type AnalyzedToken = { start: number, end: number, text: string, content: TokenContent, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, notStudied?: boolean, };
 
 export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 

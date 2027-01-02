@@ -92,12 +92,13 @@ fn piece_of(
             .map(serde_json::from_value)
             .transpose()
             .map_err(|error| error.to_string())?;
-        if entries.is_empty() && presentation.is_none() {
+        // A name or a new word is one too, without an entry. A sign or a number is none.
+        if entries.is_empty() && !parts::is_word(token) {
             continue;
         }
         // The spelling in the text, not the one the analyzer would prefer.
         let form = links::form_dot(&token.lemma)?;
-        let items = entries
+        let items: Vec<FoundItem> = entries
             .into_iter()
             .map(|found| {
                 let item = Dot::parse(&found.id).map_err(|error| error.to_string())?;
@@ -115,15 +116,16 @@ fn piece_of(
         known.insert(&token.surface, (token, Some(out.len())));
         let category = token.pos.first().map_or("", String::as_str);
         out.push(Found {
-            items,
             places,
             of: Vec::new(),
             clean: token.display_text.clone(),
-            content: !token.oov
+            content: !items.is_empty()
+                && !token.oov
                 && matches!(
                     category,
                     "名詞" | "動詞" | "形容詞" | "形状詞" | "形容動詞" | "副詞"
                 ),
+            items,
             presentation,
         });
     }
@@ -177,6 +179,30 @@ mod tests {
         ];
         assert_eq!(found.items[0].dots, dots);
         assert!(found.content);
+    }
+
+    #[test]
+    fn a_word_without_an_entry_is_named_and_a_sign_or_a_number_is_not() {
+        let of = |surface: &str, start, class: &str| {
+            let mut token = token(surface, start, surface, surface);
+            token.pos = vec![class.into()];
+            token.oov = class == "名詞";
+            token
+        };
+        let tokens = vec![
+            of("フランパ", 0, "名詞"),
+            of("。", 12, "補助記号"),
+            of("２０", 15, "名詞"),
+        ];
+        let content = json!({"content": [{"ch": "text", "v": "フランパ。２０"}]});
+        let request = serde_json::from_value(content).unwrap();
+        let mut analyze = |_: &str| Ok(tokens.clone());
+        let page = read(&request, &mut analyze, &no_word, &|_: &str| Ok(None)).unwrap();
+        let [found] = page.found[0].as_slice() else {
+            panic!("one word: {page:?}")
+        };
+        assert_eq!((found.items.len(), found.places[0]), (0, (0, 12)));
+        assert!(!found.content);
     }
 
     #[test]

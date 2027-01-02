@@ -351,6 +351,7 @@ fn main() {
         CollectionSelectionPage::decl(),
         CollectionSelectionMembership::decl(),
         Candidate::decl(),
+        TokenContent::decl(),
         AnalyzedToken::decl(),
         CueAnalysis::decl(),
         AnalysisBatch::decl(),

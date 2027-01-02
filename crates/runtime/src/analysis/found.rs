@@ -1,7 +1,7 @@
 //! Turns what a package found in a text into the tokens a screen shows.
 use crate::{execution::Failure, guest::LanguageWork, items::Met};
 use mlearn_core::{
-    AnalyzedToken, Candidate,
+    AnalyzedToken, Candidate, TokenContent,
     history::Shown,
     package::{Found, ReadRequest, Unit},
 };
@@ -11,7 +11,7 @@ fn wrong(error: impl std::fmt::Display) -> Failure {
     Failure::Operation(error.to_string())
 }
 
-/// The whole text, in order. Words the package does not know stay plain. A scattered word is
+/// The whole text, in order. A scattered word is
 /// there at each of its places; one without a length has nothing to show.
 fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
     let mut places: Vec<_> = found
@@ -26,7 +26,7 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
             start: from,
             end: to,
             text: part.ok_or_else(|| wrong("A word cuts a character"))?.into(),
-            candidates: Vec::new(),
+            content: TokenContent::Text,
             display_text: None,
             presentation: None,
             nearby_meaning: None,
@@ -50,7 +50,16 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
             link: None,
         });
         out.push(AnalyzedToken {
-            candidates: candidates.collect(),
+            content: if !found.items.is_empty() {
+                TokenContent::Word {
+                    candidates: candidates.collect(),
+                }
+            } else if found.of.is_empty() {
+                TokenContent::NoEntry
+            } else {
+                // A compound in no dictionary, whose parts are in one.
+                TokenContent::Text
+            },
             display_text: found.clean.clone(),
             presentation: found.presentation.clone(),
             nearby_meaning: Some(found.content),
@@ -96,7 +105,7 @@ impl LanguageWork {
         let words = analyses
             .iter()
             .flatten()
-            .flat_map(|token| &token.candidates);
+            .flat_map(|token| token.candidates());
         let asked: Vec<_> = words
             .map(met)
             .collect::<BTreeSet<_>>()
@@ -106,15 +115,17 @@ impl LanguageWork {
         let language = self.language()?;
         let first = language.abilities.first().map(|ability| &ability.id);
         for token in analyses.iter_mut().flatten() {
-            for (place, word) in token.candidates.iter_mut().enumerate() {
+            let mut not_studied = token.not_studied;
+            for (place, word) in token.candidates_mut().iter_mut().enumerate() {
                 let at = asked
                     .binary_search(&met(word))
                     .map_err(|_| wrong("A word is missing"))?;
                 word.link = first.and_then(|first| items[at].main.get(first)).cloned();
                 if place == 0 {
-                    token.not_studied = items[at].not_studied;
+                    not_studied = items[at].not_studied;
                 }
             }
+            token.not_studied = not_studied;
         }
         Ok(())
     }
@@ -123,6 +134,29 @@ impl LanguageWork {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_word_without_an_entry_and_without_known_parts_is_one() {
+        let found: Vec<Found> = serde_json::from_value(serde_json::json!([
+            {"items": [], "places": [[0, 3]]},
+            {"items": [{"item": "x:b", "dots": []}], "places": [[4, 5]]},
+            {"items": [], "places": [[4, 6]], "of": [1]}
+        ]))
+        .unwrap();
+        let tokens = tokens("zor bc.", &found).unwrap();
+        let said: Vec<_> = tokens
+            .iter()
+            .map(|token| (token.text.as_str(), &token.content))
+            .collect();
+        let text = TokenContent::Text;
+        let expected = [
+            ("zor", &TokenContent::NoEntry),
+            (" ", &text),
+            ("bc", &text),
+            (".", &text),
+        ];
+        assert_eq!(said, expected);
+    }
     use serde_json::json;
 
     fn found(places: &[(u32, u32)], item: &str) -> Found {
@@ -146,7 +180,10 @@ mod tests {
         let words: Vec<_> = tokens
             .iter()
             .filter_map(|token| {
-                Some((token.text.as_str(), token.candidates.first()?.item.as_str()))
+                Some((
+                    token.text.as_str(),
+                    token.candidates().first()?.item.as_str(),
+                ))
             })
             .collect();
         let expected = [("give", "x:give-up"), ("it", "x:it"), ("up", "x:give-up")];

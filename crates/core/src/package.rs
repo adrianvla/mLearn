@@ -541,7 +541,8 @@ record!(
 record!(
     /// One thing found in a piece. Several places: scattered. A place with no length: invisible.
     Found {
-        /// Several if the package is unsure, the likeliest first. Empty: nothing it knows.
+        /// Several if the package is unsure, the likeliest first. Empty: a word it has no entry for,
+        /// or only for the parts it is built from. What is no word at all is not named.
         items: Vec<FoundItem>,
         /// In the unit of the channel.
         places: Vec<(u32, u32)>,
@@ -701,7 +702,10 @@ impl Question {
     /// What its cue or its solution gives away.
     #[must_use]
     pub fn given_away(&self, by: &ScaffoldKind) -> BTreeMap<LinkEnd, Share> {
-        let shown = self.scaffolds.iter().filter(|scaffold| scaffold.kind == *by);
+        let shown = self
+            .scaffolds
+            .iter()
+            .filter(|scaffold| scaffold.kind == *by);
         let given = given_away(shown).into_iter();
         given.map(|(link, share)| (link.clone(), share)).collect()
     }
@@ -710,7 +714,10 @@ impl Question {
         rule(!self.cue.is_empty(), "a question shows or plays something")?;
         let mut cue = self.cue.iter().map(|shown| &shown.writing);
         let first = cue.next();
-        rule(cue.all(|writing| Some(writing) == first), "a question is in one writing")?;
+        rule(
+            cue.all(|writing| Some(writing) == first),
+            "a question is in one writing",
+        )?;
         rule(!self.parts.is_empty(), "a question asks something")?;
         rule(
             distinct(self.parts.iter().map(|part| &part.id)),

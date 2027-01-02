@@ -616,7 +616,7 @@ try {
   }
   assert.equal(beforeHover.type,'analysis',JSON.stringify(beforeHover));
   assert.ok(beforeHover.batch.annotations.some(annotation=>annotation.status==='known'));
-  const hoverLinks=[...new Set(beforeHover.batch.cues.flatMap(cue=>cue.tokens).flatMap(token=>token.candidates)
+  const hoverLinks=[...new Set(beforeHover.batch.cues.flatMap(cue=>cue.tokens).flatMap(token=>token.content.candidates??[])
     .map(candidate=>candidate.link).filter(Boolean))];
   const evidenceOf=async()=>{
     const pages=[];

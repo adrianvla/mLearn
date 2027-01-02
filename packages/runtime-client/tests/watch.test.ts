@@ -135,14 +135,14 @@ test('linguistic transport rejects executable colors and excessive nested pronun
    {scaleId:'p:exam',level:'stage-one',label:'Stage One',rank:4,attribution:'Exam author'},
    {scaleId:'p:course',level:'lesson-3',label:'Lesson 3',rank:2,attribution:'University'},
   ];
-  const token={start:0,end:4,text:'word',candidates:[{item:'t',seen:[],link:'t>meaning'}],presentation:{readings:[],labels:[],contours:[],levels}};
+  const token={start:0,end:4,text:'word',content:{kind:'word',candidates:[{item:'t',seen:[],link:'t>meaning'}]},presentation:{readings:[],labels:[],contours:[],levels}};
   const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
    cues:[{cue:{index:0,startMs:0,endMs:1000,text:'word'},tokens:[token]}],annotations:[]};
   const response={type:'analysis',batch};
   assert.equal(isWatchResponse(response),true);
   assert.deepEqual(response.batch.cues[0].tokens[0].presentation.levels,levels);
   for(const [hints,valid] of [[['of the package'],true],['of the package',false],[[1],false]] as const){
-   const hinted={...token,candidates:[{...token.candidates[0],hints}]};
+   const hinted={...token,content:{kind:'word',candidates:[{...token.content.candidates[0],hints}]}};
    assert.equal(isWatchResponse({...response,batch:{...batch,cues:[{...batch.cues[0],tokens:[hinted]}]}}),valid);
   }
   for(const rank of [0,8,1.5]){
@@ -160,7 +160,7 @@ test('dictionary batches reject mismatched source and target identities',async()
  await assert.rejects(client.inspectItems('replacement','r',revision,[{item:'other',seen:[],link:null}]),{ failure: { kind: 'bug', number: null } });
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
- const token={start:0,end:12,text:'a(reading)',candidates:[{item:'t',seen:[],link:null}],nearbyMeaning:false,
+ const token={start:0,end:12,text:'a(reading)',content:{kind:'word',candidates:[{item:'t',seen:[],link:null}]},nearbyMeaning:false,
   presentation:{readings:[{start:0,end:12,text:'reading',base:'a',attribution:'Package'}],labels:[],contours:[]}};
  const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
   cues:[{cue:{index:0,startMs:0,endMs:1000,text:token.text},tokens:[token]}],annotations:[]};

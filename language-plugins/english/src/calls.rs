@@ -301,16 +301,17 @@ fn read(
                     items
                 }
             };
-            if items.is_empty() {
+            // A number is no word. "the" is one, and WordNet has no entry for it.
+            if items.is_empty() && !word.chars().any(char::is_alphabetic) {
                 continue;
             }
             let place = |at: usize| u32::try_from(at).map_err(|error| error.to_string());
             entries.push(Found {
+                content: !items.is_empty(),
                 items,
                 places: vec![(place(start)?, place(start + word.len())?)],
                 of: Vec::new(),
                 clean: None,
-                content: true,
                 presentation: None,
             });
         }

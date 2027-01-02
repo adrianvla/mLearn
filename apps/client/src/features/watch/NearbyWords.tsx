@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Candidate, AnalysisBatch, DictionaryResult, Failure as Why, SourceAnchor, SourceRecord } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { candidatesOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { WordPreview } from '@mlearn/ui/word-preview';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Button } from '@mlearn/ui/button';
@@ -71,9 +71,9 @@ export function NearbyWords({ client, batch, ready, room, source, cueKey, onInsp
                 && (isKnown(annotation.status)))) continue;
             // One word per lexical group, not six homographs crowding out the
             // next word. The initial dictionary alternative is not a sense rank.
-            const target = token.candidates[0]?.item;
+            const target = candidatesOf(token)[0]?.item;
             if (target && candidates.size < 6 && !candidates.has(target))
-                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.candidates,
+                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: candidatesOf(token),
                     sourceAnchor: cueAnchor(source, cue.cue, token, Math.max(0, cue.cue.startMs - source.subtitleOffsetMs)) });
         }
     }

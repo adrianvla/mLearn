@@ -39,7 +39,7 @@ test('a page ends inside a passage or before it', () => {
 
 test('a word that a page end goes through keeps what it is and loses only its place in one piece', () => {
   const passage = { ...block('a', '東京へ'), readings: [{ start: 0, end: 6, text: 'とうきょう' }] };
-  const token = { start: 0, end: 6, text: '東京', candidates: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] };
+  const token = { start: 0, end: 6, text: '東京', content: { kind: 'word' as const, candidates: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] } };
   const segments = documentSegments(passage, [{ resource: 'one', blockId: 'a', start: 0, text: passage.text, tokens: [token] }]);
   const [head, tail] = [sliceSegments(segments, 0, 3), sliceSegments(segments, 3, 9)];
   assert.deepEqual(head.map(segment => segment.text), ['東']);

@@ -1,6 +1,6 @@
 use super::{AnalysisInput, AnalysisSource, PassageEdges, validate};
 use crate::{execution::Failure, guest::LanguageWork};
-use mlearn_core::AnalyzedToken;
+use mlearn_core::{AnalyzedToken, TokenContent};
 
 // Keep calls below the measured 64M fuel budget (~0.35M/byte). Growing
 // the probe for long words can also exceed the host's resource key limit.
@@ -149,7 +149,7 @@ impl LanguageWork {
                         start: 0,
                         end: u32::try_from(edge)?,
                         text: remaining[..edge].into(),
-                        candidates: Vec::new(),
+                        content: TokenContent::Text,
                         display_text: None,
                         presentation: None,
                         nearby_meaning: None,

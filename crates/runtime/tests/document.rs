@@ -146,7 +146,7 @@ fn document_analysis_isolates_the_visible_passage_from_unsupported_neighboring_t
             .as_array()
             .unwrap()
             .iter()
-            .any(|token| !token["candidates"].as_array().unwrap().is_empty())
+            .any(|token| token["content"]["kind"] == "word")
     );
     let unsupported: Value = serde_json::from_str(&runtime.execute(&json!({
         "type":"analyze_document","sourceId":source["id"],"position":{
@@ -1295,12 +1295,15 @@ fn text_without_a_usable_edge_is_read_whole_and_never_repeated() {
         }
         if text.ends_with("walked home") {
             let first = &passages[0][0]["tokens"][0];
-            assert_eq!(first["text"], text.strip_suffix("home").unwrap());
-            assert_eq!(first["candidates"], json!([]), "no lookup for a suffix");
+            // A word ends before the space, also one without an entry.
+            assert_eq!(first["text"], text.strip_suffix(" home").unwrap());
+            assert_ne!(first["content"]["kind"], "word", "no lookup for a suffix");
             assert!(passages.iter().flatten().any(|slice| {
-                slice["tokens"].as_array().unwrap().iter().any(|token| {
-                    token["text"] == "home" && !token["candidates"].as_array().unwrap().is_empty()
-                })
+                slice["tokens"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|token| token["text"] == "home" && token["content"]["kind"] == "word")
             }));
         }
     }

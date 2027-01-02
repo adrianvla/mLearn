@@ -23,7 +23,7 @@ function fixture(count: number) {
   let offset = 0;
   const tokens = words.map(text => {
     const start = offset; offset += text.length + 1;
-    return { start, end: start + text.length, text, candidates: [{ item: text, seen: [`form of ${text}`], hints: [`hint of ${text}`], link: null }] };
+    return { start, end: start + text.length, text, content: { kind: 'word' as const, candidates: [{ item: text, seen: [`form of ${text}`], hints: [`hint of ${text}`], link: null }] } };
   });
   const batch: AnalysisBatch = {
     sourceId: source.id, subtitleRevision: 'subtitles', packageId: source.packageId,
@@ -94,8 +94,8 @@ test('capture stores display text but anchors the untouched UTF-8 selection', as
   const end = new TextEncoder().encode(raw).length;
   const line = batch.cues[0];
   line.cue.text = raw + '。';
-  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', candidates: [{ item: 'think', seen: [], link: null }] },
-    { start: end, end: end + 3, text: '。', candidates: [] }];
+  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', content: { kind: 'word' as const, candidates: [{ item: 'think', seen: [], link: null }] } },
+    { start: end, end: end + 3, text: '。', content: { kind: 'text' as const } }];
   await captureSourcePage(client, source, null, new AbortController().signal);
   const { phrase, context, source: anchor } = captured[0][0].content;
   assert.equal(phrase, '思う');

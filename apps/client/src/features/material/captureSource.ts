@@ -1,5 +1,5 @@
 import type { MaterialCreate, SourceRecord } from '@mlearn/contracts';
-import { RuntimeError, type RuntimeClient, type CaptureResult } from '@mlearn/runtime-client';
+import { candidatesOf, RuntimeError, type RuntimeClient, type CaptureResult } from '@mlearn/runtime-client';
 import { cueAnchor, displayedText, emptyMaterial } from './content';
 
 type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectItems' |
@@ -32,7 +32,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   type Line = typeof batch.cues[number];
   const candidates = new Map<string, { cue: Line['cue']; tokens: Line['tokens']; token: Line['tokens'][number] }>();
   for (const { cue, tokens } of batch.cues) for (const token of tokens) {
-    const target = token.candidates[0]?.item;
+    const target = candidatesOf(token)[0]?.item;
     if (target && !token.notStudied && !candidates.has(target)) candidates.set(target, { cue, tokens, token });
   }
   let saved = 0;
@@ -47,7 +47,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
     const eligible = group.filter(id => eligibility.some(item => item.item.itemId === id && item.availability.state === 'eligible'));
     if (!eligible.length) continue;
     const dictionary = await client.inspectItems(source.id, batch.subtitleRevision, batch.packageRevision,
-      eligible.flatMap(id => candidates.get(id)?.token.candidates[0] ?? []));
+      eligible.flatMap(id => candidatesOf(candidates.get(id)?.token)[0] ?? []));
     check();
     const commands = eligible.map(id => {
       const candidate = candidates.get(id);

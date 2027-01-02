@@ -274,7 +274,7 @@ fn native_generation_trace_analysis_capture_and_frozen_return_survive_edits_and_
     let token = batch.messages[0]
         .tokens
         .iter()
-        .find(|token| !token.candidates.is_empty())
+        .find(|token| !token.candidates().is_empty())
         .unwrap();
     let anchor = SourceAnchor {
         source_id: answer.conversation_id.0.clone(),
@@ -297,7 +297,7 @@ fn native_generation_trace_analysis_capture_and_frozen_return_survive_edits_and_
         media_imports: vec![],
         content: MaterialContent {
             package_id: batch.package_id,
-            item_id: Some(token.candidates[0].item.to_string()),
+            item_id: Some(token.candidates()[0].item.to_string()),
             package_revision: Some(batch.package_revision),
             sense: None,
             phrase: token.text.clone(),

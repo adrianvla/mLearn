@@ -118,7 +118,7 @@ fn tap_on_first_word(executor: &RuntimeExecutor, source: &SourceRecord) -> (Valu
     };
     let analysis = send(executor, &request);
     assert_eq!(analysis["type"], "analysis", "{analysis}");
-    let word = &analysis["batch"]["cues"][0]["tokens"][0]["candidates"][0];
+    let word = &analysis["batch"]["cues"][0]["tokens"][0]["content"]["candidates"][0];
     let tap = json!({
         "commandId": "held-tap", "link": word["link"], "said": "known", "environment": "watch",
         "cue": [], "minutesEast": 60,

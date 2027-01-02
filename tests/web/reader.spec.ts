@@ -46,9 +46,9 @@ const batch: DocumentAnalysisBatch = {
   sourceId: source.source.id, contentRevision: 'content', parserRevision: 'parser-1',
   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
   blocks: [{ resource: 'chapter', blockId: 'seed', start: 0, text: anchor.text, tokens: [
-    { start: 0, end: 5, text: '🌱 ', candidates: [] },
-    { start: 5, end: 11, text: '東京', candidates: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] },
-    { start: 11, end: 23, text: 'へ歩く。', candidates: [] },
+    { start: 0, end: 5, text: '🌱 ', content: { kind: 'text' } },
+    { start: 5, end: 11, text: '東京', content: { kind: 'word', candidates: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] } },
+    { start: 11, end: 23, text: 'へ歩く。', content: { kind: 'text' } },
   ] }],
   annotations: [{ resource: 'chapter', blockId: 'seed', tokenStart: 5, status: 'untracked' }],
 };
