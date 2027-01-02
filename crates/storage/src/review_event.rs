@@ -232,6 +232,7 @@ fn scaffolds(
         | ScaffoldKind::Cue
         | ScaffoldKind::SoundAbove
         | ScaffoldKind::MeaningBeside
+        | ScaffoldKind::SourceSound
         | ScaffoldKind::CardFront
         | ScaffoldKind::Package(_)
         | ScaffoldKind::Newer(_) => Share::Part,

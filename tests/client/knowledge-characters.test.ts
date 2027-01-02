@@ -159,7 +159,7 @@ function bundleKnowledgeScreen() {
                 ${common}
                   export const LanguageScope = ({ children }) => <>{children}</>;
                   export const WritingNotice = () => null;
-                  export const useLanguageLook = () => ({ coloring: null, writing: null });
+                  export const useLanguageLook = () => ({ coloring: null, writing: null, language: null });
                   export { meaningLine } from './apps/client/src/features/linguistic/meaning';
                   export const LinguisticWord = ({ text, activation }) =>
                     <button data-status={activation.status} onClick={event => {

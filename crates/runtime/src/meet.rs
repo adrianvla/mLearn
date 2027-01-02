@@ -72,11 +72,12 @@ fn shown(kind: ScaffoldKind, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option
     })
 }
 
-/// What a screen draws around a word.
+/// What a screen draws around a word, and whether its film spoke it.
 #[derive(Default)]
 pub(super) struct Around {
     sound: bool,
     meaning: bool,
+    heard: bool,
 }
 
 /// Nothing else stands there, so a report that says so is refused. Passed over, its help would
@@ -87,6 +88,7 @@ pub(super) fn around(thing: &MetThing) -> Result<Around, Failure> {
         match kind {
             ScaffoldKind::SoundAbove => around.sound = true,
             ScaffoldKind::MeaningBeside => around.meaning = true,
+            ScaffoldKind::SourceSound => around.heard = true,
             ScaffoldKind::Cue
             | ScaffoldKind::Solution
             | ScaffoldKind::SolutionBefore
@@ -111,14 +113,21 @@ pub(super) fn written_around(
     things: &[MetThing],
 ) -> Result<Vec<ShownScaffold>, Failure> {
     let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
+    let mut heard = BTreeMap::new();
     for thing in things {
         let around = around(thing)?;
-        if around.sound
+        if (around.sound || around.heard)
             && let Some(item) = item_of(package, thing)
         {
             let language = package.items.described()?;
-            let links = main_links(&item).into_iter();
-            sounds.extend(links.flat_map(|link| ends(link, |shown| language.is_reading(shown))));
+            for link in main_links(&item) {
+                if around.sound {
+                    sounds.extend(ends(link, |shown| language.is_reading(shown)));
+                }
+                if around.heard {
+                    heard.extend(ends(link, |shown| language.is_sound(shown)));
+                }
+            }
         }
         let found = thing.candidates.first();
         if around.meaning
@@ -130,6 +139,7 @@ pub(super) fn written_around(
     let all = [
         shown(ScaffoldKind::SoundAbove, 0, sounds),
         shown(ScaffoldKind::MeaningBeside, 0, meanings),
+        shown(ScaffoldKind::SourceSound, 0, heard),
     ];
     Ok(all.into_iter().flatten().collect())
 }
@@ -360,7 +370,7 @@ mod tests {
         let artifact = |path: &str, bytes: &[u8]| {
             json!({"path": path, "byteLength": bytes.len(), "sha256": format!("{:x}", Sha256::digest(bytes))})
         };
-        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 8,
+        let manifest = json!({"id": "example.bells", "version": "1", "abiVersion": 9,
             "capabilities": ["describe", "links", "read", "ask", "check"],
             "code": artifact("standin.wasm", &code),
             "assets": {"language.json": artifact("language.json", &language)}});
@@ -395,6 +405,54 @@ mod tests {
         let body: Value = serde_json::from_str(&body).expect("an event");
         let given = json!([{"ms": 0, "scaffold": {"kind": "sound_above", "gives": {"bells:read/tower>sound": "all"}}}]);
         assert_eq!(body["scaffolds"], given);
+    }
+
+    /// What the one meeting in a profile says was given away, by kind.
+    fn given_away(folder: &Path) -> Value {
+        let db = rusqlite::Connection::open(folder.join("profile.sqlite3")).expect("the file");
+        let sql = "SELECT body->'$.scaffolds' FROM event WHERE body->>'$.k'='meeting/1'";
+        let body: Option<String> = db.query_row(sql, [], |row| row.get(0)).expect("one meeting");
+        serde_json::from_str(body.as_deref().unwrap_or("[]")).expect("help")
+    }
+
+    #[test]
+    fn a_film_that_is_heard_gives_the_sound_away_and_never_the_meaning() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let runtime =
+            Runtime::open(folder.path(), CodePolicy::MobileBundled, None, vec![ringing_plugin()]);
+        let app = RuntimeExecutor::new(runtime.expect("a profile"));
+        // A line on the screen is coloured before anybody hears it, and that looks its words up.
+        let look = json!({"packageId": "example.bells", "expectedRevision": null,
+            "item": "bells:word/tower", "seen": []});
+        assert_eq!(send(&app, &json!({"type": "look_up", "met": look}))["type"], "item");
+        let mut met = meeting("heard");
+        met["meeting"]["packageId"] = json!("example.bells");
+        met["meeting"]["acts"] = json!([]);
+        let word = json!({"item": "bells:word/tower", "seen": []});
+        met["meeting"]["things"] =
+            json!([{"place": [0, 5], "candidates": [word], "scaffolds": ["source_sound"]}]);
+        assert_eq!(send(&app, &met)["type"], "met");
+        drop(app);
+        let given = given_away(folder.path());
+        assert_eq!(given[0]["scaffold"]["kind"], "source_sound");
+        let ends = given[0]["scaffold"]["gives"].as_object().expect("links");
+        assert!(!ends.is_empty() && ends.keys().all(|end| !end.ends_with(">sense")), "{given}");
+    }
+
+    #[test]
+    fn a_film_gives_nothing_away_of_a_language_without_sound() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        let look = json!({"packageId": "example.tide", "expectedRevision": null,
+            "item": "tide:sign/wave", "seen": []});
+        assert_eq!(send(&app, &json!({"type": "look_up", "met": look}))["type"], "item");
+        let mut met = meeting("signed");
+        met["meeting"]["acts"] = json!([]);
+        met["meeting"]["things"] =
+            json!([{"place": [0, 1], "candidates": [found("wave")], "scaffolds": ["source_sound"]}]);
+        assert_eq!(send(&app, &met)["type"], "met");
+        drop(app);
+        assert_eq!(given_away(folder.path()), json!([]));
     }
 
     #[test]

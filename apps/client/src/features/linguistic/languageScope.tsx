@@ -9,8 +9,8 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { ScopedTextColoring, useScopedTextColoring } from './textColoringContext';
 
 /** What a package says about how its texts look. */
-interface LanguageLook { readonly coloring: TextColoring | null; readonly writing: string | null }
-const unknown: LanguageLook = { coloring: null, writing: null };
+interface LanguageLook { readonly coloring: TextColoring | null; readonly writing: string | null; readonly language: string | null }
+const unknown: LanguageLook = { coloring: null, writing: null, language: null };
 
 // One description read per installed package, so the cache is bounded by installed
 // packages. Package installs, updates and removals clear it (forgetLanguages), and what
@@ -55,7 +55,7 @@ function read(client: RuntimeClient, packageId: string) {
         failures.delete(packageId);
         if (description) {
             absent.delete(packageId);
-            looks.set(packageId, { coloring: description.textColoring ?? null, writing: description.writing ?? null });
+            looks.set(packageId, { coloring: description.textColoring ?? null, writing: description.writing ?? null, language: description.language });
         } else absent.add(packageId);
         publish({ ...known, failures, absent, looks });
     }).catch(() => {

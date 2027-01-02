@@ -77,7 +77,7 @@ function scaffoldLabel(kind: ScaffoldKind): Phrase | null {
     case 'source': return text('review.help.source');
     case 'solution_before': return text('review.help.answerSeen');
     case 'shown_again': return text('review.help.heardAgain');
-    case 'cue': case 'solution': case 'sound_above': case 'meaning_beside': case 'card_front': return null;
+    case 'cue': case 'solution': case 'sound_above': case 'meaning_beside': case 'source_sound': case 'card_front': return null;
   }
 }
 // Practice the learner chose is admitted as source-assisted: they picked it with its answer in view, before any source opens.

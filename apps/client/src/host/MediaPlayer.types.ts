@@ -8,6 +8,8 @@ export type MediaPlayerProps={uri:string;initialPositionMs:number;playbackRate?:
   /** The picture stands in the middle of the free height instead of at its top. */
   centred?:boolean;
   /** Touch web: the screen's way back, leading the capsule its controls become. */
-  leading?:ReactNode;audioTrack?:number|null;onAudioTracks?:(count:number)=>void;onController:(controller:MediaController)=>void;onProgress:(positionMs:number,durationMs:number,checkpoint:boolean)=>void;
+  leading?:ReactNode;audioTrack?:number|null;onAudioTracks?:(count:number)=>void;
+  /** Whether it plays with its sound on. A phone's own volume is not known here, so a silent phone counts as heard. */
+  onAudible?:(audible:boolean)=>void;onController:(controller:MediaController)=>void;onProgress:(positionMs:number,durationMs:number,checkpoint:boolean)=>void;
   /** The learner's own play, pause or seek through the player's controls. */
   onUserPlayback?:(state:PlaybackState)=>void;onError:(message:Phrase,detail?:string)=>void};

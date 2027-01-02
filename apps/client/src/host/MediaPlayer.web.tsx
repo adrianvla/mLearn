@@ -60,7 +60,7 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
     for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
 }
 
-export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred = false, controls, leading, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred = false, controls, leading, audioTrack, onAudioTracks, onAudible, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const read = useTexts();
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
@@ -120,10 +120,10 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
         }; }
     }); }, [controlHeight, dock, seekTo, follow]);
     const callbacks = useRef({
-        onProgress, onError, onUserPlayback
+        onProgress, onError, onUserPlayback, onAudible
     });
     callbacks.current = {
-        onProgress, onError, onUserPlayback
+        onProgress, onError, onUserPlayback, onAudible
     };
     const report = useCallback((playing: boolean) => {
         const video = ref.current;
@@ -235,6 +235,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
                 position: v.currentTime, duration: v.duration, playing: !v.paused,
                 muted: v.muted, volume: v.volume,
             });
+            callbacks.current.onAudible?.(!v.paused && !v.muted && v.volume > 0);
             callbacks.current.onProgress(Math.round(v.currentTime * 1000), Math.round(v.duration * 1000), checkpoint);
         }
     };

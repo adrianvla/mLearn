@@ -4,7 +4,7 @@ import type { Texts } from './keys.generated';
 import { wordingIn, type Language } from './languages';
 import { counted, pieces, type Kind, type Wording } from './pattern';
 
-export { endonym, systemLanguages } from './format';
+export { endonym, isOtherLanguage, systemLanguages } from './format';
 export { coverage, interfaceLanguage, languages, lengthened, type Language } from './languages';
 export { prompt, type Prompt } from './prompt';
 export type { Texts } from './keys.generated';

@@ -136,10 +136,10 @@ export async function installPackage(page: Page, name: RegExp | string = /Englis
 }
 
 /** A generated one-minute VP8/Opus clip: playable in Playwright's Chromium, no private media. */
-export async function createVideo(file: string, colour = 'navy') {
+export async function createVideo(file: string, colour = 'navy', language?: string) {
   await promisify(execFile)('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'lavfi', '-i', `color=c=${colour}:s=320x180:r=15:d=60`, '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=60',
-    '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '150k', '-c:a', 'libopus', '-shortest', file], { timeout: 90_000 });
+    '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '150k', '-c:a', 'libopus', ...language ? ['-metadata:s:a:0', `language=${language}`] : [], '-shortest', file], { timeout: 90_000 });
 }
 
 /** A tone WAV: loud speech-like segment then silence, for synthesis and fake microphone input. */

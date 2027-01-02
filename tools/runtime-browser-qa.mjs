@@ -322,12 +322,12 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     /** What the host answers when it is asked for the font of a writing. */
     setWritingFont(font) { writingFont = font; },
     /** Offers an invented language beside the real packages: `language` is the asset of language-plugins/standin. */
-    offerStandIn: language => offer({ id: language.package, displayName: language.label, version: '1', abiVersion: 8,
+    offerStandIn: language => offer({ id: language.package, displayName: language.label, version: '1', abiVersion: 9,
       // A package names a writing and its sample letters together, or neither.
       ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
       capabilities: ['describe', 'links', 'read', 'ask', 'check', 'sample', 'match', 'typed'] }, 'mlearn_example_standin', { 'language.json': JSON.stringify(language) }),
     /** Offers language-plugins/tide, a sign language without a script, a sound or a word. */
-    offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 8,
+    offerTide: () => offer({ id: 'example.tide', displayName: 'Tide', version: '1', abiVersion: 9,
       capabilities: ['describe', 'links', 'read', 'ask', 'check'] }, 'mlearn_example_tide', {}),
     /** Offers language-plugins/german itself with the small dictionary of its own tests. `packs`: which of its packs are chosen
      * as the first, the second and a school's, by their names in tests/packs.json. */

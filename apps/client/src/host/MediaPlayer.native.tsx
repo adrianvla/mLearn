@@ -4,16 +4,16 @@ import { useTexts } from '@mlearn/texts/react';
 import { useEffect, useRef } from 'react';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import type { MediaPlayerProps } from './MediaPlayer.types';
-export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTrack, onAudioTracks, onAudible, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const read = useTexts();
     const lastProgress = useRef({
         positionMs: initialPositionMs, durationMs: 0
     });
     const callbacks = useRef({
-        onProgress, onError, onUserPlayback
+        onProgress, onError, onUserPlayback, onAudible
     });
     callbacks.current = {
-        onProgress, onError, onUserPlayback
+        onProgress, onError, onUserPlayback, onAudible
     };
     // AVKit/ExoPlayer controls own learner input; a playing change that follow() did not request is the learner's.
     const followed = useRef<boolean | null>(null);
@@ -64,7 +64,9 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTra
         return () => subscription.remove();
     }, [player, audioTrack]);
     useEffect(() => {
+        const listen = () => callbacks.current.onAudible?.(player.playing && !player.muted && player.volume > 0);
         const report = (checkpoint: boolean) => {
+            listen();
             if (Number.isFinite(player.duration) && player.duration > 0) {
                 lastProgress.current = {
                     positionMs: Math.round(player.currentTime * 1000), durationMs: Math.round(player.duration * 1000)
@@ -82,9 +84,12 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTra
         const playing = player.addListener('playingChange', ({ isPlaying }) => {
             if (followed.current === isPlaying) followed.current = null;
             else callbacks.current.onUserPlayback?.({ playing: isPlaying, positionMs: Math.round(player.currentTime * 1000) });
+            listen();
             if (!isPlaying)
                 report(true);
         });
+        const muted = player.addListener('mutedChange', listen);
+        const volume = player.addListener('volumeChange', listen);
         const status = player.addListener('statusChange', ({ status, error }) => {
             if (status === 'error')
                 callbacks.current.onError(text('player.cannotPlay'), error?.message);
@@ -94,6 +99,8 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTra
             appState.remove();
             time.remove();
             playing.remove();
+            muted.remove();
+            volume.remove();
             status.remove();
             callbacks.current.onProgress(lastProgress.current.positionMs, lastProgress.current.durationMs, true);
         };
