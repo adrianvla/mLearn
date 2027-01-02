@@ -247,10 +247,10 @@ fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
         },
     };
     let mut nothing = chosen(None);
-    nothing.end = ReviewEnd::JustSeen;
+    nothing.end = ReviewEnd::MissedLeft;
     let over = store.review_choose(&start("seen"), &nothing, 100).unwrap();
     assert_eq!(over.session.state, ReviewSessionState::Complete);
-    assert_eq!(over.session.end, Some(ReviewEnd::JustSeen));
+    assert_eq!(over.session.end, Some(ReviewEnd::MissedLeft));
 
     let open = store.review_choose(&start("open"), &chosen(Some(&item)), 100);
     let open = open.unwrap().session;

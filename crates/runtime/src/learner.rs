@@ -830,7 +830,7 @@ impl Learner {
         let asked = (0..askable.all.len()).filter(|at| askable.is_of(*at, language));
         let mut parts = asked.flat_map(|at| &askable.question(at).parts);
         Some(if parts.any(|part| brain.is_left(&part.link, now)) {
-            ReviewEnd::JustSeen
+            ReviewEnd::MissedLeft
         } else {
             ReviewEnd::NothingHelps
         })
