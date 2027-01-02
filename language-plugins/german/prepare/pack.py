@@ -24,9 +24,13 @@ from names import alike, kept
 DATA = ROOT / "dictionary-packs/german"
 LANGUAGES = {"fr": ("Allemand – français", "français"), "en": ("German – English", "English"), "ru": ("Немецкий – русский", "русский")}
 # Another one for every build that is passed on: `check.py --before` refuses other content under the same version.
-VERSION = "1.1"
+VERSION = "2.0"
 LICENSE = "CC-BY-SA-4.0"
 MAX_MEANINGS, MAX_TEXTS, MAX_KEY, MAX_VALUE = 24, 6, 251, 16 * 1024
+# A pack may say a meaning with so many texts, and keep it apart with so many notes.
+ALL_TEXTS, ALL_NOTES = 12, 4
+# How a part of a gloss begins that tells how the phrase is used and not what it means.
+TELLS_THE_USE = re.compile(r"(?i)(?:used|said|indicat\w+|express\w+|denot\w+|introduc\w+)\b")
 WIKTIONARY = {"de": "German", "en": "English", "fr": "French", "ru": "Russian"}
 FADED = {"archaic", "obsolete", "dated", "historical"}
 SELDOM = {"rare", "regional", "dialectal", "nonstandard"}
@@ -91,7 +95,7 @@ class Meaning:
         self.score = 0.0
         self.languages = 0
         self.borrowed = False
-        # Anchors that a reader took back or that were not certain: older names that led to them lead here.
+        # Anchors that a reader took back or that were not certain.
         self.given_up: list[str] = []
         # The source gives its first word at several definitions, so the word does not tell which one is meant.
         self.shared = False
@@ -107,8 +111,16 @@ class Meaning:
         copy.written, copy.borrowed = self.written, True
         return copy
 
+    def say_one_thing_each(self) -> None:
+        """Only what a source wrote into one gloss is taken apart. The notes it had come first."""
+        if not any(";" in text for text in self.texts):
+            return
+        said = [apart(text) if ";" in text else ([text], []) for text in self.texts]
+        self.texts = list(dict.fromkeys(text for texts, _ in said for text in texts))[:ALL_TEXTS]
+        self.notes = list(dict.fromkeys([*self.notes, *(note for _, notes in said for note in notes)]))[:ALL_NOTES]
+
     def record(self) -> dict:
-        out = {"anchor": self.anchor} if self.anchor else {"name": self.name}
+        out = {"name": self.name, **({"anchor": self.anchor} if self.anchor else {})}
         written = [self.written.get(text, {"text": text}) for text in self.texts]
         out["texts"] = [one for at, one in enumerate(written) if one not in written[:at]]
         out["source"] = self.source
@@ -117,6 +129,34 @@ class Meaning:
             if value:
                 out[field] = (sorted(set(value)) if field in ("was", "splitFrom") else list(dict.fromkeys(value)))[:16 if field in ("was", "splitFrom") else 4 if field == "notes" else 8]
         return out
+
+
+def apart(text: str) -> tuple[list[str], list[str]]:
+    """The separate things a gloss says, as (texts, notes): peanuts; a low, minuscule price are two texts. What tells how a phrase is
+    used is a note, and so is a remark in brackets that says several things itself."""
+    parts, notes, depth, opened_at = [""], [], 0, 0
+    for letter in text:
+        if letter in "([":
+            opened_at = opened_at if depth else len(parts[-1])
+            depth += 1
+        if letter == ";" and depth == 0:
+            parts.append("")
+            continue
+        parts[-1] += letter
+        if letter in ")]" and depth:
+            depth -= 1
+            if depth == 0 and ";" in parts[-1][opened_at:]:
+                notes.append(" ".join(parts[-1][opened_at + 1:-1].split()))
+                parts[-1] = parts[-1][:opened_at]
+    texts = []
+    for part in parts:
+        part = re.sub(r"\s+([,.!?])", r"\1", " ".join(part.split()))
+        # What is left of a bracket that was never closed.
+        texts += [one for one in (piece.strip() for piece in part.split(";")) if re.search(r"\w", one)]
+    uses = [one for one in texts if TELLS_THE_USE.match(one)]
+    if len(uses) == len(texts):
+        uses = uses[1:]
+    return [one for one in texts if one not in uses], uses + notes
 
 
 def literal(text: str) -> str:
@@ -134,10 +174,10 @@ def asks_codes(asks: list[dict]) -> list[str]:
 
 
 class Own:
-    """The own names of the meanings of one pack, kept from build to build like those of the words. A name without a
-    state is in use, `>x` is called x now, `<x` was joined into x, and `-` is gone; none is ever given again. The text finds
-    the meaning again, so a name that leads on needs none, and one that the name itself spells is left out. `*` is in use beside
-    a meaning with an anchor and the same text: it never leads to an anchor, because nobody could tell the two apart later."""
+    """The names of the meanings of one pack, kept from build to build like those of the words. A name without a state is in
+    use, `>x` is called x now, `<x` was joined into x, and `-` is gone; none is ever given to another meaning. The text finds the
+    meaning again, so a name that leads on needs none, and one that the name itself spells is left out. An anchor has no part in
+    it: whether two packs mean the same can be corrected, and the name stays."""
 
     def __init__(self, path: Path, older: dict[str, list[str]]):
         self.old: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
@@ -146,26 +186,24 @@ class Own:
             with lzma.open(path, "rt", encoding="utf-8") as lines:
                 for line in lines:
                     item, name, state, text = line.rstrip("\n").split("\t")
-                    text = text or (name.replace("-", " ") if state in ("", "-", "*") else "")
+                    text = text or (name.replace("-", " ") if state in ("", "-") else "")
                     for now in older.get(item, [item]):
                         self.old[now].setdefault(name, (state, text))
 
     def name(self, item: str, meanings: list[Meaning]) -> None:
         old, found, parted = self.old.get(item, {}), {}, {}
-        waiting = {name: text for name, (state, text) in old.items() if state in ("", "-", "*")}
+        waiting = {name: text for name, (state, text) in old.items() if state in ("", "-")}
         for name, text in waiting.items():
-            same_text = [m for m in meanings if text in m.known_as and (name[0] == "=" or m not in found.values()) and not (m.anchor and old[name][0] == "*")]
-            if name[0] != "=":
-                # Two meanings with one text: the name belongs to the one it was made for.
-                same_text.sort(key=lambda m: (bool(m.anchor), slug(m.texts[0]) != re.sub(r"-\d+$", "", name)))
+            # Two meanings with one text: the name belongs to the one it was made for.
+            same_text = [m for m in meanings if text in m.known_as and m not in found.values()]
             if same_text:
-                found[name] = same_text[0]
+                found[name] = min(same_text, key=lambda m: slug(m.texts[0]) != re.sub(r"-\d+$", "", name))
         for name, text in waiting.items():
             if name not in found and (one := next((m for m in meanings if text in m.took_in), None)):
                 parted[name] = one
         rest = [m for m in meanings if m not in found.values()]
         for name, text in waiting.items():
-            if name in found or name in parted or old[name][0] in ("-", "*"):
+            if name in found or name in parted or old[name][0] == "-":
                 continue
             ranked = sorted(((max(alike(text, known) for known in m.known_as), -at) for at, m in enumerate(rest)), reverse=True)
             if ranked and ranked[0][0] >= 0.6 and (len(ranked) == 1 or ranked[0][0] >= ranked[1][0] + 0.2):
@@ -175,40 +213,41 @@ class Own:
                     same = any(set(text.split()) == set(known.split()) for known in best.known_as)
                     (found if same else parted)[name] = best
         for name, text in waiting.items():
-            if name not in found and name not in parted and name[0] != "=" and old[name][0] != "*":
+            # A twin that is gone for now leaves its name behind, and finds it again when it comes back.
+            if name not in found and name not in parted and not any(text in m.known_as for m in meanings):
                 self.lead(name, text, old[name][0], meanings, found, parted)
         used, out = set(old), {}
         for meaning in meanings:
             olds = [name for name, m in found.items() if m is meaning]
-            if not meaning.anchor:
-                meaning.name = next((name for name in olds if name[0] != "="), None)
-                if meaning.name is None:
-                    base, number = slug(meaning.texts[0]), 1
-                    meaning.name = base
-                    while meaning.name in used:
-                        number += 1
-                        meaning.name = f"{base}-{number}"
-                used.add(meaning.name)
-                beside = any(m.anchor and meaning.known_as[0] in m.known_as for m in meanings)
-                out[meaning.name] = ("*" if beside or old.get(meaning.name, ("",))[0] == "*" else "", meaning.known_as[0])
-            now = f"~{meaning.anchor}" if meaning.anchor else meaning.name
-            before = [name for name in olds if name != meaning.name]
+            meaning.name = olds[0] if olds else self.fresh(meaning, used)
+            used.add(meaning.name)
+            out[meaning.name] = ("", meaning.known_as[0])
+            before = olds[1:]
             meaning.was += before if len(before) == 1 else []
             meaning.split += before if len(before) > 1 else []
             for name in (name for name, m in parted.items() if m is meaning):
                 meaning.split.append(name)
-                out[name] = (f"<{now}", "")
+                out[name] = (f"<{meaning.name}", "")
             for name in before:
-                out[name] = ((">" if len(before) == 1 else "<") + now, "")
+                out[name] = ((">" if len(before) == 1 else "<") + meaning.name, "")
             for name, (state, _) in old.items():
-                if state[:1] in ("<", ">") and (state[1:] in (now, *(f"~{anchor}" for anchor in meaning.given_up)) or out.get(state[1:], ("",))[0][1:] == now):
+                if state[:1] in ("<", ">") and meaning.name in (state[1:], out.get(state[1:], ("",))[0][1:]):
                     joined = "<" in state[0] + out.get(state[1:], ("",))[0][:1]
                     (meaning.split if joined else meaning.was).append(name)
-                    out[name] = (("<" if joined else ">") + now, "")
+                    out[name] = (("<" if joined else ">") + meaning.name, "")
         for name, (state, text) in old.items():
-            out.setdefault(name, (state if state[:1] in ("<", ">", "*") else "-", text))
+            out.setdefault(name, (state if state[:1] in ("<", ">") else "-", text))
         if out:
             self.new[item] = out
+
+    @staticmethod
+    def fresh(meaning: Meaning, used: set[str]) -> str:
+        base, number = slug(meaning.texts[0]), 1
+        name = base
+        while name in used:
+            number += 1
+            name = f"{base}-{number}"
+        return name
 
     @staticmethod
     def lead(name: str, text: str, state: str, meanings: list[Meaning], found: dict[str, Meaning], parted: dict[str, Meaning]) -> None:
@@ -222,9 +261,13 @@ class Own:
         best = max(meanings, key=lambda meaning: (share(meaning) > 0, slug(meaning.texts[0]) == base(name), share(meaning)))
         if not share(best):
             return
-        names = [one for one, meaning in found.items() if meaning is best and one[0] != "="]
-        same = not best.anchor and share(best) == 1 and slug(best.texts[0]) == base(name)
+        names = [one for one, meaning in found.items() if meaning is best]
+        same = share(best) == 1 and slug(best.texts[0]) == base(name)
         (found if same and (not names or state == "-" and all(base(one) == base(name) for one in names)) else parted)[name] = best
+
+    def unkept(self) -> int:
+        """How many names this build gave that no list holds yet. The next build may give others."""
+        return sum(name not in self.old.get(item, {}) for item, names in self.new.items() for name in names)
 
     def write(self, path: Path) -> None:
         for item in self.old.keys() - self.new.keys():
@@ -757,6 +800,8 @@ class Pack:
         self.choose_order()
         for item, meanings in self.records.items():
             del meanings[MAX_MEANINGS:]
+            for meaning in meanings:
+                meaning.say_one_thing_each()
             self.own.name(item, meanings)
         self.find_friends()
         classes = {f"de:word/{escaped(item)}": entry["class"] for item, entry in self.words.entries.items()}
@@ -916,7 +961,7 @@ class Pack:
             db.execute("INSERT INTO resource_entries VALUES('texts',?)", (stored(dumps(json.loads(texts.read_text(encoding="utf-8")))),))
         name, own_name = LANGUAGES[self.language]
         db.execute("INSERT INTO resource_entries VALUES('metadata',?)", (dumps({
-            "schema": "org.mlearn.dictionary-pack", "schemaVersion": 1, "id": f"org.mlearn.de-{self.language}", "version": VERSION, "name": name,
+            "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": f"org.mlearn.de-{self.language}", "version": VERSION, "name": name,
             "language": "de", "meaningLanguage": self.language, "meaningLanguageName": own_name, "words": {"package": PACKAGE, "release": release},
             "license": LICENSE, "attribution": "Wiktionary contributors; extracted by Wiktextract (kaikki.org, Tatu Ylonen); selected and ordered by mLearn",
             "sources": [source for source in sources_of(self.language, pins) if source["id"] in used], "items": count}),))
@@ -1031,11 +1076,18 @@ def main(arguments: list[str]) -> None:
     pages = {language: Pages(language).read(SOURCES / f"{language}wiktionary-german.jsonl.gz") for language in ("fr", "ru")}
     log("pages read")
     pins = {source["file"]: source for source in json.loads(PIN_PATH.read_text())["sources"]}
+    unkept: dict[str, int] = {}
     for language in wanted:
         own = Own(NAMES.parent / f"de-{language}.tsv.xz", older)
         pack = Pack(language, words, pages, own)
         pack.build()
         own.write(OUTPUT / "names" / f"de-{language}.tsv.xz")
         pack.write(folder / f"de-{language}.sqlite", release, pins)
+        if new := own.unkept():
+            unkept[f"de-{language}"] = new
         log(f"de-{language}.sqlite {(folder / f'de-{language}.sqlite').stat().st_size} bytes, {len(pack.records)} items, "
             f"{len(pack.friends)} false friends, {dict(pack.counts)}")
+    if unkept:
+        given = ", ".join(f"{count} in {name}" for name, count in unkept.items())
+        log(f"NOT FOR A RELEASE: names were given that language-plugins/german/names does not hold ({given}). Another build may give others, "
+            "and what a learner knows is kept under them. `prepare-german.py release` keeps them.")

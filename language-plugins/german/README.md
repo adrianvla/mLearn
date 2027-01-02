@@ -132,8 +132,6 @@ de:lookalike/en/gift/org.mlearn.de-en/Gift/noun/das    the English word that *Gi
   one meaning for ever.
 - A name that a word or a link has today is never the older name of another, and a name that two links claim is given
   to neither as `same_as`.
-- A name from before the packs (`=` and 12 digits) counts only in the pack `org.mlearn.de-en`, which followed the dictionary of that
-  time. The guest cannot hold the list of 141,000 such names, so `check.py` compares each one with `names/de-en.tsv.xz`.
 - An own word of a pack has an older name only if the pack says it twice, in `was` and under `older/`, and has no such word any more.
 - The word that a false friend looks like was once named without the German word and the pack. Two could share that name, so it is
   only `split_from`.
@@ -435,9 +433,8 @@ copies that one here, and only then do its names count as given.
 - A known word keeps its name, whatever else appears beside it. If a source corrects its gender or its prefix, the old name
   leads on in `older/`. If one word becomes two, the more alike one keeps the name and the old name leads to both.
 - A name is never given again, not even after its word has left the sources.
-- `names/de-<language>.tsv.xz` does the same for the own names of the meanings in each pack (`prepare/pack.py`, `Own`). In the English one
-  stand also the names from before the packs, `=` and 12 digits. The first list was given with them and with the older names of words
-  such as `Gericht/noun/das/=court`; both exist only here now, so a build without `names/` loses them.
+- `names/de-<language>.tsv.xz` does the same for the names of the meanings in each pack (`prepare/pack.py`, `Own`). Every meaning has one,
+  also where it has an anchor, so a wrong match can be taken back and the name stays. A build without `names/` would give new ones.
 
 ## How the packs are made
 

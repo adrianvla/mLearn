@@ -174,6 +174,11 @@ class Packs(unittest.TestCase):
         record = self.build("fr", [entry("hin/adverb", ["in Richtung"])], [page, turned]).records["de:word/hin/adverb"][0].record()
         self.assertEqual((record["texts"], record["notes"]), ([{"text": "vers"}], ["Indique un mouvement d’éloignement"]))
 
+    def unkept(self, names, some):
+        own = pack.Own(names, {})
+        own.name("x", some)
+        return own.unkept()
+
     def test_two_meanings_with_one_text_never_change_their_names(self):
         def meanings(anchored=True, own=True):
             first = pack.Meaning(["Tom, Dick and Harry"], "en-wiktionary")
@@ -186,25 +191,27 @@ class Packs(unittest.TestCase):
             own.write(names)
             return [one.record() for one in some]
         first, before = build(meanings()), names.read_bytes()
-        self.assertEqual([one.get("name") for one in first], [None, "afar", "tom-dick-and-harry", "tom"])
+        self.assertEqual([self.unkept(names, meanings(own=own)) for own in (True, False)], [0, 0])
+        self.assertEqual(self.unkept(self.folder / "none", meanings()), 4)
+        self.assertEqual([one.get("name") for one in first], ["afar", "afar-2", "tom-dick-and-harry", "tom"])
         self.assertEqual((build(meanings()), names.read_bytes()), (first, before))
         self.assertNotIn("was", build(meanings(own=False))[0])
         self.assertNotIn("was", build(meanings(own=False))[0])
-        self.assertEqual(build(meanings())[1]["name"], "afar")
+        self.assertEqual(build(meanings())[1]["name"], "afar-2")
 
     def test_older_names_stand_in_a_fixed_order(self):
         meaning = pack.Meaning(["mine"], "de-wiktionary", "sr74dh")
-        meaning.split = ["=9b", "=b2", "=3f", "=9b"]
-        self.assertEqual(meaning.record()["splitFrom"], ["=3f", "=9b", "=b2"])
+        meaning.split = ["c", "b", "a", "c"]
+        self.assertEqual(meaning.record()["splitFrom"], ["a", "b", "c"])
 
-    def test_the_oldest_name_leads_on_when_the_name_between_becomes_an_anchor(self):
+    def test_an_older_name_stays_one_when_its_meaning_gets_an_anchor(self):
         own = pack.Own(self.folder / "none", {})
-        own.old["x"] = {"=1f2e3d4c5b6a": (">bazar", ""), "bazar": ("", "bazar")}
+        own.old["x"] = {"kram": (">bazar", ""), "bazar": ("", "bazar")}
         meaning = pack.Meaning(["bazar"], "de-wiktionary", "k7q2mx")
         own.name("x", [meaning])
-        self.assertEqual((sorted(meaning.was), own.new["x"]["=1f2e3d4c5b6a"]), (["=1f2e3d4c5b6a", "bazar"], (">~k7q2mx", "")))
+        self.assertEqual((meaning.name, meaning.was, own.new["x"]["kram"]), ("bazar", ["kram"], (">bazar", "")))
 
-    def test_an_own_name_stays_when_the_text_is_corrected_and_becomes_an_older_name_of_the_anchor(self):
+    def test_a_name_stays_when_the_text_is_corrected_and_when_an_anchor_comes(self):
         def page(*senses):
             return [{"word": "Kram", "pos": "noun", "lang_code": "de", "tags": ["masculine"], "senses": [{"glosses": [text]} for text in senses]}]
         word = entry("Kram/noun/der", ["wertlose Dinge"])
@@ -213,7 +220,7 @@ class Packs(unittest.TestCase):
         self.assertEqual([m.name for m in corrected], ["bric-a-brac", "affaires"])
         anchored = entry("Kram/noun/der", ["wertlose Dinge"], [("1", "wertlose Dinge", "fr", "bazar"), ("1", "wertlose Dinge", "fr", "bric-à-brac")])
         first = self.build("fr", [anchored]).records["de:word/Kram/noun/der"][0].record()
-        self.assertEqual((first["anchor"], first["was"]), (token("wertlose Dinge"), ["bric-a-brac"]))
+        self.assertEqual((first["anchor"], first["name"], "was" in first), (token("wertlose Dinge"), "bric-a-brac", False))
         self.assertEqual(self.build("fr", [anchored]).records["de:word/Kram/noun/der"][0].record(), first)
 
     def test_an_english_meaning_takes_an_anchor_only_if_no_other_one_has_its_word(self):
@@ -228,10 +235,10 @@ class Packs(unittest.TestCase):
         senses = [{"glosses": ["but, however; really"], "source": "hand"}, {"glosses": ["foot washing"], "source": "en"},
                   {"glosses": ["foot washing", "maundy"], "source": "de"}]
         built = pack.Own(self.folder / "none", {})
-        built.old["de:word/Fußwaschung/noun/die"] = {"=1f2e3d4c5b6a": ("", "foot washing maundy"), "=0f2e3d4c5b6a": ("", "but however really")}
+        built.old["de:word/Fußwaschung/noun/die"] = {"maundy": ("", "foot washing maundy"), "but": ("", "but however really")}
         with mock.patch.object(pack, "Own", return_value=built):
             record = self.build("en", [entry("Fußwaschung/noun/die", ["a"], senses=senses)]).records["de:word/Fußwaschung/noun/die"][0].record()
-        self.assertEqual((sorted(record["splitFrom"]), "was" in record), (["=0f2e3d4c5b6a", "=1f2e3d4c5b6a"], False))
+        self.assertEqual((sorted(record["splitFrom"]), "was" in record), (["but", "maundy"], False))
 
     def test_a_name_is_not_lost_when_its_meaning_has_fewer_or_more_words(self):
         names = self.folder / "own.tsv.xz"
@@ -243,10 +250,10 @@ class Packs(unittest.TestCase):
             own.name("x", meanings)
             return [one.record() for one in meanings], own.new["x"]
         def names_of(record):
-            return record.get("name") or record["anchor"], record.get("was"), record.get("splitFrom")
+            return record["name"], record.get("was"), record.get("splitFrom")
         self.assertEqual(names_of(build((["entretenir"], None))[0][0]), ("entretenir", None, None))
         self.assertEqual(names_of(build((["entretenir", "nourrir", "garder"], None))[0][0]), ("entretenir-2", None, ["entretenir"]))
-        self.assertEqual(names_of(build((["soigner", "entretenir"], "k7q2mx"))[0][0]), ("k7q2mx", None, ["entretenir"]))
+        self.assertEqual(names_of(build((["soigner", "entretenir"], "k7q2mx"))[0][0]), ("soigner", None, ["entretenir"]))
         self.assertEqual(build((["attendre"], None))[1]["entretenir"][0], "-")
         lost = "x\tentretenir\t-\tentretenir le soigner transitif\nx\tentretenir-2\t\tentretenir\n"
         self.assertEqual(names_of(build((["entretenir"], None), older=lost)[0][0]), ("entretenir-2", ["entretenir"], None))
@@ -498,15 +505,18 @@ class Packs(unittest.TestCase):
         page = self.page("Bus", "noun", "Bus, autobus.", "Autocar, car.")
         self.assertEqual(self.build("fr", [word], [page]).records["de:word/Bus/noun/der"][0].texts[:2], ["bus", "car"])
 
-    def test_an_anchor_taken_back_keeps_its_older_names(self):
+    def test_an_anchor_taken_back_leaves_the_name_as_it_is(self):
         duty = "Pflicht, etwas zu tun"
         word = entry("Schuld/noun/die", [duty], [("1", duty, "en", "guilt")], senses=[{"glosses": ["guilt"], "source": "en"}])
         (self.folder / "en-anchors.tsv").write_text(f"de:word/Schuld/noun/die\t{token(duty)}\tguilt\ta duty\n", encoding="utf-8")
-        own = pack.Own(self.folder / "none", {})
-        own.old["de:word/Schuld/noun/die"] = {"=1f2e3d4c5b6a": (f">~{token(duty)}", "")}
-        with mock.patch.object(pack, "Own", return_value=own):
-            records = [m.record() for m in self.build("en", [word]).records["de:word/Schuld/noun/die"]]
-        self.assertEqual([(one.get("name"), one.get("was")) for one in records], [("guilt", ["=1f2e3d4c5b6a"])])
+        def names():
+            return [(m.name, m.anchor, m.was) for m in self.build("en", [word]).records["de:word/Schuld/noun/die"]]
+        rows = self.folder / "en-anchors.tsv"
+        taken_back = rows.read_text(encoding="utf-8")
+        rows.unlink()
+        self.assertEqual(names(), [("guilt", token(duty), [])])
+        rows.write_text(taken_back, encoding="utf-8")
+        self.assertEqual(names(), [("guilt", None, [])])
 
     def test_an_anchor_taken_back_makes_no_new_match(self):
         discuss, consider = "erörtern, diskutieren", "etwas als etwas einschätzen"
@@ -525,12 +535,25 @@ class Packs(unittest.TestCase):
         special = [("2", gym, "en", "horse"), ("2", gym, "en", "vaulting horse")]
         for beside, anchor in (([("1", animal, "en", "horse")], None), ([("3", chess, "en", "horse")], None), ([], token(gym))):
             word = entry("Pferd/noun/das", [animal, gym, chess], [*beside, *special], senses=senses)
-            own = pack.Own(self.folder / "none", {})
-            own.old["de:word/Pferd/noun/das"] = {"=1f2e3d4c5b6a": (f">~{token(gym)}", "")}
-            with self.subTest(anchor), mock.patch.object(pack, "Own", return_value=own):
+            with self.subTest(anchor):
                 records = [m.record() for m in self.build("en", [word]).records["de:word/Pferd/noun/das"]]
-                self.assertEqual([(one.get("anchor"), one["was"]) for one in records], [(anchor, ["=1f2e3d4c5b6a"])])
+                self.assertEqual([one.get("anchor") for one in records], [anchor])
                 self.assertEqual([text["text"] for text in records[0]["texts"]], ["horse", "vaulting horse"])
+
+    def test_a_gloss_that_says_several_things_is_taken_apart(self):
+        for gloss, texts, notes in (
+                ("peanuts; a low, minuscule price", ["peanuts", "a low, minuscule price"], []),
+                ("ladies and gentlemen; used to address a group", ["ladies and gentlemen"], ["used to address a group"]),
+                ("Indicating that something has ended; end of story", ["end of story"], ["Indicating that something has ended"]),
+                ("used to greet; used to say goodbye", ["used to greet"], ["used to say goodbye"]),
+                ("to be serious (meaning it (or planning it); not jocular) now", ["to be serious now"], ["meaning it (or planning it); not jocular"]),
+                ("court (of justice); tribunal", ["court (of justice)", "tribunal"], []),
+                ("open (never closed; rest", ["open (never closed", "rest"], [])):
+            with self.subTest(gloss):
+                self.assertEqual(pack.apart(gloss), (texts, notes))
+        senses = [{"glosses": ["courage; guts; balls", "nerve"], "source": "en"}]
+        meaning = self.build("en", [entry("Mumm/noun/der", ["a"], senses=senses)]).records["de:word/Mumm/noun/der"][0].record()
+        self.assertEqual([one["text"] for one in meaning["texts"]], ["courage", "guts", "balls", "nerve"])
 
     def test_the_file_is_a_valid_pack_and_the_same_every_time(self):
         texts = self.folder / "fr-texts.json"

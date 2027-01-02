@@ -952,7 +952,10 @@ def make(sources: list[dict], work: Path, part: Path, started: float) -> None:
     build.weigh()
     log("weights done")
     build.facts()
-    build.names.write(OUTPUT / "names" / NAMES.name)
+    given = OUTPUT / "names" / NAMES.name
+    build.names.write(given)
+    if not NAMES.exists() or given.read_bytes() != NAMES.read_bytes():
+        log("NOT FOR A RELEASE: words or meanings got names that language-plugins/german/names does not hold. `prepare-german.py release` keeps them.")
     summary = build.write(part, OUTPUT / "rows.sqlite", sources, set(report.SAMPLE_WORDS))
     size = part.stat().st_size
     if size > MAX_FILE:
