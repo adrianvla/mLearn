@@ -15,7 +15,8 @@ const screens: readonly { readonly path: string; readonly shown: (page: Page) =>
 ];
 
 test('a screen that opens while the core works for five seconds shows its content afterwards without a press @review', async ({ page }, info) => {
-  test.setTimeout(180_000);
+  // The first test that needs the English word list builds it, which takes minutes on a slow machine.
+  test.setTimeout(300_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('busy-profile'), template: englishCatalog() });
   const client = createRuntimeBrowserClient(backend);
   try {

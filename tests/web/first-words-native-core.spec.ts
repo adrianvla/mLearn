@@ -8,7 +8,7 @@ import { englishCatalog } from './native-profiles';
 
 for (const width of [390, 1280])
   test(`Word Sync begins with words people meet, and Review then asks what was saved, at ${width}px @review @knowledge`, async ({ page }, info) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     page.setDefaultTimeout(30_000);
     await page.setViewportSize({ width, height: 844 });
     const packageId = 'org.mlearn.english';
