@@ -9,6 +9,7 @@ import { startSyncRelay } from '../../../tools/sync-relay.mjs';
 import { test, expect, anHourLater, installPackage, attachNativeCore, type NativeCore } from './fixture';
 import { closeInspector, fromList } from '../inspector-knowledge';
 import { testedLink } from '../words';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 const packageId = 'org.mlearn.english';
 
@@ -161,7 +162,7 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
 
     // Offline on both devices: the desktop edits what the phone removes, and both say something about one word.
     const analysis = await a.analyzeDocument(book.source.id, null);
-    const found = analysis.blocks.flatMap(block => block.tokens).flatMap(token => token.candidates).find(word => word.link);
+    const found = analysis.blocks.flatMap(block => block.tokens).flatMap(token => candidatesOf(token)).find(word => word.link);
     if (!found?.link) throw new Error('Missing annotated word');
     const link = found.link;
     const word = { packageId, expectedRevision: null, item: found.item, seen: found.seen, hints: found.hints };

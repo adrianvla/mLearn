@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { expect, installPackage, test } from './journeys/fixture';
 import { named } from './words';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 const german = { package: 'example.german', name: 'german', label: 'Deutsch', words: [['Haltestelle', 'stop'], ['Straßenbahnhaltestelle', 'tram stop']],
   sounds: { channel: 'ipa', readings: { Straßenbahnhaltestelle: 'ˈʃtʁaːsn̩baːnhaltəʃtɛlə' } } };
@@ -35,7 +36,7 @@ for (const [language, packageId, word, asked, parts] of languages) for (const wi
     await writeFile(file, `${word}\n`);
     // Tide has nothing to read; the other packages say which item the word is.
     const met = packageId === 'example.tide' ? named(packageId, 'tide:sign/boat')
-      : (await client.analyzeDocument((await client.openDocument(file, packageId)).source.id, null)).blocks.flatMap(block => block.tokens).flatMap(token => token.candidates)
+      : (await client.analyzeDocument((await client.openDocument(file, packageId)).source.id, null)).blocks.flatMap(block => block.tokens).flatMap(token => candidatesOf(token))
         .map(({ item }) => named(packageId, item))[0]!;
     const known = await client.lookUp(met);
     const { session } = await client.review(client.prepareReviewStart({ kind: 'item_practice', items: [{ packageId, itemId: known.item.item,

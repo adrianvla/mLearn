@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 /// The likeliest word of a token, with what was seen of it.
 pub fn first(token: &Value) -> Value {
-    let word = token["candidates"][0].clone();
+    let word = token["content"]["candidates"][0].clone();
     assert!(word["item"].is_string(), "{token}");
     word
 }
@@ -46,7 +46,9 @@ pub fn shown(batch: &Value, word: &Value) -> String {
     };
     for piece in pieces.expect("a text") {
         let mut tokens = piece["tokens"].as_array().unwrap().iter();
-        if let Some(token) = tokens.find(|token| token["candidates"][0]["link"] == word["link"]) {
+        if let Some(token) =
+            tokens.find(|token| token["content"]["candidates"][0]["link"] == word["link"])
+        {
             let (field, id) = place(piece);
             let mut all = batch["annotations"].as_array().unwrap().iter();
             let here = all.find(|at| at[field] == id && at["tokenStart"] == token["start"]);

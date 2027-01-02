@@ -195,7 +195,7 @@ fn particles_and_endings_stay_in_the_text_and_are_no_words_to_study() {
     let of = |studied: bool| -> BTreeSet<_> {
         let found = tokens
             .iter()
-            .filter(|token| token["candidates"][0].is_object());
+            .filter(|token| token["content"]["candidates"][0].is_object());
         let found = found.filter(|token| token["notStudied"].is_null() == studied);
         found.map(|token| token["text"].as_str().unwrap()).collect()
     };
@@ -291,7 +291,8 @@ fn a_chosen_meaning_is_the_known_one_and_every_meaning_that_was_shown_has_helped
             app.call(&json!({"type": "open_document", "path": file, "packageId": package}));
         let source = &opened["window"]["source"]["id"];
         let read = json!({"type": "analyze_document", "sourceId": source, "position": null});
-        let word = app.call(&read)["batch"]["blocks"][0]["tokens"][0]["candidates"][0].clone();
+        let word =
+            app.call(&read)["batch"]["blocks"][0]["tokens"][0]["content"]["candidates"][0].clone();
         let language = app.call(&json!({"type": "describe_language", "packageId": package}));
         let ability = language["description"]["abilities"][0]["id"]
             .as_str()
@@ -364,5 +365,40 @@ fn a_chosen_meaning_is_the_known_one_and_every_meaning_that_was_shown_has_helped
         for link in [&chosen, first.as_str().unwrap()] {
             assert_eq!(entry["scaffold"]["gives"][link], "all", "{package}: {link}");
         }
+    }
+}
+
+/// Nothing is known about such a word, so it has no link, no state and nothing to save.
+#[test]
+fn a_word_without_an_entry_is_no_text_and_has_nothing_to_save() {
+    for (package, text, word) in [
+        (
+            "org.mlearn.english",
+            "A flumperquill walked.",
+            "flumperquill",
+        ),
+        (JAPANESE, "フランパキルが歩く。", "フランパキル"),
+    ] {
+        let app = App::new(package, packaged(package));
+        let file = app.folder.path().join("word.txt");
+        std::fs::write(&file, text).unwrap();
+        let opened =
+            app.call(&json!({"type": "open_document", "path": file, "packageId": package}));
+        let source = &opened["window"]["source"]["id"];
+        let read = json!({"type": "analyze_document", "sourceId": source, "position": null});
+        let batch = app.call(&read)["batch"].clone();
+        let tokens = batch["blocks"][0]["tokens"].as_array().unwrap();
+        let of = |text: &str| tokens.iter().find(|token| token["text"] == text);
+        let unknown = of(word).unwrap_or_else(|| panic!("{tokens:?}"));
+        assert_eq!(unknown["content"], json!({"kind": "no_entry"}));
+        let end = tokens.last().unwrap();
+        assert_eq!(end["content"], json!({"kind": "text"}), "{end}");
+        let known = tokens
+            .iter()
+            .filter(|token| token["content"]["kind"] == "word");
+        assert!(known.count() > 0);
+        let states = batch["annotations"].as_array().unwrap().iter();
+        let mut states = states.filter(|state| state["tokenStart"] == unknown["start"]);
+        assert!(states.all(|state| state["status"] == "unresolved"));
     }
 }

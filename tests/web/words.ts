@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import type { KnowledgeState, KnownItem, MetItem, ReviewEncounter } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../apps/client/src/features/material/content';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 export const named = (packageId: string, item: string): MetItem => ({ packageId, expectedRevision: null, item, seen: [] });
 
@@ -32,7 +33,7 @@ export function testedLink(encounter: ReviewEncounter | null | undefined) {
 export async function meetWord(client: RuntimeClient, file: string, packageId: string, word: string): Promise<KnownItem> {
   await writeFile(file, `${word}\n`);
   const { source } = await client.openDocument(file, packageId);
-  const found = (await client.analyzeDocument(source.id, null)).blocks.flatMap(block => block.tokens).flatMap(token => token.candidates);
+  const found = (await client.analyzeDocument(source.id, null)).blocks.flatMap(block => block.tokens).flatMap(token => candidatesOf(token));
   if (!found[0]) throw new Error(`${word} was not found`);
   return client.lookUp(named(packageId, found[0].item));
 }

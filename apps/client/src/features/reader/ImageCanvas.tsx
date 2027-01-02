@@ -250,10 +250,10 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
                                 // Out of the lens's way, but in place: an inspected word keeps its mark.
                                 visibility: lensActive ? 'hidden' : undefined,
                                 ...textStyle(region, geometry.width, geometry.height) }}>
-                             {analyzed?.tokens.some(token => token.candidates.length) ? analyzed.tokens.map(token => {
+                             {analyzed?.tokens.some(token => token.content.kind === 'word') ? analyzed.tokens.map(token => {
                                 const selected = selection?.resourceId === page.resourceId && selection.ocrRevision === page.page?.ocrRevision
                                     && selection.regionId === region.id && token.end > selection.start && token.start < selection.end;
-                                return token.candidates.length ? <DocumentWord key={token.start} text={token.text} presentation={null}
+                                return token.content.kind === 'word' ? <DocumentWord key={token.start} text={token.text} presentation={null}
                                     hiddenText display={display} sourceStart={token.start} highlighted={selected}
                                     status={page.batch?.annotations.find(item => item.regionId === region.id && item.tokenStart === token.start)?.status ?? 'pending'}
                                     onActivate={value => activate(page.resourceId, region.id, token.start, value)} />

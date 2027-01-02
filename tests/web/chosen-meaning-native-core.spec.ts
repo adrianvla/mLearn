@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { writeFile } from 'node:fs/promises';
+import { candidatesOf } from '@mlearn/runtime-client';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { closeInspector } from './inspector-knowledge';
 import { expect, installPackage, test } from './journeys/fixture';
@@ -25,7 +26,7 @@ for (const [language, packageId, word] of words) for (const width of [390, 1280]
     const untouched = await inText.getAttribute('aria-label');
 
     const ability = (await colouringAbility(client, packageId)).id;
-    const item = (await client.analyzeDocument(source.id, null)).blocks[0]!.tokens[0]!.candidates[0]!.item;
+    const item = candidatesOf((await client.analyzeDocument(source.id, null)).blocks[0]!.tokens[0])[0]!.item;
     const known = await client.lookUp(named(packageId, item));
     const first = known.item.main[ability]!;
     const at = known.meant.findIndex((links, place) => place > 0 && links[ability] !== undefined && links[ability] !== first);

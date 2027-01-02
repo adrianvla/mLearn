@@ -305,7 +305,10 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         );
     }
     let target = "jmdict:1579260"; // Actual pinned JMdict entry for 昨日, not a gloss hash.
-    let words_of_yesterday = yesterday["candidates"].as_array().unwrap().iter();
+    let words_of_yesterday = yesterday["content"]["candidates"]
+        .as_array()
+        .unwrap()
+        .iter();
     let word = words_of_yesterday
         .clone()
         .find(|word| word["item"] == target)

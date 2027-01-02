@@ -126,6 +126,13 @@ pub(super) fn class(category: &str) -> Option<&'static str> {
     })
 }
 
+/// Whether the analyzer took it for a word, known or not.
+pub(super) fn is_word(token: &Token) -> bool {
+    let category = token.pos.first().map_or("", String::as_str);
+    !matches!(category, "補助記号" | "記号" | "空白")
+        && token.surface.chars().any(char::is_alphabetic)
+}
+
 /// Whether what is known about a word does not depend on the one before it.
 pub(super) fn stands_alone(token: &Token) -> bool {
     token.pos.first().is_none_or(|class| class != "接尾辞")

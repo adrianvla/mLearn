@@ -42,6 +42,7 @@ import { divider, surface } from '@mlearn/ui/surface';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { text, type Phrase } from '@mlearn/texts';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 // The docked chat list's width in a wide window.
@@ -546,7 +547,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
-                    const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
+                    const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor,
                       ...around({ sound: reads(token) }) };
                     const openedAt = meetings.opened(lookUpMetText('messenger', messenger.analysis.packageId, writing, word));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.

@@ -186,8 +186,8 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         "Children came\nhome."
     );
     assert_eq!(
-        before["batch"]["cues"][1]["tokens"][0]["candidates"],
-        token["candidates"]
+        before["batch"]["cues"][1]["tokens"][0]["content"]["candidates"],
+        token["content"]["candidates"]
     );
     assert_eq!(words::shown(&before["batch"], &word), "untracked");
     let target = word["item"].as_str().unwrap();
@@ -202,14 +202,8 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         "words":[word,{"item":"missing","seen":[],"link":null}]});
     let dictionary = call(&mut runtime, dictionary_request.clone());
     assert_eq!(dictionary["batch"]["items"][0]["state"], "available");
-    assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["itemId"],
-        target
-    );
-    assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["title"],
-        "child"
-    );
+    assert_eq!(dictionary["batch"]["items"][0]["summary"]["itemId"], target);
+    assert_eq!(dictionary["batch"]["items"][0]["summary"]["title"], "child");
     assert!(
         !dictionary["batch"]["items"][0]["summary"]["summary"]
             .as_str()
@@ -651,7 +645,7 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
             .unwrap()
             .iter()
             .any(|token| token["text"].as_str().unwrap().starts_with("度胸")
-                && !token["candidates"].as_array().unwrap().is_empty())
+                && token["content"]["kind"] == "word")
     );
     call(
         &mut runtime,
@@ -767,7 +761,11 @@ fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analyse
         .iter()
         .flat_map(|cue| cue["tokens"].as_array().unwrap());
     let found: usize = tokens
-        .map(|token| token["candidates"].as_array().unwrap().len())
+        .map(|token| {
+            token["content"]["candidates"]
+                .as_array()
+                .map_or(0, Vec::len)
+        })
         .sum();
     assert!(found > 100, "{found} words");
     // And: a claim on a word of the last line shows in the refreshed window.
@@ -776,7 +774,7 @@ fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analyse
         .unwrap()
         .iter()
         .rev()
-        .find(|token| !token["candidates"].as_array().unwrap().is_empty())
+        .find(|token| token["content"]["kind"] == "word")
         .unwrap();
     let word = words::first(token);
     call(

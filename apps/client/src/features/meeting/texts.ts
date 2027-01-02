@@ -1,6 +1,7 @@
 import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, Candidate, Environment, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { DrawnWriting } from '@mlearn/ui/writing';
 import type { LookUp, MetText, MetWord } from './recorder';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 const drawnIn = ({ look, writing }: DrawnWriting) => ({ look, ...(writing ? { writing } : {}) });
 
@@ -35,7 +36,7 @@ const plain = (tokens: readonly AnalyzedToken[], readings: boolean): MetWord[] =
     tokens.map(token => ({ token, ...around({ sound: readings && reads(token) }) }));
 /** A word of a subtitle, with the items whose meaning is shown beside the film. */
 export const cueHelp = (token: AnalyzedToken, meanings: ReadonlySet<string>): Help =>
-    around({ sound: reads(token), meaning: token.candidates.some(found => meanings.has(found.item)) });
+    around({ sound: reads(token), meaning: candidatesOf(token).some(found => meanings.has(found.item)) });
 /** A word of a page, where the author can have written the reading. */
 export const passageHelp = (token: AnalyzedToken, authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Help =>
     around({ sound: readings && (reads(token) || authored.some(reading => reading.start < token.end && reading.end > token.start)) });
@@ -75,7 +76,8 @@ export function lookUpMetText(environment: Environment, packageId: string, writi
     const locator = sourceAnchor?.locator;
     const before = locator && locator.kind !== 'video' ? locator.contextStart : 0;
     const start = locator ? before + locator.selectionStart : 0;
-    const token = { start, end: locator ? before + locator.selectionEnd : 0, text: sourceForm, candidates: [...words] };
+    const token = { start, end: locator ? before + locator.selectionEnd : 0, text: sourceForm,
+        content: words.length ? { kind: 'word' as const, candidates: [...words] } : { kind: 'text' as const } };
     return { packageId, environment, ...(locator?.kind === 'image' ? {} : drawnIn(writing)), played: null, source: sourceAnchor ? sourceOf(sourceAnchor) : { id: environment, revision: '' },
         word: { token, scaffolds } };
 }

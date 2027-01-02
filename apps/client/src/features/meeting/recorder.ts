@@ -1,4 +1,5 @@
 import type { Act, AnalyzedToken, Environment, MeetingReport, MetThing, ScaffoldKind, Source, Tap } from '@mlearn/contracts';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 /** A word in view, with the help that is drawn around it. */
 export interface MetWord {
@@ -49,7 +50,7 @@ const begin = (text: MetText, began: number, words: Open['words'] = new Map(), o
     ({ text, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
 
 const thingOf = ({ token, scaffolds }: MetWord): MetThing =>
-    ({ place: [token.start, token.end], candidates: token.candidates, scaffolds: [...scaffolds] });
+    ({ place: [token.start, token.end], candidates: candidatesOf(token), scaffolds: [...scaffolds] });
 
 /** What helped once has helped. */
 const helped = (word: MetWord, before: MetWord | undefined): MetWord =>
@@ -94,7 +95,7 @@ export class MeetingRecorder {
                 const before = open.words.get(word.token.start);
                 const now = helped(word, before);
                 open.changed ||= !before || now.scaffolds.length !== before.scaffolds.length
-                    || word.token.candidates.length !== before.token.candidates.length;
+                    || candidatesOf(word.token).length !== candidatesOf(before.token).length;
                 open.words.set(word.token.start, now);
             }
         }
@@ -171,7 +172,7 @@ export class MeetingRecorder {
         if (!this.isMet(open)) return false;
         const { text, began, words, opened, replays, commands, redrawn } = open;
         const shownMs = this.now() - began;
-        const met = [...words.values()].filter(({ token }) => token.candidates.length).sort((a, b) => a.token.start - b.token.start);
+        const met = [...words.values()].filter(({ token }) => candidatesOf(token).length).sort((a, b) => a.token.start - b.token.start);
         for (let from = 0; from < met.length; from += WORDS) {
             const part = met.slice(from, from + WORDS);
             const looked = opened.flatMap(({ ms, start }): Act[] => {

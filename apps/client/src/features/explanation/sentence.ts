@@ -48,7 +48,7 @@ function plain(source: SourceAnchor): Sentence {
   const { selectionStart, selectionEnd } = source.locator;
   const { before, selected, after } = contextParts(source.text, selectionStart, selectionEnd);
   return { annotations: [], tokens: [[before, 0, selectionStart], [selected, selectionStart, selectionEnd], [after, selectionEnd, Infinity]]
-    .flatMap(([text, start, end]) => text ? [{ text: String(text), start: Number(start), end: Number(end), candidates: [] }] : []) };
+    .flatMap(([text, start, end]) => text ? [{ text: String(text), start: Number(start), end: Number(end), content: { kind: 'text' as const } }] : []) };
 }
 
 /** The explained sentence as its source shows it. Marks and colours are a layer over readable text, so a sentence whose
