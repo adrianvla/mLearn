@@ -115,10 +115,39 @@ model!(LinguisticPresentation { readings:Vec<ReadingSpan>,labels:Vec<LinguisticL
 // The hints are the package's own. They go back to it and are never kept in the history.
 model!(Candidate { item:crate::history::Dot,seen:Vec<crate::history::Dot>,
     #[serde(default,skip_serializing_if="Vec::is_empty")] hints:Vec<String>,link:Option<crate::history::LinkEnd> });
-model!(AnalyzedToken { start:u32,end:u32,text:String,candidates:Vec<Candidate>,
+/// What stands at a place of a text. The package decides what is a word.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum TokenContent {
+    /// Nothing to look up, such as a comma.
+    Text,
+    /// The items it can be, the likeliest first.
+    Word { candidates: Vec<Candidate> },
+    /// A word that the package has no entry for. Nothing is known about it.
+    NoEntry,
+}
+model!(AnalyzedToken { start:u32,end:u32,text:String,content:TokenContent,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool>,
     #[serde(default,skip_serializing_if="std::ops::Not::not")] #[cfg_attr(feature="typescript",ts(optional,as="Option<bool>"))] not_studied:bool });
+impl AnalyzedToken {
+    /// The items it can be. Only a word with an entry has any.
+    #[must_use]
+    pub fn candidates(&self) -> &[Candidate] {
+        match &self.content {
+            TokenContent::Word { candidates } => candidates,
+            TokenContent::Text | TokenContent::NoEntry => &[],
+        }
+    }
+
+    pub fn candidates_mut(&mut self) -> &mut [Candidate] {
+        match &mut self.content {
+            TokenContent::Word { candidates } => candidates,
+            TokenContent::Text | TokenContent::NoEntry => &mut [],
+        }
+    }
+}
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
 model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
 // `dot` is its own name: the links about this meaning end there.

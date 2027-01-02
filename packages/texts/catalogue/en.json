@@ -48,7 +48,7 @@
   "anki.connectFirst": "Connect to Anki first.",
   "anki.deck": "Send to deck",
   "anki.decks": {
-    "one": "{count:numeral} decks",
+    "one": "{count:numeral} deck",
     "other": "{count:numeral} decks"
   },
   "anki.get": "Get notes",
@@ -82,7 +82,7 @@
   "assessment.allCorrect": "Every item was answered correctly.",
   "assessment.checked": "Checked",
   "assessment.choices": {
-    "one": "Checked · {count:numeral} choices",
+    "one": "Checked · {count:numeral} choice",
     "other": "Checked · {count:numeral} choices"
   },
   "assessment.clockLost": "The time left couldn’t be read; your answers are still saved.",
@@ -121,14 +121,14 @@
   "assessment.timeLeft": "Time left {time:text}",
   "assessment.timeUp": "Time is up · later answers aren’t scored",
   "assessment.timed": {
-    "one": "{count:numeral} items · {limit:text} limit",
+    "one": "{count:numeral} item · {limit:text} limit",
     "other": "{count:numeral} items · {limit:text} limit"
   },
   "assessment.title": "Assessments",
   "assessment.tooFew": "{section:text} has too few words for this.",
   "assessment.unanswered": "Unanswered",
   "assessment.untimed": {
-    "one": "{count:numeral} items · untimed",
+    "one": "{count:numeral} item · untimed",
     "other": "{count:numeral} items · untimed"
   },
   "backup.answers": {
@@ -202,7 +202,7 @@
   "bulk.clearResults": "Clear bulk results",
   "bulk.completed": "completed",
   "bulk.confirmTitle": {
-    "one": "{action:text}: {count:numeral} items",
+    "one": "{action:text}: {count:numeral} item",
     "other": "{action:text}: {count:numeral} items"
   },
   "bulk.editHelp": "This replaces the chosen field on every selected item. Empty text clears that field.",
@@ -244,7 +244,10 @@
   "bulk.reusedAt": "Reused · revision {revision:numeral}",
   "bulk.running": "running",
   "bulk.savedAt": "Saved · revision {revision:numeral}",
-  "bulk.status": "{phase:text} · {done:numeral} of {all:numeral} processed · {succeeded:numeral} succeeded · {duplicates:numeral} duplicates · {failed:numeral} failed",
+  "bulk.status": {
+    "one": "{phase:text} · {done:numeral} of {all:numeral} processed · {succeeded:numeral} succeeded · {count:numeral} duplicate · {failed:numeral} failed",
+    "other": "{phase:text} · {done:numeral} of {all:numeral} processed · {succeeded:numeral} succeeded · {count:numeral} duplicates · {failed:numeral} failed"
+  },
   "bulk.stoppedEarly": "This bulk change stopped early.",
   "bulk.submitting": "Submitting {action:text}…",
   "bulk.title": "Bulk change",
@@ -545,12 +548,12 @@
   "conversation.writeIn": "Message in {language:text}…",
   "conversation.yourMessage": "Your message",
   "coverage.group": {
-    "one": "{count:number} words",
+    "one": "{count:number} word",
     "other": "{count:number} words"
   },
   "coverage.groupNotListed": "This language package doesn’t list this group.",
   "coverage.groupShared": {
-    "one": "{count:number} words · {shared:number} shared",
+    "one": "{count:number} word · {shared:number} shared",
     "other": "{count:number} words · {shared:number} shared"
   },
   "coverage.known": "Known {words:number}",
@@ -564,11 +567,11 @@
   "coverage.unknownGuess": "Unknown? {words:number}",
   "coverage.untracked": "Untracked {words:number}",
   "coverage.words": {
-    "one": "{count:number} words in this scope",
+    "one": "{count:number} word in this scope",
     "other": "{count:number} words in this scope"
   },
   "coverage.wordsShared": {
-    "one": "{count:number} words in this scope · {shared:number} in more than one group, counted once",
+    "one": "{count:number} word in this scope · {shared:number} in more than one group, counted once",
     "other": "{count:number} words in this scope · {shared:number} in more than one group, counted once"
   },
   "developer.example": "SDK example",
@@ -678,7 +681,7 @@
   "exchange.importing": "Importing {done:numeral} of {all:numeral}…",
   "exchange.issueLine": "{reason:text}: {subjects:series}",
   "exchange.itemCount": {
-    "one": "{count:numeral} items",
+    "one": "{count:numeral} item",
     "other": "{count:numeral} items"
   },
   "exchange.items": {
@@ -686,7 +689,7 @@
     "other": "{count:numeral} items"
   },
   "exchange.itemsImported": {
-    "one": "{items:text}, {count:numeral} items already imported",
+    "one": "{items:text}, {count:numeral} item already imported",
     "other": "{items:text}, {count:numeral} items already imported"
   },
   "exchange.itemsTitle": "Items",
@@ -697,7 +700,7 @@
     "other": "{count:numeral} items stay available here while Anki is closed."
   },
   "exchange.mediaFiles": {
-    "one": "{count:numeral} media files",
+    "one": "{count:numeral} media file",
     "other": "{count:numeral} media files"
   },
   "exchange.needsLanguage": "Install this language in Settings › Languages to import these items.",
@@ -709,22 +712,22 @@
   "exchange.notImported": "Not imported",
   "exchange.originsLost": "Import details couldn’t be loaded.",
   "exchange.pastReviews": {
-    "one": "{count:numeral} past reviews",
+    "one": "{count:numeral} past review",
     "other": "{count:numeral} past reviews"
   },
   "exchange.progress": "{done:numeral} of {all:numeral}…",
   "exchange.rejected": "This file can’t be imported. It isn’t a supported export, or it is damaged or too large.",
   "exchange.retryImport": "Retry import",
   "exchange.reviewsKept": {
-    "one": "{count:numeral} past reviews kept",
+    "one": "{count:numeral} past review kept",
     "other": "{count:numeral} past reviews kept"
   },
   "exchange.reviewsThere": {
-    "one": "{count:numeral} past reviews there",
+    "one": "{count:numeral} past review there",
     "other": "{count:numeral} past reviews there"
   },
   "exchange.reviewsThereLast": {
-    "one": "{count:numeral} past reviews there, last {at:date}",
+    "one": "{count:numeral} past review there, last {at:date}",
     "other": "{count:numeral} past reviews there, last {at:date}"
   },
   "exchange.sent": {
@@ -1254,7 +1257,10 @@
   "ocr.retry": "Retry OCR models",
   "ocr.test": "Test {model:text}",
   "ocr.testOne": "Test model",
-  "ocr.testResult": "{regions:numeral} detected regions · {time:numeral} ms engine work",
+  "ocr.testResult": {
+    "one": "{count:numeral} detected region · {time:numeral} ms engine work",
+    "other": "{count:numeral} detected regions · {time:numeral} ms engine work"
+  },
   "ocr.title": "OCR models",
   "ocr.update": "Update model",
   "ocr.updateAvailable": "Installed · update available",
@@ -1462,7 +1468,7 @@
   "proposal.back": "Back to proposals",
   "proposal.changedElsewhere": "This proposal changed elsewhere, so your decision wasn’t saved.",
   "proposal.collected": {
-    "one": "{status:text} · {kept:numeral} of up to {count:numeral} proposals retained",
+    "one": "{status:text} · {kept:numeral} of up to {count:numeral} proposal retained",
     "other": "{status:text} · {kept:numeral} of up to {count:numeral} proposals retained"
   },
   "proposal.decisionNotSaved": "Your proposal decision wasn’t saved.",
@@ -1883,9 +1889,12 @@
   "scene.scene": "Scene",
   "scene.title": "Scene and canon",
   "scene.wholeNumbers": "Points are whole numbers.",
-  "search.blocksScanned": "{done:numeral} of {all:numeral} blocks scanned",
+  "search.blocksScanned": {
+    "one": "{done:numeral} of {count:numeral} block scanned",
+    "other": "{done:numeral} of {count:numeral} blocks scanned"
+  },
   "search.blocksWithoutText": {
-    "one": "{count:numeral} blocks without searchable text",
+    "one": "{count:numeral} block without searchable text",
     "other": "{count:numeral} blocks without searchable text"
   },
   "search.caseSensitive": "Case-sensitive.",
@@ -1899,9 +1908,12 @@
   "search.noMatchInRecognition": "No matches in available recognition.",
   "search.noMatchInText": "No matches in available text.",
   "search.notReached": "Couldn’t go to that result.",
-  "search.pagesScanned": "{done:numeral} of {all:numeral} pages scanned",
+  "search.pagesScanned": {
+    "one": "{done:numeral} of {count:numeral} page scanned",
+    "other": "{done:numeral} of {count:numeral} pages scanned"
+  },
   "search.pagesWithoutText": {
-    "one": "{count:numeral} pages without available recognition",
+    "one": "{count:numeral} page without available recognition",
     "other": "{count:numeral} pages without available recognition"
   },
   "search.recognizedOnly": "Case-sensitive. Searches pages whose text is already recognized.",
@@ -1940,7 +1952,7 @@
   "selection.retry": "Retry selection",
   "selection.saved": "Saved selections",
   "selection.savedOne": {
-    "one": "{number:numeral}: {count:numeral} items · {language:text}",
+    "one": "{number:numeral}: {count:numeral} item · {language:text}",
     "other": "{number:numeral}: {count:numeral} items · {language:text}"
   },
   "selection.showSaved": "Show saved selections",
@@ -2314,7 +2326,10 @@
   "watch.offsetHelp": "Positive values show subtitles earlier.",
   "watch.offsetLabel": "Subtitle offset",
   "watch.offsetNotWhole": "Enter a whole number of milliseconds.",
-  "watch.offsetSpoken": "{milliseconds:numeral} milliseconds",
+  "watch.offsetSpoken": {
+    "one": "{count:numeral} millisecond",
+    "other": "{count:numeral} milliseconds"
+  },
   "watch.offsetTooLarge": "Use an offset within 24 hours.",
   "watch.openSubtitles": "Open subtitles",
   "watch.options": "Playback options",

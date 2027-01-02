@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ScaffoldKind } from '@mlearn/contracts';
 import { MeetingRecorder, type LookUp, type PreparedMeeting, type MetText } from '../../apps/client/src/features/meeting/recorder';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 const word = (start: number, ...scaffolds: ScaffoldKind[]) => ({ scaffolds, token: {
-    start, end: start + 1, text: 'x', candidates: [{ item: `item-${start}`, seen: [], link: null }] } });
+    start, end: start + 1, text: 'x', content: { kind: 'word' as const, candidates: [{ item: `item-${start}`, seen: [], link: null }] } } });
 const text = (id: string, words = [word(0)]): MetText => ({ packageId: 'package', environment: 'watch',
     source: { id, revision: '1' }, played: [1000, 2000], words });
 const look = ({ words, ...text }: MetText, start = 0): LookUp => ({ ...text, word: words.find(({ token }) => token.start === start) ?? word(start) });
@@ -23,6 +24,15 @@ function recorder() {
     const pass = (ms: number) => { clock.now += ms; const run = due; due = undefined; run?.(); };
     return { sent, kept, ended, clock, pass, value };
 }
+
+test('a word without an entry is never met, because nothing could be remembered about it', () => {
+    const { sent, clock, value } = recorder();
+    const unknown = { scaffolds: [], token: { start: 2, end: 3, text: 'y', content: { kind: 'no_entry' as const } } };
+    value.show([{ ...text('a'), words: [word(0), unknown] }]);
+    clock.now += 2_000;
+    value.show([text('b')]);
+    assert.deepEqual(sent[0]?.things.map(thing => thing.place), [[0, 1]]);
+});
 
 test('a text is one meeting with every word that came into view and what was done meanwhile', () => {
     const { sent, clock, value } = recorder();
@@ -147,7 +157,7 @@ test('a word says where it was opened and which help has stood around it, also a
     const translated = word(0, 'meaning_beside');
     value.show([text('a', [translated])]);
     const openedAt = value.opened(look(text('a')));
-    const thing = { place: [0, 1], candidates: word(0).token.candidates, scaffolds: ['meaning_beside'] };
+    const thing = { place: [0, 1], candidates: candidatesOf(word(0).token), scaffolds: ['meaning_beside'] };
     assert.deepEqual(openedAt(), { environment: 'watch', thing });
     value.show([text('a', [word(0, 'sound_above')])]);
     value.show([]);

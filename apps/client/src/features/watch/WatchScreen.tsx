@@ -17,7 +17,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PackageSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
-import { failedAs, failureOf, type RuntimeClient } from '@mlearn/runtime-client';
+import { candidatesOf, failedAs, failureOf, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -215,14 +215,14 @@ function WatchWorkspace() {
             || batch.packageId !== returnedSelection.packageId || batch.packageVersion !== returnedSelection.packageVersion) return;
         const cue = batch.cues.find(item => item.cue.index === returnedSelection.locator.cueIndex && item.cue.text === returnedSelection.text);
         const token = cue?.tokens.find(item => item.start === returnedSelection.locator.selectionStart && item.end === returnedSelection.locator.selectionEnd);
-        if (!token?.candidates.length) return;
+        if (!token || !candidatesOf(token).length) return;
         const current = session.current;
         const measure = (publish: (bounds: TextBounds) => void) => node.measureInWindow((x, y, width, height) => {
             if (selectedSource.current === returnedSelection && current?.isCurrent() && returnedCue.current === node) publish({ x, y, width, height });
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            const word = { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
+            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor: returnedSelection, ...cueHelp(token, meanings) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
                 packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpMetText('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
@@ -754,7 +754,7 @@ function WatchWorkspace() {
                 <Button label={text('watch.alignPrevious')} icon="previousCue" iconOnly size="compact" variant="adjust"
                     disabled={busy} onPress={() => alignSubtitle('previous')} />
                 <Button ref={offsetTrigger} label={text('watch.offset', { seconds: window.source.subtitleOffsetMs / 1000 })}
-                    accessibilityLabel={text('watch.offsetLabel')} accessibilityValue={{ text: read(text('watch.offsetSpoken', { milliseconds: window.source.subtitleOffsetMs })) }}
+                    accessibilityLabel={text('watch.offsetLabel')} accessibilityValue={{ text: read(text('watch.offsetSpoken', { count: window.source.subtitleOffsetMs })) }}
                     size="compact" variant="adjust" onPress={() => {
                         playbackOpener.current = 'offset';
                         setOffsetDraft(String(window.source.subtitleOffsetMs)); setPlaybackOpen(true);
@@ -1051,7 +1051,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ ...cueHelp(token, meanings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.candidates, anchor,
+                                        inspect({ ...cueHelp(token, meanings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: candidatesOf(token), anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, placeIn(window.source, cue, latest.current.position)),
                                             packageRevision: batch?.packageRevision });
                                     }} />

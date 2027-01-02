@@ -392,14 +392,14 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               const selected = original.regions.filter(region => ids.includes(region.id));
               const regions = selected.map(region => ({ regionId: region.id, text: region.text,
                 tokens: orientation && region.id === 'line-0' ? [
-                  { start: 0, end: 9, text: '日本語', candidates: [found('first-word')] },
-                  { start: 9, end: 12, text: 'を', candidates: [] },
-                  { start: 12, end: 18, text: '読む', candidates: [found('last-word')] },
-                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, candidates: [found(region.id)] }] }));
+                  { start: 0, end: 9, text: '日本語', content: { kind: 'word', candidates: [found('first-word')] } },
+                  { start: 9, end: 12, text: 'を', content: { kind: 'text' } },
+                  { start: 12, end: 18, text: '読む', content: { kind: 'word', candidates: [found('last-word')] } },
+                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, content: { kind: 'word', candidates: [found(region.id)] } }] }));
               return JSON.stringify({ type: 'ocr_analysis', batch: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
                 resourceId: original.resourceId, ocrRevision: original.ocrRevision, packageId: 'package', packageVersion: '1',
                 packageRevision: 'a'.repeat(64), regions,
-                annotations: regions.flatMap(region => region.tokens.filter(token => token.candidates.length)
+                annotations: regions.flatMap(region => region.tokens.filter(token => token.content.kind === 'word')
                   .map(token => ({ regionId: region.regionId, tokenStart: token.start, status }))) } });
             }
             case 'describe_language': return JSON.stringify({ type: 'language', description: {

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SourceRecord, TranscriptPage, AnalysisBatch, AnalyzedToken, Cue } from '@mlearn/contracts';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
-import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { candidatesOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
@@ -162,7 +162,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     try {
       const position = await client.cuePosition(source.id, source.subtitleRevision, cue.index);
       if (current.current !== identity || owner !== generation.current) return;
-      onInspect({ ...help, sourceForm: token.displayText ?? token.text, context: cue.text, words: token.candidates, anchor,
+      onInspect({ ...help, sourceForm: token.displayText ?? token.text, context: cue.text, words: candidatesOf(token), anchor,
         sourceAnchor: cueAnchor(source, cue, token, position), packageRevision: prepared?.packageRevision,
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
@@ -173,12 +173,12 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const captureCandidates: TextCandidate[] = [];
   const seen = new Set<string>();
   for (const analyzed of prepared?.cues ?? []) for (const token of analyzed.tokens) {
-    const word = token.candidates[0];
+    const word = candidatesOf(token)[0];
     const itemId = word?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
     if (!itemId || token.notStudied || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(itemId) || captureCandidates.length >= 128
-      || vocabulary && filter === 'hovered' && !token.candidates.some(word => hovered.has(word.item))) continue;
+      || vocabulary && filter === 'hovered' && !candidatesOf(token).some(word => hovered.has(word.item))) continue;
     seen.add(itemId);
     // The bulk action resolves each selected cue's native media time on demand.
     captureCandidates.push({ key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
@@ -283,7 +283,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         const locator = candidate.content.source?.locator;
         if (locator?.kind !== 'video') return;
         const analyzed = prepared?.cues.find(cue => cue.cue.index === locator.cueIndex);
-        const token = analyzed?.tokens.find(token => token.candidates.some(word => word.item === candidate.key));
+        const token = analyzed?.tokens.find(token => candidatesOf(token).some(word => word.item === candidate.key));
         if (analyzed && token) void inspect(analyzed.cue, token, { ...anchor, restoreFocus: () => {
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();

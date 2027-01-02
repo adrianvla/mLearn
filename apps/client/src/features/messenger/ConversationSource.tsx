@@ -14,6 +14,7 @@ import { Inspector, type Inspection } from '../inspector';
 import { around, lookUpMetText, reads, type MeetingRecorder } from '../meeting';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 type Original = Extract<Response, { type: 'conversation_material_source' }>;
 const readOnly = text('conversation.originalReadOnly');
@@ -83,7 +84,7 @@ export function ConversationSource({ client, meetings, materialId, proposalId, r
           annotations={batch?.annotations.filter(value => value.messageId === original.message.id) ?? []}
           onInspect={(token, anchor) => {
             if (!batch || !analyzed) return;
-            const word = { sourceForm: token.displayText ?? token.text, words: token.candidates,
+            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token),
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
               ...around({ sound: reads(token) }) };
             setInspection({

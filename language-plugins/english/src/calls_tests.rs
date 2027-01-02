@@ -42,7 +42,8 @@ fn stored(
 fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
     if prefix != "lemma/" {
         let all = ["lemma/may", "lemma/stroll", "lemma/walk"].into_iter();
-        let left = all.filter(|key| key.starts_with(prefix) && after.is_none_or(|after| *key > after));
+        let left =
+            all.filter(|key| key.starts_with(prefix) && after.is_none_or(|after| *key > after));
         return Ok(ResourceKeyPage {
             keys: left.map(String::from).collect(),
             next: None,
@@ -99,7 +100,9 @@ fn a_word_is_one_item_and_every_meaning_has_its_own_links() {
     );
     let text = json!({"content": [{"ch": "text", "v": "We walked."}, {"ch": "text", "v": "walk"}]});
     let read: ReadPage = call("read", text);
-    assert_eq!(read.found[0][0].places, [(3, 9)]);
+    // "We" is a word too, without an entry.
+    assert!(read.found[0][0].items.is_empty());
+    assert_eq!(read.found[0][1].places, [(3, 9)]);
     assert_eq!(read.found[1][0].items.len(), 1);
 }
 
@@ -109,7 +112,10 @@ fn a_typed_text_is_every_word_it_is_a_form_of_or_a_few_close_ones() {
         let page: TypedPage = call("typed", json!({"text": text}));
         page.check().unwrap();
         let exact = page.exact.iter().map(|found| found.item.to_string());
-        (exact.collect(), page.close.iter().map(ToString::to_string).collect())
+        (
+            exact.collect(),
+            page.close.iter().map(ToString::to_string).collect(),
+        )
     };
     let walk = vec!["wordnet:walk".to_owned()];
     assert_eq!(typed(" walked "), (walk.clone(), vec![]));
@@ -117,6 +123,16 @@ fn a_typed_text_is_every_word_it_is_a_form_of_or_a_few_close_ones() {
     for nothing in ["the", "umbrella", "walk about", "日本語"] {
         assert_eq!(typed(nothing), (vec![], vec![]), "{nothing}");
     }
+}
+
+#[test]
+fn a_word_without_an_entry_is_named_and_a_number_or_a_sign_is_not() {
+    let text = json!({"content": [{"ch": "text", "v": "A flumperquill walked, 1999."}]});
+    let read: ReadPage = call("read", text);
+    let found = read.found[0].iter().filter(|found| found.items.is_empty());
+    let places: Vec<_> = found.flat_map(|found| found.places.clone()).collect();
+    assert!(places.contains(&(2, 14)), "{places:?}");
+    assert!(places.iter().all(|(_, to)| *to <= 14), "{places:?}");
 }
 
 #[test]

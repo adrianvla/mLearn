@@ -19,6 +19,7 @@ import { useTexts } from '@mlearn/texts/react';
 import { documentAnchor } from './documentFlow';
 import { imageAnalysisWindow, imageAnchor, imageContext } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
+import { candidatesOf } from '@mlearn/runtime-client';
 
 export type VocabularyWord = {
     readonly candidate: TextCandidate;
@@ -34,13 +35,13 @@ export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBat
     const seen = new Set<string>();
     const words: VocabularyWord[] = [];
     for (const block of batch.blocks) for (const token of block.tokens) {
-        const word = token.candidates[0];
+        const word = candidatesOf(token)[0];
         const itemId = word?.item;
         if (!itemId || token.notStudied || seen.has(itemId)) continue;
         seen.add(itemId);
         const status = batch.annotations.find(item => item.resource === block.resource && item.blockId === block.blockId
             && item.tokenStart === token.start)?.status ?? 'untracked';
-        words.push({ found: token.candidates, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
+        words.push({ found: candidatesOf(token), packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
             candidate: { key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                 content: { ...emptyMaterial(source.packageId), itemId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
                     context: block.text, source: documentAnchor(source, block, token) } } });
@@ -58,13 +59,13 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
             const region = item.page.regions.find(value => value.id === analyzed.regionId);
             if (!region || region.readingOf) continue;
             for (const token of analyzed.tokens) {
-                const word = token.candidates[0];
+                const word = candidatesOf(token)[0];
                 const itemId = word?.item;
                 if (!itemId || token.notStudied || seen.has(itemId)) continue;
                 seen.add(itemId);
                 const status = item.batch.annotations.find(annotation => annotation.regionId === region.id
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
-                words.push({ found: token.candidates, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
+                words.push({ found: candidatesOf(token), packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
                     candidate: { key: itemId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                         content: { ...emptyMaterial(source.packageId), itemId, phrase: token.displayText ?? token.text,
                             packageRevision: item.batch.packageRevision, context: imageContext(item.page, region),

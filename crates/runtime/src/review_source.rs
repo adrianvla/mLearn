@@ -69,7 +69,7 @@ impl LanguageWork {
             token.start == start
                 && token.end == end
                 && token.text == selected
-                && token.candidates.iter().any(|word| word.item.as_str() == item)
+                && token.candidates().iter().any(|word| word.item.as_str() == item)
         }) {
             return Err(Failure::Declined(
                 "Word Practice source selection does not match the canonical item".into(),

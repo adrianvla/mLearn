@@ -958,12 +958,7 @@ mod readiness {
         );
         let analyze = json!({"type":"analyze_source","sourceId":source,"positionMs":0});
         let before = call(&mut runtime, analyze.clone());
-        assert!(
-            !before["batch"]["cues"][0]["tokens"][0]["candidates"]
-                .as_array()
-                .unwrap()
-                .is_empty()
-        );
+        assert!(before["batch"]["cues"][0]["tokens"][0]["content"]["kind"] == "word");
         assert_eq!(call(&mut runtime, analyze.clone()), before);
 
         // When a signed same-version module changes its lexical lookup semantics.
@@ -984,14 +979,21 @@ mod readiness {
             &mut runtime,
             words::read(&manifest.id, "Children walked home."),
         );
-        assert_eq!(direct["output"]["found"], json!([[]]), "{direct}");
+        let found = direct["output"]["found"][0].as_array().unwrap();
+        // It names the words, and has an entry for none.
+        assert!(
+            !found.is_empty() && found.iter().all(|word| word["items"] == json!([])),
+            "{direct}"
+        );
 
         // Then the existing source uses replacement output, not the prior version-only cache.
         let after = call(&mut runtime, analyze.clone());
         assert_eq!(after["type"], "analysis", "{after}");
         let tokens = after["batch"]["cues"][0]["tokens"].as_array().unwrap();
         assert!(
-            tokens.iter().all(|token| token["candidates"] == json!([])),
+            tokens
+                .iter()
+                .all(|token| token["content"]["kind"] != "word"),
             "{after}"
         );
         assert_ne!(after["batch"]["cues"], before["batch"]["cues"]);

@@ -239,12 +239,15 @@ fn read(request: &ReadRequest) -> Result<ReadPage, String> {
         }
         let signs = signs.into_iter().map(|(sign, places)| {
             let dot = sign_dot(sign)?;
+            // A sign that nobody wrote down is one all the same.
+            let is_known = SIGNS.iter().any(|(known, ..)| *known == sign);
+            let item = FoundItem {
+                hints: Vec::new(),
+                item: dot.clone(),
+                dots: vec![dot],
+            };
             Ok(Found {
-                items: vec![FoundItem {
-                    hints: Vec::new(),
-                    item: dot.clone(),
-                    dots: vec![dot],
-                }],
+                items: is_known.then_some(item).into_iter().collect(),
                 places,
                 of: Vec::new(),
                 clean: None,
@@ -291,3 +294,17 @@ fn handle(call: Call) -> Result<Value, CallError> {
 }
 
 mlearn_language_sdk::export_plugin!(handle);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sign_without_an_entry_is_named_all_the_same() {
+        let request = serde_json::json!({"content": [{"ch": HANDS, "v": "boat 0 300, zorp 300 500"}]});
+        let page = read(&serde_json::from_value(request).unwrap()).unwrap();
+        let found = page.found[0].iter();
+        let found: Vec<_> = found.map(|one| (one.items.len(), one.places[0])).collect();
+        assert_eq!(found, [(1, (0, 300)), (0, (300, 500))]);
+    }
+}

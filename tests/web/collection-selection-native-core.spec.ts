@@ -247,7 +247,7 @@ test('a full saved-selection list remains manageable after a new selection is re
     await expect(page.getByRole('button', { name: 'Retry selection', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Show saved selections', exact: true }).click();
     await page.getByRole('combobox', { name: /^Retained selection:/ }).click();
-    await page.getByRole('option', { name: '1: 1 items · All languages', exact: true }).click();
+    await page.getByRole('option', { name: '1: 1 item · All languages', exact: true }).click();
     await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry selection', exact: true })).toHaveCount(0);
     await expect(page.getByRole('alert')).toHaveCount(0);

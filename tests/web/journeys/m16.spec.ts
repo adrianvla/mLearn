@@ -132,6 +132,10 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(preview.getByRole('button', { name: 'Import A language that isn’t installed', exact: true })).toBeDisabled();
 
     // Connect a live Anki peer, get its notes (one note type is left out) and send Material.
+    // Nothing is wrong as long as nobody asks, and a press is always answered.
+    await expect(page.getByText('Enter the address AnkiConnect listens on.', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Check connection', exact: true }).click();
+    await expect(page.getByTestId('anki-status')).toContainText('Enter the address AnkiConnect listens on.');
     await page.getByLabel('AnkiConnect address', { exact: true }).fill(anki.url);
     await page.getByRole('button', { name: 'Save Anki settings', exact: true }).click();
     // The state is shown beside the check, never as the check button itself.
@@ -160,7 +164,7 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await cloze.getByRole('button', { name: /^Leave out/ }).click();
     await expect(cloze.getByTestId('imported-set-state')).toHaveText('Left out');
     await live.getByRole('button', { name: 'Add 1 card', exact: true }).click();
-    await expect(live.getByText('1 added · 0 already here · 1 past reviews kept', { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(live.getByText('1 added · 0 already here · 1 past review kept', { exact: true })).toBeVisible({ timeout: 60_000 });
     // Only what was made here is sent. What came from Anki would be there twice.
     await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase: 'pebble', meaning: 'a small round stone' }));
     await page.getByRole('button', { name: 'Send to Anki', exact: true }).click();

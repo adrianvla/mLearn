@@ -6,3 +6,4 @@ A row covers as many blocks of its two files as it says. A good reason says why 
 
 | File | File | Blocks | Why both are right |
 |---|---|---|---|
+| `crates/core/examples/export_contracts.rs` | `crates/core/examples/export_contracts.rs` | 5 | One list, and every line names another type. Only without the names one part of it looks like the next. Nothing in it does anything twice. |
