@@ -1711,6 +1711,7 @@ export interface Texts {
   readonly 'selection.close': Record<never, never>;
   readonly 'selection.count': { readonly count: Values['numeral'] };
   readonly 'selection.full': Record<never, never>;
+  readonly 'selection.hidden': { readonly count: Values['numeral'] };
   readonly 'selection.lost': Record<never, never>;
   readonly 'selection.none': Record<never, never>;
   readonly 'selection.notChanged': Record<never, never>;

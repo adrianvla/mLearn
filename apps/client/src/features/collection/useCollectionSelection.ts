@@ -130,6 +130,8 @@ export function useCollectionSelection(
   return {
     enabled, setEnabled, selection, retained, pending, error, attempt,
     count: selection ? selection.itemCount + selection.materialCount : 0,
+    /** Selected, but not in the list that is in view: a search or another page hides them. Null until that is known. */
+    hidden: selection && membership ? selection.itemCount + selection.materialCount - membership.size : null,
     blocked,
     canToggle: !blocked && compatible && (!selection || membership !== null),
     selected: (item: CollectionItemId) => membership?.has(key(item)) ?? false,

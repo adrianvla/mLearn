@@ -1921,6 +1921,10 @@
     "other": "{count:numeral} selected"
   },
   "selection.full": "Saved selections are full.",
+  "selection.hidden": {
+    "one": "{count:numeral} not shown here",
+    "other": "{count:numeral} not shown here"
+  },
   "selection.lost": "Your saved selections couldn’t be loaded.",
   "selection.none": "No selection",
   "selection.notChanged": "Your selection wasn’t changed.",
