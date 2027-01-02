@@ -78,7 +78,7 @@ jobs:
       # tar keeps the runtime executable's mode, which artifact upload drops. The development
       # trust anchor and catalog key are generated per run by build:plugin for the test catalog.
       - name: Package browser fixtures
-        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm target/wasm32-unknown-unknown/release/mlearn_example_tide.wasm .mlearn/dev-trust.json .mlearn/dev-publisher.pem
+        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm target/wasm32-unknown-unknown/release/mlearn_example_tide.wasm target/wasm32-unknown-unknown/release/mlearn_german.wasm .mlearn/dev-trust.json .mlearn/dev-publisher.pem
       - uses: actions/upload-artifact@v4
         with:
           name: web-fixtures

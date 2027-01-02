@@ -4,6 +4,7 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { existsSync, createReadStream } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const destination = path.join(root, 'target/plugin-cdn');
@@ -23,6 +24,9 @@ const japaneseBuild = spawnSync('cargo', ['build', '--manifest-path','language-p
 if (japaneseBuild.error || japaneseBuild.status !== 0) throw japaneseBuild.error ?? new Error('Japanese plugin build failed');
 const target = process.env.CARGO_TARGET_DIR ? path.resolve(root,process.env.CARGO_TARGET_DIR) : path.join(root,'target');
 const japaneseTarget = process.env.CARGO_TARGET_DIR ? target : path.join(root,'language-plugins/japanese/target');
+// Its program is always built: the browser tests give it a small dictionary of their own.
+const germanBuild = spawnSync('cargo', ['build', '--manifest-path', 'language-plugins/german/Cargo.toml', '--locked', '--target', 'wasm32-unknown-unknown', '--release', '--lib', '--target-dir', target], { cwd: root, stdio: 'inherit' });
+if (germanBuild.error || germanBuild.status !== 0) throw germanBuild.error ?? new Error('German plugin build failed');
 await mkdir(path.join(destination, 'modules'), { recursive: true });
 await mkdir(path.join(destination, 'data'), { recursive: true });
 const code = await readFile(path.join(target, 'wasm32-unknown-unknown/release/mlearn_example_hello.wasm'));
@@ -41,6 +45,29 @@ async function fileArtifact(source, directory, extension) {
   await copyFile(source,path.join(destination,relative));
   return {path:relative,sha256,byteLength:(await stat(source)).size};
 }
+/** German with its dictionary and its English pack, if they have been built here. Their sources are too large to fetch on the way. */
+async function germanPackage() {
+  const output = process.env.MLEARN_GERMAN_OUTPUT ?? path.join(root, '.mlearn/german-output');
+  const files = { 'lexicon.sqlite': path.join(output, 'lexicon.sqlite'), 'meanings.sqlite': path.join(output, 'packs/de-en.sqlite') };
+  const build = 'Build them with tools/prepare-german.py, as language-plugins/german/README.md says.';
+  if (Object.values(files).some(file => !existsSync(file))) { console.log(`German is NOT in the list: its dictionary is not built. ${build}`); return null; }
+  const db = new DatabaseSync(files['meanings.sqlite'], { readOnly: true });
+  const { value } = db.prepare("SELECT value FROM resource_entries WHERE key='metadata'").get();
+  db.close();
+  const pack = JSON.parse(Buffer.from(value).toString('utf8'));
+  if (pack.schemaVersion !== 2) { console.log(`German is NOT in the list: its packs have an older format. ${build}`); return null; }
+  const german = JSON.parse(await readFile(path.join(root, 'language-plugins/german/plugin.json'), 'utf8'));
+  const assets = {};
+  for (const [name, file] of Object.entries(files)) assets[name] = await fileArtifact(file, 'data', 'sqlite');
+  // A build that gave names which are not in the repository may not be what learners get: the next one could name things differently.
+  const names = await Promise.all(['words.tsv.xz', `${pack.id.replace('org.mlearn.', '')}.tsv.xz`].map(async file => {
+    const [given, kept] = [path.join(output, 'names', file), path.join(root, 'language-plugins/german/names', file)];
+    return existsSync(given) && existsSync(kept) && (await readFile(given)).equals(await readFile(kept));
+  }));
+  console.log(`German is in the list, with ${pack.id} ${pack.version}.${names.every(Boolean) ? '' : ' NOT FOR A RELEASE: its names are not in language-plugins/german/names.'}`);
+  return { ...german, resources: Object.fromEntries(Object.keys(files).map(name => [name, german.resources[name]])),
+    code: await fileArtifact(path.join(target, 'wasm32-unknown-unknown/release/mlearn_german.wasm'), 'modules', 'wasm'), assets };
+}
 const base = JSON.parse(await readFile(path.join(root, 'language-plugins/hello/plugin.json'), 'utf8'));
 const { fixture: _fixture, ...identity } = base;
 const manifest = { ...identity, code: await artifact(code, 'modules', 'wasm'), assets: { 'greeting.json': await artifact(data, 'data', 'json') } };
@@ -51,7 +78,8 @@ const japanese={...japaneseIdentity,code:await fileArtifact(path.join(japaneseTa
   'sudachi.dic':await fileArtifact(path.join(root,'target/japanese/system.dic'),'data','dic'),
   'lexicon.sqlite':await fileArtifact(path.join(root,'target/japanese/lexicon-v1.sqlite'),'data','sqlite'),
 }};
-plugins=[manifest,english,japanese];
+const german = await germanPackage();
+plugins = [manifest, english, japanese, ...german ? [german] : []];
 }
 const payload = Buffer.from(JSON.stringify({ schemaVersion: 1, expiresAt: Math.floor(Date.now() / 1000) + 172800, plugins }));
 const privatePath = path.join(root, '.mlearn/dev-publisher.pem');

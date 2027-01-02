@@ -57,7 +57,7 @@
   },
   "fr": {
     "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"org.example.de-fr","version":"1","name":"Allemand – français","language":"de","meaningLanguage":"fr","meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"w","name":"Wiktionnaire","license":"CC-BY-SA-4.0","attribution":"Wiktionnaire"}],"items":6},
-    "item/de:word/Tisch/noun/der": {"meanings":[{"anchor":"k7q2mx","texts":[{"text":"table","article":"la"}],"source":"w"}]},
+    "item/de:word/Tisch/noun/der": {"meanings":[{"anchor":"k7q2mx","texts":[{"text":"table","article":"la"}],"source":"w","examples":[{"text":"Der Tisch ist gedeckt.","word":[[4,9]],"means":"La table est mise."}]}]},
     "item/de:word/See/noun/der": {"meanings":[{"name":"lac","texts":[{"text":"lac","article":"le"}],"source":"w"}]},
     "item/de:word/Handschuh/noun/der": {"meanings":[{"name":"gant","texts":[{"text":"gant","article":"le"}],"source":"w"}]},
     "item/de:word/Gericht/noun/das/~z7ewum": {"meanings":[{"name":"tribunal","texts":[{"text":"tribunal","article":"le"},{"text":"école","article":"l'","gender":"f"}],"source":"w","labels":["dated"],"asks":["sich+auf+acc"]}]},
