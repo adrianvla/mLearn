@@ -45,7 +45,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
           signed: { shown: [['hands', 'WAVE']], sounds: { shown: null, reading: null, spoken: null } },
         }[scenario];
         const lookup = item => ({
-          said: [],
+          // An answer makes a word known too, but only what the learner said stands here.
+          said: stateOf(item).includes('known') && !stateOf(item).startsWith('inferred') && (scenario !== 'knownByAnswer' || claims.length)
+            ? [item + '-meaning>meaning'] : [],
           meant: Array.from({ length: scenario === 'senses' ? 2 : 1 }, () => ({ written: item + '-written>text', meaning: item + '-meaning>meaning' })),
           sounds: heard?.sounds ?? { shown: null, reading: null, spoken: 'headword ' + item },
           packageId: 'package', packageVersion: '1', packageRevision: revision,
@@ -189,7 +191,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export const BulletList = ({ items }) => <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>;
             export const Button = React.forwardRef(({ label, accessibilityLabel, accessibilityState, disabled, onPress }, ref) =>
               <button ref={ref} aria-label={accessibilityLabel ?? label}
-                aria-expanded={accessibilityState?.expanded} disabled={disabled} onClick={onPress}>{label}</button>);
+                aria-expanded={accessibilityState?.expanded} aria-pressed={accessibilityState?.selected} disabled={disabled} onClick={onPress}>{label}</button>);
             export const Menu = Button;
             export const ContextPanel = ({ title, anchor, sourceContext, headerAction, footer, popover, children, onClose }) =>
               <section data-testid="panel" data-original-anchor={anchor === window.originalAnchor}>
@@ -223,7 +225,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
         } finally { await page.close(); }
       });
     }
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'alreadyKnown', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'alreadyKnown', 'knownByAnswer', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -306,6 +308,21 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims.map((tap: { link: string; said: string }) => [tap.link, tap.said]),
               [['alternative-meaning>meaning', 'withdraw']]);
+          } else if (scenario === 'knownByAnswer') {
+            // Then there is nothing to take back: Known says it, and only then can it be taken back.
+            const known = page.getByRole('button', { name: 'Known', exact: true });
+            await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
+            await expect(known).toHaveAttribute('aria-pressed', 'false');
+            await page.getByRole('button', { name: 'Adjust knowledge', exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Withdraw what you said about Meaning', exact: true })).toBeDisabled();
+            await expect(page.getByRole('button', { name: 'Mark Meaning as known', exact: true })).toHaveAttribute('aria-pressed', 'false');
+            await page.getByRole('button', { name: 'Close Knowledge', exact: true }).click();
+            await known.click();
+            await expect(known).toHaveAttribute('aria-pressed', 'true');
+            await known.click();
+            await expect(page.getByTestId('knowledge-state')).toHaveCount(0);
+            const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
+            assert.deepEqual(claims.map((tap: { said: string }) => tap.said), ['known', 'withdraw']);
           } else if (scenario === 'identity') {
             // When: a related target is inspected and claimed.
             await page.getByRole('button', { name: 'Graph: deep', exact: true }).click();

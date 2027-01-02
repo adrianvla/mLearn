@@ -308,6 +308,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const stateOf = (link: string | undefined) => result?.states.find(value => value.link === link)?.state ?? 'untracked';
     const activeLink = linkOf(activeAbility?.id);
     const activeState = stateOf(activeLink);
+    // What the learner said about a link. An answer can lead to the same state, but there is nothing in it to take back.
+    const saidOf = (link: string | undefined) => link && result?.said.includes(link) ? stateOf(link) : undefined;
+    const activeSaid = saidOf(activeLink);
     // The state below it is about this one.
     const shownMeaning = selectedSense?.texts ?? (entry ? meaning(entry) : []);
     // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
@@ -367,7 +370,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     };
     // Known is an action, never the word's state, so it looks the same whether the word is known or not. Once that is
     // said, a press takes it back; only the hint and assistive technology tell. The label above alone shows the state.
-    const claimedKnown = stateOf(wordLink) === 'known';
+    const claimedKnown = saidOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
         label={text('claim.known')} icon="arrowRight" accessibilityState={{ selected: claimedKnown }}
@@ -409,15 +412,15 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Row>
                         <Button size="compact" label={text('claim.known')} icon="arrowRight" accessibilityLabel={text('claim.knownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="positive" disabled={busy}
-                            accessibilityState={{ selected: activeState === 'known' }}
+                            accessibilityState={{ selected: activeSaid === 'known' }}
                             onPress={() => say(activeLink, 'known')} />
                         <Button size="compact" label={text('claim.unknown')} icon="arrowRight" accessibilityLabel={text('claim.unknownAbility', { ability: activeAbility.label })}
                             variant="pill" tone="negative" disabled={busy}
-                            accessibilityState={{ selected: activeState === 'unknown' }}
+                            accessibilityState={{ selected: activeSaid === 'unknown' }}
                             onPress={() => say(activeLink, 'unknown')} />
                         <Button size="compact" label={text('claim.withdraw')} accessibilityLabel={text('claim.withdrawAbility', { ability: activeAbility.label })}
-                            accessibilityHint={activeState !== 'known' && activeState !== 'unknown' ? text('claim.none') : undefined}
-                            variant="secondary" disabled={busy || activeState !== 'known' && activeState !== 'unknown'}
+                            accessibilityHint={activeSaid ? undefined : text('claim.none')}
+                            variant="secondary" disabled={busy || !activeSaid}
                             onPress={() => say(activeLink, 'withdraw')} />
                     </Row>
                     <Row>
