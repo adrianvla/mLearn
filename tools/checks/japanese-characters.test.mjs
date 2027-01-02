@@ -62,13 +62,13 @@ sys.path.insert(0, str(Path(sys.argv[2]).parent))
 owner = runpy.run_path(sys.argv[2])
 prepare_index = owner['prepare_index']
 pins = prepare_index.__globals__['PIN']
-pins['kanjidic2'] = json.loads(sys.argv[4])
+pins['kanjidic2'] |= json.loads(sys.argv[4])
 pins['kradfile'] = json.loads(sys.argv[5])
 root = Path(sys.argv[3])
 with redirect_stdout(sys.stderr):
     prepare_index(root / 'words.xml', root / 'lexicon.sqlite',
         character_archives=(root / 'characters.xml.gz', root / 'components.gz'), newspaper=([], []),
-        names=owner['MeaningNames'](root / 'none'))
+        names=owner['MeaningNames'](root / 'none'), english=root / 'ja-en.sqlite')
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
     rows = [[key,owner['opened'](value)]
             for key,value in db.execute('SELECT key,value FROM resource_entries ORDER BY key')]

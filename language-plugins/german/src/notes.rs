@@ -9,7 +9,7 @@ use mlearn_core::{
     history::{Dot, End},
     package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
 };
-use mlearn_language_sdk::notes::{fits, pieces};
+use mlearn_language_sdk::notes::{apart, fits, idle, is_comparable, pieces};
 use std::rc::Rc;
 
 /// So many words of a value show whether it is German.
@@ -164,48 +164,6 @@ pub fn sample(request: &SampleRequest, lexicon: &Lexicon<'_>) -> Result<SamplePa
     Ok(page)
 }
 
-/// The words that lead a meaning and say nothing, in the languages of the dictionaries.
-fn idle(lexicon: &Lexicon<'_>) -> Vec<&'static str> {
-    let packs = lexicon.packs.given.all_ready();
-    let each = packs.flat_map(|pack| match pack.meaning_language.as_str() {
-        "en" => &["to", "a", "an", "the", "be"][..],
-        "fr" => &["l'", "le", "la", "les", "un", "une", "des", "se"][..],
-        _ => &[][..],
-    });
-    each.copied().collect()
-}
-
-/// With an article that is written together with its word apart from it: *l'école*.
-fn apart(text: &str) -> String {
-    let words = text.replace('’', "'");
-    let words = words.split_inclusive(char::is_whitespace);
-    let each =
-        words.map(
-            |word| match word.strip_prefix("l'").or_else(|| word.strip_prefix("L'")) {
-                Some(rest) => ["l' ", rest].concat(),
-                None => word.to_owned(),
-            },
-        );
-    each.collect()
-}
-
-/// Which letters a text has: those of Latin, and any other. A meaning in others says nothing about one in
-/// these.
-fn letters(text: &str) -> (bool, bool) {
-    let mut letters = text.chars().filter(|letter| letter.is_alphabetic());
-    let is_latin = |letter: char| letter <= '\u{24f}';
-    (
-        text.chars()
-            .any(|letter| letter.is_alphabetic() && is_latin(letter)),
-        letters.any(|letter| !is_latin(letter)),
-    )
-}
-
-fn is_comparable(one: &str, other: &str) -> bool {
-    let (one, other) = (letters(one), letters(other));
-    one.0 && other.0 || one.1 && other.1
-}
-
 /// What a note's meaning says about an item.
 struct Meant {
     /// The meanings it fits, or the only one there is.
@@ -217,7 +175,9 @@ struct Meant {
 fn meant(item: &Dot, meaning: &str, lexicon: &Lexicon<'_>) -> Result<Meant, String> {
     let item = links::inspect(item, Met::default(), lexicon);
     let item = item.map_err(|error| error.to_string())?;
-    let idle = idle(lexicon);
+    let packs = lexicon.packs.given.all_ready();
+    let idle = packs.flat_map(|pack| idle(&pack.meaning_language));
+    let idle: Vec<_> = idle.copied().collect();
     let sense = End::parse("sense").map_err(|error| error.to_string())?;
     let written = item.links.iter().filter(|link| link.kind == "written");
     let all: Vec<_> = written

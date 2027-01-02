@@ -2,14 +2,17 @@ use crate::{JapaneseEngine, Token, DICTIONARY_BYTES};
 use mlearn_core::{LinguisticPresentation, Meaning};
 use mlearn_language_sdk::{
     output,
+    packs::{PackFiles, Packs, Slot},
     serde_json::{self, json, Value},
     Call, CallError, Output,
 };
+use meanings::{Meanings, Said};
 use serde::Deserialize;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
+    sync::OnceLock,
 };
 #[path = "ask.rs"]
 mod ask;
@@ -21,6 +24,8 @@ mod catalog;
 mod characters;
 #[path = "links.rs"]
 mod links;
+#[path = "meanings.rs"]
+mod meanings;
 #[path = "notes.rs"]
 mod notes;
 #[path = "ocr.rs"]
@@ -59,6 +64,7 @@ fn initialize() -> Result<(), String> {
         JapaneseEngine::from_verified_dictionary_bytes(bytes).map_err(|e| e.to_string())?;
     let metadata = read_record("metadata")?.ok_or("JMdict metadata missing")?;
     validate_lexicon_metadata(&parse(&metadata)?)?;
+    packs();
     ENGINE.with(|owner| *owner.borrow_mut() = Some(engine));
     Ok(())
 }
@@ -84,6 +90,21 @@ fn unpack(bytes: Vec<u8>) -> Result<String, String> {
     };
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
+/// What was chosen when the guest started. It lives as long as its files do.
+static PACKS: OnceLock<Packs> = OnceLock::new();
+
+struct Host;
+
+impl PackFiles for Host {
+    fn pack_value(&self, slot: Slot, key: &str) -> Result<Option<Vec<u8>>, String> {
+        mlearn_language_sdk::resource_get(slot.name(), key)
+    }
+}
+
+fn packs() -> &'static Packs {
+    PACKS.get_or_init(|| meanings::open(&Host))
+}
+
 fn read_record(key: &str) -> Result<Option<String>, String> {
     let record = mlearn_language_sdk::resource_get("lexicon.sqlite", key)?;
     record.map(unpack).transpose()
@@ -216,7 +237,7 @@ struct DictionaryVariant {
     written: String,
     reading: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 struct DictionarySense {
     /// What this meaning is called for ever. It stays when its glosses are corrected.
     name: String,
@@ -226,14 +247,14 @@ struct DictionarySense {
     forms: Vec<String>,
     #[serde(default)]
     readings: Vec<String>,
-    glosses: Vec<String>,
+    /// In kanji it is written like this and never with the other spellings.
+    #[serde(default)]
+    only: Option<String>,
     /// This meaning is usually written in kana.
     #[serde(default)]
     kana: bool,
     #[serde(default)]
     usage: Vec<String>,
-    #[serde(default)]
-    notes: Vec<String>,
     /// Language and word it was borrowed from. The word may be empty.
     #[serde(default)]
     origin: Vec<(String, String)>,
@@ -259,6 +280,7 @@ struct Page {
 
 fn page(
     entry: DictionaryEntry,
+    said: Vec<Said>,
     title: Title,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Page, BTreeSet<u32>), String> {
@@ -269,14 +291,15 @@ fn page(
         presentation::entry(&title, &entry, lookup)?
     };
     let label = parts::labels(entry.senses.iter().flat_map(|sense| &sense.pos)).join("; ");
-    let item_id = entry.item_id;
-    let senses = entry
-        .senses
+    let owner = entry.item_id.trim_start_matches("jmdict:");
+    let senses = said
         .into_iter()
-        .map(|sense| {
-            let dot = links::sense_dot(&item_id, &sense)?;
+        .map(|said| {
+            let dot = said.dot(owner)?;
+            let sense = said.sense;
             let mut labels = parts::labels(&sense.pos);
-            let heading = labels.join(", ");
+            let heading = said.group.unwrap_or_else(|| labels.join(", "));
+            labels.extend(said.labels);
             if sense.kana {
                 labels.push(presentation::KANA.to_owned());
             }
@@ -288,18 +311,18 @@ fn page(
                 notes.push(format!("Readings: {}", sense.readings.join(", ")));
             }
             notes.extend(sense.usage);
-            notes.extend(sense.notes);
+            notes.extend(said.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
             notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
             Ok(Meaning {
                 dot,
                 heading,
                 labels,
-                texts: sense.glosses,
-                examples: Vec::new(),
+                texts: said.texts,
+                examples: said.examples,
                 notes,
-                language: links::ENGLISH.to_owned(),
-                from: None,
+                language: said.language,
+                from: said.from,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -315,10 +338,7 @@ fn page(
 
 fn validate_entry(target: &str, value: &Value) -> Result<DictionaryEntry, String> {
     let entry = DictionaryEntry::deserialize(value).map_err(|e| e.to_string())?;
-    if entry.item_id != target
-        || entry.senses.is_empty()
-        || entry.senses.iter().any(|sense| sense.glosses.is_empty())
-    {
+    if entry.item_id != target || entry.senses.is_empty() {
         return Err("JMdict entry identity or senses are invalid".into());
     }
     Ok(entry)
@@ -374,9 +394,9 @@ fn handle(call: Call) -> Result<Output, CallError> {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
         };
-        let (mut analyze, records) = (analyze, remembering(read_record));
+        let mut analyze = analyze;
         let lookup = remembering(|key| {
-            let record = records(key)?;
+            let record = read_record(key)?;
             record.map(|record| parse(&record)).transpose()
         });
         return calls::handle(
@@ -385,7 +405,7 @@ fn handle(call: Call) -> Result<Output, CallError> {
             &mut analyze,
             &has_word,
             &lookup,
-            &records,
+            &Meanings::new(packs(), &Host),
             &keys,
         );
     }
@@ -403,6 +423,7 @@ mlearn_language_sdk::export_plugin!(handle, initialize);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mlearn_core::history::Dot;
 
     fn candidates(
         token: &Token,
@@ -412,6 +433,14 @@ mod tests {
             .into_iter()
             .map(|found| found.id)
             .collect())
+    }
+
+    /// What the English pack says about this entry.
+    fn said(source: Value) -> Vec<Said> {
+        let target = source["targetId"].as_str().unwrap();
+        let (item, entry) = (Dot::parse(target).unwrap(), validate_entry(target, &source).unwrap());
+        let meanings = meanings::fixture::english(move |_| Ok(Some(Rc::new(source.clone()))));
+        meanings.find(&item, &entry.senses).unwrap().said
     }
 
     fn title(form: &str) -> Title {
@@ -457,7 +486,7 @@ mod tests {
 
         // When the existing Inspector projects its actual source entry.
         let entry = validate_entry(target, &source).unwrap();
-        let (page, levels) = page(entry, title("ＪＭｄｉｃｔ"), &|_| Ok(None)).unwrap();
+        let (page, levels) = page(entry, said(source), title("ＪＭｄｉｃｔ"), &|_| Ok(None)).unwrap();
 
         // Then metadata is retained without manufacturing lexical knowledge or levels.
         assert_eq!(page.presentation, None);
@@ -506,7 +535,8 @@ mod tests {
             ]
         });
         let entry = validate_entry("jmdict:1", &source).unwrap();
-        let (page, levels) = page(entry, title("語"), &|_| Ok(None)).unwrap();
+        let said = said(source.clone());
+        let (page, levels) = page(entry, said, title("語"), &|_| Ok(None)).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
             page.senses[0].texts,

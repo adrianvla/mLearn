@@ -74,10 +74,14 @@ const manifest = { ...identity, code: await artifact(code, 'modules', 'wasm'), a
 const englishIdentity=JSON.parse(await readFile(path.join(root,'language-plugins/english/plugin.json'),'utf8'));
 const english={...englishIdentity,resources:{'lexicon.sqlite':'key-value-sqlite-v1'},code:await fileArtifact(path.join(target,'wasm32-unknown-unknown/release/mlearn_language_english.wasm'),'modules','wasm'),assets:{'lexicon.sqlite':await fileArtifact(path.join(root,'target/wordnet/lexicon-v1.sqlite'),'data','sqlite')}};
 const japaneseIdentity=JSON.parse(await readFile(path.join(root,'language-plugins/japanese/plugin.json'),'utf8'));
-const japanese={...japaneseIdentity,code:await fileArtifact(path.join(japaneseTarget,'wasm32-unknown-unknown/release/mlearn_japanese_engine.wasm'),'modules','wasm'),assets:{
-  'sudachi.dic':await fileArtifact(path.join(root,'target/japanese/system.dic'),'data','dic'),
-  'lexicon.sqlite':await fileArtifact(path.join(root,'target/japanese/lexicon-v1.sqlite'),'data','sqlite'),
-}};
+const japaneseFiles = {
+  'sudachi.dic': await fileArtifact(path.join(root, 'target/japanese/system.dic'), 'data', 'dic'),
+  'lexicon.sqlite': await fileArtifact(path.join(root, 'target/japanese/lexicon-v1.sqlite'), 'data', 'sqlite'),
+  'meanings.sqlite': await fileArtifact(path.join(root, 'target/japanese/packs/ja-en.sqlite'), 'data', 'sqlite'),
+};
+// A package names exactly the resources it brings. The other places for packs stay empty.
+const japanese = { ...japaneseIdentity, resources: Object.fromEntries(Object.keys(japaneseFiles).map(name => [name, japaneseIdentity.resources[name]])),
+  code: await fileArtifact(path.join(japaneseTarget, 'wasm32-unknown-unknown/release/mlearn_japanese_engine.wasm'), 'modules', 'wasm'), assets: japaneseFiles };
 const german = await germanPackage();
 plugins = [manifest, english, japanese, ...german ? [german] : []];
 }

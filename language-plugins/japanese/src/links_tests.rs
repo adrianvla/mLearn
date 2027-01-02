@@ -1,3 +1,4 @@
+use super::super::meanings::fixture;
 use super::*;
 use mlearn_core::package::{Description, LinksPage};
 use mlearn_language_sdk::serde_json::json;
@@ -29,7 +30,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "senses": [
                 {"name": "meet", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to meet", "to see"]},
                 {"name": "acci", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to have an accident"],
-                 "kana": true, "notes": ["esp. 遭う when in kanji"]}]
+                 "only": "遭う", "kana": true, "notes": ["esp. 遭う when in kanji"]}]
         })),
         "entry/1012980" => Some(json!({
             "targetId": "jmdict:1012980", "headword": "遣る", "rare": ["遣る"],
@@ -52,7 +53,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
 
 fn met(seen: &[&str]) -> Item {
     let seen: Vec<_> = seen.iter().map(|form| form_dot(form).unwrap()).collect();
-    let item = inspect(&Dot::parse("jmdict:1198180").unwrap(), &seen, &[], &lookup).unwrap();
+    let item = inspect(&Dot::parse("jmdict:1198180").unwrap(), &seen, &[], &lookup, &fixture::english(lookup)).unwrap();
     let page = LinksPage {
         items: vec![item],
         bridges: vec![],
@@ -143,14 +144,14 @@ fn the_spelling_that_was_just_read_stands_for_the_word() {
 fn a_meaning_is_called_by_its_name_whatever_its_words_are() {
     let target = Dot::parse("jmdict:1198180").unwrap();
     let senses = |change_to: fn(&mut Value)| {
-        let changed = |key: &str| {
+        let changed = move |key: &str| {
             let mut value = lookup(key)?.map(|value| value.as_ref().clone());
             if let Some(value) = value.as_mut().filter(|_| key == "entry/1198180") {
                 change_to(value);
             }
             Ok(value.map(Rc::new))
         };
-        let item = inspect(&target, &[], &[], &changed).unwrap();
+        let item = inspect(&target, &[], &[], &changed, &fixture::english(changed)).unwrap();
         let links: Vec<_> = item
             .links
             .iter()
@@ -165,7 +166,10 @@ fn a_meaning_is_called_by_its_name_whatever_its_words_are() {
         )
     };
     let before = senses(|_| ());
-    assert_eq!(before.0, ["ja:sense/1198180/meet", "ja:sense/1198180/acci"]);
+    assert_eq!(before.0, [
+            "ja:sense/1198180/org.example.ja-en~meet",
+            "ja:sense/1198180/org.example.ja-en~acci"
+        ]);
     let corrected = senses(|entry| {
         entry["senses"][0]["glosses"] = json!(["to meet", "to see", "to encounter"])
     });
@@ -174,7 +178,7 @@ fn a_meaning_is_called_by_its_name_whatever_its_words_are() {
 
 #[test]
 fn a_character_is_not_the_word_written_with_it() {
-    let item = inspect(&Dot::parse("kanjidic:6a4b").unwrap(), &[], &[], &lookup).unwrap();
+    let item = inspect(&Dot::parse("kanjidic:6a4b").unwrap(), &[], &[], &lookup, &fixture::english(lookup)).unwrap();
     assert_eq!(said(&item), ["reading 橋 = はし", "written 橋 = bridge"]);
     let word = mlearn_language_sdk::links::name("ja", &["reading", "橋", "はし"]);
     assert!(item.links.iter().all(|link| link.link.as_str() != word));
@@ -182,7 +186,7 @@ fn a_character_is_not_the_word_written_with_it() {
 
 #[test]
 fn a_word_is_not_called_by_its_rare_spelling() {
-    let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &[], &lookup).unwrap();
+    let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &[], &lookup, &fixture::english(lookup)).unwrap();
     assert_eq!(item.shown.len(), 1, "the title already says how it sounds");
     assert_eq!(item.shown[0].v, "やる");
     let said: Vec<_> = met(&[])
@@ -202,7 +206,7 @@ fn a_word_is_not_called_by_its_rare_spelling() {
 #[test]
 fn a_usual_title_has_its_own_reading_and_not_that_of_a_rare_spelling() {
     let item = Dot::parse("jmdict:2089370").unwrap();
-    let item = inspect(&item, &[], &[], &lookup).unwrap();
+    let item = inspect(&item, &[], &[], &lookup, &fixture::english(lookup)).unwrap();
     assert_eq!(item.shown[0].v, "其方");
     let presentation = item.presentation.unwrap();
     let readings: Vec<_> = presentation
@@ -211,4 +215,60 @@ fn a_usual_title_has_its_own_reading_and_not_that_of_a_rare_spelling() {
         .map(|reading| (reading.end as usize, reading.text.as_str()))
         .collect();
     assert_eq!(readings, [("其方".len(), "そちのけ")]);
+}
+
+#[test]
+fn without_a_dictionary_a_word_keeps_its_readings_its_pitch_and_its_level() {
+    let target = Dot::parse("jmdict:1198180").unwrap();
+    let with = inspect(&target, &[], &[], &lookup, &fixture::english(lookup)).unwrap();
+    let without = inspect(&target, &[], &[], &lookup, &fixture::none()).unwrap();
+    let own = |item: &Item| {
+        let links = item.links.iter();
+        let links = links.filter(|link| ["reading", "melody"].contains(&link.kind.as_str()));
+        links.cloned().collect::<Vec<_>>()
+    };
+    assert!(own(&without).iter().any(|link| link.kind == "melody"));
+    assert!(own(&without).iter().any(|link| link.kind == "reading"));
+    assert_eq!(own(&without), own(&with));
+    assert_eq!(without.links.len(), own(&without).len());
+    assert_eq!((&without.shown, &without.label), (&with.shown, &with.label));
+    assert_eq!(without.presentation, with.presentation);
+    let level = |item: &Item| item.listed.as_ref().unwrap().levels.clone();
+    assert!(!level(&without).is_empty());
+    assert_eq!(level(&without), level(&with));
+    assert!(without.senses.is_empty());
+    assert_eq!(without.facts[0].values, ["No dictionary is chosen"]);
+    let page = LinksPage {
+        items: vec![without],
+        bridges: vec![],
+        next: None,
+        total: None,
+    };
+    page.check(&description(), false).unwrap();
+}
+
+#[test]
+fn a_meaning_that_is_matched_has_its_spelling_and_one_that_is_not_has_all() {
+    let text = |text: &str| json!([{"text": text}]);
+    let french = fixture::french(
+        "jmdict:1198180",
+        json!([
+            {"name": "rencontrer", "texts": text("rencontrer"), "source": "made-up"},
+            {"name": "subir", "anchor": "acci", "texts": text("avoir un accident"), "source": "made-up"},
+        ]),
+    );
+    let target = Dot::parse("jmdict:1198180").unwrap();
+    let item = inspect(&target, &[], &[], &lookup, &french).unwrap();
+    let written = |means: &str| {
+        let said = said(&item).into_iter();
+        said.filter(|line| line.starts_with("written") && line.ends_with(means)).count()
+    };
+    assert_eq!(written("avoir un accident"), 1, "only 遭う");
+    assert!(written("rencontrer") > 1);
+    let accident = item.links.iter().find(|link| link.kind == "written" && link.link.as_str().ends_with("~subir"));
+    let accident = accident.unwrap();
+    assert_eq!(accident.link.as_str(), "ja:written/1198180/遭う/org.example.ja-fr~subir");
+    assert_eq!(accident.same_as[0].as_str(), "ja:written/1198180/遭う/~acci");
+    assert!(item.senses.iter().all(|sense| sense.language == "fr"));
+    assert!(item.attribution.starts_with("Meanings: Made up, CC0-1.0."));
 }

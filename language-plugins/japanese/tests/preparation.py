@@ -102,13 +102,18 @@ assert "助詞" not in recipe.classes([["nouns which may take the genitive case 
 assert recipe.classes([["particle", "conjunction"]]) == ["助詞", "接続詞", "接続助詞"]
 assert recipe.classes([["particle"], ["conjunction"]]) == ["助詞", "接続詞"]
 
+def said(pack, item):
+    with sqlite3.connect(pack) as db:
+        return recipe.opened(db.execute("SELECT value FROM resource_entries WHERE key=?", ("item/" + item,)).fetchone()[0])["meanings"]
+
+
 with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     root = Path(temporary)
     source = root / "fixture.gz"
     with gzip.open(source, "wb") as output:
         output.write(XML.encode())
     first = root / "first.sqlite"
-    recipe.prepare_index(source, first, ENRICHMENT, names=recipe.MeaningNames(root / "none"), character_archives=CHARACTERS, newspaper=NEWSPAPER)
+    recipe.prepare_index(source, first, ENRICHMENT, names=recipe.MeaningNames(root / "none"), english=root / "ja-en.sqlite", character_archives=CHARACTERS, newspaper=NEWSPAPER)
     with sqlite3.connect(first) as db:
         def value(key):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0]
@@ -139,15 +144,20 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         assert (seen, examined) == (193000, 6670), "みる goes to the word that is far more frequent"
         for shared in ("1392570", "1392580"):
             assert "perMillion" not in value("entry/" + shared), "前 is まえ or ぜん, and nothing says which"
-        assert set(meet["senses"][0]) == {"name", "pos", "glosses"}
+        assert set(meet["senses"][0]) == {"name", "pos"}
         assert value("entry/1379430")["senses"][0]["forms"] == ["生物"]
         accident = meet["senses"][1]
-        assert (accident["kana"], accident["usage"], accident["notes"]) == (True, ["colloquial"], ["esp. 遭う when in kanji"])
+        assert (accident["kana"], accident["usage"], accident["only"]) == (True, ["colloquial"], "遭う")
+        # What it means stands in the pack, under the name the dictionary gives.
+        english = said(root / "ja-en.sqlite", "jmdict:1198180")
+        assert [one["anchor"] for one in english] == [sense["name"] for sense in meet["senses"]]
+        assert english[1]["notes"] == ["esp. 遭う when in kanji"]
+        assert all("meanings" not in group for group in value("character/6a4b")["groups"])
         today = value("entry/1579110")
         assert "rare" not in today, "a special reading is not a rare one"
         assert today["senses"][0]["origin"] == [["por", "hoje"]]
     second = root / "second.sqlite"
-    recipe.prepare_index(source, second, ENRICHMENT, names=recipe.MeaningNames(root / "none"), character_archives=CHARACTERS, newspaper=NEWSPAPER)
+    recipe.prepare_index(source, second, ENRICHMENT, names=recipe.MeaningNames(root / "none"), english=root / "ja-en.sqlite", character_archives=CHARACTERS, newspaper=NEWSPAPER)
     assert recipe.digest(first) == recipe.digest(second), "Identical pin/recipe must rebuild byte-identically"
     with sqlite3.connect(root / "linguistic.sqlite") as db:
         db.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY,value BLOB NOT NULL) WITHOUT ROWID")
@@ -179,9 +189,9 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     )
     with gzip.open(source, "wb") as output:
         output.write(reordered.encode())
-    recipe.prepare_index(source, second, ENRICHMENT, names=recipe.MeaningNames(root / "none"), character_archives=CHARACTERS, newspaper=NEWSPAPER)
+    recipe.prepare_index(source, second, ENRICHMENT, names=recipe.MeaningNames(root / "none"), english=root / "ja-en.sqlite", character_archives=CHARACTERS, newspaper=NEWSPAPER)
     with sqlite3.connect(second) as db:
         entry = recipe.opened(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0])
         assert entry["targetId"] == "jmdict:1379430"
-        assert entry["senses"][0]["glosses"] == ["organism"]
+        assert [one["text"] for one in said(root / "ja-en.sqlite", "jmdict:1379430")[0]["texts"]] == ["organism"]
 print("JAPANESE_PREPARATION_PROOF restrictions/inherited-POS/reproducibility/entry-identity PASS")

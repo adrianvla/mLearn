@@ -207,14 +207,7 @@ mod tests {
         let entry = |senses: &[&[&str]]| {
             let senses = senses.iter().map(|pos| DictionarySense {
                 pos: pos.iter().map(|&phrase| phrase.into()).collect(),
-                forms: Vec::new(),
-                readings: Vec::new(),
-                name: String::new(),
-                glosses: vec!["a meaning".into()],
-                kana: false,
-                usage: Vec::new(),
-                notes: Vec::new(),
-                origin: Vec::new(),
+                ..DictionarySense::default()
             });
             only_attaches(&senses.collect::<Vec<_>>())
         };

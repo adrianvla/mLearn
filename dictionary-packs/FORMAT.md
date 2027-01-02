@@ -184,7 +184,7 @@ It is shown as *la table* and *l'école (f)*: no blank after an apostrophe.
 
 **One text says one thing.** Sources often write several things into one: *peanuts; a low, minuscule price*, or a translation with its
 example behind it. Take that apart when you build the pack: two words are two texts, an explanation is a note, a sentence is an
-example. The checker refuses a text with a semicolon. If one is a single text all the same, put it on a list, on each line the item, a
+example. The checker refuses a text with a semicolon, unless it stands inside brackets, where it is part of a remark. If one is a single text all the same, put it on a list, on each line the item, a
 tab and the text, and give that list with `--reviewed`.
 
 **An example** is a sentence in the language that is learned:
@@ -337,7 +337,8 @@ A pack needs names, so a language package publishes two things.
 - `metadata` with `package`, its own id, `release`, the release of its names, and `itemKeys`, which says where the items are:
   `{"de:word/": "entry/"}` means that `de:word/Tisch/noun/der` is described under `entry/Tisch/noun/der`. There the
   escaped signs of a name are written as themselves.
-- In the description of an item `anchors`, the list of its anchors: `["k7q2mx", "p3ndw8"]`.
+- In the description of an item `anchors`, the list of its anchors: `["k7q2mx", "p3ndw8"]`. If each meaning is described there with a
+  `name` of its own, the metadata says in which list instead: `"anchorsIn": {"jmdict:": "senses"}`.
 - `older/<old name of an item>`: a list of the names it has now. Two or more if the word was divided.
 
 **2. A list of names** for people and for its own next build: each item, each anchor, and the definition of that anchor in

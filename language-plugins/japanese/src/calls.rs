@@ -1,6 +1,6 @@
 //! The eight calls of the package contract.
 use super::{
-    ask, catalog, characters, level_scales, links, notes, read, text_coloring, typed,
+    ask, catalog, characters, level_scales, links, meanings::Meanings, notes, read, text_coloring, typed,
     validate_lexicon_metadata, Candidate, ATTRIBUTION,
 };
 use crate::Token;
@@ -33,14 +33,15 @@ fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-pub(super) fn describe() -> Result<Description, String> {
+pub(super) fn describe(meanings: &Meanings<'_>) -> Result<Description, String> {
     Ok(Description {
         language: "ja".into(),
         label: "Japanese".into(),
         attribution: format!(
-            "{ATTRIBUTION}\n{}\n{}",
+            "{ATTRIBUTION}\n{}\n{}{}",
             characters::ATTRIBUTION,
-            characters::COMPONENT_ATTRIBUTION
+            characters::COMPONENT_ATTRIBUTION,
+            meanings.attribution()
         ),
         writing: Some(shared::writing(links::WRITING)?),
         channels: links::channels(),
@@ -75,17 +76,17 @@ pub(super) fn handle(
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
+    meanings: &Meanings<'_>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<Output, CallError> {
     let answer = match call {
-        "describe" => output(&describe()?),
-        "links" => output(&find(input(value)?, lookup, keys)?),
+        "describe" => output(&describe(meanings)?),
+        "links" => output(&find(input(value)?, lookup, meanings, keys)?),
         "read" => output(&read::read(&input(value)?, analyze, has_word, lookup)?),
-        "ask" => output(&ask::ask(&input(value)?, analyze, lookup)?),
+        "ask" => output(&ask::ask(&input(value)?, analyze, lookup, meanings)?),
         "check" => output(&shared::check(&input(value)?)?),
         "sample" => output(&notes::sample(&input(value)?, analyze, lookup)?),
-        "match" => output(&notes::matched(&input(value)?, analyze, lookup, records)?),
+        "match" => output(&notes::matched(&input(value)?, analyze, lookup, meanings)?),
         "typed" => output(&typed::typed(&input(value)?, analyze, lookup, keys)?),
         _ => return Err("Not a call of this package".into()),
     };
@@ -98,6 +99,7 @@ fn inspect_some(
     seen: &[Dot],
     hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Vec<Item>, CallError> {
     let (mut items, mut links) = (Vec::new(), 0);
     for entry in entries.iter().take(PAGE) {
@@ -105,7 +107,7 @@ fn inspect_some(
         if links >= PAGE_LINKS || !items.is_empty() && links + next > links::ENOUGH_LINKS {
             break;
         }
-        let item = links::inspect(entry, seen, hints, lookup)?;
+        let item = links::inspect(entry, seen, hints, lookup, meanings)?;
         links += item.links.len();
         items.push(item);
     }
@@ -115,11 +117,12 @@ fn inspect_some(
 fn find(
     request: LinksRequest,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<LinksPage, CallError> {
     match request {
         LinksRequest::Items { items, seen, hints } => {
-            let found = inspect_some(&items, &seen, &hints, lookup)?;
+            let found = inspect_some(&items, &seen, &hints, lookup, meanings)?;
             Ok(LinksPage {
                 next: items.get(found.len()).map(ToString::to_string),
                 items: found,
@@ -127,8 +130,8 @@ fn find(
                 total: None,
             })
         }
-        LinksRequest::Page { after, limit } => page(after.as_deref(), limit, lookup, keys),
-        LinksRequest::Around { item, after } => around(&item, after.as_deref(), lookup),
+        LinksRequest::Page { after, limit } => page(after.as_deref(), limit, lookup, meanings, keys),
+        LinksRequest::Around { item, after } => around(&item, after.as_deref(), lookup, meanings),
     }
 }
 
@@ -160,6 +163,7 @@ fn page(
     after: Option<&str>,
     limit: u32,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<LinksPage, CallError> {
     let (words, characters) = counts(lookup)?;
@@ -184,7 +188,7 @@ fn page(
         if !items.is_empty() && links > LIST_LINKS {
             break;
         }
-        items.push(links::brief(&id, lookup)?);
+        items.push(links::brief(&id, lookup, meanings)?);
     }
     let next = if items.len() < window.keys.len() {
         items
@@ -271,8 +275,9 @@ fn around(
     item: &Dot,
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<LinksPage, CallError> {
-    let center = links::inspect(item, &[], &[], lookup)?;
+    let center = links::inspect(item, &[], &[], lookup, meanings)?;
     let mut near = BTreeSet::<Near>::new();
     if item.as_str().starts_with("jmdict:") {
         for (kind, ability, end) in [
@@ -289,8 +294,9 @@ fn around(
                 near.extend(others.map(|other| (other.id, kind, ability, Some(text.to_owned()))));
             }
         }
+        // Without a dictionary there is no meaning to ask from, but the word is written all the same.
         for character in shown(&center, "meaning", "form")
-            .unwrap_or_default()
+            .unwrap_or(&center.shown[0].v)
             .chars()
         {
             let point = format!("{:x}", u32::from(character));
@@ -320,7 +326,7 @@ fn around(
             _ if *ability == "listening" => ("sounds-alike", Vec::new()),
             _ => ("looks-alike", Vec::new()),
         };
-        let other = links::inspect(id, &seen, &[], lookup)?;
+        let other = links::inspect(id, &seen, &[], lookup, meanings)?;
         if let (Some(from), Some(to)) = (main(&center, ability), main(&other, ability)) {
             // The learner's card can be about another meaning than the usual one.
             let usual = center.links.iter().find(|link| link.link == from.link);
@@ -355,7 +361,7 @@ fn around(
             Some(text) => vec![links::form_dot(text)?],
             None => Vec::new(),
         };
-        let other = links::inspect(&id, &seen, &[], lookup)?;
+        let other = links::inspect(&id, &seen, &[], lookup, meanings)?;
         if let (Some(from), Some(to)) = (main(&center, ability), main(&other, ability)) {
             bridges.push(Bridge {
                 kind: (*kind).into(),

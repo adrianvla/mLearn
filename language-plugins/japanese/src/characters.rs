@@ -29,11 +29,7 @@ struct SourceValue {
 
 #[derive(Deserialize)]
 struct Group {
-    /// What its meaning is called for ever. Missing: it has none in English.
-    #[serde(default)]
-    name: String,
     readings: Vec<SourceValue>,
-    meanings: Vec<SourceValue>,
 }
 
 #[derive(Deserialize)]
@@ -142,15 +138,6 @@ pub(super) fn links(
             .into_iter()
             .map(str::to_owned)
             .collect(),
-        meanings: meanings(&character)
-            .into_iter()
-            .map(|(name, group)| {
-                (
-                    name.to_owned(),
-                    group.into_iter().map(str::to_owned).collect(),
-                )
-            })
-            .collect(),
         literal: character.literal,
         codepoint: character.codepoint,
     };
@@ -176,29 +163,6 @@ fn readings(character: &Character) -> Vec<&str> {
     readings
 }
 
-/// English meanings in the groups of the source.
-fn meanings(character: &Character) -> Vec<(&str, Vec<&str>)> {
-    character
-        .groups
-        .iter()
-        .map(|group| {
-            let said = group
-                .meanings
-                .iter()
-                .filter(|meaning| {
-                    meaning
-                        .attributes
-                        .get("m_lang")
-                        .is_none_or(|language| language == "en")
-                })
-                .map(|meaning| meaning.text.as_str())
-                .collect::<Vec<_>>();
-            (group.name.as_str(), said)
-        })
-        .filter(|(name, group)| !name.is_empty() && !group.is_empty())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,14 +172,10 @@ mod tests {
         json!({
             "literal":"橋","codepoint":"6a4b",
             "groups":[{
-                "name":"brdg","readings":[
+                "readings":[
                     {"text":"キョウ","attributes":{"r_type":"ja_on"}},
                     {"text":"はし","attributes":{"r_type":"ja_kun"}},
                     {"text":"qiao2","attributes":{"r_type":"pinyin"}}
-                ],
-                "meanings":[
-                    {"text":"bridge","attributes":{}},
-                    {"text":"pont","attributes":{"m_lang":"fr"}}
                 ]
             }],
             "nameReadings":["はせ"]
@@ -231,10 +191,6 @@ mod tests {
         // Then only attested Japanese associations create learning entry points.
         assert_eq!(facts.literal, "橋");
         assert_eq!(facts.readings, ["キョウ", "はし", "はせ"]);
-        assert_eq!(
-            facts.meanings,
-            [("brdg".to_owned(), vec!["bridge".to_owned()])]
-        );
     }
 
     #[test]
@@ -248,7 +204,7 @@ mod tests {
         let (facts, _) = links("kanjidic:20000", &|_| Ok(Some(source.clone()))).unwrap();
         // Then absence stays unavailable, not an invented reading or word ability.
         assert_eq!(facts.literal, "𠀀");
-        assert!(facts.readings.is_empty() && facts.meanings.is_empty());
+        assert!(facts.readings.is_empty());
     }
 
     #[test]

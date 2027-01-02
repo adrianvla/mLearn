@@ -516,7 +516,7 @@ class Pack:
             written = objects(meaning, "texts")
             for one in written:
                 self.fault(*fields(one, WRITTEN, ("text",), f"A text of meaning {at} of {item_text}"))
-                if ";" in str(one.get("text")) and (item, one["text"]) not in self.reviewed:
+                if ";" in outside(str(one.get("text"))) and (item, one["text"]) not in self.reviewed:
                     self.fault(f"{where} has the text {quote(one['text'])} with a semicolon. Write two texts, or an explanation as a note; "
                                "if it is one text, put it on the list of --reviewed.")
             for one in objects(meaning, "examples"):
@@ -563,6 +563,8 @@ class Words:
         if not is_object(said) or not all(isinstance(v, str) for v in said.values()):
             raise Fault("The word list does not say where its items are (field \"itemKeys\").")
         self.places: dict[str, str] = said
+        # Where each meaning has a name of its own, for a word list without a field "anchors".
+        self.named: dict[str, str] = lists if is_object(lists := found.get("anchorsIn")) else {}
         self.release = found.get("release")
         self.package = found.get("package")
 
@@ -575,6 +577,14 @@ class Words:
             return decode(row[0], MAX_WORDS_UNPACKED)
         except Fault as fault:
             raise Fault(f"The value of {quote(key)} in the word list {fault}.") from None
+
+    def anchors(self, item: str, entry) -> list[str]:
+        if not is_object(entry):
+            return []
+        field = next((field for prefix, field in self.named.items() if item.startswith(prefix)), None)
+        if field is None:
+            return strings(entry, "anchors")
+        return [one["name"] for one in objects(entry, field) if isinstance(one.get("name"), str)]
 
     def place(self, item: str) -> str | None:
         prefix = next((prefix for prefix in self.places if item.startswith(prefix)), None)
@@ -610,7 +620,7 @@ def compare(pack: Pack, words: Words) -> list[str]:
                 missing.append(quote(item))
             continue
         counts["known"] += 1
-        known = strings(entry, "anchors") if is_object(entry) else []
+        known = words.anchors(item, entry)
         for anchor in pack.anchors.get(item, []) if words.has_anchors else []:
             if anchor not in known:
                 pack.fault(f"{quote(item)} has no anchor {quote(anchor)} in the word list.")
@@ -723,6 +733,13 @@ def summary(pack: Pack) -> list[str]:
     return [f"Valid: {said['id']} {said['version']}, {said['language']} to {said['meaningLanguage']}, {said['license']}.",
             f"Items: {counts['items']}, of which own words: {len(pack.own)}. Meanings: {counts['meanings']}, of which "
             f"with an anchor: {counts['anchored']}. False friends: {counts['falseFriends']}. Texts: {counts['texts']}."]
+
+
+def outside(text: str) -> str:
+    """A text without what stands in brackets: a remark may name several things and is still one remark."""
+    while (without := re.sub(r"\([^()]*\)|\[[^\[\]]*\]", "", text)) != text:
+        text = without
+    return text
 
 
 def texts_of(reviewed: Path | None) -> frozenset[tuple[str, str]]:

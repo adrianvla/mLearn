@@ -1,3 +1,4 @@
+use super::super::meanings::fixture;
 use super::*;
 use mlearn_core::{
     history::{Got, ScaffoldKind, Share, Shown},
@@ -85,8 +86,8 @@ fn analyze(text: &str) -> Result<Vec<Token>, String> {
 
 fn asked(request: Value) -> AskPage {
     let request: AskRequest = serde_json::from_value(request).unwrap();
-    let page = ask(&request, &mut analyze, &lookup).unwrap();
-    page.check(&crate::plugin::calls::describe().unwrap(), &request)
+    let page = ask(&request, &mut analyze, &lookup, &fixture::english(lookup)).unwrap();
+    page.check(&crate::plugin::calls::describe(&fixture::none()).unwrap(), &request)
         .unwrap();
     page
 }
@@ -249,7 +250,7 @@ fn metadata_and_unrelated_entries_cannot_supply_dictionary_questions() {
         .is_empty());
     for item in ["jmdict:6", "jmdict:9", "wordnet:cat"] {
         let request = serde_json::from_value(json!({"item":item,"links":[]})).unwrap();
-        assert!(ask(&request, &mut analyze, &lookup).is_err());
+        assert!(ask(&request, &mut analyze, &lookup, &fixture::english(lookup)).is_err());
     }
     let other = LinkEnd::parse("ja:reading/箸/はし>sound").unwrap();
     let page = asked(json!({"item":"jmdict:1","links":[other]}));

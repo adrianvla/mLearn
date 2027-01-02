@@ -5,7 +5,7 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector, openSaved, fromList } from './inspector-knowledge';
-import { anHourLater } from './journeys/fixture';
+import { anHourLater, installPackage } from './journeys/fixture';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
 test('Inspector related words refresh native states without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
@@ -195,11 +195,7 @@ test('packaged characters retain their identity from Knowledge through Material 
     // Given the authenticated, pinned package and a freshly prepared real
     // catalog, all character data and capabilities come from that package.
     await attachRuntimeBrowserQa(page, backend.url);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Get language packages', exact: true }).click();
-    await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
-    await page.getByRole('button', { name: /^Install .*Japanese/ }).click();
-    await expect(page.getByLabel(/^Japanese.* installed$/)).toBeVisible();
+    await installPackage(page, 'Japanese');
     const description = await client.describeLanguage(packageId);
     const kind = description.catalog?.kinds.find(value => value.id === `${packageId}:character`);
     if (!kind) throw new Error('The pinned Japanese package does not declare its character catalog');

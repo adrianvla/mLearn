@@ -1,3 +1,4 @@
+use super::super::meanings::fixture;
 use super::*;
 use mlearn_language_sdk::serde_json::json;
 
@@ -59,14 +60,13 @@ fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, 
 fn call(name: &str, value: Value) -> Value {
     let mut analyze = |_: &str| Ok(Vec::new());
     let has_word = |_: &str, _: &[&str]| Ok(false);
-    let records = |key: &str| Ok(lookup(key)?.map(|value| Rc::new(value.to_string())));
     let answer = handle(
         name,
         value,
         &mut analyze,
         &has_word,
         &lookup,
-        &records,
+        &fixture::english(lookup),
         &keys,
     );
     let answer = answer.expect("an answer");
@@ -152,7 +152,7 @@ fn the_whole_list_is_reached_page_by_page() {
         assert!(levels(at).is_empty());
         assert!(seen[at].presentation.is_none());
     }
-    assert!(page(Some("lemma/a"), 1, &lookup, &keys).is_err());
+    assert!(page(Some("lemma/a"), 1, &lookup, &fixture::english(lookup), &keys).is_err());
 }
 
 #[test]
@@ -176,9 +176,9 @@ fn a_large_window_resumes_after_the_last_word_that_fit() {
         let next = available.next().and_then(|_| keys.last().cloned());
         Ok(ResourceKeyPage { keys, next })
     };
-    let first = page(None, 64, &records, &window).unwrap();
+    let first = page(None, 64, &records, &fixture::english(records), &window).unwrap();
     assert_eq!(first.items.len(), LIST);
-    let last = page(first.next.as_deref(), 64, &records, &window).unwrap();
+    let last = page(first.next.as_deref(), 64, &records, &fixture::english(records), &window).unwrap();
     assert_eq!(names(&last), [format!("jmdict:{}", 100 + LIST)]);
     assert_eq!(last.next, None);
 }
@@ -202,12 +202,12 @@ fn a_character_only_list_reaches_the_character_without_word_entries() {
         };
         Ok(ResourceKeyPage { keys, next: None })
     };
-    let first = page(None, 64, &records, &window).unwrap();
+    let first = page(None, 64, &records, &fixture::english(records), &window).unwrap();
     assert_eq!(first.total, Some(1));
     let mut ids = names(&first);
     let last;
     if let Some(next) = first.next.as_deref() {
-        last = page(Some(next), 64, &records, &window).unwrap();
+        last = page(Some(next), 64, &records, &fixture::english(records), &window).unwrap();
         assert!(last.next.is_none());
         ids.extend(names(&last));
     }
@@ -267,7 +267,7 @@ fn what_does_not_fit_in_one_call_is_named() {
 
 #[test]
 fn the_app_accepts_the_whole_description() {
-    let language = super::describe().unwrap();
+    let language = super::describe(&fixture::none()).unwrap();
     language.check().unwrap();
     language
         .catalog
@@ -288,7 +288,7 @@ fn a_voice_is_given_the_reading() {
 #[test]
 fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     let kept = |item: &mlearn_core::package::Item| {
-        let summary = mlearn_core::ItemSummary::new(item, &super::describe().unwrap());
+        let summary = mlearn_core::ItemSummary::new(item, &super::describe(&fixture::none()).unwrap());
         let studied = (item.not_studied, item.per_million);
         (summary, item.main.clone(), item.listed.clone(), studied)
     };

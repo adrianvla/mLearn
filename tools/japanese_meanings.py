@@ -84,3 +84,38 @@ class MeaningNames:
         data = lzma.compress(("\n".join(lines) + "\n").encode(), preset=9 | lzma.PRESET_EXTREME)
         path.write_bytes(data)
         return data == self.kept
+
+
+def spelled_only(notes: list[str]) -> str | None:
+    """"esp. 遭う when in kanji": this meaning is not written with the other spellings."""
+    return next((found[1] for note in notes if (found := re.fullmatch(r"esp\. (.+) when in kanji", note))), None)
+
+
+def take_out(db, pack, opened, stored) -> None:
+    """Moves what words and characters mean into the pack. The dictionary keeps which meanings there are, each with its name."""
+    def of_word(record: dict) -> list[dict]:
+        out, seen = [], set()
+        for sense in record["senses"]:
+            glosses, notes = sense.pop("glosses"), sense.pop("notes", [])
+            if only := spelled_only(notes):
+                sense["only"] = only
+            # Two meanings with the same words share a name, and a pack says each once.
+            if sense["name"] not in seen:
+                out.append({"anchor": sense["name"], "texts": glosses, "source": "jmdict", "notes": notes})
+            seen.add(sense["name"])
+        return out
+
+    def of_character(record: dict) -> list[dict]:
+        out = []
+        for group in record["groups"]:
+            english = [one["text"] for one in group.pop("meanings") if one["attributes"].get("m_lang", "en") == "en"]
+            if "name" in group and all(one["anchor"] != group["name"] for one in out):
+                out.append({"anchor": group["name"], "texts": english, "source": "kanjidic"})
+        return out
+
+    for prefix, item, meanings in (("entry/", "jmdict:", of_word), ("character/", "kanjidic:", of_character)):
+        keys = [key for (key,) in db.execute("SELECT key FROM resource_entries WHERE key LIKE ?", (prefix + "%",))]
+        for key in keys:
+            record = opened(db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0])
+            pack.add(item + key.removeprefix(prefix), meanings(record))
+            db.execute("UPDATE resource_entries SET value=? WHERE key=?", (stored(record), key))

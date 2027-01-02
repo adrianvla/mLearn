@@ -48,6 +48,50 @@ pub fn fits(note: &[String], glosses: &[String], idle: &[&str]) -> bool {
     pieces.any(|piece| note.contains(&piece))
 }
 
+/// The words that lead a meaning in this language and say nothing.
+#[must_use]
+pub fn idle(language: &str) -> &'static [&'static str] {
+    match language {
+        "en" => &["to", "a", "an", "the", "be"],
+        "fr" => &["l'", "le", "la", "les", "un", "une", "des", "se"],
+        _ => &[],
+    }
+}
+
+/// With an article that is written together with its word apart from it: *l'école*.
+#[must_use]
+pub fn apart(text: &str) -> String {
+    let words = text.replace('’', "'");
+    let words = words.split_inclusive(char::is_whitespace);
+    let each =
+        words.map(
+            |word| match word.strip_prefix("l'").or_else(|| word.strip_prefix("L'")) {
+                Some(rest) => ["l' ", rest].concat(),
+                None => word.to_owned(),
+            },
+        );
+    each.collect()
+}
+
+/// Which letters a text has: those of Latin, and any other. A meaning in others says nothing about one in
+/// these.
+fn letters(text: &str) -> (bool, bool) {
+    let mut letters = text.chars().filter(|letter| letter.is_alphabetic());
+    let is_latin = |letter: char| letter <= '\u{24f}';
+    (
+        text.chars()
+            .any(|letter| letter.is_alphabetic() && is_latin(letter)),
+        letters.any(|letter| !is_latin(letter)),
+    )
+}
+
+/// Whether two meanings are written with the same kind of letters, so that one can fit the other.
+#[must_use]
+pub fn is_comparable(one: &str, other: &str) -> bool {
+    let (one, other) = (letters(one), letters(other));
+    one.0 && other.0 || one.1 && other.1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,7 +5,7 @@
 use crate::{
     analyses::Class,
     catalog::{self, PACKAGE},
-    lexicon::{Entry, Lexicon, Meant, Pattern, Piece, fold, work},
+    lexicon::{Entry, Lexicon, Pattern, Piece, fold, work},
     names::{self, Owner, Owners},
     texts::{Packs, Texts},
 };
@@ -22,8 +22,8 @@ use mlearn_language_sdk::{
     links::{self as shared, end, shown, written},
     output,
     packs::{
-        self, FalseFriend, MeaningName, Pack, PackExample, PackItem, PackMeaning, PackText, Slot,
-        State,
+        self, FalseFriend, MeaningName, Pack, PackItem, PackMeaning, PackText, Slot,
+        Trouble,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -449,31 +449,6 @@ fn pattern_text(code: &str, texts: &Texts) -> String {
     }
 }
 
-fn example(example: &PackExample) -> Example {
-    Example {
-        text: example.text.clone(),
-        word: example.word.clone(),
-        means: example.means.clone(),
-        by: example.by.clone(),
-    }
-}
-
-/// *la table*, *l'école (f)*.
-fn with_article(text: &PackText) -> String {
-    let mut out = String::new();
-    if let Some(article) = &text.article {
-        out.push_str(article);
-        if !article.ends_with(['\'', '’']) {
-            out.push(' ');
-        }
-    }
-    out.push_str(&text.text);
-    if let Some(gender) = &text.gender {
-        out.push_str(&format!(" ({gender})"));
-    }
-    out
-}
-
 fn fact(label: &str, values: Vec<String>, attribution: String, texts: &Texts) -> Fact {
     Fact {
         label: texts.say(label),
@@ -500,55 +475,19 @@ impl Told<'_> {
 /// Asks the packs for an item, also under its older names. The second is asked only for what the first
 /// does not have, and the two are never mixed.
 fn told<'a>(items: &[&str], lexicon: &Lexicon<'a>) -> Result<Told<'a>, String> {
-    let packs = lexicon.packs;
-    let texts = &packs.texts;
-    let mut told = Told {
-        by: Vec::new(),
-        said: Vec::new(),
-    };
-    let mut say = |text: String| {
-        if !told.said.contains(&text) {
-            told.said.push(text);
-        }
-    };
-    for file in Slot::ALL {
-        let pack = match packs.given.state(file) {
-            State::Missing => continue,
-            State::Damaged => {
-                say(texts.say("value.pack-damaged"));
-                continue;
-            }
-            State::TooNew => {
-                say(texts.say("value.pack-new"));
-                continue;
-            }
-            State::OtherWords => {
-                say(texts.say("value.pack-other"));
-                continue;
-            }
-            State::Ready(pack) => pack,
-        };
-        if pack.without_texts {
-            say(texts.say("value.entry-damaged"));
-        }
-        if file == Slot::Second && !told.by.is_empty() {
-            continue;
-        }
-        for item in items {
-            match lexicon.meant(file, item)? {
-                Meant::Nothing => continue,
-                Meant::Damaged => say(texts.fill("value.pack-item-damaged", &pack.name)),
-                Meant::Item(item) => {
-                    if item.incomplete {
-                        say(texts.say("value.entry-damaged"));
-                    }
-                    told.by.push((file, pack, item));
-                }
-            }
-            break;
-        }
-    }
-    Ok(told)
+    let Packs { given, texts } = lexicon.packs;
+    let packs::Told { by, troubles } = given.told(items, |slot, item| lexicon.meant(slot, item))?;
+    let said = troubles.iter().map(|trouble| match trouble {
+        Trouble::Damaged => texts.say("value.pack-damaged"),
+        Trouble::TooNew => texts.say("value.pack-new"),
+        Trouble::OtherWords => texts.say("value.pack-other"),
+        Trouble::Incomplete => texts.say("value.entry-damaged"),
+        Trouble::ItemDamaged(pack) => texts.fill("value.pack-item-damaged", pack),
+    });
+    Ok(Told {
+        said: said.collect(),
+        by,
+    })
 }
 
 /// What the meanings of an item are linked to.
@@ -623,7 +562,7 @@ impl Meanings<'_> {
         let regions = regions(if own { &meaning.regions } else { self.region }, texts);
         let place = (!regions.is_empty()).then(|| regions.join(", "));
         let sense = dot(&self.owners.of_meaning("sense", name))?;
-        let said: Vec<String> = meaning.texts.iter().map(with_article).collect();
+        let said: Vec<String> = meaning.texts.iter().map(PackText::said).collect();
         let first: Vec<&str> = said.iter().take(3).map(String::as_str).collect();
         let text = first.join("; ");
         let form = (
@@ -654,7 +593,7 @@ impl Meanings<'_> {
             heading: group,
             labels: meaning.labels.iter().map(label).collect(),
             texts: said,
-            examples: meaning.examples.iter().map(example).collect(),
+            examples: meaning.examples.iter().map(Example::from).collect(),
             notes: regions
                 .into_iter()
                 .chain(asks)
@@ -688,9 +627,7 @@ fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs
         }
         return;
     }
-    let none = [Slot::First, Slot::Second]
-        .into_iter()
-        .all(|file| matches!(packs.given.state(file), State::Missing));
+    let none = packs.given.are_missing();
     let values = if !told.said.is_empty() {
         told.said
     } else if none {
@@ -710,16 +647,7 @@ fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs
 /// Who the meanings of an item come from. The rest of a word, such as its gender, is from Wiktionary.
 fn attribution(told: &Told<'_>, texts: &Texts) -> String {
     let word = texts.say("source.wiktionary");
-    let mut names: Vec<String> = Vec::new();
-    for (_, pack, item) in &told.by {
-        for source in &pack.sources {
-            let name = format!("{}, {}", source.name, source.license);
-            let used = item.meanings.iter().any(|one| one.source == source.id);
-            if used && !names.contains(&name) {
-                names.push(name);
-            }
-        }
-    }
+    let names = packs::sources(&told.by);
     if names.is_empty() {
         return word;
     }

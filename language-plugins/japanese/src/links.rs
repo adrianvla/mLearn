@@ -1,11 +1,11 @@
 //! The links of an entry: from a written form to its sound, from a sound to its melody, and from
 //! each of the first two to a meaning. Every spelling keeps its own links.
 use super::{
-    characters, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
+    characters, hiragana, meanings::{Found, Meanings, Said}, page, parts, presentation, validate_entry, DictionaryEntry,
     DictionarySense, Page, Title, ATTRIBUTION, PACKAGE,
 };
 use mlearn_core::{
-    history::{Dot, LinkEnd, Shown},
+    history::{Dot, Link, LinkEnd, Shown},
     package::{
         Ability, Channel, EndKind, Heard, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
         MAX_LINKS,
@@ -26,8 +26,6 @@ use std::{
 const NAME: &str = "ja";
 /// The writing of everything in Japanese. The meanings of the dictionary are not.
 pub(super) const WRITING: &str = "ja";
-/// The writing of the meanings.
-pub(super) const ENGLISH: &str = "en";
 /// An entry with this many links names no further meanings, unless `seen` does.
 pub(super) const ENOUGH_LINKS: usize = 96;
 /// The display groups an entry may have before the rest share one.
@@ -216,33 +214,32 @@ fn title(
 /// analyzer guesses that.
 fn order_senses(
     target: &Dot,
-    entry: &mut DictionaryEntry,
+    entry: &DictionaryEntry,
+    said: Vec<Said>,
     title: &Title,
     seen: &[Dot],
-) -> Result<(), String> {
+) -> Result<Vec<Said>, String> {
     if seen.is_empty() {
-        return Ok(());
+        return Ok(said);
     }
     let known = |form: &str| entry.variants.iter().any(|variant| variant.written == form);
     let is_known = known(&title.form);
     let is_sound = |variant: &super::DictionaryVariant| variant.reading == title.form;
     let is_sound = entry.variants.iter().any(is_sound);
     let owner = number(target);
-    let mut order = Vec::with_capacity(entry.senses.len());
-    for sense in entry.senses.drain(..) {
-        let met = dot(&["sense", owner, &sense.name])?;
+    let mut order = Vec::with_capacity(said.len());
+    for one in said {
         let place = (
-            !seen.contains(&met),
-            is_known && !written_with(&sense, &title.form, is_sound),
+            !seen.contains(&one.dot(owner)?),
+            is_known && !written_with(&one.sense, &title.form, is_sound),
             title
                 .class
-                .is_some_and(|class| !parts::is_class(&sense, class)),
+                .is_some_and(|class| !parts::is_class(&one.sense, class)),
         );
-        order.push((place, sense));
+        order.push((place, one));
     }
     order.sort_by_key(|(place, _)| *place);
-    entry.senses = order.into_iter().map(|(_, sense)| sense).collect();
-    Ok(())
+    Ok(order.into_iter().map(|(_, one)| one).collect())
 }
 
 struct Ends {
@@ -250,40 +247,38 @@ struct Ends {
     sound: Option<(Dot, String)>,
 }
 
+impl Said {
+    pub(super) fn dot(&self, owner: &str) -> Result<Dot, String> {
+        dot(&["sense", owner, &self.name.now])
+    }
+}
+
 fn meaning_link(
     owner: &str,
     ends: Ends,
-    (id, glosses): (&str, &[String]),
+    said: &Said,
     group: Option<String>,
 ) -> Result<ItemLink, String> {
-    let sense = dot(&["sense", owner, id])?;
-    let text = shown(
-        TEXT,
-        &glosses
-            .iter()
-            .take(3)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("; "),
-    );
-    match (ends.form, ends.sound) {
-        (Some((dot, form)), None) => link(
-            &["written", owner, &form, id],
-            "written",
-            [("form", dot, written(WRITING, TEXT, &form)), ("sense", sense, text)],
-            group,
-        ),
-        (None, Some((dot, sound))) => link(
-            &["heard", owner, &sound, id],
-            "heard",
-            [
-                ("sound", dot, written(WRITING, SOUND, &sound)),
-                ("sense", sense, text),
-            ],
-            group,
-        ),
-        _ => Err("A meaning belongs to one form or one sound".into()),
-    }
+    let first: Vec<&str> = said.texts.iter().take(3).map(String::as_str).collect();
+    let sense = ("sense", said.dot(owner)?, shown(TEXT, &first.join("; ")));
+    let (kind, met, from) = match (ends.form, ends.sound) {
+        (Some((dot, form)), None) => {
+            let shown = written(WRITING, TEXT, &form);
+            ("written", form, ("form", dot, shown))
+        }
+        (None, Some((dot, sound))) => {
+            let shown = written(WRITING, SOUND, &sound);
+            ("heard", sound, ("sound", dot, shown))
+        }
+        _ => return Err("A meaning belongs to one form or one sound".into()),
+    };
+    let called = |name: &str| shared::name(NAME, &[kind, owner, &met, name]);
+    let mut link = link(&[kind, owner, &met, &said.name.now], kind, [from, sense], group)?;
+    let parse = |name: &String| Link::parse(&called(name)).map_err(|error| error.to_string());
+    let same = said.name.anchor.iter().chain(&said.name.same);
+    link.same_as = same.map(parse).collect::<Result<_, _>>()?;
+    link.split_from = said.name.split.iter().map(parse).collect::<Result<_, _>>()?;
+    Ok(link)
 }
 
 /// Shows a meaning in the learner's own words. The link keeps its name.
@@ -309,29 +304,21 @@ pub(super) fn show_form(links: &mut [ItemLink], text: &str) -> Result<(), String
     Ok(())
 }
 
-/// The meanings an entry has in one of its spellings.
-pub(super) fn senses_of<'a>(entry: &'a DictionaryEntry, form: &str) -> Vec<&'a DictionarySense> {
+/// The meanings an entry has in one of its spellings, each with its name.
+pub(super) fn written_as<'a>(
+    item: &Dot,
+    entry: &DictionaryEntry,
+    said: &'a [Said],
+    form: &str,
+) -> Result<Vec<(Dot, &'a Said)>, String> {
     let is_sound = entry
         .variants
         .iter()
         .any(|variant| variant.reading == form);
-    let senses = entry.senses.iter();
-    senses
-        .filter(|sense| written_with(sense, form, is_sound))
-        .collect()
-}
-
-pub(super) fn sense_dot(item_id: &str, sense: &DictionarySense) -> Result<Dot, String> {
-    let owner = item_id.trim_start_matches("jmdict:");
-    dot(&["sense", owner, &sense.name])
-}
-
-/// "esp. 遭う when in kanji": this meaning is not written with the other spellings.
-fn only_form(sense: &DictionarySense) -> Option<&str> {
-    sense
-        .notes
+    let fitting = said
         .iter()
-        .find_map(|note| note.strip_prefix("esp. ")?.strip_suffix(" when in kanji"))
+        .filter(|one| written_with(&one.sense, form, is_sound));
+    fitting.map(|one| Ok((one.dot(number(item))?, one))).collect()
 }
 
 fn written_with(sense: &DictionarySense, form: &str, is_sound: bool) -> bool {
@@ -339,7 +326,7 @@ fn written_with(sense: &DictionarySense, form: &str, is_sound: bool) -> bool {
         return sense.readings.is_empty() || sense.readings.iter().any(|reading| reading == form);
     }
     (sense.forms.is_empty() || sense.forms.iter().any(|allowed| allowed == form))
-        && only_form(sense).is_none_or(|only| only == form)
+        && sense.only.as_ref().is_none_or(|only| only == form)
 }
 
 /// Links in the order a learner meets them, and whether something was left out.
@@ -350,6 +337,7 @@ struct Links {
 
 fn word_links(
     entry: &DictionaryEntry,
+    said: &[Said],
     class: Option<&'static str>,
     seen: &[Dot],
     brief: bool,
@@ -440,7 +428,8 @@ fn word_links(
         }
     }
     let mut groups: Vec<String> = Vec::new();
-    for sense in &entry.senses {
+    for one in said {
+        let sense = &one.sense;
         let has = |kind: &str| all.iter().any(|link: &ItemLink| link.kind == kind);
         if all.len() >= ENOUGH_LINKS || brief && has("written") && has("heard") {
             more = true;
@@ -455,12 +444,13 @@ fn word_links(
             .iter()
             .position(|group| group == heading)
             .unwrap_or_default();
-        let group = Some(if at < OWN_GROUPS {
+        let group = Some(if let Some(school) = &one.group {
+            school.clone()
+        } else if at < OWN_GROUPS {
             heading.into()
         } else {
             "Other".to_owned()
         });
-        let meaning = (sense.name.as_str(), sense.glosses.as_slice());
         // Where kana is usual, it leads, unless another spelling was just seen.
         let mut order: Vec<_> = forms.iter().collect();
         order.sort_by_key(|(dot, form)| {
@@ -473,7 +463,7 @@ fn word_links(
                     form: Some((dot.clone(), form.clone())),
                     sound: None,
                 };
-                all.push(meaning_link(owner, ends, meaning, group.clone())?);
+                all.push(meaning_link(owner, ends, one, group.clone())?);
             }
         }
         for (dot, sound) in &sounds {
@@ -482,7 +472,7 @@ fn word_links(
                     form: None,
                     sound: Some((dot.clone(), sound.clone())),
                 };
-                all.push(meaning_link(owner, ends, meaning, group.clone())?);
+                all.push(meaning_link(owner, ends, one, group.clone())?);
             }
         }
     }
@@ -554,8 +544,9 @@ fn item(
 pub(super) fn brief(
     target: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Item, CallError> {
-    let mut item = build(target, &[], &[], true, lookup)?;
+    let mut item = build(target, &[], &[], true, lookup, meanings)?;
     item.more |= !item.links.is_empty();
     item.links.clear();
     item.senses.truncate(1);
@@ -608,8 +599,9 @@ pub(super) fn inspect(
     seen: &[Dot],
     hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Item, CallError> {
-    build(target, seen, hints, false, lookup)
+    build(target, seen, hints, false, lookup, meanings)
 }
 
 fn build(
@@ -618,21 +610,23 @@ fn build(
     hints: &[String],
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Item, CallError> {
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
     if target.as_str().starts_with("kanjidic:") {
         let (character, facts) = characters::links(target.as_str(), &plain)?;
+        let found = meanings.find(target, &[])?;
         let owner = format!("character-{}", character.codepoint);
-        let senses = character.meanings.iter().map(|(name, definitions)| {
+        let senses = found.said.iter().map(|said| {
             Ok::<_, String>(Meaning {
-                dot: dot(&["sense", &owner, name])?,
-                heading: String::new(),
-                labels: Vec::new(),
-                texts: definitions.clone(),
-                examples: Vec::new(),
-                notes: Vec::new(),
-                language: ENGLISH.to_owned(),
-                from: None,
+                dot: said.dot(&owner)?,
+                heading: said.group.clone().unwrap_or_default(),
+                labels: said.labels.clone(),
+                texts: said.texts.clone(),
+                examples: said.examples.clone(),
+                notes: said.notes.clone(),
+                language: said.language.clone(),
+                from: said.from.clone(),
             })
         });
         let page = Page {
@@ -644,10 +638,11 @@ fn build(
         let character = item(
             target,
             page,
-            links_of_character(character)?,
+            links_of_character(character, &found.said)?,
             listed("character", "kanjidic", BTreeSet::new()),
-            characters::ATTRIBUTION,
+            &attribution(&found.sources, characters::ATTRIBUTION),
         )?;
+        let facts = facts.into_iter().chain(found.facts).collect();
         return Ok(Item { facts, ..character });
     }
     let sequence = target
@@ -657,47 +652,59 @@ fn build(
         .ok_or("Unknown Japanese item")?;
     let record = lookup(&format!("entry/{sequence}"))?;
     let record = record.ok_or(NoAnswer::NoEntry)?;
-    let mut entry = validate_entry(target.as_str(), &record)?;
+    let entry = validate_entry(target.as_str(), &record)?;
     let about_the_file = target.as_str() == super::SOURCE_METADATA_TARGET;
     // Before the meanings are ordered for this text: an entry is a word, or none, everywhere.
     let not_studied = about_the_file || parts::only_attaches(&entry.senses);
     // The newspaper does not count what only attaches.
     let per_million = entry.per_million.filter(|_| !not_studied);
     let title = title(target, &entry, seen, hints)?;
-    order_senses(target, &mut entry, &title, seen)?;
+    let Found {
+        said,
+        facts,
+        sources,
+    } = meanings.find(target, &entry.senses)?;
+    let said = order_senses(target, &entry, said, &title, seen)?;
     let links = if about_the_file {
         Links {
             all: Vec::new(),
             more: false,
         }
     } else {
-        word_links(&entry, title.class, seen, brief, lookup)?
+        word_links(&entry, &said, title.class, seen, brief, lookup)?
     };
-    let (page, levels) = page(entry, title, lookup)?;
+    let (page, levels) = page(entry, said, title, lookup)?;
     let word = item(
         target,
         page,
         links,
         listed("dictionary-entry", "jmdict", levels),
-        ATTRIBUTION,
+        &attribution(&sources, ATTRIBUTION),
     )?;
     Ok(Item {
+        facts: if about_the_file { Vec::new() } else { facts },
         not_studied,
         per_million,
         ..word
     })
 }
 
-/// What a character is read as and means by itself. It is never the word written with it.
+/// Who the meanings are from stands before who the word is from.
+fn attribution(sources: &[String], own: &str) -> String {
+    if sources.is_empty() {
+        return own.to_owned();
+    }
+    format!("Meanings: {}.\n{own}", sources.join("; "))
+}
+
+/// What a character is read as by itself. It is never the word written with it.
 pub(super) struct CharacterFacts {
     pub literal: String,
     pub codepoint: String,
     pub readings: Vec<String>,
-    /// Each with the name it keeps.
-    pub meanings: Vec<(String, Vec<String>)>,
 }
 
-fn links_of_character(facts: CharacterFacts) -> Result<Links, String> {
+fn links_of_character(facts: CharacterFacts, said: &[Said]) -> Result<Links, String> {
     let owner = format!("character-{}", facts.codepoint);
     let form = dot(&["character", &facts.codepoint])?;
     let mut all = Vec::new();
@@ -712,12 +719,12 @@ fn links_of_character(facts: CharacterFacts) -> Result<Links, String> {
             None,
         )?);
     }
-    for (name, glosses) in &facts.meanings {
+    for one in said {
         let ends = Ends {
             form: Some((form.clone(), facts.literal.clone())),
             sound: None,
         };
-        all.push(meaning_link(&owner, ends, (name, glosses), None)?);
+        all.push(meaning_link(&owner, ends, one, one.group.clone())?);
     }
     let mut names = BTreeSet::new();
     all.retain(|link| names.insert(link.link.clone()));

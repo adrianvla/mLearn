@@ -1,5 +1,5 @@
 //! Questions about Japanese links.
-use super::{found_entries, hiragana, links, notes};
+use super::{found_entries, hiragana, links, meanings::Meanings, notes};
 use crate::Token;
 use mlearn_core::{
     history::{Dot, LinkEnd},
@@ -90,6 +90,7 @@ fn material(
     request: &AskRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<Material, CallError> {
     let own = request.own.as_ref();
     let only_own = || -> Result<_, String> {
@@ -114,7 +115,7 @@ fn material(
     // The card says which of the word's meanings it is about.
     let mut met = Vec::new();
     if let Some(own) = own.filter(|own| !own.meaning.trim().is_empty()) {
-        if let (senses, true) = notes::senses(target, own.form.trim(), &own.meaning, lookup)? {
+        if let (senses, true) = notes::senses(target, own.form.trim(), &own.meaning, lookup, meanings)? {
             met.extend(senses.into_iter().next());
         }
     }
@@ -132,7 +133,7 @@ fn material(
         let seen = form.into_iter().chain(met.clone());
         seen.chain(heard.clone()).collect::<Vec<_>>()
     };
-    let mut item = links::inspect(target, &with(seen.clone()), &[], lookup)?;
+    let mut item = links::inspect(target, &with(seen.clone()), &[], lookup, meanings)?;
     let mut meant = item.links.clone();
     let mut is_other_form = false;
     if let (Some(own), Some(seen)) = (own, &seen) {
@@ -143,7 +144,7 @@ fn material(
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
                 return Ok(only_own()?);
             };
-            item = links::inspect(target, &with(Some(form)), &[], lookup)?;
+            item = links::inspect(target, &with(Some(form)), &[], lookup, meanings)?;
             meant.clone_from(&item.links);
             links::show_form(&mut item.links, phrase)?;
             is_other_form = true;
@@ -182,8 +183,9 @@ pub(super) fn ask(
     request: &AskRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<AskPage, CallError> {
-    let material = material(request, analyze, lookup)?;
+    let material = material(request, analyze, lookup, meanings)?;
     let subject = Subject {
         links: &material.links,
         meant: &material.meant,
@@ -194,7 +196,7 @@ pub(super) fn ask(
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {
-        Ok(links::inspect(other, &[], &[], lookup)?.links)
+        Ok(links::inspect(other, &[], &[], lookup, meanings)?.links)
     })
 }
 

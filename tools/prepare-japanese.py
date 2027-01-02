@@ -20,11 +20,15 @@ import zlib
 from japanese_alike import PER_MILLION, Word, alike
 from japanese_characters import prepare_characters
 from japanese_frequency import Entries, read_counts, verified
-from japanese_meanings import MeaningNames
+from dictionary_pack import DictionaryPack
+from japanese_meanings import MeaningNames, take_out
 
 ROOT = Path(__file__).resolve().parent.parent
 PIN_PATH = ROOT / "language-plugins/japanese/data-pin.json"
 PIN = json.loads(PIN_PATH.read_text())
+PACKAGE = "org.mlearn.japanese"
+# Another one only if the names of words or meanings change.
+RELEASE = "1"
 NAMES_PATH = ROOT / "language-plugins/japanese/names/meanings.tsv.xz"
 ARCHIVE_PIN = json.loads((ROOT / "language-plugins/japanese/archive-pin.json").read_text())
 ENRICHMENT_PIN_PATH = ROOT / "language-plugins/japanese/enrichment-pin.json"
@@ -175,12 +179,25 @@ def prepare_alike(db) -> None:
                    [("alike/" + sequence, stored(found)) for sequence, found in alike(words, often, parts).items()])
 
 
+def pack_metadata(language: str, name: str, own_name: str) -> dict:
+    def source(one: str, called: str) -> dict:
+        pin = PIN[one]
+        return {"id": one.removesuffix("2"), "name": called, "license": pin["license"], "attribution": f"{called}, {pin['copyright']}. {pin['licenseUrl']}",
+                "url": pin["url"], "sha256": pin["sha256"]}
+    sources = [source("jmdict", "JMdict"), source("kanjidic2", "KANJIDIC2")]
+    return {"id": f"org.mlearn.ja-{language}", "version": f"1.0+{PIN['jmdict']['timestamp'][:10].replace('-', '')}", "name": name,
+            "language": "ja", "meaningLanguage": language, "meaningLanguageName": own_name, "words": {"package": PACKAGE, "release": RELEASE},
+            "license": "CC-BY-SA-4.0", "attribution": " ".join(one["attribution"] for one in sources) + " Put into this form by mLearn.",
+            "sources": sources}
+
+
 def prepare_index(
     source: Path,
     destination: Path,
     enrichment=None,
     *,
     names: MeaningNames,
+    english: Path,
     character_archives: tuple[Path, Path],
     newspaper: tuple[list[str], list[str]],
 ) -> None:
@@ -339,8 +356,14 @@ def prepare_index(
         if enrichment is not None:
             prepare_enrichment(db, enrichment)
         prepare_alike(db)
+        pack = DictionaryPack(english, pack_metadata("en", "Japanese – English", "English"))
+        take_out(db, pack, opened, stored)
+        pack.close()
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
             "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 6, "valueCodec": "json-or-zlib-v1",
+            # For those who make a pack: whose words these are, and where the names of their meanings stand.
+            "package": PACKAGE, "release": RELEASE,
+            "itemKeys": {"jmdict:": "entry/", "kanjidic:": "character/"}, "anchorsIn": {"jmdict:": "senses", "kanjidic:": "groups"},
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],
@@ -395,7 +418,7 @@ def main() -> None:
     lexical = DESTINATION / "lexicon-v1.sqlite"
     enrichment = enrichment_source()
     recipe = hashlib.sha256(
-        Path(__file__).read_bytes() + Path(__file__).with_name("japanese_characters.py").read_bytes()
+        Path(__file__).read_bytes() + Path(__file__).with_name("dictionary_pack.py").read_bytes() + Path(__file__).with_name("japanese_characters.py").read_bytes()
         + Path(__file__).with_name("japanese_frequency.py").read_bytes()
         + Path(__file__).with_name("japanese_meanings.py").read_bytes() + (NAMES_PATH.read_bytes() if NAMES_PATH.exists() else b"")
         + Path(__file__).with_name("japanese_alike.py").read_bytes() + Path(__file__).with_name("alike.py").read_bytes()
@@ -403,16 +426,18 @@ def main() -> None:
     ).hexdigest()
     receipt = DESTINATION / "lexicon.recipe.json"
     saved = json.loads(receipt.read_text()) if receipt.exists() else {}
-    if not lexical.exists() or saved.get("recipe") != recipe or saved.get("sha256") != digest(lexical):
+    english = DESTINATION / "packs/ja-en.sqlite"
+    made = lambda: {path.name: digest(path) for path in (lexical, english) if path.exists()}
+    if saved != {"recipe": recipe, "made": made()} or len(saved["made"]) != 2:
         assets = ROOT / "language-plugins/japanese/assets"
         names = MeaningNames(NAMES_PATH)
-        prepare_index(archive, lexical, enrichment, names=names, character_archives=(
+        prepare_index(archive, lexical, enrichment, names=names, english=english, character_archives=(
             assets / PIN["kanjidic2"]["artifactPath"], assets / PIN["kradfile"]["artifactPath"],
         ), newspaper=tuple(verified(CACHE / PIN["newspaper"][part]["file"], PIN["newspaper"][part]) for part in ("words", "types")))
         if not names.write(DESTINATION / "names" / NAMES_PATH.name):
             print("NOT FOR A RELEASE: meanings got names that language-plugins/japanese/names does not hold. Copy the list from "
                   f"{DESTINATION / 'names'} there to keep them.")
-        receipt.write_text(json.dumps({"recipe": recipe, "sha256": digest(lexical)}))
+        receipt.write_text(json.dumps({"recipe": recipe, "made": made()}))
     sudachi = PIN["sudachi"]
     dictionary = DESTINATION / "system.dic"
     if not dictionary.exists() or digest(dictionary) != sudachi["sha256"]:

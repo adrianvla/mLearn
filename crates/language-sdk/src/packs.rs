@@ -263,7 +263,8 @@ pub struct PackItem {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PackMeaning {
-    anchor: Option<String>,
+    /// The place in the language package that means the same.
+    pub anchor: Option<String>,
     name: Option<String>,
     pub texts: Vec<PackText>,
     pub source: String,
@@ -283,6 +284,17 @@ pub struct PackExample {
     pub word: Vec<(u32, u32)>,
     pub means: Option<String>,
     pub by: Option<String>,
+}
+
+impl From<&PackExample> for mlearn_core::Example {
+    fn from(example: &PackExample) -> Self {
+        Self {
+            text: example.text.clone(),
+            word: example.word.clone(),
+            means: example.means.clone(),
+            by: example.by.clone(),
+        }
+    }
 }
 
 impl PackExample {
@@ -314,6 +326,23 @@ pub struct PackText {
 }
 
 impl PackText {
+    /// With its article and gender: *la table*, *l'école (f)*.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let mut out = String::new();
+        if let Some(article) = &self.article {
+            out.push_str(article);
+            if !article.ends_with(['\'', '’']) {
+                out.push(' ');
+            }
+        }
+        out.push_str(&self.text);
+        if let Some(gender) = &self.gender {
+            out.push_str(&format!(" ({gender})"));
+        }
+        out
+    }
+
     /// *les*, *vacances (f pl)*
     pub fn plural(&self) -> bool {
         let mut gender = self.gender.iter().flat_map(|gender| gender.split(' '));
@@ -490,6 +519,7 @@ impl PackItem {
 pub type Key = String;
 
 /// The name a meaning has in its pack, what it is the same as, and the names it had.
+#[derive(Clone, Debug)]
 pub struct MeaningName {
     pub now: Key,
     /// The place in the language package that means the same.
@@ -552,4 +582,110 @@ pub fn of_meanings<'a>(
         name.split.retain(|key| !now.contains(key));
     }
     names
+}
+
+/// What a pack has for an item.
+pub enum Meant {
+    Nothing,
+    Item(PackItem),
+    Damaged,
+}
+
+/// What a learner has to be told about the chosen packs, never one for the other.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Trouble {
+    Damaged,
+    TooNew,
+    OtherWords,
+    /// A part could not be read and is left out.
+    Incomplete,
+    /// The pack of this name has the item, and nobody can read it.
+    ItemDamaged(String),
+}
+
+/// Which packs have an item, in the order they are shown.
+pub struct Told<'a> {
+    pub by: Vec<(Slot, &'a Pack, PackItem)>,
+    pub troubles: Vec<Trouble>,
+}
+
+/// Whom these meanings are from, each with its licence.
+#[must_use]
+pub fn sources(by: &[(Slot, &Pack, PackItem)]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (_, pack, item) in by {
+        for source in &pack.sources {
+            let name = format!("{}, {}", source.name, source.license);
+            let used = item.meanings.iter().any(|one| one.source == source.id);
+            if used && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+impl Packs {
+    /// Whether no dictionary is chosen. What a school added is none.
+    #[must_use]
+    pub fn are_missing(&self) -> bool {
+        let mut slots = [Slot::First, Slot::Second].into_iter();
+        slots.all(|slot| matches!(self.state(slot), State::Missing))
+    }
+
+    /// Asks the packs for an item, also under its older names. The second is asked only for what the
+    /// first does not have, and the two are never mixed.
+    pub fn told(
+        &self,
+        names: &[&str],
+        mut meant: impl FnMut(Slot, &str) -> Result<Meant, String>,
+    ) -> Result<Told<'_>, String> {
+        let mut told = Told {
+            by: Vec::new(),
+            troubles: Vec::new(),
+        };
+        let mut say = |trouble: Trouble| {
+            if !told.troubles.contains(&trouble) {
+                told.troubles.push(trouble);
+            }
+        };
+        for slot in Slot::ALL {
+            let pack = match self.state(slot) {
+                State::Missing => continue,
+                State::Damaged => {
+                    say(Trouble::Damaged);
+                    continue;
+                }
+                State::TooNew => {
+                    say(Trouble::TooNew);
+                    continue;
+                }
+                State::OtherWords => {
+                    say(Trouble::OtherWords);
+                    continue;
+                }
+                State::Ready(pack) => pack,
+            };
+            if pack.without_texts {
+                say(Trouble::Incomplete);
+            }
+            if slot == Slot::Second && !told.by.is_empty() {
+                continue;
+            }
+            for name in names {
+                match meant(slot, name)? {
+                    Meant::Nothing => continue,
+                    Meant::Damaged => say(Trouble::ItemDamaged(pack.name.clone())),
+                    Meant::Item(item) => {
+                        if item.incomplete {
+                            say(Trouble::Incomplete);
+                        }
+                        told.by.push((slot, pack, item));
+                    }
+                }
+                break;
+            }
+        }
+        Ok(told)
+    }
 }

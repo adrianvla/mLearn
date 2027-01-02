@@ -1,12 +1,12 @@
 //! Somebody else's notes: what a field of them could be, and which entry one is about.
-use super::{hiragana, links, validate_entry, Candidate};
+use super::{hiragana, links, meanings::Meanings, validate_entry, Candidate};
 use crate::Token;
 use mlearn_core::{
     history::Dot,
     package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
 };
 use mlearn_language_sdk::{
-    notes::{can_fit, fits, pieces},
+    notes::{apart, fits, idle, pieces},
     serde_json::Value,
 };
 use serde::Deserialize;
@@ -15,8 +15,6 @@ use std::{
     rc::Rc,
 };
 
-/// Words that lead an English gloss and say nothing.
-const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
 /// A word is made of at most so many parts of the analyzer.
 const PARTS: usize = 6;
 /// More entries than this share no form and sound that anybody could tell apart.
@@ -127,27 +125,27 @@ pub(super) fn senses(
     form: &str,
     meaning: &str,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<(Vec<Dot>, bool), String> {
     let number = item.as_str().trim_start_matches("jmdict:");
     let Some(entry) = lookup(&format!("entry/{number}"))? else {
         return Ok((Vec::new(), false));
     };
     let entry = validate_entry(item.as_str(), &entry)?;
-    let note = pieces(meaning, &IDLE);
-    let all = links::senses_of(&entry, form);
-    let fitting = all
-        .iter()
-        .filter(|sense| fits(&note, &sense.glosses, &IDLE));
-    let fitting: Vec<_> = fitting.copied().collect();
+    let found = meanings.find(item, &entry.senses)?;
+    let all = links::written_as(item, &entry, &found.said, form)?;
+    let fitting = all.iter().filter(|(_, said)| {
+        let idle = idle(&said.language);
+        let texts: Vec<_> = said.texts.iter().map(|text| apart(text)).collect();
+        fits(&pieces(&apart(meaning), idle), &texts, idle)
+    });
+    let fitting: Vec<_> = fitting.map(|(dot, _)| dot.clone()).collect();
     let is_fitting = !fitting.is_empty();
-    let senses = match (is_fitting, all.as_slice()) {
-        (false, [_]) => all,
+    let dots = match (is_fitting, all.as_slice()) {
+        (false, [(only, _)]) => vec![only.clone()],
         _ => fitting,
     };
-    let dots = senses
-        .into_iter()
-        .map(|sense| links::sense_dot(&entry.item_id, sense));
-    Ok((dots.collect::<Result<_, _>>()?, is_fitting))
+    Ok((dots, is_fitting))
 }
 
 /// Whether a text has the word in it, in any form, and says more than that. The end of a word
@@ -196,7 +194,7 @@ fn note(
     note: &NoteText,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<NoteMatch, String> {
     let form = note.form.trim();
     let found = entries(form, lookup)?;
@@ -228,28 +226,20 @@ fn note(
     if same.is_empty() || same.len() > SAME {
         return Ok(out);
     }
-    // The dictionary explains in English, so a meaning in another script cannot be compared, and tells
-    // no two entries apart.
-    let is_comparable = note
-        .meaning
-        .chars()
-        .any(|letter| letter.is_ascii_alphabetic());
+    // A meaning in another script than the dictionary's cannot be compared, and tells no two entries apart.
+    let is_comparable = meanings.can_compare(&note.meaning);
     if !is_comparable && same.len() > 1 {
         return Ok(out);
     }
     // A short word in kana can be a dozen entries, and most of them are ruled out as they are stored.
-    let meant = pieces(&note.meaning, &IDLE);
-    let is_open = |id: &str| {
-        let record = records(&format!("entry/{}", id.trim_start_matches("jmdict:")))?;
-        Ok::<_, String>(record.is_some_and(|record| can_fit(&meant, &record)))
-    };
+    let meant = pieces(&apart(&note.meaning), &[]);
     let mut fitting = BTreeMap::new();
     for id in &same {
-        if same.len() > 1 && !is_open(id)? {
+        if same.len() > 1 && !meanings.can_fit(id, &meant)? {
             continue;
         }
         let item = Dot::parse(id).map_err(|error| error.to_string())?;
-        fitting.insert(*id, senses(&item, form, &note.meaning, lookup)?);
+        fitting.insert(*id, senses(&item, form, &note.meaning, lookup, meanings)?);
     }
     out.meaning = is_comparable.then(|| fitting.values().any(|(_, fits)| *fits));
     if same.len() > 1 {
@@ -268,11 +258,11 @@ pub(super) fn matched(
     request: &MatchRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-    records: &impl Fn(&str) -> Result<Option<Rc<String>>, String>,
+    meanings: &Meanings<'_>,
 ) -> Result<MatchPage, String> {
     request.check().map_err(|error| error.to_string())?;
     let notes = request.notes.iter();
-    let notes = notes.map(|one| note(one, analyze, lookup, records));
+    let notes = notes.map(|one| note(one, analyze, lookup, meanings));
     Ok(MatchPage {
         notes: notes.collect::<Result<_, _>>()?,
     })
@@ -280,6 +270,7 @@ pub(super) fn matched(
 
 #[cfg(test)]
 mod tests {
+    use super::super::meanings::fixture;
     use super::*;
     use mlearn_language_sdk::serde_json::json;
 
@@ -319,8 +310,8 @@ mod tests {
             meaning: meaning.into(),
             text: String::new(),
         };
-        let records = |key: &str| Ok(lookup(key)?.map(|value| Rc::new(value.to_string())));
-        let found = note(&text, &mut |_| Ok(Vec::new()), &lookup, &records).unwrap();
+        let meanings = fixture::english(lookup);
+        let found = note(&text, &mut |_| Ok(Vec::new()), &lookup, &meanings).unwrap();
         (
             found.item.map(|item| item.to_string()),
             found.senses.len(),
@@ -355,6 +346,29 @@ mod tests {
             (item(5), 1, Some(true), Some(true))
         );
         assert_eq!(told("谷", "たに", "valley"), (None, 0, None, None));
+    }
+
+    #[test]
+    fn a_note_is_compared_in_the_language_of_the_dictionary() {
+        let note = |meaning: &str, meanings: &Meanings<'_>| {
+            let text = NoteText {
+                form: "山".into(),
+                sound: "やま".into(),
+                meaning: meaning.into(),
+                text: String::new(),
+            };
+            let found = note(&text, &mut |_| Ok(Vec::new()), &lookup, meanings).unwrap();
+            (found.item.is_some(), found.senses.len(), found.meaning)
+        };
+        let meanings = json!([
+            {"name": "montagne", "texts": [{"text": "montagne"}], "source": "made-up"},
+            {"name": "mine", "texts": [{"text": "mine"}], "source": "made-up"},
+        ]);
+        let french = fixture::french("jmdict:5", meanings);
+        assert_eq!(note("la montagne", &french), (true, 1, Some(true)));
+        assert_eq!(note("mountain", &french), (true, 0, Some(false)));
+        // Form and sound say which word it is, also where nothing says what it means.
+        assert_eq!(note("mountain", &fixture::none()), (true, 0, None));
     }
 
     #[test]

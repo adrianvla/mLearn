@@ -9,7 +9,7 @@ use crate::{
 use mlearn_core::history::Dot;
 use mlearn_language_sdk::{
     RESOURCE_KEYS_MAX_PAGE_SIZE, ResourceKeyPage,
-    packs::{self, PackFiles, PackItem, Slot, unpack},
+    packs::{self, Meant, PackFiles, PackItem, Slot, unpack},
     serde_json::{self, Map, Value},
 };
 use serde::Deserialize;
@@ -652,13 +652,6 @@ fn readable_part(text: &str) -> Entry {
         incomplete: true,
         ..entry
     }
-}
-
-/// What a pack has for an item.
-pub enum Meant {
-    Nothing,
-    Item(PackItem),
-    Damaged,
 }
 
 /// A name that an item had before.

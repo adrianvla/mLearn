@@ -120,7 +120,7 @@ fn a_kana_word_is_called_as_it_stands_in_the_text() {
     let word = japanese.first("つまり明日は学校です。", "つまり");
     assert_eq!(shown(&word), ["つまり"]);
     let (link, meaning) = tapped(&word, JAPANESE);
-    assert_eq!(link, "ja:written/1610430/つまり/twmbex");
+    assert_eq!(link, "ja:written/1610430/つまり/org.mlearn.ja-en~twmbex");
     assert_eq!(meaning, "that is to say; that is; in other words");
     assert_eq!(word["presentation"]["labels"][0]["label"], "JLPT N3");
 
@@ -283,7 +283,7 @@ fn only_a_class_that_the_text_decided_changes_the_order_of_the_meanings() {
     assert_eq!(first(&best), "number one");
     assert_eq!(
         tapped(&best, JAPANESE).0,
-        "ja:written/1165970/一番/pg5uuj"
+        "ja:written/1165970/一番/org.mlearn.ja-en~pg5uuj"
     );
     assert_eq!(best["senses"], japanese.by_name("jmdict:1165970")["senses"]);
 
@@ -360,10 +360,10 @@ fn links_keep_their_names() {
         "ja:reading/詰まり/つまり",
         "ja:melody/1610430/つまり/1",
         "ja:melody/1610430/つまり/3",
-        "ja:written/1610430/つまり/twmbex",
-        "ja:written/1610430/詰まり/5g3pjb",
-        "ja:written/1610430/詰り/s2mafz",
-        "ja:heard/1610430/つまり/twmbex",
+        "ja:written/1610430/つまり/org.mlearn.ja-en~twmbex",
+        "ja:written/1610430/詰まり/org.mlearn.ja-en~5g3pjb",
+        "ja:written/1610430/詰り/org.mlearn.ja-en~s2mafz",
+        "ja:heard/1610430/つまり/org.mlearn.ja-en~twmbex",
     ] {
         assert!(plain.contains(name), "{name}");
     }
@@ -472,16 +472,16 @@ fn the_history_holds_what_was_met_and_no_hint() {
             "庭に犬がゐる。",
             "ゐる",
             ["jmdict:1577980", "ja:form/ゐる", "ja:sound/いる"],
-            "ja:written/1577980/いる/hclidl",
-            json!({"form": "ja:form/いる", "sense": "ja:sense/1577980/hclidl"}),
+            "ja:written/1577980/いる/org.mlearn.ja-en~hclidl",
+            json!({"form": "ja:form/いる", "sense": "ja:sense/1577980/org.mlearn.ja-en~hclidl"}),
         ),
         (
             JAPANESE,
             "つまり明日は学校です。",
             "つまり",
             ["jmdict:1610430", "ja:form/つまり", "ja:sound/つまり"],
-            "ja:written/1610430/つまり/twmbex",
-            json!({"form": "ja:form/つまり", "sense": "ja:sense/1610430/twmbex"}),
+            "ja:written/1610430/つまり/org.mlearn.ja-en~twmbex",
+            json!({"form": "ja:form/つまり", "sense": "ja:sense/1610430/org.mlearn.ja-en~twmbex"}),
         ),
     ] {
         let kept = history(package, text, word, &dots, true);
