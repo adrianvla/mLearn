@@ -287,7 +287,8 @@ mod tests {
         let entry = |id: u32, form: &str, reading: &str, senses: &[&str]| {
             let senses: Vec<_> = senses
                 .iter()
-                .map(|gloss| json!({"pos": ["noun"], "glosses": [gloss]}))
+                .enumerate()
+                .map(|(at, gloss)| json!({"name": format!("m{at}"), "pos": ["noun"], "glosses": [gloss]}))
                 .collect();
             json!({"targetId": format!("jmdict:{id}"), "headword": form, "senses": senses,
                 "variants": [{"written": form, "reading": reading}]})

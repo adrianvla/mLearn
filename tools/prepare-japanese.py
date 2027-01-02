@@ -20,10 +20,12 @@ import zlib
 from japanese_alike import PER_MILLION, Word, alike
 from japanese_characters import prepare_characters
 from japanese_frequency import Entries, read_counts, verified
+from japanese_meanings import MeaningNames
 
 ROOT = Path(__file__).resolve().parent.parent
 PIN_PATH = ROOT / "language-plugins/japanese/data-pin.json"
 PIN = json.loads(PIN_PATH.read_text())
+NAMES_PATH = ROOT / "language-plugins/japanese/names/meanings.tsv.xz"
 ARCHIVE_PIN = json.loads((ROOT / "language-plugins/japanese/archive-pin.json").read_text())
 ENRICHMENT_PIN_PATH = ROOT / "language-plugins/japanese/enrichment-pin.json"
 ENRICHMENT_PIN = json.loads(ENRICHMENT_PIN_PATH.read_text())
@@ -178,6 +180,7 @@ def prepare_index(
     destination: Path,
     enrichment=None,
     *,
+    names: MeaningNames,
     character_archives: tuple[Path, Path],
     newspaper: tuple[list[str], list[str]],
 ) -> None:
@@ -198,7 +201,7 @@ def prepare_index(
             db,
             dictionary=character_archives[0], dictionary_pin=PIN["kanjidic2"],
             components=character_archives[1], components_pin=PIN["kradfile"],
-            encode=stored,
+            encode=stored, names=names,
         )
         db.execute("CREATE TABLE candidates(form TEXT NOT NULL, target TEXT NOT NULL, value BLOB NOT NULL)")
         entries = 0
@@ -255,6 +258,9 @@ def prepare_index(
                     entry.clear()
                     root.clear()
                     continue
+                given = names.name(target, [(tuple(sense["pos"]), tuple(sense["glosses"])) for sense in senses])
+                for sense, name in zip(senses, given):
+                    sense["name"] = name
                 headword = forms[0] if forms else readings[0][0]
                 record = {
                     "targetId": target,
@@ -334,7 +340,7 @@ def prepare_index(
             prepare_enrichment(db, enrichment)
         prepare_alike(db)
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
-            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5, "valueCodec": "json-or-zlib-v1",
+            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 6, "valueCodec": "json-or-zlib-v1",
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],
@@ -391,6 +397,7 @@ def main() -> None:
     recipe = hashlib.sha256(
         Path(__file__).read_bytes() + Path(__file__).with_name("japanese_characters.py").read_bytes()
         + Path(__file__).with_name("japanese_frequency.py").read_bytes()
+        + Path(__file__).with_name("japanese_meanings.py").read_bytes() + (NAMES_PATH.read_bytes() if NAMES_PATH.exists() else b"")
         + Path(__file__).with_name("japanese_alike.py").read_bytes() + Path(__file__).with_name("alike.py").read_bytes()
         + PIN_PATH.read_bytes() + ENRICHMENT_PIN_PATH.read_bytes()
     ).hexdigest()
@@ -398,9 +405,13 @@ def main() -> None:
     saved = json.loads(receipt.read_text()) if receipt.exists() else {}
     if not lexical.exists() or saved.get("recipe") != recipe or saved.get("sha256") != digest(lexical):
         assets = ROOT / "language-plugins/japanese/assets"
-        prepare_index(archive, lexical, enrichment, character_archives=(
+        names = MeaningNames(NAMES_PATH)
+        prepare_index(archive, lexical, enrichment, names=names, character_archives=(
             assets / PIN["kanjidic2"]["artifactPath"], assets / PIN["kradfile"]["artifactPath"],
         ), newspaper=tuple(verified(CACHE / PIN["newspaper"][part]["file"], PIN["newspaper"][part]) for part in ("words", "types")))
+        if not names.write(DESTINATION / "names" / NAMES_PATH.name):
+            print("NOT FOR A RELEASE: meanings got names that language-plugins/japanese/names does not hold. Copy the list from "
+                  f"{DESTINATION / 'names'} there to keep them.")
         receipt.write_text(json.dumps({"recipe": recipe, "sha256": digest(lexical)}))
     sudachi = PIN["sudachi"]
     dictionary = DESTINATION / "system.dic"

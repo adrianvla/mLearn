@@ -29,6 +29,9 @@ struct SourceValue {
 
 #[derive(Deserialize)]
 struct Group {
+    /// What its meaning is called for ever. Missing: it has none in English.
+    #[serde(default)]
+    name: String,
     readings: Vec<SourceValue>,
     meanings: Vec<SourceValue>,
 }
@@ -141,7 +144,12 @@ pub(super) fn links(
             .collect(),
         meanings: meanings(&character)
             .into_iter()
-            .map(|group| group.into_iter().map(str::to_owned).collect())
+            .map(|(name, group)| {
+                (
+                    name.to_owned(),
+                    group.into_iter().map(str::to_owned).collect(),
+                )
+            })
             .collect(),
         literal: character.literal,
         codepoint: character.codepoint,
@@ -169,12 +177,12 @@ fn readings(character: &Character) -> Vec<&str> {
 }
 
 /// English meanings in the groups of the source.
-fn meanings(character: &Character) -> Vec<Vec<&str>> {
+fn meanings(character: &Character) -> Vec<(&str, Vec<&str>)> {
     character
         .groups
         .iter()
         .map(|group| {
-            group
+            let said = group
                 .meanings
                 .iter()
                 .filter(|meaning| {
@@ -184,9 +192,10 @@ fn meanings(character: &Character) -> Vec<Vec<&str>> {
                         .is_none_or(|language| language == "en")
                 })
                 .map(|meaning| meaning.text.as_str())
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (group.name.as_str(), said)
         })
-        .filter(|group| !group.is_empty())
+        .filter(|(name, group)| !name.is_empty() && !group.is_empty())
         .collect()
 }
 
@@ -199,7 +208,7 @@ mod tests {
         json!({
             "literal":"橋","codepoint":"6a4b",
             "groups":[{
-                "readings":[
+                "name":"brdg","readings":[
                     {"text":"キョウ","attributes":{"r_type":"ja_on"}},
                     {"text":"はし","attributes":{"r_type":"ja_kun"}},
                     {"text":"qiao2","attributes":{"r_type":"pinyin"}}
@@ -222,7 +231,10 @@ mod tests {
         // Then only attested Japanese associations create learning entry points.
         assert_eq!(facts.literal, "橋");
         assert_eq!(facts.readings, ["キョウ", "はし", "はせ"]);
-        assert_eq!(facts.meanings, [["bridge"]]);
+        assert_eq!(
+            facts.meanings,
+            [("brdg".to_owned(), vec!["bridge".to_owned()])]
+        );
     }
 
     #[test]

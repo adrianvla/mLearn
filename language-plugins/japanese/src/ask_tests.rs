@@ -18,7 +18,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
     let word = |id: &str, form: &str, sound: &str, gloss: &str| {
         json!({"targetId": id, "headword": form,
             "variants": [{"written": sound, "reading": sound}, {"written": form, "reading": sound}],
-            "senses": [{"pos": ["noun"], "glosses": [gloss]}]})
+            "senses": [{"name": "only", "pos": ["noun"], "glosses": [gloss]}]})
     };
     Ok(match key {
         "entry/1" => Some(word("jmdict:1", "橋", "はし", "bridge")),
@@ -27,11 +27,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "entry/4" => Some(word("jmdict:4", "はし", "はし", "bridge")),
         "entry/5" => Some(json!({"targetId":"jmdict:5","headword":"ネコ",
             "variants":[{"written":"ネコ","reading":"ねこ"},{"written":"ネコ","reading":"ねご"}],
-            "senses":[{"pos":["noun"],"glosses":["cat"]}]})),
+            "senses":[{"name": "only", "pos":["noun"],"glosses":["cat"]}]})),
         "entry/8" => Some(word("jmdict:8", "食べる", "たべる", "to eat")),
         "entry/10" => Some(json!({"targetId":"jmdict:10","headword":"魚",
             "variants":[{"written":"魚","reading":"うお"},{"written":"魚","reading":"さかな"}],
-            "senses":[{"pos":["noun"],"glosses":["fish"]}]})),
+            "senses":[{"name": "only", "pos":["noun"],"glosses":["fish"]}]})),
         "form/魚" => Some(json!([
             {"id": "jmdict:10", "reading": "うお", "classes": ["名詞"]},
             {"id": "jmdict:10", "reading": "さかな", "classes": ["名詞"]}])),

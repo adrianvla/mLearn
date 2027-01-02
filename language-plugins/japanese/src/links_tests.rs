@@ -27,23 +27,23 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "variants": [variant("あう", "あう"), variant("会う", "あう"), variant("逢う", "あう"),
                 variant("遇う", "あう"), variant("遭う", "あう")],
             "senses": [
-                {"pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to meet", "to see"]},
-                {"pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to have an accident"],
+                {"name": "meet", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to meet", "to see"]},
+                {"name": "acci", "pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to have an accident"],
                  "kana": true, "notes": ["esp. 遭う when in kanji"]}]
         })),
         "entry/1012980" => Some(json!({
             "targetId": "jmdict:1012980", "headword": "遣る", "rare": ["遣る"],
             "variants": [variant("やる", "やる"), variant("遣る", "やる")],
-            "senses": [{"pos": ["Godan verb"], "glosses": ["to do"], "kana": true}]
+            "senses": [{"name": "only", "pos": ["Godan verb"], "glosses": ["to do"], "kana": true}]
         })),
         "entry/2089370" => Some(json!({
             "targetId": "jmdict:2089370", "headword": "そっち退け", "rare": ["そっち退け"],
             "variants": [variant("そっち退け", "そっちのけ"), variant("其方", "そちのけ")],
-            "senses": [{"pos": ["noun"], "glosses": ["laying aside"]}]
+            "senses": [{"name": "only", "pos": ["noun"], "glosses": ["laying aside"]}]
         })),
         "linguistic/6:会うあう" => Some(json!({"accent": [{"drop": 1, "pos": []}], "jlpt": [5]})),
         "character/6a4b" => Some(json!({"literal": "橋", "codepoint": "6a4b", "nameReadings": [],
-            "groups": [{"readings": [{"text": "はし", "attributes": {"r_type": "ja_kun"}}],
+            "groups": [{"name": "only", "readings": [{"text": "はし", "attributes": {"r_type": "ja_kun"}}],
                 "meanings": [{"text": "bridge", "attributes": {}}]}]})),
         _ => None,
     }
@@ -140,13 +140,36 @@ fn the_spelling_that_was_just_read_stands_for_the_word() {
 }
 
 #[test]
-fn a_meaning_keeps_its_name_when_another_one_is_added_before_it() {
-    let one = meaning_id(&["verb".into()], &["to meet".into()]);
-    assert_eq!(one, meaning_id(&["verb".into()], &["to meet".into()]));
-    assert_ne!(
-        one,
-        meaning_id(&["verb".into()], &["to meet".into(), "to see".into()])
-    );
+fn a_meaning_is_called_by_its_name_whatever_its_words_are() {
+    let target = Dot::parse("jmdict:1198180").unwrap();
+    let senses = |change_to: fn(&mut Value)| {
+        let changed = |key: &str| {
+            let mut value = lookup(key)?.map(|value| value.as_ref().clone());
+            if let Some(value) = value.as_mut().filter(|_| key == "entry/1198180") {
+                change_to(value);
+            }
+            Ok(value.map(Rc::new))
+        };
+        let item = inspect(&target, &[], &[], &changed).unwrap();
+        let links: Vec<_> = item
+            .links
+            .iter()
+            .map(|link| link.link.to_string())
+            .collect();
+        (
+            item.senses
+                .into_iter()
+                .map(|one| one.dot.to_string())
+                .collect::<Vec<_>>(),
+            links,
+        )
+    };
+    let before = senses(|_| ());
+    assert_eq!(before.0, ["ja:sense/1198180/meet", "ja:sense/1198180/acci"]);
+    let corrected = senses(|entry| {
+        entry["senses"][0]["glosses"] = json!(["to meet", "to see", "to encounter"])
+    });
+    assert_eq!(corrected, before);
 }
 
 #[test]

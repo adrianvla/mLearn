@@ -17,7 +17,6 @@ use mlearn_language_sdk::{
     serde_json::Value,
     CallError, NoAnswer,
 };
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
@@ -231,7 +230,7 @@ fn order_senses(
     let owner = number(target);
     let mut order = Vec::with_capacity(entry.senses.len());
     for sense in entry.senses.drain(..) {
-        let met = dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])?;
+        let met = dot(&["sense", owner, &sense.name])?;
         let place = (
             !seen.contains(&met),
             is_known && !written_with(&sense, &title.form, is_sound),
@@ -244,15 +243,6 @@ fn order_senses(
     order.sort_by_key(|(place, _)| *place);
     entry.senses = order.into_iter().map(|(_, sense)| sense).collect();
     Ok(())
-}
-
-/// The dictionary gives a meaning no name of its own, only a position that moves. Its content
-/// names it, so another meaning never inherits the learner's history.
-fn meaning_id(pos: &[String], glosses: &[String]) -> String {
-    let content = format!("{}\0{}", pos.join("\n"), glosses.join("\n"));
-    let mut id = format!("{:x}", Sha256::digest(content));
-    id.truncate(12);
-    id
 }
 
 struct Ends {
@@ -333,7 +323,7 @@ pub(super) fn senses_of<'a>(entry: &'a DictionaryEntry, form: &str) -> Vec<&'a D
 
 pub(super) fn sense_dot(item_id: &str, sense: &DictionarySense) -> Result<Dot, String> {
     let owner = item_id.trim_start_matches("jmdict:");
-    dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])
+    dot(&["sense", owner, &sense.name])
 }
 
 /// "esp. 遭う when in kanji": this meaning is not written with the other spellings.
@@ -470,8 +460,7 @@ fn word_links(
         } else {
             "Other".to_owned()
         });
-        let id = meaning_id(&sense.pos, &sense.glosses);
-        let meaning = (id.as_str(), sense.glosses.as_slice());
+        let meaning = (sense.name.as_str(), sense.glosses.as_slice());
         // Where kana is usual, it leads, unless another spelling was just seen.
         let mut order: Vec<_> = forms.iter().collect();
         order.sort_by_key(|(dot, form)| {
@@ -634,9 +623,9 @@ fn build(
     if target.as_str().starts_with("kanjidic:") {
         let (character, facts) = characters::links(target.as_str(), &plain)?;
         let owner = format!("character-{}", character.codepoint);
-        let senses = character.meanings.iter().map(|definitions| {
+        let senses = character.meanings.iter().map(|(name, definitions)| {
             Ok::<_, String>(Meaning {
-                dot: dot(&["sense", &owner, &meaning_id(&[], definitions)])?,
+                dot: dot(&["sense", &owner, name])?,
                 heading: String::new(),
                 labels: Vec::new(),
                 texts: definitions.clone(),
@@ -704,7 +693,8 @@ pub(super) struct CharacterFacts {
     pub literal: String,
     pub codepoint: String,
     pub readings: Vec<String>,
-    pub meanings: Vec<Vec<String>>,
+    /// Each with the name it keeps.
+    pub meanings: Vec<(String, Vec<String>)>,
 }
 
 fn links_of_character(facts: CharacterFacts) -> Result<Links, String> {
@@ -722,13 +712,12 @@ fn links_of_character(facts: CharacterFacts) -> Result<Links, String> {
             None,
         )?);
     }
-    for glosses in &facts.meanings {
-        let id = meaning_id(&[], glosses);
+    for (name, glosses) in &facts.meanings {
         let ends = Ends {
             form: Some((form.clone(), facts.literal.clone())),
             sound: None,
         };
-        all.push(meaning_link(&owner, ends, (&id, glosses), None)?);
+        all.push(meaning_link(&owner, ends, (name, glosses), None)?);
     }
     let mut names = BTreeSet::new();
     all.retain(|link| names.insert(link.link.clone()));

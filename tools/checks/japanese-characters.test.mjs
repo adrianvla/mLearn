@@ -40,7 +40,8 @@ with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
     try:
         counts = owner['prepare_characters'](db,
             dictionary=root / 'characters.xml.gz', dictionary_pin=json.loads(sys.argv[4]),
-            components=root / 'components.gz', components_pin=json.loads(sys.argv[5]), encode=encode)
+            components=root / 'components.gz', components_pin=json.loads(sys.argv[5]), encode=encode,
+            names=recipe['MeaningNames'](root / 'none'))
     except owner['CharacterSourceError'] as error:
         result = {'state':'failed','source':error.source.name}
     else:
@@ -66,7 +67,8 @@ pins['kradfile'] = json.loads(sys.argv[5])
 root = Path(sys.argv[3])
 with redirect_stdout(sys.stderr):
     prepare_index(root / 'words.xml', root / 'lexicon.sqlite',
-        character_archives=(root / 'characters.xml.gz', root / 'components.gz'), newspaper=([], []))
+        character_archives=(root / 'characters.xml.gz', root / 'components.gz'), newspaper=([], []),
+        names=owner['MeaningNames'](root / 'none'))
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
     rows = [[key,owner['opened'](value)]
             for key,value in db.execute('SELECT key,value FROM resource_entries ORDER BY key')]
@@ -75,6 +77,7 @@ print(json.dumps({'rows':rows}, ensure_ascii=False))
 const freezeLauncher = `
 import hashlib, json, runpy, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
 owner = runpy.run_path(sys.argv[1])
 root = Path(sys.argv[3])
 source = root / 'characters.xml.gz'
@@ -144,7 +147,9 @@ test('preserves reading groups, source attributes, supplementary identities and 
   assert.equal(result.componentSourceRecords, 2);
   const rows = Object.fromEntries(result.rows);
   assert.deepEqual(rows['entry/42'], { targetId: 'jmdict:42', headword: '橋' });
-  assert.deepEqual(rows['character/6a4b'].groups, [
+  const given = rows['character/6a4b'].groups.map(group => group.name);
+  assert.equal(new Set(given).size, 2, 'each meaning has a name of its own');
+  assert.deepEqual(rows['character/6a4b'].groups.map(({ name: _, ...group }) => group), [
     {
       readings: [
         { text: 'キョウ', attributes: { r_type: 'ja_on' } },

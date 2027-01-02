@@ -64,7 +64,7 @@ fn initialize() -> Result<(), String> {
 }
 fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     if metadata["schema"] != "org.mlearn.japanese.lexicon"
-        || metadata["schemaVersion"] != 5
+        || metadata["schemaVersion"] != 6
         || metadata["valueCodec"] != "json-or-zlib-v1"
         || metadata["linguisticSchema"]["id"] != "org.mlearn.japanese.linguistic"
         || metadata["linguisticSchema"]["version"] != 1
@@ -218,6 +218,8 @@ struct DictionaryVariant {
 }
 #[derive(Deserialize)]
 struct DictionarySense {
+    /// What this meaning is called for ever. It stays when its glosses are corrected.
+    name: String,
     pos: Vec<String>,
     /// Only these written forms have this meaning. Empty: all of them.
     #[serde(default)]
@@ -424,7 +426,7 @@ mod tests {
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({
-            "schema":"org.mlearn.japanese.lexicon","schemaVersion":5,"valueCodec":"json-or-zlib-v1",
+            "schema":"org.mlearn.japanese.lexicon","schemaVersion":6,"valueCodec":"json-or-zlib-v1",
             "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
             "characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}
         });
@@ -449,7 +451,7 @@ mod tests {
         let source = json!({
             "targetId":target,"headword":"ＪＭｄｉｃｔ",
             "variants":[{"written":"ＪＭｄｉｃｔ","reading":"ジェイエムディクト"}],
-            "senses":[{"pos":["unclassified"],"forms":[],"readings":[],
+            "senses":[{"name":"only","pos":["unclassified"],"forms":[],"readings":[],
                 "glosses":["Dictionary creation metadata"]}]
         });
 
@@ -497,9 +499,9 @@ mod tests {
         let source = json!({
             "targetId":"jmdict:1","headword":"語","variants":[{"written":"語","reading":"ご"}],
             "senses":[
-                {"pos":["noun (common) (futsuumeishi)"],"forms":["語"],"readings":[],
+                {"name":"one","pos":["noun (common) (futsuumeishi)"],"forms":["語"],"readings":[],
                  "glosses":["a gloss; including punctuation","another gloss"]},
-                {"pos":["expression"],"forms":[],"readings":["ご"],
+                {"name":"two","pos":["expression"],"forms":[],"readings":["ご"],
                  "glosses":["a separate sense"]}
             ]
         });

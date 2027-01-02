@@ -4,7 +4,7 @@ use mlearn_language_sdk::serde_json::json;
 fn word(id: u32, form: &str) -> Value {
     json!({"targetId": format!("jmdict:{id}"), "headword": form,
         "variants": [{"written": "はし", "reading": "はし"}, {"written": form, "reading": "はし"}],
-        "senses": [{"pos": ["noun"], "glosses": [form]}]})
+        "senses": [{"name": "only", "pos": ["noun"], "glosses": [form]}]})
 }
 
 fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
@@ -13,7 +13,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         ids.iter().map(of).collect()
     };
     Ok(match key {
-        "metadata" => Some(json!({"schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5,
+        "metadata" => Some(json!({"schema": "org.mlearn.japanese.lexicon", "schemaVersion": 6,
             "valueCodec": "json-or-zlib-v1", "entries": 3,
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "characterSchema": {"id": "org.mlearn.japanese.characters", "version": 1, "characters": 2}})),
@@ -31,11 +31,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "entry/3" => Some(json!({"targetId": "jmdict:3", "headword": "嘴",
             "variants": [{"written": "くちばし", "reading": "くちばし"}, {"written": "はし", "reading": "はし"},
                 {"written": "嘴", "reading": "くちばし"}, {"written": "嘴", "reading": "はし"}],
-            "senses": [{"pos": ["noun"], "glosses": ["beak"]}]})),
+            "senses": [{"name": "only", "pos": ["noun"], "glosses": ["beak"]}]})),
         "form/はし" => Some(same(&[1, 2, 3])),
         "form/橋" => Some(same(&[1])),
         "character/6a4b" => Some(json!({"literal": "橋", "codepoint": "6a4b", "nameReadings": [],
-            "groups": [{"readings": [], "meanings": [{"text": "bridge", "attributes": {}}]}]})),
+            "groups": [{"name": "only", "readings": [], "meanings": [{"text": "bridge", "attributes": {}}]}]})),
         _ => None,
     }
     .map(Rc::new))

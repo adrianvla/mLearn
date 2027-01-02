@@ -11,8 +11,10 @@ from pathlib import Path
 import shutil
 import sqlite3
 import tempfile
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 import xml.etree.ElementTree as ET
+
+from japanese_meanings import MeaningNames
 
 
 class SourcePin(TypedDict):
@@ -37,6 +39,7 @@ class CharacterValue(TypedDict):
 class ReadingMeaningGroup(TypedDict):
     readings: list[CharacterValue]
     meanings: list[CharacterValue]
+    name: NotRequired[str]
 
 
 class CharacterRecord(TypedDict):
@@ -112,6 +115,7 @@ def prepare_characters(
     components: Path,
     components_pin: SourcePin,
     encode: Callable[[CharacterRecord], bytes],
+    names: MeaningNames,
 ) -> CharacterCounts:
     """Append records; the caller owns the resource transaction/publication.
 
@@ -183,6 +187,11 @@ def prepare_characters(
                         "variants": _values(entry, "misc/variant", dictionary),
                         "components": parts.get(literal),
                     }
+                    english = [(group, said) for group in record["groups"]
+                               if (said := tuple(one["text"] for one in group["meanings"] if one["attributes"].get("m_lang", "en") == "en"))]
+                    given = names.name("kanjidic:" + codepoint, [((), said) for _, said in english])
+                    for (group, _), name in zip(english, given):
+                        group["name"] = name
                     db.execute("INSERT INTO resource_entries VALUES (?,?)", ("character/" + codepoint, encode(record)))
                     count += 1
                     covered += literal in parts
