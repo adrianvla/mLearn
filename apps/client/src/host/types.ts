@@ -10,7 +10,8 @@ import type { FindWritingFont } from '@mlearn/ui/writing';
 import { type Phrase } from '@mlearn/texts';
 export type PickedImageCollection = {
   readonly paths: string[];
-  readonly title: string;
+  /** Missing where the system names no file. */
+  readonly title: string | null;
   readonly release: () => Promise<void>;
 };
 export type MediaHost = {readonly MediaPlayer:ComponentType<MediaPlayerProps>;subscribeDrop?:(handler:(paths:string[])=>void)=>Promise<()=>void>;pick(subtitles:boolean):Promise<string|null>;releasePicked(path:string):Promise<void>;uri(source:import("@mlearn/contracts").SourceRecord):string};

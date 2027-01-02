@@ -8,7 +8,7 @@ import { surface } from '@mlearn/ui/surface';
 
 export type AttachmentPlaybackEvent =
   | { readonly kind: 'started' | 'completed' | 'interrupted' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly cause: string };
 
 export function AttachmentPlayer({ uri, label, height, disabled = false, onPlaybackEvent }: {
   readonly uri: string;
@@ -33,9 +33,9 @@ export function AttachmentPlayer({ uri, label, height, disabled = false, onPlayb
     });
     const ended = player.addListener('playToEnd', () => callback.current?.({ kind: 'completed' }));
     const status = player.addListener('statusChange', ({ status, error }) => {
-      if (status === 'error') callback.current?.({ kind: 'failed', message: error?.message ?? 'Audio playback failed.' });
+      if (status === 'error') callback.current?.({ kind: 'failed', cause: error?.message ?? 'attachment-playback-failed' });
     });
-    if (player.status === 'error') callback.current?.({ kind: 'failed', message: 'Media could not be loaded.' });
+    if (player.status === 'error') callback.current?.({ kind: 'failed', cause: 'attachment-not-loaded' });
     return () => {
       playing.remove(); ended.remove(); status.remove();
     };

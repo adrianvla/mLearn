@@ -715,7 +715,7 @@ function ReviewWorkspace({ client, media, speech }: {
               : answered && cardSettled ?
               <RatingMatrix key={`${encounter.id}:${encounter.correction}`} parts={encounter.parts}
                 disabled={!canRate} onSubmit={grades => void submit(grades)} />
-              : <Button label={text('review.reveal')} shortcut={viewport.width < keyCapWidth ? undefined : 'Space'} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
+              : <Button label={text('review.reveal')} shortcut={viewport.width < keyCapWidth ? undefined : text('key.space')} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
               <Button label={text('review.details')} variant="quiet" accessibilityState={{ expanded: taskDetails }}
                 onPress={() => setTaskDetails(value => !value)} />

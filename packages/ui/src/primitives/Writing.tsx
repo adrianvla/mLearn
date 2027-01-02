@@ -98,6 +98,6 @@ export interface DrawnWriting {
  * the answer names a font. */
 export function useDrawnWriting(tag: string | null | undefined): DrawnWriting {
   const font = useWritingFont(tag || null);
-  return useMemo(() => ({ look: tag ? font.state === 'drawn' && font.family ? `${tag} in its own font` : tag : null,
+  return useMemo(() => ({ look: tag ? font.state === 'drawn' && font.family ? `${tag}+font` : tag : null,
     writing: tag && font.state === 'drawn' ? tag : null }), [tag, font]);
 }

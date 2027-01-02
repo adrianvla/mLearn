@@ -153,7 +153,7 @@ export function checkSource(filename, source) {
 }
 
 const seen = /^(?:children|label|title|why|text|caption|placeholder|description|message|hint|detail|heading|tooltip|notice|note|progress|meta|empty|accessibility(?:Label|Hint)|aria-label|\w+(?:Label|Hint|Title|Message))$/;
-const unseen = /^(?:testID|key|id|nativeID|style|className|variant|tone|size|icon|role|href|pathname|d)$/;
+const unseen = /^(?:testID|key|id|nativeID|style|className|variant|tone|size|icon|role|href|pathname|d|backgroundImage)$/;
 const isWord = text => /\p{L}{2}/u.test(text);
 const isSentence = text => /^\p{Lu}\p{Ll}/u.test(text) || /\p{L}{2,}[,;:]? \p{L}{2,}/u.test(text);
 
@@ -178,8 +178,9 @@ export function countTexts(filename, source) {
       if (ts.isJsxAttribute(up) || ts.isPropertyAssignment(up)) return up.name === child || unseen.test(nameOf(up)) ? false : seen.test(nameOf(up)) || undefined;
       if (ts.isJsxElement(up) || ts.isJsxFragment(up)) return true;
       if (ts.isExpressionStatement(up) || ts.isCaseClause(up) || ts.isElementAccessExpression(up) || ts.isTypeNode(up) || ts.isImportDeclaration(up) || ts.isExportDeclaration(up)) return false;
-      if (ts.isNewExpression(up) && /Error$/.test(up.expression.getText(ast))) return false;
-      if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|prompt|require|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
+      if (ts.isNewExpression(up) && /(?:Error|^Directory|^File)$/.test(up.expression.getText(ast))) return false;
+      if (ts.isThrowStatement(up.parent)) return false;
+      if (ts.isCallExpression(up)) return /^console\.|^StyleSheet\.|(?:^|\.)(?:text|prompt|require\w*|closest|matchMedia|test|match|startsWith|endsWith|includes|split|join|getItem|addEventListener|querySelector)$/.test(up.expression.getText(ast)) || up.expression.kind === ts.SyntaxKind.ImportKeyword ? false : undefined;
       return undefined;
     }
     return undefined;

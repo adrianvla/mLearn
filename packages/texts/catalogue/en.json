@@ -921,6 +921,9 @@
   "issue.missingMedia": "Missing files",
   "issue.rejected": "Refused",
   "issue.unmapped": "Kept, not used",
+  "key.enter": "Enter",
+  "key.escape": "Esc",
+  "key.space": "Space",
   "keyboard.done": "Done",
   "knowledge.allKinds": "All types",
   "knowledge.asGrid": "Grid",
@@ -1994,6 +1997,7 @@
   "source.dropToWatch": "Open or drop a local video to start watching.",
   "source.facts": "{detail:text}, {more:text}",
   "source.fileNotOpened": "That file couldn’t be opened.",
+  "source.imageCollection": "Image collection",
   "source.images": {
     "one": "Images · {count:numeral} page",
     "other": "Images · {count:numeral} pages"

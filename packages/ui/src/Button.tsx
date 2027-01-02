@@ -30,7 +30,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style' | 'accessibi
   items?: readonly Said[];
   detail?: Said;
   /** Keyboard key that triggers this action, shown as a keycap. */
-  shortcut?: string;
+  shortcut?: Said;
   description?: Said;
   meta?: Said;
   busy?: boolean;
