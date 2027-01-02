@@ -123,7 +123,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               paged: false, fit: 'contain', paired: false, firstPageSingle: true, collate: false, direction: 'rtl', showOverlay: true, showAnnotations: true } });
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: state.source.id, parserRevision: 'parser-1', items: all.map(block => ({
-                label: block.text, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },
+                name: { kind: 'text', text: block.text }, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },
               })), nextOffset: null,
             } });
             case 'analyze_document': return analysisFails

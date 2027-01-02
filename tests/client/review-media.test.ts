@@ -160,8 +160,10 @@ test('missing audio and player failures are failed delivery, not completed', asy
 
   const player = fixture();
   await player.owner.load();
-  await player.owner.playback({ kind: 'failed', message: 'Unsupported codec' });
+  await player.owner.playback({ kind: 'failed', cause: 'Unsupported codec' });
   assert.deepEqual(player.events.map(event => event.value), ['pending', 'failed']);
+  const failed = player.states.at(-1);
+  assert.equal(failed?.kind === 'failed' ? failed.failure.detail : 'not failed', null, 'what the player said is not shown');
 });
 
 test('failed durable writes stop publication and leave retry identity to the command owner', async () => {

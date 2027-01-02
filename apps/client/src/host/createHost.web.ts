@@ -9,7 +9,7 @@ import { captureAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
 import { createImageOcrHost } from './imageOcr';
 import { RuntimeError } from '@mlearn/runtime-client';
-import { text } from '@mlearn/texts';
+import { interfaceLanguage, text, worded, type Phrase } from '@mlearn/texts';
 import { createOcrModelsHost } from './ocrModels';
 import { nativeControlFailure } from './nativeControlFailure';
 import { createBrowserSpeech } from './speechCapture';
@@ -29,6 +29,11 @@ declare global {
 function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   return call<T>(command, args).catch(nativeControlFailure);
 }
+
+const pictures: Phrase = text('file.images');
+const ownFiles: Readonly<Record<MaterialMediaKind, Phrase>> = { image: pictures, audio: text('file.sounds'), video: text('source.videos') };
+/** What a file picker of the system lists, in the language the page is in. Windows and Linux show it. */
+const listed = (files: Phrase): string => worded(interfaceLanguage(document.documentElement.lang, []), files).text;
 
 export function createHost(): Host {
   if (!isTauri()) return { available: false, label: text('host.browser'), reason: text('host.browserHelp') };
@@ -51,7 +56,7 @@ export function createHost(): Host {
     documents:{
       supportsFolders:true,
       async pickImages(folder,signal){
-        const value=await invoke<unknown>('pick_images',{folder});
+        const value=await invoke<unknown>('pick_images',{folder,name:listed(pictures)});
         if(signal?.aborted)throw new RuntimeError('cancelled','Image selection cancelled.');
         if(value===null)return null;
         if(!value||typeof value!=='object'||!('paths'in value)||!Array.isArray(value.paths)||value.paths.length>128
@@ -60,7 +65,7 @@ export function createHost(): Host {
           throw new RuntimeError('bug','Malformed selected image collection.');
         return {paths:value.paths,title:value.title,release:()=>Promise.resolve()};
       },
-      pick:()=>invoke<string|null>('pick_document'),
+      pick:()=>invoke<string|null>('pick_document',{name:listed(text('source.documents'))}),
       releasePicked:path=>invoke<void>('release_media_capture',{path}),
       uri:location=>invoke<string>('document_image_uri',{sourceId:location.sourceId,resourceId:location.resourceId}),
     },
@@ -74,7 +79,7 @@ export function createHost(): Host {
     ocrModels: createOcrModelsHost((command, args) => invoke<unknown>(command, args)),
     exchange: {
       async pickSource() {
-        const path = await invoke<string | null>('pick_exchange_source');
+        const path = await invoke<string | null>('pick_exchange_source', { name: listed(text('file.exports')) });
         return path ? { path, release: async () => {} } : null;
       },
       pickDestination: name => invoke<string | null>('pick_exchange_destination', { name }),
@@ -89,7 +94,7 @@ export function createHost(): Host {
         commandId:()=>crypto.randomUUID(),
       }),
       async pick(kind){
-        const picked=await invoke<{path:string;name:string;kind:MaterialMediaKind}|null>('pick_authored_media',{kind});
+        const picked=await invoke<{path:string;name:string;kind:MaterialMediaKind}|null>('pick_authored_media',{kind,name:listed(ownFiles[kind])});
         return picked?{...picked,release:()=>invoke<void>('release_media_capture',{path:picked.path})}:null;
       },
       uri:id=>invoke<string>('authored_media_uri',{id}),
@@ -111,7 +116,7 @@ export function createHost(): Host {
       }
       return stop;
     },
-    media:{MediaPlayer,subscribeDrop:handler=>getCurrentWebview().onDragDropEvent(event=>{if(event.payload.type==='drop')handler(event.payload.paths);}),releasePicked:async()=>{},pick:(subtitles)=>invoke<string|null>('pick_local_file',{subtitles}),uri:(source)=>`${mediaBase}${encodeURIComponent(source.id)}`},
+    media:{MediaPlayer,subscribeDrop:handler=>getCurrentWebview().onDragDropEvent(event=>{if(event.payload.type==='drop')handler(event.payload.paths);}),releasePicked:async()=>{},pick:(subtitles)=>invoke<string|null>('pick_local_file',{subtitles,name:listed(text(subtitles?'source.subtitles':'source.videos'))}),uri:(source)=>`${mediaBase}${encodeURIComponent(source.id)}`},
     client: createRuntimeClient({ execute: (request) => invoke<string>('runtime_execute', { request }),
       boundedReads: {
         begin:()=>invoke<string>('begin_bounded_read'),

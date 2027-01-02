@@ -101,7 +101,7 @@ test('the real cosmetic selector updates shared annotations without learning com
     await expect(selector).toHaveValue('language');
     await expect(page.locator('[data-level-star]')).toHaveCount(4);
     await selector.selectOption('p:exam');
-    await expectFailure(page, 'This change wasn’t saved.', 'Reply lost after commit');
+    await expectFailure(page, 'This change wasn’t saved.', null);
     await expect(selector).toBeDisabled();
     await page.getByRole('button', { name: 'Retry saving level marks' }).click();
     await expect(selector).toBeEnabled();

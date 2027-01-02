@@ -20,19 +20,30 @@ export type RatingState = {
   readonly expanded: boolean;
   readonly pending: { readonly key: string; readonly at: number } | null;
   readonly drafts: Readonly<Record<string, ReviewGrade>>;
+  /** While an answer is corrected: what it counts as until then. */
+  readonly kept: Readonly<Record<string, ReviewGrade>>;
 };
 export type RatingResult = {
   readonly state: RatingState;
   readonly grades: ReviewGrade[] | null;
   readonly handled: boolean;
 };
-/** What an answer counts as, in the words of the buttons that give it. Nothing if no part was rated. */
-export function ratingLabels(grades: readonly ReviewGrade[]): readonly Phrase[] {
-  return ratingActions.filter(action => grades.some(grade => grade.quality === action.quality && grade.easy === action.easy)).map(action => action.label);
+const isGrade = (grade: ReviewGrade | undefined, action: RatingAction) => grade?.quality === action.quality && grade.easy === action.easy;
+/** What an answer counts as, in the words of the buttons that give it and in the order of its parts. One word if it is the
+ * same for all of them, nothing if none was rated. */
+export function keptLabels(parts: readonly AskedPart[], kept: readonly ReviewGrade[]): readonly Phrase[] {
+  const actions = parts.map(part => ratingActions.find(action => isGrade(kept.find(grade => grade.partId === part.id), action)));
+  if (!actions.some(Boolean)) return [];
+  return (new Set(actions).size === 1 ? actions.slice(0, 1) : actions).map(action => action?.label ?? text('review.skipPart'));
 }
-export function initialRating(expanded = false): RatingState {
-  return { expanded, pending: null, drafts: {} };
+export function initialRating(expanded = false, kept: readonly ReviewGrade[] = []): RatingState {
+  return { expanded, pending: null, drafts: {}, kept: Object.fromEntries(kept.map(grade => [grade.partId, grade])) };
 }
+/** Opens or closes the single parts. What was chosen there goes with them: a grade that nobody sees never counts. */
+export const toggled = (state: RatingState): RatingState => ({ ...state, expanded: !state.expanded, pending: null, drafts: {} });
+/** The grade that stands chosen for a part: what was just picked, or what the answer counts as until now. */
+export const chosen = (state: RatingState, partId: string): ReviewGrade | undefined => state.drafts[partId] ?? state.kept[partId];
+export const isChosen = (state: RatingState, partId: string, action: RatingAction): boolean => isGrade(chosen(state, partId), action);
 export function ratingGrade(partId: string, action: RatingAction, way: Way): ReviewGrade {
   return { partId, quality: action.quality, easy: action.easy, way };
 }
@@ -45,7 +56,7 @@ export function ratePart(parts: readonly AskedPart[], state: RatingState, grade:
   const next = { ...state, pending: null, drafts };
   return {
     state: next, handled: true,
-    grades: parts.every(part => drafts[part.id] !== undefined) ? parts.map(part => drafts[part.id]) : null,
+    grades: parts.every(part => chosen(next, part.id)) ? parts.flatMap(part => chosen(next, part.id) ?? []) : null,
   };
 }
 /** Chords expire by event timestamp, not a timer that can submit while focus changes. */
@@ -54,7 +65,7 @@ export function ratingKey(parts: readonly AskedPart[], state: RatingState, key: 
   const pending = state.pending && at - state.pending.at <= 1500 ? state.pending : null;
   const action = ratingActions.find(item => item.key === key);
   if (key === 'Escape') return {
-    state: { ...state, pending: null, expanded: pending ? state.expanded : false }, grades: null,
+    state: pending || !state.expanded ? { ...state, pending: null } : toggled(state), grades: null,
     handled: !!pending || state.expanded,
   };
   if (action) {

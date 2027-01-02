@@ -258,13 +258,13 @@ async fn cancel_review_validation(
 }
 
 #[tauri::command]
-async fn pick_local_file(subtitles: bool) -> Result<Option<String>, Told> {
+async fn pick_local_file(subtitles: bool, name: String) -> Result<Option<String>, Told> {
     tauri::async_runtime::spawn_blocking(move || {
         let picker = rfd::FileDialog::new();
         let picker = if subtitles {
-            picker.add_filter("Subtitles", &["srt", "vtt", "ass", "ssa"])
+            picker.add_filter(name, &["srt", "vtt", "ass", "ssa"])
         } else {
-            picker.add_filter("Video", &["mp4", "mov", "m4v", "webm", "mkv"])
+            picker.add_filter(name, &["mp4", "mov", "m4v", "webm", "mkv"])
         };
         picker.pick_file().map(|p| p.to_string_lossy().into_owned())
     })
@@ -273,10 +273,10 @@ async fn pick_local_file(subtitles: bool) -> Result<Option<String>, Told> {
 }
 
 #[tauri::command]
-async fn pick_exchange_source() -> Result<Option<String>, Told> {
-    tauri::async_runtime::spawn_blocking(|| {
+async fn pick_exchange_source(name: String) -> Result<Option<String>, Told> {
+    tauri::async_runtime::spawn_blocking(move || {
         rfd::FileDialog::new()
-            .add_filter("mLearn or Anki export", &["zip", "apkg", "colpkg"])
+            .add_filter(name, &["zip", "apkg", "colpkg"])
             .pick_file()
             .map(|p| p.to_string_lossy().into_owned())
     })

@@ -1,26 +1,40 @@
 import { useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { ReviewGrade, AskedPart } from '@mlearn/contracts';
+import type { ReviewGrade, AskedPart, Way } from '@mlearn/contracts';
 import { Key } from '@mlearn/ui/key';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
-import { initialRating, rateAll, ratePart, ratingActions, ratingGrade, ratingKey, tabletWidth, type RatingState } from './rating';
+import { chosen, initialRating, isChosen, rateAll, ratePart, ratingActions, ratingGrade, ratingKey, tabletWidth, toggled, type RatingState } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { text } from '@mlearn/texts';
 import { divider } from '@mlearn/ui/surface';
 
+/** What follows an answer that mLearn checked. Its grade is known, and only the learner can say that she worked it out. */
+export function AfterCheck({ disabled, onNext }: { readonly disabled: boolean; readonly onNext: (way: Way) => void }) {
+  const [workedOut, setWorkedOut] = useState(false);
+  const next = (alt = false) => onNext(alt || workedOut ? 'worked_out' : 'remembered');
+  useReviewKeys(!disabled, (key, _at, alt) => { if (key !== 'Enter' && key !== ' ') return false; next(alt); return true; });
+  return <View style={styles.matrix} testID="review-checked">
+    <Button label={text('review.nextItem')} disabled={disabled} onPress={() => next()} />
+    <Row><Button label={text('review.workedOut')} variant="quiet" disabled={disabled}
+      accessibilityState={{ selected: workedOut }} onPress={() => setWorkedOut(value => !value)} /></Row>
+  </View>;
+}
+
 /** One compatible physical attempt, with explicit exceptions and untested rows. */
-export function RatingMatrix({ parts, disabled, onSubmit }: {
+export function RatingMatrix({ parts, kept, disabled, onSubmit }: {
   readonly parts: readonly AskedPart[];
+  /** While an answer is corrected: what it counts as until then. */
+  readonly kept?: readonly ReviewGrade[] | undefined;
   readonly disabled: boolean;
   readonly onSubmit: (grades: ReviewGrade[]) => void;
 }) {
   const wide = useWindowDimensions().width >= tabletWidth;
   // One part has nothing to adjust: its grade is the whole answer.
   const adjustable = parts.length > 1;
-  const [state, setState] = useState(() => initialRating());
+  const [state, setState] = useState(() => initialRating(false, kept));
   const [workedOut, setWorkedOut] = useState(false);
   const current = useRef(state);
   const submitted = useRef(false);
@@ -52,13 +66,12 @@ export function RatingMatrix({ parts, disabled, onSubmit }: {
           <View style={styles.partLabel}><Text variant="caption">{part.label}</Text>
             {part.mnemonic ? <Key label={part.mnemonic.toUpperCase()} /> : null}</View>
           <Button label={text('review.skipPart')} variant="quiet" size="compact" disabled={disabled}
-            accessibilityLabel={text('review.gradePart', { part: part.label, grade: text('review.skipPart') })} accessibilityState={{ selected: state.drafts[part.id]?.quality === null }}
+            accessibilityLabel={text('review.gradePart', { part: part.label, grade: text('review.skipPart') })} accessibilityState={{ selected: chosen(state, part.id)?.quality === null }}
             onPress={() => apply(ratePart(parts, current.current, { partId: part.id, quality: null, way, easy: false }))} />
         </View>
         <View style={styles.columns(wide)}>
           {ratingActions.map(action => {
-            const grade = state.drafts[part.id];
-            const selected = grade?.quality === action.quality && grade.easy === action.easy;
+            const selected = isChosen(state, part.id, action);
             return <View key={action.key} style={styles.column}><Button label={action.label} tone={action.tone} variant="pill" size="column"
               accessibilityLabel={text('review.gradePart', { part: part.label, grade: action.label })} disabled={disabled}
               accessibilityState={{ selected }}
@@ -69,7 +82,7 @@ export function RatingMatrix({ parts, disabled, onSubmit }: {
     </> : null}
     <Row>{adjustable ? <Button label={state.expanded ? text('review.closeAdjust') : text('review.adjust')} variant="quiet"
       accessibilityState={{ expanded: state.expanded }} disabled={disabled}
-      onPress={() => update({ ...current.current, expanded: !current.current.expanded, pending: null })} /> : null}
+      onPress={() => update(toggled(current.current))} /> : null}
       <Button label={text('review.workedOut')} variant="quiet" disabled={disabled}
         accessibilityState={{ selected: workedOut }} onPress={() => setWorkedOut(value => !value)} />
     </Row>

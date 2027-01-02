@@ -16,15 +16,15 @@ fn pool(
     outcome: &OutcomeDefinition,
     package_id: &str,
     section: &AssessmentSection,
-) -> Result<Pool, String> {
+) -> Result<Pool, AssessmentGap> {
     let group = outcome
         .groups
         .iter()
         .find(|group| group.id == section.group)
-        .ok_or("Unknown group")?;
+        .ok_or(AssessmentGap::NoGroup)?;
     let mut values = vec![Value::Text(package_id.into())];
     let members = plan::members(description, group, &mut values)
-        .map_err(|_| "A group of this assessment is unavailable")?;
+        .map_err(|_| AssessmentGap::NoGroup)?;
     values.push(Value::Text(section.ability.clone()));
     let ability = format!("?{}", values.len());
     Ok(Pool {
@@ -69,15 +69,17 @@ pub(crate) fn unavailable(
     outcome: &OutcomeDefinition,
     blueprint: &AssessmentBlueprint,
     goal: &PlanGoal,
-) -> Result<Option<String>, StorageError> {
+) -> Result<Option<AssessmentGap>, StorageError> {
     for section in &blueprint.sections {
         if !goal.groups.contains(&section.group) {
-            return Ok(Some("Covers groups outside this scope".into()));
+            return Ok(Some(AssessmentGap::OutsideGoal));
         }
         match pool(description, outcome, &goal.package_id, section) {
             Err(reason) => return Ok(Some(reason)),
             Ok(pool) if !pool_holds(db, &pool, section.items)? => {
-                return Ok(Some(format!("{} has too few items", section.label)));
+                return Ok(Some(AssessmentGap::TooFew {
+                    section: section.label.clone(),
+                }));
             }
             Ok(_) => {}
         }
@@ -162,7 +164,7 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
     let mut sections = Vec::new();
     for section in &blueprint.sections {
         let pool = pool(&description, &outcome, &query.package_id, section)
-            .map_err(StorageError::Invalid)?;
+            .map_err(|gap| StorageError::Invalid(format!("Assessment cannot be drawn: {gap:?}")))?;
         if !pool_holds(db, &pool, section.items)? {
             return Err(StorageError::Invalid(
                 "A part of this assessment has too few items".into(),
@@ -222,7 +224,7 @@ fn held(
     let (mut seen, mut pools) = (BTreeSet::new(), Vec::new());
     for (section, drawn) in blueprint.sections.iter().zip(sections) {
         let pool = pool(&description, &outcome, &query.package_id, section)
-            .map_err(StorageError::Invalid)?;
+            .map_err(|gap| StorageError::Invalid(format!("Assessment cannot be drawn: {gap:?}")))?;
         let mut values = pool.values.clone();
         for item in &drawn.items {
             if item.package_id != query.package_id

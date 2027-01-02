@@ -67,7 +67,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       previous: null, next: null,
     };
     const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
-      availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK', reason: null };
+      availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK' };
     let settings: ImageReaderSettings = { paged: false, fit: 'height', paired: false, firstPageSingle: false, collate: true,
       direction: 'ltr', showOverlay: true, showAnnotations: true };
     // Kept across a reload, as the runtime keeps it across a restart.
@@ -323,7 +323,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             } }); }
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: source.source.id, parserRevision: source.source.parserRevision, nextOffset: null,
-              items: source.blocks.map(block => ({ label: `Page ${Number(block.page) + 1}`,
+              items: source.blocks.map(block => ({ name: { kind: 'page', number: Number(block.page) + 1 },
                 position: { parserRevision: source.source.parserRevision, resource: block.resource, blockId: block.id, offset: 0 } })),
             } });
             case 'document_window': {
@@ -1448,10 +1448,7 @@ test(`a failed Copy reports below the Inspector footer actions without moving th
   expect(await layout()).toEqual(before);
   const bottom = Math.max(...(await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().bottom))).slice(0, before.length));
   expect((await message.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bottom - 1);
-  const details = footer.getByRole('button', { name: 'Details', exact: true });
-  await expect(details).toHaveAttribute('aria-expanded', 'false');
-  await details.click();
-  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await expect(footer.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0);
   // The failure offers its one recovery beside it.
   await page.evaluate(() => Reflect.set(window, '__copyFails', false));
   await footer.getByRole('button', { name: 'Copy again', exact: true }).click();

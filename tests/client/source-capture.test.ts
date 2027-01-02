@@ -332,11 +332,11 @@ test('shared source practice retries the original admission after an uncertain r
           return;
         }
         await expect(page.getByRole('alert')).toHaveText('Practice couldn’t start.');
-        await expect(page.getByTestId('failure-detail')).toContainText(mode === 'before' ? 'Rejected before commit' : 'Committed but reply rejected');
+        await expect(page.getByTestId('failure-detail')).toBeEmpty();
         await page.getByRole('button', { name: 'Hide words', exact: true }).click();
         await page.getByRole('button', { name: 'Show words', exact: true }).click();
         await expect(page.getByRole('alert')).toHaveText('Practice couldn’t start.');
-        await expect(page.getByTestId('failure-detail')).toContainText(mode === 'before' ? 'Rejected before commit' : 'Committed but reply rejected');
+        await expect(page.getByTestId('failure-detail')).toBeEmpty();
         if (mode === 'replacement') {
           await page.getByRole('button', { name: 'Replace words', exact: true }).click();
           await expect(page.getByRole('alert')).toBeEmpty();
@@ -539,7 +539,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           mount(mode);
         }, mode);
         if (mode === 'dictionary') {
-          await expectFailure(page, 'Dictionary entries for these words couldn’t be loaded.', 'Source dictionary unavailable');
+          await expectFailure(page, 'Dictionary entries for these words couldn’t be loaded.', null);
           await expect(page.getByTestId('dialog-description')).toHaveText('Words unavailable');
           await page.getByRole('button', { name: 'Retry source dictionary', exact: true }).click();
           await expect(page.getByRole('button', { name: 'Save word0', exact: true })).toBeVisible();

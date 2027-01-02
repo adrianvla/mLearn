@@ -71,11 +71,11 @@ pub(super) fn project(
         let block = blocks
             .iter()
             .find(|block| block.resource == entry.resource && block.id == entry.block_id)
-            .ok_or_else(|| {
-                Failure::from("Contents target has no preserved source anchor")
-            })?;
+            .ok_or_else(|| Failure::from("Contents target has no preserved source anchor"))?;
         contents.push(DocumentNavigation {
-            label: entry.label.clone(),
+            name: PlaceName::Text {
+                text: entry.label.clone(),
+            },
             position: DocumentPosition {
                 offset: number(entry.offset.0)?,
                 ..position(block)
@@ -92,19 +92,16 @@ pub(super) fn project(
                 .filter(|block| block.image.is_none())
                 .step_by(stride)
                 .map(|block| DocumentNavigation {
-                    label: block.page.map_or_else(
-                        || {
-                            block
-                                .text
-                                .lines()
-                                .find(|line| !line.trim().is_empty())
-                                .unwrap_or("Empty passage")
-                                .chars()
-                                .take(80)
-                                .collect()
-                        },
-                        |page| format!("Page {}", page + 1),
-                    ),
+                    name: match block.page {
+                        Some(page) => PlaceName::Page { number: page + 1 },
+                        None => block
+                            .text
+                            .lines()
+                            .find(|line| !line.trim().is_empty())
+                            .map_or(PlaceName::Empty, |line| PlaceName::Text {
+                                text: line.chars().take(80).collect(),
+                            }),
+                    },
                     position: position(block),
                 }),
         );

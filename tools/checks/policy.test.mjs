@@ -205,7 +205,7 @@ test('a text outside the catalogue is counted wherever a person could read it', 
 test('logs, thrown errors, ids, routes, comparisons, styles and keys of the catalogue are not counted', () => {
   for (const source of ["console.info('Watch opened a film');", "throw new Error('No provider is there');", '<View testID="Watch-screen" />;', '<Tabs.Screen name="index" />;',
     "const request = prompt('Explain the selected text.', 'State uncertainty.');", 'new Intl.Locale(tag).maximize();',
-    "if (state === 'Not ready yet') stop();", "StyleSheet.create({ a: { fontFamily: 'Helvetica Neue' } });", "const a = <Button label={text('dialog.close')} />;", "type A = 'Known' | 'Not Known';"])
+    "if (state === 'Not ready yet') stop();", "throw malformed('learning decision');", "target.closest('input, textarea, select');", "new Directory(Paths.document, 'Exports');", "StyleSheet.create({ a: { fontFamily: 'Helvetica Neue' } });", "const a = <Button label={text('dialog.close')} />;", "type A = 'Known' | 'Not Known';"])
     assert.deepEqual(counted(source), { jsx: 0, strings: 0, formats: 0 }, source);
   assert.deepEqual(countTexts('packages/runtime-client/src/planProtocol.ts', 'const a = <T>(b: Set<string>): b is Set<T> => true; const c = <U>(d: U) => d;'), { jsx: 0, strings: 0, formats: 0 });
   assert.deepEqual(countTexts('packages/texts/src/format.ts', 'new Intl.ListFormat();'), { jsx: 0, strings: 0, formats: 0 });

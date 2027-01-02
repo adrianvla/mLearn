@@ -1031,7 +1031,7 @@ function WatchWorkspace() {
                             setSubtitleInset(value.subtitleBottomInset);
                             together.keepUp();
                         }}
-                        onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
+                        onProgress={progress} onError={(message, detail) => setError(failure(detail, message))} />
                     <StillWhilePressed>{cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}
                         style={[styles.subtitle(overlayInset, subtitleInset), subtitleHidden && styles.hidden]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel={read(text('source.subtitles'))}

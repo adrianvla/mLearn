@@ -526,6 +526,10 @@ pub enum Request {
     ShowPageRail {
         shown: bool,
     },
+    /// What went wrong outside Rust, for the log. It is answered with a failure and its number.
+    KeepFailure {
+        sentence: String,
+    },
     SaveStarCollapse {
         collapse: crate::StarCollapse,
         #[serde(rename = "expectedRevision")]

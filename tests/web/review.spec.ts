@@ -384,7 +384,7 @@ for (const playing of [false, true]) {
   });
 }
 
-test('Close Adjust retains an explicit Missed and a skipped part when rating from the collapsed controls @review', async ({ page }, info) => {
+test('Close Adjust drops what was chosen in it, so that the next press counts for every part @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: 'Adjust', exact: true }).click();
@@ -395,9 +395,9 @@ test('Close Adjust retains an explicit Missed and a skipped part when rating fro
   await expect(page.getByTestId('review-answer')).toHaveCount(0);
   const submission = await page.evaluate(() => window.__reviewTest.commands.find(command => command.kind === 'submit'));
   expect(submission?.response.grades).toEqual([
-    { partId: 'reading', quality: 'missed', way: 'remembered', easy: false },
+    { partId: 'reading', quality: 'fluent', way: 'remembered', easy: false },
     { partId: 'meaning', quality: 'fluent', way: 'remembered', easy: false },
-    { partId: 'pitch', quality: null, way: 'remembered', easy: false },
+    { partId: 'pitch', quality: 'fluent', way: 'remembered', easy: false },
   ]);
 });
 

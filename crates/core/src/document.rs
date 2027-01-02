@@ -126,8 +126,22 @@ model!(DocumentRecord {
     total_pages: u32,
     fidelity: Vec<String>,
 });
+/// What a place in the contents is called. Only the document itself has words; the rest is worded on the screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum PlaceName {
+    Text {
+        text: String,
+    },
+    /// Counted from one.
+    Page {
+        number: u32,
+    },
+    Empty,
+}
 model!(DocumentNavigation {
-    label: String,
+    name: PlaceName,
     position: DocumentPosition,
 });
 model!(DocumentWindow {

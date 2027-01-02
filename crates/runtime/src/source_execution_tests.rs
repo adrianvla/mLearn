@@ -394,7 +394,7 @@ fn correction_while_real_ocr_analysis_returns_rejects_stale_publication_and_keep
     let recognized:Value = serde_json::from_str(&executor.execute(&json!({
         "type":"complete_ocr","result":{"requestId":"held-ocr",
             "provider":{"id":"fixture","label":"Test boundary","revision":"1","availability":"ready",
-                "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic fixture, not recognition","reason":null},
+                "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic fixture, not recognition"},
             "width":720,"height":300,"crop":null,"regions":[{"id":"0","text":"Children walked home.",
                 "quad":{"topLeft":{"x":0.1,"y":0.1},"topRight":{"x":0.6,"y":0.1},
                     "bottomRight":{"x":0.6,"y":0.3},"bottomLeft":{"x":0.1,"y":0.3}},

@@ -9,6 +9,7 @@ use crate::{
 use mlearn_core::{
     DocumentAppearance, DocumentBlock, DocumentFormat, DocumentImage, DocumentNavigation,
     DocumentPosition, DocumentRecord, DocumentResourceLocation, Failure as Told, FileProblem,
+    PlaceName,
 };
 use mlearn_document_parser as parser;
 use sha2::{Digest, Sha256};
@@ -213,7 +214,9 @@ pub(super) fn prepare_images(
             writing_mode: None,
         });
         contents.push(DocumentNavigation {
-            label: format!("Page {}", index + 1),
+            name: PlaceName::Page {
+                number: number(index + 1)?,
+            },
             position,
         });
         resources.push(DocumentResourceLocation {

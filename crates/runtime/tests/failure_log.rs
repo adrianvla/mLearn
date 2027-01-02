@@ -66,6 +66,18 @@ fn a_failing_import_leaves_nothing_of_the_learner_in_the_log() {
     assert!(text.contains(" declined "), "{text}");
     assert!(!text.contains(MARKER), "{text}");
 
+    // What a library outside Rust says is kept the same way, and only its number comes back.
+    let sentence =
+        format!("NotAllowedError: play() failed for \"{MARKER}\" in /films/{MARKER}.mp4");
+    let kept = ask(
+        &runtime,
+        &json!({"type": "keep_failure", "sentence": sentence}),
+    );
+    assert_eq!(kept["failure"]["kind"], "bug", "{kept}");
+    let text = log(profile.path(), &kept["failure"]["number"]);
+    assert!(text.contains(" client NotAllowedError"), "{text}");
+    assert!(!text.contains(MARKER), "{text}");
+
     let saved = work.path().join("backup.zip");
     let made = ask(
         &runtime,

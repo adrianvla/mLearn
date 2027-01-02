@@ -454,6 +454,10 @@ export function createRuntimeClient(transport: Transport, patienceMs = PATIENCE_
         throw new RuntimeError('bug','Missing interface language receipt.');
       return response.preferences;
     },
+    /** What a library said goes into the log beside the profile. If that does not work, the line is lost and nothing else. */
+    keepFailure(sentence:string):void {
+      void request({type:'keep_failure',sentence:sentence.slice(0,1000)}).catch(()=>{/* It is always answered with a failure. */});
+    },
     async showPageRail(shown:boolean):Promise<ViewPreferences> {
       const response=await request({type:'show_page_rail',shown});
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.pageRail!==shown)

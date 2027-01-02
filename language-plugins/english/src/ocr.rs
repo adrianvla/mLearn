@@ -211,7 +211,7 @@ mod tests {
         ]);
         let result=postprocess(json!({"page":{"sourceId":"fixture","contentRevision":"1","resourceId":"page","ocrRevision":1,
             "provider":{"id":"fixture","label":"Fixture","revision":"1","availability":"ready","languages":["en"],"scripts":[],
-                "languageProvenance":"Deterministic package fixture","reason":null},"width":1000,"height":1000,"crop":null,"regions":regions}})).unwrap();
+                "languageProvenance":"Deterministic package fixture"},"width":1000,"height":1000,"crop":null,"regions":regions}})).unwrap();
         assert_eq!(result[0]["contextRegionIds"], json!(["a", "b"]));
         assert_eq!(result[2]["contextRegionIds"], json!(["c"]));
         assert_eq!(result[0]["text"], regions[0]["text"]);

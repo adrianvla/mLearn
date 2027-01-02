@@ -55,18 +55,6 @@ struct AppleOcrProviderInfo: Encodable, Sendable {
   let languages: [String]
   let scripts: [String]
   let languageProvenance: String
-  let reason: String?
-
-  enum CodingKeys: String, CodingKey {
-    case id, label, revision, availability, languages, scripts, languageProvenance, reason
-  }
-  func encode(to encoder: Encoder) throws {
-    var c = encoder.container(keyedBy: CodingKeys.self)
-    try c.encode(id, forKey: .id); try c.encode(label, forKey: .label)
-    try c.encode(revision, forKey: .revision); try c.encode(availability, forKey: .availability)
-    try c.encode(languages, forKey: .languages); try c.encode(scripts, forKey: .scripts)
-    try c.encode(languageProvenance, forKey: .languageProvenance); try c.encode(reason, forKey: .reason)
-  }
 }
 struct AppleOcrCandidate: Encodable, Sendable { let text: String; let confidence: Double }
 struct AppleOcrRegion: Encodable, Sendable {
@@ -167,11 +155,11 @@ enum AppleOcrProvider {
   static let maximumSourcePixels = 16_777_216
   static let maximumDisplayCharacters = 8 * 1024 * 1024
 
-  private static func info(id: String, languages: [String], reason: String? = nil) -> AppleOcrProviderInfo {
+  private static func info(id: String, languages: [String], isReady: Bool = true) -> AppleOcrProviderInfo {
     AppleOcrProviderInfo(id: id, label: id == modernId ? "Apple Vision" : "Apple Vision (legacy)",
       revision: "\(id)-revision3/\(ProcessInfo.processInfo.operatingSystemVersionString)",
-      availability: reason == nil ? "ready" : "unavailable", languages: languages, scripts: [],
-      languageProvenance: "Executing Vision accurate request supportedRecognitionLanguages", reason: reason)
+      availability: isReady ? "ready" : "unavailable", languages: languages, scripts: [],
+      languageProvenance: "Executing Vision accurate request supportedRecognitionLanguages")
   }
   @available(macOS 15, iOS 18, *)
   private static func modern(_ languages: [String]) -> RecognizeTextRequest {
@@ -199,13 +187,13 @@ enum AppleOcrProvider {
     if #available(macOS 15, iOS 18, *) {
       result.append(info(id: modernId, languages: modern([]).supportedRecognitionLanguages.map { $0.minimalIdentifier }))
     } else {
-      result.append(info(id: modernId, languages: [], reason: "Requires iOS 18 or macOS 15."))
+      result.append(info(id: modernId, languages: [], isReady: false))
     }
     if #available(macOS 13, iOS 16, *) {
       do { result.append(info(id: legacyId, languages: try legacy([]).supportedRecognitionLanguages())) }
-      catch { result.append(info(id: legacyId, languages: [], reason: error.localizedDescription)) }
+      catch { result.append(info(id: legacyId, languages: [], isReady: false)) }
     } else {
-      result.append(info(id: legacyId, languages: [], reason: "Requires iOS 16 or macOS 13 for revision 3."))
+      result.append(info(id: legacyId, languages: [], isReady: false))
     }
     return result
   }

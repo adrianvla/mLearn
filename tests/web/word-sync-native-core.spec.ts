@@ -82,7 +82,7 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     const revealed = await client.reviewSession(started.id);
     expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
     expect(revealed.encounter?.capture?.id).toBe(captured.encounter?.capture?.id);
-    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
 
     // Then state, evidence and Undo come from the same native history.

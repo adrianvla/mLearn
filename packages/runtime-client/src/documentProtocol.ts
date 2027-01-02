@@ -1,4 +1,4 @@
-import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchPage, DocumentWindow, Response } from '@mlearn/contracts';
+import type { PlaceName, DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchPage, DocumentWindow, Response } from '@mlearn/contracts';
 import { isAnalyzedToken } from './watchProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 
@@ -126,6 +126,8 @@ function isDocumentSearchPage(value: unknown): value is DocumentSearchPage {
     && uint(next.offset) && next.offset <= 65536 && next.unavailable === value.unavailable;
 }
 type DocumentResponse = Extract<Response, { type: 'document' | 'documents' | 'document_contents' | 'document_analysis' | 'document_resource' | 'document_search' }>;
+const placeName = (value: unknown): value is PlaceName => object(value)
+  && (value.kind === 'text' ? text(value.text, 4096) : value.kind === 'page' ? uint(value.number) && value.number > 0 : value.kind === 'empty');
 export function isDocumentResponse(value: unknown): value is DocumentResponse {
   if (!object(value)) return false;
   switch (value.type) {
@@ -136,7 +138,7 @@ export function isDocumentResponse(value: unknown): value is DocumentResponse {
       const page = value.page;
       return object(page) && text(page.sourceId) && text(page.parserRevision)
         && nullable(page.nextOffset, uint) && list(page.items, 32, item => object(item)
-          && text(item.label, 4096) && isDocumentPosition(item.position) && item.position.parserRevision === page.parserRevision);
+          && placeName(item.name) && isDocumentPosition(item.position) && item.position.parserRevision === page.parserRevision);
     }
     case 'document_resource': {
       const item = value.location;

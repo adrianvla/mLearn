@@ -247,7 +247,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.evaluate(() => Reflect.set(window, 'failClaim', true));
             await page.getByRole('button', { name: 'Known', exact: true }).click();
             // then the failure and its retry show beside the footer, and Retry saves the same claim.
-            await expectFailure(page, 'Your knowledge change wasn’t saved.', 'claim refused');
+            await expectFailure(page, 'Your knowledge change wasn’t saved.', null);
             await page.getByRole('button', { name: 'Save again', exact: true }).click();
             await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
             await expect(page.getByRole('alert')).toHaveCount(0);
@@ -295,11 +295,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
             assert.deepEqual(claims.map((tap: { said: string }) => tap.said), ['known']);
           } else if (scenario === 'alreadyKnown') {
             // Then a word the learner already called known, by a tap or in Review, reads plain "Known", and the action
-            // beside it takes that back with one press and then offers Known again.
+            // beside it, which looks as it always does, takes that back with one press.
             const state = page.getByTestId('knowledge-state');
             await expect(state).toHaveText('Known');
-            await expect(page.getByRole('button', { name: 'Known', exact: true })).toHaveCount(0);
-            await page.getByRole('button', { name: 'Undo', exact: true }).click();
+            await page.getByRole('button', { name: 'Known', exact: true }).click();
             await expect(state).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Known', exact: true })).toBeEnabled();
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
@@ -357,7 +356,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).itemId, 'alternative');
             await page.getByRole('button', { name: 'Graph: failed', exact: true }).click();
-            await expectFailure(page, 'This entry couldn’t be looked up.', 'lookup failed');
+            await expectFailure(page, 'This entry couldn’t be looked up.', null);
             await page.getByRole('button', { name: 'Retry lookup', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword failed');
           } else if (scenario === 'bounded') {

@@ -67,13 +67,12 @@ export function AppShell({ header, headerActions, navigation, capsule, contentIn
     <CapsulePresence.Provider value={setDocked}>{capsule}</CapsulePresence.Provider>
   </View>;
 }
-const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';
 /** On web a press that lands on a control inside the panel belongs to that control. */
 function pressedInside(event: GestureResponderEvent) {
   const target: unknown = (event.nativeEvent as unknown as { target?: unknown }).target;
   const owner: unknown = event.currentTarget;
   if (Platform.OS !== 'web' || !(target instanceof Element) || !(owner instanceof Element)) return false;
-  const control = target.closest(interactive);
+  const control = target.closest('button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]');
   return control !== null && control !== owner && owner.contains(control);
 }
 

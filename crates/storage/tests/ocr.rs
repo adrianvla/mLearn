@@ -107,7 +107,6 @@ fn result(request: &OcrRequest) -> OcrNativeResult {
             languages: vec!["en".into()],
             scripts: vec!["Latn".into()],
             language_provenance: "deterministic storage fixture, not recognition".into(),
-            reason: None,
             package_id: None,
         },
         width: 1000,

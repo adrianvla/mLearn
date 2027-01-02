@@ -22,7 +22,7 @@ import { floatingFrame, narrowFrame } from './floatingFrame';
 /** Closes the panel on screen: a second one takes its place, they never stack. */
 let closeShown: (() => void) | null = null;
 
-const names = { Inspector: text('inspector.name'), Explanation: text('explanation.name') };
+const names = { inspector: text('inspector.name'), explanation: text('explanation.name') };
 const lineOf = ({ line, x, y, width, height }: TextBounds) => {
     if (!line) return { x, y, width, height };
     const left = Math.min(x, line.x), top = Math.min(y, line.y);
@@ -30,10 +30,10 @@ const lineOf = ({ line, x, y, width, height }: TextBounds) => {
         height: Math.max(y + height, line.y + line.height) - top };
 };
 
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, fromTop = false, name = 'Inspector', floating = false, handsOver }: PropsWithChildren<{
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, fromTop = false, name = 'inspector', floating = false, handsOver }: PropsWithChildren<{
     title: Said;
     /** What the panel is called in its controls and test ids. */
-    name?: 'Inspector' | 'Explanation';
+    name?: keyof typeof names;
     /** Beside the source, which stays usable: a pointer window gets a fixed frame at its upper left, any other the sheet,
      * or a frame next to its line where the anchor names an area to keep free. Its size never follows its content. */
     floating?: boolean;
@@ -58,7 +58,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const window = useWindowDimensions();
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
     const { width, height } = viewport ?? window;
-    const id = name.toLowerCase();
+    const id = name;
     const latestClose = useRef(onClose);
     latestClose.current = onClose;
     useEffect(() => {
@@ -319,7 +319,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
                                             {isFolded ? null : (floating || Platform.OS !== 'web') && headerAction ? headerAction :
                                                 <Primitive.Description asChild>
-                                                    {headerAction ?? <Text muted variant="caption">Inspect</Text>}
+                                                    {headerAction ?? <Text muted variant="caption">{text('inspector.open')}</Text>}
                                                 </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
                                             {!desktop || floating ? <Button label={text('panel.close', { panel: names[name] })} icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} /> : null}

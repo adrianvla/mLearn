@@ -275,7 +275,9 @@ fn import_and_duplicate_reopen_preserve_exact_projection_and_checkpoint() {
     let (record, mut blocks, resources) = fixture(4);
     blocks[2].writing_mode = Some(DocumentFlow::VerticalRl);
     let contents = vec![DocumentNavigation {
-        label: "Second bridge".into(),
+        name: PlaceName::Text {
+            text: "Second bridge".into(),
+        },
         position: position("bridge-2", 5),
     }];
     assert_eq!(
@@ -429,7 +431,9 @@ fn windows_and_contents_are_bounded_with_stable_original_neighbors() {
     let (record, blocks, resources) = fixture(40);
     let contents: Vec<_> = (0..40)
         .map(|index| DocumentNavigation {
-            label: format!("Chapter {index}"),
+            name: PlaceName::Text {
+                text: format!("Chapter {index}"),
+            },
             position: position(&format!("bridge-{index}"), 0),
         })
         .collect();
@@ -588,7 +592,9 @@ fn failed_projection_write_rolls_back_document_blocks_and_registered_resources()
     let mut store = ProfileStore::open(&path).unwrap();
     let (record, blocks, resources) = fixture(4);
     let contents = [DocumentNavigation {
-        label: "chapter".into(),
+        name: PlaceName::Text {
+            text: "chapter".into(),
+        },
         position: position("bridge-2", 0),
     }];
     let db = rusqlite::Connection::open(&path).unwrap();
@@ -649,11 +655,15 @@ fn malformed_or_oversized_admission_never_persists_a_partial_projection() {
             3 => resources.push(resources[0].clone()),
             4 => resources[0].source_id = "another-book".into(),
             5 => contents.push(DocumentNavigation {
-                label: "missing block".into(),
+                name: PlaceName::Text {
+                    text: "missing block".into(),
+                },
                 position: position("missing", 0),
             }),
             6 => contents.push(DocumentNavigation {
-                label: "old parser".into(),
+                name: PlaceName::Text {
+                    text: "old parser".into(),
+                },
                 position: DocumentPosition {
                     parser_revision: "stale".into(),
                     ..position("bridge-1", 0)
@@ -675,7 +685,9 @@ fn malformed_or_oversized_admission_never_persists_a_partial_projection() {
             11 => {
                 contents = vec![
                     DocumentNavigation {
-                        label: "chapter".into(),
+                        name: PlaceName::Text {
+                            text: "chapter".into()
+                        },
                         position: position("bridge-0", 0),
                     };
                     4097
@@ -699,7 +711,9 @@ fn malformed_or_oversized_admission_never_persists_a_partial_projection() {
             16 => blocks[0].id = "x".repeat(513),
             17 => record.appearance.line_height = f64::NAN,
             18 => contents.push(DocumentNavigation {
-                label: "split scalar".into(),
+                name: PlaceName::Text {
+                    text: "split scalar".into(),
+                },
                 position: position("bridge-0", 2),
             }),
             _ => unreachable!(),
