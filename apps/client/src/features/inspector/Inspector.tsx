@@ -351,12 +351,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} onProviderChanged={onProviderChanged} />
             : <Menu ref={moreTrigger} label={text('action.moreActions')} icon="more" variant="quiet" disabled={busy} actions={actions} />;
     };
-    // Known is an action, never the word's state: it says that the word is known, and once that is said, the action is
-    // to take it back. The state label above is the only place the state shows.
+    // Known is an action, never the word's state, so it looks the same whether the word is known or not. Once that is
+    // said, a press takes it back; only the hint and assistive technology tell. The label above alone shows the state.
     const claimedKnown = stateOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
-    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone={claimedKnown ? undefined : 'positive'} size={narrow ? 'compact' : 'default'}
-        label={text(claimedKnown ? 'action.undo' : 'claim.known')} icon={claimedKnown ? 'undo' : 'arrowRight'}
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
+        label={text('claim.known')} icon="arrowRight" accessibilityState={{ selected: claimedKnown }}
+        tooltip={claimedKnown && !busy ? text('claim.takesBack', { ability: abilities[0]?.label ?? '' }) : undefined}
         accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.takesBack', { ability: abilities[0]?.label ?? '' }) : text('claim.marksKnown', { ability: abilities[0]?.label ?? '' }))}
         disabled={busy || !wordLink}
         onPress={() => { if (wordLink) say(wordLink, claimedKnown ? 'withdraw' : 'known'); }} />;

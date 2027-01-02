@@ -294,11 +294,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
             assert.deepEqual(claims.map((tap: { said: string }) => tap.said), ['known']);
           } else if (scenario === 'alreadyKnown') {
             // Then a word the learner already called known, by a tap or in Review, reads plain "Known", and the action
-            // beside it takes that back with one press and then offers Known again.
+            // beside it, which looks as it always does, takes that back with one press.
             const state = page.getByTestId('knowledge-state');
             await expect(state).toHaveText('Known');
-            await expect(page.getByRole('button', { name: 'Known', exact: true })).toHaveCount(0);
-            await page.getByRole('button', { name: 'Undo', exact: true }).click();
+            await page.getByRole('button', { name: 'Known', exact: true }).click();
             await expect(state).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Known', exact: true })).toBeEnabled();
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
