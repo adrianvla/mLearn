@@ -145,7 +145,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               kinds: [{ id: 'spoken', label: 'Reading', ends: [{ end: 'form', label: 'Form' }, { end: 'sound', label: 'Sound' }] }],
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
             case 'look_up': return JSON.stringify({ type: 'item', item: {
-              packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [], meant: [{ reading: 'tokyo/reading>sound' }],
+              packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [], said: [], meant: [{ reading: 'tokyo/reading>sound' }],
               sounds: { shown: 'とうきょう', reading: 'とうきょう', spoken: 'とうきょう' },
               item: { item: 'tokyo', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'tokyo/reading', kind: 'spoken', ends: {} }], main: { reading: 'tokyo/reading>sound' },

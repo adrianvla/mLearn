@@ -14,7 +14,7 @@ mod tests;
 
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
-    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd,
+    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Standing,
     Meetings, Origin, Place, Record, Stamp, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -516,9 +516,14 @@ impl ProfileStore {
 
     /// The state of each link, in the same order.
     pub fn link_states(&self, links: &[LinkEnd]) -> Result<Vec<KnowledgeState>, StorageError> {
-        links
-            .iter()
-            .map(|link| Ok(views::standing(&self.connection, &self.names, link)?.state()))
+        let standings = self.standings(links)?;
+        Ok(standings.iter().map(Standing::state).collect())
+    }
+
+    /// What each state rests on.
+    pub fn standings(&self, links: &[LinkEnd]) -> Result<Vec<Standing>, StorageError> {
+        let each = links.iter();
+        each.map(|link| views::standing(&self.connection, &self.names, link))
             .collect()
     }
 

@@ -97,6 +97,13 @@ impl Standing {
         }
     }
 
+    /// Whether the state is what the learner said, and no answer came later. Only that can be
+    /// taken back: an answer stays, and can only be corrected.
+    #[must_use]
+    pub fn is_said(&self) -> bool {
+        self.said.is_some() && self.mark() == self.said
+    }
+
     #[must_use]
     pub fn state(&self) -> KnowledgeState {
         self.mark().map(|mark| mark.state).unwrap_or_default()

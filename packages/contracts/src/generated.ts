@@ -1354,6 +1354,10 @@ export type KnownItem = { packageId: string, packageVersion: string, packageRevi
  */
 states: Array<LinkState>,
 /**
+ * Those whose state is what the learner said. Only that can be taken back.
+ */
+said: Array<LinkEnd>,
+/**
  * For each of its meanings, the link that stands for each ability if that one is meant.
  */
 meant: Array<{ [key in string]?: LinkEnd }>, };

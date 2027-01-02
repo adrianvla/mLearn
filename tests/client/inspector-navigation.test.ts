@@ -45,6 +45,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           signed: { shown: [['hands', 'WAVE']], sounds: { shown: null, reading: null, spoken: null } },
         }[scenario];
         const lookup = item => ({
+          said: [],
           meant: Array.from({ length: scenario === 'senses' ? 2 : 1 }, () => ({ written: item + '-written>text', meaning: item + '-meaning>meaning' })),
           sounds: heard?.sounds ?? { shown: null, reading: null, spoken: 'headword ' + item },
           packageId: 'package', packageVersion: '1', packageRevision: revision,

@@ -287,6 +287,34 @@ fn missed_cards_come_back_in_the_same_review_until_they_are_answered_well() {
     assert_eq!(states, [mlearn_core::history::KnowledgeState::Unknown; 2]);
 }
 
+/// An answer makes a word known too, but there is nothing in it to take back.
+#[test]
+fn only_what_the_learner_said_can_be_taken_back() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let boat = link("boat", "idea");
+    let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
+    let known = || call(&app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let state = |item: &Value| {
+        let states = item["states"].as_array().unwrap().iter();
+        let mut states = states.filter(|state| state["link"] == json!(boat));
+        states.next().map(|state| state["state"].clone())
+    };
+    answered(profile.path(), "yesterday", &boat, now_ms() - DAY, "right");
+    let by_answer = known();
+    assert!(state(&by_answer).is_some());
+    assert_eq!(by_answer["said"], json!([]));
+    let tap = |command: &str, said: &str| {
+        call(&app, json!({"type": "tap", "tap": {"commandId": command, "met": met, "link": boat,
+            "said": said, "environment": "knowledge", "cue": [], "minutesEast": 0,
+            "thing": {"place": [0, 0], "candidates": [], "scaffolds": []}}}))["item"].clone()
+    };
+    let claimed = tap("known", "known");
+    assert_eq!((state(&claimed), &claimed["said"]), (Some(json!("known")), &json!([boat])));
+    let back = tap("back", "withdraw");
+    assert_eq!((state(&back), &back["said"]), (state(&by_answer), &json!([])));
+}
+
 /// It is read in the background. Review has something to ask meanwhile, but only for the second time.
 #[test]
 fn what_was_just_saved_is_waited_for_before_a_second_try() {
