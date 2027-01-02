@@ -337,11 +337,11 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
             .is_empty()
     );
     let senses = item["senses"].as_array().unwrap();
-    assert!(senses.iter().all(|sense| sense["definitions"] != json!([])));
+    assert!(senses.iter().all(|sense| sense["texts"] != json!([])));
     assert!(
         senses
             .iter()
-            .any(|sense| sense["definitions"].to_string().contains("yesterday"))
+            .any(|sense| sense["texts"].to_string().contains("yesterday"))
     );
     let tap = words::tap("japanese-tap", package, &word, "known");
     let tapped = call(&mut runtime, tap.clone());

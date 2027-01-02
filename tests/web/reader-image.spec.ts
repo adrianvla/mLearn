@@ -415,14 +415,14 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'line-0/reading', kind: 'spoken', ends: {} }], main: { reading: 'line-0/reading>sound' },
                 senses: withSenses === 'one' ? [
-                  { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+                  { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
                 ] : withSenses ? [
-                  { dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
-                  { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
-                ] : [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
+                  { dot: 'sense:noun', heading: 'noun', labels: ['noun'], texts: ['Tokyo'], examples: [], notes: [], language: 'en', from: null },
+                  { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
+                ] : [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], texts: ['Tokyo'], examples: [], notes: [], language: 'en', from: null }], attribution: 'Fixture dictionary' } } });
             case 'item_summaries': return JSON.stringify({ type: 'item_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: itemId }) => ({ state: 'available',
-                summary: { itemId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+                summary: { itemId, title: '東京', sound: 'とうきょう', reading: 'とうきょう', meaning: ['Tokyo'], presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
               if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');
@@ -1244,7 +1244,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await expect.poll(async () => (await sent()).length).toBe(1);
   const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
-    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
     meaning: 'Tokyo metropolitan area',
     source: { sourceId: 'scan-book' },
   } }] } });
@@ -1270,7 +1270,7 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   await expect.poll(async () => (await sent()).length).toBe(1);
   const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
-    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    sense: { dot: 'sense:place', heading: 'place', labels: ['place'], texts: ['Tokyo metropolitan area'], examples: [], notes: [], language: 'en', from: null },
     meaning: 'Tokyo metropolitan area',
   } }] } });
 });

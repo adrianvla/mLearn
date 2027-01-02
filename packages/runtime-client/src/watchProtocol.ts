@@ -1,6 +1,6 @@
 import { isFailure } from './errors';
 import { isPlaybackRate } from './sourceProtocol';
-import type { AnalyzedToken, CollectionDescription, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
+import type { AnalyzedToken, CollectionDescription, Example, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const string = (v: unknown): v is string => typeof v === 'string' && v.length <= 32768;
@@ -86,15 +86,22 @@ function dictionaryItem(item: unknown): boolean {
 }
 export function isItemSummary(v: unknown): v is ItemSummary {
  return object(v)&&string(v.itemId)&&string(v.title)&&optionalString(v.sound)&&optionalString(v.reading)
-  &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.title);
+  &&list(v.meaning,128,string)&&presentation(v.presentation,v.title);
 }
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
 export const isKnowledgeState=(v:unknown):v is KnowledgeState=>typeof v==='string'&&knowledgeStates.includes(v);
 export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&isKnowledgeState(v.state);}
 function shown(v:unknown):boolean{return object(v)&&string(v.ch)&&string(v.v);}
+/** Where the word stands in the sentence: places in its UTF-8 bytes, one after the other. */
+const places=(v:unknown,size:number)=>{let end=0;return list(v,64,place=>Array.isArray(place)&&place.length===2&&place.every(Number.isInteger)
+  &&place[0]>=end&&place[1]>place[0]&&(end=place[1])<=size);};
+export function isExample(v: unknown): v is Example {
+ return object(v) && string(v.text) && places(v.word,new TextEncoder().encode(v.text).length) && optionalString(v.means) && optionalString(v.by);
+}
 function sense(v: unknown): boolean {
  return object(v) && string(v.dot) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
-  && list(v.definitions,128,string) && Array.isArray(v.definitions) && v.definitions.length>0;
+  && string(v.language) && optionalString(v.from) && list(v.examples,64,isExample)
+  && list(v.texts,128,string) && Array.isArray(v.texts) && v.texts.length>0;
 }
 function knownItem(v:unknown):boolean{
  return object(v)&&string(v.packageId)&&string(v.packageVersion)&&revision(v.packageRevision)&&object(v.item)&&string(v.item.item)&&string(v.item.label)

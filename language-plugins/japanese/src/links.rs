@@ -27,6 +27,8 @@ use std::{
 const NAME: &str = "ja";
 /// The writing of everything in Japanese. The meanings of the dictionary are not.
 pub(super) const WRITING: &str = "ja";
+/// The writing of the meanings.
+pub(super) const ENGLISH: &str = "en";
 /// An entry with this many links names no further meanings, unless `seen` does.
 pub(super) const ENOUGH_LINKS: usize = 96;
 /// The display groups an entry may have before the rest share one.
@@ -637,8 +639,11 @@ fn build(
                 dot: dot(&["sense", &owner, &meaning_id(&[], definitions)])?,
                 heading: String::new(),
                 labels: Vec::new(),
-                definitions: definitions.clone(),
+                texts: definitions.clone(),
+                examples: Vec::new(),
                 notes: Vec::new(),
+                language: ENGLISH.to_owned(),
+                from: None,
             })
         });
         let page = Page {

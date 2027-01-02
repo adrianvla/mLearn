@@ -17,7 +17,7 @@ A language package is a WebAssembly module plus declared data that implements ev
 | `writing` | The writing of its texts and of `displayName`, as a language tag of at most 35 bytes in its usual capitals (`ja`, `zh-Hant`). The app draws them in the letter shapes of that writing and saves in which shapes a text was shown. `describe` must name the same one. A package without written texts names none in either place. |
 | `letters` | 1–64 sample letters of that writing, no spaces. Required with `writing`, refused without it. Desktop systems count as having a font only if it has all of them, so choose letters that fonts of related languages lack or draw differently. |
 | `version` | 1–128 chars. Learners see the part before `-`/`+`; build metadata after it is not shown. |
-| `abiVersion` | Must be `5`. |
+| `abiVersion` | Must be `8`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
 | `assets` | At most 32 artifacts, each `{path, sha256, byteLength}`; checked on download and on every load. |
 | `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) or `key-value-sqlite-v1` (read-only key/value index). |

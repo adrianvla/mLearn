@@ -573,6 +573,7 @@ export interface Texts {
   readonly 'evidence.withHelp': Record<never, never>;
   readonly 'evidence.withdrew': Record<never, never>;
   readonly 'evidence.workedOut': Record<never, never>;
+  readonly 'example.by': { readonly name: Values['text'] };
   readonly 'exchange.added': { readonly count: Values['numeral'] };
   readonly 'exchange.alreadyHere': { readonly count: Values['numeral'] };
   readonly 'exchange.alsoKept': { readonly fields: Values['series'] };
@@ -785,6 +786,7 @@ export interface Texts {
   readonly 'inspector.backToEntry': Record<never, never>;
   readonly 'inspector.inText': { readonly word: Values['text'] };
   readonly 'inspector.loading': Record<never, never>;
+  readonly 'inspector.meaningLanguage': { readonly language: Values['language'] };
   readonly 'inspector.name': Record<never, never>;
   readonly 'inspector.notLookedUp': Record<never, never>;
   readonly 'inspector.open': Record<never, never>;

@@ -3,7 +3,10 @@ import { candidatesOf, RuntimeError, type RuntimeClient, type CaptureResult } fr
 import { cueAnchor, displayedText, emptyMaterial } from './content';
 
 type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectItems' |
-  'prepareMaterial' | 'captureMaterials'>;
+  'prepareMaterial' | 'captureMaterials'> & {
+  /** How the meaning of a word stands on one line, here as everywhere. */
+  readonly meaningLine: (texts: readonly string[]) => string;
+};
 
 export type SourceCapturePage = {
   readonly saved: number;
@@ -57,7 +60,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
         throw new RuntimeError('bug', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
         ...emptyMaterial(source.packageId), itemId: id, packageRevision: batch.packageRevision,
-        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.reading ?? '',
+        phrase: candidate.token.displayText ?? candidate.token.text, meaning: client.meaningLine(entry.summary.meaning), sound: entry.summary.reading ?? '',
         context: displayedText(candidate.cue.text, candidate.tokens),
         source: cueAnchor(source, candidate.cue, candidate.token, Math.max(0, candidate.cue.startMs - source.subtitleOffsetMs)),
       });

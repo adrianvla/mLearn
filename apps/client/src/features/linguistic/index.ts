@@ -1,7 +1,8 @@
 export { LinguisticWord } from './LinguisticWord';
 export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
 export { Pronunciation } from './Pronunciation';
-export { meaningLine, readable } from './meaning';
+export { ExampleSentence } from './ExampleSentence';
+export { meaningLine } from './meaning';
 export { languageName, languageOption } from './languageName';
 export type { LanguageName, LanguageOption } from './languageName';
 export { openingLanguage } from './openingLanguage';

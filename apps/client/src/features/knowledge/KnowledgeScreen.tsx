@@ -400,7 +400,7 @@ export function KnowledgeScreen() {
                   inspectionChanged.current = false;
                   const listed = layout === 'list';
                   const word = { sourceForm: entry.summary.title, words: [{ item: entry.summary.itemId, seen: [], link: link ?? null }], sourceAnchor: null,
-                    ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && !!entry.summary.summary }) };
+                    ...around({ sound: reads(entry.summary) || listed && !!entry.summary.sound, meaning: listed && entry.summary.meaning.length > 0 }) };
                   setInspection({
                   ...word, context: '', openedAt: meetings.opened(lookUpMetText('knowledge', packageId, writing, word)),
                   anchor: { ...anchor, restoreFocus: () => {
@@ -416,7 +416,7 @@ export function KnowledgeScreen() {
                   ? <Text variant="caption" muted writing>{entry.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
-                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{entry.summary.summary === null ? null : meaningLine(entry.summary.summary)}</Text></View>
+                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{meaningLine(entry.summary.meaning)}</Text></View>
                 {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{entry.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>

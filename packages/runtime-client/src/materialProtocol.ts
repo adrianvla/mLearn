@@ -1,6 +1,6 @@
 import { isFailure } from './errors';
 import type { MaterialContent, Response } from '@mlearn/contracts';
-import { isWatchResponse } from './watchProtocol';
+import { isExample, isWatchResponse } from './watchProtocol';
 import { isDocumentWindow } from './documentProtocol';
 import { isOcrPage } from './ocrProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -24,8 +24,9 @@ const nullable = (value: unknown, guard: (value: unknown) => boolean) => value =
 const strings = (value: unknown, max: number, bytes: number) => list(value, max, item => text(item, bytes, false));
 function sense(value: unknown) {
   return object(value) && text(value.dot, 512) && text(value.heading, 32768, false) && strings(value.labels, 32, 32768)
-    && strings(value.definitions, 128, 32768) && Array.isArray(value.definitions) && value.definitions.length > 0
-    && strings(value.notes, 32, 32768);
+    && strings(value.texts, 128, 32768) && Array.isArray(value.texts) && value.texts.length > 0
+    && strings(value.notes, 32, 32768) && list(value.examples, 64, isExample) && text(value.language, 128)
+    && nullable(value.from, from => text(from, 256));
 }
 function attachment(value: unknown) {
   if (!object(value) || !text(value.mediaId)) return false;

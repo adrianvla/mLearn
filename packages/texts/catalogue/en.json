@@ -651,6 +651,10 @@
   "evidence.withHelp": "With help",
   "evidence.withdrew": "You took your word back",
   "evidence.workedOut": "Worked out",
+  "example.by": {
+    "text": "— {name:text}",
+    "note": "Who said the example sentence above."
+  },
   "exchange.added": {
     "one": "{count:numeral} added",
     "other": "{count:numeral} added"
@@ -908,6 +912,10 @@
   "inspector.backToEntry": "Back to entry",
   "inspector.inText": "In text: {word:text}",
   "inspector.loading": "Loading entry…",
+  "inspector.meaningLanguage": {
+    "text": "{language:language}",
+    "note": "Beside a meaning that comes from the second dictionary."
+  },
   "inspector.name": "Inspector",
   "inspector.notLookedUp": "This entry couldn’t be looked up.",
   "inspector.open": "Inspect",

@@ -1,16 +1,3 @@
-/** The meanings in a dictionary text on one line, as every surface that names a word's meaning shows them. The text
- * separates them with semicolons. Quoted usage examples that some dictionaries inline between them are left out,
- * unless there is nothing else. */
-export function meaningLine(text: string): string {
-    const parts = readable(text).split(';').map(part => part.trim()).filter(Boolean);
-    const meanings = parts.filter(part => !quoted.test(part));
-    return (meanings.length ? meanings : parts).join(', ');
-}
-
-/** Dictionary text as it reads on screen: some dictionaries mark quoted words in TeX style ("followed by `to'"),
- * which reads as typographic quotes ("followed by ‘to’"). */
-export function readable(text: string): string {
-    return text.replace(/`([^`']+)'/g, '‘$1’');
-}
-
-const quoted = /^["“].*["”]$/;
+/** All that says one meaning, on one line, as every surface that names the meaning of a word shows it. A word is saved with
+ * the same text. From then on it is the learner's own, and nothing takes it apart again. */
+export const meaningLine = (texts: readonly string[]) => texts.join(', ');

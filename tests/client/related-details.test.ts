@@ -15,7 +15,7 @@ const looked = (name: string, extra: Partial<Item> = {}, states: KnownItem['stat
         links: ['meaning', 'sound'].map(kind => ({ link: `${name}/${kind}`, kind, ends: {} })), main: {}, ...extra },
 });
 const root = looked('Root', { facts: [{ label: 'Strokes', values: ['16', '17'], attribution: 'Fact source' }] });
-const bound = looked('Bound', { senses: [{ dot: 'sense:one', heading: '', labels: [], definitions: ['Ordinary gloss'], notes: [] }] },
+const bound = looked('Bound', { senses: [{ dot: 'sense:one', heading: '', labels: [], texts: ['Ordinary gloss'], examples: [], notes: [], language: 'en', from: null }] },
     [{ link: 'Bound/sound>sound', state: 'inferred_known' }]);
 const plain = looked('Plain');
 const first: RelatedPage = {

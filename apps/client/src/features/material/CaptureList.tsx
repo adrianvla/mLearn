@@ -10,7 +10,7 @@ import { Panel, Row } from '@mlearn/ui/layout';
 import { Menu } from '@mlearn/ui/menu';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
-import { LanguageScope, LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
+import { LanguageScope, LinguisticWord, Pronunciation } from '../linguistic';
 import { around, reads, type Help } from '../meeting';
 import { samePlace, type SavedPlace } from './SavedPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -279,7 +279,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           presentation={candidate.headword ? candidate.headword.presentation : candidate.presentation} variant="listTitle" labelled
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
           : <Text selectable writing>{candidate.content.phrase}</Text>}
-        <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{meaningLine(candidate.content.meaning)}</Text></View></View>
+        <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{candidate.content.meaning}</Text></View></View>
         {candidate.headword ? <Text variant="caption" muted>{text('capture.metAs', { word: candidate.content.phrase })}</Text> : null}
         {checking}
         <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" labelsOnly /></> : null}

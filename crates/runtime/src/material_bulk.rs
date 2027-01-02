@@ -306,7 +306,7 @@ impl Transfer<'_> {
         let sense = item.senses.first().cloned();
         let meaning = sense
             .as_ref()
-            .map_or_else(String::new, |sense| sense.definitions.join("\n"));
+            .map_or_else(String::new, |sense| sense.texts.join("\n"));
         let phrase = item.shown.first().map_or_else(String::new, |shown| shown.v.clone());
         let sounds = item.sounds(work.package.items.described()?);
         Ok(Some(MaterialContent {

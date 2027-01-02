@@ -1057,7 +1057,7 @@ fn worked_out_values_are_facts_with_their_reason_and_stored_ones_are_links() {
             .iter()
             .any(|fact| fact.label == "Made of" && fact.values == ["Hand", "schuh"])
     );
-    assert!(handschuh.senses[0].definitions == ["glove"]);
+    assert!(handschuh.senses[0].texts == ["glove"]);
     assert_eq!(zeitung.facts[0].values, ["die (ending -ung)"]);
     let kinds: Vec<_> = fahren.links.iter().map(|link| link.kind.as_str()).collect();
     for kind in [

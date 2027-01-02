@@ -173,13 +173,13 @@ fn capture_of_an_item_rejects_fabricated_senses_and_replays_without_its_language
     let command = json!({"commandId":"actual-target","distinct":false,"content":{
         "packageId":"org.mlearn.english","itemId":word["item"],
         "packageRevision":inspected["packageRevision"],"sense":null,
-        "phrase":inspected["item"]["shown"][0]["v"],"sound":"","meaning":inspected["item"]["senses"][0]["definitions"][0],
+        "phrase":inspected["item"]["shown"][0]["v"],"sound":"","meaning":inspected["item"]["senses"][0]["texts"][0],
         "context":"","notes":"","examples":[],"source":null,"attachments":[]
     }});
     let mut forged = command.clone();
     forged["commandId"] = json!("forged");
     forged["content"]["sense"] = json!({
-        "dot":"sense:fabricated","heading":"fabricated","labels":[],"definitions":["not a package-produced sense"],"notes":[]
+        "dot":"sense:fabricated","heading":"fabricated","labels":[],"texts": ["not a package-produced sense"], "examples": [], "notes": [], "language": "en", "from": null
     });
     assert_eq!(
         execute(

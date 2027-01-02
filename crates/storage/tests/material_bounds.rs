@@ -162,8 +162,11 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
                 dot: mlearn_core::history::Dot::parse("sense:one").unwrap(),
                 heading: "x".repeat(65536),
                 labels: vec![],
-                definitions: vec![],
+                texts: vec![],
+                examples: vec![],
                 notes: vec![],
+                language: "en".into(),
+                from: None,
             })
         },
         |c| {

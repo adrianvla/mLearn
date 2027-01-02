@@ -8,7 +8,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { text, type Phrase } from '@mlearn/texts';
-import { LanguageScope, WritingNotice } from '../linguistic';
+import { LanguageScope, WritingNotice, meaningLine } from '../linguistic';
 
 export type MaterialTextField = 'phrase' | 'sound' | 'meaning' | 'context' | 'notes' | 'examples';
 
@@ -68,7 +68,7 @@ export function MaterialFields({ value, disabled, onChange }: {
     </View> : null}
     {value.sense ? <View style={styles.reference}>
       <Badge label={text('material.sense')} />
-      <Text selectable>{value.sense.heading} · {value.sense.definitions.join('; ')}</Text>
+      <Text selectable>{value.sense.heading} · {meaningLine(value.sense.texts)}</Text>
     </View> : null}
     {value.source || value.sense ? <View style={styles.reference}>
       <Button label={text('material.sourceDetails')} variant="quiet" size="compact"

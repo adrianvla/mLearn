@@ -54,9 +54,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // The ability that colours words is deliberately not the first one of the item.
             main: { written: item + '-written>text', meaning: item + '-meaning>meaning' },
             senses: scenario === 'senses' ? [
-              { dot: 'sense:one', heading: '', labels: ['adverb'], definitions: ['that is to say'], notes: [] },
-              { dot: 'sense:two', heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }]
-              : [{ dot: 'sense:one', heading: '', labels: [], definitions: ['meaning ' + item], notes: [] }],
+              { dot: 'sense:one', heading: '', labels: ['adverb'], texts: ['that is to say'], examples: [], notes: [], language: 'en', from: null },
+              { dot: 'sense:two', heading: '', labels: ['conjunction'], texts: ['in other words'], examples: [], notes: [], language: 'en', from: null }]
+              : [{ dot: 'sense:one', heading: '', labels: [], texts: ['meaning ' + item], examples: [], notes: [], language: 'en', from: null }],
             attribution: 'fixture' },
           states: stateOf(item) === 'untracked' ? [] : [{ link: item + '-meaning>meaning', state: stateOf(item) }]
         });
@@ -149,6 +149,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export const useLanguageLook = () => ({ coloring: null, writing: null });
             export const MaterialEditor = () => null, UnavailableSave = () => null, SavedPanel = () => null, samePlace = () => false;
             export * from './apps/client/src/features/linguistic/meaning';
+            export const ExampleSentence = ({ example }) => <p>{example.text}</p>;
             export const CaptureList = ({ candidates, renderMenu, leading }) =>
               <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{leading}{renderMenu?.([])}</>;
             export const useExplanation = () => ({ open: false, isOpen: () => false });

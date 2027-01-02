@@ -16,11 +16,13 @@ test('transcript admission stays bounded and retains untouched source coordinate
  assert.equal(isWatchResponse({type:'transcript',page:{...page,nextIndex:-1}}),false);
 });
 test('meanings of a word remain bounded typed values at transport admission',()=>{
- const sense={ dot: 'sense:noun', heading: 'noun', labels: ['source taxonomy'], definitions: ['one; intact gloss','second gloss'],notes:[]};
+ const sense={ dot: 'sense:noun', heading: 'noun', labels: ['source taxonomy'], texts: ['one; intact gloss','second gloss'],examples:[{text:'Über die Brücke',word:[[10,17]],means:null,by:null}],notes:[],language:'en',from:null};
  const reply=(senses:unknown)=>isWatchResponse({type:'item',item:{...knownItem,meant:Array.isArray(senses)?senses.map(()=>({})):[],item:{...knownItem.item,senses}}});
  assert.equal(reply([sense]),true);
  assert.equal(reply([]),true);
- assert.equal(reply([{...sense,definitions:'flattened'}]),false);
+ assert.equal(reply([{...sense,texts:'flattened'}]),false);
+ // "Brücke" has seven bytes. A place outside the sentence, or one before the last one, is refused.
+ for(const word of [[[10,99]],[[17,10]],[[10,17],[0,4]]]) assert.equal(reply([{...sense,examples:[{...sense.examples[0],word}]}]),false,JSON.stringify(word));
  assert.equal(reply(new Array(129).fill(sense)),false);
 });
 test('retry keeps the admitted tap identity and exact payload',async()=>{
@@ -119,7 +121,7 @@ test('linguistic transport rejects executable colors and excessive nested pronun
  const presentation={readings:[],labels:[{id:'p:level',label:'Level A',color:'#00b84a',attribution:'Vocabulary list'}],
   contours:[{id:'p:pattern-a',reading:'ab',units:[{text:'a',height:0},{text:'b',height:1}],followingHeight:0,label:'Pattern A',color:null,attribution:'Dictionary'}]};
  const response={type:'dictionary',batch:{sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-  items:[{state:'available',summary:{itemId:'t',title:'ab',sound:'ab',reading:'ab',summary:'meaning',presentation}}]}};
+  items:[{state:'available',summary:{itemId:'t',title:'ab',sound:'ab',reading:'ab',meaning: ['meaning'], presentation}}]}};
  assert.equal(isWatchResponse(response),true);
  const unsafe=structuredClone(response);unsafe.batch.items[0].summary.presentation.labels[0].color='url(unsafe)';
  assert.equal(isWatchResponse(unsafe),false);

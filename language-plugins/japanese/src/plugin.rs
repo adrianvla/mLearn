@@ -293,8 +293,11 @@ fn page(
                 dot,
                 heading,
                 labels,
-                definitions: sense.glosses,
+                texts: sense.glosses,
+                examples: Vec::new(),
                 notes,
+                language: links::ENGLISH.to_owned(),
+                from: None,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -458,7 +461,7 @@ mod tests {
         assert_eq!(page.presentation, None);
         assert_eq!(page.label, "");
         assert!(levels.is_empty());
-        assert_eq!(page.senses[0].definitions, ["Dictionary creation metadata"]);
+        assert_eq!(page.senses[0].texts, ["Dictionary creation metadata"]);
     }
 
     #[test]
@@ -504,10 +507,10 @@ mod tests {
         let (page, levels) = page(entry, title("語"), &|_| Ok(None)).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
-            page.senses[0].definitions,
+            page.senses[0].texts,
             ["a gloss; including punctuation", "another gloss"]
         );
-        assert_eq!(page.senses[1].definitions, ["a separate sense"]);
+        assert_eq!(page.senses[1].texts, ["a separate sense"]);
         assert_eq!(page.senses[0].labels, ["noun"]);
         assert_eq!(page.senses[0].heading, "noun");
         assert_eq!(page.senses[0].notes, ["Written forms: 語"]);

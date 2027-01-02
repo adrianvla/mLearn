@@ -151,29 +151,39 @@ impl AnalyzedToken {
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
 model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
 // `dot` is its own name: the links about this meaning end there.
-model!(Meaning { dot:crate::history::Dot,heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
+// What says this one meaning stands in `texts`, the best first. A text is never joined with the next one and never cut.
+// `language` is the one it is said in. `from` names the dictionary if it only
+// fills in because the one the learner chose first says nothing.
+model!(Meaning { dot:crate::history::Dot,heading:String,labels:Vec<String>,texts:Vec<String>,examples:Vec<Example>,notes:Vec<String>,language:String,from:Option<String> });
+// Where the word stands in the sentence is given in bytes of UTF-8, as [from, to). `means` says what the sentence means,
+// `by` who said it.
+model!(Example { text:String,word:Vec<(u32,u32)>,means:Option<String>,by:Option<String> });
 model!(KnowledgeKey {
     package_id: String,
     item_id: String,
     ability: String
 });
 // `sound` is for the eye, `reading` for a voice and for a saved word.
-model!(ItemSummary { item_id:String,title:String,sound:Option<String>,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
+model!(ItemSummary { item_id:String,title:String,sound:Option<String>,reading:Option<String>,meaning:Vec<String>,presentation:Option<LinguisticPresentation> });
 impl ItemSummary {
     #[must_use]
     pub fn new(item: &crate::package::Item, language: &crate::package::Description) -> Self {
         let title = item.shown.first().map(|shown| shown.v.clone());
         let sounds = item.sounds(language);
-        let meaning = item
-            .senses
-            .first()
-            .map(|sense| sense.definitions.join("; "));
+        // A row has one line for it.
+        let mut room = 512;
+        let texts = item.senses.first().map(|sense| sense.texts.iter());
+        let texts = texts.into_iter().flatten().map_while(|text| {
+            let part: String = text.chars().take(room).collect();
+            room -= part.chars().count();
+            (!part.is_empty()).then_some(part)
+        });
         Self {
             item_id: item.item.to_string(),
             title: title.unwrap_or_default(),
             sound: sounds.shown,
             reading: sounds.reading,
-            summary: meaning.unwrap_or_default().chars().take(512).collect(),
+            meaning: texts.collect(),
             presentation: item.presentation.clone(),
         }
     }

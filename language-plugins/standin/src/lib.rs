@@ -162,8 +162,11 @@ impl Language {
                         dot: sense,
                         heading: "Word".into(),
                         labels: Vec::new(),
-                        definitions: vec![meaning.clone()],
+                        texts: vec![meaning.clone()],
+                        examples: Vec::new(),
                         notes: Vec::new(),
+                        language: "en".into(),
+                        from: None,
                     });
                 }
                 if let Some(sounds) = &self.sounds

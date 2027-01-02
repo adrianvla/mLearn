@@ -10,8 +10,9 @@ use mlearn_core::{
 };
 use mlearn_language_sdk::{
     notes::{fits, pieces},
-    serde_json::Value,
+    serde_json::{self, Value},
 };
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -30,6 +31,27 @@ fn key(form: &str) -> String {
 }
 
 type Records<'a> = &'a dyn Fn(&str) -> Result<Option<Record>, String>;
+
+/// What is compared with a note. The examples of a meaning cost more to read than all the rest of it, and
+/// one call compares a dozen meanings of each word.
+#[derive(Deserialize, Serialize)]
+struct Compared {
+    pos: String,
+    means: String,
+}
+
+fn compared(records: Records<'_>) -> impl Fn(&str) -> Result<Option<Value>, String> {
+    move |key| {
+        if !key.starts_with("sense/") {
+            return parsed(&records)(key);
+        }
+        let record = records(key)?.map(|record| {
+            let read: Compared = serde_json::from_slice(&record)?;
+            serde_json::to_value(read)
+        });
+        record.transpose().map_err(|error| error.to_string())
+    }
+}
 
 /// The senses of a form as they are listed: plain names between quotes. Reading them as text costs a
 /// tenth of what a parsed list does, and the most common words have dozens.
@@ -149,7 +171,7 @@ fn explained<'a>(form: &str, note: &str, meanings: &'a [Meaning]) -> (Option<&'a
     let (mut best, mut most, mut next) = (None, 0, 0);
     let mut is_about = false;
     for meaning in meanings {
-        let shared = shared(meaning.plain(), &note);
+        let shared = shared(meaning.text(), &note);
         is_about |= shared.iter().any(|word| !form.contains(*word));
         if shared.len() > most {
             (best, next, most) = (Some(meaning), most, shared.len());
@@ -215,7 +237,7 @@ pub(super) fn senses(
     let note = pieces(meaning, &IDLE);
     let mut fitting: Vec<_> = all
         .iter()
-        .filter(|meaning| fits(&note, &[meaning.plain().to_owned()], &IDLE))
+        .filter(|meaning| fits(&note, &[meaning.text().to_owned()], &IDLE))
         .collect();
     let mut is_fitting = !fitting.is_empty();
     if !is_fitting {
@@ -252,7 +274,7 @@ fn note(note: &NoteText, records: Records<'_>) -> Result<NoteMatch, String> {
     }
     let item = key(&note.form).replacen("lemma/", "wordnet:", 1);
     let item = Dot::parse(&item).map_err(|error| error.to_string())?;
-    let (senses, is_fitting) = senses(&item, &note.meaning, COMPARED, &parsed(&records))?;
+    let (senses, is_fitting) = senses(&item, &note.meaning, COMPARED, &compared(records))?;
     out.meaning = is_comparable(&note.meaning).then_some(is_fitting);
     out.senses = senses;
     out.item = Some(item);
@@ -277,8 +299,7 @@ mod tests {
     }
 
     fn records(key: &str) -> Result<Option<Record>, String> {
-        let sense =
-            |definition: &str| json!({"pos": "noun", "definition": definition, "words": []});
+        let sense = |definition: &str| json!({"pos": "noun", "means": definition, "words": []});
         Ok(match key {
             "lemma/bank" => Some(json!(["wn30:n:1:bank", "wn30:n:2:bank"])),
             "lemma/umbrella" => Some(json!(["wn30:n:3:umbrella"])),

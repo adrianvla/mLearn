@@ -126,7 +126,7 @@ fn catalog(store: &mut ProfileStore) {
                 title: format!("word {index}"),
                 sound: None,
                 reading: None,
-                summary: format!("meaning {index}"),
+                meaning: vec![format!("meaning {index}")],
                 presentation: None,
             },
             kind: id("lexeme"),

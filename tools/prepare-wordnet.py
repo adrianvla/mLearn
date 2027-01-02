@@ -100,11 +100,12 @@ def acquire_archive(archive: Path, existing: Path, offline: bool) -> None:
 
 if __name__ == '__main__':
  from wordnet_alike import written_alike
+ from wordnet_glosses import places, split
  cache=root/'.mlearn/package-sources'
  archive=cache/'WordNet-3.0.tar.gz'
  acquire_archive(archive, root/'.mlearn/m01/WordNet-3.0.tar.gz', '--offline' in sys.argv)
  destination=root/'target/wordnet/lexicon-v1.sqlite'; destination.parent.mkdir(parents=True,exist_ok=True)
- recipe=hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes() for name in ('prepare-wordnet.py','wordnet_alike.py','alike.py'))+(root/'language-plugins/english/WordNet-LICENSE.txt').read_bytes()).hexdigest()
+ recipe=hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes() for name in ('prepare-wordnet.py','wordnet_alike.py','wordnet_glosses.py','alike.py'))+(root/'language-plugins/english/WordNet-LICENSE.txt').read_bytes()).hexdigest()
  receipt=destination.with_suffix('.recipe.json')
  if destination.exists() and receipt.exists():
   saved=json.loads(receipt.read_text())
@@ -126,6 +127,12 @@ if __name__ == '__main__':
     fields=line.split(); lemma=fields[0]; synsets=int(fields[2]); pointers=int(fields[3])
     tagged[(lemma,pos)]=int(fields[5+pointers])
     for index,offset in enumerate(fields[6+pointers:6+pointers+synsets]): rank[(lemma,pos,offset)]=index
+  # Forms that no rule gives, such as "went". A word is marked in an example in each of its forms.
+  irregular={}
+  for pos in ['noun','verb','adj','adv']:
+   for line in tar.extractfile('WordNet-3.0/dict/'+pos+'.exc').read().decode().splitlines():
+    form,*bases=line.split()
+    for base in bases: irregular.setdefault(base,set()).add(form)
   for pos in ['noun','verb','adj','adv']:
    for line in tar.extractfile('WordNet-3.0/dict/data.'+pos).read().decode().splitlines():
     if not line or not line[0].isdigit(): continue
@@ -136,7 +143,13 @@ if __name__ == '__main__':
     for at in range(start+1,start+1+int(fields[start])*4,4):
      symbol,other,kind,ends=fields[at:at+4]
      if symbol in ('+','\\','<') and ends!='0000': pointers_of.append((synset,int(ends[:2],16)-1,({'n':'noun','v':'verb','a':'adj','s':'adj','r':'adv'}[kind],other),int(ends[2:],16)-1))
-    value={'pos':pos,'definition':definition.strip(),'words':words}
+    means,examples,remarks=split(definition)
+    value={'pos':pos,'means':means,'words':words}
+    if remarks: value['notes']=remarks
+    # WordNet gives its examples to all words of a meaning. One belongs to the words that stand in it.
+    shown=[({'text':example,**({'means':explained} if explained else {}),**({'by':by} if by else {})},{word:found for word in words if (found:=places(word,example,irregular))}) for example,explained,by in examples]
+    shown=[{**example,'at':at} for example,at in shown if at]
+    if shown: value['examples']=shown
     db.execute('INSERT INTO resource_entries VALUES(?,?)',('sense/'+tag+':'+offset,json.dumps(value,separators=(',',':')).encode()))
     for word in words:
      target=f'wn30:{tag}:{offset}:{word}'

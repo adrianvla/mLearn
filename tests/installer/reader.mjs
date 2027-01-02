@@ -46,7 +46,7 @@ export async function readCard(path) {
     query: { after: null, query: '', sourceId: null, includeExcluded: false } }, 'materials');
   if (stored.items.length !== 1) throw new Error(`Expected one card, found ${stored.items.length}`);
   const { id, content } = stored.items[0];
-  const text = content.sense?.definitions[0] ?? content.meaning;
+  const text = content.sense?.texts[0] ?? content.meaning;
   if (!id || !/^child/i.test(content.phrase) || !text?.trim() || !content.source?.text.includes('Children walked home.')) {
     throw new Error(`The card is not the captured word: ${JSON.stringify(stored.items[0]).slice(0, 400)}`);
   }
