@@ -37,6 +37,8 @@ CACHE = Path(os.environ.get("MLEARN_LANGUAGE_SOURCE_CACHE", ROOT / ".mlearn/pack
 DESTINATION = Path(os.environ.get("MLEARN_JAPANESE_OUTPUT", ROOT / "target/japanese"))
 MAX_VALUE = 65536
 MAX_CANDIDATES = 128
+# What JMdict counts as a common word, the mark (P) of its other formats.
+COMMON = {"news1", "ichi1", "spec1", "spec2", "gai1"}
 KANA_ONLY = "word usually written using kana alone"
 # Special and phonetic readings such as 今日 also carry a label, and are common.
 RARE = ("rarely used", "search-only", "out-dated", "irregular")
@@ -286,6 +288,8 @@ def prepare_index(
                 }
                 if rare:
                     record["rare"] = rare
+                if any(mark.text in COMMON for path in ("k_ele/ke_pri", "r_ele/re_pri") for mark in entry.findall(path)):
+                    record["common"] = True
                 known.add(seq, entry, senses, rare)
                 limits = [sense.get("forms", []) + sense.get("readings", []) for sense in senses]
                 full_definition = "\n".join(

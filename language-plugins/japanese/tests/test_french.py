@@ -17,6 +17,8 @@ FORMS = {"橋": [("1", "はし", ["名詞"])], "箸": [("2", "はし", ["名詞"
          "勉強": [("3", "べんきょう", ["名詞", "動詞"])], "この": [("4", "この", ["連体詞"]), ("5", "この", ["名詞"])], "九": [("5", "この", ["名詞"])],
          "くれる": [("6", "くれる", ["動詞"]), ("7", "くれる", ["動詞"])], "呉れる": [("6", "くれる", ["動詞"])], "暮れる": [("7", "くれる", ["動詞"])],
          "今日": [("8", "きょう", ["名詞"]), ("9", "こんにち", ["名詞"])],
+         "パン": [("12", "パン", ["名詞"]), ("13", "パン", ["名詞"])], "リス": [("14", "リス", ["名詞"]), ("15", "リス", ["名詞"])], "栗鼠": [("15", "リス", ["名詞"])],
+         "妻": [("16", "つま", ["名詞"]), ("17", "つま", ["名詞"])],
          "フィー": [("10", "フィー", ["名詞"])], "Φ": [("11", "ファイ", ["名詞"])],
          "ファイ": [("11", "ファイ", ["名詞"])]}
 
@@ -33,7 +35,7 @@ def foreign(word, *translations, pos="noun"):
 
 
 class FrenchPack(unittest.TestCase):
-    def read(self, *rows) -> french.French:
+    def read(self, *rows, pages=None) -> french.French:
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL)")
@@ -43,11 +45,13 @@ class FrenchPack(unittest.TestCase):
             for number, reading, _ in found:
                 entries.setdefault(number, []).append({"written": form, "reading": reading})
         for number, variants in entries.items():
-            db.execute("INSERT INTO resource_entries VALUES(?,?)", ("entry/" + number, json.dumps({"variants": variants, "senses": [{"kana": number in "46"}]})))
+            db.execute("INSERT INTO resource_entries VALUES(?,?)", ("entry/" + number, json.dumps(
+                {"variants": variants, "senses": [{"kana": number in ("4", "6", "15")}], "common": number in ("12", "14", "16", "17")})))
+        db.execute("INSERT INTO resource_entries VALUES(?,?)", (french.reading_key("妻", "つま"), json.dumps({"jlpt": [4]})))
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "rows.gz"
             path.write_bytes(gzip.compress("".join(json.dumps(row) + "\n" for row in rows).encode()))
-            return french.French(french.Entries(db, json.loads)).read(path)
+            return french.French(french.Entries(db, json.loads), pages).read(path)
 
     def texts(self, found, number):
         return [one["texts"] for one in found.meanings("jmdict:" + number)]
@@ -57,6 +61,26 @@ class FrenchPack(unittest.TestCase):
                           page("今日", "noun", "De nos jours."), page("橋", "noun", "Pont de navire.", kana="きょう"))
         self.assertEqual((self.texts(found, "1"), self.texts(found, "2"), self.texts(found, "8"), self.texts(found, "9")), ([["pont"]], [], [["aujourd’hui"]], []))
         self.assertEqual({name: found.counts[name] for name in ("pagesMatched", "pagesFitsTwo", "pagesUnknown")}, {"pagesMatched": 2, "pagesFitsTwo": 2, "pagesUnknown": 1})
+
+    def test_of_several_entries_the_common_one_gets_a_page_that_is_alone(self):
+        found = self.read(page("パン", "noun", "Pain.", kana="パン"))
+        self.assertEqual((self.texts(found, "12"), self.texts(found, "13")), ([["pain"]], []))
+        self.assertEqual((found.counts["pagesOfCommonWord"], found.counts["pagesFitsTwo"]), (1, 0))
+        # Two are common and taught, so nothing says which.
+        self.assertEqual(self.texts(self.read(page("妻", "noun", "Épouse.", kana="つま")), "16"), [])
+
+    def test_homonyms_go_nowhere_unless_somebody_read_them(self):
+        pages = page("パン", "noun", "Pain.", kana="パン"), page("パン", "noun", "Poêle.", kana="パン")
+        found = self.read(*pages)
+        self.assertEqual((self.texts(found, "12"), self.texts(found, "13")), ([], []))
+        found = self.read(*pages, pages={("パン", "pain"): "jmdict:12", ("パン", "poêle"): None})
+        self.assertEqual((self.texts(found, "12"), self.texts(found, "13")), ([["pain"]], []))
+        with self.assertRaisesRegex(ValueError, "cannot be jmdict:1:"):
+            self.read(*pages, pages={("パン", "pain"): "jmdict:1"})
+
+    def test_what_another_entry_says_already_is_not_about_the_common_one(self):
+        found = self.read(page("リス", "noun", "Écureuil.", kana="リス"), page("栗鼠", "noun", "Écureuil.", kana="りす"))
+        self.assertEqual((self.texts(found, "14"), self.texts(found, "15")), ([], [["écureuil"]]))
 
     def test_class_and_usual_spelling_tell_words_in_kana_apart(self):
         found = self.read(page("この", "adj", "Ce … -ci.", kana="この"), page("くれる", "verb", "Donner.", kana="くれる"),
@@ -80,7 +104,7 @@ class FrenchPack(unittest.TestCase):
                 "Manger, prendre un repas.": (["manger", "prendre un repas"], []), "École (établissement d’enseignement).": (["école"], ["établissement d’enseignement"]),
                 "Ce … dont je parle. Note d’usage : Toujours devant un nom.": (["ce … dont je parle"], ["Toujours devant un nom"]),
                 "Instrument à cordes frappées, qui vient de Chine et que l’on joue assis": (["instrument à cordes frappées, qui vient de Chine et que l’on joue assis"], []),
-                "Variante orthographique de 橋.": ([], []), "* On : カ (ka)": ([], []), "M. Untel": (["M. Untel"], [])}.items():
+                "Variante orthographique de 橋.": ([], []), "* On : カ (ka)": ([], []), "M. Untel": (["M. Untel"], []), "Environ 3,03 mètres": (["environ 3,03 mètres"], [])}.items():
             with self.subTest(gloss):
                 self.assertEqual(french.said(gloss), said)
         self.assertEqual(french.said("Tokyo (capitale du Japon), administrativement composé de 23 arrondissements et de villes.", True),

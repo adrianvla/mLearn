@@ -136,6 +136,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         # What JMdict says about use reaches the package; what it does not say is left out.
         meet = value("entry/1198180")
         assert meet["rare"] == ["遇う"]
+        assert value("entry/1259290")["common"] and "common" not in value("entry/1379430")
         assert meet["perMillion"] == 133000, "every form and spelling of a word counts"
         assert value("entry/1579110")["perMillion"] == 33300
         for ambiguous in ("1379430", "1379440"):

@@ -28,7 +28,8 @@ What a word means is no part of this package. It stands in a dictionary pack (`d
 only where it says the same. A meaning without an anchor belongs to every spelling of its word.
 
 - `org.mlearn.ja-en`: JMdict and KANJIDIC2, made by `tools/prepare-japanese.py` together with the words.
-- `org.mlearn.ja-fr`: the French Wiktionary, made by `tools/prepare-japanese-packs.py`. The French in JMdict has another copyright than JMdict and
+- `org.mlearn.ja-fr`: the French Wiktionary, made by `tools/prepare-japanese-packs.py`. A page that fits several words goes where
+  `dictionary-packs/japanese/fr-pages.tsv` says (spelling, its first text, the word or `-` for none), or to the one JMdict calls common. The French in JMdict has another copyright than JMdict and
   is not used.
 
 A pack can say these texts in its language (`texts`), beside `label.<label>` for the labels of the format and `usage.<note>` for the 51 notes on

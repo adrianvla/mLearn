@@ -19,7 +19,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(PACKAGE / "prepare")]
 
 from dictionary_pack import DictionaryPack, outside_counts, version  # noqa: E402
 from extracts import Sources  # noqa: E402
-from french import Entries, French  # noqa: E402
+from french import Entries, French, reading_key  # noqa: E402
 from japanese_meanings import MeaningNames  # noqa: E402
 
 PIN_PATH = Path(os.environ.get("MLEARN_JAPANESE_PACKS_PIN", PACKAGE / "packs-pin.json"))
@@ -49,6 +49,12 @@ def metadata(db, pin: dict) -> dict:
                         {"id": "fr-turned", "name": "French Wiktionary, Japanese translations of its own words, turned round", **said}]}
 
 
+def read_pages() -> dict[tuple[str, str], str | None]:
+    """Pages that somebody compared with the English: the spelling, the first text, and the entry or - for none."""
+    rows = [line.split("\t") for line in (ROOT / "dictionary-packs/japanese/fr-pages.tsv").read_text(encoding="utf-8").splitlines()]
+    return {(spelling, text): None if item == "-" else item for spelling, text, item in rows}
+
+
 def untold(db, texts: dict[str, str]) -> list[str]:
     """The notes on use in the dictionary that a pack does not say in its language. JMdict may add one."""
     phrases = {phrase for (value,) in db.execute("SELECT value FROM resource_entries WHERE key >= 'entry/' AND key < 'entry0'")
@@ -59,7 +65,9 @@ def untold(db, texts: dict[str, str]) -> list[str]:
 def pack() -> None:
     pin = next(source for source in json.loads(PIN_PATH.read_text())["sources"] if source["file"] == SOURCE)
     db = words()
-    french = French(Entries(db, opened)).read(CACHE / SOURCE)
+    french = French(Entries(db, opened), read_pages()).read(CACHE / SOURCE)
+    if stale := french.read_pages.keys() - french.used:
+        print(f"Rows of fr-pages.tsv that fit no page any more: {sorted(stale)}")
     names = MeaningNames(NAMES)
     texts = json.loads((ROOT / "dictionary-packs/japanese/fr-texts.json").read_text(encoding="utf-8"))
     if missing := untold(db, texts):
@@ -94,11 +102,6 @@ def counted() -> dict:
     return {"ja-fr": {"items": len(items), "meanings": len(meanings), "examples": sum(len(one.get("examples", ())) for one in meanings)},
             "frequent": {str(most): sum(item in items for item in frequent[:most]) for most in (500, 1000, 2000, 5000)},
             "levels": {f"N{level}": sum(item in items for item in found) for level, found in sorted(levels.items(), reverse=True)}}
-
-
-def reading_key(written: str, reading: str) -> str:
-    from french import hiragana
-    return f"linguistic/{len(written.encode())}:{written}{hiragana(reading)}"
 
 
 def counts(arguments: list[str]) -> None:

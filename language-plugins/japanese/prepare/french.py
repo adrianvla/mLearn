@@ -1,8 +1,8 @@
 """What the French Wiktionary says about Japanese words, as a dictionary pack (dictionary-packs/FORMAT.md).
 
 Its pages of Japanese words lead. Its own French words turned round only fill a word that has no page. Nothing is translated here: a meaning is
-what somebody wrote there. A word is matched with an entry of the dictionary only if its spelling, its reading and its class leave exactly one;
-what fits two is left out and counted. No meaning gets an anchor, because nobody has said which English one it is."""
+what somebody wrote there. A word is matched with an entry of the dictionary only if its spelling, its reading and its class leave exactly one.
+A page that fits two goes where a list of read pages says, or to the one that is common, and is left out otherwise. No meaning gets an anchor, because nobody has said which English one it is."""
 import gzip
 import json
 import re
@@ -37,6 +37,10 @@ SMALL = dict(zip("ゃゅょぁぃぅぇぉ", "ya yu yo a i u e o".split()))
 
 def hiragana(text: str) -> str:
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
+
+
+def reading_key(written: str, reading: str) -> str:
+    return f"linguistic/{len(written.encode())}:{written}{hiragana(reading)}"
 
 
 def is_kana(text: str) -> bool:
@@ -87,8 +91,8 @@ def said(gloss: str, is_name: bool = False) -> tuple[list[str], list[str]]:
     first, *rest = [one.strip(" .,:;–—-") for one in re.split(r"(?<=\w\w)\. (?=[A-ZÀ-Ü])", text)]
     notes += [re.sub(r"(?i)^note d['’]usage\s*:?\s*", "", one) for one in rest if re.search(r"\w", one)]
     pieces = [one.strip(" .,:") for one in first.split(";")]
-    if all(len(part) <= LONG // 2 for piece in pieces for part in piece.split(",")):
-        pieces = [part for piece in pieces for part in re.split(r",| ou (?=\w+$)", piece)]
+    if all(len(part) <= LONG // 2 for piece in pieces for part in re.split(r",(?!\d)", piece)):
+        pieces = [part for piece in pieces for part in re.split(r",(?!\d)| ou (?=\w+$)", piece)]
     elif (found := re.match(r"((?:[^\s,]+ ){0,2}[^\s,]+), (.+)", pieces[0])) and len(pieces) == 1:
         pieces, notes = [found[1]], [found[2], *notes]
     texts = [one if is_name else cased(one) for piece in pieces if re.search(r"\w", one := piece.strip(" .,:…")) and len(one.encode()) <= MAX_TEXT]
@@ -120,12 +124,19 @@ class Entries:
         self.by_form = {key[len("form/"):]: [(one["id"], hiragana(one["reading"]), frozenset(one["classes"])) for one in opened(value)]
                         for key, value in db.execute("SELECT key, value FROM resource_entries WHERE key >= 'form/' AND key < 'form0'")}
         # Those that are usually written in kana, or never in another way.
-        self.in_kana = set()
+        self.in_kana, self.common, self.taught = set(), set(), set()
+        levels = {key for key, value in db.execute("SELECT key, value FROM resource_entries WHERE key >= 'linguistic/' AND key < 'linguistic0'")
+                  if opened(value).get("jlpt")}
         self.letters = {name for form, found in self.by_form.items() if "GREEK" in unicodedata.name(form[0], "") for name, *_ in found}
         for key, value in db.execute("SELECT key, value FROM resource_entries WHERE key >= 'entry/' AND key < 'entry0'"):
             entry = opened(value)
             if entry["senses"][0].get("kana") or all(is_kana(one["written"]) for one in entry["variants"]):
                 self.in_kana.add("jmdict:" + key[len("entry/"):])
+            if entry.get("common"):
+                self.common.add("jmdict:" + key[len("entry/"):])
+            for one in entry["variants"]:
+                if one["written"] not in entry.get("rare", ()) and reading_key(one["written"], one["reading"]) in levels:
+                    self.taught.add(("jmdict:" + key[len("entry/"):], one["written"]))
 
     def find(self, spelling: str, fits, classes: tuple[set[str], set[str]]) -> set[str]:
         """The entries with this spelling whose reading fits. The class decides only where there is more than one."""
@@ -137,20 +148,25 @@ class Entries:
 
 
 class French:
-    def __init__(self, entries: Entries):
-        self.entries, self.counts = entries, Counter()
+    """`read_pages` says where a page belongs that fits several entries: (spelling, its first text) to the entry, or to None for none of them."""
+
+    def __init__(self, entries: Entries, read_pages: dict[tuple[str, str], str | None] | None = None):
+        self.entries, self.read_pages, self.counts = entries, read_pages or {}, Counter()
         self.pages: dict[str, list[dict]] = defaultdict(list)
         self.turned: dict[str, list[tuple]] = defaultdict(list)
+        self.used: set[tuple[str, str]] = set()
+        self.open: list[tuple[list[str], set[str], list[dict], bool]] = []
 
     def read(self, path) -> "French":
         with gzip.open(path, "rb") as lines:
             for line in lines:
                 row = json.loads(line)
                 self.page(row) if row["lang_code"] == "ja" else self.foreign(row)
+        self.settle()
         return self
 
-    def match(self, spellings: list[str], fits, classes: tuple[set[str], set[str]], kind: str) -> str | None:
-        """The one entry all spellings that the dictionary has agree on."""
+    def fitting(self, spellings: list[str], fits, classes: tuple[set[str], set[str]]) -> set[str] | None:
+        """The entries that all spellings agree on, as far as the dictionary has them. None: it has none of them."""
         found = [names for spelling in spellings if (names := self.entries.find(spelling, fits, classes))]
         both = set.intersection(*found) if found else set()
         if len(both) > 1 and all(map(is_kana, spellings)):
@@ -158,9 +174,52 @@ class French:
             both = both & self.entries.in_kana or both
         # 勉強する is filed under 勉強.
         if not found and any(spelling.endswith("する") and len(spelling) > 2 for spelling in spellings):
-            return self.match([one.removesuffix("する") for one in spellings], lambda reading: fits(reading + "する"), ({"動詞"}, {"名詞"}), kind)
-        self.counts[f"{kind}{'Matched' if len(both) == 1 else 'FitsTwo' if found else 'Unknown'}"] += 1
-        return both.pop() if len(both) == 1 else None
+            return self.fitting([one.removesuffix("する") for one in spellings], lambda reading: fits(reading + "する"), ({"動詞"}, {"名詞"}))
+        return both if found else None
+
+    def match(self, names: set[str] | None, kind: str) -> str | None:
+        self.counts[f"{kind}{'Matched' if names and len(names) == 1 else 'Unknown' if names is None else 'FitsTwo'}"] += 1
+        return next(iter(names)) if names and len(names) == 1 else None
+
+    def settle(self) -> None:
+        """Decides the pages that fit several entries, once all others have their place."""
+        homonyms, had = Counter(spellings[0] for spellings, *_ in self.open), {item: self.texts(item) for item in self.pages}
+        for spellings, names, meanings, is_letter in self.open:
+            page = (spellings[0], meanings[0]["texts"][0])
+            if page in self.read_pages:
+                self.used.add(page)
+                item, reason = self.read_pages[page], "pagesRead"
+                if item and item not in names:
+                    raise ValueError(f"{page} cannot be {item}: it fits {sorted(names)}")
+            else:
+                item, reason = self.usual(spellings, names), "pagesOfCommonWord"
+                said = {text for meaning in meanings for text in meaning["texts"]}
+                # Several pages with one spelling are homonyms, and only one of them can be the common word. And what another
+                # entry says already is not about this one: リス is a squirrel there, and the common リス is a fracture.
+                if homonyms[spellings[0]] > 1 or item in had or any(said & had.get(other, set()) for other in names - {item}):
+                    item = None
+            if item and self.place(item, meanings, is_letter):
+                self.counts["pagesFitsTwo"] -= 1
+                self.counts[reason] += 1
+
+    def usual(self, spellings: list[str], names: set[str]) -> str | None:
+        """The one that JMdict calls common. If that leaves several, the one a course teaches in this spelling."""
+        common = names & self.entries.common
+        if len(common) != 1:
+            common = {name for name in common or names if any((name, spelling) in self.entries.taught for spelling in spellings)}
+        return next(iter(common)) if len(common) == 1 else None
+
+    def texts(self, item: str) -> set[str]:
+        return {text for meaning in self.pages[item] for text in meaning["texts"]}
+
+    def place(self, item: str, meanings: list[dict], is_letter: bool) -> bool:
+        belongs = not is_letter or item in self.entries.letters
+        if not belongs:
+            # フィー is phi there and a fee in the dictionary. The name of a letter belongs to the letter alone.
+            self.counts["pagesOfAnotherLetter"] += 1
+        else:
+            self.pages[item] += meanings
+        return belongs
 
     def page(self, row: dict) -> None:
         if row["pos"] not in CLASSES or {"surename", "given-name", "forename"} & set(row.get("tags", ())):
@@ -184,12 +243,12 @@ class French:
         spellings = list(dict.fromkeys([row["word"], *(form for form, tags in forms if {"kanji", "kyujitai", "shinjitai"} & tags)]))
         if is_kana(row["word"]) and not readings:
             readings = {hiragana(row["word"])}
-        item = self.match(spellings, lambda reading: not readings or reading in readings, CLASSES[row["pos"]], "pages")
-        if item and "Noms des lettres grecques en japonais" in row.get("categories", ()) and item not in self.entries.letters:
-            # フィー is phi there and a fee in the dictionary. The name of a letter belongs to the letter alone.
-            self.counts["pagesOfAnotherLetter"] += 1
-        elif item:
-            self.pages[item] += meanings
+        names = self.fitting(spellings, lambda reading: not readings or reading in readings, CLASSES[row["pos"]])
+        is_letter = "Noms des lettres grecques en japonais" in row.get("categories", ())
+        if item := self.match(names, "pages"):
+            self.place(item, meanings, is_letter)
+        elif names:
+            self.open.append((spellings, names, meanings, is_letter))
 
     def foreign(self, row: dict) -> None:
         # No part of a word, and nobody's name.
@@ -200,7 +259,7 @@ class French:
         for at, one in enumerate(ours):
             roman = loose(one.get("roman", ""))
             word = re.sub(r"[\s（(].*$", "", one["word"].strip())
-            item = self.match([word], lambda reading: not roman or latin(reading) == roman, classes, "turned")
+            item = self.match(self.fitting([word], lambda reading: not roman or latin(reading) == roman, classes), "turned")
             if item:
                 sense = one.get("sense", "").strip()
                 several = len({other.get("sense") for other in ours}) > 1
