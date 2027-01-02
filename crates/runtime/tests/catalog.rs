@@ -1171,7 +1171,7 @@ fn dictionary_packs_do_not_take_the_room_of_the_language() {
             .iter()
             .map(|(name, kind, _)| ((*name).to_owned(), json!(kind)))
             .collect();
-        let manifest = json!({"id": "test.package", "version": "1", "abiVersion": 8, "capabilities": ["read"],
+        let manifest = json!({"id": "test.package", "version": "1", "abiVersion": mlearn_language_host::ABI_VERSION, "capabilities": ["read"],
             "code": file(32), "assets": assets, "resources": kinds, "execution": execution});
         serde_json::from_value::<Manifest>(manifest)
             .unwrap()
