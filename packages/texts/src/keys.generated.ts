@@ -362,6 +362,7 @@ export interface Texts {
   readonly 'conversation.analyzing': Record<never, never>;
   readonly 'conversation.answerer': Record<never, never>;
   readonly 'conversation.assistant': Record<never, never>;
+  readonly 'conversation.assistantHelp': Record<never, never>;
   readonly 'conversation.away': Record<never, never>;
   readonly 'conversation.bySceneChoice': Record<never, never>;
   readonly 'conversation.cancelEdit': Record<never, never>;
@@ -1777,6 +1778,7 @@ export interface Texts {
   readonly 'source.cancelOpening': Record<never, never>;
   readonly 'source.captureScreen': Record<never, never>;
   readonly 'source.continue': { readonly title: Values['text'] };
+  readonly 'source.copiedText': Record<never, never>;
   readonly 'source.copiedTooLong': Record<never, never>;
   readonly 'source.copyAgain': Record<never, never>;
   readonly 'source.copyContext': Record<never, never>;
@@ -1844,6 +1846,7 @@ export interface Texts {
   readonly 'source.returning': Record<never, never>;
   readonly 'source.revision': { readonly revision: Values['text'] };
   readonly 'source.savingProgress': Record<never, never>;
+  readonly 'source.screenRegion': Record<never, never>;
   readonly 'source.skip': Record<never, never>;
   readonly 'source.subtitles': Record<never, never>;
   readonly 'source.subtitlesAlone': Record<never, never>;

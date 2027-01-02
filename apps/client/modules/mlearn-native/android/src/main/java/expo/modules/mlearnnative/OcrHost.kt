@@ -33,7 +33,6 @@ internal class OcrHost(private val execute: (String) -> String) {
         .put("revision", "com.google.mlkit:$artifact:16.0.1")
         .put("availability", if (bundled) "ready" else "unavailable")
         .put("languages", JSONArray()).put("scripts", JSONArray(scripts))
-        .put("languageProvenance", "Bundled ML Kit Text Recognition v2 SDK script option; not runtime language enumeration or tested quality.")
     }
 
     private fun options(): TextRecognizerOptionsInterface = when (this) {

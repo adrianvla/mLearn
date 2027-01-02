@@ -7,7 +7,7 @@ import { recognitionProvider } from '../../apps/client/src/features/reader/image
 
 const provider: OcrProvider = {
     id: 'test-provider', label: 'Test provider', revision: '1', availability: 'ready',
-    languages: ['test-language'], scripts: [], languageProvenance: 'test SDK',
+    languages: ['test-language'], scripts: [],
 };
 const request: OcrRequest = {
     requestId: 'df08a23d-e7df-46fa-9332-8acf25d933f5', sourceId: 'original-book', contentRevision: 'original-bytes',

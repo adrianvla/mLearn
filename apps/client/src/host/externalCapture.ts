@@ -5,7 +5,8 @@ type CaptureOutcome = { readonly state: 'captured'; readonly sourceId: string }
 
 export type ExternalCaptureHost = {
   readonly screen: boolean;
-  capture(kind: ExternalCaptureKind, packageId: string): Promise<CaptureOutcome>;
+  /** `name` is what the source will be called, already worded. */
+  capture(kind: ExternalCaptureKind, packageId: string, name: string): Promise<CaptureOutcome>;
   subscribeLookup(open: () => void): Promise<() => void>;
 };
 

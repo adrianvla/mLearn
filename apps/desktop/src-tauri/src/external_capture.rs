@@ -9,6 +9,8 @@ use tauri::WebviewWindow;
 pub(crate) struct CaptureRequest {
     kind: CaptureKind,
     package_id: String,
+    /// What the source is called, in the language of the interface. It becomes a file name, so it is no path.
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -34,6 +36,13 @@ pub(crate) enum CaptureOutcome {
     Failed,
 }
 
+fn is_file_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && !name.contains(|letter: char| letter.is_control() || "/\\:*?\"<>|".contains(letter))
+}
+
 #[tauri::command]
 pub(crate) async fn capture_external(
     window: WebviewWindow,
@@ -55,6 +64,7 @@ pub(crate) async fn capture_external(
         || !window.is_focused().unwrap_or(false)
         || request.package_id.is_empty()
         || request.package_id.len() > 128
+        || !is_file_name(&request.name)
     {
         return Err(CaptureOutcome::Unavailable);
     }
@@ -66,10 +76,11 @@ pub(crate) async fn capture_external(
     let Ok(staging) = tempfile::tempdir() else {
         return Err(CaptureOutcome::Failed);
     };
-    let path = staging.path().join(match request.kind {
-        CaptureKind::Clipboard => "Copied text.txt",
-        CaptureKind::Screen => "Screen region.png",
-    });
+    let ending = match request.kind {
+        CaptureKind::Clipboard => "txt",
+        CaptureKind::Screen => "png",
+    };
+    let path = staging.path().join(format!("{}.{ending}", request.name));
     let captured = match request.kind {
         CaptureKind::Clipboard => {
             let path = path.clone();
@@ -95,7 +106,7 @@ pub(crate) async fn capture_external(
             CaptureKind::Clipboard => Request::OpenDocument { path, package_id },
             CaptureKind::Screen => Request::ImportImageCollection {
                 paths: vec![path],
-                title: "Screen region".into(),
+                title: request.name,
                 package_id,
             },
         };
@@ -239,7 +250,7 @@ mod tests {
 
     #[test]
     fn capture_request_cannot_choose_a_path_url_command_or_screen_geometry() {
-        let allowed = serde_json::json!({"kind": "screen", "packageId": "mlearn.english"});
+        let allowed = serde_json::json!({"kind": "screen", "packageId": "mlearn.english", "name": "Screen region"});
         assert!(serde_json::from_value::<CaptureRequest>(allowed.clone()).is_ok());
         for (key, value) in [
             ("path", serde_json::json!("/private/file")),
@@ -250,6 +261,16 @@ mod tests {
             let mut payload = allowed.clone();
             payload[key] = value;
             assert!(serde_json::from_value::<CaptureRequest>(payload).is_err());
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_capture_is_never_a_path() {
+        for name in ["Copied text", "画面の一部", "Область экрана"] {
+            assert!(is_file_name(name), "{name}");
+        }
+        for name in ["", " ", "../up", ".hidden", "a/b", "a\\b", "C:x", "a\0b"] {
+            assert!(!is_file_name(name), "{name:?}");
         }
     }
 }

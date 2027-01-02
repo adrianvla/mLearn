@@ -9,7 +9,11 @@ pub const CONVERSATION_TEXT_BYTES: usize = 8192;
 pub const CONVERSATION_CONTEXT_BYTES: usize = 65536;
 pub const CONVERSATION_PARTICIPANT_LIMIT: usize = 8;
 pub const CHARACTER_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
+/// Answers what is no chat. Its name is empty until the learner gives it one: the interface words it, and so does the prompt.
 pub const CONVERSATION_EXPLANATION_CHARACTER_ID: &str = "mlearn.software-assistant";
+/// What the id of a thread begins with that is no chat. It has no title and no purpose: the id says what it is for.
+pub const EXPLANATION_THREAD: &str = "explanation-";
+pub const PROPOSALS_THREAD: &str = "material-thread-";
 pub const ROOM_CANON_LIMIT: usize = 16;
 pub const ROOM_CANON_TEXT_BYTES: usize = 600;
 pub const ROOM_SCENARIO_BYTES: usize = 2048;

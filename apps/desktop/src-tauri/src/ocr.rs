@@ -388,7 +388,6 @@ fn provider_for(
         availability,
         languages: binding.profile.languages.clone(),
         scripts: binding.profile.scripts.clone(),
-        language_provenance: format!("Authenticated package {}", binding.package_id),
         package_id: Some(binding.package_id.clone()),
     }
 }

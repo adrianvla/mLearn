@@ -14,10 +14,11 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { LanguageScope } from '../linguistic';
-import { languageOptions, personName } from './conversationPreview';
+import { characterDescription, characterName, languageOptions, personName } from './conversationPreview';
 import { generationStatuses, mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
 import { text, type Phrase, type Said } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 
 const traceKinds: Record<ConversationTraceKind, Phrase> = {
   prompt: text('trace.kind.prompt'), request: text('trace.kind.request'), delta: text('trace.kind.delta'), response: text('trace.kind.response'),
@@ -60,8 +61,10 @@ export function CharacterEditor({ actions, character, picture, media, trigger, o
   readonly onSaved: (character: Character) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(character?.name ?? '');
-  const [description, setDescription] = useState(character?.description ?? '');
+  const read = useTexts();
+  const known = character ? { name: read(characterName(character)), description: read(characterDescription(character)) } : { name: '', description: '' };
+  const [name, setName] = useState(known.name);
+  const [description, setDescription] = useState(known.description);
   const [voice, setVoice] = useState(character?.voice ?? '');
   const [removed, setRemoved] = useState(false);
   const [picked, setPicked] = useState<StagedMedia | null>(null);
@@ -99,7 +102,7 @@ export function CharacterEditor({ actions, character, picture, media, trigger, o
   const kept = !removed && !picked && character?.picture;
   return <Dialog open={open} onOpenChange={value => {
     if (actions.busy) return;
-    if (value) { setName(character?.name ?? ''); setDescription(character?.description ?? ''); setVoice(character?.voice ?? ''); setRemoved(false); }
+    if (value) { setName(known.name); setDescription(known.description); setVoice(character?.voice ?? ''); setRemoved(false); }
     else stage(null);
     setOpen(value);
   }}
@@ -214,7 +217,7 @@ export function ConversationEditor({ actions, conversation, people, languages, s
       <TextField label={text('contact.search')} variant="search" value={query} onChangeText={setQuery} maxLength={256} />
       {peopleError ? <LoadFailure failure={peopleError} retry={text('contact.retryList')} onRetry={() => setPeopleAttempt(value => value + 1)} />
         : available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
-        label={person.name} detail={person.description} quotes={null} variant="navigation" size="compact"
+        label={characterName(person)} detail={characterDescription(person)} quotes={null} variant="navigation" size="compact"
         disabled={participants.length >= 8 || actions.busy}
         onPress={() => { setParticipants(previous => [...previous, person.id]); setPicked(previous => [...previous, person]); }} />)}
       {next && !peopleError ? <Button label={text('contact.more')} variant="quiet" onPress={() => {
