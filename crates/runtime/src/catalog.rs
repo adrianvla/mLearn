@@ -263,6 +263,11 @@ impl CatalogClient {
         self.block_on(self.get(self.base.clone(), 512 * 1024, transfer))
     }
     pub fn new(trust: CatalogTrust) -> Result<Self, String> {
+        Self::patient(trust, Duration::from_secs(20))
+    }
+    /// A file may take as long as it needs on a slow line. Only a server that says nothing for this
+    /// long ends a transfer.
+    fn patient(trust: CatalogTrust, silence: Duration) -> Result<Self, String> {
         let base = reqwest::Url::parse(&trust.url).map_err(|e| e.to_string())?;
         let loopback = cfg!(debug_assertions)
             && base.scheme() == "http"
@@ -275,7 +280,7 @@ impl CatalogClient {
         }
         // Catalog transfers are serialized; do not retain idle transfer sockets.
         let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(20))
+            .read_timeout(silence)
             .pool_max_idle_per_host(0)
             .redirect(reqwest::redirect::Policy::none())
             .build()
@@ -299,12 +304,11 @@ impl CatalogClient {
         &self,
         url: reqwest::Url,
         transfer: Option<&crate::packages::InstallTransfer>,
-        timeout: Duration,
     ) -> Result<reqwest::Response, String> {
         tokio::select! {
             biased;
             () = cancelled(transfer) => Err("Package installation cancelled".into()),
-            response = self.client.get(url).timeout(timeout).send() => response.map_err(|e| e.to_string()),
+            response = self.client.get(url).send() => response.map_err(|e| e.to_string()),
         }
     }
     async fn chunk(
@@ -317,15 +321,24 @@ impl CatalogClient {
             chunk = response.chunk() => chunk.map_err(|e| e.to_string()),
         }
     }
+    /// The catalog is small, and nobody can stop a check for it: it has this long in all.
     async fn get(
         &self,
         url: reqwest::Url,
         limit: usize,
         transfer: Option<&crate::packages::InstallTransfer>,
     ) -> Result<Vec<u8>, String> {
-        let mut response = self
-            .response(url, transfer, Duration::from_secs(20))
-            .await?;
+        let whole = self.read(url, limit, transfer);
+        let whole = tokio::time::timeout(Duration::from_secs(20), whole).await;
+        whole.map_err(|_| "The catalog took too long")?
+    }
+    async fn read(
+        &self,
+        url: reqwest::Url,
+        limit: usize,
+        transfer: Option<&crate::packages::InstallTransfer>,
+    ) -> Result<Vec<u8>, String> {
+        let mut response = self.response(url, transfer).await?;
         if !response.status().is_success()
             || response.content_length().is_some_and(|n| n > limit as u64)
         {
@@ -367,32 +380,13 @@ impl CatalogClient {
         output: &mut impl std::io::Write,
         transfer: &crate::packages::InstallTransfer,
     ) -> Result<(), String> {
-        self.download_for(artifact, output, Some(transfer), Duration::from_secs(20))
-    }
-    pub(crate) fn native_download(
-        &self,
-        artifact: &Artifact,
-        output: &mut impl std::io::Write,
-        transfer: &crate::packages::InstallTransfer,
-    ) -> Result<(), String> {
-        // Large native runtimes have a separate bounded transfer policy. Do not
-        // turn the small-catalog/guest-package deadline into a global increase.
-        self.download_for(artifact, output, Some(transfer), Duration::from_secs(1800))
-    }
-    fn download_for(
-        &self,
-        artifact: &Artifact,
-        output: &mut impl std::io::Write,
-        transfer: Option<&crate::packages::InstallTransfer>,
-        timeout: Duration,
-    ) -> Result<(), String> {
         validate_artifact(artifact)?;
         let url = self.base.join(&artifact.path).map_err(|e| e.to_string())?;
         if url.origin() != self.base.origin() {
             return Err("Artifact must share the trusted catalog origin".into());
         }
         self.block_on(async {
-            let mut response = self.response(url, transfer, timeout).await?;
+            let mut response = self.response(url, Some(transfer)).await?;
             if !response.status().is_success()
                 || response
                     .content_length()
@@ -402,7 +396,7 @@ impl CatalogClient {
             }
             let mut hash = Sha256::new();
             let mut total = 0usize;
-            while let Some(chunk) = Self::chunk(&mut response, transfer).await? {
+            while let Some(chunk) = Self::chunk(&mut response, Some(transfer)).await? {
                 let chunk = chunk.as_ref();
                 total = total
                     .checked_add(chunk.len())
@@ -411,14 +405,10 @@ impl CatalogClient {
                     return Err("Artifact exceeds declared size".into());
                 }
                 for bytes in chunk.chunks(65536) {
-                    if let Some(transfer) = transfer {
-                        transfer.check()?;
-                    }
+                    transfer.check()?;
                     output.write_all(bytes).map_err(|e| e.to_string())?;
                     hash.update(bytes);
-                    if let Some(transfer) = transfer {
-                        transfer.progress(bytes.len())?;
-                    }
+                    transfer.progress(bytes.len())?;
                 }
             }
             if total != artifact.byte_length
@@ -460,6 +450,61 @@ mod lifecycle_tests {
         })
         .unwrap();
         drop(client);
+    }
+
+    /// Sends eight bytes with this pause before each, or stops after the first and says nothing more.
+    fn server(pause: Duration, falls_silent: bool) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/catalog.json", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            assert!(stream.read(&mut request).unwrap() > 0);
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n").unwrap();
+            for byte in b"8 bytes!" {
+                std::thread::sleep(pause);
+                stream.write_all(&[*byte]).unwrap();
+                if falls_silent {
+                    // Ends when the other side gives up.
+                    assert!(matches!(stream.read(&mut request), Ok(0) | Err(_)));
+                    return;
+                }
+            }
+        });
+        (url, served)
+    }
+
+    #[test]
+    fn a_slow_file_arrives_and_only_silence_ends_it() {
+        let silence = Duration::from_secs(1);
+        for falls_silent in [false, true] {
+            // All of it takes longer than the silence that is allowed, and no pause does.
+            let (url, served) = server(Duration::from_millis(200), falls_silent);
+            let trust = CatalogTrust {
+                url,
+                public_key: String::new(),
+            };
+            let client = CatalogClient::patient(trust, silence).unwrap();
+            let changes = crate::changes::Changes::default();
+            let owner =
+                crate::packages::InstallOwner::new(&changes, mlearn_core::Topic::PackageInstall);
+            let command = owner.own_command("example.slow".into());
+            let Ok(crate::packages::InstallStart::Started(transfer)) = owner.begin(command) else {
+                panic!("the only install begins");
+            };
+            transfer.total_bytes(8).unwrap();
+            let file = Artifact {
+                path: "file".into(),
+                sha256: format!("{:x}", Sha256::digest(b"8 bytes!")),
+                byte_length: 8,
+            };
+            let mut output = Vec::new();
+            let arrived = client.install_download(&file, &mut output, &transfer);
+            served.join().unwrap();
+            assert_eq!(arrived.is_err(), falls_silent, "{arrived:?}");
+            assert_eq!(output.len(), if falls_silent { 1 } else { 8 });
+        }
     }
 }
 

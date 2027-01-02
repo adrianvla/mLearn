@@ -373,7 +373,7 @@ impl NativeOcrModels {
             ] {
                 let mut file =
                     File::create(staging.path().join(name)).map_err(|e| e.to_string())?;
-                client.native_download(artifact, &mut file, &transfer)?;
+                client.install_download(artifact, &mut file, &transfer)?;
                 file.sync_all().map_err(|e| e.to_string())?;
             }
             transfer.validating()?;
