@@ -1,3 +1,4 @@
+import { builtInThemes } from '@mlearn/theme';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { expect, installPackage, test } from './journeys/fixture';
@@ -139,16 +140,20 @@ for (const width of [390, 1280])
     }
     const { items } = await client.progress({ scope: null, ability: null, after: null });
     expect(items.map(({ observations }) => observations.some(({ helped }) => helped))).toContain(true);
-    await page.goto('/knowledge?view=progress');
-    await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
-    await page.getByRole('option', { name: 'All languages', exact: true }).click();
     const rows = page.getByTestId('progress-entry');
-    await expect(rows).toHaveCount(items.length);
+    const open = async () => {
+      await page.goto('/knowledge?view=progress');
+      await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
+      await page.getByRole('option', { name: 'All languages', exact: true }).click();
+      await expect(rows).toHaveCount(items.length);
+    };
+    await open();
     for (const [at, { observations }] of items.entries()) await expect(rows.nth(at).getByText('Doesn’t count: there was help, or the answer had just been shown.', { exact: true }))
       .toHaveCount(observations.some(({ helped }) => helped) ? 1 : 0);
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
-      await page.screenshot({ path: info.outputPath(`not-counted-${width}-${colorScheme}.png`), animations: 'disabled' });
+    for (const [at, theme] of builtInThemes.slice(0, 2).entries()) {
+      await client.saveTheme(theme, (await client.snapshot()).revision);
+      await open();
+      await page.screenshot({ path: info.outputPath(`not-counted-${width}-${at ? 'dark' : 'light'}.png`), animations: 'disabled' });
     }
   });
 

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { mkdir, writeFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
+import { builtInThemes } from '@mlearn/theme';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { expect, test } from './journeys/fixture';
 import { film, line, open, packageId, seek } from './watch-film';
@@ -9,7 +10,7 @@ import { film, line, open, packageId, seek } from './watch-film';
 async function saysNothing(page: Page, word: Locator) {
   await word.click();
   const panel = page.getByTestId('inspector-panel');
-  await expect(panel.getByTestId('inspector-no-entry')).toHaveText('The dictionary you use doesn’t have this word. Look up another one.');
+  await expect(panel.getByTestId('inspector-no-entry')).toHaveText('The dictionary you use doesn’t have this word.');
   await expect(panel).toContainText('Brindlewick');
   await expect(panel.getByRole('button', { name: /Save|Known|Explain/ })).toHaveCount(0);
   await expect(panel.getByText('Inspect', { exact: true })).toHaveCount(0);
@@ -31,8 +32,12 @@ for (const width of [390, 1280]) test(`a word that the dictionary does not have 
   // The comma behind it is still no word, and the word has the colour of plain text.
   await expect(text.getByRole('button', { name: /^,/ })).toHaveCount(0);
   expect(await colour(word)).toBe(await colour(text.getByText(',', { exact: false }).first()));
-  await saysNothing(page, word);
-  await page.screenshot({ path: info.outputPath(`unlisted-${width}.png`), animations: 'disabled' });
+  for (const [at, theme] of builtInThemes.slice(0, 2).entries()) {
+    await client.saveTheme(theme, (await client.snapshot()).revision);
+    await page.goto('/reader?id=' + book.id);
+    await saysNothing(page, word);
+    await page.screenshot({ path: info.outputPath(`unlisted-${width}-${at ? 'dark' : 'light'}.png`), animations: 'disabled' });
+  }
   await open(page, source);
   await seek(page, 25);
   await saysNothing(page, line(page).getByRole('button', { name: 'Brindlewick', exact: true }));
