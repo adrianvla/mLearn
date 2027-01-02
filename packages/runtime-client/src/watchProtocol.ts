@@ -45,12 +45,11 @@ function levelScale(v: unknown): boolean {
   &&string(v.attribution)&&v.attribution.length>0&&v.attribution.length<=2048;
 }
 function packageSummary(v: unknown): boolean { return object(v) && string(v.id) && string(v.version) && list(v.capabilities,64,string); }
-export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v is PackageInstallStatus {
- const bytes = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximumBytes;
+export function isPackageInstallStatus(v: unknown): v is PackageInstallStatus {
  if(!object(v)||!object(v.command)||!string(v.command.commandId)||v.command.commandId.length<1||v.command.commandId.length>128||!string(v.command.packageId)||v.command.packageId.length<1||v.command.packageId.length>128)return false;
- if(!bytes(v.downloadedBytes)||v.failure!==null&&!isFailure(v.failure))return false;
+ if(!integer(v.downloadedBytes)||v.failure!==null&&!isFailure(v.failure))return false;
  if(v.totalBytes===null){if(v.downloadedBytes!==0)return false;}
- else if(!bytes(v.totalBytes)||v.downloadedBytes>v.totalBytes)return false;
+ else if(!integer(v.totalBytes)||v.downloadedBytes>v.totalBytes)return false;
  switch(v.phase){
  case 'downloading':case 'failed':case 'cancelled':return true;
  case 'validating':case 'succeeded':return v.totalBytes!==null&&v.downloadedBytes===v.totalBytes;

@@ -15,6 +15,9 @@ use std::{
 pub enum ResourceKind {
     BytesV1,
     KeyValueSqliteV1,
+    /// A dictionary pack: the same table, chosen by the learner and counted apart from what the
+    /// package itself brings.
+    DictionaryPackV1,
 }
 
 enum Storage {
@@ -30,6 +33,7 @@ enum Storage {
 /// Private snapshot with no writable handle exposed to runtime callers or guests.
 /// Verification and copying use a fixed buffer; the admitted path is never reopened.
 pub struct Resource {
+    kind: ResourceKind,
     storage: Storage,
     size: usize,
     digest: String,
@@ -53,7 +57,7 @@ impl Resource {
         // not read the schema until after the copy and digest check below.
         let index = match kind {
             ResourceKind::BytesV1 => None,
-            ResourceKind::KeyValueSqliteV1 => Some(
+            ResourceKind::KeyValueSqliteV1 | ResourceKind::DictionaryPackV1 => Some(
                 Connection::open_with_flags(
                     temporary.path(),
                     OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -158,6 +162,7 @@ impl Resource {
             }
         };
         Ok(Self {
+            kind,
             storage,
             size,
             digest: actual,
@@ -171,6 +176,10 @@ impl Resource {
     }
     pub fn digest(&self) -> &str {
         &self.digest
+    }
+    #[must_use]
+    pub fn kind(&self) -> ResourceKind {
+        self.kind
     }
     pub fn byte_length(&self) -> usize {
         self.size

@@ -19,7 +19,7 @@ export function createOcrModelsHost(invoke: (command: string, args?: Record<stri
     const malformed = () => new RuntimeError('bug', 'Malformed native OCR model response.');
     function status(value: unknown): PackageInstallStatus | null {
         if (!object(value) || value.type !== 'package_install_status'
-            || value.status !== null && !isPackageInstallStatus(value.status, 4 * 1024 ** 3)) throw malformed();
+            || value.status !== null && !isPackageInstallStatus(value.status)) throw malformed();
         return value.status;
     }
     async function act(command: string, profileId: string) {

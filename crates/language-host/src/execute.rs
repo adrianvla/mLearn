@@ -64,7 +64,40 @@ pub enum ExecutionPolicy {
     Fresh,
     PersistentV1,
 }
+const MIB: usize = 1024 * 1024;
+
 impl ExecutionPolicy {
+    /// How large one file of a package may be. None: without a declared kind.
+    #[must_use]
+    pub fn largest(self, kind: Option<ResourceKind>) -> usize {
+        match (self, kind) {
+            (_, None) | (Self::Fresh, Some(ResourceKind::BytesV1)) => 8 * MIB,
+            (Self::Fresh, Some(ResourceKind::KeyValueSqliteV1)) => 32 * MIB,
+            (Self::Fresh, Some(ResourceKind::DictionaryPackV1)) => 0,
+            (Self::PersistentV1, Some(ResourceKind::DictionaryPackV1)) => 64 * MIB,
+            (Self::PersistentV1, Some(_)) => 128 * MIB,
+        }
+    }
+
+    /// Whether all files of a package fit together. What the learner chose is counted apart, so a
+    /// second dictionary never takes the room of the language itself.
+    #[must_use]
+    pub fn has_room_for(self, files: impl Iterator<Item = (Option<ResourceKind>, usize)>) -> bool {
+        let (mut own, mut packs) = (0usize, 0usize);
+        for (kind, size) in files {
+            let sum = match kind {
+                Some(ResourceKind::DictionaryPackV1) => &mut packs,
+                Some(ResourceKind::BytesV1 | ResourceKind::KeyValueSqliteV1) | None => &mut own,
+            };
+            *sum = sum.saturating_add(size);
+        }
+        match self {
+            Self::Fresh => own <= 40 * MIB && packs == 0,
+            // Two dictionaries of 64 MiB and a school's own of 8.
+            Self::PersistentV1 => own <= 256 * MIB && packs <= 136 * MIB,
+        }
+    }
+
     fn memory(self) -> usize {
         // Actual pinned cold/warm guest high-water: 138,805,248 bytes.
         // 160 MiB leaves bounded tokenizer/batch headroom, not the prior 256 MiB experiment.
@@ -223,11 +256,8 @@ impl CompiledPlugin {
         {
             return Err("Plugin resource count or small asset budget exceeded".into());
         }
-        let resource_budget = match policy {
-            ExecutionPolicy::Fresh => 40 * 1024 * 1024,
-            ExecutionPolicy::PersistentV1 => 256 * 1024 * 1024,
-        };
-        if resources.values().map(Resource::byte_length).sum::<usize>() > resource_budget {
+        let files = resources.values();
+        if !policy.has_room_for(files.map(|file| (Some(file.kind()), file.byte_length()))) {
             return Err("Plugin immutable resources exceed aggregate budget".into());
         }
         let mut config = Config::default();

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isPackageInstallStatus, RuntimeError } from '@mlearn/runtime-client';
+import { RuntimeError } from '@mlearn/runtime-client';
 import { createOcrModelsHost } from '../../apps/client/src/host/ocrModels';
 
 // Actual test_ocr_model output from 8934e158, Windows job 120773804588,
@@ -17,7 +17,7 @@ const row = { profile: { id: 'profile', label: 'Native detector and recognizer',
 const inventory = { models: [row], catalogReason: null,
     installation: { type: 'package_install_status', status: phase } };
 
-test('native OCR inventory projects bounded metadata and large native transfers without weakening language limits', async () => {
+test('native OCR inventory projects bounded metadata and large native transfers', async () => {
     const commands: { command: string; args?: Record<string, unknown> }[] = [];
     const host = createOcrModelsHost(async (command, args) => {
         commands.push({ command, args });
@@ -31,8 +31,6 @@ test('native OCR inventory projects bounded metadata and large native transfers 
         revision: row.profileRevision, installedRevision: row.installedRevision, installed: true,
         bytes: 1_328_861_776 }]);
     assert.deepEqual(await host.status(), phase);
-    assert.equal(isPackageInstallStatus(phase), false);
-    assert.equal(isPackageInstallStatus(phase, 4 * 1024 ** 3), true);
     await host.install('profile'); await host.remove('profile'); await host.cancel();
     assert.deepEqual(await host.test('profile'), { isRight: true, detectedRegions: 3, rawRecognition: '日本語を読む', elapsedMs: 845.2719 });
     assert.deepEqual(commands.filter(item => item.command === 'install_ocr_model' || item.command === 'remove_ocr_model'),

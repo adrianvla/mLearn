@@ -1157,6 +1157,62 @@ fn unknown_resource_compatibility_and_unbounded_manifest_are_rejected() {
 }
 
 #[test]
+fn dictionary_packs_do_not_take_the_room_of_the_language() {
+    use mlearn_runtime::catalog::Manifest;
+    use serde_json::json;
+    const MIB: usize = 1024 * 1024;
+    let fits = |files: &[(&str, &str, usize)], execution: &str| {
+        let file = |size: usize| json!({"path": "data/file", "sha256": "a".repeat(64), "byteLength": size});
+        let assets: serde_json::Map<_, _> = files
+            .iter()
+            .map(|(name, _, size)| ((*name).to_owned(), file(*size)))
+            .collect();
+        let kinds: serde_json::Map<_, _> = files
+            .iter()
+            .map(|(name, kind, _)| ((*name).to_owned(), json!(kind)))
+            .collect();
+        let manifest = json!({"id": "test.package", "version": "1", "abiVersion": 8, "capabilities": ["read"],
+            "code": file(32), "assets": assets, "resources": kinds, "execution": execution});
+        serde_json::from_value::<Manifest>(manifest)
+            .unwrap()
+            .validate()
+            .is_ok()
+    };
+    let (own, pack) = ("key-value-sqlite-v1", "dictionary-pack-v1");
+    let language = [
+        ("words", own, 128 * MIB),
+        ("analyzer", "bytes-v1", 128 * MIB),
+    ];
+    let with = |packs: &[(&'static str, &'static str, usize)]| [&language[..], packs].concat();
+    let persistent = "persistent-v1";
+    assert!(fits(
+        &with(&[
+            ("first", pack, 64 * MIB),
+            ("second", pack, 64 * MIB),
+            ("school", pack, 8 * MIB)
+        ]),
+        persistent
+    ));
+    assert!(!fits(
+        &with(&[
+            ("first", pack, 64 * MIB),
+            ("second", pack, 64 * MIB),
+            ("school", pack, 8 * MIB + 1)
+        ]),
+        persistent
+    ));
+    assert!(
+        !fits(&with(&[("first", pack, 64 * MIB + 1)]), persistent),
+        "one pack is at most as large as its format allows"
+    );
+    assert!(
+        !fits(&with(&[("first", own, 1)]), persistent),
+        "what is no pack counts for the language"
+    );
+    assert!(!fits(&[("first", pack, 1)], "fresh"));
+}
+
+#[test]
 fn a_plain_manifest_gets_a_fresh_host_and_small_budgets() {
     use mlearn_language_host::{ExecutionPolicy, ResourceKind};
     use mlearn_runtime::catalog::{Manifest, copy_artifact};

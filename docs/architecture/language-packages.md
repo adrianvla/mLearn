@@ -20,10 +20,10 @@ A language package is a WebAssembly module plus declared data that implements ev
 | `abiVersion` | Must be `8`. |
 | `capabilities` | 1–64 ids, each 1–256 chars. |
 | `assets` | At most 32 artifacts, each `{path, sha256, byteLength}`; checked on download and on every load. |
-| `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) or `key-value-sqlite-v1` (read-only key/value index). |
+| `resources` | At most 8; each names an asset and a kind: `bytes-v1` (random-access bytes) `key-value-sqlite-v1` (read-only key/value index) or `dictionary-pack-v1` (the same index, for a pack as `dictionary-packs/FORMAT.md` describes). |
 | `execution` | `fresh` (default: a new 64 MiB instance per batch) or `persistent-v1` (a reused instance with a larger memory budget for large dictionaries). |
 
-Budgets: code ≤ 4 MiB. With `fresh`, each asset ≤ 8 MiB, each SQLite resource ≤ 32 MiB and all assets ≤ 40 MiB. With `persistent-v1`, each resource ≤ 128 MiB and all assets ≤ 256 MiB. Guest execution is fuel- and memory-bounded and cancellable; exceeding a bound fails that call, not the application.
+Budgets: code ≤ 4 MiB. With `fresh`, each asset ≤ 8 MiB, each SQLite resource ≤ 32 MiB and all assets ≤ 40 MiB. With `persistent-v1`, each resource ≤ 128 MiB and all assets ≤ 256 MiB; dictionary packs are counted apart, each ≤ 64 MiB and all ≤ 136 MiB. Guest execution is fuel- and memory-bounded and cancellable; exceeding a bound fails that call, not the application.
 
 ## Calls
 

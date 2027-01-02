@@ -114,6 +114,15 @@ test('install controls bypass a pending transfer and retain command identity', {
   assert.equal(sourceCancels,1);
 });
 
+test('the size of a package is the core\'s to judge, up to what its number can hold', async () => {
+  const command={packageId:'p',commandId:'expected'};
+  const told=(totalBytes:number)=>createRuntimeClient({commandId:()=>'unused',
+    execute:async()=>JSON.stringify({type:'package_install_status',status:{command,phase:'downloading',downloadedBytes:20,totalBytes,failure:null}})});
+  for(const total of [290_973_484,2**32-1])
+    assert.equal((await told(total).packageInstallStatus('expected'))?.totalBytes,total);
+  await assert.rejects(told(2**32).packageInstallStatus('expected'),{failure:{kind:'bug',number:null}});
+});
+
 test('package status rejects unbounded bytes and mismatched identities', async () => {
   const command={packageId:'p',commandId:'expected'};
   for(const status of [

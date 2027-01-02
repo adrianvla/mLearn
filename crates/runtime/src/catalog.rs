@@ -93,28 +93,16 @@ impl Manifest {
         {
             return Err("Invalid resource declarations".into());
         }
-        let extended = self.execution == ExecutionPolicy::PersistentV1;
         for (key, artifact) in &self.assets {
-            let limit = match (self.resource_kind(key), extended) {
-                (Some(ResourceKind::BytesV1 | ResourceKind::KeyValueSqliteV1), true) => {
-                    128 * 1024 * 1024
-                }
-                (Some(ResourceKind::KeyValueSqliteV1), false) => 32 * 1024 * 1024,
-                (None, _) | (Some(ResourceKind::BytesV1), false) => 8 * 1024 * 1024,
-            };
-            if key.is_empty() || key.len() > 256 || artifact.byte_length > limit {
+            let largest = self.execution.largest(self.resource_kind(key));
+            if key.is_empty() || key.len() > 256 || artifact.byte_length > largest {
                 return Err("Invalid asset declaration".into());
             }
             validate_artifact(artifact)?;
         }
-        let total_limit = if extended {
-            256 * 1024 * 1024
-        } else {
-            40 * 1024 * 1024
-        };
-        if self.assets.values().map(|a| a.byte_length).sum::<usize>() > total_limit
-            || self.code.byte_length > 4 * 1024 * 1024
-        {
+        let files = self.assets.iter();
+        let files = files.map(|(key, file)| (self.resource_kind(key), file.byte_length));
+        if !self.execution.has_room_for(files) || self.code.byte_length > 4 * 1024 * 1024 {
             return Err("Plugin exceeds runtime resource budget".into());
         }
         if self.execution == ExecutionPolicy::PersistentV1
