@@ -110,7 +110,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
       {page.items.map(entry => <View key={entry.id} testID="progress-entry" style={styles.entry(compact)}>
         <View style={styles.when(compact)}><Text variant="caption" muted>{text('time.date', { at: entry.at * 1000 })}</Text></View>
         <View style={styles.what}>
-          {entry.word ? <AnsweredWord word={entry.word} meetings={meetings} onOpen={setOpened} /> : null}
+          {entry.word ? <View style={styles.word}><AnsweredWord word={entry.word} meetings={meetings} onOpen={setOpened} /></View> : null}
           <Text variant={entry.word ? 'caption' : 'listTitle'} muted={!!entry.word}>{environmentLabel(entry.environment)}</Text>
           <View style={styles.outcomes}>
             {outcomes(entry).map(outcome => <Badge key={outcome.id} size="compact" state={outcome.state}
@@ -151,5 +151,6 @@ const styles = StyleSheet.create(theme => ({
     paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') }),
   when: (compact: boolean) => ({ width: compact ? undefined : 160, minWidth: 0 }),
   what: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
+  word: { flexDirection: 'row' },
   outcomes: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny },
 }));
