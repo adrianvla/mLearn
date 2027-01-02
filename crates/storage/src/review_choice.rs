@@ -1,6 +1,7 @@
 //! Review asks what the chooser took. The choice and the question it leads to are saved together.
 use crate::{
     ProfileStore, StorageError,
+    events::Names,
     review::{advance_revision, open_session},
     review_admission,
     review_event::Writing,
@@ -9,19 +10,27 @@ use crate::{
 };
 use mlearn_core::{
     AttemptQuality, Environment, MixUpAnswer, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit,
-    ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
+    ReviewEnd, ReviewMode, ReviewResponse, ReviewSession, ReviewSessionId, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeMap;
+
+/// Something that was missed and not answered well since.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Left {
+    pub link: LinkEnd,
+    /// It may come again once something else was asked. Else it rests until another day.
+    pub has_tries: bool,
+}
 
 /// What the chooser decided, with everything it decided from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chosen {
     /// Missing: nothing was worth asking.
     pub admission: Option<ReviewAdmission>,
-    /// Why nothing was, if that is so.
-    pub end: ReviewEnd,
+    /// What is left, if nothing was.
+    pub left: Vec<Left>,
     /// The links it asks about that were shown a moment ago, as the chooser was told. They come
     /// along with something that helps, and the answer says that they prove nothing.
     pub given_away: Vec<LinkEnd>,
@@ -32,6 +41,31 @@ pub struct Chosen {
     pub rule: String,
     pub goals: Vec<String>,
     pub guess: BTreeMap<LinkEnd, f64>,
+}
+
+/// Why this session ends. What was missed in an earlier one is not its matter.
+fn end(
+    db: &Connection,
+    names: &Names,
+    session: &ReviewSessionId,
+    left: &[Left],
+) -> Result<ReviewEnd, StorageError> {
+    let mut missed = db.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM answered a JOIN result r ON r.id=a.id
+         WHERE a.session=?1 AND r.link=?2 AND r.got NOT IN ('right','skip','unjudged'))",
+    )?;
+    let mut tries = Vec::new();
+    for left in left {
+        let link = names.links.same(&left.link).to_string();
+        if missed.query_row([&session.0, &link], |row| row.get(0))? {
+            tries.push(left.has_tries);
+        }
+    }
+    Ok(match tries.as_slice() {
+        [] => ReviewEnd::NothingHelps,
+        tries if tries.iter().all(|has_tries| *has_tries) => ReviewEnd::MissedWaits,
+        _ => ReviewEnd::MissedRests,
+    })
 }
 
 impl ProfileStore {
@@ -97,7 +131,10 @@ impl ProfileStore {
         } else if session.total.is_some() {
             session.total = Some(session.completed);
         }
-        session.end = chosen.admission.is_none().then_some(chosen.end);
+        session.end = match &chosen.admission {
+            Some(_) => None,
+            None => Some(end(&tx, &self.names, &session.id, &chosen.left)?),
+        };
         let admission = chosen.admission.as_ref();
         review_admission::admit(
             &tx,

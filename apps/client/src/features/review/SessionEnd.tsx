@@ -13,7 +13,8 @@ function reason({ mode, state, end, completed }: ReviewSession): Phrase | null {
   if (mode.kind !== 'continuous' && mode.kind !== 'finite') return null;
   if (state === 'stopped') return text('review.over.ended');
   switch (end) {
-    case 'missed_left': return text('review.over.anotherDay');
+    case 'missed_rests': return text('review.over.anotherDay');
+    case 'missed_waits': return text('review.over.missedWaits');
     case 'nothing_helps': return completed ? text('review.over.nothingMore') : text('review.over.nothing');
     case undefined: return null;
   }

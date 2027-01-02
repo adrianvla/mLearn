@@ -14,8 +14,8 @@ mod tests;
 
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
-    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Standing,
-    Meetings, Origin, Place, Record, Stamp, Understood, meetings,
+    Answer, Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd,
+    Meetings, Origin, Place, Record, Stamp, Standing, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};

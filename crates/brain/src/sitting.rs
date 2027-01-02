@@ -60,6 +60,12 @@ impl Sitting {
         self.of(link, now).is_some_and(|asked| asked.missed > 0)
     }
 
+    /// Whether it may come again in this sitting. None: it was not missed, or answered well since.
+    pub fn has_tries(&self, link: LinkId, now: i64) -> Option<bool> {
+        let asked = self.of(link, now).filter(|asked| asked.missed > 0)?;
+        Some(asked.missed < TRIES)
+    }
+
     pub fn is_tried(&self, link: LinkId, now: i64) -> bool {
         self.of(link, now).is_some()
     }

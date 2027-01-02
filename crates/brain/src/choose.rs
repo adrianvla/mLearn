@@ -149,11 +149,11 @@ impl Brain {
         }
     }
 
-    /// Missed in this sitting and not answered well since, so it comes another day.
+    /// Whether something that was missed in this sitting has tries left. None: it was not missed,
+    /// or answered well since.
     #[must_use]
-    pub fn is_left(&self, link: &LinkEnd, now: i64) -> bool {
-        let link = self.index.find(link);
-        link.is_some_and(|link| self.state.sitting.is_missed(link, now))
+    pub fn has_tries(&self, link: &LinkEnd, now: i64) -> Option<bool> {
+        self.state.sitting.has_tries(self.index.find(link)?, now)
     }
 
     fn choice(

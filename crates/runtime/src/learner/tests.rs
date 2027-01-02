@@ -374,7 +374,9 @@ fn a_missed_card_alone_ends_the_review_and_comes_later() {
     review.answer("missed");
     review.send("next", json!({}));
     assert!(review.is_over(), "{}", review.session);
-    assert_eq!(review.session["end"], "missed_left");
+    assert_eq!(review.session["end"], "missed_waits");
+    // The next session missed nothing.
+    assert_eq!(Review::start(&app, "two").session["end"], "nothing_helps");
 }
 
 
@@ -856,7 +858,7 @@ fn what_an_answer_showed_is_known_on_every_device() {
         received(there.path(), here.path());
         learner(&app);
         let review = Review::start(&app, "here");
-        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
+        assert_eq!(review.session["end"], "nothing_helps", "{}", review.session);
 
         // Whoever practises it all the same was helped.
         let session = practise(&app, "practice", &boat);
@@ -948,7 +950,7 @@ fn an_erased_answer_takes_what_its_solution_showed_with_it() {
     let mut review = Review::start(&app, "one");
     let asked = review.links().remove(0);
     review.answer("missed");
-    assert_eq!(Review::start(&app, "two").session["end"], "missed_left");
+    assert_eq!(Review::start(&app, "two").session["end"], "nothing_helps");
 
     let secret = [5; 32];
     let peer = format!("{:x}", Sha256::digest(secret));
@@ -1638,7 +1640,9 @@ fn what_is_missed_again_and_again_is_let_go_after_a_few_tries() {
             review.answer("missed");
             review.send("next", json!({}));
         }
-        assert_eq!(review.session["end"], "missed_left", "{}", review.session);
+        let is_missed = review.session["completed"] != 0;
+        let end = if is_missed { "missed_rests" } else { "nothing_helps" };
+        assert_eq!(review.session["end"], end, "{}", review.session);
         asked.len()
     };
     assert!(miss_everything("again") > 0);
