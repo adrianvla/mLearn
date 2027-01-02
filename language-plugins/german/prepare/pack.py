@@ -23,7 +23,7 @@ from names import alike, kept
 
 DATA = ROOT / "dictionary-packs/german"
 LANGUAGES = {"fr": ("Allemand – français", "français"), "en": ("German – English", "English"), "ru": ("Немецкий – русский", "русский")}
-# Another one for every build that is passed on: `check.py --before` refuses other content under the same version.
+# What the builder makes of a source. The day of the newest source is added, because every file with other content needs a version of its own.
 VERSION = "2.0"
 LICENSE = "CC-BY-SA-4.0"
 MAX_MEANINGS, MAX_TEXTS, MAX_KEY, MAX_VALUE = 24, 6, 251, 16 * 1024
@@ -960,20 +960,28 @@ class Pack:
         if texts.exists():
             db.execute("INSERT INTO resource_entries VALUES('texts',?)", (stored(dumps(json.loads(texts.read_text(encoding="utf-8")))),))
         name, own_name = LANGUAGES[self.language]
+        sources = [source for source in sources_of(self.language, pins) if source["id"] in used]
         db.execute("INSERT INTO resource_entries VALUES('metadata',?)", (dumps({
-            "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": f"org.mlearn.de-{self.language}", "version": VERSION, "name": name,
+            "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": f"org.mlearn.de-{self.language}", "version": version(sources, pins), "name": name,
             "language": "de", "meaningLanguage": self.language, "meaningLanguageName": own_name, "words": {"package": PACKAGE, "release": release},
             "license": LICENSE, "attribution": "Wiktionary contributors; extracted by Wiktextract (kaikki.org, Tatu Ylonen); selected and ordered by mLearn",
-            "sources": [source for source in sources_of(self.language, pins) if source["id"] in used], "items": count}),))
+            "sources": sources, "items": count}),))
         db.commit()
         db.execute("VACUUM")
         db.close()
 
 
+def version(sources: list[dict], pins: dict[str, dict]) -> str:
+    """2.0+20261218: the day on which the newest of the sources was published."""
+    used = {source.get("sha256") for source in sources}
+    days = [pin["modified"] for pin in pins.values() if "modified" in pin and pin["sha256"] in used]
+    return f"{VERSION}+{max(days).replace('-', '')}" if days else VERSION
+
+
 def sources_of(language: str, pins: dict[str, dict]) -> list[dict]:
     def wiktionary(source: str, code: str, name: str) -> dict:
         pin = pins[f"{code}wiktionary-german.jsonl.gz"]
-        return {"id": source, "name": name, "license": "CC-BY-SA-4.0 OR GFDL-1.3-or-later", "url": pin["url"], "sha256": pin["sha256"],
+        return {"id": source, "name": name, "license": "CC-BY-SA-4.0 OR GFDL-1.3-or-later", "url": pin["url"], "sha256": pin["sha256"], **({"retrieved": pin["retrieved"]} if "retrieved" in pin else {}),
                 "attribution": f"{WIKTIONARY[code]} Wiktionary contributors, https://{code}.wiktionary.org; Wiktextract (kaikki.org, Tatu Ylonen)"}
     other = WIKTIONARY[language]
     return [

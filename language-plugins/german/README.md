@@ -8,9 +8,23 @@ nothing in the app knows about it yet.
 python3 -I tools/prepare-german.py acquire   # once, online: the files in data-pin.json
 python3 -I tools/prepare-german.py build     # offline: lexicon.sqlite, the words
 python3 -I tools/prepare-german.py pack      # offline: the packs for French, English and Russian
+python3 -I tools/prepare-german.py counts    # offline: whether the numbers are near those in counts.json
 python3 -I tools/prepare-german.py release   # keep the names of this build in names/, for the next one
 cargo build --locked --manifest-path language-plugins/german/Cargo.toml --target wasm32-unknown-unknown --release --lib
 ```
+
+The publisher of the Wiktionary extracts replaces them about once a week, so a pin holds only for a while, and `acquire` then says "is
+another file now". For a build that is no release, such as one of a test installer, the state of today is good enough:
+
+```sh
+python3 -I tools/prepare-german.py acquire --newest   # only what a build needs, and state.json beside it
+export MLEARN_GERMAN_PIN="$PWD/.mlearn/german-sources/state.json"
+python3 -I tools/prepare-german.py build && python3 -I tools/prepare-german.py pack && python3 -I tools/prepare-german.py counts
+```
+
+`counts` takes the place of the hash: it stops if an extract or a pack has much less or more than the state in `counts.json`, or if frequent
+words lost their meaning. The day of the newest source stands in the version of each pack, `2.0+20261218`. **A release is built from a pinned
+state whose names are in `names/`**, because what a learner knows is kept under them.
 
 ## What is known about a word
 

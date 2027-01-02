@@ -565,6 +565,12 @@ class Packs(unittest.TestCase):
             built.write(file, "1", PINS)
         lines, valid = check.run(files[0], None)
         self.assertTrue(valid, lines)
+        self.assertIn(" 2.0, ", lines[0])
+        dated = {name: {**pin, "sha256": str(at) * 64, "modified": f"2026-12-{10 + at}", "retrieved": "2026-12-25"} for at, (name, pin) in enumerate(PINS.items())}
+        built.write(self.folder / "dated.sqlite", "1", dated)
+        lines, valid = check.run(self.folder / "dated.sqlite", None)
+        self.assertTrue(valid, lines)
+        self.assertRegex(lines[0], r" 2\.0\+202612\d\d, ")
         self.assertEqual(*(file.read_bytes() for file in files))
 
 
