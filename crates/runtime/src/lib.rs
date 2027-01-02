@@ -64,6 +64,7 @@ mod ocr_package_tests;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod places;
 mod plan;
 mod review;
 mod source_file;
@@ -201,15 +202,7 @@ impl Runtime {
                         items: Arc::default(),
                     })
                 })();
-                match restored {
-                    Ok(installed) => {
-                        runtime.installed.insert(id, installed);
-                    }
-                    Err(message) => {
-                        let failure = log::logged("package", &message);
-                        runtime.package_issues.insert(id, failure);
-                    }
-                }
+                runtime.keep_restored(id, restored);
             }
         }
         let mut bundled_ids = std::collections::BTreeSet::new();
@@ -232,15 +225,7 @@ impl Runtime {
                     items: Arc::default(),
                 })
             })();
-            match restored {
-                Ok(installed) => {
-                    runtime.installed.insert(id, installed);
-                }
-                Err(message) => {
-                    let failure = log::logged("package", &message);
-                        runtime.package_issues.insert(id, failure);
-                }
-            }
+            runtime.keep_restored(id, restored);
         }
         runtime
             .recover_material_media()
@@ -257,6 +242,20 @@ impl Runtime {
         runtime.learner.learner.wake(Some(&runtime.installed));
         Ok(runtime)
     }
+
+    /// A package that could not be opened stays known by what was wrong with it.
+    fn keep_restored(&mut self, id: String, restored: Result<Installed, String>) {
+        match restored {
+            Ok(installed) => {
+                self.installed.insert(id, installed);
+            }
+            Err(message) => {
+                let failure = log::logged("package", &message);
+                self.package_issues.insert(id, failure);
+            }
+        }
+    }
+
     /// The first language that is installed is the one being learned until the learner chooses.
     fn settle_learning_language(&mut self) -> Result<(), StorageError> {
         if self.store.view_preferences()?.learning_language.is_some() {
@@ -509,6 +508,7 @@ impl Runtime {
                     .map_err(|e| Failure::Operation(e.to_string()))?;
                 self.view_preferences()
             }
+            Request::KeepFailure { sentence } => Err(log::logged("client", &sentence).into()),
             Request::ShowPageRail { shown } => {
                 self.store
                     .save_page_rail(shown)

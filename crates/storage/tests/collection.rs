@@ -881,6 +881,7 @@ fn save(store: &mut ProfileStore, index: u32) {
                 item_id: Some(value.summary.item_id),
                 package_revision: Some("revision-one".into()),
                 sense: Some(Meaning {
+                    dot: mlearn_core::history::Dot::parse("sense:one").unwrap(),
                     heading: "Fixture".into(),
                     labels: vec![],
                     definitions: vec!["Collection fixture".into()],

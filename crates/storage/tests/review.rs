@@ -299,6 +299,14 @@ fn two_answers_within_a_second_keep_their_order() {
         let next = mutation(&answered, &format!("next-{at}"));
         session = store.review_next(&next, 102).unwrap().session;
     }
+    let listed = store
+        .progress(&ProgressQuery {
+            scope: None,
+            ability: None,
+            after: None,
+        })
+        .unwrap()
+        .items;
     drop(store);
     let db = rusqlite::Connection::open(&path).unwrap();
     let mut kept = db
@@ -310,6 +318,20 @@ fn two_answers_within_a_second_keep_their_order() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(times, [101_900, 101_901]);
+    // Progress shows the newest first, although both are of the same second.
+    let mut newest = db
+        .prepare("SELECT id FROM event WHERE body->>'$.k'='answer/1' ORDER BY n DESC")
+        .unwrap();
+    let newest: Vec<String> = newest
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(listed[0].at, listed[1].at);
+    assert_eq!(
+        listed.into_iter().map(|one| one.id).collect::<Vec<_>>(),
+        newest
+    );
 }
 
 /// Starts a session with one card at a moment, and says whether it was marked as seen before.

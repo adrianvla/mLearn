@@ -45,7 +45,7 @@ export function ExplanationPanel({ client, explanation, source, anchor, handsOve
     explanation.ask(question.trim());
     setQuestion('');
   };
-  return <ContextPanel name="Explanation" floating title={text('explanation.titleOf', { words: contextParts(source.text, selectionStart, selectionEnd).selected })}
+  return <ContextPanel name="explanation" floating title={text('explanation.titleOf', { words: contextParts(source.text, selectionStart, selectionEnd).selected })}
     anchor={anchor} onClose={explanation.close} handsOver={handsOver}
     headerAction={<Button label={text('explanation.again')} icon="sync" iconOnly variant="quiet" size="compact" disabled={busy}
       accessibilityHint={busy ? text('explanation.stillWriting') : undefined} onPress={explanation.retry} />}

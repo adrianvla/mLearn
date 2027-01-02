@@ -201,6 +201,7 @@ fn capture(command: &str) -> MaterialCreate {
             item_id: Some("target-one".into()),
             package_revision: Some("package-v1".into()),
             sense: Some(Meaning {
+                dot: mlearn_core::history::Dot::parse("sense:one").unwrap(),
                 heading: "sense".into(),
                 labels: vec![],
                 definitions: vec!["selected definition".into()],

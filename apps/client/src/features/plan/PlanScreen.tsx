@@ -3,8 +3,8 @@ import { OutcomeAttribution } from './OutcomeAttribution';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AssessmentAvailability, Description, PlanGoal, PackageSummary, ScopeCoverage, ItemPracticeItem } from '@mlearn/contracts';
-import { text, type Said } from '@mlearn/texts';
+import type { AssessmentAvailability, AssessmentGap, Description, PlanGoal, PackageSummary, ScopeCoverage, ItemPracticeItem } from '@mlearn/contracts';
+import { text, type Phrase, type Said } from '@mlearn/texts';
 import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -34,6 +34,15 @@ const validDate = (value: string) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 const validMinutes = (value: string) => value === '' || /^[1-9]\d{0,3}$/.test(value) && Number(value) <= 1440;
+
+/** Why an assessment cannot be taken. */
+function missing(gap: AssessmentGap): Phrase {
+  switch (gap.kind) {
+    case 'outside_goal': return text('assessment.outsideGoal');
+    case 'no_group': return text('assessment.noGroup');
+    case 'too_few': return text('assessment.tooFew', { section: gap.section });
+  }
+}
 
 export function PlanScreen() {
   const host = useRuntime();
@@ -210,7 +219,7 @@ export function PlanScreen() {
                 <Text variant="listTitle">{assessment.label}</Text>
                 <Text variant="caption" muted>{assessment.timeLimitSeconds === null ? text('assessment.untimed', { count: assessment.items })
                   : text('assessment.timed', { count: assessment.items, limit: duration(assessment.timeLimitSeconds) })}</Text>
-                {assessment.unavailable ? <Text variant="caption">{assessment.unavailable}</Text> : null}
+                {assessment.unavailable ? <Text variant="caption">{missing(assessment.unavailable)}</Text> : null}
               </View>
               {assessment.checkedOptions !== null ? <SegmentedControl
                 value={selfGraded.has(assessment.assessment) ? 'self' : 'checked'}

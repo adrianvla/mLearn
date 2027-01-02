@@ -9,10 +9,11 @@ export const knownItem: KnownItem = {
     main: { 'package:meaning': 'target>meaning' }, attribution: 'Fixture' },
   sounds: { shown: null, reading: null, spoken: 'word' },
   states: [{ link: 'target>meaning', state: 'known' }],
+  meant: [],
 };
 
 /** In-memory ticket owner for wire fixtures; ordinary and bounded lanes stay independent. */
-export function createBoundedReadTestClient(transport: Transport) {
+export function createBoundedReadTestClient(transport: Transport, patienceMs?: number) {
   let sequence = 0;
   const tickets = new Map<string, { completion: Promise<void> | null }>();
   return createRuntimeClient({
@@ -37,5 +38,5 @@ export function createBoundedReadTestClient(transport: Transport) {
         await ticket?.completion;
       },
     },
-  });
+  }, patienceMs);
 }

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AskedPart } from '@mlearn/contracts';
-import { initialRating, learningKeyAllowed, rateAll, ratePart, ratingActions, ratingGrade, ratingKey } from '../../apps/client/src/features/review/rating';
+import { worded } from '@mlearn/texts';
+import { toggled, initialRating, keptLabels, learningKeyAllowed, rateAll, ratePart, ratingActions, ratingGrade, ratingKey } from '../../apps/client/src/features/review/rating';
 
 const parts: AskedPart[] = [
   { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'word>reading', ability: null },
@@ -41,18 +42,27 @@ test('explicit row actions submit once all parts have an intentional outcome', (
     state = result.state;
   }
 });
-test('closing Adjust preserves explicit grades and skipped parts for bulk clicks and shortcuts', () => {
+test('closing Adjust drops what was chosen in it, so that no grade counts that nobody sees', () => {
   let state = initialRating(true);
   state = ratePart(parts, state, ratingGrade('reading', ratingActions[0], 'remembered')).state;
   state = ratePart(parts, state, { partId: 'pitch', quality: null, easy: false, way: 'remembered' }).state;
-  const closed = { ...state, expanded: false };
-  const expected = [
-    { partId: 'reading', quality: 'missed', easy: false, way: 'remembered' },
-    { partId: 'meaning', quality: 'fluent', easy: false, way: 'remembered' },
-    { partId: 'pitch', quality: null, easy: false, way: 'remembered' },
-  ];
-  assert.deepEqual(rateAll(parts, closed, ratingActions[2], 'remembered'), expected);
-  assert.deepEqual(ratingKey(parts, closed, '3', 20, false).grades, expected);
+  const fluent = parts.map(part => ratingGrade(part.id, ratingActions[2], 'remembered'));
+  for (const closed of [toggled(state), ratingKey(parts, state, 'Escape', 20, false).state]) {
+    assert.equal(closed.expanded, false);
+    assert.deepEqual(rateAll(parts, closed, ratingActions[2], 'remembered'), fluent);
+    assert.deepEqual(ratingKey(parts, closed, '3', 30, false).grades, fluent);
+  }
+});
+test('a corrected answer shows its grades in the order of its parts, and one other choice changes only that part', () => {
+  const kept = [ratingGrade('reading', ratingActions[2], 'remembered'), ratingGrade('meaning', ratingActions[0], 'worked_out'), { partId: 'pitch', quality: null, easy: false, way: 'remembered' as const }];
+  const words = (grades: typeof kept) => keptLabels(parts, grades).map(label => worded('en', label).text);
+  assert.deepEqual(words(kept), ['Fluent', 'Missed', 'Skip']);
+  assert.deepEqual(words(parts.map(part => ratingGrade(part.id, ratingActions[3], 'remembered'))), ['Easy']);
+  assert.deepEqual(words(parts.map(part => ({ partId: part.id, quality: null, easy: false, way: 'remembered' as const }))), []);
+  const open = toggled(initialRating(false, kept));
+  assert.deepEqual(ratePart(parts, open, ratingGrade('meaning', ratingActions[3], 'remembered')).grades, [kept[0], ratingGrade('meaning', ratingActions[3], 'remembered'), kept[2]]);
+  // One grade for all means all, whatever was there before.
+  assert.deepEqual(rateAll(parts, open, ratingActions[3], 'remembered'), parts.map(part => ratingGrade(part.id, ratingActions[3], 'remembered')));
 });
 test('expired chord cannot rate a row or act as a double-key All', () => {
   const armed = ratingKey(parts, initialRating(true), '2', 10, false);

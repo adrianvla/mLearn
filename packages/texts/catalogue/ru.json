@@ -1,1 +1,637 @@
-{}
+{
+  "action.back": {
+    "text": "Назад",
+    "en": "Back",
+    "origin": "v2.9"
+  },
+  "action.cancel": {
+    "text": "Отмена",
+    "en": "Cancel",
+    "origin": "v2.9"
+  },
+  "action.continue": {
+    "text": "Продолжить",
+    "en": "Continue",
+    "origin": "v2.9"
+  },
+  "action.edit": {
+    "text": "Редактировать",
+    "en": "Edit",
+    "origin": "v2.9"
+  },
+  "action.install": {
+    "text": "Установить",
+    "en": "Install",
+    "origin": "v2.9"
+  },
+  "action.next": {
+    "text": "Далее",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "action.no": {
+    "text": "Нет",
+    "en": "No",
+    "origin": "v2.9"
+  },
+  "action.pause": {
+    "text": "Пауза",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "action.retry": {
+    "text": "Повторить",
+    "en": "Retry",
+    "origin": "v2.9"
+  },
+  "action.search": {
+    "text": "Поиск",
+    "en": "Search",
+    "origin": "v2.9"
+  },
+  "action.start": {
+    "text": "Начать",
+    "en": "Start",
+    "origin": "v2.9"
+  },
+  "action.stop": {
+    "text": "Стоп",
+    "en": "Stop",
+    "origin": "v2.9"
+  },
+  "action.tryAgain": {
+    "text": "Повторить",
+    "en": "Try again",
+    "origin": "v2.9"
+  },
+  "action.undo": {
+    "text": "Отменить",
+    "en": "Undo",
+    "origin": "v2.9"
+  },
+  "action.yes": {
+    "text": "Да",
+    "en": "Yes",
+    "origin": "v2.9"
+  },
+  "activity.wordSync": {
+    "text": "Синхронизация слов",
+    "en": "Word Sync",
+    "origin": "v2.9"
+  },
+  "app.name": {
+    "text": "mLearn",
+    "en": "mLearn",
+    "origin": "v2.9"
+  },
+  "call.end": {
+    "text": "Завершить звонок",
+    "en": "End call",
+    "origin": "v2.9"
+  },
+  "call.interrupt": {
+    "text": "Прерывание",
+    "en": "Interrupt",
+    "origin": "v2.9"
+  },
+  "call.listening": {
+    "text": "Слушаю…",
+    "en": "Listening…",
+    "origin": "v2.9"
+  },
+  "card.reading": {
+    "text": "Чтение",
+    "en": "Reading",
+    "origin": "v2.9"
+  },
+  "card.word": {
+    "text": "Слово",
+    "en": "Word",
+    "origin": "v2.9"
+  },
+  "contact.defaultVoice": {
+    "text": "Голос по умолчанию",
+    "en": "Default voice",
+    "origin": "v2.9"
+  },
+  "contact.voice": {
+    "text": "Голос",
+    "en": "Voice",
+    "origin": "v2.9"
+  },
+  "conversation.aiNotice": {
+    "text": "Это ИИ, он может ошибаться. Пожалуйста, перепроверяйте ответы.",
+    "en": "This is AI and can make mistakes. Please double-check responses.",
+    "origin": "v2.9"
+  },
+  "conversation.start": {
+    "text": "Начните беседу",
+    "en": "Start a conversation",
+    "origin": "v2.9"
+  },
+  "coverage.title": {
+    "text": "Покрытие",
+    "en": "Coverage",
+    "origin": "v2.9"
+  },
+  "developer.mode": {
+    "text": "Режим разработчика",
+    "en": "Developer Mode",
+    "origin": "v2.9"
+  },
+  "developer.modeHelp": {
+    "text": "Включить инструменты разработчика и функции отладки",
+    "en": "Enable developer tools and debugging features",
+    "origin": "v2.9"
+  },
+  "developer.yourName": {
+    "text": "Ваше имя",
+    "en": "Your name",
+    "origin": "v2.9"
+  },
+  "dialog.close": {
+    "text": "Закрыть",
+    "en": "Close",
+    "origin": "v2.9"
+  },
+  "exchange.anki": {
+    "text": "Anki",
+    "en": "Anki",
+    "origin": "v2.9"
+  },
+  "exchange.export": {
+    "text": "Экспорт",
+    "en": "Export",
+    "origin": "v2.9"
+  },
+  "exchange.import": {
+    "text": "Импорт",
+    "en": "Import",
+    "origin": "v2.9"
+  },
+  "explanation.explain": {
+    "text": "Объяснить",
+    "en": "Explain",
+    "origin": "v2.9"
+  },
+  "explanation.name": {
+    "text": "Объяснение",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.title": {
+    "text": "Объяснение",
+    "en": "Explanation",
+    "origin": "v2.9"
+  },
+  "explanation.translation": {
+    "text": "Перевод",
+    "en": "Translation",
+    "origin": "v2.9"
+  },
+  "filter.clear": {
+    "text": "Очистить фильтры",
+    "en": "Clear filters",
+    "origin": "v2.9"
+  },
+  "filter.untracked": {
+    "text": "Не отслеживается",
+    "en": "Untracked",
+    "origin": "v2.9"
+  },
+  "key.enter": {
+    "text": "Enter",
+    "en": "Enter",
+    "origin": "v2.9"
+  },
+  "key.space": {
+    "text": "Пробел",
+    "en": "Space",
+    "origin": "v2.9"
+  },
+  "knowledge.meaning": {
+    "text": "Значение",
+    "en": "Meaning",
+    "origin": "v2.9"
+  },
+  "knowledge.view": {
+    "text": "Вид",
+    "en": "View",
+    "origin": "v2.9"
+  },
+  "knowledge.words": {
+    "text": "Слова",
+    "en": "Words",
+    "origin": "v2.9"
+  },
+  "language.app": {
+    "text": "Язык приложения",
+    "en": "App Language",
+    "origin": "v2.9"
+  },
+  "language.appHelp": {
+    "text": "Выберите язык интерфейса",
+    "en": "Select the language for the user interface",
+    "origin": "v2.9"
+  },
+  "language.installed": {
+    "text": "Языковые данные установлены",
+    "en": "Language data installed",
+    "origin": "v2.9"
+  },
+  "language.learning": {
+    "text": "Изучаемый язык",
+    "en": "Learning Language",
+    "origin": "v2.9"
+  },
+  "language.learningHelp": {
+    "text": "Выберите язык для изучения",
+    "en": "Select the language you are learning",
+    "origin": "v2.9"
+  },
+  "language.title": {
+    "text": "Язык",
+    "en": "Language",
+    "origin": "v2.9"
+  },
+  "levels.languageDefault": {
+    "text": "По умолчанию для языка",
+    "en": "Language default",
+    "origin": "v2.9"
+  },
+  "managed.disconnect": {
+    "text": "Отключиться",
+    "en": "Disconnect",
+    "origin": "v2.9"
+  },
+  "managed.provider": {
+    "text": "Провайдер",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "material.context": {
+    "text": "Контекст",
+    "en": "Context",
+    "origin": "v2.9"
+  },
+  "material.managedBy": {
+    "text": "Управляется группой {institution:text}",
+    "en": "Managed by {institution:text}",
+    "origin": "v2.9"
+  },
+  "material.save": {
+    "text": "Сохранить",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "material.saved": {
+    "text": "Сохранено",
+    "en": "Saved",
+    "origin": "v2.9"
+  },
+  "media.title": {
+    "text": "Медиа",
+    "en": "Media",
+    "origin": "v2.9"
+  },
+  "package.failed": {
+    "text": "Установка не удалась",
+    "en": "Installation failed",
+    "origin": "v2.9"
+  },
+  "package.installed": {
+    "text": "Установлено",
+    "en": "Installed",
+    "origin": "v2.9"
+  },
+  "package.version": {
+    "text": "Версия {version:text}",
+    "en": "Version {version:text}",
+    "origin": "v2.9"
+  },
+  "place.backHome": {
+    "text": "Вернуться на главную",
+    "en": "Back to Home",
+    "origin": "v2.9"
+  },
+  "place.reader": {
+    "text": "Читалка",
+    "en": "Reader",
+    "origin": "v2.9"
+  },
+  "place.review": {
+    "text": "Повторение",
+    "en": "Review",
+    "origin": "v2.9"
+  },
+  "place.settings": {
+    "text": "Настройки",
+    "en": "Settings",
+    "origin": "v2.9"
+  },
+  "player.fullscreen": {
+    "text": "Полный экран",
+    "en": "Fullscreen",
+    "origin": "v2.9"
+  },
+  "player.leaveFullscreen": {
+    "text": "Выйти из полного экрана",
+    "en": "Exit fullscreen",
+    "origin": "v2.9"
+  },
+  "player.mute": {
+    "text": "Выключить звук",
+    "en": "Mute",
+    "origin": "v2.9"
+  },
+  "player.pause": {
+    "text": "Пауза",
+    "en": "Pause",
+    "origin": "v2.9"
+  },
+  "player.picture": {
+    "text": "Картинка в картинке",
+    "en": "Picture in picture",
+    "origin": "v2.9"
+  },
+  "player.play": {
+    "text": "Воспроизвести",
+    "en": "Play",
+    "origin": "v2.9"
+  },
+  "player.positionOf": {
+    "text": "{at:text} из {length:text}",
+    "en": "{at:text} of {length:text}",
+    "origin": "v2.9"
+  },
+  "player.unmute": {
+    "text": "Включить звук",
+    "en": "Unmute",
+    "origin": "v2.9"
+  },
+  "provider.connected": {
+    "text": "Подключено",
+    "en": "Connected",
+    "origin": "v2.9"
+  },
+  "provider.model": {
+    "text": "Модель",
+    "en": "Model",
+    "origin": "v2.9"
+  },
+  "provider.one": {
+    "text": "Провайдер",
+    "en": "Provider",
+    "origin": "v2.9"
+  },
+  "reader.annotations": {
+    "text": "Аннотации чтения",
+    "en": "Reading annotations",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOff": {
+    "text": "Аннотации чтения: Выкл",
+    "en": "Reading annotations: Off",
+    "origin": "v2.9"
+  },
+  "reader.annotationsOn": {
+    "text": "Аннотации чтения: Вкл",
+    "en": "Reading annotations: On",
+    "origin": "v2.9"
+  },
+  "reader.appearance": {
+    "text": "Темы и настройки",
+    "en": "Themes & Settings",
+    "origin": "v2.9"
+  },
+  "reader.automatic": {
+    "text": "Автоматически",
+    "en": "Automatic",
+    "origin": "v2.9"
+  },
+  "reader.cropOff": {
+    "text": "Обрезка: Выкл",
+    "en": "Crop: Off",
+    "origin": "v2.9"
+  },
+  "reader.cropOn": {
+    "text": "Обрезка: Вкл",
+    "en": "Crop: On",
+    "origin": "v2.9"
+  },
+  "reader.dictionaryOnly": {
+    "text": "Только из словаря",
+    "en": "Dictionary only",
+    "origin": "v2.9"
+  },
+  "reader.doublePage": {
+    "text": "Разворот",
+    "en": "Double Page",
+    "origin": "v2.9"
+  },
+  "reader.fitHeight": {
+    "text": "По высоте ↕",
+    "en": "Fit Height ↕",
+    "origin": "v2.9"
+  },
+  "reader.fitWidth": {
+    "text": "По ширине ↔",
+    "en": "Fit Width ↔",
+    "origin": "v2.9"
+  },
+  "reader.font": {
+    "text": "Шрифт",
+    "en": "Font",
+    "origin": "v2.9"
+  },
+  "reader.inReadingOrder": {
+    "text": "Порядок чтения",
+    "en": "Reading order",
+    "origin": "v2.9"
+  },
+  "reader.leftToRight": {
+    "text": "Страницы слева направо",
+    "en": "Pages L→R",
+    "origin": "v2.9"
+  },
+  "reader.lineHeight": {
+    "text": "Высота строки",
+    "en": "Line height",
+    "origin": "v2.9"
+  },
+  "reader.onHover": {
+    "text": "Наведение",
+    "en": "Hover",
+    "origin": "v2.9"
+  },
+  "reader.pages": {
+    "text": "Страницы",
+    "en": "Pages",
+    "origin": "v2.9"
+  },
+  "reader.processing": {
+    "text": "Обработка {done:numeral}/{all:numeral}",
+    "en": "Processing {done:numeral}/{all:numeral}",
+    "origin": "v2.9"
+  },
+  "reader.rightToLeft": {
+    "text": "Страницы справа налево",
+    "en": "Pages R→L",
+    "origin": "v2.9"
+  },
+  "reader.serif": {
+    "text": "Serif",
+    "en": "Serif",
+    "origin": "v2.9"
+  },
+  "reader.showOn": {
+    "text": "Подсказка при:",
+    "en": "Show Tooltip On:",
+    "origin": "v2.9"
+  },
+  "reader.singlePage": {
+    "text": "Одна страница",
+    "en": "Single Page",
+    "origin": "v2.9"
+  },
+  "reader.textSize": {
+    "text": "Размер текста",
+    "en": "Text size",
+    "origin": "v2.9"
+  },
+  "review.from.image": {
+    "text": "Изображение",
+    "en": "Image",
+    "origin": "v2.9"
+  },
+  "review.from.reading": {
+    "text": "Чтение",
+    "en": "Reading",
+    "origin": "v2.9"
+  },
+  "review.from.video": {
+    "text": "Видео",
+    "en": "Video",
+    "origin": "v2.9"
+  },
+  "review.grade.easy": {
+    "text": "Легко",
+    "en": "Easy",
+    "origin": "v2.9"
+  },
+  "review.mixUp.save": {
+    "text": "Сохранить",
+    "en": "Save",
+    "origin": "v2.9"
+  },
+  "review.typed.next": {
+    "text": "Далее",
+    "en": "Next",
+    "origin": "v2.9"
+  },
+  "settings.ai": {
+    "text": "ИИ",
+    "en": "AI",
+    "origin": "v2.9"
+  },
+  "settings.appearance": {
+    "text": "Внешний вид",
+    "en": "Appearance",
+    "origin": "v2.9"
+  },
+  "settings.components": {
+    "text": "Компоненты",
+    "en": "Components",
+    "origin": "v2.9"
+  },
+  "settings.data": {
+    "text": "Данные",
+    "en": "Data",
+    "origin": "v2.9"
+  },
+  "settings.general": {
+    "text": "Общие",
+    "en": "General",
+    "origin": "v2.9"
+  },
+  "settings.subtitle": {
+    "text": "Настройте mLearn под себя",
+    "en": "Configure mLearn to your preferences",
+    "origin": "v2.9"
+  },
+  "settings.voiceSection": {
+    "text": "Голос",
+    "en": "Voice",
+    "origin": "v2.9"
+  },
+  "source.subtitles": {
+    "text": "Субтитры",
+    "en": "Subtitles",
+    "origin": "v2.9"
+  },
+  "start.quit": {
+    "text": "Выход",
+    "en": "Quit",
+    "origin": "v2.9"
+  },
+  "state.ready": {
+    "text": "Готово",
+    "en": "Ready",
+    "origin": "v2.9"
+  },
+  "state.updating": {
+    "text": "Обновление…",
+    "en": "Updating…",
+    "origin": "v2.9"
+  },
+  "storage.ofLimit": {
+    "text": "{used:text} из {limit:text}",
+    "en": "{used:text} of {limit:text}",
+    "origin": "v2.9"
+  },
+  "theme.help": {
+    "text": "Выберите визуальную тему приложения",
+    "en": "Select the visual theme for the application",
+    "origin": "v2.9"
+  },
+  "theme.title": {
+    "text": "Тема",
+    "en": "Theme",
+    "origin": "v2.9"
+  },
+  "time.daysShort": {
+    "text": "{days:numeral}д",
+    "en": "{days:numeral}d",
+    "origin": "v2.9"
+  },
+  "together.join": {
+    "text": "Присоединиться",
+    "en": "Join",
+    "origin": "v2.9"
+  },
+  "together.title": {
+    "text": "Смотреть вместе",
+    "en": "Watch together",
+    "origin": "v2.9"
+  },
+  "track.audio": {
+    "text": "Аудиодорожка",
+    "en": "Audio track",
+    "origin": "v2.9"
+  },
+  "transcript.inSubtitleOrder": {
+    "text": "По субтитрам",
+    "en": "Subtitle order",
+    "origin": "v2.9"
+  },
+  "voice.default": {
+    "text": "Голос по умолчанию",
+    "en": "Default voice",
+    "origin": "v2.9"
+  },
+  "wordSync.find": {
+    "text": "Поиск",
+    "en": "Search",
+    "origin": "v2.9"
+  }
+}

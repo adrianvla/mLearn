@@ -161,14 +161,15 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
     assert_eq!(result["failure"]["kind"], "cancelled"); // Missing package would fail if preparation ran.
     assert_eq!(metadata["type"], "plan_goals");
     assert!(source_survived.is_ok());
-    assert_eq!(executor.admitted.load(Ordering::Relaxed), 0);
+    assert_eq!(executor.admitted.taken(), 0);
     assert!(executor.begin_bounded_read().is_ok());
 }
 
 #[test]
 fn bounded_read_cancellation_retains_lease_permit_and_both_control_slots_until_exit() {
     // Given one claimed read stopped before preparation and a second reservation.
-    let (_directory, executor) = fixture();
+    let (_directory, mut executor) = fixture();
+    Arc::get_mut(&mut executor).unwrap().patience = Duration::ZERO;
     thread::scope(|scope| {
         let id = executor.begin_bounded_read().unwrap();
         let other = executor.begin_bounded_read().unwrap();
@@ -283,7 +284,8 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
 #[test]
 fn bounded_read_heavy_admission_failure_releases_only_the_claimed_lease() {
     // Given all three heavy permits and both native reservations occupied.
-    let (_directory, executor) = fixture();
+    let (_directory, mut executor) = fixture();
+    Arc::get_mut(&mut executor).unwrap().patience = Duration::ZERO;
     let permits = [
         executor.admit().unwrap(),
         executor.admit().unwrap(),
@@ -307,6 +309,34 @@ fn bounded_read_heavy_admission_failure_releases_only_the_claimed_lease() {
     executor.cancel_bounded_read(&other).unwrap();
     executor.cancel_bounded_read(&replacement).unwrap();
     drop(permits);
+}
+
+#[test]
+fn a_cancelled_read_stops_waiting_for_a_place() {
+    let (_directory, mut executor) = fixture();
+    // Longer than the test may take, so only the cancellation can end the wait.
+    Arc::get_mut(&mut executor).unwrap().patience = Duration::from_secs(86_400);
+    let _permits = [(); 3].map(|()| executor.admit().unwrap());
+    let id = executor.begin_bounded_read().unwrap();
+    let (told, answers) = mpsc::sync_channel(1);
+    let reading = (Arc::clone(&executor), id.clone());
+    thread::spawn(move || told.send(reading.0.execute_bounded_read(&reading.1, &related())));
+    let (told, cancelled) = mpsc::sync_channel(1);
+    let cancelling = Arc::clone(&executor);
+    thread::spawn(move || told.send(cancelling.cancel_bounded_read(&id)));
+    cancelled
+        .recv_timeout(Duration::from_secs(30))
+        .unwrap()
+        .unwrap();
+    // Cancelled while it waited, or before it began: both are right, and neither waits.
+    let answer = decoded(&answers.recv_timeout(Duration::from_secs(30)).unwrap());
+    assert!(
+        matches!(
+            answer["failure"]["kind"].as_str(),
+            Some("cancelled" | "declined")
+        ),
+        "{answer}"
+    );
 }
 
 #[test]

@@ -131,6 +131,7 @@ fn main() {
         DocumentImage::decl(),
         DocumentBlock::decl(),
         DocumentRecord::decl(),
+        PlaceName::decl(),
         DocumentNavigation::decl(),
         DocumentWindow::decl(),
         DocumentContentsPage::decl(),
@@ -309,6 +310,7 @@ fn main() {
         PlanGoalSave::decl(),
         GroupAvailability::decl(),
         GroupUnavailable::decl(),
+        AssessmentGap::decl(),
         GroupCoverage::decl(),
         CoverageCounts::decl(),
         RequirementCoverage::decl(),
@@ -403,6 +405,12 @@ fn main() {
         Request::decl(),
         Response::decl(),
     ];
+    let sentences: Vec<_> = declarations.iter().filter_map(|d| sentence(d)).collect();
+    assert!(
+        sentences.is_empty(),
+        "A failure is a kind, never a sentence: {}",
+        sentences.join(", ")
+    );
     let limits = [
         ("RESPONSE_BYTES", RESPONSE_BYTES),
         ("SPEECH_AUDIO_BASE64_BYTES", SPEECH_AUDIO_BASE64_BYTES),
@@ -439,6 +447,24 @@ fn main() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, output).unwrap();
     }
+}
+/// A field that would carry a sentence of ours to the screen, where only the catalogue has texts.
+#[cfg(feature = "typescript")]
+fn sentence(declaration: &str) -> Option<String> {
+    let words = declaration.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let type_name = words.filter(|word| !word.is_empty()).nth(1)?;
+    declaration.split([',', '{', ';']).find_map(|field| {
+        let (name, kind) = field
+            .rsplit_once("*/")
+            .map_or(field, |(_, field)| field)
+            .split_once(':')?;
+        let name = name.trim().trim_matches(['"', '?']);
+        let is_text = kind
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word == "string");
+        let is_told = ["message", "error", "errors", "reason", "detail", "note"].contains(&name);
+        (is_told && is_text).then(|| format!("{type_name}.{name}"))
+    })
 }
 #[cfg(not(feature = "typescript"))]
 fn main() {

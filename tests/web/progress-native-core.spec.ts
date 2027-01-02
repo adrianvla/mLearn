@@ -95,7 +95,7 @@ for (const width of [390, 1280])
     if (written.status !== 'saved') throw new Error('Material was not saved');
     await miss((await client.review(client.prepareReviewStart({ kind: 'finite', limit: 1 }))).session);
     const { items } = await client.progress({ scope: null, ability: null, after: null });
-    // Both are given within one second, and answers are kept to the second.
+    // Two Reviews within one second have no order; answers of one Review do.
     expect(items.map(({ word }) => word?.kind).sort()).toEqual(['listed', 'saved']);
     await page.goto('/knowledge?view=progress');
     await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
@@ -109,7 +109,13 @@ for (const width of [390, 1280])
     const at = items.findIndex(({ word }) => word?.kind === 'listed');
     const word = items[at]?.word;
     if (word?.kind !== 'listed') throw new Error('No answer is about a listed word');
-    await rows.nth(at).getByRole('button', { name: word.summary.title, exact: true }).click();
+    // The word stands where the rest of its row begins, and only the word can be pressed.
+    const shown = rows.nth(at).getByRole('button', { name: word.summary.title, exact: true });
+    const [name, place] = [await shown.boundingBox(), await rows.nth(at).getByText('Practice', { exact: true }).boundingBox()];
+    if (!name || !place) throw new Error('The row is not drawn');
+    expect(Math.abs(name.x - place.x)).toBeLessThanOrEqual(1);
+    expect(name.width).toBeLessThan(120);
+    await shown.click();
     await expect(page.getByTestId('inspector-panel')).toContainText(word.summary.title);
   });
 

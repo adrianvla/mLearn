@@ -123,7 +123,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               paged: false, fit: 'contain', paired: false, firstPageSingle: true, collate: false, direction: 'rtl', showOverlay: true, showAnnotations: true } });
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: state.source.id, parserRevision: 'parser-1', items: all.map(block => ({
-                label: block.text, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },
+                name: { kind: 'text', text: block.text }, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },
               })), nextOffset: null,
             } });
             case 'analyze_document': return analysisFails
@@ -145,11 +145,11 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               kinds: [{ id: 'spoken', label: 'Reading', ends: [{ end: 'form', label: 'Form' }, { end: 'sound', label: 'Sound' }] }],
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
             case 'look_up': return JSON.stringify({ type: 'item', item: {
-              packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
+              packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [], meant: [{ reading: 'tokyo/reading>sound' }],
               sounds: { shown: 'とうきょう', reading: 'とうきょう', spoken: 'とうきょう' },
               item: { item: 'tokyo', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'tokyo/reading', kind: 'spoken', ends: {} }], main: { reading: 'tokyo/reading>sound' },
-                senses: [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
+                senses: [{ dot: 'sense:noun', heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'item_summaries': return JSON.stringify({ type: 'item_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: itemId }) => ({ state: 'available',
                 summary: { itemId, title: itemId, sound: null, reading: null, summary: 'Fixture meaning', presentation: null } })) });

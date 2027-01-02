@@ -362,7 +362,7 @@ export type Reach = "no_address" | "this_device" | "silent" | "refuses" | "too_f
 
 export type Limit = "watch_party" | "message" | "selections";
 
-export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "locked" | "too_long" | "no_lines" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup" | "unheard" | "no_place";
+export type FileProblem = "unknown_kind" | "unreadable" | "not_text" | "locked" | "too_long" | "no_lines" | "empty" | "not_importable" | "newer_anki" | "newer" | "older" | "damaged" | "no_backup" | "unheard" | "no_place";
 
 export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "imported_sets", sets: ImportedSets, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 
@@ -426,7 +426,7 @@ export type OcrCandidate = { text: string, confidence: number | null, };
 
 export type OcrAvailability = "ready" | "unavailable";
 
-export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, reason: string | null, packageId?: string, };
+export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, packageId?: string, };
 
 export type OcrRegion = { id: string, text: string, quad: OcrQuad, candidates: Array<OcrCandidate>, language: string | null, orientation: string | null, readingOf: string | null, contextRegionIds?: Array<string> | null, };
 
@@ -476,7 +476,9 @@ export type DocumentBlock = { resource: string, id: string, kind: string, text: 
 
 export type DocumentRecord = { id: string, title: string, documentPath: string, contentRevision: string, parserRevision: string, format: DocumentFormat, packageId: string, packageVersion: string, position: DocumentPosition | null, appearance: DocumentAppearance, progression: string | null, totalBlocks: number, totalPages: number, fidelity: Array<string>, };
 
-export type DocumentNavigation = { label: string, position: DocumentPosition, };
+export type PlaceName = { "kind": "text", text: string, } | { "kind": "page", number: number, } | { "kind": "empty" };
+
+export type DocumentNavigation = { name: PlaceName, position: DocumentPosition, };
 
 export type DocumentWindow = { source: DocumentRecord, firstOrdinal: number, blocks: Array<DocumentBlock>, previous: DocumentPosition | null, next: DocumentPosition | null, };
 
@@ -1057,6 +1059,8 @@ export type GroupAvailability = { "state": "available" } | { "state": "unavailab
 
 export type GroupUnavailable = { "kind": "unsupplied" } | { "kind": "not_in_catalog" };
 
+export type AssessmentGap = { "kind": "outside_goal" } | { "kind": "no_group" } | { "kind": "too_few", section: string, };
+
 export type GroupCoverage = { group: string, label: string, availability: GroupAvailability, items: number,
 /**
  * Members also in another selected group, counted once in the distinct total.
@@ -1071,7 +1075,7 @@ export type AssessmentAvailability = { assessment: string, label: string, timeLi
 /**
  * Options per item of the package's checked choice form, where it offers one.
  */
-checkedOptions: number | null, items: number, unavailable: string | null, };
+checkedOptions: number | null, items: number, unavailable: AssessmentGap | null, };
 
 export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "practice_only" };
 
@@ -1191,7 +1195,7 @@ export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 
 export type AnalysisBatch = { sourceId: string, subtitleRevision: string, packageId: string, packageVersion: string, packageRevision: string, cues: Array<CueAnalysis>, annotations: Array<OccurrenceKnowledge>, };
 
-export type Meaning = { heading: string, labels: Array<string>, definitions: Array<string>, notes: Array<string>, };
+export type Meaning = { dot: Dot, heading: string, labels: Array<string>, definitions: Array<string>, notes: Array<string>, };
 
 export type Dot = string;
 
@@ -1342,7 +1346,11 @@ export type KnownItem = { packageId: string, packageVersion: string, packageRevi
 /**
  * Every end of every link that is not untracked.
  */
-states: Array<LinkState>, };
+states: Array<LinkState>,
+/**
+ * For each of its meanings, the link that stands for each ability if that one is meant.
+ */
+meant: Array<{ [key in string]?: LinkEnd }>, };
 
 export type RelatedQuery = { met: MetItem, after: string | null, };
 
@@ -1501,6 +1509,6 @@ words: Array<Candidate>, } | { "type": "item_summaries", packageId: string, pack
 /**
  * Return to the active language's own scale; `scale_id` must then be null.
  */
-languageDefault: boolean, expectedRevision: number, commandId: string, } | { "type": "choose_learning_language", packageId: string, } | { "type": "choose_interface_language", language: string | null, } | { "type": "show_page_rail", shown: boolean, } | { "type": "save_star_collapse", collapse: StarCollapse, expectedRevision: number, commandId: string, } | { "type": "install_package", command: PackageInstallCommand, } | { "type": "package_install_status", commandId: string, } | { "type": "current_package_install" } | { "type": "remove_package", packageId: string, } | { "type": "cancel_package_install", commandId: string, } | { "type": "invoke_plugin", packageId: string, capability: string, input: unknown, };
+languageDefault: boolean, expectedRevision: number, commandId: string, } | { "type": "choose_learning_language", packageId: string, } | { "type": "choose_interface_language", language: string | null, } | { "type": "show_page_rail", shown: boolean, } | { "type": "keep_failure", sentence: string, } | { "type": "save_star_collapse", collapse: StarCollapse, expectedRevision: number, commandId: string, } | { "type": "install_package", command: PackageInstallCommand, } | { "type": "package_install_status", commandId: string, } | { "type": "current_package_install" } | { "type": "remove_package", packageId: string, } | { "type": "cancel_package_install", commandId: string, } | { "type": "invoke_plugin", packageId: string, capability: string, input: unknown, };
 
 export type Response = { "type": "devices", status: DeviceStatus, } | { "type": "view_preferences", preferences: ViewPreferences, } | { "type": "related", page: RelatedPage, } | { "type": "collection", result: CollectionResult, } | { "type": "document_search", page: DocumentSearchPage, } | { "type": "collection_selection", selection: CollectionSelection, } | { "type": "collection_selections", selections: Array<CollectionSelection>, } | { "type": "collection_selection_membership", id: CollectionSelectionId, items: Array<CollectionSelectionMembership>, } | { "type": "collection_selection_page", id: CollectionSelectionId, page: CollectionSelectionPage, } | { "type": "collection_selection_released", id: CollectionSelectionId, } | { "type": "collection_preparation", status: CollectionPreparationStatus | null, } | { "type": "conversation", result: ConversationResult, } | { "type": "watch_together", session: WatchTogetherSession | null, } | { "type": "speech", result: SpeechResult, } | { "type": "exchange", result: ExchangeResult, } | { "type": "backup", result: BackupResult, } | { "type": "conversation_material_source", conversation: Conversation, message: ConversationMessage, anchor: SourceAnchor, } | { "type": "image_page", page: ImagePageDescriptor, } | { "type": "image_reader_settings", sourceId: string, settings: ImageReaderSettings, } | { "type": "image_page_location", location: ImagePageLocation, } | { "type": "ocr_plan", plan: OcrPlan, } | { "type": "ocr_page", page: OcrPage, } | { "type": "ocr_cached", page: OcrPage | null, } | { "type": "ocr_recovery", recovery: OcrRecovery, } | { "type": "ocr_cancelled", requestId: string, } | { "type": "ocr_evidence", evidence: OcrEvidence, } | { "type": "ocr_analysis", batch: OcrAnalysisBatch, } | { "type": "image_material_source", window: DocumentWindow, page: OcrPage, anchor: SourceAnchor, } | { "type": "document", window: DocumentWindow, } | { "type": "documents", sources: Array<DocumentRecord>, } | { "type": "document_contents", page: DocumentContentsPage, } | { "type": "document_analysis", batch: DocumentAnalysisBatch, } | { "type": "document_resource", location: DocumentResourceLocation, } | { "type": "document_material_source", window: DocumentWindow, anchor: SourceAnchor, } | { "type": "review", commit: ReviewCommit, } | { "type": "review_session", session: ReviewSession, } | { "type": "review_sessions", sessions: Array<ReviewSession>, } | { "type": "material_media_plan", plan: MediaCapturePlan, } | { "type": "material_media", location: MaterialMediaLocation, } | { "type": "materials", page: MaterialPage, } | { "type": "material", material: Material, } | { "type": "material_proposals", page: MaterialProposalPage, } | { "type": "material_generation", report: MaterialGenerationReport, } | { "type": "material_generations", page: MaterialGenerationPage, } | { "type": "material_proposal", proposal: MaterialProposal, } | { "type": "material_proposal_reviewed", receipt: MaterialProposalReceipt, } | { "type": "material_written", outcome: MaterialWriteResult, } | { "type": "material_removed", outcome: MaterialRemoval, } | { "type": "material_bulk_status", status: MaterialBulkStatus, } | { "type": "material_bulk_jobs", jobs: Array<MaterialBulkStatus>, } | { "type": "material_bulk_released", commandId: string, } | { "type": "material_bulk_page", commandId: string, page: MaterialBulkPage, } | { "type": "material_captured", results: Array<MaterialCaptureResult>, } | { "type": "material_eligibility", items: Array<MaterialEligibility>, } | { "type": "capture_exclusion_changed", item: MaterialEligibility, } | { "type": "material_source", window: SourceWindow, anchor: SourceAnchor, } | { "type": "snapshot", snapshot: Snapshot, } | { "type": "file_kind", kind: FileKind, } | { "type": "sources", sources: Array<SourceRecord>, } | { "type": "packages", packages: Array<PackageSummary>, } | { "type": "source", window: SourceWindow, } | { "type": "transcript", page: TranscriptPage, } | { "type": "cue_position", position: CuePosition, } | { "type": "position_saved" } | { "type": "analysis", batch: AnalysisBatch, } | { "type": "language", description: Description, } | { "type": "item", item: KnownItem, } | { "type": "dictionary", batch: DictionaryBatch, } | { "type": "item_summaries", packageId: string, packageRevision: string, items: Array<DictionaryResult>, } | { "type": "source_practice", items: Array<ItemPracticeItem>, } | { "type": "word_sync", items: Array<ItemPracticeItem>, } | { "type": "managed", accounts: Array<ManagedAccount>, } | { "type": "plan_goals", goals: Array<PlanGoal>, } | { "type": "storage_usage", categories: Array<StorageUsage>, } | { "type": "progress", page: ProgressPage, } | { "type": "change", topic: Topic, count: number, } | { "type": "learner_ready", ready: boolean, } | { "type": "link_chances", chances: Array<LinkChance> | null, } | { "type": "learning", report: LearningReport | null, } | { "type": "learning_decision", decision: LearningDecision, } | { "type": "plan_goal", goal: PlanGoal, } | { "type": "plan_coverage", coverage: ScopeCoverage, } | { "type": "assessment", sections: Array<AssessmentDraw>, } | { "type": "assessment_result", result: AssessmentResult, } | { "type": "material_practice_preview", preview: MaterialPracticePreview, } | { "type": "evidence", page: EvidencePage, } | { "type": "met" } | { "type": "saved", revision: number, } | { "type": "installed", package: PackageSummary, } | { "type": "media_tracks", sourceId: string, tracks: Array<MediaTrack>, } | { "type": "package_removed", packageId: string, } | { "type": "package_install_status", status: PackageInstallStatus | null, } | { "type": "plugin_result", output: unknown, } | { "type": "error", failure: Failure, };

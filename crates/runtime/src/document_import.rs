@@ -9,6 +9,7 @@ use crate::{
 use mlearn_core::{
     DocumentAppearance, DocumentBlock, DocumentFormat, DocumentImage, DocumentNavigation,
     DocumentPosition, DocumentRecord, DocumentResourceLocation, Failure as Told, FileProblem,
+    PlaceName,
 };
 use mlearn_document_parser as parser;
 use sha2::{Digest, Sha256};
@@ -213,7 +214,9 @@ pub(super) fn prepare_images(
             writing_mode: None,
         });
         contents.push(DocumentNavigation {
-            label: format!("Page {}", index + 1),
+            name: PlaceName::Page {
+                number: number(index + 1)?,
+            },
             position,
         });
         resources.push(DocumentResourceLocation {
@@ -333,6 +336,15 @@ pub(super) fn prepare(
             &error.to_string(),
         ),
     })?;
+    // A scanned PDF has pages without text that can be read with text recognition; a text without words has nothing.
+    let has_nothing = parsed
+        .blocks
+        .iter()
+        .all(|block| block.text.trim().is_empty())
+        && parsed.images.is_empty();
+    if has_nothing && !matches!(format, parser::Format::Pdf) {
+        return Err(refused(FileProblem::Empty));
+    }
     cancellation.check()?;
     for warning in &parsed.warnings {
         eprintln!("document-import warning: {warning}");

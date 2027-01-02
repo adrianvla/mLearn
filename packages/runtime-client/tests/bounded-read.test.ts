@@ -19,7 +19,7 @@ function clientFor(boundedReads: BoundedReadTransport) {
     commandId: () => 'unused', boundedReads,
     execute: async () => JSON.stringify({ type: 'item', item: knownItem }),
     cancelSourceOpen: async () => { assert.fail('Individual cancellation must not cancel a source.'); },
-  });
+  }, 0);
 }
 
 test('abort during queued registration cancels the unclaimed ticket without executing', { timeout: 5000 }, async () => {

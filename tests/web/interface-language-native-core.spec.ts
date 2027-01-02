@@ -8,7 +8,7 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   const client = createRuntimeBrowserClient(nativeCore);
   const chosen = async () => (await client.snapshot()).viewPreferences?.interfaceLanguage;
   await page.goto('/settings');
-  const field = page.getByRole('combobox', { name: /App Language/ });
+  const field = page.getByRole('combobox', { name: /App Language|App-Sprache/ });
   // Unset: the language of this system, which is English here and complete.
   await expect(field).toHaveText('English (system)');
   const html = page.locator('html');
@@ -23,11 +23,12 @@ for (const width of [390, 1280]) test(`the interface changes its language in pla
   await expect(field).toHaveText(/^Deutsch/);
   // The page is German now, and what has no German text says that it is English.
   await expect(html).toHaveAttribute('lang', 'de');
-  await expect(page.getByText('Select the language for the user interface', { exact: true })).toHaveAttribute('lang', 'en');
+  await expect(page.getByText('Sprache der Benutzeroberfläche auswählen', { exact: true })).toBeVisible();
+  await expect(page.getByText('Appearance', { exact: true }).last()).toHaveAttribute('lang', 'en');
 
   // The long language is for who writes the texts, and it shows that nothing was loaded again.
   await page.evaluate(() => { document.documentElement.dataset.probe = 'same page'; });
-  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
+  await page.getByRole('switch', { name: 'Entwicklermodus', exact: true }).click();
   if (width < 700) { await page.getByRole('combobox', { name: 'Settings section' }).click(); await page.getByRole('option', { name: 'Developer', exact: true }).click(); }
   else await page.getByRole('button', { name: 'Developer', exact: true }).click();
   await expect(page.getByTestId('interface-texts')).toContainText(/Deutsch\s*[\d,]+ of [\d,]+ missing/);

@@ -22,6 +22,9 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
     if !bytes.starts_with(b"%PDF-") {
         return Err("invalid PDF signature".into());
     }
+    if locked(&bytes) {
+        return serde_json::to_value(Answer::Locked).map_err(|error| error.to_string());
+    }
     let pdf = Document::load_mem_with_options(
         &bytes,
         LoadOptions {
@@ -31,9 +34,6 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
         },
     )
     .map_err(|error| error.to_string())?;
-    if pdf.was_encrypted() {
-        return serde_json::to_value(Answer::Locked).map_err(|error| error.to_string());
-    }
     if pdf.objects.len() > request.objects {
         return Err("PDF object limit".into());
     }
@@ -69,6 +69,38 @@ pub(crate) fn handle(call: Call) -> Result<Value, String> {
     };
     serde_json::to_value(Answer::Read(reply)).map_err(|error| error.to_string())
 }
+
+/// Whether the trailer names an encryption. It has to be asked before loading: lopdf tries the empty
+/// password at once and needs random bytes for that, which this sandbox does not have.
+fn locked(bytes: &[u8]) -> bool {
+    const START: &[u8] = b"startxref";
+    let find = |from: &[u8], word: &[u8]| from.windows(word.len()).position(|part| part == word);
+    let Some(last) = bytes.windows(START.len()).rposition(|part| part == START) else {
+        return false;
+    };
+    let offset = bytes[last + START.len()..].trim_ascii_start();
+    let digits = offset
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    let offset = std::str::from_utf8(&offset[..digits])
+        .ok()
+        .and_then(|it| it.parse::<usize>().ok());
+    let Some(table) = offset.and_then(|offset| bytes.get(offset..)) else {
+        return false;
+    };
+    // A table ends with its trailer, a compressed one begins with it.
+    let end = [START, b"stream"]
+        .iter()
+        .filter_map(|word| find(table, word))
+        .min();
+    let trailer = &table[..end.unwrap_or(table.len())];
+    const NAME: &[u8] = b"/Encrypt";
+    trailer
+        .windows(NAME.len() + 1)
+        .any(|part| part.starts_with(NAME) && !part[NAME.len()].is_ascii_alphanumeric())
+}
+
 fn page(pdf: &Document, index: usize, id: ObjectId, request: &Request) -> Result<Page, String> {
     let decoded = pdf
         .get_page_content_with_limit(id, request.stream_bytes)

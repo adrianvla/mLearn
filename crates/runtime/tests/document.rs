@@ -48,6 +48,25 @@ fn fixture(extension: &str) -> PathBuf {
 }
 
 #[test]
+fn a_file_without_a_word_is_refused_and_never_becomes_a_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut runtime = open(&directory.path().join("profile"));
+    for (name, bytes) in [("Empty.txt", ""), ("Blank.txt", " \n\n\t\n")] {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let request = json!({"type":"open_document","path":path,"packageId":"org.mlearn.english"});
+        let reply: Value = serde_json::from_str(&runtime.execute(&request.to_string())).unwrap();
+        assert_eq!(
+            reply["failure"],
+            json!({"kind":"refused","why":"empty"}),
+            "{name}: {reply}"
+        );
+    }
+    let sources = call(&mut runtime, json!({"type":"recent_documents"}));
+    assert_eq!(sources["sources"], json!([]), "{sources}");
+}
+
+#[test]
 fn native_source_search_returns_the_exact_original_span_without_material_or_provider_admission() {
     // Given: real imported bytes, including text the selected analyzer cannot interpret.
     let directory = tempfile::tempdir().unwrap();
@@ -540,7 +559,7 @@ fn ocr_result(id: &str) -> Value {
     json!({
         "requestId":id,
         "provider":{"id":"fixture-provider","label":"Test boundary","revision":"1","availability":"ready",
-            "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture","reason":null},
+            "languages":["en"],"scripts":["Latn"],"languageProvenance":"deterministic test fixture"},
         "width":720,"height":300,"crop":null,
         "regions":[
             {"id":"0","text":"Children walked home.",
@@ -922,7 +941,9 @@ fn a_long_plain_text_book_opens_with_generated_contents_within_storage_bounds() 
         &mut runtime,
         json!({ "type": "document_contents", "sourceId": id, "after": null }),
     );
-    assert!(!contents["page"]["items"].as_array().unwrap().is_empty());
+    let named = contents["page"]["items"].as_array().unwrap();
+    assert!(!named.is_empty());
+    assert!(named.iter().all(|item| item["name"]["kind"] == "text"));
 }
 
 #[test]

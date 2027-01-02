@@ -121,7 +121,8 @@ model!(AnalyzedToken { start:u32,end:u32,text:String,candidates:Vec<Candidate>,
     #[serde(default,skip_serializing_if="std::ops::Not::not")] #[cfg_attr(feature="typescript",ts(optional,as="Option<bool>"))] not_studied:bool });
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
 model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
-model!(Meaning { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
+// `dot` is its own name: the links about this meaning end there.
+model!(Meaning { dot:crate::history::Dot,heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
 model!(KnowledgeKey {
     package_id: String,
     item_id: String,

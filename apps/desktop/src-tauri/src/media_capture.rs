@@ -292,6 +292,7 @@ fn copy_selection_bounded(
 #[tauri::command]
 pub(crate) async fn pick_document(
     state: tauri::State<'_, super::NativeState>,
+    name: String,
 ) -> Result<Option<String>, Told> {
     let owner = state.captures.clone();
     let job_id = uuid::Uuid::new_v4().to_string();
@@ -305,7 +306,7 @@ pub(crate) async fn pick_document(
             published: false,
         };
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Documents", &["txt", "epub", "pdf"])
+            .add_filter(name, &["txt", "epub", "pdf"])
             .pick_file()
         else {
             return Ok(None);
@@ -628,6 +629,7 @@ pub(crate) async fn export_authored_media(
 pub(crate) async fn pick_authored_media(
     state: tauri::State<'_, super::NativeState>,
     kind: MaterialMediaKind,
+    name: String,
 ) -> Result<Option<serde_json::Value>, Told> {
     let owner = state.captures.clone();
     let job_id = uuid::Uuid::new_v4().to_string();
@@ -646,7 +648,7 @@ pub(crate) async fn pick_authored_media(
             MaterialMediaKind::Video => &["mp4", "mov", "m4v", "webm", "mkv"],
         };
         rfd::FileDialog::new()
-            .add_filter("Media", extensions)
+            .add_filter(name, extensions)
             .pick_file()
             .map(|path| guard.stage_selection(&path, kind, &cancelled))
             .transpose()

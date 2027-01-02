@@ -16,8 +16,8 @@ test('transcript admission stays bounded and retains untouched source coordinate
  assert.equal(isWatchResponse({type:'transcript',page:{...page,nextIndex:-1}}),false);
 });
 test('meanings of a word remain bounded typed values at transport admission',()=>{
- const sense={heading:'noun',labels:['source taxonomy'],definitions:['one; intact gloss','second gloss'],notes:[]};
- const reply=(senses:unknown)=>isWatchResponse({type:'item',item:{...knownItem,item:{...knownItem.item,senses}}});
+ const sense={ dot: 'sense:noun', heading: 'noun', labels: ['source taxonomy'], definitions: ['one; intact gloss','second gloss'],notes:[]};
+ const reply=(senses:unknown)=>isWatchResponse({type:'item',item:{...knownItem,meant:Array.isArray(senses)?senses.map(()=>({})):[],item:{...knownItem.item,senses}}});
  assert.equal(reply([sense]),true);
  assert.equal(reply([]),true);
  assert.equal(reply([{...sense,definitions:'flattened'}]),false);

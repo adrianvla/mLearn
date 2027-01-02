@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, MaterialPracticePreview, ScaffoldKind, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounter, ReviewEncounterId, MixUpAnswer, QuestionLimit, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, Way } from '@mlearn/contracts';
 import { failedAs, failureOf, RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
@@ -19,8 +19,8 @@ import { MissingSource, isSourceMissing } from '../source-entry';
 import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
-import { RatingMatrix } from './RatingMatrix';
-import { cardHeightShare, keyCapWidth, ratingLabels, tabletWidth } from './rating';
+import { AfterCheck, RatingMatrix } from './RatingMatrix';
+import { cardHeightShare, keyCapWidth, keptLabels, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { WordSyncSetup } from './WordSyncSetup';
 import { OwnQuestionsSetup } from './OwnQuestionsSetup';
@@ -59,7 +59,7 @@ const sessionStateLabel: Record<ReviewSession['state'], Phrase> = {
 function savedScope(value: ReviewSession): Phrase {
   const { mode } = value;
   if (mode.kind === 'finite') return text('review.sized', { count: mode.limit });
-  return practiceScope(mode) ?? text('review.ongoing');
+  return practiceScope(mode) ?? text('place.review');
 }
 
 const sourceKindLabel = {
@@ -504,7 +504,7 @@ function ReviewWorkspace({ client, media, speech }: {
       ...(ms ? { ms } : {}), ...(drawn.length ? { drawn } : {}),
     } }));
   }
-  const kept = ratingLabels(encounter?.kept ?? []);
+  const kept = encounter ? keptLabels(encounter.parts, encounter.kept ?? []) : [];
   const finiteValid = /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= 128;
   const selectedScope = session ? practiceScope(session.mode) : null;
   const wordSyncSetup = params.activity === 'word_sync';
@@ -545,7 +545,7 @@ function ReviewWorkspace({ client, media, speech }: {
           {detail ? <Text variant="caption" muted>{detail}</Text> : null}
         </View>
         <Button label={action} accessibilityLabel={continuing ? text('review.sessions.continueThis', { action, about: context, state, progress })
-            : text('review.sessions.openThis', { action, activity: savedPurpose, about: context, state, progress, number: index + 1 })}
+            : text('review.sessions.openThis', { action, about: [savedPurpose, ...value.mode.kind === 'continuous' ? [] : [savedScopeLabel], ...sourceLabel ? [sourceLabel] : []], state, progress, number: index + 1 })}
           variant={continuing ? 'primary' : 'quiet'} disabled={blocked} onPress={() => void open(value.id, continuing)} />
       </View>;
     })}
@@ -711,11 +711,13 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.conditions.scaffolds.length ? <Text testID="review-scaffolds" variant="caption" muted>{assistance(encounter.conditions.scaffolds, session.mode)}</Text> : null}
             {saving}{saveFailure}
             {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
-              ? <Button label={text('review.nextItem')} disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
+              ? <Button label={text('review.nextItem')} disabled={!canRate} onPress={() => void submit(checkedGrades(encounter, 'remembered'))} />
+              : answered && cardSettled && encounter.capture?.feedback && !encounter.correction
+              ? <AfterCheck key={encounter.id} disabled={!canRate} onNext={way => void submit(checkedGrades(encounter, way))} />
               : answered && cardSettled ?
-              <RatingMatrix key={`${encounter.id}:${encounter.correction}`} parts={encounter.parts}
+              <RatingMatrix key={`${encounter.id}:${encounter.correction}`} parts={encounter.parts} kept={encounter.kept}
                 disabled={!canRate} onSubmit={grades => void submit(grades)} />
-              : <Button label={text('review.reveal')} shortcut={viewport.width < keyCapWidth ? undefined : 'Space'} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
+              : <Button label={text('review.reveal')} shortcut={viewport.width < keyCapWidth ? undefined : text('key.space')} busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
               <Button label={text('review.details')} variant="quiet" accessibilityState={{ expanded: taskDetails }}
                 onPress={() => setTaskDetails(value => !value)} />
@@ -752,11 +754,11 @@ function ReviewWorkspace({ client, media, speech }: {
 const questionLimit: Readonly<Record<QuestionLimit, Phrase>> = {
   dictionary_facts: text('question.dictionaryFacts'), few_options: text('question.fewOptions'), one_example: text('question.oneExample'),
 };
-// A checked pick is graded by the package validator, never by the learner.
-function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
+// A checked answer is graded by the package's check, never by the learner.
+function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>, way: Way): ReviewGrade[] {
   return encounter.parts.map(({ id }) => {
     const got = encounter.capture?.feedback?.parts.find(part => part.id === id)?.got;
-    return { partId: id, way: 'remembered', easy: false,
+    return { partId: id, way, easy: false,
       quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }

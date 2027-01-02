@@ -115,6 +115,18 @@ record!(RequirementCoverage {
     unavailable_groups: Vec<String>
 });
 
+/// Why an assessment cannot be taken for this goal.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum AssessmentGap {
+    /// It asks about groups that are not part of the goal.
+    OutsideGoal,
+    /// The package does not have a group that it asks about.
+    NoGroup,
+    TooFew { section: String },
+}
+
 record!(AssessmentAvailability {
     assessment: String,
     label: String,
@@ -123,7 +135,7 @@ record!(AssessmentAvailability {
     /// Options per item of the package's checked choice form, where it offers one.
     checked_options: Option<u32>,
     items: u32,
-    unavailable: Option<String>
+    unavailable: Option<AssessmentGap>
 });
 
 /// What the available definition, scoring and evidence cannot establish.

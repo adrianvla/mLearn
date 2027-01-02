@@ -23,7 +23,7 @@ function list(value: unknown, max: number, guard: (item: unknown) => boolean): v
 const nullable = (value: unknown, guard: (value: unknown) => boolean) => value === null || guard(value);
 const strings = (value: unknown, max: number, bytes: number) => list(value, max, item => text(item, bytes, false));
 function sense(value: unknown) {
-  return object(value) && text(value.heading, 32768, false) && strings(value.labels, 32, 32768)
+  return object(value) && text(value.dot, 512) && text(value.heading, 32768, false) && strings(value.labels, 32, 32768)
     && strings(value.definitions, 128, 32768) && Array.isArray(value.definitions) && value.definitions.length > 0
     && strings(value.notes, 32, 32768);
 }

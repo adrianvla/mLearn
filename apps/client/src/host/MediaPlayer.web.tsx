@@ -263,7 +263,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred 
     onSeeked={() => progress(true)}
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
-    onError={() => callbacks.current.onError(text('player.cannotPlay'), `media error ${ref.current?.error?.code ?? 'unknown'}`)}/></View>
+    onError={() => callbacks.current.onError(text('player.cannotPlay'), `media-error-${ref.current?.error?.code ?? 'unknown'}`)}/></View>
     <Surface role={capsule ? 'overlay' : 'popover'} look={capsule ? { layer: 'container', capsule: true } : { fill: 'opaque', outline: false, flat: true }}
         testID="media-controls" style={[styles.controls(capsule), capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         {capsule ? <Surface role="overlay" look={{ layer: 'backdrop', capsule: true }} pointerEvents="none" style={styles.capsuleMaterial} /> : null}

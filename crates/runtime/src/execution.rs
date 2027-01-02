@@ -5,18 +5,17 @@ use crate::{
     guest_gate::{GuestGate, GuestGuard},
     log::{because, logged, numbered},
     operation_leases::{BoundedReadError, OperationLeases},
+    places::{PATIENCE, Place, Places},
 };
 use mlearn_core::{
     Failure as Told, Limit, Request, Response, SPEECH_MESSAGE_BYTES, Thing, package::NoAnswer,
 };
 use mlearn_language_host::InvocationError;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::{
     sync::{Arc, Condvar, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
-
-const CALLS_AT_ONCE: usize = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Failure {
@@ -147,23 +146,6 @@ impl Cancellation {
         })
     }
 }
-pub(super) struct CallPermit<'a>(&'a AtomicUsize);
-impl<'a> CallPermit<'a> {
-    fn of(taken: &'a AtomicUsize) -> Result<Self, Failure> {
-        let active = taken.fetch_add(1, Ordering::Relaxed);
-        let permit = Self(taken);
-        if active >= CALLS_AT_ONCE {
-            Err(Failure::Busy)
-        } else {
-            Ok(permit)
-        }
-    }
-}
-impl Drop for CallPermit<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
-}
 
 /// Shared native scheduling boundary. Guest admission stays outside Runtime.
 /// Hosts call execute on blocking workers; display coalescing stays in the client.
@@ -180,10 +162,12 @@ pub struct RuntimeExecutor {
     backup: crate::backup::BackupOwner,
     pub(super) guest: Arc<GuestGate>,
     operations: OperationLeases,
-    admitted: AtomicUsize,
+    admitted: Places,
     /// Analyses of what is on the screen. They have places of their own, so other calls never take
     /// one away; the client asks for one at a time and drops what was overtaken.
-    on_screen: AtomicUsize,
+    on_screen: Places,
+    /// How long a call waits for its turn before it is told that the core is busy.
+    pub(crate) patience: Duration,
     cancellation: Arc<AtomicU64>,
     learner: crate::learner::Learner,
     changes: Changes,
@@ -236,8 +220,9 @@ impl RuntimeExecutor {
             exchange: crate::exchange::ExchangeOwner::new(&changes),
             backup: crate::backup::BackupOwner::default(),
             operations: OperationLeases::default(),
-            admitted: AtomicUsize::new(0),
-            on_screen: AtomicUsize::new(0),
+            admitted: Places::default(),
+            on_screen: Places::default(),
+            patience: PATIENCE,
             changes,
             cancellation,
         };
@@ -263,6 +248,7 @@ impl RuntimeExecutor {
     pub fn cancel_source_open(&self) {
         self.cancellation.fetch_add(1, Ordering::Relaxed);
         self.guest.notify_source_change();
+        self.admitted.look_again();
     }
     /// Register a fresh native identity without taking a heavy call permit.
     pub fn begin_bounded_read(&self) -> Result<String, BoundedReadError> {
@@ -275,6 +261,7 @@ impl RuntimeExecutor {
     pub fn cancel_scoped_operations(&self) -> Result<(), BoundedReadError> {
         for lease in self.operations.cancel_all()?.into_iter().flatten() {
             self.guest.notify_operation(&lease.wake);
+            self.admitted.look_again();
         }
         self.changes.release();
         Ok(())
@@ -284,6 +271,7 @@ impl RuntimeExecutor {
         let _control = self.operations.control()?;
         if let Some(lease) = self.operations.cancel(id)? {
             self.guest.notify_operation(&lease.wake);
+            self.admitted.look_again();
             lease.join()?;
         }
         Ok(())
@@ -319,6 +307,7 @@ impl RuntimeExecutor {
         let _control = self.operations.control()?;
         if let Some(lease) = self.operations.cancel_validation(id)? {
             self.guest.notify_operation(&lease.wake);
+            self.admitted.look_again();
             lease.join()?;
         }
         Ok(())
@@ -366,7 +355,8 @@ impl RuntimeExecutor {
         // This inner scope drops the heavy permit and every execution owner
         // before Claimed removes the lease and acknowledges its cancellation.
         let result = (|| {
-            let _permit = self.admit()?;
+            let is_cancelled = || cancellation.check().is_err();
+            let _permit = self.admitted.take(self.patience, &is_cancelled)?;
             #[cfg(test)]
             bounded_read_tests::hold(bounded_read_tests::Point::Claimed);
             cancellation.check()?;
@@ -394,8 +384,8 @@ impl RuntimeExecutor {
         drop(claimed);
         response
     }
-    pub(super) fn admit(&self) -> Result<CallPermit<'_>, Failure> {
-        CallPermit::of(&self.admitted)
+    pub(super) fn admit(&self) -> Result<Place<'_>, Failure> {
+        self.admitted.take(self.patience, &|| false)
     }
     pub fn execute(&self, request: &str) -> String {
         let request = parse(request);
@@ -420,7 +410,7 @@ impl RuntimeExecutor {
             _ => {
                 let is_seen = request.as_ref().is_ok_and(is_on_screen);
                 let places = if is_seen { &self.on_screen } else { &self.admitted };
-                match CallPermit::of(places) {
+                match places.take(self.patience, &|| false) {
                     Ok(permit) => Some(permit),
                     Err(error) => return encode(Err(error)),
                 }
@@ -513,9 +503,9 @@ impl RuntimeExecutor {
             |(cancellation, _)| cancellation.epoch,
         );
         let admission = if guest_bearing(&request) {
-            // Background refresh must not queue behind a user action. Foreground
+            // What only fills in the page lets everybody else go first. Foreground
             // lookup/claims wait for current analysis without owning Runtime;
-            // the shared three-call permit still bounds all waiting workers.
+            // the three places still bound all waiting workers.
             Some(if let Some((cancellation, wake)) = scoped {
                 self.guest.lock_cancellable(cancellation, wake)?
             } else if is_on_screen(&request) {
@@ -525,7 +515,7 @@ impl RuntimeExecutor {
                 request,
                 Request::InspectItems { .. } | Request::ItemSummaries { .. }
             ) {
-                self.guest.try_lock()?
+                self.guest.lock_within(self.patience)?
             } else {
                 self.guest.lock().map_err(|_| {
                     Failure::Operation("Native guest admission lock poisoned".into())
@@ -790,6 +780,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::ChooseLearningLanguage { .. }
         | Request::ChooseInterfaceLanguage { .. }
         | Request::ShowPageRail { .. }
+        | Request::KeepFailure { .. }
         | Request::PackageInstallStatus { .. }
         | Request::CurrentPackageInstall
         | Request::RemovePackage { .. }

@@ -58,6 +58,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, list, scope,
   return <View><View style={styles.bar}>
     {state.error ? <FailureNotice size="bar" message={state.error.message} detail={narrow ? null : state.error.detail}>{recovery}</FailureNotice> : <>
       <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? text('state.updating') : text('selection.count', { count: state.count })}</Text>
+      {state.hidden ? <Text variant="caption" muted>{text('selection.hidden', { count: state.hidden })}</Text> : null}
       {retry}
     </>}
     {/* The selection's language is named only when it differs from the language picker beside the list. */}

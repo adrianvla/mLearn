@@ -20,7 +20,7 @@ export function isOcrProvider(value: unknown): value is OcrProvider {
   return object(value) && text(value.id) && text(value.label) && text(value.revision)
     && (value.availability === 'ready' || value.availability === 'unavailable')
     && strings(value.languages, 256) && strings(value.scripts, 64)
-    && text(value.languageProvenance) && nullableText(value.reason, 4096);
+    && text(value.languageProvenance);
 }
 
 export function isOcrRect(value: unknown): value is OcrRect {

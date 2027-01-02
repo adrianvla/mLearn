@@ -208,8 +208,8 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await expect(page.getByRole('button', { name: 'Check response', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    // A single-target item has no Adjust, so its whole-item grade reads "Fluent".
-    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
+    // mLearn checked the answer, so it asks for no grade.
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
     const recorded = await client.evidence({ link: mainLink(await client.lookUp(named(packageId, itemId)), ability), after: null });
     expect(recorded.items).toHaveLength(1);

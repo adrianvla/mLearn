@@ -91,9 +91,11 @@ export interface Texts {
   readonly 'assessment.late': Record<never, never>;
   readonly 'assessment.limits': Record<never, never>;
   readonly 'assessment.missed': Record<never, never>;
+  readonly 'assessment.noGroup': Record<never, never>;
   readonly 'assessment.noPassMark': Record<never, never>;
   readonly 'assessment.notStarted': Record<never, never>;
   readonly 'assessment.one': Record<never, never>;
+  readonly 'assessment.outsideGoal': Record<never, never>;
   readonly 'assessment.paused': { readonly summary: Values['text']; readonly paused: Values['text'] };
   readonly 'assessment.practiseMissed': { readonly count: Values['numeral'] };
   readonly 'assessment.result': Record<never, never>;
@@ -111,6 +113,7 @@ export interface Texts {
   readonly 'assessment.timeUp': Record<never, never>;
   readonly 'assessment.timed': { readonly count: Values['numeral']; readonly limit: Values['text'] };
   readonly 'assessment.title': Record<never, never>;
+  readonly 'assessment.tooFew': { readonly section: Values['text'] };
   readonly 'assessment.unanswered': Record<never, never>;
   readonly 'assessment.untimed': { readonly count: Values['numeral'] };
   readonly 'backup.answers': { readonly count: Values['number'] };
@@ -655,11 +658,15 @@ export interface Texts {
   readonly 'failure.stillPreparing': Record<never, never>;
   readonly 'failure.withAdvice': { readonly tried: Values['text']; readonly next: Values['text'] };
   readonly 'file.choose': Record<never, never>;
+  readonly 'file.empty': Record<never, never>;
+  readonly 'file.exports': Record<never, never>;
+  readonly 'file.images': Record<never, never>;
   readonly 'file.locked': Record<never, never>;
   readonly 'file.noLines': Record<never, never>;
   readonly 'file.noPlace': Record<never, never>;
   readonly 'file.notOpened': Record<never, never>;
   readonly 'file.notText': Record<never, never>;
+  readonly 'file.sounds': Record<never, never>;
   readonly 'file.tooLarge': { readonly megabytes: Values['number'] };
   readonly 'file.tooLong': Record<never, never>;
   readonly 'file.tooMany': { readonly most: Values['number'] };
@@ -795,6 +802,9 @@ export interface Texts {
   readonly 'issue.missingMedia': Record<never, never>;
   readonly 'issue.rejected': Record<never, never>;
   readonly 'issue.unmapped': Record<never, never>;
+  readonly 'key.enter': Record<never, never>;
+  readonly 'key.escape': Record<never, never>;
+  readonly 'key.space': Record<never, never>;
   readonly 'keyboard.done': Record<never, never>;
   readonly 'knowledge.allKinds': Record<never, never>;
   readonly 'knowledge.asGrid': Record<never, never>;
@@ -1384,6 +1394,7 @@ export interface Texts {
   readonly 'reader.documentText': Record<never, never>;
   readonly 'reader.doublePage': Record<never, never>;
   readonly 'reader.earlierVersion': Record<never, never>;
+  readonly 'reader.emptyPassage': Record<never, never>;
   readonly 'reader.entriesLost': Record<never, never>;
   readonly 'reader.firstContents': Record<never, never>;
   readonly 'reader.firstPage': Record<never, never>;
@@ -1589,7 +1600,6 @@ export interface Texts {
   readonly 'review.notLeft': Record<never, never>;
   readonly 'review.notSaved': Record<never, never>;
   readonly 'review.notStarted': Record<never, never>;
-  readonly 'review.ongoing': Record<never, never>;
   readonly 'review.open': Record<never, never>;
   readonly 'review.over.completeNamed': { readonly name: Values['text'] };
   readonly 'review.over.ended': Record<never, never>;
@@ -1626,7 +1636,7 @@ export interface Texts {
   readonly 'review.sessions.needed': Record<never, never>;
   readonly 'review.sessions.one': Record<never, never>;
   readonly 'review.sessions.open': Record<never, never>;
-  readonly 'review.sessions.openThis': { readonly action: Values['text']; readonly activity: Values['text']; readonly about: Values['text']; readonly state: Values['text']; readonly progress: Values['text']; readonly number: Values['numeral'] };
+  readonly 'review.sessions.openThis': { readonly action: Values['text']; readonly about: Values['facts']; readonly state: Values['text']; readonly progress: Values['text']; readonly number: Values['numeral'] };
   readonly 'review.sessions.recent': Record<never, never>;
   readonly 'review.sessions.retry': Record<never, never>;
   readonly 'review.sessions.standing': { readonly state: Values['text']; readonly progress: Values['text'] };
@@ -1700,6 +1710,7 @@ export interface Texts {
   readonly 'selection.close': Record<never, never>;
   readonly 'selection.count': { readonly count: Values['numeral'] };
   readonly 'selection.full': Record<never, never>;
+  readonly 'selection.hidden': { readonly count: Values['numeral'] };
   readonly 'selection.lost': Record<never, never>;
   readonly 'selection.none': Record<never, never>;
   readonly 'selection.notChanged': Record<never, never>;
@@ -1773,6 +1784,7 @@ export interface Texts {
   readonly 'source.dropToWatch': Record<never, never>;
   readonly 'source.facts': { readonly detail: Values['text']; readonly more: Values['text'] };
   readonly 'source.fileNotOpened': Record<never, never>;
+  readonly 'source.imageCollection': Record<never, never>;
   readonly 'source.images': { readonly count: Values['numeral'] };
   readonly 'source.importToRead': Record<never, never>;
   readonly 'source.inDocument': { readonly resource: Values['text']; readonly block: Values['text']; readonly from: Values['numeral']; readonly to: Values['numeral'] };

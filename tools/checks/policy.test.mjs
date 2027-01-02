@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSource, countTexts, textsRatchet } from './policy.mjs';
+import { checkSource, textsOutside } from './policy.mjs';
 
 const feature = 'apps/client/src/features/welcome/WelcomeScreen.tsx';
 const blocked = [
@@ -190,28 +190,27 @@ test('inline star geometry is an inert theme-free rendering boundary, not anothe
  assert.ok(checkSource('packages/ui/src/StarEscape.web.tsx','const A=()=> <svg><path/></svg>;').length);
 });
 
-const counted = source => countTexts('apps/client/src/features/watch/WatchScreen.tsx', source);
-test('a text outside the catalogue is counted wherever a person could read it', () => {
+const refused = source => textsOutside('apps/client/src/features/watch/WatchScreen.tsx', source);
+test('a text outside the catalogue is refused wherever a person could read it', () => {
   for (const [source, count] of [
-    ['const a = <Text>Saved</Text>;', { jsx: 1, strings: 0, formats: 0 }],
-    ['const a = <Button label="Retry" />;', { jsx: 0, strings: 1, formats: 0 }],
-    ["const a = <Text>{open ? 'hide' : 'show'}</Text>;", { jsx: 0, strings: 2, formats: 0 }],
-    ["const a = <AppShell header={{ title: 'Review', progress: done ? 'completed' : 'reviewed' }} />;", { jsx: 0, strings: 3, formats: 0 }],
-    ["setNotice('Capture cancelled.');", { jsx: 0, strings: 1, formats: 0 }],
-    ['const a = { label: `Page ${page}` };', { jsx: 0, strings: 1, formats: 0 }],
-    ['const a = count.toLocaleString() + new Intl.NumberFormat().format(2);', { jsx: 0, strings: 0, formats: 2 }],
-  ]) assert.deepEqual(counted(source), count, source);
+    ['const a = <Text>Saved</Text>;', 1],
+    ['const a = <Button label="Retry" />;', 1],
+    ["const a = <Text>{open ? 'hide' : 'show'}</Text>;", 2],
+    ["const a = <AppShell header={{ title: 'Review', progress: done ? 'completed' : 'reviewed' }} />;", 3],
+    ["setNotice('Capture cancelled.');", 1],
+    ['const a = { label: `Page ${page}` };', 1],
+    ['const a = count.toLocaleString() + new Intl.NumberFormat().format(2);', 2],
+  ]) assert.equal(refused(source).length, count, source);
 });
-test('logs, thrown errors, ids, routes, comparisons, styles and keys of the catalogue are not counted', () => {
+test('logs, thrown errors, ids, routes, comparisons, styles and keys of the catalogue are not refused', () => {
   for (const source of ["console.info('Watch opened a film');", "throw new Error('No provider is there');", '<View testID="Watch-screen" />;', '<Tabs.Screen name="index" />;',
     "const request = prompt('Explain the selected text.', 'State uncertainty.');", 'new Intl.Locale(tag).maximize();',
-    "if (state === 'Not ready yet') stop();", "StyleSheet.create({ a: { fontFamily: 'Helvetica Neue' } });", "const a = <Button label={text('dialog.close')} />;", "type A = 'Known' | 'Not Known';"])
-    assert.deepEqual(counted(source), { jsx: 0, strings: 0, formats: 0 }, source);
-  assert.deepEqual(countTexts('packages/runtime-client/src/planProtocol.ts', 'const a = <T>(b: Set<string>): b is Set<T> => true; const c = <U>(d: U) => d;'), { jsx: 0, strings: 0, formats: 0 });
-  assert.deepEqual(countTexts('packages/texts/src/format.ts', 'new Intl.ListFormat();'), { jsx: 0, strings: 0, formats: 0 });
+    "if (state === 'Not ready yet') stop();", "throw malformed('learning decision');", "target.closest('input, textarea, select');", "new Directory(Paths.document, 'Exports');", "StyleSheet.create({ a: { fontFamily: 'Helvetica Neue' } });", "const a = <Button label={text('dialog.close')} />;", "type A = 'Known' | 'Not Known';"])
+    assert.deepEqual(refused(source), [], source);
+  assert.deepEqual(textsOutside('packages/runtime-client/src/planProtocol.ts', 'const a = <T>(b: Set<string>): b is Set<T> => true; const c = <U>(d: U) => d;'), []);
+  assert.deepEqual(textsOutside('packages/texts/src/format.ts', 'new Intl.ListFormat();'), []);
 });
-test('the count of texts outside the catalogue can neither rise nor fall unseen', () => {
-  assert.deepEqual(textsRatchet({ jsx: 3, strings: 5 }, { jsx: 3, strings: 5 }), []);
-  assert.match(textsRatchet({ jsx: 4, strings: 5 }, { jsx: 3, strings: 5 })[0], /^4 jsx outside the text catalogue, 3 were left/);
-  assert.match(textsRatchet({ jsx: 3, strings: 4 }, { jsx: 3, strings: 5 })[0], /^Only 4 strings are left/);
+test('a refused text is named with its file, its line and what to do', () => {
+  assert.deepEqual(refused("\nsetNotice('Capture cancelled.');"), [
+    `apps/client/src/features/watch/WatchScreen.tsx:2 ${JSON.stringify("'Capture cancelled.'")} stands outside the text catalogue. Give it a key in packages/texts/catalogue/en.json.`]);
 });

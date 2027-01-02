@@ -20,6 +20,7 @@ import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 import { isEvidencePage } from './knowledgeProtocol';
 import { failedAs, isFailure, RuntimeError } from './errors';
+import { places } from './places';
 export { failedAs, failureOf, isFailure, RuntimeError, type Why } from './errors';
 export type { CaptureResult } from './materialClient';
 export { follow } from './follow';
@@ -70,8 +71,11 @@ const fileKinds = Object.keys({
   video: true, subtitles: true, document: true, images: true, cards: true, archive: true, backup: true, several: true, unknown: true,
 } satisfies Record<FileKind, true>) as FileKind[];
 
-export function createRuntimeClient(transport: Transport) {
-  let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
+/** As long as the core itself waits before it says that it is busy. */
+const PATIENCE_MS = 10_000;
+
+export function createRuntimeClient(transport: Transport, patienceMs = PATIENCE_MS) {
+  let tail:Promise<void>=Promise.resolve();const queue=places(8,patienceMs);const scopes=places(2,patienceMs);let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
   type DisplayRead={readonly command:Request;readonly epoch:number;readonly queuedAt:number;readonly resolve:(value:Response)=>void;readonly reject:(reason:unknown)=>void};
   const analysis:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
   const windows:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
@@ -117,9 +121,10 @@ export function createRuntimeClient(transport: Transport) {
     const stopped=()=>new RuntimeError('cancelled',sourceBound?'Source work cancelled.':'Response validation cancelled.');
     if(signal?.aborted)throw stopped();
     if(uncertainOperations===2)throw new RuntimeError('bug','Native operation completion is unknown; restart the app before retrying.');
-    if(scopedOperations>=2)throw new RuntimeError('busy','Scoped native operations are still pending; retry the action.');
     const rawRequest=JSON.stringify(command);
-    const epoch=sourceEpoch;scopedOperations++;
+    const epoch=sourceEpoch;
+    const turn=scopes.take(signal);
+    if(turn){await turn;if(signal?.aborted||sourceBound&&epoch!==sourceEpoch){scopes.give();throw stopped();}}
     let terminal=true;
     let ticket:string|undefined;
     let cancellation:Promise<void>|undefined;
@@ -171,7 +176,7 @@ export function createRuntimeClient(transport: Transport) {
       // Settlement is not proof of native drainage when both receipts were lost.
       // Keep that slot charged; only a native terminal receipt permits reuse.
       try{await cancellation;if(cancelFailure)throw cancelFailure;}
-      finally{if(terminal)scopedOperations--;else uncertainOperations++;}
+      finally{if(terminal)scopes.give();else uncertainOperations++;}
     }
   }
   async function boundedRead(command:Request,signal?:AbortSignal):Promise<Response>{
@@ -194,21 +199,21 @@ export function createRuntimeClient(transport: Transport) {
       ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source'))return displayRead(command);
     if(signal?.aborted)throw cancelled();
     if(waitsForNetwork(command))return execute(command);
-    if(pending>=8)throw new RuntimeError('busy','Native request queue is full; retry the action.');
     // A queued lookup must not acquire the replacement source's native epoch.
     // Durable claims/checkpoints remain admitted across source cancellation.
     const epoch=sourceEpoch;const sourceAction=['open_source','resume_source','open_document','resume_document','import_image_collection','image_page','read_ocr','ocr_evidence','postprocess_ocr','set_document_language','attach_embedded_subtitles','document_contents','document_resource','attach_subtitles','set_source_language','look_up','inspect_items','return_material_source','return_material_proposal_source','return_review_source','return_source_anchor'].includes(command.type);
     const queuedAt=performance.now();
-    pending++;const previous=tail;let release=()=>{};tail=new Promise<void>(resolve=>{release=resolve;});
+    const turn=queue.take(signal);if(turn)await turn;
+    const previous=tail;let release=()=>{};tail=new Promise<void>(resolve=>{release=resolve;});
     // A read that nobody waits for any more takes no place in the queue.
-    let queued=true;const leave=()=>{if(queued){queued=false;pending--;}};
+    let queued=true;const leave=()=>{if(queued){queued=false;queue.give();}};
     signal?.addEventListener('abort',leave,{once:true});
     await previous;
     signal?.removeEventListener('abort',leave);
     if(!queued){release();throw cancelled();}
     if(process.env.EXPO_PUBLIC_MLEARN_METRICS==='1')
       console.info(`runtime-queue operation=${command.type} elapsed_ms=${(performance.now()-queuedAt).toFixed(3)}`);
-    try{if(sourceAction&&cancelInFlight)await cancelInFlight;if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');const value=await execute(command);if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');return value;}finally{pending--;release();}
+    try{if(sourceAction&&cancelInFlight)await cancelInFlight;if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');const value=await execute(command);if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');return value;}finally{queue.give();release();}
   }
   async function execute(command: Request,send:(request:string)=>Promise<string>=raw=>transport.execute(raw),encoded?:string): Promise<Response> {
     const started = performance.now();
@@ -448,6 +453,10 @@ export function createRuntimeClient(transport: Transport) {
       if(response.type!=='view_preferences'||!isViewPreferences(response.preferences)||response.preferences.interfaceLanguage!==language)
         throw new RuntimeError('bug','Missing interface language receipt.');
       return response.preferences;
+    },
+    /** What a library said goes into the log beside the profile. If that does not work, the line is lost and nothing else. */
+    keepFailure(sentence:string):void {
+      void request({type:'keep_failure',sentence:sentence.slice(0,1000)}).catch(()=>{/* It is always answered with a failure. */});
     },
     async showPageRail(shown:boolean):Promise<ViewPreferences> {
       const response=await request({type:'show_page_rail',shown});

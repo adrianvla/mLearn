@@ -34,7 +34,6 @@ internal class OcrHost(private val execute: (String) -> String) {
         .put("availability", if (bundled) "ready" else "unavailable")
         .put("languages", JSONArray()).put("scripts", JSONArray(scripts))
         .put("languageProvenance", "Bundled ML Kit Text Recognition v2 SDK script option; not runtime language enumeration or tested quality.")
-        .put("reason", if (bundled) JSONObject.NULL else "The packaged ML Kit script module is missing; downloadable fallback is disabled.")
     }
 
     private fun options(): TextRecognizerOptionsInterface = when (this) {

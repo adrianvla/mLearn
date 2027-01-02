@@ -111,6 +111,9 @@ test('Review says whether the learner ended it or nothing helps, and asks what w
   await page.getByRole('button', { name: /^(All )?Missed$/ }).first().click();
   await expect(page.getByText('There is nothing more to review right now.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  // A Review that is over is listed as such, never as one that goes on.
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Open session: Review, Finished, / })).toBeVisible();
 });
 
 for (const width of [390, 1280])
@@ -189,7 +192,7 @@ for (const [language, packageId, word] of learned) for (const width of [390, 128
         await expect(reason).not.toHaveText(/%/);
         // The line lies over the entry: the state, what can be done and the entry stay where they are.
         await expect(state).toBeVisible();
-        await expect(panel.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
         if (how === 'tap') { const box = await state.boundingBox(); expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44); await state.tap(); }
         else await screen.mouse.move(0, 0);
         await expect(reason).toHaveCount(0);

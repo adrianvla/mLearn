@@ -21,6 +21,12 @@ function coverage(): ScopeCoverage {
   };
 }
 
+test('coverage tells why an assessment is unavailable as a kind, never as a sentence', () => {
+  const of = (unavailable: unknown) => { const value = coverage(); return isScopeCoverage({ ...value, assessments: value.assessments.map(row => ({ ...row, unavailable })) }); };
+  assert.deepEqual([{ kind: 'outside_goal' }, { kind: 'no_group' }, { kind: 'too_few', section: 'Words' }].map(of), [true, true, true]);
+  assert.deepEqual([{ kind: 'too_few' }, { kind: 'another' }, 'Covers groups outside this scope'].map(of), [false, false, false]);
+});
+
 test('coverage rejects an unavailable group that claims members and more overlap than targets', () => {
   assert.equal(isScopeCoverage(coverage()), true);
   const broadened = coverage();

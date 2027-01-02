@@ -44,6 +44,8 @@ record!(KnownItem {
     sounds: Sounds,
     /// Every end of every link that is not untracked.
     states: Vec<LinkState>,
+    /// For each of its meanings, the link that stands for each ability if that one is meant.
+    meant: Vec<std::collections::BTreeMap<String, LinkEnd>>,
 });
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

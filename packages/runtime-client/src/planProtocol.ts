@@ -1,4 +1,4 @@
-import type { AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, LearningAction, LearningDecision, PlanGoal, ScopeCoverage } from '@mlearn/contracts';
+import type { AssessmentGap, AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, LearningAction, LearningDecision, PlanGoal, ScopeCoverage } from '@mlearn/contracts';
 import { encodedBytes } from './materialProtocol';
 import { isAssessmentQuery } from './reviewProtocol';
 
@@ -89,6 +89,8 @@ function limit(value: unknown): value is EvidenceLimit {
   }
 }
 
+const gap = (value: unknown): value is AssessmentGap => object(value)
+  && (value.kind === 'too_few' ? text(value.section, 256) : member(value.kind, ['outside_goal', 'no_group']));
 export function isScopeCoverage(value: unknown): value is ScopeCoverage {
   return record(value, ['packageId', 'packageRevision', 'outcomeId', 'groups', 'distinctItems',
     'overlappingItems', 'requirements', 'assessments', 'limits'])
@@ -104,7 +106,7 @@ export function isScopeCoverage(value: unknown): value is ScopeCoverage {
       && text(row.assessment) && text(row.label, 256) && nullable(row.timeLimitSeconds, uint)
       && nullable(row.checkedOptions, (value): value is number => uint(value) && value >= 2 && value <= 8)
       && member(row.grading, ['self_graded', 'validated']) && uint(row.items)
-      && nullable(row.unavailable, (reason): reason is string => text(reason, 1024)))
+      && nullable(row.unavailable, gap))
     && list(value.limits, 256, limit) && encodedBytes(value) <= 524288;
 }
 

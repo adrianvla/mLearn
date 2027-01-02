@@ -219,15 +219,26 @@ for (const [width, language, packageId, line, word] of [[390, 'English', english
     await expect(known).toHaveText('Known');
     await expect(known.locator('svg path')).toHaveAttribute('d', /^M5 12h14/);
     expect(await shapeOf(known)).not.toEqual([]);
+    await expect(known).toHaveAttribute('aria-pressed', 'false');
+    const look = () => known.evaluate(node => [node, ...node.querySelectorAll('*')].map(part => { const { color, backgroundColor, backgroundImage, borderColor, boxShadow, width, height } = getComputedStyle(part);
+      return [color, backgroundColor, backgroundImage, borderColor, boxShadow, width, height]; }));
+    // Resting, with neither the pointer nor the focus on it.
+    const rest = async () => { await page.mouse.move(0, 0); await known.evaluate(node => (node as HTMLElement).blur()); };
+    await rest();
+    const before = await look();
     await known.click();
     const state = page.getByTestId('knowledge-state');
     await expect(state).toHaveText('Known');
     expect(await shapeOf(state)).toEqual([]);
-    // Once it is said, the word is there once, and one press takes it back.
-    await expect(known).toHaveCount(0);
-    await page.getByTestId('inspector-footer').getByRole('button', { name: 'Undo', exact: true }).click();
+    // The action never looks like the state. That a press now takes it back is said by its hint.
+    await expect(known).toHaveAttribute('aria-pressed', 'true');
+    await rest();
+    await expect.poll(look).toEqual(before);
+    await known.hover();
+    await expect(page.getByTestId('tooltip')).toContainText('Takes back that you know');
+    await known.click();
     await expect(state).toHaveCount(0);
-    await expect(known).toBeEnabled();
+    await expect(known).toHaveAttribute('aria-pressed', 'false');
   });
 
 test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {

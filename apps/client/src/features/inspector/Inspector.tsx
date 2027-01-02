@@ -290,9 +290,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             if (owner && scope.current === owner) setBusy(false);
         }
     }
-    const abilities = entry ? (language?.abilities ?? []).filter(ability => entry.main[ability.id]) : [];
+    // What is known, said and explained here is about the chosen meaning. Until one is chosen, it is about the word as it was met.
+    const chosen = entry?.senses?.findIndex(sense => sense.dot === selectedSense?.dot) ?? -1;
+    const meant = (chosen < 0 ? entry?.main : result?.meant[chosen]) ?? {};
+    const first = (language?.abilities ?? []).find(ability => entry?.main[ability.id]);
+    const abilities = (language?.abilities ?? []).filter(ability => meant[ability.id]);
     const activeAbility = abilities.find(ability => ability.id === expandedAbility);
-    const linkOf = (ability: string | undefined) => ability ? entry?.main[ability] : undefined;
+    const linkOf = (ability: string | undefined) => ability ? meant[ability] : undefined;
     const stateOf = (link: string | undefined) => result?.states.find(value => value.link === link)?.state ?? 'untracked';
     const activeLink = linkOf(activeAbility?.id);
     const activeState = stateOf(activeLink);
@@ -305,7 +309,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
     // The state label reports the link behind the word's colour in text.
-    const wordLink = linkOf(abilities[0]?.id);
+    const wordLink = linkOf(first?.id);
     const languageFailed = !!entry && language === null;
     const unavailable = !!result && !!language && !wordLink;
     // Claims return focus to whichever control opened them: the Known action or the More menu.
@@ -351,13 +355,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} onProviderChanged={onProviderChanged} />
             : <Menu ref={moreTrigger} label={text('action.moreActions')} icon="more" variant="quiet" disabled={busy} actions={actions} />;
     };
-    // Known is an action, never the word's state: it says that the word is known, and once that is said, the action is
-    // to take it back. The state label above is the only place the state shows.
+    // Known is an action, never the word's state, so it looks the same whether the word is known or not. Once that is
+    // said, a press takes it back; only the hint and assistive technology tell. The label above alone shows the state.
     const claimedKnown = stateOf(wordLink) === 'known';
     const lookupReason = entry ? undefined : error?.message ?? text('inspector.loading');
-    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone={claimedKnown ? undefined : 'positive'} size={narrow ? 'compact' : 'default'}
-        label={text(claimedKnown ? 'action.undo' : 'claim.known')} icon={claimedKnown ? 'undo' : 'arrowRight'}
-        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.takesBack', { ability: abilities[0]?.label ?? '' }) : text('claim.marksKnown', { ability: abilities[0]?.label ?? '' }))}
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" size={narrow ? 'compact' : 'default'}
+        label={text('claim.known')} icon="arrowRight" accessibilityState={{ selected: claimedKnown }}
+        tooltip={claimedKnown && !busy ? text('claim.takesBack', { ability: first?.label ?? '' }) : undefined}
+        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? text('claim.unavailable') : claimedKnown ? text('claim.takesBack', { ability: first?.label ?? '' }) : text('claim.marksKnown', { ability: first?.label ?? '' }))}
         disabled={busy || !wordLink}
         onPress={() => { if (wordLink) say(wordLink, claimedKnown ? 'withdraw' : 'known'); }} />;
     if (explanation.open && inspection.sourceAnchor) return <ExplanationPanel client={client} explanation={explanation}
@@ -446,8 +451,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {history.length > 1 ? <Button label={text('action.back')} size="compact" variant="secondary"
                     disabled={busy} onPress={() => navigate(history.slice(0, -1))} /> : null}
             </Row> : null}
-            {entry && evidenceAbility && entry.main[evidenceAbility] ? <KnowledgeEvidence
-                key={entry.main[evidenceAbility]} client={client} link={entry.main[evidenceAbility]}
+            {entry && evidenceAbility && meant[evidenceAbility] ? <KnowledgeEvidence
+                key={meant[evidenceAbility]} client={client} link={meant[evidenceAbility]}
                 label={abilities.find(cap => cap.id === evidenceAbility)?.label ?? evidenceAbility}
                 onBack={() => {
                     setExpandedAbility(evidenceAbility); setEvidenceAbility(null);
@@ -494,7 +499,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             {/* A word with one single meaning has said it on top already. */}
                             {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" label={line} items={meanings}
                                 accessibilityLabel={text('inspector.sense', { number: senseIndex + 1, meaning: line })}
-                                accessibilityState={{ selected: selectedSense === sense }}
+                                accessibilityState={{ selected: selectedSense?.dot === sense.dot }}
                                 onPress={() => setSelectedSense(sense)} />
                                 : meanings.length > 1 ? <BulletList items={meanings} variant="inspectionBody" /> : null}
                             {sense.notes.map((note, noteIndex) => <Text key={noteIndex} muted variant="caption" selectable>{readable(note)}</Text>)}

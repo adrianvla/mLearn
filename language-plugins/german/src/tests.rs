@@ -1004,6 +1004,37 @@ fn links(fixture: &Fixture, request: Value) -> LinksPage {
 }
 
 #[test]
+fn a_meaning_leads_only_to_links_that_are_about_it() {
+    let fixture = Fixture::load();
+    let items = ["de:word/Zeitung/noun/die", "de:word/vernehmen/verb/insep"];
+    let page = links(&fixture, json!({"of": "items", "items": items, "seen": []}));
+    let mut chosen = 0;
+    for item in &page.items {
+        for sense in &item.senses {
+            let meant = item.meant_by(&sense.dot, &language());
+            for main in meant.values() {
+                let link = item
+                    .links
+                    .iter()
+                    .find(|link| link.link == main.link)
+                    .unwrap();
+                let is_about =
+                    |dot: &mlearn_core::history::Dot| link.ends.values().any(|end| end.dot == *dot);
+                let mut others = item.senses.iter().filter(|other| other.dot != sense.dot);
+                assert!(
+                    !others.any(|other| is_about(&other.dot)),
+                    "{}: {}",
+                    sense.dot,
+                    main
+                );
+            }
+            chosen += usize::from(!meant.is_empty() && meant != item.main);
+        }
+    }
+    assert!(chosen > 0, "none of these words has a second meaning");
+}
+
+#[test]
 fn worked_out_values_are_facts_with_their_reason_and_stored_ones_are_links() {
     let fixture = Fixture::load();
     let page = links(

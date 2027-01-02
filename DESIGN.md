@@ -810,7 +810,7 @@ is read in, unless the picture names its own.
 ## What mLearn believes about the learner, 2026-12-26
 
 - **Review** goes on until the learner presses End Review or nothing is left to ask. The end is one line:
-  "You ended Review.", "There is nothing more to review right now." or "The words that didn’t stick come again another day."
+  "You ended Review." or "There is nothing more to review right now."
   There are no due dates and no counts of waiting cards.
 - **What is asked** stands in one muted line at the top of the card ("Meaning · Reading"), before Reveal and after it,
   where no answer can move it. A task with an answer field says it itself, so there the line waits for Reveal.

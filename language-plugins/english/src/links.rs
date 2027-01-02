@@ -373,13 +373,16 @@ fn build(
         }),
         senses: told
             .iter()
-            .map(|meaning| mlearn_core::Meaning {
-                heading: part_of_speech(&meaning.group).to_owned(),
-                labels: Vec::new(),
-                definitions: vec![plain(&meaning.definition).to_owned()],
-                notes: examples(&meaning.definition),
+            .map(|meaning| {
+                Ok(mlearn_core::Meaning {
+                    dot: shared::dot(NAME, &["sense", &meaning.id])?,
+                    heading: part_of_speech(&meaning.group).to_owned(),
+                    labels: Vec::new(),
+                    definitions: vec![plain(&meaning.definition).to_owned()],
+                    notes: examples(&meaning.definition),
+                })
             })
-            .collect(),
+            .collect::<Result<_, String>>()?,
         presentation: None,
         facts: Vec::new(),
         // WordNet has no endings, and lists a form only where it is a word too, such as "men".

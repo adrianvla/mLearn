@@ -182,8 +182,7 @@ for (const [size, use] of [['1280x900', { viewport: { width: 1280, height: 900 }
       const read = async (what: string, sentence: string, retry: string) => {
         const notice = alerts(page).filter({ hasText: sentence });
         await expect(notice).toBeVisible();
-        for (const [part, target] of [['text', notice], ['Retry', page.getByRole('button', { name: retry, exact: true })],
-          ['Details', page.getByRole('button', { name: 'Details', exact: true }).first()]] as const)
+        for (const [part, target] of [['text', notice], ['Retry', page.getByRole('button', { name: retry, exact: true })]] as const)
           expect.soft(await worstContrast(page, target), `${what}, ${part}`).toBeGreaterThanOrEqual(4.5);
       };
       const mended = await broken(page, 'save_position');

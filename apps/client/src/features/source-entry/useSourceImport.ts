@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { text, type Phrase } from '@mlearn/texts';
+import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, type ExternalCaptureKind } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
 
@@ -13,6 +14,7 @@ type ImportKind = 'video' | 'document' | 'images' | 'folder' | 'cards' | 'droppe
  */
 export function useSourceImport(packageId: string, { onStaged }: { readonly onStaged?: (source: string) => void } = {}) {
   const host = useRuntime();
+  const read = useTexts();
   const router = useRouter();
   const busyRef = useRef(false);
   const intent = useRef<object | null>(null);
@@ -59,7 +61,7 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
 
   const refuse = (message: Phrase) => setError({ message, detail: null });
   /** Opens files wherever they belong. Whatever they are is said by Rust, for every way in alike. */
-  async function open(paths: string[], current: () => boolean, title?: string) {
+  async function open(paths: string[], current: () => boolean, title: string | null = null) {
     if (!host.available) return;
     const { client } = host;
     const kind = await client.whatIs(paths);
@@ -81,7 +83,7 @@ export function useSourceImport(packageId: string, { onStaged }: { readonly onSt
       }
       case 'images': {
         if (needsLanguage()) return;
-        const opened = await client.importImages(paths, title ?? 'Image collection', packageId);
+        const opened = await client.importImages(paths, title ?? read(text('source.imageCollection')), packageId);
         if (current()) router.push({ pathname: '/reader', params: { id: opened.source.id } });
         return;
       }

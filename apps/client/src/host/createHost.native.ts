@@ -58,7 +58,7 @@ export function createHost(): Host {
   };
   return { available: true, copyText:text=>module.copyText(text),
     writingFont:tag=>module.writingFamily('',tag)===null?{state:'missing'}:{state:'drawn',family:base=>module.writingFamily(base,tag)??base},
-    reload:()=>reloadAppAsync('Profile restored'), documents:{
+    reload:()=>reloadAppAsync('profile-restored'), documents:{
     supportsFolders:false,
     async pickImages(folder,signal){
       if(folder)throw new RuntimeError('declined','Select image files on this device; folder selection is not supported.');
@@ -84,7 +84,7 @@ export function createHost(): Host {
             paths.push(decodeURIComponent(destination.uri.replace(/^file:\/\//,'')));
           } finally {await module.releaseMediaCapture(staged);}
         }
-        return {paths,title:result.assets[0]?.name??'Image collection',release};
+        return {paths,title:result.assets[0]?.name??null,release};
       } catch(cause){await release();throw cause;}
     },
     async pick(){

@@ -11,7 +11,7 @@ import { keyCapWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 
 type Answer = (answer: MixUpAnswer) => void;
-const escape = 'Esc';
+const escape = phrase('key.escape');
 /** What tells a word from another one that is written the same. */
 const detailOf = ({ sound, meaning }: MixUpGuess) => [sound, meaning].filter(Boolean).join(' · ');
 
@@ -42,7 +42,7 @@ function Typed({ typed, writing, disabled, onAnswer }: {
         : phrase('review.typed.taken', { text: written, word: inWriting(typed.guess.shown) })}</Text>
       {detailOf(typed.guess) ? <Text variant="caption" muted numberOfLines={3}>{detailOf(typed.guess)}</Text> : null}
       <Row>
-        <Button label={phrase('review.typed.next')} size="compact" shortcut={showsKeys ? 'Enter' : undefined} disabled={disabled} onPress={() => onAnswer({ kind: 'skip' })} />
+        <Button label={phrase('review.typed.next')} size="compact" shortcut={showsKeys ? phrase('key.enter') : undefined} disabled={disabled} onPress={() => onAnswer({ kind: 'skip' })} />
         <Button label={phrase('review.typed.undo')} variant="secondary" size="compact" disabled={disabled} onPress={() => onAnswer({ kind: 'as_written' })} />
       </Row>
     </>;

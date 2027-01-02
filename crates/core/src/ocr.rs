@@ -95,7 +95,6 @@ model!(OcrProvider {
     languages: Vec<String>,
     scripts: Vec<String>,
     language_provenance: String,
-    reason: Option<String>,
     // Set only for a package-selected pipeline; generic providers serve any package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]

@@ -1,10 +1,10 @@
 import type { AuthoredMediaId, ReviewDelivery, ReviewEncounterId } from '@mlearn/contracts';
-import { text, type Said } from '@mlearn/texts';
+import { text } from '@mlearn/texts';
 import { failure, type Failure } from '../failure';
 
 export type PlaybackEvent =
   | { readonly kind: 'started' | 'completed' | 'interrupted' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly cause: string };
 
 export type AudioState =
   | { readonly kind: 'loading' | 'settling' }
@@ -49,14 +49,14 @@ export function createReviewAudioDelivery({
     });
     return writes;
   };
-  async function finish(delivery: 'completed' | 'interrupted' | 'failed', detail: Said | null = null) {
+  async function finish(delivery: 'completed' | 'interrupted' | 'failed', cause: unknown = null) {
     if (terminal || writeFailed) { await writes; return; }
     terminal = true;
     show({ kind: 'settling' });
     await commit(delivery);
     if (!writeFailed) {
       show(delivery === 'failed'
-        ? { kind: 'failed', failure: { message: text('review.audio.notPlayed'), detail } }
+        ? { kind: 'failed', failure: failure(cause, text('review.audio.notPlayed')) }
         : { kind: 'settled', delivery });
     }
   }
@@ -89,7 +89,7 @@ export function createReviewAudioDelivery({
         if (!disposed && !terminal) show({ kind: 'ready', uri: resolvedUri });
       } catch (cause) {
         if (!disposed && !terminal) {
-          await finish('failed', failure(cause, '').detail);
+          await finish('failed', cause);
         }
       }
     },
@@ -110,7 +110,7 @@ export function createReviewAudioDelivery({
           if (started) await finish('interrupted');
           return;
         case 'failed':
-          await finish('failed', event.message);
+          await finish('failed', event.cause);
           return;
       }
     },

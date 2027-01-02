@@ -38,9 +38,8 @@
   },
   "renamed": {
     "apps/desktop/src-tauri/src/lib.rs = apps/desktop/src-tauri/src/lib.rs": 1,
-    "crates/core/examples/export_contracts.rs = crates/core/examples/export_contracts.rs": 4,
+    "crates/core/examples/export_contracts.rs = crates/core/examples/export_contracts.rs": 3,
     "crates/runtime/src/collection.rs = crates/runtime/src/collection.rs": 1,
-    "crates/runtime/src/material_source.rs = crates/runtime/src/ocr_source.rs": 1,
     "crates/runtime/src/review.rs = crates/runtime/src/review.rs": 1,
     "crates/storage/src/schema.sql = crates/storage/src/schema.sql": 1,
     "tools/sync-relay.mjs = tools/watch-relay.mjs": 1

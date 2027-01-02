@@ -42,6 +42,7 @@ function refusedFile(why: FileProblem): Phrase | null {
     case 'locked': return text('file.locked');
     case 'too_long': return text('file.tooLong');
     case 'no_lines': return text('file.noLines');
+    case 'empty': return text('file.empty');
     case 'not_importable': return text('exchange.rejected');
     case 'newer_anki': return text('exchange.newerAnki');
     case 'damaged': return text('backup.damaged');
@@ -90,14 +91,21 @@ const sentence = (why: Why, tried: Said): Said => {
   return describe(why) ?? (next ? text('failure.withAdvice', { tried, next }) : tried);
 };
 
+let keep: (sentence: string) => void = () => {};
+/** Where the sentences of libraries go. Set once, when there is a runtime that has a log. */
+export const keepFailuresIn = (log: (sentence: string) => void): void => { keep = log; };
+
 /**
  * What a screen says about a call that did not work. The runtime tells a kind and never a sentence; where the kind says
  * nothing by itself, `message` does. Of our own mistakes only the number is shown, under which the log has the rest.
+ * What a library or a browser says goes into the log as well and is never shown.
  */
 export function failure(error: unknown, message: Said): Failure {
   const why = failureOf(error);
   if (why) return explained(why, message);
-  return { message, detail: error instanceof Error ? error.message : typeof error === 'string' ? error : null };
+  const sentence = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (sentence) keep(sentence);
+  return { message, detail: null };
 }
 
 /** The same for what the runtime tells beside an answer, such as the end of an installation. */
