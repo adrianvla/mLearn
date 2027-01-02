@@ -101,6 +101,8 @@ pub enum Heard {
     Reading,
     /// How it sounds, in signs for the eye alone, such as phonetic ones.
     Notation,
+    /// The sound itself, with nothing written for it.
+    Sound,
 }
 record!(
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -108,7 +110,8 @@ record!(
         id: String,
         label: String,
         unit: Unit,
-        /// Missing: it says nothing about how an item sounds, and no voice is given it.
+        /// Missing: it says nothing about how an item sounds, no voice is given it, and a film that
+        /// plays gives nothing of it away.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         heard: Option<Heard>,
@@ -187,6 +190,15 @@ impl Description {
     #[must_use]
     pub fn is_reading(&self, shown: &Shown) -> bool {
         matches!(self.heard(shown), Some(Heard::Reading | Heard::Notation))
+    }
+
+    /// Whether somebody who hears an item has this.
+    #[must_use]
+    pub fn is_sound(&self, shown: &Shown) -> bool {
+        match self.heard(shown) {
+            Some(Heard::Reading | Heard::Notation | Heard::Sound) => true,
+            Some(Heard::Written) | None => false,
+        }
     }
 
     fn kind(&self, id: &str) -> Option<&LinkKind> {

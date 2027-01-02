@@ -604,7 +604,7 @@ export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable
 
 export type ReviewDelivery = "not_required" | "pending" | "started" | "completed" | "interrupted" | "failed";
 
-export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" | "source" | "shown_again" | "sound_above" | "meaning_beside" | "card_front" | { "package": string };
+export type ScaffoldKind = "cue" | "solution" | "solution_before" | "inspector" | "source" | "shown_again" | "sound_above" | "meaning_beside" | "source_sound" | "card_front" | { "package": string };
 
 export type ReviewConditions = { revealed: boolean, timesShown: number, scaffolds: Array<ScaffoldKind>, delivery: ReviewDelivery, };
 
@@ -1241,11 +1241,12 @@ export type KnowledgeState = "untracked" | "known" | "unknown" | "inferred_known
 
 export type Unit = "text" | "time";
 
-export type Heard = "written" | "reading" | "notation";
+export type Heard = "written" | "reading" | "notation" | "sound";
 
 export type Channel = { id: string, label: string, unit: Unit,
 /**
- * Missing: it says nothing about how an item sounds, and no voice is given it.
+ * Missing: it says nothing about how an item sounds, no voice is given it, and a film that
+ * plays gives nothing of it away.
  */
 heard?: Heard, };
 

@@ -1042,7 +1042,7 @@ mod tests {
             r#"(module
           (memory (export "memory") 1)
           (data (i32.const 64) "{\22ok\22:true,\22value\22:1}")
-          (func (export "mlearn_abi_version") (result i32) i32.const 8)
+          (func (export "mlearn_abi_version") (result i32) i32.const 9)
           (func (export "mlearn_alloc") (param i32) (result i32) i32.const 1024)
           (func (export "mlearn_dealloc") (param i32 i32))
           (func (export "mlearn_call") (param i32 i32) (result i64) (local $left i32)
@@ -1066,7 +1066,7 @@ mod tests {
         let code = wat::parse_str(
             r#"(module
           (memory (export "memory") 1)
-          (func (export "mlearn_abi_version") (result i32) i32.const 8)
+          (func (export "mlearn_abi_version") (result i32) i32.const 9)
           (func (export "work") (result i32) (local $remaining i32)
             i32.const 300000 local.set $remaining
             (loop $again
@@ -1103,7 +1103,7 @@ mod tests {
         let code = wat::parse_str(
             r#"(module
           (memory (export "memory") 1)
-          (func (export "mlearn_abi_version") (result i32) i32.const 8)
+          (func (export "mlearn_abi_version") (result i32) i32.const 9)
         )"#,
         )
         .unwrap();
@@ -1130,7 +1130,7 @@ mod tests {
         // Given a real Wasmi store with conjunctive source/operation cancellation.
         let code = wat::parse_str(r#"(module
             (memory (export "memory") 1)
-            (func (export "mlearn_abi_version") (result i32) i32.const 8)
+            (func (export "mlearn_abi_version") (result i32) i32.const 9)
         )"#).unwrap();
         let plugin = CompiledPlugin::new(&code, AssetMap::new()).unwrap();
         let source = Arc::new(AtomicU64::new(0));
@@ -1157,7 +1157,7 @@ mod tests {
         // Given another execution owner holding the actual process-global slot.
         let code = wat::parse_str(r#"(module
             (memory (export "memory") 1)
-            (func (export "mlearn_abi_version") (result i32) i32.const 8)
+            (func (export "mlearn_abi_version") (result i32) i32.const 9)
         )"#).unwrap();
         let plugin = CompiledPlugin::new(&code, AssetMap::new()).unwrap();
         let slot = ACTIVE.lock().unwrap();

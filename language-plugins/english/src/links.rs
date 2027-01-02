@@ -24,14 +24,14 @@ const ATTRIBUTION: &str = "Princeton WordNet 3.0";
 
 pub(super) fn channels() -> Vec<Channel> {
     [
-        (TEXT, "Text", Unit::Text, Some(Heard::Written)),
-        (SOUND, "Sound", Unit::Time, None),
+        (TEXT, "Text", Unit::Text, Heard::Written),
+        (SOUND, "Sound", Unit::Time, Heard::Sound),
     ]
     .map(|(id, label, unit, heard)| Channel {
         id: id.into(),
         label: label.into(),
         unit,
-        heard,
+        heard: Some(heard),
     })
     .into()
 }

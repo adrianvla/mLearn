@@ -27,26 +27,33 @@ function sourceOf({ sourceId, contentRevision, locator }: SourceAnchor): Source 
 }
 
 export type Help = Pick<MetWord, 'scaffolds'>;
-/** What stands around a word: how it sounds, what it means. */
-export const around = ({ sound = false, meaning = false }: { readonly sound?: boolean; readonly meaning?: boolean }): Help =>
-    ({ scaffolds: [...sound ? ['sound_above' as const] : [], ...meaning ? ['meaning_beside' as const] : []] });
+/** What stands around a word: how it sounds, what it means, and whether its film spoke it. */
+export const around = ({ sound = false, meaning = false, heard = false }: { readonly sound?: boolean; readonly meaning?: boolean; readonly heard?: boolean }): Help =>
+    ({ scaffolds: [...sound ? ['sound_above' as const] : [], ...meaning ? ['meaning_beside' as const] : [], ...heard ? ['source_sound' as const] : []] });
+/** What a film gives away of its lines now. What it gave earlier while a line stood there stays with it. */
+export interface FilmHelp {
+    /** The items whose meaning is shown beside the film. */
+    readonly meanings: ReadonlySet<string>;
+    readonly readings: boolean;
+    /** It plays and can be heard, in the language of its subtitles. */
+    readonly heard: boolean;
+}
 /** Whether a word is drawn with its reading, wherever readings are drawn at all. */
 export const reads = ({ presentation }: { readonly presentation?: AnalyzedToken['presentation'] | null }) => !!presentation?.readings.length;
 const plain = (tokens: readonly AnalyzedToken[], readings: boolean): MetWord[] =>
     tokens.map(token => ({ token, ...around({ sound: readings && reads(token) }) }));
-/** A word of a subtitle, with the items whose meaning is shown beside the film. */
-export const cueHelp = (token: AnalyzedToken, meanings: ReadonlySet<string>, readings: boolean): Help =>
-    around({ sound: readings && reads(token), meaning: candidatesOf(token).some(found => meanings.has(found.item)) });
+/** A word of a subtitle. */
+export const cueHelp = (token: AnalyzedToken, { meanings, readings, heard }: FilmHelp): Help =>
+    around({ sound: readings && reads(token), meaning: candidatesOf(token).some(found => meanings.has(found.item)), heard });
 /** A word of a page, where the author can have written the reading. */
 export const passageHelp = (token: AnalyzedToken, authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Help =>
     around({ sound: readings && (reads(token) || authored.some(reading => reading.start < token.end && reading.end > token.start)) });
 
-/** A subtitle, with the items whose meaning is shown beside the film. */
-export function cueMetText(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>, readings: boolean): MetText {
+export function cueMetText(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], help: FilmHelp): MetText {
     const film = (ms: number) => Math.max(0, Math.round(ms - source.subtitleOffsetMs));
     return { packageId, environment: 'watch', ...drawnIn(writing), source: text.cue(source.id, source.subtitleRevision, cue.index),
         played: [film(cue.startMs), film(cue.endMs)],
-        words: tokens.map(token => ({ token, ...cueHelp(token, meanings, readings) })) };
+        words: tokens.map(token => ({ token, ...cueHelp(token, help) })) };
 }
 
 /** The words of a passage between two places. */

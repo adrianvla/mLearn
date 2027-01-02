@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 pub use mlearn_core::package::NoAnswer;
 pub use serde_json;
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
 pub mod links;
 pub mod notes;

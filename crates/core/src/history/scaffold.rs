@@ -29,6 +29,8 @@ pub enum ScaffoldKind {
     ShownAgain,
     SoundAbove,
     MeaningBeside,
+    /// The film or recording spoke it while it stood there.
+    SourceSound,
     /// The front of a copied card.
     CardFront,
     /// The language package's own, by its name.
@@ -56,6 +58,7 @@ impl ScaffoldKind {
             | Self::ShownAgain
             | Self::SoundAbove
             | Self::MeaningBeside
+            | Self::SourceSound
             | Self::CardFront => true,
         }
     }

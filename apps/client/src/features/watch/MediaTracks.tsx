@@ -9,6 +9,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { failure, type Failure } from '../failure';
+import { playing } from './spokenLanguage';
 
 /** A track by its name and its language, said once where the name is that of the language. */
 function label({ name, language, ordinal }: MediaTrack, read: (said: Phrase) => string): Said {
@@ -48,7 +49,7 @@ export function MediaTracks({ client, source, busy, playerAudioTracks, onChange 
   const audio = tracks.filter(track => track.kind === 'audio');
   const subtitles = tracks.filter(track => track.kind === 'subtitles');
   const switchable = playerAudioTracks >= audio.length;
-  const selected = source.audioTrack ?? audio.find(track => track.default)?.ordinal ?? 0;
+  const selected = playing(audio, source);
   return <>
     {audio.length > 1 ? <>
       <Text>{text('track.audio')}</Text>

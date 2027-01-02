@@ -82,6 +82,94 @@ test('a watched film leaves what was met, looked up and played again, and no sta
   }
 });
 
+test('a line counts as heard only while the film plays with its sound on, in the language of its words @watch @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-heard-'));
+  try {
+    const subtitles = path.join(directory, 'words.srt');
+    await writeFile(subtitles, ['cat', 'dog', 'book', 'house'].map((word, at) =>
+      `${at + 1}\n00:00:${at}0,000 --> 00:00:${at}5,000\n${word}\n`).join('\n'));
+    await installPackage(page);
+    const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+    const lines = page.getByTestId('subtitle-window'), film = page.locator('video');
+    const to = async (seconds: number, word: string | null) => {
+      await film.evaluate((element: HTMLVideoElement, at) => new Promise<void>(resolve => {
+        element.addEventListener('seeked', () => resolve(), { once: true });
+        element.currentTime = at;
+      }), seconds);
+      if (word) await expect(lines.getByText(word, { exact: true })).toBeVisible();
+      else await expect(lines.getByText(/./)).toHaveCount(0);
+    };
+    /** Plays until the film itself has gone on for a while, and pauses. */
+    const play = async () => {
+      const from = await film.evaluate((element: HTMLVideoElement) => element.currentTime);
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect.poll(() => film.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(from + 0.8);
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    };
+    const open = async (name: string, language?: string) => {
+      const video = path.join(directory, name);
+      await createVideo(video, 'navy', language);
+      const { source } = await client.openSource(video, english);
+      await client.attachSubtitles(source.id, subtitles);
+      await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
+      await expect(lines.getByRole('button', { name: /^cat: / })).toBeVisible();
+      return source.id;
+    };
+    const lookUp = async (word: string) => {
+      await lines.getByRole('button', { name: new RegExp(`^${word}: `) }).click();
+      await expect(page.getByTestId('inspector-panel')).toBeVisible();
+    };
+    const heard = (film: string) => met(nativeCore.profile).filter(event => event.from.id.startsWith(`${film}/`))
+      .map(event => event.scaffolds.filter(shown => shown.scaffold.kind === 'source_sound').flatMap(shown => Object.keys(shown.scaffold.gives)));
+
+    const first = await open('heard.webm', 'eng');
+    // Never played.
+    await lookUp('cat');
+    await closeInspector(page);
+    await to(7, null);
+    await expect.poll(() => heard(first).length).toBe(1);
+    await page.getByRole('button', { name: 'Mute', exact: true }).click();
+    await to(11, 'dog');
+    await play();
+    await to(17, null);
+    await expect.poll(() => heard(first).length).toBe(2);
+    await film.evaluate((element: HTMLVideoElement) => { element.volume = 0; });
+    await page.getByRole('button', { name: 'Unmute', exact: true }).click();
+    await to(21, 'book');
+    await play();
+    await to(27, null);
+    await expect.poll(() => heard(first).length).toBe(3);
+    expect(heard(first)).toEqual([[], [], []]);
+
+    await film.evaluate((element: HTMLVideoElement) => { element.volume = 1; });
+    await to(31, 'house');
+    await play();
+    // Paused by now, but the line was heard.
+    await lookUp('house');
+    await page.getByTestId('inspector-panel').getByRole('button', { name: 'Known', exact: true }).click();
+    await expect.poll(() => history(nativeCore.profile, 'say/1').length).toBe(1);
+    const [said] = history(nativeCore.profile, 'say/1');
+    expect(said.scaffolds.map((shown: { scaffold: { kind: string } }) => shown.scaffold.kind)).toContain('source_sound');
+    await closeInspector(page);
+    await to(37, null);
+    await expect.poll(() => heard(first).length).toBe(4);
+    const house = heard(first)[3]!;
+    expect(house.length).toBeGreaterThan(0);
+    expect(house.every(end => end.endsWith('>sound'))).toBe(true);
+
+    // English subtitles under a film that says it speaks Japanese.
+    const second = await open('other.webm', 'jpn');
+    await play();
+    await to(7, null);
+    await expect.poll(() => heard(second)).toEqual([[]]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('a word called Known in Watch is saved with where that was and the meaning that stood beside it @watch @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-tap-'));

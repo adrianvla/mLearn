@@ -1,7 +1,7 @@
 import { LanguageScope, WritingNotice, languageOption, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { Surface } from '@mlearn/ui/ground';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
@@ -18,11 +18,12 @@ import type { TextBounds } from '@mlearn/ui/inline-word';
 import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
 import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PackageSummary, SubtitleDirection, SubtitleLimitation, SourceRecord } from '@mlearn/contracts';
 import { candidatesOf, failedAs, failureOf, isWord, type RuntimeClient } from '@mlearn/runtime-client';
-import { text, type Phrase } from '@mlearn/texts';
+import { isOtherLanguage, text, type Phrase } from '@mlearn/texts';
 import { useTexts } from '@mlearn/texts/react';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { useWordMarks } from '../../bootstrap/ViewPreferences';
 import { MediaTracks } from './MediaTracks';
+import { useSpokenLanguage } from './spokenLanguage';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type InspectedWord, type Inspection } from '../inspector';
 import { cueHelp, cueMetText, lookUpMetText, useMeetings } from '../meeting';
@@ -140,9 +141,14 @@ function WatchWorkspace() {
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
     const meetings = useMeetings(host.available ? host.client : null);
-    const writing = useDrawnWriting(useLanguageLook(window?.source.packageId).writing);
+    const look = useLanguageLook(window?.source.packageId);
+    const writing = useDrawnWriting(look.writing);
     const readings = useWordMarks().reading;
     const [meanings, setMeanings] = useState<ReadonlySet<string>>(new Set());
+    const [audible, setAudible] = useState(false);
+    const spoken = useSpokenLanguage(host.available ? host.client : null, window?.source);
+    const heard = audible && spoken !== undefined && !isOtherLanguage(spoken, look.language);
+    const filmHelp = useMemo(() => ({ meanings, readings, heard }), [meanings, readings, heard]);
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
     const restoredInspection = useRef<SourceAnchor | null>(null);
@@ -224,7 +230,7 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor: returnedSelection, ...cueHelp(token, meanings, readings) };
+            const word = { sourceForm: token.displayText ?? token.text, words: candidatesOf(token), sourceAnchor: returnedSelection, ...cueHelp(token, filmHelp) };
             setInspection(withRegion({ ...word, context: displayedText(returnedSelection.text, cue?.tokens ?? []),
                 packageRevision: batch.packageRevision, openedAt: meetings.opened(lookUpMetText('watch', batch.packageId, writing, word)),
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
@@ -382,9 +388,9 @@ function WatchWorkspace() {
             && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
         meetings.show(inView.flatMap(cue => {
             const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
-            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, meanings, readings)] : [];
+            return source && tokens ? [cueMetText(source, source.packageId, writing, cue, tokens, filmHelp)] : [];
         }));
-    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing, readings]);
+    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, filmHelp, writing]);
     useEffect(() => {
         if (!host.available || !ready || !window || !subtitleRevision || sourceCovered)
             return;
@@ -1026,7 +1032,7 @@ function WatchWorkspace() {
                         leading={capsule ? <Button label={text('place.home')} icon="home" iconOnly variant="capsule" size="compact" tooltip={title}
                             disabled={busy} onPress={() => router.dismissTo('/')} /> : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
-                        audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
+                        audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks} onAudible={setAudible}
                         onUserPlayback={together.publish}
                         onController={value => {
                             controller.current = value;
@@ -1053,7 +1059,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ ...cueHelp(token, meanings, readings), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: candidatesOf(token), anchor,
+                                        inspect({ ...cueHelp(token, filmHelp), sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: candidatesOf(token), anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, placeIn(window.source, cue, latest.current.position)),
                                             packageRevision: batch?.packageRevision });
                                     }} />

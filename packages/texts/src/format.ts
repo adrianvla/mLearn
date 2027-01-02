@@ -75,5 +75,14 @@ export const systemLanguages = (): readonly string[] => typeof navigator !== 'un
 export function language(shown: Language, code: string): string {
   try { return keep(shown, 'language', tag => new Intl.DisplayNames([tag], { type: 'language' })).of(code) ?? code; } catch { return code; }
 }
+/** Whether two codes name different languages. The system knows which ones mean the same, such as `ger` and `de`; what it
+ * does not know is no other language. */
+export function isOtherLanguage(one: string | null, other: string | null): boolean {
+  const [first, second] = [one, other].map(code => {
+    const base = code?.split('-')[0] ?? 'und', name = language('en', base);
+    return base === 'und' || name === base ? null : name;
+  });
+  return !!first && !!second && first !== second;
+}
 /** The name of a language in that language. */
 export const endonym = (tag: string): string => new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? tag;
