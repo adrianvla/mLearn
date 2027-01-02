@@ -18,7 +18,7 @@ for (const width of [390, 1280]) test(`a file that does not open is named where 
   const drop = await dropper(page, nativeCore.url);
   await page.goto('/');
   const notice = page.getByRole('alert').filter({ hasText: 'Vokabeln.docx' });
-  const choose = page.getByTestId('home-open-cards');
+  const choose = page.getByRole('button', { name: /^Choose file/ });
   await choose.scrollIntoViewIfNeeded();
   await choose.click();
   // The press was far below the place where a failure stands.
