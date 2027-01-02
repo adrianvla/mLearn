@@ -101,7 +101,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
       await held;
       return JSON.stringify({ type: 'evidence', page });
     },
-  });
+  }, 0);
   const first = client.evidence(query);
   const second = client.evidence(query);
   try {

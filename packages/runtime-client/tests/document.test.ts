@@ -233,7 +233,7 @@ test('a held search receipt permits one bounded replacement and cannot block sou
       if (searches === 3) { enteredThird(); await held; }
       return JSON.stringify({ type: 'document_search', page });
     },
-  });
+  }, 0);
   const first = client.searchDocument(query);
   const firstCancelled = assert.rejects(first, { failure: { kind: 'cancelled' } });
   await firstEntered;

@@ -64,6 +64,7 @@ mod ocr_package_tests;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod places;
 mod plan;
 mod review;
 mod source_file;

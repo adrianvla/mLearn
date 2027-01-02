@@ -1420,7 +1420,8 @@ fn home_leaves_looking_at_everything_to_the_worker() {
 #[test]
 fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
     let profile = NativeTestProfile::new();
-    let app = open(profile.path());
+    let mut app = open(profile.path());
+    app.patience = Duration::ZERO;
     let _working = [(); 3].map(|()| app.admit().unwrap());
     assert_eq!(
         ask(&app, json!({"type": "snapshot"}))["failure"]["kind"],

@@ -12,7 +12,7 @@ export const knownItem: KnownItem = {
 };
 
 /** In-memory ticket owner for wire fixtures; ordinary and bounded lanes stay independent. */
-export function createBoundedReadTestClient(transport: Transport) {
+export function createBoundedReadTestClient(transport: Transport, patienceMs?: number) {
   let sequence = 0;
   const tickets = new Map<string, { completion: Promise<void> | null }>();
   return createRuntimeClient({
@@ -37,5 +37,5 @@ export function createBoundedReadTestClient(transport: Transport) {
         await ticket?.completion;
       },
     },
-  });
+  }, patienceMs);
 }

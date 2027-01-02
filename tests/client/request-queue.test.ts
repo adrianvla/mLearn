@@ -5,14 +5,14 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
 
 /** A client whose calls wait until the test answers them. */
-function held() {
+function held(patienceMs?: number) {
   const calls: { readonly type: string; readonly answer: (response: object) => void }[] = [];
   const client = createRuntimeClient({
     commandId: () => 'command',
     execute: request => new Promise(resolve => {
       calls.push({ type: JSON.parse(request).type, answer: response => resolve(JSON.stringify(response)) });
     }),
-  });
+  }, patienceMs);
   return { client, calls, types: () => calls.map(call => call.type) };
 }
 
@@ -49,8 +49,19 @@ test('a school and a package catalog that take long hold up nothing', async () =
   assert.deepEqual(await synced, []);
 });
 
+test('a ninth read waits for its turn and is answered', async () => {
+  const { client, calls } = held();
+  const reads = Array.from({ length: 12 }, () => client.learning());
+  for (let at = 0; at < reads.length; at++) {
+    await settled();
+    assert.equal(calls.length, at + 1);
+    calls[at].answer({ type: 'learning', report: null });
+  }
+  assert.deepEqual(await Promise.all(reads), Array(12).fill(null));
+});
+
 test('a read that nobody waits for any more leaves the queue and is never sent', async () => {
-  const { client, calls, types } = held();
+  const { client, calls, types } = held(0);
   const first = client.learning();
   const closed = new AbortController();
   const left = Array.from({ length: 7 }, () => client.learning(closed.signal));
