@@ -1457,6 +1457,10 @@
   "progress.lost": "Your progress couldn’t be loaded.",
   "progress.matchingWords": "{language:text} · matching words",
   "progress.noMatch": "No answers match this view.",
+  "progress.notCounted": {
+    "text": "Doesn’t count: there was help, or the answer had just been shown.",
+    "note": "Beside results of an answer that are not in the totals above."
+  },
   "progress.outcome": "{ability:text} · {result:text}",
   "progress.part": "{name:text} {count:number}",
   "progress.partsChecked": {

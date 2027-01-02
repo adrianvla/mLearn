@@ -1286,6 +1286,7 @@ export interface Texts {
   readonly 'progress.lost': Record<never, never>;
   readonly 'progress.matchingWords': { readonly language: Values['text'] };
   readonly 'progress.noMatch': Record<never, never>;
+  readonly 'progress.notCounted': Record<never, never>;
   readonly 'progress.outcome': { readonly ability: Values['text']; readonly result: Values['text'] };
   readonly 'progress.part': { readonly name: Values['text']; readonly count: Values['number'] };
   readonly 'progress.partsChecked': { readonly count: Values['plural'] };
