@@ -74,6 +74,14 @@ class Check(unittest.TestCase):
         for wrong in (True, 2.0):
             self.refused(change("metadata", lambda m: m.update(schemaVersion=wrong)), '"schemaVersion"', "whole number")
 
+    def test_leading_words_are_optional_and_small_letters(self):
+        def words(*some):
+            return change("metadata", lambda m: m.update(leadingWords=list(some)))
+        code, out = self.run_check(write(self.folder / "pack.sqlite", words("l'", "la", "в")))
+        self.assertEqual(code, 0, out)
+        for wrong in ((), ("La",), ("l’",), ("de la",), ("la", "la"), ("x" * 33,), (1,), [str(n) for n in range(33)]):
+            self.refused(words(*wrong), '"leadingWords"')
+
     def test_limits_count_bytes(self):
         def friend(word):
             return change("item/" + SCHLOSS, lambda r: r.update(falseFriends=[{"word": word, "means": "m"}]))

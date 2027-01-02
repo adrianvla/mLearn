@@ -8,6 +8,9 @@ from pathlib import Path
 MEANINGS, TEXTS, NOTES = 24, 12, 4
 
 
+LEADING_WORDS = Path(__file__).resolve().parent.parent / "dictionary-packs/leading-words.json"
+
+
 def version(builder: str, pins: list[dict]) -> str:
     """1.0+20261218: the builder, and the day on which the newest of its sources was published."""
     days = [pin["modified"] for pin in pins if pin.get("modified")]
@@ -50,6 +53,9 @@ class DictionaryPack:
     def close(self) -> None:
         if self.texts:
             self.db.execute("INSERT INTO resource_entries VALUES('texts',?)", (packed(self.texts),))
+        words = json.loads(LEADING_WORDS.read_text(encoding="utf-8")).get(self.metadata["meaningLanguage"])
+        if words:
+            self.metadata["leadingWords"] = words
         metadata = {"schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, **self.metadata, "items": self.items}
         self.db.execute("INSERT INTO resource_entries VALUES('metadata',?)", (json.dumps(metadata, ensure_ascii=False).encode(),))
         self.db.commit()

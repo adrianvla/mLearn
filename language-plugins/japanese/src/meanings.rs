@@ -128,6 +128,10 @@ impl<'a> Meanings<'a> {
         packs.any(|pack| notes::is_comparable(meaning, &pack.meaning_language_name))
     }
 
+    pub fn leading_words(&self) -> Vec<&str> {
+        self.packs.leading_words()
+    }
+
     /// Whether anything a note says can be in a pack's record of an item. Most are ruled out as they
     /// are stored.
     pub fn can_fit(&self, item: &str, note: &[String]) -> Result<bool, String> {
@@ -308,6 +312,7 @@ pub(super) mod fixture {
         let pack = json!({"schema": "org.mlearn.dictionary-pack", "schemaVersion": 2,
             "id": format!("org.example.ja-{language}"), "name": format!("Japanese – {name}"),
             "language": "ja", "meaningLanguage": language, "meaningLanguageName": name,
+            "leadingWords": ["the", "a", "la", "l'"],
             "attribution": "Somebody", "words": {"package": PACKAGE},
             "sources": [{"id": "made-up", "name": "Made up", "license": "CC0-1.0"}]});
         pack.to_string().into_bytes()

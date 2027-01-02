@@ -964,6 +964,7 @@ class Pack:
         db.execute("INSERT INTO resource_entries VALUES('metadata',?)", (dumps({
             "schema": "org.mlearn.dictionary-pack", "schemaVersion": 2, "id": f"org.mlearn.de-{self.language}", "version": version(sources, pins), "name": name,
             "language": "de", "meaningLanguage": self.language, "meaningLanguageName": own_name, "words": {"package": PACKAGE, "release": release},
+            **({"leadingWords": words} if (words := json.loads((ROOT / "dictionary-packs/leading-words.json").read_text(encoding="utf-8")).get(self.language)) else {}),
             "license": LICENSE, "attribution": "Wiktionary contributors; extracted by Wiktextract (kaikki.org, Tatu Ylonen); selected and ordered by mLearn",
             "sources": sources, "items": count}),))
         db.commit()

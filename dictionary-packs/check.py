@@ -184,6 +184,12 @@ def is_item(name) -> bool:
             and ITEM.fullmatch(name) is not None and not re.search("[>#]", name) and not ESCAPE.search(name))
 
 
+def is_leading(value) -> bool:
+    def is_word(one) -> bool:
+        return is_text(one, 32) and one == one.lower() and not re.search(r"[\s’]", one)
+    return isinstance(value, list) and 0 < len(value) <= 32 and all(map(is_word, value)) and len(set(value)) == len(value)
+
+
 # What each object may hold: the check of each field, and what the field must be, in words.
 Fields = dict
 
@@ -196,6 +202,7 @@ METADATA: Fields = {
     "language": (shape(LANGUAGE), "a language tag such as de"),
     "meaningLanguage": (shape(LANGUAGE), "a language tag such as fr"),
     "meaningLanguageName": (text(240), "a text of at most 240 bytes"),
+    "leadingWords": (is_leading, "a list of 1 to 32 different words in small letters, each without blanks and of at most 32 bytes, with ' as the apostrophe"),
     "words": (is_object, "an object with package and release"),
     "license": (text(800), "a text of at most 800 bytes"),
     "attribution": (text(2000), "a text of at most 2000 bytes"),
@@ -377,7 +384,7 @@ class Pack:
         if type(version) is int and version > VERSION:
             raise Fault(f"The pack uses version {version} of the format, and this program knows only {VERSION}.")
         self.metadata = found
-        self.fault(*fields(found, METADATA, tuple(METADATA), "The metadata"))
+        self.fault(*fields(found, METADATA, tuple(name for name in METADATA if name != "leadingWords"), "The metadata"))
         if is_object(found.get("words")):
             self.fault(*fields(found["words"], WORDS, tuple(WORDS), "The field \"words\" of the metadata"))
         if found.get("language") is not None and found.get("language") == found.get("meaningLanguage"):

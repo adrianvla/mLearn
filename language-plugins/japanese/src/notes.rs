@@ -6,7 +6,7 @@ use mlearn_core::{
     package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
 };
 use mlearn_language_sdk::{
-    notes::{apart, fits, idle, pieces},
+    notes::{fits, pieces},
     serde_json::Value,
 };
 use serde::Deserialize;
@@ -134,11 +134,9 @@ pub(super) fn senses(
     let entry = validate_entry(item.as_str(), &entry)?;
     let found = meanings.find(item, &entry.senses)?;
     let all = links::written_as(item, &entry, &found.said, form)?;
-    let fitting = all.iter().filter(|(_, said)| {
-        let idle = idle(&said.language);
-        let texts: Vec<_> = said.texts.iter().map(|text| apart(text)).collect();
-        fits(&pieces(&apart(meaning), idle), &texts, idle)
-    });
+    let leading = meanings.leading_words();
+    let note = pieces(meaning, &leading);
+    let fitting = all.iter().filter(|(_, said)| fits(&note, &said.texts, &leading));
     let fitting: Vec<_> = fitting.map(|(dot, _)| dot.clone()).collect();
     let is_fitting = !fitting.is_empty();
     let dots = match (is_fitting, all.as_slice()) {
@@ -232,7 +230,7 @@ fn note(
         return Ok(out);
     }
     // A short word in kana can be a dozen entries, and most of them are ruled out as they are stored.
-    let meant = pieces(&apart(&note.meaning), &[]);
+    let meant = pieces(&note.meaning, &meanings.leading_words());
     let mut fitting = BTreeMap::new();
     for id in &same {
         if same.len() > 1 && !meanings.can_fit(id, &meant)? {
@@ -334,6 +332,11 @@ mod tests {
         assert_eq!(
             told("バス", "バス", "bus"),
             (item(3), 1, Some(true), Some(true))
+        );
+        assert_eq!(
+            told("バス", "バス", "the bus"),
+            (item(3), 1, Some(true), Some(true)),
+            "an article decides nothing"
         );
         assert_eq!(told("バス", "バス", "버스"), (None, 0, Some(true), None));
         assert_eq!(

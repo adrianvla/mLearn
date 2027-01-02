@@ -21,6 +21,8 @@ mod most {
     pub const NAME: usize = 800;
     pub const LANGUAGE: usize = 240;
     pub const ATTRIBUTION: usize = 2000;
+    pub const LEADING_WORDS: usize = 32;
+    pub const LEADING_WORD: usize = 32;
     pub const LABEL_TEXT: usize = 1200;
     pub const TEXT: usize = 800;
     pub const ARTICLE: usize = 64;
@@ -92,6 +94,9 @@ pub struct Pack {
     pub meaning_language_name: String,
     pub attribution: String,
     pub sources: Vec<PackSource>,
+    /// Words that can lead a meaning and say nothing, such as articles.
+    #[serde(default)]
+    leading_words: Vec<String>,
     words: Words,
     /// Its texts could not be read, so labels are in English.
     #[serde(skip)]
@@ -139,6 +144,11 @@ impl Pack {
             && is_text(&self.name, most::NAME)
             && is_text(&self.meaning_language_name, most::LANGUAGE)
             && is_text(&self.attribution, most::ATTRIBUTION)
+            && self.leading_words.len() <= most::LEADING_WORDS
+            && self
+                .leading_words
+                .iter()
+                .all(|word| is_text(word, most::LEADING_WORD))
     }
 }
 
@@ -210,6 +220,16 @@ impl Packs {
             State::Ready(pack) => Some(pack),
             _ => None,
         }
+    }
+
+    /// The words that say nothing at the start of a meaning in any of these packs. Nobody knows which
+    /// language a note is in.
+    #[must_use]
+    pub fn leading_words(&self) -> Vec<&str> {
+        let packs = self.all_ready();
+        packs
+            .flat_map(|pack| pack.leading_words.iter().map(String::as_str))
+            .collect()
     }
 
     pub fn all_ready(&self) -> impl Iterator<Item = &Pack> {

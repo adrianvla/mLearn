@@ -1,6 +1,6 @@
 {
   "en": {
-    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"org.mlearn.de-en","version":"1","name":"German – English","language":"de","meaningLanguage":"en","meaningLanguageName":"English","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"enwikt","name":"English Wiktionary","license":"CC-BY-SA-4.0","attribution":"English Wiktionary"},{"id":"dewikt","name":"German Wiktionary","license":"CC-BY-SA-4.0","attribution":"German Wiktionary"},{"id":"mlearn","name":"mLearn","license":"CC-BY-SA-4.0","attribution":"mLearn"}],"items":53},
+    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"org.mlearn.de-en","version":"1","name":"German – English","language":"de","meaningLanguage":"en","leadingWords":["to","a","an","the","be"],"meaningLanguageName":"English","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"enwikt","name":"English Wiktionary","license":"CC-BY-SA-4.0","attribution":"English Wiktionary"},{"id":"dewikt","name":"German Wiktionary","license":"CC-BY-SA-4.0","attribution":"German Wiktionary"},{"id":"mlearn","name":"mLearn","license":"CC-BY-SA-4.0","attribution":"mLearn"}],"items":53},
     "item/de:expression/eine Entscheidung treffen": {"meanings":[{"name":"make-a-decision","texts":[{"text":"to make a decision"}],"source":"mlearn"}]},
     "item/de:expression/auf jemanden warten": {"meanings":[{"name":"wait-for-someone","texts":[{"text":"to wait for someone"}],"source":"enwikt"}]},
     "item/de:expression/sich auf etwas freuen": {"meanings":[{"name":"look-forward-to","texts":[{"text":"to look forward to"}],"source":"enwikt"}]},
@@ -56,7 +56,7 @@
     "item/de:word/Gericht/noun/das/~n3db5z": {"meanings":[{"name":"dish","texts":[{"text":"dish"}],"source":"enwikt"}]}
   },
   "fr": {
-    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"org.example.de-fr","version":"1","name":"Allemand – français","language":"de","meaningLanguage":"fr","meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"w","name":"Wiktionnaire","license":"CC-BY-SA-4.0","attribution":"Wiktionnaire"}],"items":6},
+    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"org.example.de-fr","version":"1","name":"Allemand – français","language":"de","meaningLanguage":"fr","leadingWords":["l'","le","la","les","un","une","des","du","se","s'"],"meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"w","name":"Wiktionnaire","license":"CC-BY-SA-4.0","attribution":"Wiktionnaire"}],"items":6},
     "item/de:word/Tisch/noun/der": {"meanings":[{"anchor":"k7q2mx","texts":[{"text":"table","article":"la"}],"source":"w","examples":[{"text":"Der Tisch ist gedeckt.","word":[[4,9]],"means":"La table est mise."}]}]},
     "item/de:word/See/noun/der": {"meanings":[{"name":"lac","texts":[{"text":"lac","article":"le"}],"source":"w"}]},
     "item/de:word/Handschuh/noun/der": {"meanings":[{"name":"gant","texts":[{"text":"gant","article":"le"}],"source":"w"}]},
@@ -66,7 +66,7 @@
     "texts": {"case.acc":"accusatif","class.noun":"Nom","group.meanings":"Sens","kind.gender":"Genre","label.dated":"vieilli","language.de":"Allemand","fact.meaning":"Sens","value.missing":"Absent des dictionnaires"}
   },
   "school": {
-    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"ch.school.2a","version":"1","name":"Classe 2a","language":"de","meaningLanguage":"fr","meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"list","name":"Liste de la classe","license":"CC-BY-SA-4.0","attribution":"Liste de la classe"}],"items":2},
+    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":2,"id":"ch.school.2a","version":"1","name":"Classe 2a","language":"de","meaningLanguage":"fr","leadingWords":["l'","le","la","les","un","une","des","du","se","s'"],"meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"list","name":"Liste de la classe","license":"CC-BY-SA-4.0","attribution":"Liste de la classe"}],"items":2},
     "item/de:word/Tisch/noun/der": {"meanings":[{"name":"pupitre","texts":[{"text":"pupitre","article":"le"}],"source":"list"}]},
     "older/pack:ch.school.2a/Znueni": ["pack:ch.school.2a/Znüni"],
     "item/pack:ch.school.2a/Znüni": {"meanings":[{"name":"dix-heures","texts":[{"text":"dix-heures","article":"les","gender":"m pl"}],"source":"list"}],"word":{"title":"Znüni","facts":[{"label":"Pluriel","value":"Znüni"}]},"was":["pack:ch.school.2a/Znueni"]},

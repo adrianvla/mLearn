@@ -116,7 +116,7 @@ A word with 24 meanings can have 104 older names of meanings. An own word with 3
 
 ## `metadata`
 
-Every field is needed.
+Every field but `leadingWords` is needed.
 
 | Field | |
 |---|---|
@@ -128,6 +128,7 @@ Every field is needed.
 | `language` | the language of the words, as a tag: `de`, `ja` |
 | `meaningLanguage` | the language of the meanings: `fr`. Not the same as `language` |
 | `meaningLanguageName` | that language in its own words: `français`, at most 240 bytes |
+| `leadingWords` | words that can lead a meaning and say nothing, such as articles: `["l'", "le", "la", "un", "une", "se"]`. A learner's own card that says *table* then fits *la table*. At most 32, in small letters; one that is written together with the next word ends in `'` |
 | `words` | `{"package": ..., "release": ...}`: the language package whose names you used, and the release of its names. Another package does not use the pack |
 | `license` | the licence of the whole pack, if possible as an SPDX name: `CC-BY-SA-4.0` |
 | `attribution` | whom to name for the whole pack, at most 2000 bytes |

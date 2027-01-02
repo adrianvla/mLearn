@@ -1,9 +1,10 @@
 //! What packages share to read somebody else's notes.
 
-/// The separate things a meaning says, without what stands in brackets and without leading words
-/// such as articles, which the package names.
+/// The separate things a meaning says, without what stands in brackets and without the words that lead
+/// it and say nothing, such as articles. One that ends in an apostrophe is written together with the
+/// word behind it: *l'école*.
 #[must_use]
-pub fn pieces(meaning: &str, idle: &[&str]) -> Vec<String> {
+pub fn pieces(meaning: &str, leading: &[&str]) -> Vec<String> {
     let mut depth = 0usize;
     let outside = meaning.chars().map(|letter| match letter {
         '(' | '[' | '（' | '［' => {
@@ -20,13 +21,23 @@ pub fn pieces(meaning: &str, idle: &[&str]) -> Vec<String> {
     let outside: String = outside.collect();
     let parts = outside.split([',', ';', '/', '\n', '、', '；', '，', '・']);
     let parts = parts.map(|part| {
-        let part = part.to_lowercase();
-        let part = part.trim_end_matches(['.', '!', '。']);
-        let words = part.split_whitespace();
-        let words = words.skip_while(|word| idle.contains(word));
-        words.collect::<Vec<_>>().join(" ")
+        let part = part.to_lowercase().replace('’', "'");
+        let words = part.trim_end_matches(['.', '!', '。']).split_whitespace();
+        without_leading(&words.collect::<Vec<_>>().join(" "), leading).to_owned()
     });
     parts.filter(|part| !part.is_empty()).collect()
+}
+
+fn without_leading<'a>(piece: &'a str, leading: &[&str]) -> &'a str {
+    let behind = |word: &&str| {
+        let rest = piece.strip_prefix(*word)?;
+        (word.ends_with('\'') || rest.is_empty() || rest.starts_with(' '))
+            .then(|| rest.trim_start())
+    };
+    match leading.iter().find_map(behind) {
+        Some(rest) => without_leading(rest, leading),
+        None => piece,
+    }
 }
 
 /// Whether anything a note says can be in a text, which may also be a whole record of a dictionary as
@@ -35,42 +46,17 @@ pub fn pieces(meaning: &str, idle: &[&str]) -> Vec<String> {
 pub fn can_fit(note: &[String], text: &str) -> bool {
     let text = text.to_ascii_lowercase();
     // These can be written in another way there.
-    let is_special = |word: &str| !word.is_ascii() || word.contains(['"', '\\']);
+    let is_special = |word: &str| !word.is_ascii() || word.contains(['"', '\\', '\'']);
     let has = |word: &str| is_special(word) || text.contains(word);
     note.iter().any(|piece| piece.split_whitespace().all(has))
 }
 
 /// Whether one of the things a note says is one of the things the dictionary says.
 #[must_use]
-pub fn fits(note: &[String], glosses: &[String], idle: &[&str]) -> bool {
+pub fn fits(note: &[String], glosses: &[String], leading: &[&str]) -> bool {
     let glosses = glosses.iter().filter(|gloss| can_fit(note, gloss));
-    let mut pieces = glosses.flat_map(|gloss| pieces(gloss, idle));
+    let mut pieces = glosses.flat_map(|gloss| pieces(gloss, leading));
     pieces.any(|piece| note.contains(&piece))
-}
-
-/// The words that lead a meaning in this language and say nothing.
-#[must_use]
-pub fn idle(language: &str) -> &'static [&'static str] {
-    match language {
-        "en" => &["to", "a", "an", "the", "be"],
-        "fr" => &["l'", "le", "la", "les", "un", "une", "des", "se"],
-        _ => &[],
-    }
-}
-
-/// With an article that is written together with its word apart from it: *l'école*.
-#[must_use]
-pub fn apart(text: &str) -> String {
-    let words = text.replace('’', "'");
-    let words = words.split_inclusive(char::is_whitespace);
-    let each =
-        words.map(
-            |word| match word.strip_prefix("l'").or_else(|| word.strip_prefix("L'")) {
-                Some(rest) => ["l' ", rest].concat(),
-                None => word.to_owned(),
-            },
-        );
-    each.collect()
 }
 
 /// Which letters a text has: those of Latin, and any other. A meaning in others says nothing about one in
@@ -110,6 +96,20 @@ mod tests {
         assert!(!fits(&note("weather"), &glosses, &idle));
         assert!(!fits(&[], &glosses, &idle));
         assert!(fits(&note("Japan"), &["Japan; Nippon".to_owned()], &idle));
+        // An article stands apart from its word or is written together with it.
+        let leading = ["l'", "la", "se", "s'"];
+        let note = |text: &str| pieces(text, &leading);
+        assert_eq!(
+            note("L’école, la  table, laver, se s'asseoir"),
+            ["école", "table", "laver", "asseoir"]
+        );
+        assert!(fits(&note("l'eau"), &["l’eau".to_owned()], &leading));
+        assert!(fits(
+            &note("aujourd'hui"),
+            &["aujourd’hui".to_owned()],
+            &leading
+        ));
+        let note = |text: &str| pieces(text, &idle);
         let record = r#"{"glosses":["the \"Real\" End"]}"#;
         assert!(can_fit(&note("the end"), record) && can_fit(&note("\"real\""), record));
         assert!(!can_fit(&note("the start"), record));

@@ -9,7 +9,7 @@ use mlearn_core::{
     history::{Dot, End},
     package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
 };
-use mlearn_language_sdk::notes::{apart, fits, idle, is_comparable, pieces};
+use mlearn_language_sdk::notes::{fits, is_comparable, pieces};
 use std::rc::Rc;
 
 /// So many words of a value show whether it is German.
@@ -175,21 +175,19 @@ struct Meant {
 fn meant(item: &Dot, meaning: &str, lexicon: &Lexicon<'_>) -> Result<Meant, String> {
     let item = links::inspect(item, Met::default(), lexicon);
     let item = item.map_err(|error| error.to_string())?;
-    let packs = lexicon.packs.given.all_ready();
-    let idle = packs.flat_map(|pack| idle(&pack.meaning_language));
-    let idle: Vec<_> = idle.copied().collect();
+    let leading = lexicon.packs.given.leading_words();
     let sense = End::parse("sense").map_err(|error| error.to_string())?;
     let written = item.links.iter().filter(|link| link.kind == "written");
     let all: Vec<_> = written
         .filter_map(|link| {
             let end = link.ends.get(&sense)?;
-            Some((end.dot.clone(), apart(&end.shown.first()?.v)))
+            Some((end.dot.clone(), end.shown.first()?.v.clone()))
         })
         .collect();
-    let note = pieces(&apart(meaning), &idle);
+    let note = pieces(meaning, &leading);
     let fitting = all
         .iter()
-        .filter(|(_, text)| fits(&note, std::slice::from_ref(text), &idle));
+        .filter(|(_, text)| fits(&note, std::slice::from_ref(text), &leading));
     let mut senses: Vec<_> = fitting.map(|(dot, _)| dot.clone()).collect();
     let is_fitting = !senses.is_empty();
     if let (true, false, [(only, _)]) = (senses.is_empty(), item.more, all.as_slice()) {
