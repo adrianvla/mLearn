@@ -104,8 +104,9 @@ test('typed Practice preserves the actual package-validated response through res
       expect((await client.reviewSession(started.id)).encounter).toEqual(revealed.encounter);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        // A single-target task has no Adjust, so its grades carry no "All".
-        for (const label of ['Missed', 'Struggled', 'Fluent', 'Easy']) {
+        // mLearn checked it, so it asks for no grade. Only the learner can say that she worked it out.
+        await expect(page.getByRole('button', { name: /^(All )?(Missed|Struggled|Fluent|Easy)$/ })).toHaveCount(0);
+        for (const label of ['Next question', 'I worked it out']) {
           const rating = page.getByRole('button', { name: label, exact: true });
           await expect(rating).toHaveText(label);
           await expect.poll(async () => (await rating.boundingBox())?.height ?? 0)
@@ -118,8 +119,8 @@ test('typed Practice preserves the actual package-validated response through res
         await page.screenshot({ path: info.outputPath(`typed-revealed-${theme.id}-${width}.png`) });
       }
     }
-    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
-    await expect(page.getByTestId('review-rating')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
+    await expect(page.getByTestId('review-checked')).toHaveCount(0);
     expect((await client.reviewSession(started.id)).completed).toBe(1);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
@@ -240,7 +241,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const revealed = await client.reviewSession(session.id);
     expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
-    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
 
     // Then the learner rates the next item: it has no task, invented input or feedback.
     await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
