@@ -1074,20 +1074,36 @@ impl Learner {
             .collect()
     }
 
-    /// Nothing while the brain is getting ready, also about a link that it only hears of with what
-    /// was just said: until the next one is there, it would give the reason from before.
-    /// What an answer about each of these words is worth. Nothing: the brain is not there yet.
-    pub fn worth_asking(&self, words: &[SyncWord], now: i64) -> Option<Vec<f64>> {
+    /// Takes in what was answered since the last look.
+    pub fn refresh(&self) -> Result<(), Failure> {
+        let store = self.store()?;
+        self.catch_up(&store)?;
+        Ok(())
+    }
+
+    /// What an answer about each of these words is worth. No worth: it was asked in this sitting or
+    /// shown a moment ago. Nothing at all: the brain is not there yet.
+    pub fn worth_asking(&self, words: &[SyncWord], now: i64) -> Option<Vec<Option<f64>>> {
         let mind = self.mind();
-        let words = words.iter().map(|word| Unasked {
+        let mind = mind.as_ref()?;
+        let shown = mind.just_shown(now);
+        let unasked = words.iter().map(|word| Unasked {
             link: word.link.clone(),
             about: word.about.clone(),
             frequency: word.per_million.map(|times| times / 1_000_000.0),
         });
-        let words: Vec<_> = words.collect();
-        Some(mind.as_ref()?.brain.worth_asking(&words, now))
+        let worth = mind.brain.worth_asking(&unasked.collect::<Vec<_>>(), now);
+        let is_over = |link: &LinkEnd| {
+            mind.brain.is_tried(link, now)
+                || shown.answered.contains(link)
+                || shown.beside.contains(link)
+        };
+        let each = words.iter().zip(worth);
+        Some(each.map(|(word, worth)| (!is_over(&word.link)).then_some(worth)).collect())
     }
 
+    /// Nothing while the brain is getting ready, also about a link that it only hears of with what
+    /// was just said: until the next one is there, it would give the reason from before.
     pub fn chances(
         &self,
         query: &LinkChanceQuery,

@@ -644,13 +644,13 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
 }
 
 #[test]
-fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue() {
-    // Given unmeasured known/unknown claims, one exclusion and a package-defined scope.
+fn word_sync_offers_only_words_without_a_state_and_resumes_its_frozen_queue() {
+    // Given two words the learner spoke about, one exclusion and a package-defined scope.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
-    catalog(&mut store, 6);
-    for (target, known) in [("entry-000", true), ("entry-002", false)] {
+    catalog(&mut store, 10);
+    for (target, known) in [("entry-006", true), ("entry-008", false)] {
         links::say(&mut store, target, link(target, "meaning"), Some(known));
     }
     store
@@ -727,7 +727,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
         )
         .unwrap()
         .session;
-    // Then native measurement, not a claim, removes a key from a later Word Sync.
+    // Then an answer takes a word out of a later Word Sync too.
     assert_eq!(resumed.encounter, next.encounter);
     assert_eq!(
         store.review_start(&start, &plan, 999).unwrap(),
@@ -743,10 +743,7 @@ fn word_sync_keeps_claims_separate_from_measurement_and_resumes_its_frozen_queue
         .into_iter()
         .map(|one| one.environment)
         .collect();
-    assert_eq!(
-        environments,
-        [Some(Environment::WordSync), Some(Environment::Reader)]
-    );
+    assert_eq!(environments, [Some(Environment::WordSync)]);
     assert_eq!(
         store
             .word_sync_candidates(&query, &|_| None)
@@ -842,16 +839,10 @@ fn word_sync_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durable_
 #[test]
 fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
     for assisted in [false, true] {
-        // Given one unmeasured target and an unchanged explicit claim.
+        // Given one word nobody said anything about.
         let directory = tempfile::tempdir().unwrap();
         let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
         catalog(&mut store, 1);
-        links::say(
-            &mut store,
-            "claim",
-            link("entry-000", "meaning"),
-            Some(true),
-        );
         let query = WordSyncQuery {
             package_id: PACKAGE.into(),
             ability: ability("meaning"),
@@ -900,10 +891,10 @@ fn word_sync_help_and_undo_preserve_unmeasured_eligibility() {
             store.word_sync_candidates(&query, &|_| None).unwrap(),
             items
         );
-        // The answer is gone; what the learner said before it stays.
+        // The answer is gone, and its state with it.
         let said = link("entry-000", "meaning");
         let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
-        assert_eq!(shown, [KnowledgeState::Known]);
+        assert_eq!(shown, [KnowledgeState::Untracked]);
         let found = evidence(&store, said);
         let answer = found
             .iter()
@@ -940,16 +931,17 @@ fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
         filter: CollectionFilter::All { filters: vec![] },
         limit: 8,
     };
-    let order = |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<f64>>| -> Vec<String> {
-        let items = store.word_sync_candidates(&query, worth).unwrap();
-        store
-            .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
-            .unwrap();
-        items
-            .into_iter()
-            .map(|item| item.item_id[8..].to_owned())
-            .collect()
-    };
+    let order =
+        |worth: &dyn Fn(&[mlearn_storage::SyncWord]) -> Option<Vec<Option<f64>>>| -> Vec<String> {
+            let items = store.word_sync_candidates(&query, worth).unwrap();
+            store
+                .validate_word_sync(&query, &items.iter().rev().cloned().collect::<Vec<_>>())
+                .unwrap();
+            items
+                .into_iter()
+                .map(|item| item.item_id[8..].to_owned())
+                .collect()
+        };
     // Common first, then what has more links and meanings.
     assert_eq!(order(&|_| None), ["4", "1", "2", "3", "0", "5"]);
     // What the learner met comes before all that, and the brain decides among the others.
@@ -958,10 +950,19 @@ fn word_sync_begins_with_what_is_near_and_common_and_never_with_the_alphabet() {
     let fifth = |words: &[mlearn_storage::SyncWord]| {
         let each = words
             .iter()
-            .map(|word| f64::from(u8::from(word.about.as_str() == "entry-005")));
+            .map(|word| Some(f64::from(u8::from(word.about.as_str() == "entry-005"))));
         Some(each.collect())
     };
     assert_eq!(order(&fifth), ["3", "5", "4", "1", "2", "0"]);
+    // What was asked or shown a moment ago is left out, however near it is.
+    let rested = |words: &[mlearn_storage::SyncWord]| {
+        let each = words.iter();
+        Some(
+            each.map(|word| (word.about.as_str() != "entry-003").then_some(0.0))
+                .collect(),
+        )
+    };
+    assert_eq!(order(&rested), ["4", "1", "2", "0", "5"]);
 }
 
 #[test]

@@ -149,6 +149,13 @@ impl Brain {
         }
     }
 
+    /// Whether it was asked in this sitting, however that went.
+    #[must_use]
+    pub fn is_tried(&self, link: &LinkEnd, now: i64) -> bool {
+        let link = self.index.find(link);
+        link.is_some_and(|link| self.state.sitting.is_tried(link, now))
+    }
+
     /// Whether something that was missed in this sitting has tries left. None: it was not missed,
     /// or answered well since.
     #[must_use]

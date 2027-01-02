@@ -20,13 +20,12 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     limit: 4,
   };
   try {
-    // Given a real package catalog and a claim without an assessment.
+    // Given a real package catalog and a word without a state.
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
     expect((await client.prepareItemList(client.prepareCollection(packageId))).phase).toBe('succeeded');
     const word = named(packageId, itemId);
     const link = mainLink(await client.lookUp(word), ability);
-    expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
     const items = await client.wordSyncCandidates(query);
     expect(items.map(item => item.itemId)).toEqual([itemId]);
     expect(items[0]?.abilities).toEqual([ability]);
@@ -36,6 +35,9 @@ test('Word Sync preserves actual responses through restart and Undo @knowledge @
     }))).session;
     expect(started.encounter?.task?.responseSpec.kind).toBe('typed_text');
     expect(started.encounter?.conditions.scaffolds).toEqual([]);
+    // What the learner says about it is a state, so no other Word Sync offers it. The one that runs goes on.
+    expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', fromList)), link)).toBe('known');
+    expect(await client.wordSyncCandidates(query)).toEqual([]);
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toEqual([]);
     await attachRuntimeBrowserQa(page, backend.url);
     for (const theme of builtInThemes) {

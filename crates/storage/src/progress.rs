@@ -27,8 +27,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
     if let Some(scope) = &query.scope {
         let (compiled, rev) = compile_selection(db, scope, None)?;
         let (membership, id) = (compiled.membership, compiled.id);
-        let whole =
-            matches!(&scope.filter, CollectionFilter::All { filters } if filters.is_empty());
+        let whole = scope.filter.is_everything();
         revision = rev;
         match (scope.list, &scope.package_id) {
             // A whole language: everything that was asked in it, also what no list names, such as
@@ -36,11 +35,14 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
             (CollectionList::Knowledge, Some(id)) if whole => package = Some(id.clone()),
             (CollectionList::Knowledge, _) => {
                 values = compiled.values;
+                // The list names one meaning of a word. A saved word can be asked about another one.
                 parts.push(format!(
-                    "EXISTS(SELECT 1 FROM listed_abilities cap WHERE {}
-                       AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.item_id))",
-                    events::names_sql("cap.link", "res.link"),
-                    compiled.package
+                    "(EXISTS(SELECT 1 FROM listed_abilities cap WHERE {names}
+                       AND EXISTS(SELECT 1 {membership} AND {package}=cap.package_id AND {id}=cap.item_id))
+                     OR EXISTS(SELECT 1 FROM materials card WHERE card.id=ans.item
+                       AND EXISTS(SELECT 1 {membership} AND {package}=card.package_id AND {id}=card.item_id)))",
+                    names = events::names_sql("cap.link", "res.link"),
+                    package = compiled.package
                 ));
             }
             (CollectionList::Material, _) => {

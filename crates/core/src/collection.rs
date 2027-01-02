@@ -247,6 +247,25 @@ pub enum CollectionFilter {
     },
 }
 
+impl CollectionFilter {
+    /// Whether it leaves nothing out. An empty search does not, and a screen always sends one.
+    #[must_use]
+    pub fn is_everything(&self) -> bool {
+        match self {
+            Self::All { filters } => filters.iter().all(Self::is_everything),
+            Self::Text { text } => text.trim().is_empty(),
+            Self::Any { .. }
+            | Self::Not { .. }
+            | Self::Scope { .. }
+            | Self::Level { .. }
+            | Self::Ability { .. }
+            | Self::Material { .. }
+            | Self::Source { .. }
+            | Self::ItemKind { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
