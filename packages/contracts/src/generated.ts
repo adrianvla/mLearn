@@ -922,7 +922,11 @@ export type ProgressObservation = {
 /**
  * The package's name for the ability, if it lists the ability.
  */
-label: string | null, got: Got, };
+label: string | null, got: Got,
+/**
+ * The solution was there, or had been a moment ago, so it is not in the totals.
+ */
+helped: boolean, };
 
 export type AnsweredWord = { "kind": "listed", packageId: string, summary: ItemSummary, } | { "kind": "saved", packageId: string, phrase: string, };
 

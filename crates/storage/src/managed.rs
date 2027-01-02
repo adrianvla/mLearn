@@ -345,15 +345,17 @@ pub(crate) fn record(
             .find(|part| admission.listed_key(part).as_ref() == Some(&a.key))
         {
             // Nothing after an undo: what was taken back is not reported.
-            let result: Option<Option<bool>> = db
+            // A teacher reads the same verdict as the learner does in Progress.
+            let result: Option<(Option<bool>, bool)> = db
                 .query_row(
-                    "SELECT right FROM result
+                    "SELECT proof,helped FROM result
                 WHERE id=? AND link=? AND got NOT IN ('skip','unjudged')",
                     params![answer, part.link.to_string()],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
-            let (active, value) = (result.is_some(), result.flatten());
+            let active = result.is_some();
+            let (value, helped) = result.unwrap_or_default();
             if active {
                 db.execute(
                     "INSERT INTO managed_attempts VALUES(?,?,?)",
@@ -368,7 +370,7 @@ pub(crate) fn record(
                 let c: ReviewConditions = serde_json::from_str(&conditions)?;
                 extra = Some(
                     serde_json::json!({"active":active,"assessed":value,
-                    "assisted":!c.scaffolds.is_empty(),"timesShown":c.times_shown})
+                    "assisted":helped||!c.scaffolds.is_empty(),"timesShown":c.times_shown})
                     .to_string(),
                 );
             }

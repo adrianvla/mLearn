@@ -156,7 +156,7 @@ fn items(
     let more = entries.len() > PAGE;
     entries.truncate(PAGE);
     let mut results = db.prepare(&format!(
-        "SELECT res.got,(SELECT ability.label {} LIMIT 1)
+        "SELECT res.got,(SELECT ability.label {} LIMIT 1),res.helped
          FROM answered ans JOIN result res ON res.id=ans.id
          WHERE ans.id=?{} AND {} ORDER BY res.link LIMIT 32",
         events::abilities_sql("res.link"),
@@ -172,6 +172,7 @@ fn items(
             entry.observations.push(ProgressObservation {
                 label: row.get(1)?,
                 got: serde_json::from_value(serde_json::Value::String(row.get(0)?))?,
+                helped: row.get(2)?,
             });
         }
     }
@@ -195,8 +196,8 @@ impl ProfileStore {
         };
         // An answer that tested two matching links counts once.
         let totals = format!(
-            "SELECT count(DISTINCT ans.id),count(res.right),coalesce(sum(res.right),0),
-                coalesce(sum(res.right=0 AND res.got IN ('shaky','part')),0)
+            "SELECT count(DISTINCT ans.id),count(res.proof),coalesce(sum(res.proof),0),
+                coalesce(sum(res.proof=0 AND res.got IN ('shaky','part')),0)
              FROM answered ans LEFT JOIN result res ON res.id=ans.id WHERE {}",
             scope.filter.as_deref().unwrap_or("1"),
         );

@@ -18,6 +18,8 @@ pub struct ProgressObservation {
     /// The package's name for the ability, if it lists the ability.
     pub label: Option<String>,
     pub got: Got,
+    /// The solution was there, or had been a moment ago, so it is not in the totals.
+    pub helped: bool,
 }
 
 /// The word that an answer was about.

@@ -69,13 +69,14 @@ fn only_authorized_assignment_observations_survive_the_outbound_projection() {
     let queued = store.managed_queue(&a.id()).unwrap();
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0]["commandId"].as_str().unwrap().len(), 64);
+    // The learner answered the same word by themself a moment before, and its solution was shown.
     // Exact allowlist: neither unrelated Knowledge nor conversation, source,
     // personal Material, attempt identifiers or credentials can ride along.
     assert_eq!(
         queued[0],
         serde_json::json!({
             "assignment":"lesson","completed":true,"commandId":queued[0]["commandId"],
-            "performance":{"key":key("meaning"),"total":1,"assessed":1,"fluent":1}
+            "performance":{"key":key("meaning"),"total":1,"assessed":0,"fluent":0}
         })
     );
     assert!(store.managed_queue(&b.id()).unwrap().is_empty());
@@ -88,9 +89,34 @@ fn only_authorized_assignment_observations_survive_the_outbound_projection() {
     store.acknowledge_managed(&a.id(), &queued).unwrap();
     store.managed_consent(&a.id(), true).unwrap();
     complete(&mut store, &item, "again");
+    let attempt = store.managed_queue(&a.id()).unwrap()[0]["attempt"].clone();
+    assert_eq!(attempt["assessed"], serde_json::Value::Null);
+    assert_eq!(attempt["assisted"], true);
+    // Two hours later nothing helps any more.
+    let items = std::slice::from_ref(&item);
+    let start = ReviewStart {
+        command_id: "start-later".into(),
+        session_id: ReviewSessionId("later".into()),
+        mode: practice(items),
+    };
+    let session = store.review_start(&start, items, 7_400).unwrap().session;
+    let reveal = ReviewCommand::Reveal {
+        mutation: mutation(&session, "reveal-later"),
+        encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+        drawn: Vec::new(),
+    };
+    let session = store.review_apply(&reveal, 7_401).unwrap().session;
+    let later = ReviewCommand::Submit {
+        mutation: mutation(&session, "submit-later"),
+        response: response(&session, Some(AttemptQuality::Fluent)),
+    };
+    store.review_apply(&later, 7_500).unwrap();
+    let queued = store.managed_queue(&a.id()).unwrap();
+    let last = queued.last().unwrap();
+    assert_eq!(last["attempt"]["assessed"], true);
     assert_eq!(
-        store.managed_queue(&a.id()).unwrap()[0]["attempt"]["assessed"],
-        true
+        last["performance"],
+        serde_json::json!({"key":key("meaning"),"total":3,"assessed":1,"fluent":1})
     );
     store.managed_consent(&a.id(), false).unwrap();
     assert!(
