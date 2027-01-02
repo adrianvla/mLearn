@@ -161,5 +161,5 @@ const styles = StyleSheet.create(theme => ({
   when: (compact: boolean) => ({ width: compact ? undefined : 160, minWidth: 0 }),
   what: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   word: { flexDirection: 'row' },
-  outcomes: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny },
+  outcomes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.tiny },
 }));
