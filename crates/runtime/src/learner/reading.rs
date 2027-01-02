@@ -1,4 +1,5 @@
 //! Asks the packages about every candidate, a few at a time, so that nobody waits long behind it.
+use super::history::GoOn;
 use super::questions::{
     Askable, Language, Near, Packages, Subject, Told, asked, item_of, key, language, named,
     near, package_of, question, releases, work,
@@ -37,6 +38,7 @@ pub(super) struct Source<'a> {
     pub cache: &'a BrainCache,
     pub packages: &'a Packages,
     pub gate: &'a GuestGate,
+    pub go_on: GoOn<'a>,
 }
 
 /// The list of candidates, and how far the packages were asked about it.
@@ -285,6 +287,7 @@ impl Reading {
             items(package, &names)?
         };
         for &at in places {
+            (source.go_on)()?;
             let entry = &self.list[at];
             let item = item_of(&entry.candidate).and_then(|name| found.get(name));
             let mut told = Told {
@@ -339,6 +342,7 @@ impl Reading {
         while self.near < self.list.len() && count < most {
             let subject = &self.subjects[&self.list[self.near].key];
             if let (None, Some(item)) = (subject.near.get(), item_of(&subject.candidate)) {
+                (source.go_on)()?;
                 let id = package_of(&subject.candidate);
                 let found = {
                     let _slot = source.gate.lock_behind()?;

@@ -99,6 +99,13 @@ impl CollectionOwner {
         Ok(Response::CollectionPreparation { status })
     }
 
+    /// The app is closing. What was prepared so far stays, and the rest follows the next time.
+    pub(super) fn stop(&self) {
+        if let Some(entry) = self.current.lock().as_ref() {
+            entry.epoch.store(1, Ordering::Relaxed);
+        }
+    }
+
     pub(super) fn prepare(
         &self,
         runtime: &Mutex<Runtime>,

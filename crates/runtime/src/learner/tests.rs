@@ -1699,6 +1699,27 @@ fn what_is_missed_again_and_again_is_let_go_after_a_few_tries() {
     assert!(later.admission.is_some());
 }
 
+/// Else a page that waits for the brain holds up quitting for all of its patience.
+#[test]
+fn nobody_waits_for_the_brain_while_the_app_closes() {
+    let profile = NativeTestProfile::new();
+    let app = Arc::new(open(profile.path()));
+    save(&app, "boat");
+    // The package answers nobody, so the brain does not get ready.
+    let slot = app.guest.lock().unwrap();
+    app.cancel_scoped_operations().unwrap();
+    let (answered, answer) = std::sync::mpsc::channel();
+    let asking = app.clone();
+    let waiting = std::thread::spawn(move || {
+        let ready = ask(&asking, json!({"type": "learner_ready"}));
+        answered.send(ready).unwrap();
+    });
+    let reply = answer.recv_timeout(std::time::Duration::from_secs(5));
+    drop(slot);
+    waiting.join().unwrap();
+    assert_eq!(reply.unwrap()["type"], "learner_ready");
+}
+
 #[test]
 fn the_cache_can_be_deleted_at_any_time() {
     let profile = NativeTestProfile::new();

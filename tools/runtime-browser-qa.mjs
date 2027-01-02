@@ -127,7 +127,8 @@ function nativeHost(binary, profile, trust) {
       const result = await exit;
       clearTimeout(timeout);
       lines.close(); diagnostics.close();
-      if (forced || !crash && result.code !== 0) throw new Error('Native QA owner did not shut down cleanly');
+      if (forced) throw new Error('The core did not end within 15 s after its input was closed, and was killed');
+      if (!crash && result.code !== 0) throw new Error(`The core ended with ${result.code ?? result.signal} after its input was closed`);
     },
   };
 }

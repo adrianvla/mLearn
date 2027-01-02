@@ -281,10 +281,9 @@ impl Mind {
         print: u64,
         mark: HistoryMark,
         position: i64,
-        mut records: Vec<Record>,
     ) -> Self {
         let brain = Brain::new(&map);
-        let mut mind = Self {
+        Self {
             start: brain.learning(),
             brain,
             map: print,
@@ -300,8 +299,11 @@ impl Mind {
             shown: Vec::new(),
             answers: HashSet::new(),
             has_new: false,
-        };
-        drop(map);
+        }
+    }
+
+    /// Takes the whole history in.
+    fn fill(&mut self, mut records: Vec<Record>, go_on: history::GoOn<'_>) -> Result<(), Failure> {
         // While it is built there can be two brains, so the history is given back as it is taken:
         // changes first and then in order, so that nothing has to be worked out twice.
         records.sort_by_cached_key(|record| {
@@ -312,10 +314,11 @@ impl Mind {
             let mut next = records.split_off(records.len().saturating_sub(HANDFUL));
             next.reverse();
             records.shrink_to_fit();
-            mind.take(next);
+            self.take(next);
+            go_on()?;
         }
-        mind.has_new = false;
-        mind
+        self.has_new = false;
+        Ok(())
     }
 
     fn knows(&self, link: &LinkEnd) -> bool {
@@ -452,10 +455,7 @@ impl LearnerWorker {
 
 impl Drop for LearnerWorker {
     fn drop(&mut self) {
-        let shared = &self.learner.0;
-        shared.is_closed.store(true, Ordering::Release);
-        drop(held(&shared.work));
-        shared.changed.notify_all();
+        self.learner.close();
         if let Some(thread) = self.thread.take() {
             // It can only have panicked, and that was already printed.
             let _ = thread.join();
@@ -519,8 +519,25 @@ impl Learner {
         (work.turn != turn).then_some(())
     }
 
+    /// The app is closing. Whoever waits for the brain hears of it at once, and the worker stops
+    /// before its next piece.
+    pub fn close(&self) {
+        self.0.is_closed.store(true, Ordering::Release);
+        drop(held(&self.0.work));
+        self.0.changed.notify_all();
+    }
+
     fn is_closed(&self) -> bool {
         self.0.is_closed.load(Ordering::Acquire)
+    }
+
+    /// Asked between the pieces of everything that can take long.
+    fn go_on(&self) -> Result<(), Failure> {
+        if self.is_closed() {
+            Err(Failure::Cancelled)
+        } else {
+            Ok(())
+        }
     }
 
     fn mind(&self) -> RwLockReadGuard<'_, Option<Mind>> {
@@ -597,6 +614,7 @@ impl Learner {
             cache: &cache,
             packages,
             gate: &self.0.guest,
+            go_on: &|| self.go_on(),
         };
         let history = store.history_mark().map_err(declined)?;
         let (is_thought, is_waiting) = self.mind().as_ref().map_or((false, false), |mind| {
@@ -662,7 +680,7 @@ impl Learner {
         let Some((whole, position, true)) = known else {
             return Ok(());
         };
-        let records = history::definitions(store, whole, position)?;
+        let records = history::definitions(store, whole, position, &|| self.go_on())?;
         let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
         if let Some(mind) = lock.as_mut().filter(|mind| mind.position == position) {
             mind.take(records);
@@ -685,9 +703,10 @@ impl Learner {
         if is_right {
             return Ok(());
         }
-        let (position, records) = history::read(store, 0)?;
+        let (position, records) = history::read(store, 0, &|| self.go_on())?;
         let map = askable.map(answered(&records), renamed);
-        let mut mind = Mind::new(map, print, mark, position, records);
+        let mut mind = Mind::new(map, print, mark, position);
+        mind.fill(records, &|| self.go_on())?;
         loop {
             let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
             // Building took a while. Whoever asks next must not find an answer missing.
