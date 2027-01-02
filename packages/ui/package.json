@@ -10,6 +10,7 @@
     "./icon": "./src/Icon.tsx",
     "./interaction-state": "./src/primitives/InteractionState.tsx",
     "./ground": "./src/primitives/Ground.tsx",
+    "./page-context": "./src/primitives/pageContext.ts",
     "./surface": "./src/primitives/Surface.ts",
     "./style-part": "./src/primitives/StylePart.ts",
     "./brand": "./src/brand.ts",

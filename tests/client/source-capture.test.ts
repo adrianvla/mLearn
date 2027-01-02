@@ -474,6 +474,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         builder.onResolve({ filter: /^(react-native(-unistyles)?|expo-router|@mlearn\/ui\/.*)$/ }, args =>
           args.path === '@mlearn/ui/reading-segments'
             ? { path: resolve('packages/ui/src/readingSegments.ts') }
+            : args.path === '@mlearn/ui/page-context' ? { path: resolve('packages/ui/src/primitives/pageContext.ts') }
             : args.path === '@mlearn/ui/writing' ? { path: resolve('packages/ui/src/primitives/Writing.tsx') }
             : { path: args.path, namespace: 'presentation' });
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({

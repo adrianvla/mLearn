@@ -1,13 +1,14 @@
-import { createContext, forwardRef, useContext, type PropsWithChildren } from 'react';
+import { forwardRef, useContext, type PropsWithChildren } from 'react';
 import { View, type ViewProps } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SurfaceRole } from '@mlearn/theme';
+import { createPageContext } from './pageContext';
 import { surface, type SurfaceOptions } from './Surface';
 
 /** What the things on a surface are drawn on: the page in the colours of the theme, or media, which is dark in every theme. */
 export type Ground = 'content' | 'media';
 /** Controls, texts and notices read it. Nobody passes it to them. */
-export const GroundContext = createContext<Ground>('content');
+export const GroundContext = createPageContext<Ground>('content');
 export const useGround = () => useContext(GroundContext);
 
 const theme: Ground = 'content', dark: Ground = 'media';
@@ -19,7 +20,7 @@ const grounds: Record<SurfaceRole, Ground | typeof same> = {
   inset: same, keycap: same, control: same, choice: same, word: same, accent: same, quiet: same, pill: same, readingCover: same, bare: same,
 };
 
-/** The ground of a surface that is drawn in several layers. Inside a portal: what is drawn elsewhere loses it on phones. */
+/** The ground of a surface that is drawn in several layers. */
 export function OnSurface({ role, children }: PropsWithChildren<{ readonly role: SurfaceRole }>) {
   const around = useGround();
   return <GroundContext.Provider value={grounds[role] ?? around}>{children}</GroundContext.Provider>;

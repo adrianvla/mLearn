@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import type { TextColoring } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { text } from '@mlearn/texts';
+import { createPageContext } from '@mlearn/ui/page-context';
 import { Text } from '@mlearn/ui/text';
 import { WritingScope, hasQuotedLetters, useMissingFont, useWritingTag } from '@mlearn/ui/writing';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
@@ -103,7 +104,7 @@ export function useWritingOf(): (packageId: string) => string | null {
 const isUnknown = ({ looks, failures, absent }: Known, packageId: string) =>
     failures.has(packageId) && !looks.has(packageId) || absent.has(packageId);
 /** The language of this part of the screen could not be read or is not installed, so nobody knows its writing. */
-const UnreadLanguage = createContext(false);
+const UnreadLanguage = createPageContext(false);
 
 /** Says which package a part of the screen is about: its colours for annotated words, and its letter shapes for every
  * text that is in its language or quotes it. */

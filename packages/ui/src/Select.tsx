@@ -9,9 +9,9 @@ import { Button } from './Button';
 import { Text, type Learned } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
-import { GroundContext, useGround } from './primitives/Ground';
+import { useGround } from './primitives/Ground';
 import { useInteractionState } from './primitives/InteractionState';
-import { WritingScope } from './primitives/Writing';
+import { PagePortal } from './primitives/PagePortal';
 import { useFormFactor } from './primitives/FormFactor';
 import { pointerLayout } from './primitives/PointerLayout';
 
@@ -54,12 +54,11 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const read = useTexts();
   const { theme } = useUnistyles();
   const portal = useContext(DialogPortalContext);
-  const writing = useContext(WritingScope);
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
   // The list of a control over media opens over the same media, so it is dark in both themes.
-  const ground = useGround(), media = ground === 'media';
+  const media = useGround() === 'media';
   const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} media={media} />);
   return <Primitive.Root value={selected && { value: selected.value, label: read(selected.label) }} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
@@ -74,19 +73,19 @@ export function Select({ label, value, options, onValueChange, disabled = false,
     </Primitive.Trigger>
     {/* Web Select positions its content outside Overlay. Keep that portal in
         the owning dialog's stacking/focus scope rather than behind its body. */}
-    <Primitive.Portal container={portal ?? undefined}>
+    <PagePortal of={Primitive.Portal} container={portal ?? undefined}>
       <Primitive.Overlay style={styles.overlay}>
         <Primitive.Content sideOffset={4} asChild>
           <View testID="select-surface" style={[styles.content(media), inlineSurface(theme, 'raised', { media }), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
-          <WritingScope.Provider value={writing}><GroundContext.Provider value={ground}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
+          {Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
             : <ScrollView style={{ maxHeight: Math.min(310, height - 50) }}
-                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</GroundContext.Provider></WritingScope.Provider>
+                keyboardShouldPersistTaps="handled">{items}</ScrollView>}
           </View>
         </Primitive.Content>
       </Primitive.Overlay>
-    </Primitive.Portal>
+    </PagePortal>
   </Primitive.Root>;
 }
 

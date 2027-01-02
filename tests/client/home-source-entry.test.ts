@@ -26,6 +26,7 @@ function bundleHomeScreen() {
     plugins: [{
       name: 'home-host',
       setup(builder) {
+        builder.onResolve({ filter: /^@mlearn\/ui\/page-context$/ }, () => ({ path: resolve('packages/ui/src/primitives/pageContext.ts') }));
         builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|bootstrap\/tabBar$|^\.\.\/(source-entry|messenger|failure|learner|linguistic)$/ },
           args => ({ path: args.path, namespace: 'home-host' }));
         builder.onLoad({ filter: /.*/, namespace: 'home-host' }, args => {

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { Keyboard, Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
@@ -14,7 +14,7 @@ import { divider, fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { HintLayer, type Kept } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
-import { WritingScope } from './primitives/Writing';
+import { PagePortal } from './primitives/PagePortal';
 import { useSourceLift } from './Provider';
 import type { TextAnchor, TextBounds } from './InlineWord.types';
 import { floatingFrame, narrowFrame } from './floatingFrame';
@@ -162,8 +162,6 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // Body content past the visible edge: a fade above the footer says there is more to scroll to.
     const [bodyExtent, setBodyExtent] = useState({ viewport: 0, content: 0, offset: 0 });
     const moreBelow = bodyExtent.content - bodyExtent.viewport - bodyExtent.offset > 4;
-    // The panel is drawn outside its screen, but is about the same language.
-    const writing = useContext(WritingScope);
     const [portal, setPortal] = useState<HTMLElement | null>(null);
     // Opening moves focus to the word title, not to Close, so Close is not drawn as the primary control.
     const titleTarget = useRef<NativeText>(null);
@@ -271,7 +269,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <WritingScope.Provider value={writing}><OnSurface role="overlay"><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
+                        <OnSurface role="overlay"><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
                             // The source beside the panel stays in use; only its own controls and Escape close it.
                             onInteractOutside: (event: { preventDefault: () => void }) => event.preventDefault() } : {})} onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
@@ -356,15 +354,15 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {popover}
                                 </ScrollView> : null}
                             </View>
-                        </Primitive.Content></HintLayer></OnSurface></WritingScope.Provider>
+                        </Primitive.Content></HintLayer></OnSurface>
                     </View>;
     return (
         <DialogPortalContext.Provider value={portal}>
             <Primitive.Root open modal={!floating} onOpenChange={open => { if (!open) onClose(); }}>
-                <Primitive.Portal>
+                <PagePortal of={Primitive.Portal}>
                     {/* Radix draws no overlay beside a panel that is not modal, and it clones its direct portal child. */}
                     {floating ? <View pointerEvents="box-none">{stage}</View> : <Primitive.Overlay asChild>{stage}</Primitive.Overlay>}
-                </Primitive.Portal>
+                </PagePortal>
             </Primitive.Root>
         </DialogPortalContext.Provider>
     );

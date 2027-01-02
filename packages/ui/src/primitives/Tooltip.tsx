@@ -7,7 +7,8 @@ import { useTexts } from '@mlearn/texts/react';
 import { surface } from './Surface';
 import { OnSurface } from './Ground';
 import { Text } from './Text';
-import { useWritingTag, type InWriting } from './Writing';
+import { PagePortal } from './PagePortal';
+import type { InWriting } from './Writing';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 /** Where a hint may go: beside its control, inside `area` (the window when null), around what is kept clear. */
@@ -61,8 +62,6 @@ export function useTooltip(target: RefObject<View | null>, title: Said | undefin
   const id = useId();
   const read = useTexts();
   const layer = useContext(HintLayerContext);
-  // The hint is drawn elsewhere, where the language of the screen is not known.
-  const writing = useWritingTag(quotes);
   const [surroundings, setSurroundings] = useState<Surroundings | null>(null);
   const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -129,7 +128,7 @@ export function useTooltip(target: RefObject<View | null>, title: Said | undefin
         timer.current = setTimeout(hide, touchDuration);
       },
     },
-    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} quotes={writing} surroundings={surroundings} spoken={spoken} /></Portal> : null,
+    tooltip: surroundings ? <PagePortal of={Portal} name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} quotes={quotes} surroundings={surroundings} spoken={spoken} /></PagePortal> : null,
   };
 }
 

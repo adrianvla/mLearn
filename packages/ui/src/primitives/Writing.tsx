@@ -1,5 +1,6 @@
-import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import { useContext, useMemo, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { createPageContext } from './pageContext';
 import { quotedParts } from './writingParts';
 
 /** What this device has for a writing. `family` gives the font that draws it, where naming the language is not enough. */
@@ -36,7 +37,7 @@ function fontOf(tag: string): WritingFont {
 const subscribe = (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed); }; };
 
 /** The writing of the language a screen is about, a tag its package named. */
-export const WritingScope = createContext<string | null>(null);
+export const WritingScope = createPageContext<string | null>(null);
 /** `true`: the text is in the language of its screen. A tag: in that writing. Otherwise nothing is claimed. */
 export type InWriting = boolean | string | null;
 

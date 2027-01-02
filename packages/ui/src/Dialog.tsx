@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, View, useWindowDimensions, type Text as NativeText } from 'react-native';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -11,7 +11,7 @@ import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { revealScrollFocus } from './scrollFocus';
 import { OnSurface } from './primitives/Ground';
 import { HintLayer } from './primitives/Tooltip';
-import { WritingScope } from './primitives/Writing';
+import { PagePortal } from './primitives/PagePortal';
 
 type Props = PropsWithChildren<{
   open: boolean; onOpenChange: (open: boolean) => void; title: Said; description?: Said; presentation?: 'dialog' | 'sidebar';
@@ -30,8 +30,6 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
   const webSidebar = presentation === 'sidebar' && Platform.OS === 'web';
   const sidebar = webSidebar && width >= dialogSidebarBreakpoint;
   const { theme } = useUnistyles();
-  // A dialog is drawn outside its screen, but is about the same language.
-  const writing = useContext(WritingScope);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const closeTarget = useRef<View>(null);
   const titleTarget = useRef<NativeText>(null);
@@ -59,7 +57,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
   // Keep the same nonmodal content owner across the drawer breakpoint so
   // resizing cannot discard pending capture receipts inside the sidebar.
   const frame = <View pointerEvents={sidebar ? 'box-none' : 'auto'} style={[styles.overlay, sidebar && styles.sidebarOverlay]}>
-          <WritingScope.Provider value={writing}><OnSurface role={sidebar ? 'pane' : 'raised'}><HintLayer><KeyboardAvoidingView enabled={Platform.OS !== 'web'}
+          <OnSurface role={sidebar ? 'pane' : 'raised'}><HintLayer><KeyboardAvoidingView enabled={Platform.OS !== 'web'}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardFrame(sidebar)}>
           <View style={[styles.bounds(size === 'wide'), sidebar && styles.sidebarBounds]}>
@@ -98,16 +96,16 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
               </View>
             </Primitive.Content>
           </View>
-          </KeyboardAvoidingView></HintLayer></OnSurface></WritingScope.Provider>
+          </KeyboardAvoidingView></HintLayer></OnSurface>
         </View>;
   return <DialogPortalContext.Provider value={portal}><Primitive.Root open={open} onOpenChange={onOpenChange}
     {...(Platform.OS === 'web' ? { modal } : {})}>
     {trigger ? <Primitive.Trigger asChild>{trigger}</Primitive.Trigger> : null}
-    <Primitive.Portal>
+    <PagePortal of={Primitive.Portal}>
       {/* Radix clones its direct portal child. Keep themed frame styles below
           that boundary, as they are below Overlay for ordinary dialogs. */}
       {webSidebar && !modal ? <View pointerEvents="box-none">{frame}</View> : <Primitive.Overlay asChild>{frame}</Primitive.Overlay>}
-    </Primitive.Portal>
+    </PagePortal>
   </Primitive.Root></DialogPortalContext.Provider>;
 }
 const styles = StyleSheet.create((theme) => ({

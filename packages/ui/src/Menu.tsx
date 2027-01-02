@@ -10,7 +10,7 @@ import type { IconName } from './Icon';
 import { DialogPortalContext } from './Dialog';
 import { GroundContext, useGround } from './primitives/Ground';
 import { inlineSurface, surface } from './primitives/Surface';
-import { WritingScope } from './primitives/Writing';
+import { PagePortal } from './primitives/PagePortal';
 
 type Action = {
   readonly id: string;
@@ -37,7 +37,6 @@ export const Menu = forwardRef<View, {
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
   const portal = useContext(DialogPortalContext);
-  const writing = useContext(WritingScope);
   const chosen = useRef(false);
   const queued = useRef<Action | null>(null);
   const trigger = useRef<Primitive.TriggerRef | null>(null);
@@ -81,14 +80,14 @@ export const Menu = forwardRef<View, {
           else trigger.current?.open();
         } : undefined} />
     </Primitive.Trigger>
-    <Primitive.Portal container={portal ?? undefined}>
+    <PagePortal of={Primitive.Portal} container={portal ?? undefined}>
       <Primitive.Overlay style={styles.overlay}>
         <Primitive.Content asChild side="top" align="end" sideOffset={4}
           {...(Platform.OS === 'web' ? { onCloseAutoFocus: publishChoice } : {})}
           insets={insets}>
           <View testID="menu-surface" style={[styles.content(ground), inlineSurface(theme, 'raised', { media: ground === 'media' }), {
             maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
-            <WritingScope.Provider value={writing}><GroundContext.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
+            <GroundContext.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
               {actions.map(action => <Primitive.Item key={action.id} asChild textValue={read(action.label)}
                 disabled={action.disabled} onPress={() => {
                   if (chosen.current) return;
@@ -100,11 +99,11 @@ export const Menu = forwardRef<View, {
                   accessibilityRole="menuitem" icon={action.current ? 'check' : undefined}
                   variant="option" size="compact" disabled={action.disabled} />
               </Primitive.Item>)}
-            </ScrollView></GroundContext.Provider></WritingScope.Provider>
+            </ScrollView></GroundContext.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>
-    </Primitive.Portal>
+    </PagePortal>
   </Primitive.Root>;
 });
 const styles = StyleSheet.create(theme => ({

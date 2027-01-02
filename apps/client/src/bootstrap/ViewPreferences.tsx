@@ -2,6 +2,7 @@ import { createContext, useContext, useRef, type ComponentType } from 'react';
 import type { Environment, ViewPreferences, WordMark } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import type { LevelScaleChoice } from '@mlearn/ui/inline-word';
+import { createPageContext } from '@mlearn/ui/page-context';
 
 /** What Rust keeps about how things are shown; this context owns no persistence. */
 export const ViewPreferencesContext = createContext<{
@@ -10,7 +11,7 @@ export const ViewPreferencesContext = createContext<{
 } | null>(null);
 
 /** Where the text of this page stands. */
-export const TextEnvironment = createContext<Environment | null>(null);
+export const TextEnvironment = createPageContext<Environment | null>(null);
 
 /** A page that draws words. Everything on it takes what is drawn around them from its environment. */
 export function standsIn(environment: Environment, Screen: ComponentType) {
