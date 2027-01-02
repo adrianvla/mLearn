@@ -34,10 +34,14 @@ for (const [language, packageId, word] of words) for (const width of [390, 1280]
 
     await inText.click();
     await inspector.getByRole('button', { name: new RegExp(`^Sense ${at + 1}: `) }).click();
+    // The state stands under the meaning it is about.
+    const told = inspector.getByTestId('inspector-meaning');
+    await expect(told).toContainText(known.item.senses![at]!.definitions[0]!.slice(0, 20));
     await footer.getByRole('button', { name: 'Known', exact: true }).click();
     await expect.poll(() => state(chosen)).toBe('known');
     expect(await state(first), 'the first meaning was not meant').toBe('untracked');
     await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
+    await expect(told, 'not under the first meaning').not.toContainText(known.item.senses![0]!.definitions[0]!.slice(0, 20));
     await page.screenshot({ path: info.outputPath(`11-chosen-${language.toLowerCase()}-${width}.png`) });
     await closeInspector(page);
 
